@@ -1,0 +1,185 @@
+using System.Text.Json;
+using Grimoire.Server.Features.Accounts.Internal.Provider;
+using Grimoire.Server.Features.Collection.Contracts;
+using Grimoire.Server.Features.Collection.Internal.Mutation;
+using Grimoire.Server.Features.Collection.Internal.Persistence;
+using Grimoire.Server.IntegrationTests.Accounts;
+using Grimoire.Server.IntegrationTests.Catalog;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace Grimoire.Server.IntegrationTests.Collection;
+
+/// <summary>
+/// A host for the collection transports with no database: a collection-state double that
+/// counts its calls, a recording mutation service (or the Slice 2 stub), the in-memory
+/// session store with the gate held open, and the catalog transport tests' bearer stand-in
+/// that authenticates <c>Bearer test-scopes:&lt;scopes&gt;</c>.
+/// </summary>
+internal sealed class CollectionTransportTestHost : IDisposable
+{
+    public static readonly Guid SessionUserId = Guid.Parse("40000000-0000-0000-0000-000000000002");
+
+    private CollectionTransportTestHost(
+        TargetWebApplicationFactory factory,
+        FakeCollectionStateProbe probe,
+        RecordingCollectionMutationService mutations,
+        string sessionCookie)
+    {
+        Factory = factory;
+        Probe = probe;
+        Mutations = mutations;
+        SessionCookie = sessionCookie;
+    }
+
+    public TargetWebApplicationFactory Factory { get; }
+
+    public FakeCollectionStateProbe Probe { get; }
+
+    public RecordingCollectionMutationService Mutations { get; }
+
+    /// <summary>The cookie value of the signed-in test session.</summary>
+    public string SessionCookie { get; }
+
+    /// <param name="state">The collection state the probe answers.</param>
+    /// <param name="logs">An optional log capture.</param>
+    /// <param name="useStub">Register the production Slice 2 mutation stub instead of the recording service.</param>
+    public static CollectionTransportTestHost Create(
+        CollectionState state = CollectionState.Available,
+        ILoggerProvider? logs = null,
+        bool useStub = false)
+    {
+        var probe = new FakeCollectionStateProbe(state);
+        var mutations = new RecordingCollectionMutationService();
+        var holder = new SessionCookieHolder();
+        var factory = TargetWebApplicationFactory.Unreachable(configure: builder =>
+        {
+            builder.UseEnvironment(Environments.Development);
+            if (logs is not null)
+            {
+                builder.ConfigureLogging(logging => logging.AddProvider(logs));
+            }
+
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<ICollectionStateProbe>(probe);
+                if (!useStub)
+                {
+                    services.AddSingleton<ICollectionMutationService>(mutations);
+                }
+
+                services.AddSingleton(new TestBearerUserLocale(TestBearerHandler.DefaultLocale));
+                services.Configure<AuthenticationOptions>(options =>
+                    options.SchemeMap[ProviderDefaults.ValidationScheme].HandlerType = typeof(TestBearerHandler));
+                holder.Value = AccountTestHosts.AddSignedInTestSession(
+                    services,
+                    new InMemoryBrowserSessionStore(),
+                    SessionUserId,
+                    "collector@example.test");
+            });
+        });
+
+        // Building the host runs the service configuration, which fills the cookie.
+        _ = factory.Services;
+        return new CollectionTransportTestHost(factory, probe, mutations, holder.Value!);
+    }
+
+    public HttpClient CreateClient()
+    {
+        return Factory.CreateRawClient();
+    }
+
+    /// <summary>A browser signed in as <see cref="SessionUserId"/>, with its antiforgery token and expected user.</summary>
+    public async Task<AccountBrowser> CreateBrowserAsync(HttpClient client, CancellationToken cancellationToken)
+    {
+        var browser = new AccountBrowser(client);
+        browser.Cookies[AccountTestHosts.SessionCookie] = SessionCookie;
+        await browser.FetchAntiforgeryAsync(cancellationToken);
+        browser.ExpectedUser = SessionUserId;
+        return browser;
+    }
+
+    public void Dispose()
+    {
+        Factory.Dispose();
+    }
+}
+
+/// <summary>A fixed collection state that counts how often it is asked.</summary>
+internal sealed class FakeCollectionStateProbe(CollectionState state) : ICollectionStateProbe
+{
+    private int calls;
+
+    public int Calls => Volatile.Read(ref calls);
+
+    public Task<CollectionStateResult> ObserveAsync(CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref calls);
+        var reason = state switch
+        {
+            CollectionState.Available => "collection_available",
+            CollectionState.Absent => "collection_shape_absent",
+            _ => "collection_shape_incompatible"
+        };
+        return Task.FromResult(new CollectionStateResult(state, reason));
+    }
+}
+
+/// <summary>Records what the endpoints pass the mutation service and answers as the Slice 2 stub does.</summary>
+internal sealed class RecordingCollectionMutationService : ICollectionMutationService
+{
+    private int calls;
+
+    public int Calls => Volatile.Read(ref calls);
+
+    public JsonValueKind? LastCardKind { get; private set; }
+
+    public Guid? LastCardId { get; private set; }
+
+    public string? LastTransport { get; private set; }
+
+    public Task<CollectionMutationOutcome> CreateAsync(
+        Guid ownerId,
+        JsonElement card,
+        string transport,
+        string displayLocale,
+        CancellationToken cancellationToken)
+    {
+        Record(card.ValueKind, null, transport);
+        return Task.FromResult<CollectionMutationOutcome>(new CollectionMutationOutcome.Conflict());
+    }
+
+    public Task<CollectionMutationOutcome> UpdateAsync(
+        Guid ownerId,
+        Guid cardId,
+        JsonElement card,
+        string transport,
+        string displayLocale,
+        CancellationToken cancellationToken)
+    {
+        Record(card.ValueKind, cardId, transport);
+        return Task.FromResult<CollectionMutationOutcome>(new CollectionMutationOutcome.NotFound());
+    }
+
+    public Task<CollectionMutationOutcome> DeleteAsync(
+        Guid ownerId,
+        Guid cardId,
+        string transport,
+        CancellationToken cancellationToken)
+    {
+        Record(null, cardId, transport);
+        return Task.FromResult<CollectionMutationOutcome>(new CollectionMutationOutcome.NotFound());
+    }
+
+    private void Record(JsonValueKind? kind, Guid? cardId, string transport)
+    {
+        Interlocked.Increment(ref calls);
+        LastCardKind = kind;
+        LastCardId = cardId;
+        LastTransport = transport;
+    }
+}

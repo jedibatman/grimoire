@@ -144,11 +144,11 @@ The target SHALL use five separately owned contexts, all connected only to the t
 - **THEN** it can select, insert, update, and delete catalog and job rows, create a temporary staging table, and schedule and fire a Quartz trigger, and it cannot create, alter, drop, or truncate any object in `public` or `grimoire_operations`
 
 #### Scenario: Keep target writes off the inspection connection
-- **WHEN** the architecture and integration suites examine the Accounts, Catalog, and Operations persistence configuration
+- **WHEN** the architecture and integration suites examine the Accounts, Catalog, Operations, and Collection persistence configuration
 - **THEN** each context resolves only the target-database connection for its runtime mode and never the identity inspection connection
 
 #### Scenario: Run migration steps as the migration role
-- **WHEN** the migration mode applies platform, identity, and Operations migrations, runs the catalog shape step, provisions credentials, and reconciles clients
+- **WHEN** the migration mode applies platform, identity, and Operations migrations, runs the catalog and collection shape steps, provisions credentials, and reconciles clients
 - **THEN** each step runs as the migration role, while the web, worker, administrator-promotion, `catalog-bootstrap`, `catalog-sync`, and `jobs` modes run as the web role
 
 #### Scenario: Leave no legacy catalog path

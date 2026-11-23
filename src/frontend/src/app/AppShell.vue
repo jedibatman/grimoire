@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import type { ApiProblem } from '@/api'
 import SessionUnavailable from '@/app/SessionUnavailable.vue'
 import ThemeControl from '@/app/ThemeControl.vue'
 import { announce, announcement } from '@/shared/announcer'
+import { catalogUrlContextKey } from '@/shared/catalogExtensions'
+import { collectionUrlContext } from '@/shared/collectionUrlContext'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 import { dropHeldLinkToken, signInRedirect } from '@/shared/returnNavigation'
 import {
@@ -19,6 +21,9 @@ import {
 
 const route = useRoute()
 const router = useRouter()
+
+// The catalog canonicalizes its address on mount, so its URL context is provided synchronously.
+provide(catalogUrlContextKey, collectionUrlContext)
 
 const signedIn = computed(() => currentSession.value?.ok === true && currentSession.value.data.authenticated)
 // Only routes the user: the server authorizes every admin call.

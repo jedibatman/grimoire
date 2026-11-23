@@ -32,6 +32,23 @@ export const heraldCardId = '60000000-0000-4000-8000-000000000002'
 export const lostEtchingCardId = '60000000-0000-4000-8000-000000000005'
 
 /**
+ * The harness users and groups of the collection fixture (tests/Fixtures/collection/collection.v1.data.sql),
+ * loaded on the `available` server. Both users are read-only across the suite; journeys that change
+ * data sign in as a fresh `uniqueEmail` user. Group ids are each group's representative copy.
+ */
+export const collectionFixture = {
+  owner: { id: '70000000-0000-4000-8000-00000000000a', email: 'collection-fixture-a@example.test' },
+  other: { id: '70000000-0000-4000-8000-00000000000b', email: 'collection-fixture-b@example.test' },
+  groups: {
+    catalogBacked: '71000000-0000-4000-8000-000000000001',
+    unknownFinish: '71000000-0000-4000-8000-000000000002',
+    printlessMtg: '71000000-0000-4000-8000-000000000003',
+    manual: '71000000-0000-4000-8000-000000000004',
+    threeCopies: '71000000-0000-4000-8000-000000000005',
+  },
+} as const
+
+/**
  * The redirect URI of the stub authorization clients the e2e suite registers. The page there is
  * the client's own (answered locally by the test), and its URL carries the authorization code
  * the client is meant to receive, so the end-of-test URL check skips that one path.
@@ -315,6 +332,14 @@ const allowedSearchParameters = new Set([
   'returnUrl',
   'continue',
   'reason',
+  // Collection context, normalized by src/shared/collectionUrlContext.ts.
+  'acquisition_context',
+  'return_to_card_id',
+  'return_to',
+  'add_print',
+  'catalog_print_id',
+  'sort',
+  'game',
 ])
 
 /** A link token is 43 base64url characters. */

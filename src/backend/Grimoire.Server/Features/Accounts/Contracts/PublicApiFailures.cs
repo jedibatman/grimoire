@@ -103,6 +103,52 @@ public static class PublicApiFailures
         return WriteAsync(context, StatusCodes.Status503ServiceUnavailable, Errors(detail));
     }
 
+    /// <summary>The <c>409</c> detail, Phoenix's status-message envelope.</summary>
+    public const string ConflictDetail = "Conflict";
+
+    /// <summary><c>409</c> with <paramref name="detail"/>, by default <see cref="ConflictDetail"/>, as <c>errors.detail</c>.</summary>
+    public static Task WriteConflictAsync(HttpContext context, string detail = ConflictDetail)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrWhiteSpace(detail);
+
+        return WriteAsync(context, StatusCodes.Status409Conflict, Errors(detail));
+    }
+
+    /// <summary>The <c>415</c> detail, Phoenix's status-message envelope.</summary>
+    public const string UnsupportedMediaTypeDetail = "Unsupported Media Type";
+
+    /// <summary><c>415</c> with <paramref name="detail"/>, by default <see cref="UnsupportedMediaTypeDetail"/>, as <c>errors.detail</c>.</summary>
+    public static Task WriteUnsupportedMediaTypeAsync(HttpContext context, string detail = UnsupportedMediaTypeDetail)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrWhiteSpace(detail);
+
+        return WriteAsync(context, StatusCodes.Status415UnsupportedMediaType, Errors(detail));
+    }
+
+    /// <summary>
+    /// <c>422</c> with each refused field's messages under <c>errors</c>, keyed by the
+    /// field's snake_case name, as Phoenix's <c>ChangesetJSON</c> renders a changeset. The
+    /// caller supplies fixed message strings, never the refused values.
+    /// </summary>
+    public static Task WriteUnprocessableEntityAsync(
+        HttpContext context,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> errors)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(errors);
+        if (errors.Count == 0)
+        {
+            throw new ArgumentException("A validation failure names at least one field.", nameof(errors));
+        }
+
+        context.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
+        return context.Response.WriteAsJsonAsync(
+            new PublicApiValidationErrorResponse(errors),
+            context.RequestAborted);
+    }
+
     /// <summary>
     /// The unexpected-failure detail: Phoenix's <c>ErrorJSON</c> status message for
     /// <c>500.json</c>.
@@ -156,3 +202,10 @@ public sealed record PublicApiError(
     [property: JsonPropertyName("detail")] string Detail,
     [property: JsonPropertyName("required_scopes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<string>? RequiredScopes = null);
+
+/// <summary>
+/// The <c>422</c> field-error envelope in the public OpenAPI document and at runtime: each
+/// refused field's messages under <c>errors</c>, keyed by the field's snake_case name.
+/// </summary>
+public sealed record PublicApiValidationErrorResponse(
+    [property: JsonPropertyName("errors")] IReadOnlyDictionary<string, IReadOnlyList<string>> Errors);

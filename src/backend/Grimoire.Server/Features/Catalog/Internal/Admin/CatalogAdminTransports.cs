@@ -63,13 +63,6 @@ internal sealed record CatalogRefreshJobResponse(
     [property: JsonPropertyName("data")] CatalogRefreshJobSummary Data);
 
 /// <summary>
-/// The <c>422</c> body of the public import: each refused field's messages under
-/// <c>errors</c>, keyed <c>source_kind</c>, <c>from_file</c>, or <c>sets_from_file</c>.
-/// </summary>
-internal sealed record PublicApiValidationErrorResponse(
-    [property: JsonPropertyName("errors")] IReadOnlyDictionary<string, IReadOnlyList<string>> Errors);
-
-/// <summary>
 /// The public, snake_case job summary: every field of the baseline contract, always present,
 /// with JSON null where there is no value or linked audit.
 /// </summary>

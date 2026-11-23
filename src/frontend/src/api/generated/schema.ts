@@ -411,6 +411,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/app-api/collection/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the signed-in user's collection groups */
+        get: operations["ListCollectionCards"];
+        put?: never;
+        /** Add copies to the signed-in user's collection */
+        post: operations["CreateCollectionCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/collection/cards/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch one collection group and its print */
+        get: operations["GetCollectionCard"];
+        put?: never;
+        post?: never;
+        /** Delete one collection group */
+        delete: operations["DeleteCollectionCard"];
+        options?: never;
+        head?: never;
+        /** Update one collection group */
+        patch: operations["UpdateCollectionCard"];
+        trace?: never;
+    };
     "/auth/{slug}": {
         parameters: {
             query?: never;
@@ -1135,6 +1172,130 @@ export interface components {
         };
         /** @enum {string} */
         CatalogUnavailableStateToken: "absent" | "incompatible" | "not_ready";
+        CollectionBrowserItemResponse: {
+            data: components["schemas"]["CollectionCardSummary"];
+            print: null | components["schemas"]["CollectionPrintRepresentation"];
+        };
+        CollectionBrowserListResponse: {
+            data: components["schemas"]["CollectionCardSummary"][];
+            meta: components["schemas"]["CollectionListMeta"];
+        };
+        CollectionCardCreateRequest: {
+            card: {
+                /** Format: int32 */
+                quantity: number;
+                /** @enum {string} */
+                finish: "unknown" | "nonfoil" | "foil" | "etched";
+                /** Format: uuid */
+                catalog_print_id?: null | string;
+                /** @enum {unknown} */
+                game?: "mtg" | "pokemon" | "lorcana" | "yugioh" | "other" | null;
+                name?: null | string;
+                set_code?: null | string;
+                collector_number?: null | string;
+                /** @enum {unknown} */
+                condition?: "mint" | "near_mint" | "light_played" | "moderately_played" | "heavily_played" | "damaged" | null;
+                notes?: null | string;
+            };
+        };
+        CollectionCardSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            catalog_print_id: null | string;
+            game: components["schemas"]["CollectionGame"];
+            name: string;
+            set_code: null | string;
+            collector_number: null | string;
+            /** Format: int32 */
+            copy_count: number;
+            /** Format: int32 */
+            quantity: number;
+            finish: components["schemas"]["CollectionFinish"];
+            condition: components["schemas"]["CollectionCondition"];
+            notes: null | string;
+            /** @description A decimal string that keeps its stored scale, or null. */
+            unit_price_usd: null | string;
+            unit_price_usd_display: null | string;
+            /** @description A decimal string that keeps its stored scale, or null. */
+            estimated_value_usd: null | string;
+            estimated_value_usd_display: null | string;
+            valuation_status: null | components["schemas"]["CollectionValuationStatus"];
+        };
+        CollectionCardUpdateRequest: {
+            card: {
+                /** Format: uuid */
+                catalog_print_id?: null | string;
+                /** @enum {unknown} */
+                game?: "mtg" | "pokemon" | "lorcana" | "yugioh" | "other" | null;
+                name?: null | string;
+                set_code?: null | string;
+                collector_number?: null | string;
+                /** Format: int32 */
+                quantity?: null | number;
+                /** @enum {unknown} */
+                finish?: "unknown" | "nonfoil" | "foil" | "etched" | null;
+                /** @enum {unknown} */
+                condition?: "mint" | "near_mint" | "light_played" | "moderately_played" | "heavily_played" | "damaged" | null;
+                notes?: null | string;
+            };
+        };
+        /** @enum {string} */
+        CollectionCondition: "mint" | "near_mint" | "light_played" | "moderately_played" | "heavily_played" | "damaged";
+        /** @enum {string} */
+        CollectionFinish: "unknown" | "nonfoil" | "foil" | "etched";
+        /** @enum {string} */
+        CollectionGame: "mtg" | "pokemon" | "lorcana" | "yugioh" | "other";
+        CollectionListMeta: {
+            sort: components["schemas"]["CollectionSort"];
+            stats: components["schemas"]["CollectionStatsRepresentation"];
+            pricing: components["schemas"]["CollectionPricingRepresentation"];
+        };
+        CollectionPricingRepresentation: {
+            status: components["schemas"]["CollectionPricingStatus"];
+            /** Format: date-time */
+            refreshed_at: null | string;
+            refreshed_at_display: null | string;
+        };
+        /** @enum {string} */
+        CollectionPricingStatus: "fresh" | "stale" | "missing";
+        CollectionPrintRepresentation: {
+            /** Format: uuid */
+            oracle_card_id: string;
+            set_name: string;
+            available_finishes: components["schemas"]["CollectionFinish"][];
+            default_finish: null | components["schemas"]["CollectionFinish"];
+        };
+        /** @enum {string} */
+        CollectionSort: "name_identity" | "value_desc";
+        CollectionStatsRepresentation: {
+            /** @description A decimal string that keeps its stored scale, or null. */
+            total_value_usd: null | string;
+            total_value_usd_display: null | string;
+            /** Format: int32 */
+            total_copies: number;
+            /** Format: int32 */
+            unique_cards: number;
+            /** Format: int32 */
+            priced_groups: number;
+            /** Format: int32 */
+            missing_finish_groups: number;
+            /** Format: int32 */
+            missing_price_groups: number;
+        };
+        CollectionUnavailableProblem: {
+            type: string;
+            title: string;
+            /** Format: int32 */
+            status: number;
+            instance: string;
+            traceId: string;
+            collectionState?: components["schemas"]["CollectionUnavailableStateToken"];
+        };
+        /** @enum {string} */
+        CollectionUnavailableStateToken: "absent" | "incompatible";
+        /** @enum {unknown} */
+        CollectionValuationStatus: "priced" | "missing_finish" | "missing_price" | null;
         ExternalLinkStartForm: {
             __RequestVerificationToken: string;
         };
@@ -2693,6 +2854,295 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["CatalogUnavailableProblem"];
+                };
+            };
+        };
+    };
+    ListCollectionCards: {
+        parameters: {
+            query?: {
+                /** @description name_identity (the default) or value_desc. Any other value selects name_identity. */
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionBrowserListResponse"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollectionUnavailableProblem"];
+                };
+            };
+        };
+    };
+    CreateCollectionCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionCardCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionCardSummary"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"] | components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict. Problem types: urn:grimoire:problem:collection-conflict, urn:grimoire:problem:principal-changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollectionUnavailableProblem"];
+                };
+            };
+        };
+    };
+    GetCollectionCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Collection card UUID, in its 36-character hyphenated form. Any other value is not found. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionBrowserItemResponse"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: urn:grimoire:problem:collection-card-not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollectionUnavailableProblem"];
+                };
+            };
+        };
+    };
+    DeleteCollectionCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Collection card UUID, in its 36-character hyphenated form. Any other value is not found. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: urn:grimoire:problem:collection-card-not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict. Problem types: urn:grimoire:problem:collection-conflict, urn:grimoire:problem:principal-changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollectionUnavailableProblem"];
+                };
+            };
+        };
+    };
+    UpdateCollectionCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Collection card UUID, in its 36-character hyphenated form. Any other value is not found. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionCardUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionCardSummary"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"] | components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: urn:grimoire:problem:collection-card-not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict. Problem types: urn:grimoire:problem:collection-conflict, urn:grimoire:problem:principal-changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollectionUnavailableProblem"];
                 };
             };
         };

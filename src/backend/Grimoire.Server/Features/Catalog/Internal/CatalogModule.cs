@@ -47,6 +47,11 @@ internal sealed class CatalogModule : IFeatureModule
         services.AddSingleton<ICatalogReadService, CatalogReadService>();
         services.AddSingleton<IDisplayLocaleResolver, DisplayLocaleResolver>();
 
+        // The contracts the collection consumes (migrate-collection design Decision 3).
+        services.AddSingleton<ICatalogPrintLookup, CatalogPrintLookup>();
+        services.AddSingleton<ICatalogDisplayFormatting, CatalogDisplayFormatting>();
+        services.AddSingleton<ICatalogPricingFreshness, CatalogPricingFreshnessReader>();
+
         // Catalog operations (task 4.1): each Slice 4 lane composes its own services,
         // job kinds, and schedules behind one call, so neither edits this module.
         services.AddCatalogIngestion();

@@ -108,6 +108,13 @@ public static class TargetMigrationStepOrder
     /// because the catalog's target job links reference <c>grimoire_operations.jobs</c>.
     /// </summary>
     public const int CatalogShape = 700;
+
+    /// <summary>
+    /// Create or verify the target-owned collection shape (manifest v1, <c>public.cards</c>)
+    /// and stamp its <c>target_shape_versions</c> row. It runs after the catalog shape step,
+    /// because <c>cards</c> references <c>catalog_prints</c>.
+    /// </summary>
+    public const int CollectionShape = 750;
 }
 
 /// <summary>

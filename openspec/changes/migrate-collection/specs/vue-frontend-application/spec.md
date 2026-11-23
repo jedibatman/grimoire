@@ -49,15 +49,12 @@ The Vue application SHALL provide a lazily loaded `collection` feature at `/card
 ## MODIFIED Requirements
 
 ### Requirement: Bounded Frontend Payload And Browser Storage
-
 The production frontend build SHALL keep initial JavaScript at or below 250 KiB gzip, the lazy catalog route group at or below 150 KiB gzip, the lazy accounts route group at or below 60 KiB gzip, the lazy `admin` route group at or below 60 KiB gzip, and the lazy `collection` route group at or below 60 KiB gzip, excluding images. The browser application MUST NOT place tokens, passwords, client secrets, or session material in Local Storage, Session Storage, IndexedDB, or URLs. The only permitted persistent browser-storage entry is the Local Storage theme preference `grimoire:theme`, holding `light` or `dark`; system mode removes it.
 
 #### Scenario: Check release bundle budgets
-
 - **WHEN** the production bundle report is evaluated in validation
 - **THEN** initial, catalog, accounts, admin, and collection JavaScript remain within their gzip budgets
 
 #### Scenario: Inspect browser storage
-
 - **WHEN** any release browser test completes
 - **THEN** browser storage holds at most the `grimoire:theme` entry with a permitted value, and storage and the current URL contain no identity secret or token material

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import ManaSymbols from '@/shared/cards/ManaSymbols.vue'
 import { safeHttpsUrl } from '@/shared/cards/presentation'
+import { catalogUrlContextKey } from '@/shared/catalogExtensions'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
 import CatalogFiltersDialog from './CatalogFiltersDialog.vue'
@@ -14,6 +15,7 @@ import { catalogFilterOptionsQuery, catalogSearchQuery } from './queries'
 import {
   activeFilterCount,
   catalogFilterKeys,
+  defaultCatalogListState,
   isCanonicalCatalogQuery,
   maxSearchCodePoints,
   parseCatalogQuery,
@@ -34,7 +36,15 @@ const filterDebounceMs = 300
 const route = useRoute()
 const router = useRouter()
 
-const state = computed(() => parseCatalogQuery(route.query))
+// Extra URL state the app layer may provide; without it the catalog keeps only its own keys.
+const urlContext = inject(catalogUrlContextKey, null) ?? undefined
+
+/** The canonical query for a state, keeping the provided URL context. */
+function queryFor(next: CatalogListState) {
+  return toCatalogQuery(next, urlContext)
+}
+
+const state = computed(() => parseCatalogQuery(route.query, urlContext))
 const tooLong = computed(() => searchTextTooLong(state.value.q))
 
 // The state the results query reads. It follows the URL at once, except that filter toggles in
@@ -49,7 +59,7 @@ function endFilterBurst(): void {
   clearTimeout(filterTimer)
   filterTimer = undefined
   filterBurst = false
-  queryState.value = parseCatalogQuery(route.query)
+  queryState.value = parseCatalogQuery(route.query, urlContext)
 }
 
 watch(state, (next) => {
@@ -62,9 +72,14 @@ watch(state, (next) => {
   queryState.value = next
 })
 
+// The provided context can hold the search back (pack add before an opened set is chosen).
+const withheld = computed(
+  () => urlContext?.withholdResults(queryState.value.context ?? {}, queryState.value.sets) ?? false,
+)
+
 const { data, isError, isFetching, isPending, isPlaceholderData, refetch } = useQuery(() => ({
   ...catalogSearchQuery(queryState.value),
-  enabled: !searchTextTooLong(queryState.value.q),
+  enabled: !searchTextTooLong(queryState.value.q) && !withheld.value,
   placeholderData: keepPreviousData,
 }))
 
@@ -84,8 +99,8 @@ const optionsStatus = computed(() => {
 watch(
   () => route.query,
   (current) => {
-    if (route.name === 'catalog' && !isCanonicalCatalogQuery(current)) {
-      void router.replace({ name: 'catalog', query: toCatalogQuery(state.value) })
+    if (route.name === 'catalog' && !isCanonicalCatalogQuery(current, urlContext)) {
+      void router.replace({ name: 'catalog', query: queryFor(state.value) })
     }
   },
   { immediate: true },
@@ -108,13 +123,13 @@ watch(draft, (value) => {
     return
   }
   searchTimer = setTimeout(() => {
-    void router.replace({ name: 'catalog', query: toCatalogQuery({ ...state.value, q: value, page: 1 }) })
+    void router.replace({ name: 'catalog', query: queryFor({ ...state.value, q: value, page: 1 }) })
   }, searchDebounceMs)
 })
 
 function search(): void {
   clearTimeout(searchTimer)
-  void router.push({ name: 'catalog', query: toCatalogQuery({ ...state.value, q: draft.value, page: 1 }) })
+  void router.push({ name: 'catalog', query: queryFor({ ...state.value, q: draft.value, page: 1 }) })
 }
 
 onBeforeUnmount(() => {
@@ -149,7 +164,7 @@ function toggleFilter(key: CatalogFilterKey, value: string): void {
       endFilterBurst()
     }
   }
-  void router.replace({ name: 'catalog', query: toCatalogQuery(next) }).then(
+  void router.replace({ name: 'catalog', query: queryFor(next) }).then(
     (failure) => settled(failure === undefined),
     () => settled(false),
   )
@@ -175,12 +190,12 @@ const chips = computed(() =>
     state.value[key].map((value) => ({
       key: `${key}:${value}`,
       label: chipLabel(key, value),
-      to: { name: 'catalog', query: toCatalogQuery(withoutFilterValue(state.value, key, value)) } satisfies RouteLocationRaw,
+      to: { name: 'catalog', query: queryFor(withoutFilterValue(state.value, key, value)) } satisfies RouteLocationRaw,
     })),
   ),
 )
 const filterCount = computed(() => activeFilterCount(state.value))
-const clearFiltersTo = computed<RouteLocationRaw>(() => ({ name: 'catalog', query: toCatalogQuery(withoutFilters(state.value)) }))
+const clearFiltersTo = computed<RouteLocationRaw>(() => ({ name: 'catalog', query: queryFor(withoutFilters(state.value)) }))
 
 const outcome = computed(() => data.value)
 // A search has no resource identity, so a bare 404 means the route is missing, not a card.
@@ -191,14 +206,18 @@ const problem = computed(() => {
   const found = outcome.value.problem
   return found.kind === 'not-found' ? { ...found, kind: 'unexpected' as const } : found
 })
-const result = computed(() => (outcome.value?.ok ? outcome.value.data : null))
-const showProblem = computed(() => !tooLong.value && (isError.value || problem.value !== null))
-const loading = computed(() => !tooLong.value && isPending.value)
+// A withheld search shows no results, not even the previous search's placeholder.
+const result = computed(() => (!withheld.value && outcome.value?.ok ? outcome.value.data : null))
+const showProblem = computed(() => !tooLong.value && !withheld.value && (isError.value || problem.value !== null))
+const loading = computed(() => !tooLong.value && !withheld.value && isPending.value)
 const refreshing = computed(() => isPlaceholderData.value && isFetching.value)
 
 const statusText = computed(() => {
   if (tooLong.value) {
     return 'The search text is too long.'
+  }
+  if (withheld.value) {
+    return 'Choose the opened set to see results.'
   }
   if (loading.value || refreshing.value) {
     return 'Loading catalog…'
@@ -225,12 +244,21 @@ const matchCount = computed(() => {
 const hasStartOver = computed(() => state.value.page > 1 || state.value.q !== '' || filterCount.value > 0)
 
 function pageTo(page: number): RouteLocationRaw {
-  return { name: 'catalog', query: toCatalogQuery({ ...state.value, page }) }
+  return { name: 'catalog', query: queryFor({ ...state.value, page }) }
 }
 
 function detailTo(id: string): RouteLocationRaw {
-  return { name: 'catalog-card', params: { id }, query: toCatalogQuery(state.value) }
+  return { name: 'catalog-card', params: { id }, query: queryFor(state.value) }
 }
+
+/** A fresh search that keeps the provided URL context; with none, the bare list. */
+const startOverTo = computed<RouteLocationRaw>(() => {
+  const fresh: CatalogListState = { ...defaultCatalogListState, sets: [], rarities: [], colors: [], types: [] }
+  if (state.value.context) {
+    fresh.context = state.value.context
+  }
+  return { name: 'catalog', query: queryFor(fresh) }
+})
 
 // Paging replaces the list under the activated link, so move focus to the results heading. Only
 // pagination does this; a search keeps focus in the search form. RouterLink's own click handler
@@ -260,7 +288,7 @@ const resultsRegion = useTemplateRef<HTMLElement>('results-region')
 // Retry and Start Over replace the panel that holds them; keep focus in the results region
 // instead of letting it fall to the page body.
 useFocusRecovery(
-  () => [loading.value, showProblem.value, result.value, tooLong.value, hasStartOver.value],
+  () => [loading.value, showProblem.value, result.value, tooLong.value, hasStartOver.value, withheld.value],
   resultsRegion,
   resultsRegion,
 )
@@ -404,7 +432,7 @@ function retry(): void {
         </p>
         <RouterLink
           class="text-link"
-          :to="{ name: 'catalog' }"
+          :to="startOverTo"
         >
           Start Over
         </RouterLink>
@@ -437,7 +465,7 @@ function retry(): void {
         <RouterLink
           v-if="hasStartOver"
           class="text-link"
-          :to="{ name: 'catalog' }"
+          :to="startOverTo"
         >
           Start Over
         </RouterLink>

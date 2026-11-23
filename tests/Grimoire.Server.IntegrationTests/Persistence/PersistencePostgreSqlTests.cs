@@ -5,6 +5,7 @@ using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Http;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.Reading;
+using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Microsoft.Extensions.DependencyInjection;
@@ -75,6 +76,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
             table.StartsWith("grimoire_identity.", StringComparison.Ordinal) ||
             table.StartsWith("grimoire_operations.", StringComparison.Ordinal) ||
             table is "public.users" or "public.external_identities" ||
+            table == CollectionShape.QualifiedTableName ||
             CatalogShape.QualifiedTableNames.Contains(table),
             table));
         Assert.Contains("grimoire_platform.target_shape_versions", targetTables);
@@ -84,6 +86,12 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Contains("grimoire_operations.jobs", targetTables);
         Assert.Contains("grimoire_operations.qrtz_triggers", targetTables);
         Assert.All(CatalogShape.QualifiedTableNames, table => Assert.Contains(table, targetTables));
+        Assert.Contains(CollectionShape.QualifiedTableName, targetTables);
+        Assert.Equal(
+            $"{CollectionShape.ManifestVersion}|{CollectionShapeStep.OriginCreated}",
+            await fixture.ScalarTargetAdminAsync<string>(
+                "SELECT manifest_version || '|' || origin FROM grimoire_platform.target_shape_versions WHERE shape = 'collection';",
+                cancellationToken));
         Assert.Contains(targetTables, static table =>
             table.Contains("migrations", StringComparison.OrdinalIgnoreCase));
 

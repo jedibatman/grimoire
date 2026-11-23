@@ -691,10 +691,13 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
         await using var services = TargetServices.Create(TargetRuntimeMode.Migrate, fixture.TargetSettings());
         var steps = services.GetServices<ITargetMigrationStep>().OrderBy(static step => step.Order).ToList();
 
-        Assert.IsType<CatalogShapeStep>(steps[^1]);
-        Assert.Equal(TargetMigrationStepOrder.CatalogShape, steps[^1].Order);
+        // The collection shape step (750) follows it, because cards references catalog_prints.
+        var catalog = Assert.Single(steps, static step => step is CatalogShapeStep);
+        var index = steps.IndexOf(catalog);
+        Assert.Equal(TargetMigrationStepOrder.CatalogShape, catalog.Order);
         Assert.Equal(700, TargetMigrationStepOrder.CatalogShape);
-        Assert.Equal(TargetMigrationStepOrder.OperationsMigrations, steps[^2].Order);
+        Assert.Equal(TargetMigrationStepOrder.OperationsMigrations, steps[index - 1].Order);
+        Assert.Equal(TargetMigrationStepOrder.CollectionShape, steps[index + 1].Order);
     }
 
     // Grants and facts (task 3.2).
@@ -1060,7 +1063,7 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     /// <summary>Every platform and catalog fact the web role violates, in evaluation order.</summary>
     private async Task<IReadOnlyList<string>> ViolationsAsync(string role)
     {
-        var facts = PlatformMigrationRunner.PlatformFacts([.. CatalogShape.QualifiedTableNames, "public.users", "public.external_identities"])
+        var facts = PlatformMigrationRunner.PlatformFacts([.. CatalogShape.QualifiedTableNames, "public.cards", "public.users", "public.external_identities"])
             .Concat(new CatalogShapeStep(NullLogger<CatalogShapeStep>.Instance).PrivilegeFacts);
         await using var connection = new NpgsqlConnection(fixture.TargetMigratorConnectionString);
         await connection.OpenAsync(Cancellation);

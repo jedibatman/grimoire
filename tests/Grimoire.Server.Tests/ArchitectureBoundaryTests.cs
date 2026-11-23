@@ -41,6 +41,11 @@ public sealed class ArchitectureBoundaryTests
     private const string CatalogNamespace = $"{FeatureNamespace}.Catalog";
     private const string CatalogInternal = $"{CatalogNamespace}.Internal";
     private const string OperationsNamespace = $"{FeatureNamespace}.Operations";
+    private const string CollectionNamespace = $"{FeatureNamespace}.Collection";
+    private const string CollectionInternal = $"{CollectionNamespace}.Internal";
+
+    /// <summary>The Collection internal areas of migrate-collection design Decision 3.</summary>
+    private static readonly string[] CollectionInternalAreas = ["Http", "Mutation", "Persistence", "Reading", "Rules"];
 
     /// <summary>
     /// The Catalog internal areas of design Decision 3, plus the Slice 4 catalog operations
@@ -219,6 +224,7 @@ public sealed class ArchitectureBoundaryTests
     [InlineData("Accounts")]
     [InlineData("Catalog")]
     [InlineData("Operations")]
+    [InlineData("Collection")]
     public void FeatureInternalsNeverUseALegacyConnection(string feature)
     {
         string[] legacyConnectionTypes =
@@ -411,6 +417,75 @@ public sealed class ArchitectureBoundaryTests
             .Should()
             .NotDependOnAny(FeatureInternals("Accounts"))
             .Because("Catalog reads the caller only through the Accounts contracts");
+
+        Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
+    }
+
+    [Fact]
+    public void CollectionInternalsFollowTheDesignLayout()
+    {
+        var collectionInternals = ServerAssembly
+            .GetTypes()
+            .Where(static type => !type.IsNested && IsNamespaceWithin(type.Namespace, CollectionInternal))
+            .ToArray();
+
+        Assert.NotEmpty(collectionInternals);
+        Assert.Empty(collectionInternals
+            .Where(static type => !IsCollectionLayoutPlacement(
+                type.Namespace,
+                typeof(IFeatureModule).IsAssignableFrom(type)))
+            .Select(static type => type.FullName));
+        Assert.False(IsCollectionLayoutPlacement(CollectionInternal, isFeatureModule: false));
+        Assert.False(IsCollectionLayoutPlacement($"{CollectionInternal}.Search", isFeatureModule: false));
+        Assert.Empty(FindProductRuleConventionViolations(ServerAssembly
+            .GetTypes()
+            .Where(static type => IsNamespaceWithin(type.Namespace, CollectionNamespace))));
+    }
+
+    /// <summary>
+    /// Collection reads the caller and the catalog only through their published contracts
+    /// (migrate-collection design Decision 3).
+    /// </summary>
+    [Theory]
+    [InlineData("Accounts")]
+    [InlineData("Catalog")]
+    [InlineData("Operations")]
+    public void CollectionNeverDependsOnAnotherFeaturesInternals(string feature)
+    {
+        var collection = Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern(CollectionNamespace));
+        Assert.NotEmpty(collection.GetObjects(ServerArchitecture));
+        Assert.NotEmpty(FeatureInternals(feature).GetObjects(ServerArchitecture));
+
+        var rule = Types()
+            .That()
+            .Are(collection)
+            .Should()
+            .NotDependOnAny(FeatureInternals(feature))
+            .Because($"Collection reaches {feature} only through its contracts");
+
+        Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
+    }
+
+    /// <summary>Catalog never depends on Collection: the dependency runs one way.</summary>
+    [Fact]
+    public void CatalogNeverDependsOnCollection()
+    {
+        var catalog = Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern(CatalogNamespace));
+        var collection = Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern(CollectionNamespace));
+        Assert.NotEmpty(collection.GetObjects(ServerArchitecture));
+
+        var rule = Types()
+            .That()
+            .Are(catalog)
+            .Should()
+            .NotDependOnAny(collection)
+            .Because("Collection consumes catalog contracts; Catalog knows nothing of Collection");
 
         Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
     }
@@ -761,6 +836,16 @@ public sealed class ArchitectureBoundaryTests
         }
 
         return [.. violations];
+    }
+
+    private static bool IsCollectionLayoutPlacement(string? namespaceName, bool isFeatureModule)
+    {
+        if (namespaceName is not null && namespaceName.Equals(CollectionInternal, StringComparison.Ordinal))
+        {
+            return isFeatureModule;
+        }
+
+        return CollectionInternalAreas.Any(area => IsNamespaceWithin(namespaceName, $"{CollectionInternal}.{area}"));
     }
 
     private static bool IsCatalogLayoutPlacement(string? namespaceName, bool isFeatureModule)

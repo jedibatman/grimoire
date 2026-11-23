@@ -10,6 +10,8 @@ const frontendRoot = fileURLToPath(new URL('.', import.meta.url))
 const appTypeScriptConfig = fileURLToPath(new URL('./tsconfig.app.json', import.meta.url))
 const dynamicImportSourceMessage =
   'Dynamic import sources must be ordinary string literals so architecture boundaries remain analyzable.'
+const collectionEntrypointMessage =
+  'The collection entrypoint is initial JavaScript: use only `import type` and `import()` here, never a static value import or re-export.'
 
 export default tseslint.config(
   {
@@ -132,6 +134,33 @@ export default tseslint.config(
               allow: { to: { element: { type: 'generated-api' } } },
             },
           ],
+        },
+      ],
+    },
+  },
+  {
+    // The app router imports this entrypoint statically, so whatever it imports by value would be
+    // initial. Flat config replaces the `src/**` options for this rule, so the dynamic-import
+    // selector is repeated.
+    files: ['src/features/collection/index.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'ImportExpression[source.type!="Literal"]',
+          message: dynamicImportSourceMessage,
+        },
+        {
+          selector: 'ImportDeclaration[importKind!="type"]',
+          message: collectionEntrypointMessage,
+        },
+        {
+          selector: 'ExportNamedDeclaration[source]',
+          message: collectionEntrypointMessage,
+        },
+        {
+          selector: 'ExportAllDeclaration',
+          message: collectionEntrypointMessage,
         },
       ],
     },

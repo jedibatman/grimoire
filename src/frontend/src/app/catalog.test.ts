@@ -1158,6 +1158,57 @@ describe('catalog print detail route', () => {
   })
 })
 
+describe('catalog collection URL context', () => {
+  const returnCardId = '0b9f3c1e-6d2a-4c11-9b7e-2f5a8d4c6e10'
+
+  it('drops unsupported collection values and keeps the rest on the address and links', async () => {
+    const requests = serveList(() => HttpResponse.json(searchPage([bolt], { mode: 'search' })))
+
+    await renderApp(`/catalog/mtg/cards?q=bolt&acquisition_context=PACK&return_to=show&return_to_card_id=${returnCardId}&add_print=true`)
+
+    await waitFor(() =>
+      expect(currentUrl()).toBe(`/catalog/mtg/cards?q=bolt&return_to_card_id=${returnCardId}&return_to=show`),
+    )
+    const link = await screen.findByRole('link', { name: 'Lightning Bolt' })
+    expect(link.getAttribute('href')).toBe(`/catalog/mtg/cards/${boltId}?q=bolt&return_to_card_id=${returnCardId}&return_to=show`)
+    expect(requests).toEqual([listRequest({ q: 'bolt' })])
+  })
+
+  it('makes no search request in the pack context until an opened set is chosen', async () => {
+    server.use(http.get(filterOptionsUrl, () => HttpResponse.json({ data: filterOptions() })))
+    const requests = serveList(() => HttpResponse.json(searchPage([bolt])))
+
+    const router = await renderApp('/catalog/mtg/cards?acquisition_context=pack')
+
+    await waitFor(() => expect(catalogStatus()).toBe('Choose the opened set to see results.'))
+    expect(screen.queryByRole('link', { name: 'Lightning Bolt' })).toBeNull()
+    expect(requests).toEqual([])
+
+    await router.replace({ name: 'catalog', query: { 'sets[]': 'LEA', acquisition_context: 'pack' } })
+    await screen.findByRole('link', { name: 'Lightning Bolt' })
+    expect(requests).toEqual([listRequest({ sets: ['LEA'] })])
+  })
+
+  it('carries the context from detail links but never the add-print keys', async () => {
+    serveDetail()
+
+    await renderApp(
+      `/catalog/mtg/cards/${boltId}?acquisition_context=single_card&add_print=true&catalog_print_id=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6`,
+    )
+
+    await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
+    expect(screen.getByRole('link', { name: 'Back To Search' }).getAttribute('href')).toBe(
+      '/catalog/mtg/cards?acquisition_context=single_card',
+    )
+    const prints = screen.getByRole('region', { name: 'Prints' })
+    await waitFor(() =>
+      expect(within(prints).getByRole('link', { current: true }).getAttribute('href')).toBe(
+        '/catalog/mtg/prints/print-lea?acquisition_context=single_card',
+      ),
+    )
+  })
+})
+
 describe('browser storage', () => {
   it('stores nothing in Web Storage, cookies, or the URL fragment across catalog flows', async () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem')

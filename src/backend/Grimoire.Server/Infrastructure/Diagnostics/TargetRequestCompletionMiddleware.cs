@@ -57,6 +57,7 @@ internal sealed class TargetRequestCompletionMiddleware(
                 3,
                 MidpointRounding.AwayFromZero);
             var catalogState = TargetDiagnosticContext.GetCatalogState(context);
+            var collectionState = TargetDiagnosticContext.GetCollectionState(context);
 
             if (outcome is "server_error" or "cancelled")
             {
@@ -66,7 +67,8 @@ internal sealed class TargetRequestCompletionMiddleware(
                     matchedRoute,
                     outcome,
                     elapsedMs,
-                    catalogState);
+                    catalogState,
+                    collectionState);
             }
             else
             {
@@ -76,7 +78,8 @@ internal sealed class TargetRequestCompletionMiddleware(
                     matchedRoute,
                     outcome,
                     elapsedMs,
-                    catalogState);
+                    catalogState,
+                    collectionState);
             }
         }
     }

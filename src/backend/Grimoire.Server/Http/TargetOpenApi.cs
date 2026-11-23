@@ -33,6 +33,7 @@ internal static class TargetOpenApi
     public const string AccountTag = "Account";
     public const string AdminTag = "Admin";
     public const string CatalogTag = "Catalog";
+    public const string CollectionTag = "Collection";
     public const string ExternalSignInTag = "ExternalSignIn";
     public const string HealthTag = "Health";
     public const string ProblemTypesExtension = "x-grimoire-problem-types";
@@ -45,7 +46,7 @@ internal static class TargetOpenApi
     private const string DocumentTitle = "Grimoire Target API";
     private const string DocumentVersion = "1";
     private const string DocumentDescription =
-        "Target-owned operations of the .NET/Vue rewrite. Operations tagged Account and Catalog serve " +
+        "Target-owned operations of the .NET/Vue rewrite. Operations tagged Account, Catalog, and Collection serve " +
         "the first-party browser under /app-api. Operations tagged ExternalSignIn are browser " +
         "form posts and redirects under /auth for upstream OpenID Connect providers. None of them is part " +
         "of the versioned /api/v1 contract, which the public document at /api/openapi describes.";
@@ -104,6 +105,11 @@ internal static class TargetOpenApi
                     },
                     new()
                     {
+                        Name = CollectionTag,
+                        Description = "The signed-in user's collection for the browser. Not /api/v1."
+                    },
+                    new()
+                    {
                         Name = ExternalSignInTag,
                         Description = "Browser form posts and redirects for upstream OpenID Connect sign-in and linking. Never fetched. Not /api/v1."
                     },
@@ -151,6 +157,11 @@ internal static class TargetOpenApi
                     {
                         Name = CatalogTag,
                         Description = "MTG catalog reads. Requires the catalog:read scope."
+                    },
+                    new()
+                    {
+                        Name = CollectionTag,
+                        Description = "The resource owner's collection cards. Requires the cards:read or cards:write scope."
                     },
                     new()
                     {

@@ -3,6 +3,7 @@ using System.Text;
 using DotNet.Testcontainers.Builders;
 using Grimoire.Server.Features.Accounts.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
+using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Operations.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
@@ -337,6 +338,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
                 public.catalog_sets
                 TO target_web;
             GRANT TEMPORARY ON DATABASE grimoire_target_test TO target_web;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.cards TO target_web;
             """;
 
         await ExecuteTargetAdminAsync(sql, cancellationToken);
@@ -401,7 +403,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     /// <summary>
     /// Builds every target object without <c>migrate</c>: the platform migrations, the
     /// adopted identity shape's create DDL, the identity and Operations migrations, and
-    /// the v3 catalog shape's create DDL, as the migration role, with no marker, no
+    /// the v3 catalog shape's and v1 collection shape's create DDL, as the migration role, with no marker, no
     /// shape-version row, and no grant.
     /// </summary>
     public async Task ApplyTargetMigrationsDirectlyAsync(CancellationToken cancellationToken)
@@ -424,6 +426,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         await ExecuteTargetMigratorAsync(
             CatalogShapeDdl.ExtensionsSql + CatalogShapeDdl.CreatePhoenixShapeSql + CatalogShapeDdl.TargetAdditionsSql,
             cancellationToken);
+        await ExecuteTargetMigratorAsync(CollectionShapeDdl.CreateSql, cancellationToken);
     }
 
     /// <summary>

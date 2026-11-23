@@ -9,11 +9,15 @@
 //            entries, minus anything already in the initial closure      <=  61440 bytes
 //   admin    the static-import closure of the lazy src/features/admin/
 //            entries, minus anything already in the initial closure      <=  61440 bytes
+//   collection the static-import closure of the lazy src/features/collection/
+//            entries, minus anything already in the initial closure      <=  61440 bytes
 //
 // The session guard and session-status query are statically imported by the router, so they
 // are part of the initial closure and count against the initial budget, not the accounts one.
 // The same holds for the admin route records and the administrator guard; only the admin views,
-// their adapter calls, and their copy are in the admin group.
+// their adapter calls, and their copy are in the admin group. The collection route records and
+// slot loaders in src/features/collection/index.ts are initial for the same reason; lint keeps
+// that module free of static value imports, so everything else of the collection is lazy.
 // A chunk shared by two lazy groups (but not initial) counts against both.
 //
 // Every emitted JavaScript file must belong to one of these groups, so a new lazy import
@@ -35,6 +39,7 @@ const budgets = {
   catalog: 153_600,
   accounts: 61_440,
   admin: 61_440,
+  collection: 61_440,
 }
 const htmlEntry = 'index.html'
 const defaultRouteSourcePrefix = 'src/features/home/'
@@ -45,6 +50,7 @@ const lazyGroups = [
   ['catalog', 'src/features/catalog/'],
   ['accounts', 'src/features/accounts/'],
   ['admin', 'src/features/admin/'],
+  ['collection', 'src/features/collection/'],
 ]
 
 function readManifest() {

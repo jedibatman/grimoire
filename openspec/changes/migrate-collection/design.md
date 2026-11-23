@@ -88,7 +88,7 @@ The umbrella's Decision 2 row and dependency graph gain the ingestion prerequisi
 | `set_code`, `collector_number`, `notes` | `varchar(255)` null |
 | `quantity` | `integer` not null, default `1` |
 | `condition` | `varchar(255)` not null, default `'near_mint'::character varying` |
-| `finish` | `varchar(255)` not null, no default |
+| `finish` | `varchar(255)` not null, default `NULL::character varying` (Phoenix's migration adds the column with an explicit null default, which the capture keeps; task 2.1) |
 | `user_id` | `uuid` not null, `cards_user_id_fkey` to `users(id)` `ON DELETE CASCADE` |
 | `catalog_print_id` | `uuid` null, `cards_catalog_print_id_fkey` to `catalog_prints(id)` `ON DELETE SET NULL` |
 | `inserted_at`, `updated_at` | `timestamp(0) without time zone` not null |
@@ -177,7 +177,7 @@ The C# port reproduces `Grimoire.Collection` and `Collection.Card`, including th
   - `game`, `finish`, and `condition` accept only their exact lowercase values.
   - `catalog_print_id` accepts a 36-character hyphenated UUID in either case. Anything else is `is invalid`, a deliberate fix (Decision 11).
 - **Normalization:** trim `name` and `collector_number`; trim and uppercase `set_code`; trim `notes` and `catalog_print_id`, with blank becoming no value.
-- **Defaults:** on create, `game` defaults to `mtg` and `condition` to `near_mint`. The Ecto schema defaults `finish` to `unknown` (the column has no default), so a create that omits `finish` fails with `finish: must be selected for new collection entries`, not `can't be blank`. A create with `finish` `null` or `""` casts to no value and fails with `can't be blank`. The differential corpus has a row for each.
+- **Defaults:** on create, `game` defaults to `mtg` and `condition` to `near_mint`. The Ecto schema defaults `finish` to `unknown` (the column's only default is `NULL`), so a create that omits `finish` fails with `finish: must be selected for new collection entries`, not `can't be blank`. A create with `finish` `null` or `""` casts to no value and fails with `can't be blank`. The differential corpus has a row for each.
 - **Catalog identity:**
   - The print reference is resolved first: from the request when the member is present (a JSON `null` means none), otherwise from the existing group.
   - A resolved print forces `game` `mtg` and the print's `name`, `set_code`, and `collector_number`. So an update that changes `game` while a print stays referenced keeps `mtg`.
@@ -269,6 +269,9 @@ Phoenix reads a group's rows outside any transaction and then writes them, so tw
   - A body that is not valid JSON, a top-level value that is not an object, or a missing `card` member answers `400` with `errors.detail` `"Bad Request"` before the identifier is read. A present `card` that is `null` or not an object answers `400` with the same body after the identifier and ownership checks above.
   - A present non-JSON `Content-Type` answers `415` with `errors.detail` (Decision 11). A missing `Content-Type` is read as JSON.
   - The binder reads the raw object loosely (Decision 4 casting), not through the strict global serializer.
+  - A body over 16 KiB, the account and import routes' limit, is a malformed body.
+- **Collection gate placement:** Phoenix has no gate, so the target places it after scope (and, on the browser, after the session and request protection) and before the media type, the body, and the identifier. An unavailable collection is `503` whatever the body or identifier.
+- **Body (browser):** the browser transport has no `415`. A non-JSON `Content-Type`, a malformed body, or a missing or non-object `card` answers the `400` validation Problem with `{"card": ["is invalid"]}`.
 - **Identifier:** only the 36-character hyphenated UUID form, in either case. Anything else is `400` `"Bad Request"` on `/api/v1`, as Phoenix answers its cast error, and the not-found state on `/app-api`. Identifiers bind as strings, so a malformed value never falls through to a fallback.
 - **Validation:** `422` with `{"errors": {field: [message, …]}}`, through a new `PublicApiFailures.WriteUnprocessableEntityAsync`. The browser gets the same keys (snake_case, Decision 9) and messages in a `400` validation Problem.
 - **Unavailable:** `503` `errors.detail` "The target collection is unavailable. Run the target migrate step." on `/api/v1`; the browser Problem carries `collectionState` `absent` or `incompatible`.
@@ -703,3 +706,14 @@ Closeout: no further material feedback.
 | W3 | P3 | No proof the rule rejects a `.vue` re-export | Confirmed: `check-boundaries.mjs` already lints live sources with `ESLint.lintText` | A live case linting a `.vue` re-export from collection's `index.ts` path and asserting rejection (Decision 9, task 2.4) |
 
 Closeout: the Vue, browser, and accessibility lane's Round 6 rereview found no P1 or P2. Two implementation notes carry into task 2.4: the file uses `import type` only, because the override also rejects inline type imports and `export type … from`, and the live `check-boundaries.mjs` case filters for the `no-restricted-syntax` message, since a missing `.vue` target can also raise `boundaries/no-unknown-dependencies`. With the combined lane's Round 3 closeout, every plan-review lane for this change has closed with no material feedback.
+
+## Implementation Review Evidence
+
+### Slice 2 Foundations (2026-11-23)
+
+| Lane | Material Findings | Outcome |
+| --- | --- | --- |
+| Independent implementation review, round 1 | 1: the 2.5 spike README still said nothing had run | The README records the real endpoint-mode run |
+| Independent implementation review, round 2 | 0 | Closed |
+
+Round 1's minor findings: the `finish` default wording (fixed), browser `DELETE` declaring the validation `400` (fixed), missing `items_pkey`, `catalog_prints` referenceability, and over-16 KiB body cases (added), untested `CatalogPrintLookup` and `CatalogPricingFreshnessReader` (assigned to Lane D in task 3.1), the component move mixed with behavior changes (landed alone first), and the catalog withholding pack-context results before the collection UI exists (noted for Lane V).

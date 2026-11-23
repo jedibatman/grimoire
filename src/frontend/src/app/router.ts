@@ -6,6 +6,7 @@ import NotFoundView from '@/app/NotFoundView.vue'
 import { accountRoutes } from '@/features/accounts'
 import { adminRoutes } from '@/features/admin'
 import { catalogRoutes } from '@/features/catalog'
+import { collectionRoutes } from '@/features/collection'
 import { dropHeldLinkToken, signInRedirect } from '@/shared/returnNavigation'
 import {
   administratorDeniedRedirect,
@@ -39,6 +40,7 @@ export function createAppRouter(history: RouterHistory, queryClient: QueryClient
       })),
       ...accountRoutes,
       ...adminRoutes,
+      ...collectionRoutes,
       {
         path: '/:pathMatch(.*)*',
         name: 'not-found',

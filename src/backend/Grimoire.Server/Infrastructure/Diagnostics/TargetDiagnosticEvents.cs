@@ -12,27 +12,29 @@ internal static partial class TargetDiagnosticEvents
         EventId = 1000,
         EventName = "RequestCompleted",
         Level = LogLevel.Information,
-        Message = "Request completed traceId={traceId} route={route} outcome={outcome} elapsedMs={elapsedMs} catalogState={catalogState}")]
+        Message = "Request completed traceId={traceId} route={route} outcome={outcome} elapsedMs={elapsedMs} catalogState={catalogState} collectionState={collectionState}")]
     public static partial void RequestCompleted(
         ILogger logger,
         string traceId,
         string route,
         string outcome,
         double elapsedMs,
-        string? catalogState);
+        string? catalogState,
+        string? collectionState);
 
     [LoggerMessage(
         EventId = 1001,
         EventName = "RequestFailed",
         Level = LogLevel.Warning,
-        Message = "Request failed traceId={traceId} route={route} outcome={outcome} elapsedMs={elapsedMs} catalogState={catalogState}")]
+        Message = "Request failed traceId={traceId} route={route} outcome={outcome} elapsedMs={elapsedMs} catalogState={catalogState} collectionState={collectionState}")]
     public static partial void RequestFailed(
         ILogger logger,
         string traceId,
         string route,
         string outcome,
         double elapsedMs,
-        string? catalogState);
+        string? catalogState,
+        string? collectionState);
 
     [LoggerMessage(
         EventId = 1100,

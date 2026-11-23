@@ -53,6 +53,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Features/Catalog/Internal/Persistence/CatalogShape.v3.json" />
+    <EmbeddedResource Include="Features/Collection/Internal/Persistence/CollectionShape.v1.json" />
     <EmbeddedResource Include="Infrastructure/Persistence/LegacyIdentity/LegacyIdentityShape.v1.json" />
     <EmbeddedResource Include="Features/Catalog/Internal/Symbology/symbology.v1.json" />
   </ItemGroup>

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
 
@@ -16,7 +17,7 @@ namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 internal static class CatalogShape
 {
     /// <summary>The <c>target_shape_versions</c> key the catalog step stamps.</summary>
-    public const string ShapeName = "catalog";
+    public const string ShapeName = CatalogShapeVersion.ShapeName;
 
     private static readonly Lazy<CatalogShapeManifest> CurrentManifest = new(CatalogShapeManifest.Load);
 
@@ -223,7 +224,7 @@ internal sealed class CatalogShapeManifest
         var baseLines = baseShape.CanonicalLines();
         var obanLines = ObanSnapshot(document.ObanForeignKeys).CanonicalLines();
 
-        if (!document.Version.Equals("v3", StringComparison.Ordinal) ||
+        if (!document.Version.Equals(CatalogShapeVersion.ManifestVersion, StringComparison.Ordinal) ||
             baseShape.Extensions.Count != 2 ||
             !baseShape.QualifiedTableNames.SequenceEqual(CatalogShape.QualifiedTableNames, StringComparer.Ordinal) ||
             baseShape.Columns.Count == 0 ||

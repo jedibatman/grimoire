@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
-import { computed, ref, useTemplateRef, watch, watchEffect, type Ref } from 'vue'
+import { computed, inject, ref, useTemplateRef, watch, watchEffect, type Ref } from 'vue'
 import { RouterLink, useRoute, type RouteLocationRaw } from 'vue-router'
 
 import { printFlavorName, type ApiOutcome, type ApiProblem, type CatalogPrint } from '@/api'
 import ManaSymbols from '@/shared/cards/ManaSymbols.vue'
 import { safeHttpsUrl } from '@/shared/cards/presentation'
 import SetBadge from '@/shared/cards/SetBadge.vue'
+import { catalogUrlContextKey } from '@/shared/catalogExtensions'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
 import CatalogImageDialog from './CatalogImageDialog.vue'
@@ -24,8 +25,10 @@ const route = useRoute()
 const mode = computed(() => (route.meta['catalogDetail'] === 'print' ? 'print' : 'oracle'))
 const subject = computed(() => (mode.value === 'print' ? 'print' : 'card'))
 const paramId = computed(() => String(route.params['id'] ?? ''))
-const searchState = computed(() => parseCatalogQuery(route.query))
-const context = computed(() => toCatalogQuery(searchState.value))
+// Extra URL state the app layer may provide; the back link and print rows carry it along.
+const urlContext = inject(catalogUrlContextKey, null) ?? undefined
+const searchState = computed(() => parseCatalogQuery(route.query, urlContext))
+const context = computed(() => toCatalogQuery(searchState.value, urlContext))
 
 // Print route: the print first, then its Oracle card. Oracle route: the card and its prints, then
 // the chosen print's own record, which carries its printed name.

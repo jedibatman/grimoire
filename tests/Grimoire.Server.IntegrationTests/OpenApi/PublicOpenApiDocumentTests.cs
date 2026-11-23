@@ -18,6 +18,8 @@ public sealed class PublicOpenApiDocumentTests
     private const string CardPrints = "/api/v1/catalog/mtg/cards/{id}/prints";
     private const string Print = "/api/v1/catalog/mtg/prints/{id}";
     private const string AdminImport = "/api/v1/admin/catalog/mtg/import";
+    private const string CollectionCards = "/api/v1/cards";
+    private const string CollectionCard = "/api/v1/cards/{id}";
 
     [Fact]
     public void DocumentIsOpenApi31WithoutServersOrMachineValues()
@@ -48,7 +50,7 @@ public sealed class PublicOpenApiDocumentTests
         string[] publicPaths = [.. publicDocument.RootElement.GetProperty("paths").EnumerateObject().Select(static path => path.Name)];
         string[] applicationPaths = [.. applicationDocument.RootElement.GetProperty("paths").EnumerateObject().Select(static path => path.Name)];
 
-        Assert.Equal(["/api/health", AdminImport, Cards, Card, CardPrints, Print], publicPaths);
+        Assert.Equal(["/api/health", AdminImport, CollectionCards, CollectionCard, Cards, Card, CardPrints, Print], publicPaths);
         Assert.Empty(publicPaths.Intersect(applicationPaths, StringComparer.Ordinal));
         Assert.DoesNotContain(applicationPaths, static path => path.StartsWith("/api/", StringComparison.Ordinal));
         foreach (var paths in new[] { publicPaths, applicationPaths })
@@ -156,6 +158,90 @@ public sealed class PublicOpenApiDocumentTests
     }
 
     /// <summary>
+    /// The collection card operations (migrate-collection design Decision 7): Phoenix's
+    /// operation ids, <c>cards:read</c> for reads and <c>cards:write</c> for writes, a required
+    /// JSON <c>card</c> envelope on create and both update methods, the Phoenix error envelope
+    /// for every refusal, the field-keyed <c>422</c>, and a bodiless <c>204</c> on delete.
+    /// </summary>
+    [Fact]
+    public void CollectionOperationsDeclareScopeBodyAndStatuses()
+    {
+        using var document = PublicOpenApiDocument.Load();
+        var paths = document.RootElement.GetProperty("paths");
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        var expected = new (string Path, string Method, string OperationId, string Scope, string? Body, string Success, string? SuccessSchema, string[] Statuses)[]
+        {
+            (CollectionCards, "get", "listCards", "cards:read", null, "200", "CollectionCardListResponse", ["200", "401", "403", "503"]),
+            (CollectionCards, "post", "createCard", "cards:write", "CollectionCardCreateRequest", "201", "CollectionCardResponse", ["201", "400", "401", "403", "409", "415", "422", "503"]),
+            (CollectionCard, "get", "getCard", "cards:read", null, "200", "CollectionCardResponse", ["200", "400", "401", "403", "404", "503"]),
+            (CollectionCard, "patch", "updateCardPatch", "cards:write", "CollectionCardUpdateRequest", "200", "CollectionCardResponse", ["200", "400", "401", "403", "404", "409", "415", "422", "503"]),
+            (CollectionCard, "put", "updateCardPut", "cards:write", "CollectionCardUpdateRequest", "200", "CollectionCardResponse", ["200", "400", "401", "403", "404", "409", "415", "422", "503"]),
+            (CollectionCard, "delete", "deleteCard", "cards:write", null, "204", null, ["204", "400", "401", "403", "404", "409", "503"])
+        };
+
+        foreach (var (path, method, operationId, scope, body, success, successSchema, statuses) in expected)
+        {
+            var operation = paths.GetProperty(path).GetProperty(method);
+            Assert.Equal(operationId, operation.GetProperty("operationId").GetString());
+            Assert.Equal(["Collection"], operation.GetProperty("tags").EnumerateArray().Select(static tag => tag.GetString()));
+            var requirement = Assert.Single(operation.GetProperty("security").EnumerateArray());
+            Assert.Equal([scope], requirement.GetProperty("oauth2").EnumerateArray().Select(static value => value.GetString()));
+
+            if (body is null)
+            {
+                Assert.False(operation.TryGetProperty("requestBody", out _), $"{method} {path} takes no body.");
+            }
+            else
+            {
+                var requestBody = operation.GetProperty("requestBody");
+                Assert.True(requestBody.GetProperty("required").GetBoolean());
+                var content = Assert.Single(requestBody.GetProperty("content").EnumerateObject());
+                Assert.Equal("application/json", content.Name);
+                Assert.Equal($"#/components/schemas/{body}", content.Value.GetProperty("schema").GetProperty("$ref").GetString());
+            }
+
+            var responses = operation.GetProperty("responses");
+            Assert.Equal(statuses, responses.EnumerateObject().Select(static response => response.Name));
+            string? SchemaOf(string status) =>
+                responses.GetProperty(status).TryGetProperty("content", out var content) && content.EnumerateObject().Any()
+                    ? Assert.Single(content.EnumerateObject()).Value.GetProperty("schema").GetProperty("$ref").GetString()
+                    : null;
+            Assert.Equal(successSchema is null ? null : $"#/components/schemas/{successSchema}", SchemaOf(success));
+            foreach (var failure in statuses.Where(static status => status[0] is '4' or '5'))
+            {
+                Assert.Equal(
+                    failure == "422"
+                        ? "#/components/schemas/PublicApiValidationErrorResponse"
+                        : "#/components/schemas/PublicApiErrorResponse",
+                    SchemaOf(failure));
+            }
+        }
+
+        var create = schemas.GetProperty("CollectionCardCreateRequest");
+        Assert.Equal(["card"], create.GetProperty("required").EnumerateArray().Select(static name => name.GetString()));
+        Assert.Equal(
+            ["quantity", "finish"],
+            create.GetProperty("properties").GetProperty("card").GetProperty("required").EnumerateArray().Select(static name => name.GetString()));
+        var update = schemas.GetProperty("CollectionCardUpdateRequest");
+        Assert.Equal(["card"], update.GetProperty("required").EnumerateArray().Select(static name => name.GetString()));
+        Assert.False(update.GetProperty("properties").GetProperty("card").TryGetProperty("required", out _));
+
+        var summary = schemas.GetProperty("CollectionCardSummary");
+        string[] properties = [.. summary.GetProperty("properties").EnumerateObject().Select(static property => property.Name)];
+        Assert.Equal(16, properties.Length);
+        Assert.All(properties, static name => Assert.Equal(name.ToLowerInvariant(), name));
+        Assert.Equal(
+            properties.Order(StringComparer.Ordinal),
+            summary.GetProperty("required").EnumerateArray().Select(static name => name.GetString()!).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["mint", "near_mint", "light_played", "moderately_played", "heavily_played", "damaged"],
+            schemas.GetProperty("CollectionCondition").GetProperty("enum").EnumerateArray().Select(static value => value.GetString()));
+        Assert.Equal(
+            ["unknown", "nonfoil", "foil", "etched"],
+            schemas.GetProperty("CollectionFinish").GetProperty("enum").EnumerateArray().Select(static value => value.GetString()));
+    }
+
+    /// <summary>
     /// The administrator import (public-api <c>Administrator Catalog Import Contract</c>):
     /// Phoenix's operation id, the <c>catalog:admin</c> scope, a required JSON
     /// <c>CatalogImportRequest</c>, the <c>202</c> summary envelope, the Phoenix error
@@ -243,8 +329,9 @@ public sealed class PublicOpenApiDocumentTests
         }
 
         // /api/health 200, search's five responses, six on each of the three identifier
-        // operations, and the administrator import's seven.
-        Assert.Equal(31, declared);
+        // operations, the administrator import's seven, and the collection card operations'
+        // 43 (four on list, eight on create, six on get, nine on each update, seven on delete).
+        Assert.Equal(74, declared);
     }
 
     /// <summary>

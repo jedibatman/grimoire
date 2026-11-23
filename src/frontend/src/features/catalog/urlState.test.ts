@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
+import type { CatalogUrlContext } from '@/shared/catalogExtensions'
+import { collectionUrlContext } from '@/shared/collectionUrlContext'
+
 import targetDocument from '../../../../backend/Grimoire.Server/openapi/grimoire-target.json?raw'
 
 import {
@@ -140,5 +143,124 @@ describe('catalog URL state', () => {
     expect(pageParameter?.schema?.maximum).toBe(maxCatalogPage)
     expect(searchParameter?.schema?.maxLength).toBe(maxSearchCodePoints)
     expect(parameters.map((parameter) => parameter.name)).toEqual(['q', 'page', 'sets[]', 'rarities[]', 'colors[]', 'types[]'])
+  })
+})
+
+describe('catalog URL state with a URL context', () => {
+  const cardId = '0b9f3c1e-6d2a-4c11-9b7e-2f5a8d4c6e10'
+  const printId = '7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+
+  it('changes nothing when no context is provided', () => {
+    const query = { q: 'bolt', acquisition_context: 'pack', return_to: 'show' }
+    const parsed = parseCatalogQuery(query)
+
+    expect(parsed).toEqual(state({ q: 'bolt' }))
+    expect('context' in parsed).toBe(false)
+    expect(toCatalogQuery({ ...parsed, context: { acquisition_context: 'pack' } })).toEqual({ q: 'bolt' })
+    expect(isCanonicalCatalogQuery(query)).toBe(false)
+  })
+
+  it('preserves the context parameters on the parsed state and the canonical query', () => {
+    const query = {
+      q: 'bolt',
+      'sets[]': ['LEA'],
+      acquisition_context: 'pack',
+      return_to_card_id: cardId,
+      return_to: 'show',
+    }
+    const parsed = parseCatalogQuery(query, collectionUrlContext)
+
+    expect(parsed).toEqual(
+      state({ q: 'bolt', sets: ['LEA'], context: { acquisition_context: 'pack', return_to_card_id: cardId, return_to: 'show' } }),
+    )
+    expect(toCatalogQuery(parsed, collectionUrlContext)).toEqual(query)
+    expect(isCanonicalCatalogQuery(query, collectionUrlContext)).toBe(true)
+  })
+
+  it('normalizes context values, dropping unsupported ones', () => {
+    expect(
+      parseCatalogQuery({ acquisition_context: 'PACK', return_to: 'edit', return_to_card_id: 'not-a-uuid' }, collectionUrlContext)
+        .context,
+    ).toEqual({})
+    expect(
+      parseCatalogQuery(
+        { acquisition_context: ['single_card', 'pack'], return_to_card_id: cardId.toUpperCase(), return_to: 'index' },
+        collectionUrlContext,
+      ).context,
+    ).toEqual({ acquisition_context: 'single_card', return_to_card_id: cardId, return_to: 'index' })
+  })
+
+  it('canonicalizes the list URL under the context', () => {
+    expect(isCanonicalCatalogQuery({ acquisition_context: 'single_card' }, collectionUrlContext)).toBe(true)
+    expect(isCanonicalCatalogQuery({ acquisition_context: 'PACK' }, collectionUrlContext)).toBe(false)
+    expect(isCanonicalCatalogQuery({ return_to_card_id: cardId.toUpperCase() }, collectionUrlContext)).toBe(false)
+    expect(isCanonicalCatalogQuery({ acquisition_context: 'pack', utm: 'x' }, collectionUrlContext)).toBe(false)
+    expect(isCanonicalCatalogQuery({ page: '1', acquisition_context: 'pack' }, collectionUrlContext)).toBe(false)
+    // The dialog keys belong to the current detail URL only; the list drops them.
+    expect(isCanonicalCatalogQuery({ add_print: 'true', catalog_print_id: printId }, collectionUrlContext)).toBe(false)
+
+    const unsupported = { q: 'bolt', acquisition_context: 'PACK', return_to: 'show', add_print: '1' }
+    expect(toCatalogQuery(parseCatalogQuery(unsupported, collectionUrlContext), collectionUrlContext)).toEqual({
+      q: 'bolt',
+      return_to: 'show',
+    })
+  })
+
+  it('round-trips links through the URL and never carries the add-print keys', () => {
+    const detailUrl = {
+      q: 'bolt',
+      page: '2',
+      'rarities[]': 'rare',
+      acquisition_context: 'pack',
+      return_to_card_id: cardId,
+      add_print: 'true',
+      catalog_print_id: printId,
+    }
+    const parsed = parseCatalogQuery(detailUrl, collectionUrlContext)
+    const link = toCatalogQuery(parsed, collectionUrlContext)
+
+    expect(link).toEqual({ q: 'bolt', page: '2', 'rarities[]': ['rare'], acquisition_context: 'pack', return_to_card_id: cardId })
+    expect(parseCatalogQuery(link as Parameters<typeof parseCatalogQuery>[0], collectionUrlContext)).toEqual(parsed)
+    // Filter helpers keep the context on the links they build.
+    expect(toCatalogQuery(toggleFilterValue(parsed, 'sets', 'lea'), collectionUrlContext)).toMatchObject({
+      'sets[]': ['LEA'],
+      acquisition_context: 'pack',
+      return_to_card_id: cardId,
+    })
+    expect(toCatalogQuery(withoutFilters(parsed), collectionUrlContext)).toEqual({
+      q: 'bolt',
+      acquisition_context: 'pack',
+      return_to_card_id: cardId,
+    })
+  })
+
+  it('never lets a context emit the add-print keys or claim a catalog key', () => {
+    const greedy: CatalogUrlContext = {
+      keys: ['add_print', 'catalog_print_id', 'q', 'sets[]', 'acquisition_context'],
+      normalize: () => ({ add_print: 'true', catalog_print_id: printId, q: 'shock', 'sets[]': 'M10', acquisition_context: 'pack' }),
+      withholdResults: () => false,
+    }
+    const parsed = parseCatalogQuery({ q: 'bolt' }, greedy)
+
+    expect(parsed.q).toBe('bolt')
+    expect(parsed.context).toEqual({ acquisition_context: 'pack' })
+    expect(toCatalogQuery({ ...parsed, context: { add_print: 'true', catalog_print_id: printId } }, greedy)).toEqual({
+      q: 'bolt',
+      acquisition_context: 'pack',
+    })
+  })
+
+  it('withholds results in the pack context until an opened set is chosen', () => {
+    const withheld = (query: Parameters<typeof parseCatalogQuery>[0]) => {
+      const parsed = parseCatalogQuery(query, collectionUrlContext)
+      return collectionUrlContext.withholdResults(parsed.context ?? {}, parsed.sets)
+    }
+
+    expect(withheld({ acquisition_context: 'pack' })).toBe(true)
+    expect(withheld({ acquisition_context: 'pack', q: 'bolt' })).toBe(true)
+    expect(withheld({ acquisition_context: 'pack', 'sets[]': 'lea' })).toBe(false)
+    expect(withheld({ acquisition_context: 'single_card' })).toBe(false)
+    expect(withheld({ acquisition_context: 'PACK' })).toBe(false)
+    expect(withheld({})).toBe(false)
   })
 })

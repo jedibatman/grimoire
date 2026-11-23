@@ -2,7 +2,7 @@
   "openapi": "3.1.2",
   "info": {
     "title": "Grimoire Target API",
-    "description": "Target-owned operations of the .NET/Vue rewrite. Operations tagged Account and Catalog serve the first-party browser under /app-api. Operations tagged ExternalSignIn are browser form posts and redirects under /auth for upstream OpenID Connect providers. None of them is part of the versioned /api/v1 contract, which the public document at /api/openapi describes.",
+    "description": "Target-owned operations of the .NET/Vue rewrite. Operations tagged Account, Catalog, and Collection serve the first-party browser under /app-api. Operations tagged ExternalSignIn are browser form posts and redirects under /auth for upstream OpenID Connect providers. None of them is part of the versioned /api/v1 contract, which the public document at /api/openapi describes.",
     "version": "1"
   },
   "paths": {
@@ -2111,6 +2111,432 @@
             },
             "x-grimoire-problem-types": [
               "urn:grimoire:problem:catalog-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/collection/cards": {
+      "get": {
+        "tags": [
+          "Collection"
+        ],
+        "summary": "List the signed-in user's collection groups",
+        "operationId": "ListCollectionCards",
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "name_identity (the default) or value_desc. Any other value selects name_identity.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionBrowserListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Collection"
+        ],
+        "summary": "Add copies to the signed-in user's collection",
+        "operationId": "CreateCollectionCard",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionCardCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionCardSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ]
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:collection-conflict, urn:grimoire:problem:principal-changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-conflict",
+              "urn:grimoire:problem:principal-changed"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/collection/cards/{id}": {
+      "get": {
+        "tags": [
+          "Collection"
+        ],
+        "summary": "Fetch one collection group and its print",
+        "operationId": "GetCollectionCard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Collection card UUID, in its 36-character hyphenated form. Any other value is not found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionBrowserItemResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:collection-card-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-card-not-found"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Collection"
+        ],
+        "summary": "Update one collection group",
+        "operationId": "UpdateCollectionCard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Collection card UUID, in its 36-character hyphenated form. Any other value is not found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionCardUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionCardSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ]
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:collection-card-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-card-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:collection-conflict, urn:grimoire:problem:principal-changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-conflict",
+              "urn:grimoire:problem:principal-changed"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Collection"
+        ],
+        "summary": "Delete one collection group",
+        "operationId": "DeleteCollectionCard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Collection card UUID, in its 36-character hyphenated form. Any other value is not found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:collection-card-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-card-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:collection-conflict, urn:grimoire:problem:principal-changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-conflict",
+              "urn:grimoire:problem:principal-changed"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-unavailable",
               "urn:grimoire:problem:identity-unavailable"
             ]
           }
@@ -5164,6 +5590,537 @@
         ],
         "type": "string"
       },
+      "CollectionBrowserItemResponse": {
+        "required": [
+          "data",
+          "print"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CollectionCardSummary"
+          },
+          "print": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollectionPrintRepresentation"
+              }
+            ]
+          }
+        }
+      },
+      "CollectionBrowserListResponse": {
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionCardSummary"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/CollectionListMeta"
+          }
+        }
+      },
+      "CollectionCardCreateRequest": {
+        "required": [
+          "card"
+        ],
+        "type": "object",
+        "properties": {
+          "card": {
+            "required": [
+              "quantity",
+              "finish"
+            ],
+            "type": "object",
+            "properties": {
+              "quantity": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "finish": {
+                "enum": [
+                  "unknown",
+                  "nonfoil",
+                  "foil",
+                  "etched"
+                ],
+                "type": "string"
+              },
+              "catalog_print_id": {
+                "type": [
+                  "null",
+                  "string"
+                ],
+                "format": "uuid"
+              },
+              "game": {
+                "enum": [
+                  "mtg",
+                  "pokemon",
+                  "lorcana",
+                  "yugioh",
+                  "other",
+                  null
+                ]
+              },
+              "name": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "set_code": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "collector_number": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "condition": {
+                "enum": [
+                  "mint",
+                  "near_mint",
+                  "light_played",
+                  "moderately_played",
+                  "heavily_played",
+                  "damaged",
+                  null
+                ]
+              },
+              "notes": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "CollectionCardSummary": {
+        "required": [
+          "id",
+          "catalog_print_id",
+          "game",
+          "name",
+          "set_code",
+          "collector_number",
+          "copy_count",
+          "quantity",
+          "finish",
+          "condition",
+          "notes",
+          "unit_price_usd",
+          "unit_price_usd_display",
+          "estimated_value_usd",
+          "estimated_value_usd_display",
+          "valuation_status"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "catalog_print_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "game": {
+            "$ref": "#/components/schemas/CollectionGame"
+          },
+          "name": {
+            "type": "string"
+          },
+          "set_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "collector_number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "copy_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "finish": {
+            "$ref": "#/components/schemas/CollectionFinish"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/CollectionCondition"
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unit_price_usd": {
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string that keeps its stored scale, or null."
+          },
+          "unit_price_usd_display": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "estimated_value_usd": {
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string that keeps its stored scale, or null."
+          },
+          "estimated_value_usd_display": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "valuation_status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollectionValuationStatus"
+              }
+            ]
+          }
+        }
+      },
+      "CollectionCardUpdateRequest": {
+        "required": [
+          "card"
+        ],
+        "type": "object",
+        "properties": {
+          "card": {
+            "type": "object",
+            "properties": {
+              "catalog_print_id": {
+                "type": [
+                  "null",
+                  "string"
+                ],
+                "format": "uuid"
+              },
+              "game": {
+                "enum": [
+                  "mtg",
+                  "pokemon",
+                  "lorcana",
+                  "yugioh",
+                  "other",
+                  null
+                ]
+              },
+              "name": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "set_code": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "collector_number": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "quantity": {
+                "type": [
+                  "null",
+                  "integer"
+                ],
+                "format": "int32"
+              },
+              "finish": {
+                "enum": [
+                  "unknown",
+                  "nonfoil",
+                  "foil",
+                  "etched",
+                  null
+                ]
+              },
+              "condition": {
+                "enum": [
+                  "mint",
+                  "near_mint",
+                  "light_played",
+                  "moderately_played",
+                  "heavily_played",
+                  "damaged",
+                  null
+                ]
+              },
+              "notes": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "CollectionCondition": {
+        "enum": [
+          "mint",
+          "near_mint",
+          "light_played",
+          "moderately_played",
+          "heavily_played",
+          "damaged"
+        ],
+        "type": "string"
+      },
+      "CollectionFinish": {
+        "enum": [
+          "unknown",
+          "nonfoil",
+          "foil",
+          "etched"
+        ],
+        "type": "string"
+      },
+      "CollectionGame": {
+        "enum": [
+          "mtg",
+          "pokemon",
+          "lorcana",
+          "yugioh",
+          "other"
+        ],
+        "type": "string"
+      },
+      "CollectionListMeta": {
+        "required": [
+          "sort",
+          "stats",
+          "pricing"
+        ],
+        "type": "object",
+        "properties": {
+          "sort": {
+            "$ref": "#/components/schemas/CollectionSort"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/CollectionStatsRepresentation"
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/CollectionPricingRepresentation"
+          }
+        }
+      },
+      "CollectionPricingRepresentation": {
+        "required": [
+          "status",
+          "refreshed_at",
+          "refreshed_at_display"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/CollectionPricingStatus"
+          },
+          "refreshed_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "refreshed_at_display": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CollectionPricingStatus": {
+        "enum": [
+          "fresh",
+          "stale",
+          "missing"
+        ],
+        "type": "string"
+      },
+      "CollectionPrintRepresentation": {
+        "required": [
+          "oracle_card_id",
+          "set_name",
+          "available_finishes",
+          "default_finish"
+        ],
+        "type": "object",
+        "properties": {
+          "oracle_card_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "set_name": {
+            "type": "string"
+          },
+          "available_finishes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionFinish"
+            }
+          },
+          "default_finish": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollectionFinish"
+              }
+            ]
+          }
+        }
+      },
+      "CollectionSort": {
+        "enum": [
+          "name_identity",
+          "value_desc"
+        ],
+        "type": "string"
+      },
+      "CollectionStatsRepresentation": {
+        "required": [
+          "total_value_usd",
+          "total_value_usd_display",
+          "total_copies",
+          "unique_cards",
+          "priced_groups",
+          "missing_finish_groups",
+          "missing_price_groups"
+        ],
+        "type": "object",
+        "properties": {
+          "total_value_usd": {
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string that keeps its stored scale, or null."
+          },
+          "total_value_usd_display": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "total_copies": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unique_cards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "priced_groups": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missing_finish_groups": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missing_price_groups": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CollectionUnavailableProblem": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "instance",
+          "traceId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "collectionState": {
+            "$ref": "#/components/schemas/CollectionUnavailableStateToken"
+          }
+        }
+      },
+      "CollectionUnavailableStateToken": {
+        "enum": [
+          "absent",
+          "incompatible"
+        ],
+        "type": "string"
+      },
+      "CollectionValuationStatus": {
+        "enum": [
+          "priced",
+          "missing_finish",
+          "missing_price",
+          null
+        ]
+      },
       "ExternalLinkStartForm": {
         "required": [
           "__RequestVerificationToken"
@@ -5358,6 +6315,10 @@
     {
       "name": "Catalog",
       "description": "MTG catalog reads for the signed-in browser. Not /api/v1."
+    },
+    {
+      "name": "Collection",
+      "description": "The signed-in user's collection for the browser. Not /api/v1."
     },
     {
       "name": "ExternalSignIn",

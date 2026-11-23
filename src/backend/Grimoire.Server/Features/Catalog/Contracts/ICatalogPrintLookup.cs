@@ -1,0 +1,57 @@
+using System.Data.Common;
+
+namespace Grimoire.Server.Features.Catalog.Contracts;
+
+/// <summary>
+/// The print fields a collection copy takes from the catalog when it references a print:
+/// its identity and display fields, the finishes it advertises, and its Oracle card.
+/// </summary>
+public sealed record CatalogPrintReference(
+    Guid Id,
+    string Name,
+    string SetCode,
+    string CollectorNumber,
+    bool IsNonfoilAvailable,
+    bool IsFoilAvailable,
+    bool IsEtchedAvailable,
+    Guid OracleCardId);
+
+/// <summary>
+/// The per-print inputs of collection valuation and the item read: the three USD prices,
+/// the advertised finishes, the Oracle card, and the set name.
+/// </summary>
+public sealed record CatalogPrintValuationInputs(
+    Guid Id,
+    decimal? PriceUsd,
+    decimal? PriceUsdFoil,
+    decimal? PriceUsdEtched,
+    bool IsNonfoilAvailable,
+    bool IsFoilAvailable,
+    bool IsEtchedAvailable,
+    Guid OracleCardId,
+    string SetName);
+
+/// <summary>
+/// Catalog print reads for features that reference prints (migrate-collection design
+/// Decision 3). Callers never join catalog tables themselves.
+/// </summary>
+public interface ICatalogPrintLookup
+{
+    /// <summary>
+    /// Resolves an MTG Scryfall print on the caller's <paramref name="transaction"/> and
+    /// takes <c>FOR KEY SHARE</c> on its row, so a concurrent catalog replacement cannot
+    /// delete it before the caller commits. Null when no such print exists.
+    /// </summary>
+    Task<CatalogPrintReference?> ResolveForReferenceAsync(
+        Guid printId,
+        DbTransaction transaction,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The valuation inputs of each requested print that exists, keyed by print id. It is
+    /// no-tracking and read-only; an empty request answers an empty map without a query.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, CatalogPrintValuationInputs>> GetValuationInputsAsync(
+        IReadOnlyCollection<Guid> printIds,
+        CancellationToken cancellationToken);
+}

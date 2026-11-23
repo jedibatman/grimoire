@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, rm, rmdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -13,6 +13,9 @@ const generatedFixture = join(
 const eslint = new ESLint({ cwd: frontendRoot })
 const dynamicImportSourceMessage =
   'Dynamic import sources must be ordinary string literals so architecture boundaries remain analyzable.'
+const collectionEntrypoint = 'src/features/collection/index.ts'
+const collectionEntrypointMessage =
+  'The collection entrypoint is initial JavaScript: use only `import type` and `import()` here, never a static value import or re-export.'
 
 async function lint(source, relativeFilePath) {
   const [result] = await eslint.lintText(source, {
@@ -57,6 +60,20 @@ async function expectDynamicImportSyntaxViolation(name, source, relativeFilePath
     violations.length,
     1,
     `${name} should produce the intentional dynamic-import syntax error:\n${JSON.stringify(result.messages, null, 2)}`,
+  )
+}
+
+async function expectCollectionEntrypointViolation(name, source) {
+  const result = await lint(source, collectionEntrypoint)
+  const violations = result.messages.filter(
+    ({ ruleId, message }) =>
+      ruleId === 'no-restricted-syntax' && message === collectionEntrypointMessage,
+  )
+
+  assert.equal(
+    violations.length,
+    1,
+    `${name} should produce one collection entrypoint error:\n${JSON.stringify(result.messages, null, 2)}`,
   )
 }
 
@@ -143,8 +160,32 @@ try {
     'src/api/boundary-validation.ts',
   )
 
+  // The collection entrypoint is initial JavaScript: only type imports and import() pass.
+  await expectCollectionEntrypointViolation(
+    'collection entrypoint re-exporting a .vue component',
+    "export { default as CollectionListView } from './CollectionListView.vue'\n",
+  )
+  await expectCollectionEntrypointViolation(
+    'collection entrypoint importing a .vue component by value',
+    "import CollectionListView from './CollectionListView.vue'\nexport const view = CollectionListView\n",
+  )
+  await expectCollectionEntrypointViolation(
+    'collection entrypoint re-exporting a whole module',
+    "export * from './queries'\n",
+  )
+  await expectDynamicImportSyntaxViolation(
+    'collection entrypoint template-literal import',
+    'export const load = () => import(`./CollectionListView.vue`)\n',
+    collectionEntrypoint,
+  )
+  await expectAllowed(
+    'current collection entrypoint',
+    await readFile(join(frontendRoot, collectionEntrypoint), 'utf8'),
+    collectionEntrypoint,
+  )
+
   console.log(
-    'Frontend boundary validation passed: 9 path bypasses and 3 dynamic-source bypasses rejected; 3 seams allowed.',
+    'Frontend boundary validation passed: 9 path bypasses, 3 collection entrypoint imports, and 4 dynamic-source bypasses rejected; 4 seams allowed.',
   )
 } finally {
   await rm(generatedFixture, { force: true })

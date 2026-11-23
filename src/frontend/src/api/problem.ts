@@ -2,6 +2,9 @@ import type { components } from './generated/schema'
 
 export type CatalogState = components['schemas']['CatalogUnavailableStateToken']
 
+/** Why the target collection is unavailable: its shape row is missing, or names another version. */
+export type CollectionState = 'absent' | 'incompatible'
+
 interface ProblemBase {
   /** HTTP status, or `null` when no HTTP response was received. */
   status: number | null
@@ -16,6 +19,10 @@ export type ApiProblem =
    * `catalog_shape_incompatible` when the target database's catalog shape row names another version.
    */
   | (ProblemBase & { kind: 'unavailable'; catalogState: CatalogState; catalogReason: string | null })
+  /** The target collection cannot be used (`503`); `collectionState` says why. */
+  | (ProblemBase & { kind: 'collection-unavailable'; collectionState: CollectionState })
+  /** A collection write met a concurrent change and was not applied (`409`); it can be retried. */
+  | (ProblemBase & { kind: 'collection-conflict' })
   | (ProblemBase & { kind: 'not-found' })
   | (ProblemBase & { kind: 'validation'; errors: Readonly<Record<string, readonly string[]>> })
   | (ProblemBase & { kind: 'unauthenticated' })
@@ -48,6 +55,9 @@ export const problemTypes = {
   unavailable: 'urn:grimoire:problem:catalog-unavailable',
   notFound: 'urn:grimoire:problem:catalog-card-not-found',
   printNotFound: 'urn:grimoire:problem:catalog-print-not-found',
+  collectionUnavailable: 'urn:grimoire:problem:collection-unavailable',
+  collectionConflict: 'urn:grimoire:problem:collection-conflict',
+  collectionCardNotFound: 'urn:grimoire:problem:collection-card-not-found',
   reauthenticationRequired: 'urn:grimoire:problem:reauthentication-required',
   rateLimited: 'urn:grimoire:problem:rate-limited',
   identityUnavailable: 'urn:grimoire:problem:identity-unavailable',
@@ -75,6 +85,15 @@ const catalogStates: Readonly<Record<CatalogState, true>> = {
 
 function isCatalogState(value: string | null): value is CatalogState {
   return value !== null && Object.hasOwn(catalogStates, value)
+}
+
+const collectionStates: Readonly<Record<CollectionState, true>> = {
+  absent: true,
+  incompatible: true,
+}
+
+function isCollectionState(value: string | null): value is CollectionState {
+  return value !== null && Object.hasOwn(collectionStates, value)
 }
 
 function stringMember(body: Record<string, unknown>, key: string): string | null {
@@ -113,6 +132,7 @@ export function classifyProblem(status: number, payload: unknown, headers?: Head
   }
   const type = stringMember(body, 'type')
   const catalogState = stringMember(body, 'catalogState')
+  const collectionState = stringMember(body, 'collectionState')
 
   // Account problem types come first: the identity gate's 503 is not a catalog state, the
   // antiforgery and invalid-link 400s must not read as validation failures, and the
@@ -150,9 +170,20 @@ export function classifyProblem(status: number, payload: unknown, headers?: Head
     return { ...base, kind: 'unavailable', catalogState, catalogReason: stringMember(body, 'catalogReason') }
   }
   if (
+    (type === problemTypes.collectionUnavailable || (type === null && status === 503)) &&
+    isCollectionState(collectionState)
+  ) {
+    return { ...base, kind: 'collection-unavailable', collectionState }
+  }
+  // Only the typed Problem: a bare 409 has no agreed meaning, so it stays unexpected.
+  if (type === problemTypes.collectionConflict) {
+    return { ...base, kind: 'collection-conflict' }
+  }
+  if (
     type === problemTypes.notFound ||
     type === problemTypes.printNotFound ||
-    (status === 404 && type !== problemTypes.unavailable)
+    type === problemTypes.collectionCardNotFound ||
+    (status === 404 && type !== problemTypes.unavailable && type !== problemTypes.collectionUnavailable)
   ) {
     return { ...base, kind: 'not-found' }
   }

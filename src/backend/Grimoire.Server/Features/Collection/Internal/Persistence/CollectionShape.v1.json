@@ -1,0 +1,32 @@
+{
+  "version": "v1",
+  "tables": [
+    {"schema":"public","name":"cards","kind":"r","persistence":"p","rowSecurity":false,"forceRowSecurity":false}
+  ],
+  "columns": [
+    {"schema":"public","table":"cards","name":"catalog_print_id","typeSchema":"pg_catalog","typeName":"uuid","typeModifier":-1,"notNull":false,"default":null,"collationSchema":null,"collation":null,"identity":"","generated":""},
+    {"schema":"public","table":"cards","name":"collector_number","typeSchema":"pg_catalog","typeName":"varchar","typeModifier":259,"notNull":false,"default":null,"collationSchema":"pg_catalog","collation":"default","identity":"","generated":""},
+    {"schema":"public","table":"cards","name":"condition","typeSchema":"pg_catalog","typeName":"varchar","typeModifier":259,"notNull":true,"default":"'near_mint'::character varying","collationSchema":"pg_catalog","collation":"default","identity":"","generated":""},
+    {"schema":"public","table":"cards","name":"finish","typeSchema":"pg_catalog","typeName":"varchar","typeModifier":259,"notNull":true,"default":"NULL::character varying","collationSchema":"pg_catalog","collation":"default","identity":"","generated":""},
+    {"schema":"public","table":"cards","name":"game","typeSchema":"pg_catalog","typeName":"varchar","typeModifier":259,"notNull":true,"default":"'mtg'::character varying","collationSchema":"pg_catalog","collation":"default","identity":"","generated":""},
+    {"schema":"public","table":"cards","name":"id","typeSchema":"pg_catalog","typeName":"uuid","typeModifier":-1,"notNull":true,"default":null,"collationSchema":null,"collation":null,"identity":"","generated":""},
+    {"schema":"public","table":"cards","name":"inserted_at","typeSchema":"pg_catalog","typeName":"timestamp","typeModifier":0,"notNull":true,"default":null,"collationSchema":null,"collation":null,"identity":"","generated":""},
+    {"schema":"public","table":"cards","name":"name","typeSchema":"pg_catalog","typeName":"varchar","typeModifier":259,"notNull":true,"default":null,"collationSchema":"pg_catalog","collation":"default","identity":"","generated":""},
+    {"schema":"public","table":"cards","name":"notes","typeSchema":"pg_catalog","typeName":"varchar","typeModifier":259,"notNull":false,"default":null,"collationSchema":"pg_catalog","collation":"default","identity":"","generated":""},
+    {"schema":"public","table":"cards","name":"quantity","typeSchema":"pg_catalog","typeName":"int4","typeModifier":-1,"notNull":true,"default":"1","collationSchema":null,"collation":null,"identity":"","generated":""},
+    {"schema":"public","table":"cards","name":"set_code","typeSchema":"pg_catalog","typeName":"varchar","typeModifier":259,"notNull":false,"default":null,"collationSchema":"pg_catalog","collation":"default","identity":"","generated":""},
+    {"schema":"public","table":"cards","name":"updated_at","typeSchema":"pg_catalog","typeName":"timestamp","typeModifier":0,"notNull":true,"default":null,"collationSchema":null,"collation":null,"identity":"","generated":""},
+    {"schema":"public","table":"cards","name":"user_id","typeSchema":"pg_catalog","typeName":"uuid","typeModifier":-1,"notNull":true,"default":null,"collationSchema":null,"collation":null,"identity":"","generated":""}
+  ],
+  "indexes": [
+    {"schema":"public","table":"cards","name":"cards_catalog_print_id_index","method":"btree","primary":false,"unique":false,"nullsNotDistinct":false,"exclusion":false,"immediate":true,"valid":true,"keys":["catalog_print_id"],"include":[],"operatorClasses":["pg_catalog.uuid_ops"],"collations":[""],"options":["0"],"predicate":null},
+    {"schema":"public","table":"cards","name":"cards_pkey","method":"btree","primary":true,"unique":true,"nullsNotDistinct":false,"exclusion":false,"immediate":true,"valid":true,"keys":["id"],"include":[],"operatorClasses":["pg_catalog.uuid_ops"],"collations":[""],"options":["0"],"predicate":null},
+    {"schema":"public","table":"cards","name":"cards_user_id_index","method":"btree","primary":false,"unique":false,"nullsNotDistinct":false,"exclusion":false,"immediate":true,"valid":true,"keys":["user_id"],"include":[],"operatorClasses":["pg_catalog.uuid_ops"],"collations":[""],"options":["0"],"predicate":null},
+    {"schema":"public","table":"cards","name":"cards_user_id_name_index","method":"btree","primary":false,"unique":false,"nullsNotDistinct":false,"exclusion":false,"immediate":true,"valid":true,"keys":["user_id","name"],"include":[],"operatorClasses":["pg_catalog.uuid_ops","pg_catalog.text_ops"],"collations":["","pg_catalog.default"],"options":["0","0"],"predicate":null}
+  ],
+  "constraints": [
+    {"schema":"public","table":"cards","name":"cards_catalog_print_id_fkey","type":"f","definition":null,"columns":["catalog_print_id"],"referencedSchema":"public","referencedTable":"catalog_prints","referencedColumns":["id"],"onUpdate":"a","onDelete":"n","match":"s","deferrable":false,"deferred":false,"validated":true},
+    {"schema":"public","table":"cards","name":"cards_pkey","type":"p","definition":"PRIMARY KEY (id)","columns":["id"],"referencedSchema":null,"referencedTable":null,"referencedColumns":[],"onUpdate":null,"onDelete":null,"match":null,"deferrable":false,"deferred":false,"validated":true},
+    {"schema":"public","table":"cards","name":"cards_user_id_fkey","type":"f","definition":null,"columns":["user_id"],"referencedSchema":"public","referencedTable":"users","referencedColumns":["id"],"onUpdate":"a","onDelete":"c","match":"s","deferrable":false,"deferred":false,"validated":true}
+  ]
+}

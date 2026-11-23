@@ -35,6 +35,8 @@ public sealed class TargetOpenApiDocumentTests
         "/app-api/catalog/mtg/cards/{id}/prints",
         "/app-api/catalog/mtg/filter-options",
         "/app-api/catalog/mtg/prints/{id}",
+        "/app-api/collection/cards",
+        "/app-api/collection/cards/{id}",
         "/auth/{slug}",
         "/auth/{slug}/complete",
         "/auth/{slug}/link",
@@ -58,7 +60,7 @@ public sealed class TargetOpenApiDocumentTests
     }
 
     [Fact]
-    public void DocumentCoversOnlyTargetOwnedAccountAdminCatalogSignInAndHealthOperations()
+    public void DocumentCoversOnlyTargetOwnedAccountAdminCatalogCollectionSignInAndHealthOperations()
     {
         using var document = TargetOpenApiDocument.Load();
         var paths = document.RootElement
@@ -97,6 +99,12 @@ public sealed class TargetOpenApiDocumentTests
                 {
                     Assert.Equal(["Catalog"], tags);
                     Assert.False(operation.Value.TryGetProperty("security", out _), $"{path.Name} is session-only.");
+                }
+                else if (path.Name.StartsWith("/app-api/collection/", StringComparison.Ordinal))
+                {
+                    Assert.Equal(["Collection"], tags);
+                    Assert.False(operation.Value.TryGetProperty("security", out _), $"{path.Name} is session-only.");
+                    Assert.Contains("503", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
                 }
                 else if (path.Name.StartsWith("/app-api/admin/", StringComparison.Ordinal))
                 {
@@ -357,7 +365,26 @@ public sealed class TargetOpenApiDocumentTests
             ["get /app-api/catalog/mtg/prints/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
             ["get /app-api/catalog/mtg/prints/{id} 404"] = ["urn:grimoire:problem:catalog-print-not-found"],
             ["get /app-api/catalog/mtg/prints/{id} 503"] =
-                ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"]
+                ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"],
+            ["get /app-api/collection/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/collection/cards 503"] = ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"],
+            ["post /app-api/collection/cards 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
+            ["post /app-api/collection/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["post /app-api/collection/cards 409"] = ["urn:grimoire:problem:collection-conflict", "urn:grimoire:problem:principal-changed"],
+            ["post /app-api/collection/cards 503"] = ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"],
+            ["get /app-api/collection/cards/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/collection/cards/{id} 404"] = ["urn:grimoire:problem:collection-card-not-found"],
+            ["get /app-api/collection/cards/{id} 503"] = ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"],
+            ["patch /app-api/collection/cards/{id} 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
+            ["patch /app-api/collection/cards/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["patch /app-api/collection/cards/{id} 404"] = ["urn:grimoire:problem:collection-card-not-found"],
+            ["patch /app-api/collection/cards/{id} 409"] = ["urn:grimoire:problem:collection-conflict", "urn:grimoire:problem:principal-changed"],
+            ["patch /app-api/collection/cards/{id} 503"] = ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"],
+            ["delete /app-api/collection/cards/{id} 400"] = ["urn:grimoire:problem:antiforgery"],
+            ["delete /app-api/collection/cards/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["delete /app-api/collection/cards/{id} 404"] = ["urn:grimoire:problem:collection-card-not-found"],
+            ["delete /app-api/collection/cards/{id} 409"] = ["urn:grimoire:problem:collection-conflict", "urn:grimoire:problem:principal-changed"],
+            ["delete /app-api/collection/cards/{id} 503"] = ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"]
         };
 
         var actual = new Dictionary<string, string[]>(StringComparer.Ordinal);

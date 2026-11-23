@@ -3,7 +3,8 @@
 // (`pnpm run release:prepare`) migrated (including its catalog shape and web-role grant steps),
 // each catalog state set up from the target database alone by fixture SQL run as the migration
 // role (the shared data-only read fixture tests/Fixtures/catalog/catalog.v3.data.sql for
-// `available`), then seven web servers: one per catalog state (absent, available, incompatible,
+// `available`, followed there by the collection fixture tests/Fixtures/collection/collection.v1.data.sql
+// with its two harness users), then seven web servers: one per catalog state (absent, available, incompatible,
 // not_ready) for read-only catalog checks, one for account journeys with raised rate limits and a
 // seeded administrator, one with a low limit for `429`, and one that configures a loopback
 // upstream provider for the seeded approval journey.
@@ -22,6 +23,11 @@ const serverAssembly = 'Grimoire.Server.dll'
 const fixturesRoot = resolve(import.meta.dirname, '..', 'fixtures')
 /** The data-only catalog read fixture shared with the .NET PostgreSQL fixture, loaded after `migrate`. */
 const catalogDataFixture = join(repositoryRoot, 'tests', 'Fixtures', 'catalog', 'catalog.v3.data.sql')
+/**
+ * The data-only collection fixture (its harness users and their groups), loaded after `migrate`
+ * and the catalog fixture, whose prints its catalog-backed rows reference.
+ */
+const collectionDataFixture = join(repositoryRoot, 'tests', 'Fixtures', 'collection', 'collection.v1.data.sql')
 const logsRoot = join(outputRoot, 'logs')
 const stateFile = join(outputRoot, 'stack.json')
 
@@ -706,6 +712,12 @@ export async function startStack(): Promise<Teardown> {
       const catalogSql = catalogStateSql(plan.catalog)
       if (catalogSql) {
         psql(container, plan.targetDatabase, catalogSql)
+      }
+
+      // The collection fixture's catalog-backed rows need the catalog fixture's prints, so it
+      // loads only where that fixture did, as the migration role in the same way.
+      if (plan.catalog === 'available') {
+        psql(container, plan.targetDatabase, 'SET ROLE target_migrator;\n' + readFileSync(collectionDataFixture, 'utf8'))
       }
 
       if (plan.administrator) {

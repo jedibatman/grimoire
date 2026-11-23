@@ -69,6 +69,7 @@ public sealed class RequestDiagnosticsTests
         Assert.NotEmpty(Assert.IsType<string>(entry.Properties["traceId"]));
         Assert.True(Assert.IsType<double>(entry.Properties["elapsedMs"]) >= 0);
         Assert.True(entry.Properties.ContainsKey("catalogState"));
+        Assert.True(entry.Properties.ContainsKey("collectionState"));
         Assert.DoesNotContain(PathSecret, entry.SearchableText, StringComparison.Ordinal);
         Assert.DoesNotContain(QuerySecret, entry.SearchableText, StringComparison.Ordinal);
     }

@@ -72,7 +72,13 @@ export {
   type ExternalApprovalPreview,
 } from './externalIdentities'
 export { forgetAntiforgeryToken, onPrincipalChanged, onSessionExpired, setExpectedUser } from './client'
-export { classifyProblem, type ApiOutcome, type ApiProblem, type CatalogState } from './problem'
+export {
+  classifyProblem,
+  type ApiOutcome,
+  type ApiProblem,
+  type CatalogState,
+  type CollectionState,
+} from './problem'
 export {
   accountLocales,
   confirmEmailChange,
