@@ -1616,6 +1616,117 @@ sealed class Grimoire.GameRules.Provenance.RulesetRuleEntry : System.IEquatable<
 static class Grimoire.GameRules.Provenance.RulesetStructureParser
   System.String Version { static get; }
   static System.Boolean TryParse(System.String text, out System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Provenance.RulesetRuleEntry> entries)
+sealed class Grimoire.GameRules.Scenarios.Scenario : System.IEquatable<Grimoire.GameRules.Scenarios.Scenario>
+  .ctor()
+  Grimoire.GameRules.Canonical.RulesMap Metadata { get; init; }
+  Grimoire.GameRules.Engine.Format Format { get; init; }
+  Grimoire.GameRules.Scenarios.Scenario <Clone>$()
+  Grimoire.GameRules.Scenarios.ScenarioResult Run()
+  Grimoire.GameRules.Snapshots.SnapshotBundle SnapshotBundle { get; init; }
+  System.Boolean Equals(Grimoire.GameRules.Scenarios.Scenario other)
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Engine.GameAction> Actions { get; init; }
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Engine.Seat> Seats { get; init; }
+  System.Collections.Immutable.ImmutableArray<System.String> UnsupportedRules { get; init; }
+  System.String Policy { get; init; }
+  System.String Seed { get; init; }
+  const System.String ScriptedPolicy = scripted
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Scenarios.Scenario left, Grimoire.GameRules.Scenarios.Scenario right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Scenarios.Scenario left, Grimoire.GameRules.Scenarios.Scenario right)
+sealed class Grimoire.GameRules.Scenarios.ScenarioError : System.IEquatable<Grimoire.GameRules.Scenarios.ScenarioError>
+  Grimoire.GameRules.Engine.RulesError RulesError { get; }
+  Grimoire.GameRules.Scenarios.ScenarioError <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Scenarios.ScenarioError other)
+  System.Nullable<System.Int64> ActionIndex { get; }
+  System.String ActionId { get; }
+  System.String Code { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Scenarios.ScenarioError left, Grimoire.GameRules.Scenarios.ScenarioError right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Scenarios.ScenarioError left, Grimoire.GameRules.Scenarios.ScenarioError right)
+static class Grimoire.GameRules.Scenarios.ScenarioErrorCodes
+  const System.String ActionFailed = action_failed
+  const System.String GameNotCreated = game_not_created
+  const System.String ReplayFailed = replay_failed
+  static readonly System.Collections.Immutable.ImmutableSortedSet<System.String> All
+sealed class Grimoire.GameRules.Scenarios.ScenarioPlayerSummary : System.IEquatable<Grimoire.GameRules.Scenarios.ScenarioPlayerSummary>
+  Grimoire.GameRules.Scenarios.ScenarioPlayerSummary <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Scenarios.ScenarioPlayerSummary other)
+  System.Boolean HasLost { get; }
+  System.Int64 BattlefieldCount { get; }
+  System.Int64 CommandCount { get; }
+  System.Int64 GraveyardCount { get; }
+  System.Int64 HandCount { get; }
+  System.Int64 LibraryCount { get; }
+  System.Int64 Life { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Scenarios.ScenarioPlayerSummary left, Grimoire.GameRules.Scenarios.ScenarioPlayerSummary right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Scenarios.ScenarioPlayerSummary left, Grimoire.GameRules.Scenarios.ScenarioPlayerSummary right)
+sealed class Grimoire.GameRules.Scenarios.ScenarioResult : System.IEquatable<Grimoire.GameRules.Scenarios.ScenarioResult>
+  Grimoire.GameRules.Scenarios.ScenarioError Error { get; }
+  Grimoire.GameRules.Scenarios.ScenarioResult <Clone>$()
+  Grimoire.GameRules.Scenarios.ScenarioSummary Summary { get; }
+  System.Boolean Equals(Grimoire.GameRules.Scenarios.ScenarioResult other)
+  System.Boolean IsSuccess { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Scenarios.ScenarioResult left, Grimoire.GameRules.Scenarios.ScenarioResult right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Scenarios.ScenarioResult left, Grimoire.GameRules.Scenarios.ScenarioResult right)
+sealed class Grimoire.GameRules.Scenarios.ScenarioSummary : System.IEquatable<Grimoire.GameRules.Scenarios.ScenarioSummary>
+  Grimoire.GameRules.Canonical.RulesMap Metadata { get; }
+  Grimoire.GameRules.Engine.Format Format { get; }
+  Grimoire.GameRules.Engine.GameStatus Status { get; }
+  Grimoire.GameRules.Scenarios.ScenarioSummary <Clone>$()
+  Grimoire.GameRules.Scenarios.ScenarioUnsupported Unsupported { get; }
+  Grimoire.GameRules.Scenarios.ScenarioVersions Versions { get; }
+  System.Boolean Equals(Grimoire.GameRules.Scenarios.ScenarioSummary other)
+  System.Boolean ReplayVerified { get; }
+  System.Collections.Immutable.ImmutableSortedDictionary<System.String, Grimoire.GameRules.Scenarios.ScenarioPlayerSummary> Players { get; }
+  System.Int64 ActionCount { get; }
+  System.Int64 EventCount { get; }
+  System.String Policy { get; }
+  System.String ReplaySnapshotDigest { get; }
+  System.String ReplayStateHash { get; }
+  System.String Seed { get; }
+  System.String SnapshotDigest { get; }
+  System.String StateHash { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Scenarios.ScenarioSummary left, Grimoire.GameRules.Scenarios.ScenarioSummary right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Scenarios.ScenarioSummary left, Grimoire.GameRules.Scenarios.ScenarioSummary right)
+sealed class Grimoire.GameRules.Scenarios.ScenarioUnsupported : System.IEquatable<Grimoire.GameRules.Scenarios.ScenarioUnsupported>
+  Grimoire.GameRules.Scenarios.ScenarioUnsupported <Clone>$()
+  System.Boolean CatalogInsufficient { get; }
+  System.Boolean Equals(Grimoire.GameRules.Scenarios.ScenarioUnsupported other)
+  System.Collections.Immutable.ImmutableArray<System.String> CardIds { get; }
+  System.Collections.Immutable.ImmutableArray<System.String> MissingCardIds { get; }
+  System.Collections.Immutable.ImmutableArray<System.String> Rules { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Scenarios.ScenarioUnsupported left, Grimoire.GameRules.Scenarios.ScenarioUnsupported right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Scenarios.ScenarioUnsupported left, Grimoire.GameRules.Scenarios.ScenarioUnsupported right)
+sealed class Grimoire.GameRules.Scenarios.ScenarioVersions : System.IEquatable<Grimoire.GameRules.Scenarios.ScenarioVersions>
+  Grimoire.GameRules.Scenarios.ScenarioVersions <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Scenarios.ScenarioVersions other)
+  System.String Banlist { get; }
+  System.String Capabilities { get; }
+  System.String Catalog { get; }
+  System.String Engine { get; }
+  System.String Ruleset { get; }
+  System.String ShuffleAlgorithm { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Scenarios.ScenarioVersions left, Grimoire.GameRules.Scenarios.ScenarioVersions right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Scenarios.ScenarioVersions left, Grimoire.GameRules.Scenarios.ScenarioVersions right)
 sealed class Grimoire.GameRules.Snapshots.BanlistEntryManifest : System.IEquatable<Grimoire.GameRules.Snapshots.BanlistEntryManifest>
   .ctor()
   Grimoire.GameRules.Snapshots.BanlistEntryManifest <Clone>$()

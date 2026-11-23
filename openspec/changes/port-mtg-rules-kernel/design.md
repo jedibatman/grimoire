@@ -127,9 +127,9 @@ This is not a project per feature. Decision record 0004 and umbrella Decision 3 
 | --- | --- |
 | `Grimoire.GameRules.Canonical` | `CanonicalWriter`, `CanonicalHash`, `SeededRank`, `RulesValue`, `SortedKeyed` (internal), `StableSort` (internal) |
 | `Grimoire.GameRules.Snapshots` | `CatalogCardFacts`, `CatalogCardSnapshot`, `CardSnapshotNormalizer`, `SnapshotBundle`, `RulesetManifest`, `BanlistManifest`, `DeckCommander` |
-| `Grimoire.GameRules.Capabilities` | `CardCapability`, the ability and effect records, `CapabilitySchema`, `ICapabilityProvider`, `CapabilityRegistry`, `Providers/*`, `InitialCapabilities`, `CapabilityBundle`, `CapabilityClassifier`, `CapabilityRequirement`, `CoverageGrouping` |
+| `Grimoire.GameRules.Capabilities` | `CardCapability`, the ability and effect records, `CapabilitySchema` with `CapabilitySchemaError`, `CapabilityUnsupportedReasons`, `ICapabilityProvider`, `CapabilityRegistry`, `Providers/*`, `InitialCapabilities`, `CapabilityBundle`, `CapabilityClassifier`, `CapabilityRequirement`, `CoverageGrouping` |
 | `Grimoire.GameRules.Engine` | `RulesEngine` and its partial files, `GameState` and its partial files, the state records, `Viewer`, the projections, `GameAction`, `ActionInput`, `GameEvent`, `Format`, `Replay`, `RulesResult`, `RulesError`, the code sets, `RulesContract` |
-| `Grimoire.GameRules.Scenarios` | `Scenario`, `ScenarioError` |
+| `Grimoire.GameRules.Scenarios` | `Scenario`, `ScenarioError`, `ScenarioErrorCodes`, `ScenarioResult`, and the typed summary records `ScenarioSummary`, `ScenarioVersions`, `ScenarioUnsupported`, and `ScenarioPlayerSummary` |
 | `Grimoire.GameRules.Provenance` | `RulesetStructureParser` |
 
 ### 3. Typed state model
@@ -469,6 +469,8 @@ Every deliberate difference from the old kernel's behavior is a row here. Rows a
 | 36 | Power and toughness | out-of-`long` values crashed | the card is unsupported | rules outcomes never throw |
 | 37 | Wastes | a subtype-less basic got no mana, so Wastes was `basic_land_mana_unknown` | Wastes and Snow-Covered Wastes produce C, and the snow basics count as basic lands | a bug |
 | 38 | Schema codes `invalid_ability_shape`, `invalid_effect_shape` | returned for an unknown ability or effect | dropped; a null slot throws `ArgumentException` | unknown kinds are unrepresentable; a null is a caller error |
+| 39 | Scenario failures | creation and replay errors were bare rules errors; `{:action_failed, id, reason}`; `{:invalid_action, action}` | a `ScenarioError` with `game_not_created`, `action_failed` (an empty slot carries `invalid_trusted_input`), or `replay_failed`, with the action index and identifier and the `RulesError` | Decision 10 gives scenario failures a closed code set; an empty slot fails as `Replay` does |
+| 40 | Unsupported rules | read from the metadata key `unsupported_rules` | a typed `Scenario.UnsupportedRules`; `Metadata` is echoed back unchanged | typed |
 
 ### 16. Validation and acceptance gates
 
@@ -576,6 +578,9 @@ The evidence table for Decision 12. Rows are added by tasks 2.3 to 4.3 and compl
 | `decks_playtest_test.exs:242` | `Capabilities/CapabilityCoverageTests.GroupsUnsupportedCardsByMechanicRequirement` | ported |
 | `rulesets_test.exs:16`, `:42`, `:55`, `:77` | `Provenance/RulesetStructureParserTests.ParsesStructuralEntriesWithoutRuleBodies`, `ComputesEachEntryDigestFromItsTrimmedLine`, `ParsesTheSameStructureAcrossLineBreakStyles`, `RejectsTextWithNoRuleEntries` | parser ported; persistence assertions go to 5.7 |
 | `capability_bundle_test.exs` (64 tests, lines 11–4665) | `Capabilities/CapabilityProviderTests` (37) and `Capabilities/CapabilitySchemaTests` (27), one method per source test, named after it | ported; 45 per-index schema cases are unrepresentable (Behavior Change 33): lines 3420, 3424, 3497, 3520, 3538, 3580, 3609, 3621, 3632, 3638, 3669, 3674, 3692, 3733, 3783, 3829, 3830, 3864, 3875, 3882, 3969, 4028, 4032, 4059, 4218, 4223, 4242–4248, 4401, 4406, 4410, 4415, 4419, 4424, 4428, 4438, 4507, 4508, 4593, 4632; stand-ins at 3707, 4650, 4670 |
+| `scenario_test.exs:16` | `Scenarios/ScenarioTests.RunReturnsADeterministicReplayVerifiedSummary` | ported (Behavior Change 4) |
+| `scenario_test.exs:43` | `Scenarios/ScenarioTests.RunReportsAFailingScriptedActionByItsIdentity` | ported (Behavior Change 39) |
+| `scenario_test.exs:55` | `Scenarios/ScenarioTests.AScenarioWithOnlyItsRequiredInputsRunsAndVerifiesItsReplay` | ported |
 
 ## Implementation Evidence
 
