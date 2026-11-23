@@ -1,0 +1,17 @@
+{
+  "description": "migrate-collection design Decision 13 performance workloads, run by perf.mjs against the release image on the synthetic owner from fixture.sql (5,000 copies in 1,000 groups of five, 333 groups catalog-backed). Gate-0 client shape. Budgets are judged on every concurrency-1 repetition's p95; every request at either concurrency must answer expectStatus. Workloads run in this order: the mutations come last, and delete removes the one-copy groups create-one made, so the synthetic groups stay intact.",
+  "warmups": 10,
+  "repetitions": 3,
+  "requestsPerRepetition": 50,
+  "concurrency": [1, 5],
+  "fixture": { "groups": 1000, "copies": 5000, "catalogBackedGroups": 333 },
+  "workloads": [
+    { "id": "api-list", "kind": "get", "auth": "bearer", "path": "/api/v1/cards", "expectStatus": 200, "budgetMs": 500 },
+    { "id": "browser-list-name", "kind": "get", "auth": "session", "path": "/app-api/collection/cards?sort=name_identity", "expectStatus": 200, "budgetMs": 500 },
+    { "id": "browser-list-value", "kind": "get", "auth": "session", "path": "/app-api/collection/cards?sort=value_desc", "expectStatus": 200, "budgetMs": 500 },
+    { "id": "item-read", "kind": "item", "auth": "bearer", "expectStatus": 200, "budgetMs": 250 },
+    { "id": "update-quantity", "kind": "update-quantity", "auth": "bearer", "expectStatus": 200, "budgetMs": 250 },
+    { "id": "create-one", "kind": "create", "auth": "bearer", "expectStatus": 201, "budgetMs": 250 },
+    { "id": "delete", "kind": "delete", "auth": "bearer", "expectStatus": 204, "budgetMs": 250 }
+  ]
+}

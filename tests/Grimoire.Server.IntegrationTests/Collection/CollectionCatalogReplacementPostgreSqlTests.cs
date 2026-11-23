@@ -109,10 +109,12 @@ public sealed class CollectionCatalogReplacementPostgreSqlTests(PostgreSqlFixtur
     /// statement whose cascades fire at its end, so the replacement is emulated here by
     /// deleting P2 and P3 in separate statements of one transaction.
     /// </summary>
-    [Fact]
-    public async Task UpdateRacingAReplacementThatDeadlocksEndsInOneSerialOrder()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UpdateRacingAReplacementThatDeadlocksEndsInOneSerialOrder(bool adopted)
     {
-        await using var database = await CreateAsync(fixture, Cancellation);
+        await using var database = adopted ? await CreateAdoptedAsync(fixture, Cancellation) : await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
         var ids = await database.InsertCopiesAsync(owner, 2, Cancellation, collectorNumber: "162", printId: P2);
         var gate = database.Faults.Hold(CollectionFaultPoint.AfterPrintResolved);
@@ -207,10 +209,12 @@ public sealed class CollectionCatalogReplacementPostgreSqlTests(PostgreSqlFixtur
     /// The replacement commits between the update's unlocked read and its row locks: the
     /// locked rows are recomputed, and a print the update itself locked still applies.
     /// </summary>
-    [Fact]
-    public async Task AReplacementBetweenReadAndLockIsReverified()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AReplacementBetweenReadAndLockIsReverified(bool adopted)
     {
-        await using var database = await CreateAsync(fixture, Cancellation);
+        await using var database = adopted ? await CreateAdoptedAsync(fixture, Cancellation) : await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
         var ids = await database.InsertCopiesAsync(owner, 2, Cancellation, collectorNumber: "162", printId: P2);
         var gate = database.Faults.Hold(CollectionFaultPoint.AfterPrintResolved);

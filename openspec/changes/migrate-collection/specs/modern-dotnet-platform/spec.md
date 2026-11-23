@@ -29,7 +29,7 @@ The target backend SHALL implement the collection in one `Collection` feature wi
 #### Scenario: Refuse a table renamed from items
 
 - **WHEN** `migrate` finds `public.cards` whose primary key is still named `items_pkey`
-- **THEN** the step refuses with object class `constraint`, naming the expected and found names, and changes nothing
+- **THEN** the step refuses with object class `index`, because the primary key's index carries the same name and indexes are checked before constraints, and changes nothing
 
 #### Scenario: Refuse creation without a reference privilege
 

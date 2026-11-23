@@ -93,14 +93,15 @@ dotnet run --project src/backend/Grimoire.Server --no-launch-profile -- \
 - Write to a scratch directory. The committed bundle under `src/priv/catalog/mtg` stays unchanged until cutover.
 - This differs from the console's seed refresh, which reimports the committed bundle through the worker and writes no file.
 
-### Catalog Parity And Evidence
+### Parity And Evidence
 
-Two harnesses compare the target with Phoenix and exercise the running stack. Each README has its prerequisites, commands, and pass conditions:
+Three harnesses compare the target with Phoenix and exercise the running stack. Each README has its prerequisites, commands, and pass conditions:
 
 - `scripts/target/catalog-parity/README.md`: import equivalence on the committed seed, the differential read comparison with Phoenix, read performance and plans, and index admission. Phoenix reads its own seeded import; the target reads the same seed imported into its own database.
 - `scripts/target/operations-evidence/README.md`: worker fault injection, the limited live Scryfall import and signal check, and the recovery rehearsal, against a started stack.
+- `scripts/target/collection-parity/README.md`: the collection differential and performance budgets. `reference.sh` runs the corpus through Phoenix's endpoint on a disposable labelled container; `run-target.mjs` runs it against a fresh target seeded with the same catalog; `compare-results.mjs` exits 1 on any difference that no Decision 11 or Decision 7 row sanctions; `perf.mjs` times the seven workloads on containers limited to 2 CPUs and 2 GiB. Run both sides on the same UTC day.
 
-`pnpm test:target-scripts` runs both harnesses' own tests along with the stack-script tests.
+`pnpm test:target-scripts` runs the harnesses' own tests along with the stack-script tests.
 
 ## Target Identity In Development
 
@@ -205,7 +206,7 @@ This is the single target gate ([Compact Target Validation Gate](../../openspec/
 - `dotnet tool restore`, .NET format, the Release build with the OpenAPI drift check, unit, architecture, and PostgreSQL integration tests, and the EF Core pending-model check
 - `pnpm frontend:check`: contract drift, lint, import boundaries, types, unit and component tests, build, and gzip budgets
 - `pnpm frontend:e2e`: release-mode Playwright and axe at 390 px and 1440 px, on its own disposable database container
-- the stack-script, catalog-parity, and operations-evidence harness tests (`pnpm test:target-scripts`) and the image build
+- the stack-script, catalog-parity, operations-evidence, and collection-parity harness tests (`pnpm test:target-scripts`) and the image build
 - a clean-volume start, `verify`, the Compose restart gates (`stack.mjs restart-gates`), and stop
 
 The restart gates drive the running stack with the documentation client, plain HTTP calls, and the `/dev/mailbox` JSON. They check that:

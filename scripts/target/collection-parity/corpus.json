@@ -1,0 +1,663 @@
+{
+  "name": "collection-differential",
+  "description": "migrate-collection design Decision 13 differential corpus. Each scenario starts from empty collections for harness users a and b with no saved locale; ids are compared after mapping each side's card ids to first-seen ordinals. Print ids come from the committed MTG seed (src/priv/catalog/mtg). `sanction` names the Decision 11 (or Decision 7 array) row a step expects; compare-results.mjs checks the row's request condition and target outcome rather than trusting the label.",
+  "absentCardId": "00000000-0000-4000-8000-0000000000a1",
+  "unknownPrintId": "ffffffff-ffff-4fff-bfff-ffffffffffff",
+  "prints": {
+    "nf": {"id":"0000a54c-a511-4925-92dc-01b937f9afad","name":"Spirit","set_code":"TMM2","collector_number":"5","finishes":["nonfoil"],"prices":"usd 0.09"},
+    "nf_noprice": {"id":"0015d273-5f49-4154-9bd1-d3aef62d1c73","name":"Mox Jet","set_code":"30A","collector_number":"556","finishes":["nonfoil"],"prices":"none"},
+    "f": {"id":"000619be-f2b4-407d-a76c-7245d8cab7bd","name":"Wall of Roots","set_code":"F08","collector_number":"7","finishes":["foil"],"prices":"foil 5.10"},
+    "f_noprice": {"id":"005b9531-3b50-4d13-9ed5-a42d961ab6af","name":"Zodiac Rabbit","set_code":"PRM","collector_number":"35086","finishes":["foil"],"prices":"none"},
+    "e": {"id":"006d1cf4-bdf2-4ed3-8583-38309807ce93","name":"Miara, Thorn of the Glade","set_code":"CMR","collector_number":"566","finishes":["etched"],"prices":"etched 0.69"},
+    "fe": {"id":"2afc63e4-10be-415b-9512-f6c1a477af8f","name":"Sword of Sinew and Steel","set_code":"H1R","collector_number":"31","finishes":["foil","etched"],"prices":"foil 13.54, etched 11.07"},
+    "nfe": {"id":"0310bb0e-bd22-470e-8711-4e15aec86578","name":"Gruul Signet","set_code":"SLD","collector_number":"288","finishes":["nonfoil","etched"],"prices":"usd 6.41, etched 7.23"},
+    "nff": {"id":"0000419b-0bba-4488-8f7a-6194544ce91e","name":"Forest","set_code":"BLB","collector_number":"280","finishes":["nonfoil","foil"],"prices":"usd 0.31, foil 0.42"},
+    "nff_foilnull": {"id":"0024708a-7f59-4707-97d9-4c5397f7333c","name":"Midnight Clock","set_code":"M3C","collector_number":"189","finishes":["nonfoil","foil"],"prices":"usd 0.39 (foil falls back to it)"},
+    "nff_usdnull": {"id":"05b50907-41e2-4613-b030-7c6556874bd2","name":"Zombify","set_code":"SLD","collector_number":"2389","finishes":["nonfoil","foil"],"prices":"foil 2.58"},
+    "all": {"id":"02f960f2-1324-4d48-bab7-c46b836a8907","name":"Weather the Storm","set_code":"STA","collector_number":"58","finishes":["nonfoil","foil","etched"],"prices":"usd 1.91, foil 2.01, etched 2.33"},
+    "all_foilnull": {"id":"2ac9fdee-ad50-486a-9fde-4aba6848a6c6","name":"Arcane Signet","set_code":"SLD","collector_number":"589","finishes":["nonfoil","foil","etched"],"prices":"usd 25.93, etched 29.97 (foil falls back to usd)"},
+    "forest278": {"id":"f791876a-f3fb-45b8-90a9-af846d8b8f74","name":"Forest","set_code":"BLB","collector_number":"278","finishes":["nonfoil","foil"],"prices":"usd 0.33, foil 0.49"},
+    "forest281": {"id":"208014f4-eed8-4856-a9d9-dbac10c4aa6a","name":"Forest","set_code":"BLB","collector_number":"281","finishes":["nonfoil","foil"],"prices":"usd 0.46, foil 1.60"}
+  },
+  "scenarios": [
+    {
+      "id": "create-catalog-identity-override",
+      "covers": ["creates","location"],
+      "steps": [
+        {"id":"c1","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":2,"finish":"nonfoil","game":"pokemon","name":"Wrong name","set_code":"xxx","collector_number":"999","condition":"light_played","notes":"  first copy  "}}},
+        {"id":"g1","method":"GET","path":"/api/v1/cards/{ref:c1}"},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "create-finish-availability",
+      "covers": ["creates","finish availability","valuation"],
+      "steps": [
+        {"id":"nf-nonfoil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nf}","quantity":1,"finish":"nonfoil"}}},
+        {"id":"nf-foil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nf}","quantity":1,"finish":"foil"}}},
+        {"id":"nf-etched","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nf}","quantity":1,"finish":"etched"}}},
+        {"id":"f-foil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:f}","quantity":1,"finish":"foil"}}},
+        {"id":"f-nonfoil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:f}","quantity":1,"finish":"nonfoil"}}},
+        {"id":"f-etched","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:f}","quantity":1,"finish":"etched"}}},
+        {"id":"e-etched","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:e}","quantity":1,"finish":"etched"}}},
+        {"id":"e-foil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:e}","quantity":1,"finish":"foil"}}},
+        {"id":"e-nonfoil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:e}","quantity":1,"finish":"nonfoil"}}},
+        {"id":"fe-foil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:fe}","quantity":1,"finish":"foil"}}},
+        {"id":"fe-etched","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:fe}","quantity":1,"finish":"etched"}}},
+        {"id":"fe-nonfoil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:fe}","quantity":1,"finish":"nonfoil"}}},
+        {"id":"nfe-nonfoil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nfe}","quantity":1,"finish":"nonfoil"}}},
+        {"id":"nfe-etched","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nfe}","quantity":1,"finish":"etched"}}},
+        {"id":"nfe-foil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nfe}","quantity":1,"finish":"foil"}}},
+        {"id":"nff-foil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":1,"finish":"foil"}}},
+        {"id":"nff-etched","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":1,"finish":"etched"}}},
+        {"id":"all-nonfoil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:all}","quantity":1,"finish":"nonfoil"}}},
+        {"id":"all-foil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:all}","quantity":1,"finish":"foil"}}},
+        {"id":"all-etched","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:all}","quantity":1,"finish":"etched"}}},
+        {"id":"allfn-foil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:all_foilnull}","quantity":1,"finish":"foil"}}},
+        {"id":"allfn-etched","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:all_foilnull}","quantity":1,"finish":"etched"}}},
+        {"id":"nfffn-foil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff_foilnull}","quantity":1,"finish":"foil"}}},
+        {"id":"nffun-nonfoil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff_usdnull}","quantity":1,"finish":"nonfoil"}}},
+        {"id":"nffun-foil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff_usdnull}","quantity":1,"finish":"foil"}}},
+        {"id":"nfnp-nonfoil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nf_noprice}","quantity":1,"finish":"nonfoil"}}},
+        {"id":"fnp-foil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:f_noprice}","quantity":1,"finish":"foil"}}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "create-unknown-finish",
+      "covers": ["creates","unknown finish"],
+      "steps": [
+        {"id":"cat-unknown","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":1,"finish":"unknown"}}},
+        {"id":"manual-unknown","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"unknown"}}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "create-manual-games",
+      "covers": ["creates","manual games","game casting"],
+      "steps": [
+        {"id":"pokemon","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil","set_code":"base1","collector_number":"58"}}},
+        {"id":"lorcana","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"lorcana","name":"Mickey Mouse","quantity":1,"finish":"foil","set_code":"tfc","collector_number":"1"}}},
+        {"id":"yugioh","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"yugioh","name":"Dark Magician","quantity":1,"finish":"etched","set_code":"lob","collector_number":"005"}}},
+        {"id":"other","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Custom token","quantity":1,"finish":"nonfoil"}}},
+        {"id":"name-only","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Name only","quantity":1,"finish":"nonfoil","set_code":null,"collector_number":null}}},
+        {"id":"game-magic","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"magic","name":"Bad game","quantity":1,"finish":"nonfoil"}}},
+        {"id":"game-upper","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"POKEMON","name":"Upper game","quantity":1,"finish":"nonfoil"}}},
+        {"id":"game-empty","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"","name":"Empty game","quantity":1,"finish":"nonfoil"}}},
+        {"id":"game-null","method":"POST","path":"/api/v1/cards","body":{"card":{"game":null,"name":"Null game","quantity":1,"finish":"nonfoil"}}},
+        {"id":"game-number","method":"POST","path":"/api/v1/cards","body":{"card":{"game":1,"name":"Number game","quantity":1,"finish":"nonfoil"}}},
+        {"id":"manual-no-name","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","quantity":1,"finish":"nonfoil"}}},
+        {"id":"manual-blank-name","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"   ","quantity":1,"finish":"nonfoil"}}},
+        {"id":"manual-with-print","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil","catalog_print_id":"{print:nf}"}}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "create-normalization",
+      "covers": ["creates","normalization"],
+      "steps": [
+        {"id":"trimmed","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"  Pikachu  ","quantity":1,"finish":"nonfoil","set_code":" base1 ","collector_number":" 58 ","notes":"   "}}},
+        {"id":"notes-trimmed","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Raichu","quantity":1,"finish":"nonfoil","set_code":"base1","collector_number":"14","notes":"  shiny  "}}},
+        {"id":"blank-set","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Blank set","quantity":1,"finish":"nonfoil","set_code":"   ","collector_number":"  "}}},
+        {"id":"padded-print","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"  {print:nff}  ","quantity":1,"finish":"nonfoil"}}},
+        {"id":"upper-print","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff:upper}","quantity":1,"finish":"nonfoil"}}},
+        {"id":"blank-print-manual","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Blank print","quantity":1,"finish":"nonfoil","catalog_print_id":"   "}}},
+        {"id":"empty-print-manual","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Empty print","quantity":1,"finish":"nonfoil","catalog_print_id":""}}},
+        {"id":"null-notes","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Null notes","quantity":1,"finish":"nonfoil","notes":null}}},
+        {"id":"empty-notes","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Null notes","quantity":1,"finish":"nonfoil","notes":""}}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "create-defaults",
+      "covers": ["creates","defaults"],
+      "steps": [
+        {"id":"cat-no-game-no-condition","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":1,"finish":"nonfoil"}}},
+        {"id":"manual-no-condition","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"foil"}}},
+        {"id":"condition-empty","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil","condition":""}}},
+        {"id":"condition-null","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil","condition":null}}},
+        {"id":"condition-invalid","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil","condition":"NM"}}},
+        {"id":"condition-upper","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil","condition":"MINT"}}},
+        {"id":"condition-mint","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil","condition":"mint"}}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "create-quantity-casting",
+      "covers": ["creates","quantity casting"],
+      "steps": [
+        {"id":"q-zero","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Q","quantity":0,"finish":"nonfoil"}}},
+        {"id":"q-negative","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Q","quantity":-1,"finish":"nonfoil"}}},
+        {"id":"q-string","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Q","quantity":"3","finish":"nonfoil"}}},
+        {"id":"q-plus-string","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Q","quantity":"+3","finish":"nonfoil"}}},
+        {"id":"q-minus-string","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Q","quantity":"-3","finish":"nonfoil"}}},
+        {"id":"q-float","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Q","quantity":3.5,"finish":"nonfoil"}}},
+        {"id":"q-float-integral","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Q","quantity":2,"finish":"nonfoil"}}},
+        {"id":"q-float-string","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Q","quantity":"3.0","finish":"nonfoil"}}},
+        {"id":"q-abc","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Q","quantity":"abc","finish":"nonfoil"}}},
+        {"id":"q-padded","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Q","quantity":" 3","finish":"nonfoil"}}},
+        {"id":"q-empty","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Q","quantity":"","finish":"nonfoil"}}},
+        {"id":"q-true","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Q","quantity":true,"finish":"nonfoil"}}},
+        {"id":"q-null","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Q","quantity":null,"finish":"nonfoil"}}},
+        {"id":"q-missing","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Q","finish":"nonfoil"}}},
+        {"id":"q-object","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Q","quantity":{},"finish":"nonfoil"}}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "create-finish-casting",
+      "covers": ["creates","finish casting"],
+      "steps": [
+        {"id":"finish-omitted","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":1}}},
+        {"id":"finish-empty","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":1,"finish":""}}},
+        {"id":"finish-null","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":1,"finish":null}}},
+        {"id":"finish-upper","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":1,"finish":"FOIL"}}},
+        {"id":"finish-bogus","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":1,"finish":"shiny"}}},
+        {"id":"finish-number","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":1,"finish":1}}},
+        {"id":"manual-finish-omitted","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1}}},
+        {"id":"manual-finish-empty","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":""}}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "create-identity-errors",
+      "covers": ["creates","MTG without print","unknown print","text casting","unknown members"],
+      "steps": [
+        {"id":"mtg-no-print","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"mtg","name":"Lightning Bolt","set_code":"m10","collector_number":"146","quantity":1,"finish":"nonfoil"}}},
+        {"id":"mtg-no-print-no-text","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"mtg","quantity":1,"finish":"nonfoil"}}},
+        {"id":"default-game-no-print","method":"POST","path":"/api/v1/cards","body":{"card":{"name":"Lightning Bolt","quantity":1,"finish":"nonfoil"}}},
+        {"id":"unknown-print","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"ffffffff-ffff-4fff-bfff-ffffffffffff","quantity":1,"finish":"nonfoil"}}},
+        {"id":"unknown-print-manual","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil","catalog_print_id":"ffffffff-ffff-4fff-bfff-ffffffffffff"}}},
+        {"id":"null-print-mtg","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":null,"quantity":1,"finish":"nonfoil"}}},
+        {"id":"name-number","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":123,"quantity":1,"finish":"nonfoil"}}},
+        {"id":"notes-object","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil","notes":{"text":"x"}}}},
+        {"id":"set-array","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil","set_code":["base1"]}}},
+        {"id":"collector-bool","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil","collector_number":false}}},
+        {"id":"unknown-members","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil","id":"00000000-0000-4000-8000-0000000000a1","user_id":"00000000-0000-4000-8000-0000000000a1","copy_count":9,"inserted_at":"2020-01-01T00:00:00Z","extra":"ignored"}}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"},
+        {"id":"l1-b","method":"GET","path":"/api/v1/cards","user":"b"}
+      ]
+    },
+    {
+      "id": "create-into-existing-identity",
+      "covers": ["creates","existing identity","representative"],
+      "steps": [
+        {"id":"first","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":2,"finish":"nonfoil","notes":"pile"}}},
+        {"id":"second","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":3,"finish":"nonfoil","notes":"pile"}}},
+        {"id":"g-first","method":"GET","path":"/api/v1/cards/{ref:first}"},
+        {"id":"g-second","method":"GET","path":"/api/v1/cards/{ref:second}"},
+        {"id":"third-padded","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":1,"finish":"nonfoil","notes":"  pile  ","name":"ignored"}}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "update-each-field-patch",
+      "covers": ["updates","PATCH"],
+      "steps": [
+        {"id":"cat","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":3,"finish":"nonfoil","notes":"base"}}},
+        {"id":"condition","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"condition":"mint"}}},
+        {"id":"notes","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"notes":"  changed  "}}},
+        {"id":"notes-blank","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"notes":"   "}}},
+        {"id":"finish-foil","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"finish":"foil"}}},
+        {"id":"finish-etched","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"finish":"etched"}}},
+        {"id":"finish-empty","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"finish":""}}},
+        {"id":"finish-unknown","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"finish":"unknown"}}},
+        {"id":"finish-null","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"finish":null}}},
+        {"id":"quantity-5","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"quantity":5}}},
+        {"id":"quantity-2","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"quantity":2}}},
+        {"id":"quantity-string","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"quantity":"3"}}},
+        {"id":"quantity-zero","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"quantity":0}}},
+        {"id":"quantity-null","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"quantity":null}}},
+        {"id":"quantity-abc","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"quantity":"abc"}}},
+        {"id":"name-ignored","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"name":"Other name","set_code":"zzz","collector_number":"1"}}},
+        {"id":"game-with-print","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"game":"pokemon"}}},
+        {"id":"condition-invalid","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"condition":"NM"}}},
+        {"id":"condition-empty","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"condition":""}}},
+        {"id":"unknown-print","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"catalog_print_id":"ffffffff-ffff-4fff-bfff-ffffffffffff"}}},
+        {"id":"g-cat","method":"GET","path":"/api/v1/cards/{ref:cat}"},
+        {"id":"man","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":2,"finish":"nonfoil","set_code":"base1","collector_number":"58"}}},
+        {"id":"man-name","method":"PATCH","path":"/api/v1/cards/{ref:man}","body":{"card":{"name":"  Raichu  "}}},
+        {"id":"man-set","method":"PATCH","path":"/api/v1/cards/{ref:man}","body":{"card":{"set_code":" jungle "}}},
+        {"id":"man-collector","method":"PATCH","path":"/api/v1/cards/{ref:man}","body":{"card":{"collector_number":" 14 "}}},
+        {"id":"man-game","method":"PATCH","path":"/api/v1/cards/{ref:man}","body":{"card":{"game":"lorcana"}}},
+        {"id":"man-game-mtg","method":"PATCH","path":"/api/v1/cards/{ref:man}","body":{"card":{"game":"mtg"}}},
+        {"id":"man-name-blank","method":"PATCH","path":"/api/v1/cards/{ref:man}","body":{"card":{"name":""}}},
+        {"id":"man-name-null","method":"PATCH","path":"/api/v1/cards/{ref:man}","body":{"card":{"name":null}}},
+        {"id":"man-set-null","method":"PATCH","path":"/api/v1/cards/{ref:man}","body":{"card":{"set_code":null}}},
+        {"id":"man-print","method":"PATCH","path":"/api/v1/cards/{ref:man}","body":{"card":{"catalog_print_id":"{print:nf}"}}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "update-each-field-put",
+      "covers": ["updates","PUT"],
+      "steps": [
+        {"id":"cat","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":3,"finish":"nonfoil","notes":"base"}}},
+        {"id":"condition","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"condition":"mint"}}},
+        {"id":"notes","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"notes":"  changed  "}}},
+        {"id":"notes-blank","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"notes":"   "}}},
+        {"id":"finish-foil","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"finish":"foil"}}},
+        {"id":"finish-etched","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"finish":"etched"}}},
+        {"id":"finish-empty","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"finish":""}}},
+        {"id":"finish-unknown","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"finish":"unknown"}}},
+        {"id":"finish-null","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"finish":null}}},
+        {"id":"quantity-5","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"quantity":5}}},
+        {"id":"quantity-2","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"quantity":2}}},
+        {"id":"quantity-string","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"quantity":"3"}}},
+        {"id":"quantity-zero","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"quantity":0}}},
+        {"id":"quantity-null","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"quantity":null}}},
+        {"id":"quantity-abc","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"quantity":"abc"}}},
+        {"id":"name-ignored","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"name":"Other name","set_code":"zzz","collector_number":"1"}}},
+        {"id":"game-with-print","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"game":"pokemon"}}},
+        {"id":"condition-invalid","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"condition":"NM"}}},
+        {"id":"condition-empty","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"condition":""}}},
+        {"id":"unknown-print","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"catalog_print_id":"ffffffff-ffff-4fff-bfff-ffffffffffff"}}},
+        {"id":"g-cat","method":"GET","path":"/api/v1/cards/{ref:cat}"},
+        {"id":"man","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":2,"finish":"nonfoil","set_code":"base1","collector_number":"58"}}},
+        {"id":"man-name","method":"PUT","path":"/api/v1/cards/{ref:man}","body":{"card":{"name":"  Raichu  "}}},
+        {"id":"man-set","method":"PUT","path":"/api/v1/cards/{ref:man}","body":{"card":{"set_code":" jungle "}}},
+        {"id":"man-collector","method":"PUT","path":"/api/v1/cards/{ref:man}","body":{"card":{"collector_number":" 14 "}}},
+        {"id":"man-game","method":"PUT","path":"/api/v1/cards/{ref:man}","body":{"card":{"game":"lorcana"}}},
+        {"id":"man-game-mtg","method":"PUT","path":"/api/v1/cards/{ref:man}","body":{"card":{"game":"mtg"}}},
+        {"id":"man-name-blank","method":"PUT","path":"/api/v1/cards/{ref:man}","body":{"card":{"name":""}}},
+        {"id":"man-name-null","method":"PUT","path":"/api/v1/cards/{ref:man}","body":{"card":{"name":null}}},
+        {"id":"man-set-null","method":"PUT","path":"/api/v1/cards/{ref:man}","body":{"card":{"set_code":null}}},
+        {"id":"man-print","method":"PUT","path":"/api/v1/cards/{ref:man}","body":{"card":{"catalog_print_id":"{print:nf}"}}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "update-empty-card",
+      "covers": ["updates","empty card"],
+      "steps": [
+        {"id":"cat","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":2,"finish":"nonfoil"}}},
+        {"id":"patch-empty","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{}}},
+        {"id":"put-empty","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{}}},
+        {"id":"man","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Token","quantity":1,"finish":"nonfoil","set_code":"tok"}}},
+        {"id":"man-empty","method":"PATCH","path":"/api/v1/cards/{ref:man}","body":{"card":{}}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "update-quantity-addressed-copy",
+      "covers": ["updates","quantity up and down","addressed copy kept"],
+      "steps": [
+        {"id":"older","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Stack","quantity":1,"finish":"nonfoil","notes":"kept"}}},
+        {"id":"newer","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Stack","quantity":1,"finish":"nonfoil","notes":"kept"}}},
+        {"id":"g-older","method":"GET","path":"/api/v1/cards/{ref:older}"},
+        {"id":"shrink-to-newer","method":"PATCH","path":"/api/v1/cards/{ref:newer}","body":{"card":{"quantity":1}}},
+        {"id":"g-older-gone","method":"GET","path":"/api/v1/cards/{ref:older}"},
+        {"id":"g-newer","method":"GET","path":"/api/v1/cards/{ref:newer}"},
+        {"id":"grow","method":"PATCH","path":"/api/v1/cards/{ref:newer}","body":{"card":{"quantity":4}}},
+        {"id":"shrink","method":"PUT","path":"/api/v1/cards/{ref:newer}","body":{"card":{"quantity":2}}},
+        {"id":"g-newer-2","method":"GET","path":"/api/v1/cards/{ref:newer}"},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "update-merge-groups",
+      "covers": ["updates","grouping change merges"],
+      "steps": [
+        {"id":"a","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":2,"finish":"nonfoil","notes":"a"}}},
+        {"id":"b","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":3,"finish":"nonfoil","notes":"b"}}},
+        {"id":"merge","method":"PATCH","path":"/api/v1/cards/{ref:a}","body":{"card":{"notes":"b"}}},
+        {"id":"g-a","method":"GET","path":"/api/v1/cards/{ref:a}"},
+        {"id":"g-b","method":"GET","path":"/api/v1/cards/{ref:b}"},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"},
+        {"id":"c","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":1,"finish":"nonfoil"}}},
+        {"id":"d","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:forest278}","quantity":2,"finish":"nonfoil"}}},
+        {"id":"print-merge","method":"PUT","path":"/api/v1/cards/{ref:c}","body":{"card":{"catalog_print_id":"{print:forest278}"}}},
+        {"id":"l2","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "update-print-change",
+      "covers": ["updates","print change","catalog_print_id null on MTG"],
+      "steps": [
+        {"id":"cat","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":2,"finish":"nonfoil","condition":"light_played"}}},
+        {"id":"to-forest278","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"catalog_print_id":"{print:forest278}"}}},
+        {"id":"to-foil-only","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"catalog_print_id":"{print:f}"}}},
+        {"id":"to-foil-only-foil","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"catalog_print_id":"{print:f}","finish":"foil"}}},
+        {"id":"print-null","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"catalog_print_id":null}}},
+        {"id":"print-empty","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"catalog_print_id":""}}},
+        {"id":"print-null-to-manual","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"catalog_print_id":null,"game":"pokemon"}}},
+        {"id":"g-cat","method":"GET","path":"/api/v1/cards/{ref:cat}"},
+        {"id":"print-upper","method":"PATCH","path":"/api/v1/cards/{ref:cat}","body":{"card":{"catalog_print_id":"{print:nff:upper}","finish":"nonfoil"}}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "update-print-change-put",
+      "covers": ["the same updates through PUT","updates","print change","catalog_print_id null on MTG"],
+      "steps": [
+        {"id":"cat","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":2,"finish":"nonfoil","condition":"light_played"}}},
+        {"id":"to-forest278","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"catalog_print_id":"{print:forest278}"}}},
+        {"id":"to-foil-only","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"catalog_print_id":"{print:f}"}}},
+        {"id":"to-foil-only-foil","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"catalog_print_id":"{print:f}","finish":"foil"}}},
+        {"id":"print-null","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"catalog_print_id":null}}},
+        {"id":"print-empty","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"catalog_print_id":""}}},
+        {"id":"print-null-to-manual","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"catalog_print_id":null,"game":"pokemon"}}},
+        {"id":"g-cat","method":"GET","path":"/api/v1/cards/{ref:cat}"},
+        {"id":"print-upper","method":"PUT","path":"/api/v1/cards/{ref:cat}","body":{"card":{"catalog_print_id":"{print:nff:upper}","finish":"nonfoil"}}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "update-unknown-finish-retained",
+      "covers": ["updates","unknown retained","unknown introduced","fixture rows"],
+      "steps": [
+        {"id":"unknown-group","action":"sql","sql":"INSERT INTO cards (id, game, name, set_code, collector_number, quantity, finish, condition, notes, user_id, catalog_print_id, inserted_at, updated_at) SELECT gen_random_uuid(), 'mtg', 'Forest', 'BLB', '280', 1, 'unknown', 'near_mint', NULL, :'owner'::uuid, '{print:nff}'::uuid, timestamp '2026-01-01 00:00:00', timestamp '2026-01-01 00:00:00' FROM generate_series(1, 2) RETURNING id::text"},
+        {"id":"g-unknown","method":"GET","path":"/api/v1/cards/{ref:unknown-group}"},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"},
+        {"id":"keep-unknown","method":"PATCH","path":"/api/v1/cards/{ref:unknown-group}","body":{"card":{"condition":"mint"}}},
+        {"id":"unknown-explicit","method":"PATCH","path":"/api/v1/cards/{ref:unknown-group}","body":{"card":{"finish":"unknown"}}},
+        {"id":"unknown-empty","method":"PATCH","path":"/api/v1/cards/{ref:unknown-group}","body":{"card":{"finish":""}}},
+        {"id":"unknown-null","method":"PATCH","path":"/api/v1/cards/{ref:unknown-group}","body":{"card":{"finish":null}}},
+        {"id":"unknown-to-etched","method":"PATCH","path":"/api/v1/cards/{ref:unknown-group}","body":{"card":{"finish":"etched"}}},
+        {"id":"unknown-to-nonfoil","method":"PATCH","path":"/api/v1/cards/{ref:unknown-group}","body":{"card":{"finish":"nonfoil"}}},
+        {"id":"back-to-unknown","method":"PATCH","path":"/api/v1/cards/{ref:unknown-group}","body":{"card":{"finish":"unknown"}}},
+        {"id":"l2","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "update-unknown-finish-retained-put",
+      "covers": ["the same updates through PUT","updates","unknown retained","unknown introduced","fixture rows"],
+      "steps": [
+        {"id":"unknown-group","action":"sql","sql":"INSERT INTO cards (id, game, name, set_code, collector_number, quantity, finish, condition, notes, user_id, catalog_print_id, inserted_at, updated_at) SELECT gen_random_uuid(), 'mtg', 'Forest', 'BLB', '280', 1, 'unknown', 'near_mint', NULL, :'owner'::uuid, '{print:nff}'::uuid, timestamp '2026-01-01 00:00:00', timestamp '2026-01-01 00:00:00' FROM generate_series(1, 2) RETURNING id::text"},
+        {"id":"g-unknown","method":"GET","path":"/api/v1/cards/{ref:unknown-group}"},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"},
+        {"id":"keep-unknown","method":"PUT","path":"/api/v1/cards/{ref:unknown-group}","body":{"card":{"condition":"mint"}}},
+        {"id":"unknown-explicit","method":"PUT","path":"/api/v1/cards/{ref:unknown-group}","body":{"card":{"finish":"unknown"}}},
+        {"id":"unknown-empty","method":"PUT","path":"/api/v1/cards/{ref:unknown-group}","body":{"card":{"finish":""}}},
+        {"id":"unknown-null","method":"PUT","path":"/api/v1/cards/{ref:unknown-group}","body":{"card":{"finish":null}}},
+        {"id":"unknown-to-etched","method":"PUT","path":"/api/v1/cards/{ref:unknown-group}","body":{"card":{"finish":"etched"}}},
+        {"id":"unknown-to-nonfoil","method":"PUT","path":"/api/v1/cards/{ref:unknown-group}","body":{"card":{"finish":"nonfoil"}}},
+        {"id":"back-to-unknown","method":"PUT","path":"/api/v1/cards/{ref:unknown-group}","body":{"card":{"finish":"unknown"}}},
+        {"id":"l2","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "update-printless-mtg-group",
+      "covers": ["updates","print-less MTG","fixture rows"],
+      "steps": [
+        {"id":"printless","action":"sql","sql":"INSERT INTO cards (id, game, name, set_code, collector_number, quantity, finish, condition, notes, user_id, catalog_print_id, inserted_at, updated_at) SELECT gen_random_uuid(), 'mtg', 'Lightning Bolt', 'M10', '146', 1, 'nonfoil', 'near_mint', 'unlinked', :'owner'::uuid, NULL, timestamp '2026-01-01 00:00:00', timestamp '2026-01-01 00:00:00' FROM generate_series(1, 3) RETURNING id::text"},
+        {"id":"unlinked-unknown","action":"sql","sql":"INSERT INTO cards (id, game, name, set_code, collector_number, quantity, finish, condition, notes, user_id, catalog_print_id, inserted_at, updated_at) SELECT gen_random_uuid(), 'mtg', 'Counterspell', 'ICE', '64', 1, 'unknown', 'near_mint', NULL, :'owner'::uuid, NULL, timestamp '2026-01-01 00:00:00', timestamp '2026-01-01 00:00:00' FROM generate_series(1, 1) RETURNING id::text"},
+        {"id":"g-printless","method":"GET","path":"/api/v1/cards/{ref:printless}"},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"},
+        {"id":"notes-only","method":"PATCH","path":"/api/v1/cards/{ref:printless}","body":{"card":{"notes":"still unlinked"}}},
+        {"id":"empty","method":"PATCH","path":"/api/v1/cards/{ref:printless}","body":{"card":{}}},
+        {"id":"relink","method":"PATCH","path":"/api/v1/cards/{ref:printless}","body":{"card":{"catalog_print_id":"{print:nf}"}}},
+        {"id":"unlinked-unknown-notes","method":"PATCH","path":"/api/v1/cards/{ref:unlinked-unknown}","body":{"card":{"notes":"x"}}},
+        {"id":"l2","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "delete-groups",
+      "covers": ["deletes","not found","foreign ids"],
+      "steps": [
+        {"id":"own","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":3,"finish":"nonfoil"}}},
+        {"id":"other","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Keep me","quantity":1,"finish":"nonfoil"}}},
+        {"id":"foreign","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Foreign card","quantity":2,"finish":"nonfoil"}},"user":"b"},
+        {"id":"delete-own","method":"DELETE","path":"/api/v1/cards/{ref:own}"},
+        {"id":"g-own","method":"GET","path":"/api/v1/cards/{ref:own}"},
+        {"id":"delete-own-again","method":"DELETE","path":"/api/v1/cards/{ref:own}"},
+        {"id":"delete-foreign","method":"DELETE","path":"/api/v1/cards/{ref:foreign}"},
+        {"id":"delete-absent","method":"DELETE","path":"/api/v1/cards/00000000-0000-4000-8000-0000000000a1"},
+        {"id":"delete-malformed","method":"DELETE","path":"/api/v1/cards/not-a-uuid"},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"},
+        {"id":"l1-b","method":"GET","path":"/api/v1/cards","user":"b"},
+        {"id":"b-deletes-own","method":"DELETE","path":"/api/v1/cards/{ref:foreign}","user":"b"},
+        {"id":"l2-b","method":"GET","path":"/api/v1/cards","user":"b"}
+      ]
+    },
+    {
+      "id": "envelope-and-identifier-errors",
+      "covers": ["400 missing wrapper","400 malformed id","404 absent","404 foreign"],
+      "steps": [
+        {"id":"own","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil"}}},
+        {"id":"foreign","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Foreign","quantity":1,"finish":"nonfoil","notes":"b"}},"user":"b"},
+        {"id":"create-no-wrapper","method":"POST","path":"/api/v1/cards","body":{"name":"Pikachu","game":"pokemon","quantity":1,"finish":"nonfoil"}},
+        {"id":"create-malformed-json","method":"POST","path":"/api/v1/cards","rawBody":"{\"card\": {\"game\": \"pokemon\","},
+        {"id":"create-top-level-array","method":"POST","path":"/api/v1/cards","rawBody":"[{\"card\": {\"game\": \"pokemon\", \"name\": \"Pikachu\", \"quantity\": 1, \"finish\": \"nonfoil\"}}]"},
+        {"id":"create-top-level-string","method":"POST","path":"/api/v1/cards","rawBody":"\"card\""},
+        {"id":"create-empty-object","method":"POST","path":"/api/v1/cards","body":{}},
+        {"id":"create-card-null","method":"POST","path":"/api/v1/cards","body":{"card":null}},
+        {"id":"create-card-string","method":"POST","path":"/api/v1/cards","body":{"card":"x"}},
+        {"id":"create-card-number","method":"POST","path":"/api/v1/cards","body":{"card":1}},
+        {"id":"patch-own-no-wrapper","method":"PATCH","path":"/api/v1/cards/{ref:own}","body":{"notes":"x"}},
+        {"id":"patch-absent-no-wrapper","method":"PATCH","path":"/api/v1/cards/00000000-0000-4000-8000-0000000000a1","body":{"notes":"x"}},
+        {"id":"patch-malformed-no-wrapper","method":"PATCH","path":"/api/v1/cards/not-a-uuid","body":{"notes":"x"}},
+        {"id":"patch-malformed-id","method":"PATCH","path":"/api/v1/cards/not-a-uuid","body":{"card":{"notes":"x"}}},
+        {"id":"put-malformed-id","method":"PUT","path":"/api/v1/cards/not-a-uuid","body":{"card":{"notes":"x"}}},
+        {"id":"get-malformed","method":"GET","path":"/api/v1/cards/not-a-uuid"},
+        {"id":"get-hex32","method":"GET","path":"/api/v1/cards/0000a54ca511492592dc01b937f9afad"},
+        {"id":"get-braced","method":"GET","path":"/api/v1/cards/%7B0000a54c-a511-4925-92dc-01b937f9afad%7D"},
+        {"id":"get-absent","method":"GET","path":"/api/v1/cards/00000000-0000-4000-8000-0000000000a1"},
+        {"id":"get-foreign","method":"GET","path":"/api/v1/cards/{ref:foreign}"},
+        {"id":"get-own-upper","method":"GET","path":"/api/v1/cards/{ref:own:upper}"},
+        {"id":"patch-absent","method":"PATCH","path":"/api/v1/cards/00000000-0000-4000-8000-0000000000a1","body":{"card":{"notes":"x"}}},
+        {"id":"put-absent","method":"PUT","path":"/api/v1/cards/00000000-0000-4000-8000-0000000000a1","body":{"card":{"notes":"x"}}},
+        {"id":"patch-foreign","method":"PATCH","path":"/api/v1/cards/{ref:foreign}","body":{"card":{"notes":"stolen"}}},
+        {"id":"put-foreign","method":"PUT","path":"/api/v1/cards/{ref:foreign}","body":{"card":{"notes":"stolen"}}},
+        {"id":"patch-own-upper","method":"PATCH","path":"/api/v1/cards/{ref:own:upper}","body":{"card":{"notes":"upper"}}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"},
+        {"id":"l1-b","method":"GET","path":"/api/v1/cards","user":"b"}
+      ]
+    },
+    {
+      "id": "card-null-and-string-on-update",
+      "covers": ["card null","card string","owned/absent/foreign"],
+      "steps": [
+        {"id":"own","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil"}}},
+        {"id":"foreign","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Foreign","quantity":1,"finish":"nonfoil"}},"user":"b"},
+        {"id":"patch-own-null","method":"PATCH","path":"/api/v1/cards/{ref:own}","body":{"card":null}},
+        {"id":"patch-absent-null","method":"PATCH","path":"/api/v1/cards/00000000-0000-4000-8000-0000000000a1","body":{"card":null}},
+        {"id":"patch-foreign-null","method":"PATCH","path":"/api/v1/cards/{ref:foreign}","body":{"card":null}},
+        {"id":"patch-own-string","method":"PATCH","path":"/api/v1/cards/{ref:own}","body":{"card":"x"}},
+        {"id":"patch-absent-string","method":"PATCH","path":"/api/v1/cards/00000000-0000-4000-8000-0000000000a1","body":{"card":"x"}},
+        {"id":"patch-foreign-string","method":"PATCH","path":"/api/v1/cards/{ref:foreign}","body":{"card":"x"}},
+        {"id":"put-own-null","method":"PUT","path":"/api/v1/cards/{ref:own}","body":{"card":null}},
+        {"id":"put-own-string","method":"PUT","path":"/api/v1/cards/{ref:own}","body":{"card":"x"}},
+        {"id":"put-absent-string","method":"PUT","path":"/api/v1/cards/00000000-0000-4000-8000-0000000000a1","body":{"card":"x"}},
+        {"id":"patch-own-number","method":"PATCH","path":"/api/v1/cards/{ref:own}","body":{"card":7}},
+        {"id":"patch-own-true","method":"PATCH","path":"/api/v1/cards/{ref:own}","body":{"card":true}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"},
+        {"id":"l1-b","method":"GET","path":"/api/v1/cards","user":"b"}
+      ]
+    },
+    {
+      "id": "card-array",
+      "covers": ["array card (Decision 7)"],
+      "steps": [
+        {"id":"own","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil"}}},
+        {"id":"foreign","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Foreign","quantity":1,"finish":"nonfoil"}},"user":"b"},
+        {"id":"create-empty-array","method":"POST","path":"/api/v1/cards","body":{"card":[]},"sanction":"array-card"},
+        {"id":"create-string-array","method":"POST","path":"/api/v1/cards","body":{"card":["x"]},"sanction":"array-card"},
+        {"id":"create-pair-array","method":"POST","path":"/api/v1/cards","body":{"card":[["name","Pikachu"]]},"sanction":"array-card"},
+        {"id":"patch-own-empty-array","method":"PATCH","path":"/api/v1/cards/{ref:own}","body":{"card":[]},"sanction":"array-card"},
+        {"id":"patch-own-string-array","method":"PATCH","path":"/api/v1/cards/{ref:own}","body":{"card":["x"]},"sanction":"array-card"},
+        {"id":"patch-absent-array","method":"PATCH","path":"/api/v1/cards/00000000-0000-4000-8000-0000000000a1","body":{"card":[]}},
+        {"id":"patch-foreign-array","method":"PATCH","path":"/api/v1/cards/{ref:foreign}","body":{"card":[]}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "list-ties-every-key",
+      "covers": ["lists","default order","ties"],
+      "steps": [
+        {"id":"name-lower","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"pikachu","quantity":1,"finish":"nonfoil","set_code":"jungle","collector_number":"60"}}},
+        {"id":"name-upper","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Pikachu","quantity":1,"finish":"nonfoil","set_code":"base1","collector_number":"58"}}},
+        {"id":"cn-9","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Bulbasaur","quantity":1,"finish":"nonfoil","set_code":"base1","collector_number":"9"}}},
+        {"id":"cn-10","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Bulbasaur","quantity":1,"finish":"nonfoil","set_code":"base1","collector_number":"10"}}},
+        {"id":"cn-10a","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Bulbasaur","quantity":1,"finish":"nonfoil","set_code":"base1","collector_number":"10a"}}},
+        {"id":"cn-null","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Bulbasaur","quantity":1,"finish":"nonfoil","set_code":"base1","collector_number":null}}},
+        {"id":"set-null","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Bulbasaur","quantity":1,"finish":"nonfoil","set_code":null,"collector_number":"1"}}},
+        {"id":"finish-nonfoil","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Charmander","quantity":1,"finish":"nonfoil","set_code":"base1","collector_number":"46"}}},
+        {"id":"finish-foil","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Charmander","quantity":1,"finish":"foil","set_code":"base1","collector_number":"46"}}},
+        {"id":"finish-etched","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Charmander","quantity":1,"finish":"etched","set_code":"base1","collector_number":"46"}}},
+        {"id":"cond-mint","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Diglett","quantity":1,"finish":"nonfoil","set_code":"base1","collector_number":"47","condition":"mint"}}},
+        {"id":"cond-damaged","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Diglett","quantity":1,"finish":"nonfoil","set_code":"base1","collector_number":"47","condition":"damaged"}}},
+        {"id":"cond-nm","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Diglett","quantity":1,"finish":"nonfoil","set_code":"base1","collector_number":"47","condition":"near_mint"}}},
+        {"id":"cond-lp","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Diglett","quantity":1,"finish":"nonfoil","set_code":"base1","collector_number":"47","condition":"light_played"}}},
+        {"id":"notes-b","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Eevee","quantity":1,"finish":"nonfoil","set_code":"jungle","collector_number":"51","notes":"b"}}},
+        {"id":"notes-a","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Eevee","quantity":1,"finish":"nonfoil","set_code":"jungle","collector_number":"51","notes":"a"}}},
+        {"id":"notes-B","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Eevee","quantity":1,"finish":"nonfoil","set_code":"jungle","collector_number":"51","notes":"B"}}},
+        {"id":"notes-null","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Eevee","quantity":1,"finish":"nonfoil","set_code":"jungle","collector_number":"51"}}},
+        {"id":"name-apple","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"apple","quantity":1,"finish":"nonfoil"}}},
+        {"id":"name-Banana","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Banana","quantity":1,"finish":"nonfoil"}}},
+        {"id":"name-cherry","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"cherry","quantity":1,"finish":"nonfoil"}}},
+        {"id":"name-eclair-accent","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Éclair","quantity":1,"finish":"nonfoil"}}},
+        {"id":"name-eclair","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"eclair","quantity":1,"finish":"nonfoil"}}},
+        {"id":"name-aether","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Æther Vial","quantity":1,"finish":"nonfoil"}}},
+        {"id":"name-underscore","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"_underscore","quantity":1,"finish":"nonfoil"}}},
+        {"id":"name-digit","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"2nd card","quantity":1,"finish":"nonfoil"}}},
+        {"id":"name-space","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Pikachu V","quantity":1,"finish":"nonfoil","set_code":"base1"}}},
+        {"id":"cat-forest-281","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:forest281}","quantity":1,"finish":"nonfoil"}}},
+        {"id":"cat-forest-278","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:forest278}","quantity":1,"finish":"nonfoil"}}},
+        {"id":"cat-forest-280-foil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":1,"finish":"foil"}}},
+        {"id":"cat-forest-280","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":1,"finish":"nonfoil"}}},
+        {"id":"manual-forest","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Forest","quantity":1,"finish":"nonfoil","set_code":"BLB","collector_number":"279"}}},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"},
+        {"id":"l1-sort-ignored","method":"GET","path":"/api/v1/cards?sort=value_desc&page=2"},
+        {"id":"l1-b","method":"GET","path":"/api/v1/cards","user":"b"}
+      ]
+    },
+    {
+      "id": "list-locales",
+      "covers": ["lists","locales saved and by Accept-Language","valuation display"],
+      "steps": [
+        {"id":"lp","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":3,"finish":"nonfoil","condition":"light_played"}}},
+        {"id":"mint-50","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:all_foilnull}","quantity":50,"finish":"nonfoil","condition":"mint"}}},
+        {"id":"damaged-foil","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:f}","quantity":2,"finish":"foil","condition":"damaged"}}},
+        {"id":"half-cent","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nf}","quantity":1,"finish":"nonfoil","condition":"heavily_played"}}},
+        {"id":"mp-3","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nf}","quantity":3,"finish":"nonfoil","condition":"moderately_played"}}},
+        {"id":"unpriced","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nf_noprice}","quantity":1,"finish":"nonfoil"}}},
+        {"id":"manual","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil"}}},
+        {"id":"us-header","method":"GET","path":"/api/v1/cards","acceptLanguage":"en-US"},
+        {"id":"gb-header","method":"GET","path":"/api/v1/cards","acceptLanguage":"en-GB"},
+        {"id":"no-header","method":"GET","path":"/api/v1/cards","acceptLanguage":null},
+        {"id":"fr-header","method":"GET","path":"/api/v1/cards","acceptLanguage":"fr-FR"},
+        {"id":"au-header","method":"GET","path":"/api/v1/cards","acceptLanguage":"en-AU,en;q=0.8"},
+        {"id":"weighted-header","method":"GET","path":"/api/v1/cards","acceptLanguage":"fr-FR, en-GB;q=0.5"},
+        {"id":"lower-gb-header","method":"GET","path":"/api/v1/cards","acceptLanguage":"en-gb"},
+        {"id":"item-gb-header","method":"GET","path":"/api/v1/cards/{ref:mint-50}","acceptLanguage":"en-GB"},
+        {"id":"save-gb","action":"set-locale","locale":"en-GB"},
+        {"id":"saved-gb-us-header","method":"GET","path":"/api/v1/cards","acceptLanguage":"en-US"},
+        {"id":"saved-gb-no-header","method":"GET","path":"/api/v1/cards","acceptLanguage":null},
+        {"id":"item-saved-gb","method":"GET","path":"/api/v1/cards/{ref:mint-50}","acceptLanguage":"en-US"},
+        {"id":"update-saved-gb","method":"PATCH","path":"/api/v1/cards/{ref:lp}","body":{"card":{"notes":"gb"}},"acceptLanguage":"en-US"},
+        {"id":"create-saved-gb","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":4,"finish":"foil"}},"acceptLanguage":"en-US"},
+        {"id":"save-us","action":"set-locale","locale":"en-US"},
+        {"id":"saved-us-gb-header","method":"GET","path":"/api/v1/cards","acceptLanguage":"en-GB"},
+        {"id":"item-saved-us","method":"GET","path":"/api/v1/cards/{ref:mint-50}","acceptLanguage":"en-GB"},
+        {"id":"b-save-gb","action":"set-locale","locale":"en-GB","user":"b"},
+        {"id":"b-create","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:all_foilnull}","quantity":40,"finish":"etched"}},"user":"b","acceptLanguage":"en-US"},
+        {"id":"b-list","method":"GET","path":"/api/v1/cards","user":"b","acceptLanguage":"en-US"}
+      ]
+    },
+    {
+      "id": "sanctioned-malformed-print-reference",
+      "covers": ["Decision 11: malformed catalog_print_id"],
+      "steps": [
+        {"id":"own","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"{print:nff}","quantity":1,"finish":"nonfoil"}}},
+        {"id":"create-not-uuid","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"not-a-uuid","quantity":1,"finish":"nonfoil"}},"sanction":"malformed-print-reference"},
+        {"id":"create-16-byte","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"abcdefghijklmnop","quantity":1,"finish":"nonfoil"}},"sanction":"malformed-print-reference"},
+        {"id":"create-hex32","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":"0000419b0bba44888f7a6194544ce91e","quantity":1,"finish":"nonfoil"}},"sanction":"malformed-print-reference"},
+        {"id":"create-number","method":"POST","path":"/api/v1/cards","body":{"card":{"catalog_print_id":5,"quantity":1,"finish":"nonfoil"}},"sanction":"malformed-print-reference"},
+        {"id":"create-manual-not-uuid","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil","catalog_print_id":"nope"}},"sanction":"malformed-print-reference"},
+        {"id":"update-not-uuid","method":"PATCH","path":"/api/v1/cards/{ref:own}","body":{"card":{"catalog_print_id":"nope"}},"sanction":"malformed-print-reference"},
+        {"id":"update-16-byte","method":"PATCH","path":"/api/v1/cards/{ref:own}","body":{"card":{"catalog_print_id":"0123456789abcdef"}},"sanction":"malformed-print-reference"},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "sanctioned-overlong-text",
+      "covers": ["Decision 11: text over 255 characters"],
+      "steps": [
+        {"id":"own","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil"}}},
+        {"id":"name-255","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn","quantity":1,"finish":"nonfoil"}}},
+        {"id":"notes-255-accented","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Accented notes","quantity":1,"finish":"nonfoil","notes":"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}}},
+        {"id":"notes-200-astral","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Astral notes","quantity":1,"finish":"nonfoil","notes":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}}},
+        {"id":"name-256","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn","quantity":1,"finish":"nonfoil"}},"sanction":"overlong-text"},
+        {"id":"set-256","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Long set","quantity":1,"finish":"nonfoil","set_code":"ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"}},"sanction":"overlong-text"},
+        {"id":"collector-256","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Long number","quantity":1,"finish":"nonfoil","collector_number":"1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"}},"sanction":"overlong-text"},
+        {"id":"notes-256","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Long notes","quantity":1,"finish":"nonfoil","notes":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},"sanction":"overlong-text"},
+        {"id":"update-notes-256","method":"PATCH","path":"/api/v1/cards/{ref:own}","body":{"card":{"notes":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},"sanction":"overlong-text"},
+        {"id":"update-name-256","method":"PUT","path":"/api/v1/cards/{ref:own}","body":{"card":{"name":"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"}},"sanction":"overlong-text"},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "quantity-bound-accepted",
+      "covers": ["Decision 11: quantity bound (accepted side)"],
+      "steps": [
+        {"id":"q5000","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Bulk","quantity":5000,"finish":"nonfoil"}}},
+        {"id":"to-4999","method":"PATCH","path":"/api/v1/cards/{ref:q5000}","body":{"card":{"quantity":4999}}},
+        {"id":"to-5000","method":"PUT","path":"/api/v1/cards/{ref:q5000}","body":{"card":{"quantity":5000}}},
+        {"id":"delete","method":"DELETE","path":"/api/v1/cards/{ref:q5000}"},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "sanctioned-quantity-bound-create",
+      "covers": ["Decision 11: quantity bound on create"],
+      "steps": [
+        {"id":"q5001","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Bulk","quantity":5001,"finish":"nonfoil"}},"sanction":"quantity-bound"}
+      ]
+    },
+    {
+      "id": "sanctioned-quantity-bound-create-large",
+      "covers": ["Decision 11: quantity bound on create, past the bind-parameter limit"],
+      "steps": [
+        {"id":"q6000","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Bulk","quantity":6000,"finish":"nonfoil"}},"sanction":"quantity-bound"}
+      ]
+    },
+    {
+      "id": "sanctioned-quantity-bound-update",
+      "covers": ["Decision 11: quantity bound on update"],
+      "steps": [
+        {"id":"own","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"other","name":"Bulk","quantity":2,"finish":"nonfoil"}}},
+        {"id":"to-5001","method":"PATCH","path":"/api/v1/cards/{ref:own}","body":{"card":{"quantity":5001}},"sanction":"quantity-bound"}
+      ]
+    },
+    {
+      "id": "sanctioned-media-type",
+      "covers": ["Decision 11: request media types"],
+      "steps": [
+        {"id":"own","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil"}}},
+        {"id":"create-text-plain","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Plain","quantity":1,"finish":"nonfoil"}},"contentType":"text/plain","sanction":"media-type"},
+        {"id":"patch-text-plain","method":"PATCH","path":"/api/v1/cards/{ref:own}","body":{"card":{"notes":"plain"}},"contentType":"text/plain","sanction":"media-type"},
+        {"id":"patch-absent-text-plain","method":"PATCH","path":"/api/v1/cards/00000000-0000-4000-8000-0000000000a1","body":{"card":{"notes":"plain"}},"contentType":"text/plain","sanction":"media-type"},
+        {"id":"create-xml","method":"POST","path":"/api/v1/cards","rawBody":"<card><name>Pikachu</name></card>","contentType":"application/xml","sanction":"media-type"},
+        {"id":"create-json-charset","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Charset","quantity":1,"finish":"nonfoil"}},"contentType":"application/json; charset=utf-8"},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"},
+        {"id":"create-form","method":"POST","path":"/api/v1/cards","rawBody":"card%5Bgame%5D=pokemon&card%5Bname%5D=Form+card&card%5Bquantity%5D=1&card%5Bfinish%5D=nonfoil","contentType":"application/x-www-form-urlencoded","sanction":"media-type"}
+      ]
+    },
+    {
+      "id": "sanctioned-unstorable-text",
+      "covers": ["Decision 11: unstorable text"],
+      "steps": [
+        {"id":"own","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Pikachu","quantity":1,"finish":"nonfoil"}}},
+        {"id":"create-nul-name","method":"POST","path":"/api/v1/cards","rawBody":"{\"card\":{\"game\":\"pokemon\",\"name\":\"Nul \\u0000 card\",\"quantity\":1,\"finish\":\"nonfoil\"}}","sanction":"unstorable-text"},
+        {"id":"create-surrogate-notes","method":"POST","path":"/api/v1/cards","rawBody":"{\"card\":{\"game\":\"pokemon\",\"name\":\"Surrogate\",\"notes\":\"bad \\ud800 notes\",\"quantity\":1,\"finish\":\"nonfoil\"}}","sanction":"unstorable-text"},
+        {"id":"update-nul-notes","method":"PATCH","path":"/api/v1/cards/{ref:own}","rawBody":"{\"card\":{\"notes\":\"nul \\u0000 notes\"}}","sanction":"unstorable-text"},
+        {"id":"l1","method":"GET","path":"/api/v1/cards"}
+      ]
+    },
+    {
+      "id": "missing-content-type",
+      "covers": ["body with no Content-Type (Decision 7 reads it as JSON)"],
+      "steps": [
+        {"id":"create-no-content-type","method":"POST","path":"/api/v1/cards","body":{"card":{"game":"pokemon","name":"Headerless","quantity":1,"finish":"nonfoil"}},"contentType":null,"sanction":"missing-content-type"}
+      ]
+    },
+    {
+      "id": "identifier-16-byte",
+      "covers": ["16-character identifier that Ecto casts as a raw UUID"],
+      "steps": [
+        {"id":"get-16-byte","method":"GET","path":"/api/v1/cards/abcdefghijklmnop"}
+      ]
+    }
+  ]
+}

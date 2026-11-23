@@ -24,6 +24,17 @@
 #   pipeline assigns, runs `Plug.Parsers`, `accepts`, and `AssignCurrentLocale`, calls
 #   `GrimoireWeb.CardController` directly, and renders an exception through
 #   `Plug.Exception.status/1` and `GrimoireWeb.ErrorJSON`.
+#
+# Two further modes, both endpoint-only (Tasks 4.1 and 4.3):
+#
+# --corpus <corpus.json> --out <reference.jsonl>: the differential. Creates harness users `a`
+#   and `b`, mints one token each, and runs every scenario from empty collections (each user's
+#   `cards` rows deleted and saved locale cleared before it). It writes one JSON line per step,
+#   with the response and both users' state after the step, read with `state.sql`, the same
+#   statement run-target.mjs runs on the target. Placeholders follow lib/corpus.mjs.
+# --explain --fixture <fixture.sql> --out <explain.json> [--runs 7]: context timing. Inserts the
+#   synthetic owner, captures the statements `Grimoire.Collection.list_cards/1` sends, and times
+#   each with `EXPLAIN (ANALYZE, BUFFERS)` after two warm-up runs.
 defmodule CollectionParity.Reference do
   @moduledoc false
 
@@ -53,7 +64,19 @@ defmodule CollectionParity.Reference do
   }
 
   def main(argv) do
-    {opts, rest, invalid} = OptionParser.parse(argv, strict: [mode: :string, database: :string])
+    {opts, rest, invalid} =
+      OptionParser.parse(argv,
+        strict: [
+          mode: :string,
+          database: :string,
+          corpus: :string,
+          corpus_digest: :string,
+          out: :string,
+          explain: :boolean,
+          fixture: :string,
+          runs: :integer
+        ]
+      )
 
     if invalid != [] or rest != [] do
       raise "Unsupported arguments: #{inspect(invalid ++ rest)}"
@@ -64,6 +87,30 @@ defmodule CollectionParity.Reference do
     environment_guard!()
     start!()
     session = database_guard!(Keyword.get(opts, :database, @default_database))
+
+    cond do
+      opts[:corpus] ->
+        if mode != :endpoint, do: raise("The corpus runs in endpoint mode only.")
+        run_corpus(session, opts[:corpus], required!(opts, :out), opts[:corpus_digest])
+
+      opts[:explain] ->
+        run_explain(
+          session,
+          required!(opts, :fixture),
+          required!(opts, :out),
+          Keyword.get(opts, :runs, 7)
+        )
+
+      true ->
+        spike(mode, session)
+    end
+  end
+
+  defp required!(opts, key) do
+    Keyword.get(opts, key) || raise "--#{key} is required with this mode."
+  end
+
+  defp spike(mode, session) do
 
     emit(
       kind: "session",
@@ -355,16 +402,22 @@ defmodule CollectionParity.Reference do
     }
   end
 
+  # Only the first line of a message, truncated: some exceptions (Phoenix.ActionClauseError,
+  # FunctionClauseError) inspect the conn, which holds the harness token and client secrets.
   defp describe(:error, %{__exception__: true} = exception) do
     %{
       kind: "error",
       exception: inspect(exception.__struct__),
-      message: Exception.message(exception)
+      message: redact(Exception.message(exception))
     }
   end
 
   defp describe(kind, reason) do
-    %{kind: Atom.to_string(kind), exception: nil, message: inspect(reason)}
+    %{kind: Atom.to_string(kind), exception: nil, message: redact(inspect(reason, limit: 5))}
+  end
+
+  defp redact(message) do
+    message |> String.split("\n", parts: 2) |> hd() |> String.slice(0, 200)
   end
 
   defp flush_sent do
@@ -396,6 +449,315 @@ defmodule CollectionParity.Reference do
   end
 
   defp emit(pairs), do: IO.puts(Jason.encode!(Jason.OrderedObject.new(pairs)))
+
+  # -- Differential corpus (Task 4.1) ---------------------------------------------------------
+
+  @print_placeholder ~r/\{print:([a-z0-9_]+)(:upper)?\}/
+  @ref_placeholder ~r/\{ref:([a-z0-9_-]+)(:upper)?\}/
+  @uuid ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i
+
+  defp run_corpus(session, corpus_path, out_path, corpus_digest) do
+    corpus = corpus_path |> File.read!() |> Jason.decode!()
+    prints = Map.get(corpus, "prints", %{})
+    state_sql = File.read!(Path.join(__DIR__, "state.sql"))
+    users = %{"a" => harness_user!(), "b" => harness_user!()}
+    auths = Map.new(users, fn {key, user} -> {key, authenticate!(:endpoint, user)} end)
+
+    File.mkdir_p!(Path.dirname(out_path))
+    file = File.open!(out_path, [:write, :utf8])
+    write = fn pairs -> IO.write(file, [Jason.encode!(Jason.OrderedObject.new(pairs)), "\n"]) end
+
+    write.(
+      kind: "session",
+      side: "phoenix",
+      corpus: corpus["name"],
+      corpus_digest: corpus_digest,
+      utc_date: Date.utc_today() |> Date.to_iso8601(),
+      generated_at: DateTime.utc_now() |> DateTime.to_iso8601(),
+      role: session.role,
+      database: session.database,
+      users: Map.new(users, fn {key, user} -> {key, user.id} end)
+    )
+
+    count =
+      Enum.reduce(corpus["scenarios"], 0, fn scenario, count ->
+        reset!(users)
+
+        {_refs, steps} =
+          Enum.reduce(Enum.with_index(scenario["steps"]), {%{}, 0}, fn {step, index},
+                                                                        {refs, steps} ->
+            {record, ref_id} = run_step(step, users, auths, prints, refs)
+
+            state =
+              Map.new(users, fn {key, user} -> {key, read_state(state_sql, user.id)} end)
+
+            write.(
+              [kind: "step", scenario: scenario["id"], step: step["id"], index: index] ++
+                record ++ [ref_id: ref_id, state: state]
+            )
+
+            refs = if ref_id, do: Map.put(refs, step["id"], ref_id), else: refs
+            {refs, steps + 1}
+          end)
+
+        count + steps
+      end)
+
+    write.(kind: "result", side: "phoenix", steps: count)
+    File.close(file)
+    IO.puts("Wrote #{count} steps to #{out_path}.")
+  end
+
+  defp reset!(users) do
+    ids = Enum.map(users, fn {_key, user} -> Ecto.UUID.dump!(user.id) end)
+    Repo.query!("DELETE FROM cards WHERE user_id = ANY($1)", [ids])
+    Repo.query!("UPDATE users SET preferred_locale = NULL WHERE id = ANY($1)", [ids])
+  end
+
+  defp read_state(state_sql, user_id) do
+    %{rows: [[text]]} = Repo.query!(resolve_owner(state_sql, user_id))
+    Jason.decode!(text)
+  end
+
+  defp resolve_owner(sql, user_id) do
+    unless Regex.match?(@uuid, user_id), do: raise("The owner id is not a hyphenated UUID.")
+    String.replace(sql, ":'owner'", "'#{String.downcase(user_id)}'")
+  end
+
+  defp run_step(%{"action" => "set-locale"} = step, users, _auths, _prints, _refs) do
+    user_key = step["user"] || "a"
+    user = Map.fetch!(users, user_key)
+
+    Repo.query!("UPDATE users SET preferred_locale = $1 WHERE id = $2", [
+      step["locale"],
+      Ecto.UUID.dump!(user.id)
+    ])
+
+    {[user: user_key, action: "set-locale", locale: step["locale"]], nil}
+  end
+
+  defp run_step(%{"action" => "sql"} = step, users, _auths, prints, _refs) do
+    user_key = step["user"] || "a"
+    user = Map.fetch!(users, user_key)
+    sql = step["sql"] |> resolve_prints(prints) |> resolve_owner(user.id)
+    %{rows: rows} = Repo.query!(sql)
+    ids = rows |> List.flatten() |> Enum.sort()
+    {[user: user_key, action: "sql", inserted: length(ids)], List.first(ids)}
+  end
+
+  defp run_step(step, _users, auths, prints, refs) do
+    user_key = step["user"] || "a"
+    auth = Map.fetch!(auths, user_key)
+
+    body =
+      cond do
+        Map.has_key?(step, "rawBody") -> resolve_prints(step["rawBody"], prints)
+        Map.has_key?(step, "body") -> step["body"] |> resolve_body(prints) |> Jason.encode!()
+        true -> nil
+      end
+
+    content_type =
+      if Map.has_key?(step, "contentType"),
+        do: step["contentType"],
+        else: if(body, do: "application/json", else: nil)
+
+    accept_language =
+      if Map.has_key?(step, "acceptLanguage"), do: step["acceptLanguage"], else: @locale
+
+    headers =
+      auth.headers ++
+        [{"accept", "application/json"}] ++
+        if(content_type, do: [{"content-type", content_type}], else: []) ++
+        if(accept_language, do: [{"accept-language", accept_language}], else: [])
+
+    base = [user: user_key, action: "request", method: step["method"]]
+
+    case resolve_path(step["path"], refs) do
+      {:error, message} ->
+        {base ++ [path: step["path"], status: nil, harness_error: message], nil}
+
+      {:ok, path} ->
+        # The Plug test adapter refuses a binary body without a content-type. Over HTTP,
+        # Plug.Parsers never reads a body that has no content-type, so sending none is the
+        # same request as far as Phoenix can tell.
+        {body, base} =
+          if body != nil and content_type == nil,
+            do: {nil, base ++ [body_dropped: "no content-type; Plug.Parsers would not read it"]},
+            else: {body, base}
+
+        {response, raised} = dispatch_step(step["method"], path, headers, body)
+        decoded = if response.body in [nil, ""], do: nil, else: decode(response.body)
+
+        record =
+          base ++
+            [
+              path: path,
+              status: response.status,
+              location: header(response.headers, "location"),
+              content_type: header(response.headers, "content-type"),
+              body: decoded,
+              rendered_by: response.rendered_by,
+              raised: raised
+            ]
+
+        {record, response_id(decoded)}
+    end
+  end
+
+  defp dispatch_step(method, path, headers, body) do
+    flush_sent()
+    verb = method |> String.downcase() |> String.to_existing_atom()
+
+    result =
+      try do
+        conn =
+          Phoenix.ConnTest.build_conn()
+          |> put_headers(headers)
+          |> Phoenix.ConnTest.dispatch(Endpoint, verb, path, body)
+
+        {response_from_conn(conn), nil}
+      catch
+        kind, reason ->
+          {kind, reason} = unwrap(kind, reason)
+          {sent_response() || render_exception(:endpoint, kind, reason), describe(kind, reason)}
+      end
+
+    flush_sent()
+    result
+  end
+
+  defp response_id(%{"data" => %{"id" => id}}) when is_binary(id), do: id
+  defp response_id(_body), do: nil
+
+  defp resolve_prints(text, prints) do
+    Regex.replace(@print_placeholder, text, fn _match, key, upper ->
+      id = get_in(prints, [key, "id"]) || raise "Unknown print placeholder #{key}."
+      if upper == ":upper", do: String.upcase(id), else: id
+    end)
+  end
+
+  defp resolve_body(value, prints) when is_binary(value), do: resolve_prints(value, prints)
+
+  defp resolve_body(value, prints) when is_list(value),
+    do: Enum.map(value, &resolve_body(&1, prints))
+
+  defp resolve_body(value, prints) when is_map(value) do
+    Map.new(value, fn {key, item} -> {resolve_prints(key, prints), resolve_body(item, prints)} end)
+  end
+
+  defp resolve_body(value, _prints), do: value
+
+  defp resolve_path(path, refs) do
+    missing =
+      @ref_placeholder
+      |> Regex.scan(path)
+      |> Enum.map(fn [_match, ref | _rest] -> ref end)
+      |> Enum.reject(&Map.has_key?(refs, &1))
+
+    if missing == [] do
+      {:ok,
+       Regex.replace(@ref_placeholder, path, fn _match, ref, upper ->
+         id = Map.fetch!(refs, ref)
+         if upper == ":upper", do: String.upcase(id), else: id
+       end)}
+    else
+      {:error, "Step #{Enum.join(missing, ", ")} returned no id on this side."}
+    end
+  end
+
+  # -- EXPLAIN context timing (Task 4.3) ------------------------------------------------------
+
+  @event [:grimoire, :repo, :query]
+
+  def handle_query(_event, _measurements, metadata, _config) do
+    case Process.get(:collection_parity_capture) do
+      nil ->
+        :ok
+
+      captured ->
+        Process.put(:collection_parity_capture, [
+          %{sql: metadata.query, params: metadata.params} | captured
+        ])
+    end
+  end
+
+  defp run_explain(session, fixture_path, out_path, runs) do
+    user = harness_user!()
+    fixture = fixture_path |> File.read!() |> resolve_owner(user.id)
+    %{num_rows: inserted} = Repo.query!(fixture)
+    Repo.query!("ANALYZE cards")
+    scope = Scope.for_user(user)
+
+    :ok =
+      :telemetry.attach("collection-parity-capture", @event, &__MODULE__.handle_query/4, nil)
+
+    # Two plain calls warm the cache; the third call's statements are the ones timed.
+    Grimoire.Collection.list_cards(scope)
+    Grimoire.Collection.list_cards(scope)
+    Process.put(:collection_parity_capture, [])
+    summaries = Grimoire.Collection.list_cards(scope)
+    captured = Process.delete(:collection_parity_capture) |> Enum.reverse()
+    :telemetry.detach("collection-parity-capture")
+
+    statements = Enum.map(captured, &time_statement(&1, runs))
+
+    document = %{
+      side: "phoenix-explain",
+      utc_date: Date.utc_today(),
+      generated_at: DateTime.utc_now(),
+      role: session.role,
+      database: session.database,
+      fixture_rows: inserted,
+      groups: length(summaries),
+      copies: summaries |> Enum.map(& &1.copy_count) |> Enum.sum(),
+      runs: runs,
+      explain: "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)",
+      statements: statements,
+      summed_median_execution_ms:
+        statements |> Enum.map(& &1.median_execution_ms) |> Enum.sum() |> Float.round(3)
+    }
+
+    File.mkdir_p!(Path.dirname(out_path))
+    File.write!(out_path, Jason.encode_to_iodata!(document, pretty: true))
+
+    IO.puts(
+      "Timed #{length(statements)} statements for #{document.groups} groups and " <>
+        "#{document.copies} copies; summed median execution #{document.summed_median_execution_ms} ms."
+    )
+  end
+
+  defp time_statement(%{sql: sql, params: params}, runs) do
+    Enum.each(1..2, fn _ -> explain_once(sql, params) end)
+    samples = Enum.map(1..runs, fn _ -> explain_once(sql, params) end)
+    %{rows: text_rows} = Repo.query!("EXPLAIN (ANALYZE, BUFFERS) " <> sql, params)
+
+    %{
+      sql: sql,
+      execution_ms: Enum.map(samples, & &1["Execution Time"]),
+      planning_ms: Enum.map(samples, & &1["Planning Time"]),
+      median_execution_ms: samples |> Enum.map(& &1["Execution Time"]) |> median(),
+      median_planning_ms: samples |> Enum.map(& &1["Planning Time"]) |> median(),
+      text_plan: Enum.map(text_rows, &hd/1)
+    }
+  end
+
+  defp explain_once(sql, params) do
+    %{rows: [[document]]} =
+      Repo.query!("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " <> sql, params)
+
+    document = if is_binary(document), do: Jason.decode!(document), else: document
+    hd(document)
+  end
+
+  defp median(values) do
+    sorted = Enum.sort(values)
+    count = length(sorted)
+    middle = div(count, 2)
+
+    if rem(count, 2) == 1,
+      do: Enum.at(sorted, middle),
+      else: (Enum.at(sorted, middle - 1) + Enum.at(sorted, middle)) / 2
+  end
 end
 
 CollectionParity.Reference.main(System.argv())
