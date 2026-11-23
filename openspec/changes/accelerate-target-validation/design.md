@@ -1,0 +1,270 @@
+## Context
+
+`pnpm target:validate` (`validate()` in `scripts/target/stack.mjs`) is the single target gate. It refuses to run while the target Compose project has containers, checks the reset guards, then runs every step one after another: tool restore, format, Release build, `dotnet test` for the solution, four EF Core pending-model checks, `frontend:check`, `frontend:e2e` (which itself stages a release with `vite build` and `dotnet publish`), `test:target-scripts`, the image build, and a clean-volume Compose start, `verify`, restart gates, and stop. It prints no timings.
+
+A read-only analysis on 2026-11-23 measured about 23 minutes in total: 15m36s in the .NET tests and 6.0m in Playwright. The rest is build, checks, the image, and Compose.
+
+Two harness facts drive most of that time:
+
+- **xUnit.** In xUnit v3, a collection marked `DisableParallelization = true` runs after every parallel collection finishes, and alone. Six PostgreSQL collections carry that flag (`persistence-postgresql`, `collection-domain-postgresql`, `collection-shape-postgresql`, `catalog-operations-postgresql`, `catalog-shape-postgresql`, `catalog-read-postgresql`). Each is an `ICollectionFixture<PostgreSqlFixture>`, so each already owns a separate container. Within a collection, tests run one at a time, and most of them recreate the two cluster roles and the target database and rerun `migrate`. `persistence-postgresql` holds 277 test methods across `Persistence/`, `Http/`, `Accounts/`, and `Operations/`. `LegacyIdentityFixture`'s collection is already parallel.
+- **Playwright.** `src/frontend/playwright.config.ts` sets `workers: 1` and `fullyParallel: false`, with two projects (`mobile-390`, `desktop-1440`). `e2e/support/stack.ts` starts one labelled PostgreSQL container and then, one server at a time, migrates a database, loads fixture SQL, and starts a web server for each of seven servers. Comments in `support/fixtures.ts` rely on the single worker: `signInAsKnownUser` counts the mails an address already has, requests one more, and reads that one, and stored sessions sign in once per project and server because the per-email mail cap (3 per 15 minutes by default) allows only a few sign-ins.
+
+The machine running the gate has 14 host CPUs, and Docker Desktop gives its VM 10 CPUs and 16 GB, shared with whatever else the developer runs. Another session, the migration orchestrator, runs its own gates against the one target Compose project, so this change must not start that project without the Repository Owner's go-ahead.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Make the time per step and per xUnit collection visible on every run.
+- Cut the wall-clock time of `pnpm target:validate` substantially, and record before and after timings per step.
+- Keep the proof the same: the same tests, the same assertions, the same test counts, no new skips, and every failure still fails the gate.
+
+**Non-Goals:**
+
+- Cloning a template database instead of resetting and migrating per test. It needs its own proof that a clone equals a fresh `migrate` (schema dump, security snapshot, and marker), so it is deferred.
+- Changing CI's job layout. CI already runs the backend, frontend, browser, and image jobs separately. It inherits the test-harness changes (collections, the e2e container's durability, workers) but not the local lane runner.
+- Production code, the Compose topology, or the Compose database's durability.
+- New dependencies.
+
+## Decisions
+
+### 1. Per-step timing and an xUnit collection report
+
+`validate()` runs every step through one helper that prints `==> <step>` before and `<== <step> passed|failed in <m>m<s>s` after, and records each result. A closing summary table (step, lane, outcome, time, and the total wall-clock time) prints from a `finally` block, so a failed gate still shows where it stopped.
+
+`dotnet test` gains `--report-xunit --report-xunit-filename xunit.xml --results-directory .tmp/target-validate/test-results --results-directory-layout per-module`. The fixed file name and per-module layout give exactly one report per test project at a known path; the default name is timestamped, so repeated runs would otherwise pile up reports. The xUnit v2 XML report lists each assembly and collection with `total`, `passed`, `failed`, `skipped`, and `time` attributes. A pure, exported `summarizeXunitReports(xmlTexts)` parses those attributes without a dependency and returns per-assembly totals and collections sorted by time. After the lanes, the gate prints each assembly's totals and the ten slowest collections, and names any test project whose report is missing. The report prints only when the test step ran; a gate that failed in the prefix has none. `stack.test.mjs` tests the parser and the duration formatting on fixed XML.
+
+The gate empties `.tmp/target-validate/` before its first step, so no report, log, or lane result from an earlier run can be read as this run's.
+
+Alternative considered: `--report-trx`. TRX has per-test times but no collection element, so it cannot answer "which collection is slow" without rebuilding the grouping.
+
+### 2. A serial prefix, then three concurrent lanes
+
+The prefix runs in the parent process with inherited output, in order:
+
+1. `dotnet tool restore`
+2. `dotnet format … --verify-no-changes`
+3. `dotnet build src/backend/Grimoire.slnx -c Release`
+4. `pnpm --filter @grimoire/frontend run release:prepare` (`vite build`, `dotnet publish` of the server into `.tmp/target-release`, and staging)
+
+Then the parent starts three lanes. Each lane is a child process, `node scripts/target/stack.mjs validate-lane <name>`, whose standard output and error go to `.tmp/target-validate/<name>.log`. Each lane runs its steps in order with the existing synchronous helpers and stops at its first failure. It rewrites its step results to `.tmp/target-validate/<name>.json` after every step, so a lane killed mid-run still reports the steps it finished; the parent reads the file for the summary only. A lane's outcome comes from the child's exit code and signal alone: a non-zero code or any signal is a failure, and a missing or unreadable results file is reported as a failure too, never as a pass.
+
+| Lane | Steps | What it reads and writes |
+| --- | --- | --- |
+| `dotnet` | `dotnet test --solution … --no-build` with the report options; the four `has-pending-model-changes` checks with `--no-build` | Reads the Release build output; Testcontainers starts its own labelled containers on random ports |
+| `frontend` | `pnpm run frontend:check`; `pnpm --filter @grimoire/frontend run e2e` | Writes `src/frontend/dist` and `.tmp/target-e2e`; reads `.tmp/target-release`; one labelled e2e container and servers on free ports |
+| `stack` | `pnpm run test:target-scripts`; the image build; the clean-volume Compose start, `verify`, restart gates, and stop | The script tests are mocked except one OpenAPI drift test, which runs `dotnet msbuild … -t:GrimoireCheckOpenApiDocument` on the server project; that target has no `DependsOn` and writes to a temporary directory, not `obj/`. The image build reads the build context, which `Dockerfile.target.dockerignore` limits to sources (no `bin`, `obj`, `dist`, `.tmp`, or `node_modules`). The lane owns the `grimoire-target` project and port 4100 |
+
+Two small cross-lane races remain and fail loudly rather than silently: the e2e harness's `freePort()` releases a port before a server binds it, while Testcontainers and Compose also bind ports, and two `dotnet` processes may both write to the shared NuGet HTTP cache. Neither changes what a passing run proves.
+
+Why the prefix holds the publish: `frontend:e2e` today runs `release:prepare`, whose `dotnet publish` rebuilds into the same `bin/Release` and `obj` trees that `dotnet test --no-build` and the EF checks read. Running it once before the lanes removes that race, and the browser tests still run against a release staged from the current tree in the same gate run. The `frontend` lane therefore calls the `e2e` script, not `e2e:release`. `frontend:check`'s own `vite build` writes only `src/frontend/dist`, which nothing reads after the prefix has staged it.
+
+The parent prints one line when each lane starts and finishes. When a lane fails, it prints the lane name, its log path, and the last 60 log lines. All lanes run to completion, and the gate fails if any lane fails. Letting the other lanes finish reports every failure in one run. Stopping them early would mean killing the `stack` lane mid-Compose, leaving a running stack behind.
+
+The `validate-lane` subcommand is internal. Its `stack` lane repeats the containers-present refusal and runs the volume wipe, which already calls `guardDestructive()`, so a direct invocation keeps the same guards. Usage lists it as internal. `VALIDATE_STRIPPED_VARIABLES` are deleted in the parent before the lanes start, so the children inherit the clean environment.
+
+Interrupting the gate (Ctrl-C) stops all lanes, as it stops the serial gate today. In both cases a stack the `stack` lane already started stays up until `pnpm target:stop`. That behavior is unchanged.
+
+The current CPU budget is the main risk: the `dotnet` lane's containers, the `frontend` lane's seven servers and Chromium, and the image build all compete. Decision 7 says how that is measured.
+
+### 3. Non-durable PostgreSQL in disposable test containers
+
+The integration-test containers are already non-durable: Testcontainers.PostgreSql 4.16.0 adds `-c fsync=off -c full_page_writes=off -c synchronous_commit=off` to every container it builds, `PostgreSqlFixture` appends its own settings to that command, and `LegacyIdentityFixture` adds none. A running fixture container's command confirms it. So no integration-test gain comes from durability, and those fixtures do not change. Only the e2e container in `e2e/support/stack.ts`, a plain `docker run`, lacks the flags, and it gains the same three. These settings change only what survives a crash of the database server or its host. Commit visibility, isolation, locking, constraints, and WAL-based behavior that clients can observe are unchanged. No test crashes or restarts a PostgreSQL server: the only `StopAsync` calls stop application hosts. The containers are discarded after each run.
+
+The Compose `target-db` keeps its defaults, because the restart gates prove that state survives a stack stop and start.
+
+### 4. Parallel PostgreSQL collections, and a feature split of the Persistence collection
+
+- The six collection definitions drop `DisableParallelization = true`, so they run beside each other and beside the in-memory collections, bounded by xUnit's default thread count.
+- `persistence-postgresql` splits by feature into four collection definitions, each an `ICollectionFixture<PostgreSqlFixture>` with its own container:
+  - `persistence-postgresql`: `Persistence/` and `Http/`;
+  - `accounts-postgresql`: `Accounts/` except `Accounts/Provider/`;
+  - `accounts-provider-postgresql`: `Accounts/Provider/`;
+  - `operations-postgresql`: `Operations/`.
+
+  Classes move by changing their `[Collection]` attribute only. If the baseline report shows a split badly unbalanced, a class may move between these four, and the final assignment is recorded in the evidence.
+
+Why this is safe:
+
+- Every collection already has a separate fixture instance and container, so no database, role, or `pg_stat_statements` view is shared.
+- Quartz 4's scheduler repository belongs to the factory that built it (`QuartzSchedulerBuilder` builds a standalone factory per `OperationsScheduler`). Quartz's own message says a scheduler from a separate builder is not in another container's repository. So two hosts named `grimoire` in one test process do not see each other; `JobRecoveryPostgreSqlTests` already runs a web node and a worker node side by side in one process.
+- The child-process tests (`WorkerProcessTests`, `PromoteAdminProcessTests`, `LegacyIdentityInspectionProcessTests`) each target their own collection's container.
+- Two classes that will now run side by side set process-wide environment variables: `CrossRuntimeRejectionPostgreSqlTests` (`Accounts/`) and `ProviderClientsPostgreSqlTests` (`Accounts/Provider/`). Every variable name includes a fresh GUID, so neither can read the other's. Task 3.2 audits process-wide state (environment variables, static fields, the current directory, fixed file paths) as well as wall-clock assertions before the runs.
+
+Classes that assert on wall-clock time stay in their collections unless the repeated runs in Decision 7 show a failure under load. Task 3.2 lists every such class before the runs; the known ones are `SchedulerRolesPostgreSqlTests`, `SchedulerEnlistmentPostgreSqlTests`, `AccountPasswordSettingsPostgreSqlTests` (a 250 ms to 7 s delay range), `CatalogJobsRunSchedulePostgreSqlTests`, and `CatalogWriteLockPostgreSqlTests` (200 ms waits). A class that fails under load moves to a fifth collection, `realtime-postgresql`, which keeps `DisableParallelization = true` and runs alone after the parallel phase. Every one of these classes uses `PostgreSqlFixture`, so the move changes only its `[Collection]` attribute. The evidence records which classes moved.
+
+### 5. Playwright on four workers
+
+- **Workers.** `playwright.config.ts` sets four workers locally, two when `CI` is set (CI's runners have 4 vCPUs and also host the seven servers), and one in external mode (`GRIMOIRE_E2E_BASE_URL`), whose stack this harness cannot reconfigure. `fullyParallel` stays `false`, so the tests in one file still run in order in one worker. `accessibility-matrix.e2e.ts`, the largest file, uses `test.describe.configure({ mode: 'parallel' })`. The audit found no order dependency in it: no shared `let`, no `beforeAll`, only a per-test `beforeEach`. `retries` stays `0`.
+- **Limits.** Every server except `rate-limited` gets raised `AccessRequestsPerMinute` and `AccessRequestMailsPerEmail`. With several workers, all from 127.0.0.1, the per-IP limit of 10 a minute and the per-email cap of 3 per 15 minutes would otherwise refuse or silently drop ordinary sign-ins: each worker process signs in each known account once per project. Today only `accounts` and `providers` raise the per-IP limit, and no server raises the per-email cap. `rate-limited` keeps its low per-IP limit and the default per-email cap, and the `429` tests stay on it. The Compose restart gates still prove the default limits on a real stack.
+
+  The other per-client limits stay at their defaults, because the audit counted the suite's peak use of each on its busiest server and found headroom:
+
+  | Limit | Default | Peak use |
+  | --- | --- | --- |
+  | `PasswordSessionsPerMinute` | 10 | no password sign-in outside its own test |
+  | `ExternalStartsPerMinute` | 20 | 6 on `accounts` |
+  | `ExternalApprovalPreviewsPerMinute` | 10 | 2 on `accounts`; already raised on `providers` |
+  | `TokenRequestsPerMinute` | 30 | about 11 on `accounts` |
+
+  Task 4.4's runs would expose a miscount as a `429`.
+- **Known accounts.** `signInAsKnownUser` takes a cross-worker lock per server and address around "count mails, request one, read the next", so two workers never claim the same link.
+- **Singleton jobs.** The seed-refresh and pricing-refresh jobs are each one live job per server: a repeat queue returns the existing job, and no worker runs it. Tests that queue, inspect, or cancel them share a lock named `admin-jobs`, held for the whole test:
+  - the first three tests in `admin.e2e.ts`: seed refresh and cancel, declined cancel, and pricing refresh;
+  - the matrix rows "cancel confirmation open", "retry confirmation open", and "job ineligible".
+- **The lock helper.** A lock is an atomic `mkdir` under `.tmp/target-e2e/locks`, polled every 100 ms and released in `finally`. A waiting test adds its wait to its own timeout (`testInfo.setTimeout`), so waiting never uses up the 30-second budget. A lock older than 120 seconds is broken: no locked test runs that long, so only a crashed worker leaves one. `startStack` empties the lock directory before the servers start.
+- **Stored sessions** stay cached per worker. The raised per-email cap covers the extra sign-ins.
+
+Four workers is the starting point. The final local count is the largest that passes the combined-load runs in Decision 7 without a flake, and the evidence records it.
+
+### 6. Start the seven e2e servers concurrently
+
+After the cluster SQL, `startStack` prepares each server in its own async task: choose a port, `migrate`, load the catalog-state and collection fixture SQL, `promote-admin` where planned, spawn the web server, and wait for readiness. `Promise.all` waits for all seven. Each server already has a separate database, so the tasks share only the container. `startStack` uses new async variants of `runTarget` and `psql` (`spawn` with collected output) so the tasks overlap. The exported seeding helpers (`seedExternalIdentity`, `seedConfirmedUser`, `seedExternalApproval`, `seedAuthorizationClient`, `ageAuthentication`) keep the synchronous `psql`, because specs call them without `await`. One failure rejects the whole start, and the existing teardown stops every spawned server and removes the container.
+
+### 7. Evidence and acceptance
+
+Measurement runs on this machine, recorded with the date and noted as noisy because Docker's VM is shared.
+
+- **Baseline (before any change).** The serial steps without Compose: `dotnet test` with the xUnit report, the four EF checks, `frontend:check`, `frontend:e2e`, `test:target-scripts`, and the image build under a separate tag (`grimoire-target:accel-measure`), so the shared `grimoire-target:local` tag that the orchestrator's stack uses is untouched. Compose-phase time comes from the 2026-11-23 analysis until a full gate run.
+- **Per slice.**
+  - Slice 2 runs the integration tests three times. Each run must have the same per-assembly totals as the baseline, zero failures, and no skip the baseline lacked. The per-collection times are recorded.
+  - Slice 3 runs the browser suite three times with the same totals and no failures or flakes (a flaky retry counts as a failure; `retries` stays `0`).
+  - Slice 1 runs the `dotnet` and `frontend` lanes concurrently, as the gate will, at least twice.
+- **Combined load.** After slice 3, the `dotnet` and `frontend` lanes and the image build (under the `accel-measure` tag) run concurrently three times with zero failures, the baseline totals, and no new skips. This is the closest local stand-in for the gate that does not start Compose, and the Playwright worker count is chosen from these runs.
+- **CI.** CI would run the same harness changes on 4-vCPU runners within 30-minute job timeouts, but nothing in this program is pushed: the remote has had no runs since 2026-03-26 (orchestrator, 2026-11-23). CI evidence is recorded as not run, with that reason, and acceptance rests on the local evidence above. The Playwright config still uses two workers when `CI` is set, so a future CI run does not start at the local count, and task 4.4 runs the browser suite once with `CI=1` to exercise that path. xUnit's collection parallelism is not capped for CI's 4 vCPUs, where about ten PostgreSQL containers would run at once. That is an accepted risk while CI does not run, and the place to add `--max-threads` if it ever does.
+- **Whole gate.** One full `pnpm target:validate` run after the last slice, with timings per step and per lane. It starts the shared target Compose project, so it runs only after the Repository Owner says go, at a time the orchestrator is not using that project. Until then, the change is ready to archive except for that recorded run.
+
+### 8. Slices, ownership, and archive
+
+- Slice 1 (Decisions 1 and 2): `scripts/target/stack.mjs`, `scripts/target/stack.test.mjs`, and `docs/development/target-development.md`.
+- Slice 2 (Decision 4): the integration-test collection definitions and attributes.
+- Slice 3 (Decisions 5 and 6): `src/frontend/playwright.config.ts`, `src/frontend/e2e/support/*`, and the specs that need a lock. The e2e container's durability flags (Decision 3) land here too, because the file belongs to this slice.
+
+One contributor (this change's session) owns every file and commits each slice with its implementation, evidence, and task ticks together, as one signed commit on the change branch.
+
+The umbrella's shared-file rule (`openspec/changes/modernize-grimoire-platform/design.md`, "Shared generated files") covers `stack.mjs`, the e2e harness, and shared test project files, and allows one editor at a time. This change edits them only inside an exclusive edit window the orchestrator assigns: no migration child edits them until this branch merges.
+
+**Edit window (assigned by the orchestrator, 2026-11-23).** The window runs from that date until this branch is merged or abandoned. It covers exactly these:
+
+- `scripts/target/stack.mjs`
+- `src/frontend/e2e/support/stack.ts` and `src/frontend/e2e/support/fixtures.ts`
+- `src/frontend/playwright.config.ts`
+- `src/frontend/e2e/admin.e2e.ts` and `src/frontend/e2e/accessibility-matrix.e2e.ts`
+- the existing `[Collection]` and `[CollectionDefinition]` attributes and definitions in the integration tests
+
+Editing any further shared file, such as another spec that turns out to need a lock, needs an extension of the window, recorded here, before the edit. `scripts/target/stack.test.mjs` and `docs/development/target-development.md` are not shared files, and this change's own artifacts are its own. Migration lanes may still add integration-test classes: a pure one uses no collection, and a database-backed one joins an existing collection by its current name. When this branch rebases, it moves any such class into the new layout. The orchestrator holds analytics Slice 3's edit to the e2e fixture loader until this branch merges, or coordinates it first. Slices 1 and 2 land first to keep the window short.
+
+**Base ref.** Each slice rebases onto `refs/heads/main`, which the orchestrator keeps equal to the migration branch tip after every commit. If a rebase brings in new tests, the baseline totals are measured again before comparing.
+
+The change is enduring: it modifies the `delivery-and-operability` gate requirement, so it archives with normal spec sync.
+
+## Risks / Trade-offs
+
+- **[CPU contention causes timeouts]** → Measured by the combined-load runs in Decision 7. The levers, in order, are fewer Playwright workers, a serial real-clock collection, and moving the image build after the `frontend` lane's browser tests. Each lever is recorded if used.
+- **[A shared-state hazard the audit missed]** → Three clean repeated runs for each slice, and `retries: 0`, so a flake fails the run instead of hiding.
+- **[Lane logs hide output that used to stream]** → The parent prints each lane's start, finish, and log path, and on failure the log's tail.
+- **[Merge conflicts with migration slices that edit the same shared files]** → Edits stay small and local. The orchestrator rebases before merging.
+- **[Non-durable test databases mask a durability bug]** → No test relies on crash recovery, and the Compose database, which the restart gates exercise, stays durable.
+
+## Migration Plan
+
+No migration. Developers run `pnpm target:validate` as before, with `.tmp/target-validate/` as a new output directory, which `.tmp/` already ignores. Rollback is a revert of the slice commits.
+
+## Open Decisions
+
+None. The final Playwright worker count and the real-clock collection placement are measured outcomes, bounded by Decisions 4 and 5.
+
+## Plan Review Evidence
+
+### Round 1 (2026-11-23)
+
+**Lane:** one independent reviewer covering scripts, test harnesses, governance, and the spec delta, with a separate read-only audit of the e2e specs for shared state under parallel workers. **Result:** five material and six minor findings. All were checked against the source and incorporated.
+
+| # | Severity | Finding | Incorporated change |
+| --- | --- | --- | --- |
+| M1 | Material | Editing `stack.mjs` and the e2e harness on a side branch breaks the umbrella's one-editor shared-file rule | Decision 8 records the exclusive edit window the orchestrator assigned on 2026-11-23, its exact files, the rule for new test classes, and the base ref `refs/heads/main`, with a baseline remeasure after any rebase that adds tests; task 1.4 |
+| M2 | Material | Stale reports and lane results in `.tmp/target-validate/` could be read as this run's; the default xUnit report name is timestamped | Decision 1 empties the directory, fixes the report name with a per-module layout, and flags a missing report; Decision 2 decides lane outcomes from exit code and signal only |
+| M3 | Material | The timing scenario demanded a collection report even when the gate fails before tests run; the requirement said "per-collection" while the design prints the ten slowest | The delta scopes the report to runs whose test step wrote reports and names per-assembly counts and the slowest collections |
+| M4 | Material | No run tested the combined CPU load of all harness changes before the one owner-gated gate run | Decision 7 and task 4.5: three combined-load runs (both lanes and the image build) choose the worker count |
+| M5 | Material | No CI evidence on CI's 4-vCPU runners | Two Playwright workers when `CI` is set. The orchestrator confirmed that nothing in this program is pushed, so task 5.2 records CI as not run, with the reason, and acceptance rests on the combined-load and whole-gate local evidence |
+| m1 | Minor | The real-clock fallback covered only `Operations/` classes | Decision 4 lists the known wall-clock classes across collections; any may move to the serial `realtime-postgresql` collection |
+| m2 | Minor | Lock waits count against the 30-second test timeout | Decision 5 adds the wait to the test's timeout |
+| m3 | Minor | Other per-client limits were not considered | Decision 5's table records each limit's default and peak use |
+| m4 | Minor | The proposal said `accounts` already raises the per-email cap | Corrected: only `accounts` and `providers` raise the per-IP limit, and none raises the per-email cap |
+| m5 | Minor | Three references cited Decision 6 for measurement | Now Decision 7 |
+| m6 | Minor | The lane table omitted the script tests' `dotnet msbuild` drift check and the `freePort()` race | Added to Decision 2 |
+
+The e2e audit added three facts, now in Decision 5:
+
+- the matrix rows "cancel confirmation open", "retry confirmation open", and "job ineligible" share the singleton seed-refresh job with the admin tests;
+- external mode needs one worker;
+- the mail preview holds 500 messages, which the suite does not approach.
+
+### Round 2 (2026-11-23)
+
+**Lane:** the same reviewer, rechecking the Round 1 revision and the orchestrator's answers on the edit window and CI. **Result:** every Round 1 finding is resolved, and the handling of M1 and M5 is sound. There is one new material finding and seven minor ones, all checked against the source and incorporated.
+
+| # | Severity | Finding | Incorporated change |
+| --- | --- | --- | --- |
+| N1 | Material | Testcontainers.PostgreSql 4.16.0 already starts every container with `fsync=off`, `full_page_writes=off`, and `synchronous_commit=off` (confirmed in its string table and a running fixture's command), so the fixture edits would do nothing and any gain would be misattributed | Proposal, Decision 3, Decision 8, and task 3.1: the fixtures do not change; only the e2e container gains the flags |
+| m1 | Minor | The matrix row is named "retry confirmation open" | Exact names used |
+| m2 | Minor | Making `psql` async would race the exported seeding helpers that specs call without `await` | Decision 6 uses separate async variants inside `startStack` only |
+| m3 | Minor | A lane killed by a signal would lose its finished steps' times | Decision 2 rewrites the results file after every step |
+| m4 | Minor | Two classes that will run side by side set process-wide environment variables | Decision 4 records them (GUID-named, so independent); task 3.2 audits process-wide state |
+| m5 | Minor | The window named only two spec files | Decision 8 requires a recorded extension before editing any further shared file |
+| m6 | Minor | The `CI` worker path is never exercised; xUnit parallelism is uncapped on CI | Task 4.4 runs the suite once with `CI=1`; Decision 7 records uncapped xUnit parallelism on CI as an accepted risk |
+| m7 | Minor | `parseArguments` rejects the `validate-lane <name>` positional argument | Task 2.2 names the parser change and its test |
+
+### Round 3 (2026-11-23)
+
+The same reviewer rechecked N1 and m1–m7 against the source. All are fixed, and the revision added no new hazard. Two wording nits were fixed: the Slice 2 heading no longer mentions durability, and Decision 3 says `LegacyIdentityFixture` adds no settings of its own.
+
+Closeout: no further material feedback.
+
+## Implementation Review Evidence
+
+Recorded per slice.
+
+## Verification Evidence
+
+### Baseline (2026-11-23, task 1.3)
+
+These are the serial non-Compose steps of `validate()` at `5048534`, run one after another on this machine. The image build used the `grimoire-target:accel-measure` tag. The orchestrator's sessions shared the machine, so treat the times as approximate.
+
+| Step | Time | Result |
+| --- | --- | --- |
+| `dotnet format --verify-no-changes` | 12s | passed |
+| `dotnet build -c Release` (incremental) | 4s | passed |
+| `dotnet test --solution … --no-build` | 16m43s | `Grimoire.Server.IntegrationTests`: 2,334 tests, 2,331 passed, 0 failed, 3 skipped; `Grimoire.Server.Tests`: 379 tests, 379 passed, 0 skipped |
+| four EF pending-model checks | 3s | passed |
+| `frontend:check` | 15s | passed; vitest 864 tests |
+| `frontend:e2e` (including `release:prepare`) | 6m06s | 547 passed, 1 skipped |
+| `test:target-scripts` | 3s | passed |
+| image build (warm BuildKit cache) | 11s | passed |
+| **Total, excluding Compose** | **about 23m40s** | |
+
+The Compose start, `verify`, restart gates, and stop were not run: they need the shared target project. Their time comes from the first whole-gate run in task 5.1.
+
+Integration-test time is almost all in the six serial PostgreSQL collections, which run one at a time after the parallel phase. Together they take 865s of the 1,001s the assembly reports.
+
+| Collection | Time | Tests |
+| --- | --- | --- |
+| `persistence-postgresql` | 585s | 466 |
+| `catalog-operations-postgresql` | 128s | 140 |
+| `collection-domain-postgresql` | 73s | 84 |
+| `catalog-shape-postgresql` | 40s | 66 |
+| `collection-shape-postgresql` | 24s | 40 |
+| `catalog-read-postgresql` | 15s | 85 |
+
+The parallel phase's slowest collection is `TargetHealthEndpointTests` (125s, 12 tests), so about 2 minutes is a floor that collection parallelism alone does not lower.
+
+Within `persistence-postgresql`, the planned split sums to:
+
+| Planned collection | Time | Tests |
+| --- | --- | --- |
+| `operations-postgresql` | 230s | 74 |
+| `accounts-postgresql` | 210s | 214 |
+| `accounts-provider-postgresql` | 74s | 67 |
+| `persistence-postgresql` (`Persistence/` and `Http/`) | 72s | 111 |
+
+This is balanced enough to keep the Decision 4 split unchanged.
