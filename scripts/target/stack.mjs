@@ -11,9 +11,14 @@
 //                        (restart-gates.mjs); it ends with a reset, so it DELETES the
 //                        grimoire-target-pgdata and grimoire-target-catalog-cache volumes
 //                        and runs the reset guards first
-//   validate             the full target gate: backend, frontend, browser, image, and a
-//                        clean-volume Compose start/verify/restart-gates/stop; refuses if
-//                        the stack is up
+//   validate             the full target gate: a serial prefix (tool restore, format, Release
+//                        build, release publish), then three concurrent lanes, each a
+//                        `validate-lane` process logging to .tmp/validate/<lane>.log:
+//                        dotnet (tests, EF checks), frontend (checks, Playwright), and stack
+//                        (script tests, image, clean-volume Compose start/verify/
+//                        restart-gates/stop); prints step times and the .NET test report;
+//                        fails if any lane fails; refuses if the stack is up
+//   validate-lane <lane> internal: one validate lane (dotnet, frontend, or stack)
 //   catalog-bootstrap [--force] [--no-build]
 //                        build the image (unless --no-build), then import the image's copy
 //                        of the committed seed bundle inline in a one-shot target-web
@@ -39,9 +44,20 @@
 // the resolved connection strings still point at target-db. The Phoenix project
 // (docker-compose.yml, volume grimoire_postgres-data) is never touched; verify only
 // reads its volume metadata. Nothing here deletes or rewrites the host import directory.
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -1333,57 +1349,140 @@ export async function restartGates() {
 /** Variables that would make the gate test something other than the clean default. */
 export const VALIDATE_STRIPPED_VARIABLES = ['GRIMOIRE_E2E_BASE_URL']
 
-export async function validate() {
-  for (const name of VALIDATE_STRIPPED_VARIABLES) {
-    if (process.env[name] !== undefined) {
-      console.log(`validate ignores ${name} and runs the clean default.`)
-      delete process.env[name]
+/** Where validate writes its lane logs, lane results, and test reports; emptied at the start of every run. */
+export const VALIDATE_OUTPUT_DIRECTORY = join('.tmp', 'validate')
+const validateOutput = join(repositoryRoot, VALIDATE_OUTPUT_DIRECTORY)
+const testResultsDirectory = join(VALIDATE_OUTPUT_DIRECTORY, 'test-results')
+export const XUNIT_REPORT_FILE = 'xunit.xml'
+/** The test projects `dotnet test --solution` runs; each must leave one xUnit report. */
+export const TEST_PROJECTS = ['Grimoire.Server.Tests', 'Grimoire.Server.IntegrationTests']
+export const EF_CONTEXTS = ['PlatformDbContext', 'AccountsDbContext', 'OperationsDbContext', 'CatalogDbContext']
+const SOLUTION = 'src/backend/Grimoire.slnx'
+/** Log lines a failed lane shows in the gate's own output. */
+const FAILED_LANE_TAIL_LINES = 60
+
+/** `42s` or `3m07s`. */
+export function formatDuration(milliseconds) {
+  const total = Math.round(milliseconds / 1000)
+  const minutes = Math.floor(total / 60)
+  const seconds = total % 60
+  return minutes > 0 ? `${minutes}m${String(seconds).padStart(2, '0')}s` : `${seconds}s`
+}
+
+const XML_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+
+function xmlAttributes(text) {
+  const attributes = {}
+  for (const [, name, value] of text.matchAll(/([\w:-]+)="([^"]*)"/g)) {
+    attributes[name] = value.replace(/&(amp|lt|gt|quot|apos);/g, (_, entity) => XML_ENTITIES[entity])
+  }
+  return attributes
+}
+
+function counts(attributes) {
+  return {
+    total: Number(attributes.total ?? 0),
+    passed: Number(attributes.passed ?? 0),
+    failed: Number(attributes.failed ?? 0),
+    skipped: Number(attributes.skipped ?? 0),
+    errors: Number(attributes.errors ?? 0),
+    time: Number(attributes.time ?? 0),
+  }
+}
+
+/**
+ * Per-assembly totals and every collection, slowest first, from xUnit v2 XML reports
+ * (`--report-xunit`). Reads only the `assembly` and `collection` attributes; an implicit
+ * per-class collection's name is shortened to its class.
+ */
+export function summarizeXunitReports(texts) {
+  const assemblies = []
+  const collections = []
+  for (const text of texts) {
+    for (const [, assemblyAttributes, body] of text.matchAll(/<assembly\b([^>]*)>([\s\S]*?)<\/assembly>/g)) {
+      const attributes = xmlAttributes(assemblyAttributes)
+      const name = (attributes.name ?? '').split(/[\\/]/).pop()
+      assemblies.push({ name, ...counts(attributes) })
+      for (const [, collectionAttributes] of body.matchAll(/<collection\b([^>]*?)\/?>/g)) {
+        const collection = xmlAttributes(collectionAttributes)
+        const label = (collection.name ?? '').replace(/^Test collection for (\S+?)(?: \(id: [0-9a-f]+\))?$/, '$1')
+        collections.push({ assembly: name, name: label, ...counts(collection) })
+      }
     }
   }
+  collections.sort((left, right) => right.time - left.time)
+  return { assemblies, collections }
+}
 
-  // Fail fast, before the long steps: validate wipes the disposable target volumes, so it
-  // refuses to tear down a stack the developer is using and checks every reset guard.
-  if (compose(['ps', '--all', '-q'], { capture: true }).stdout.trim() !== '') {
-    refuse([
-      'the target stack has containers (it may be your dev stack); run `pnpm target:stop` first. ' +
-        'validate starts from clean grimoire-target-pgdata and grimoire-target-catalog-cache volumes.',
-    ])
-  }
-  guardDestructive()
+function commandStep(command, args) {
+  return { label: `${command} ${args.join(' ')}`, action: () => run(command, args) }
+}
 
-  const steps = [
-    ['dotnet', ['tool', 'restore']],
-    ['dotnet', ['format', 'src/backend/Grimoire.slnx', '--verify-no-changes']],
-    ['dotnet', ['build', 'src/backend/Grimoire.slnx', '-c', 'Release']],
-    ['dotnet', ['test', '--solution', 'src/backend/Grimoire.slnx', '-c', 'Release', '--no-build']],
-    ...['PlatformDbContext', 'AccountsDbContext', 'OperationsDbContext', 'CatalogDbContext'].map((context) => [
-      'dotnet',
-      [
-        'tool',
-        'run',
-        'dotnet-ef',
-        'migrations',
-        'has-pending-model-changes',
-        '--project',
-        'src/backend/Grimoire.Server/Grimoire.Server.csproj',
-        '--context',
-        context,
-        '--configuration',
+/** The serial prefix: everything the lanes read is built here, once. */
+export function validatePrefix() {
+  return [
+    commandStep('dotnet', ['tool', 'restore']),
+    commandStep('dotnet', ['format', SOLUTION, '--verify-no-changes']),
+    commandStep('dotnet', ['build', SOLUTION, '-c', 'Release']),
+    // Vite build, `dotnet publish`, and staging into .tmp/target-release. Publishing here, not
+    // in the frontend lane, keeps it from rebuilding bin/Release while the dotnet lane reads it.
+    commandStep('pnpm', ['--filter', '@grimoire/frontend', 'run', 'release:prepare']),
+  ]
+}
+
+/** The concurrent lanes after the prefix. Each runs in order and stops at its first failure. */
+export function validateLanes() {
+  return {
+    dotnet: [
+      commandStep('dotnet', [
+        'test',
+        '--solution',
+        SOLUTION,
+        '-c',
         'Release',
         '--no-build',
-      ],
-    ]),
-    ['pnpm', ['run', 'frontend:check']],
-    ['pnpm', ['run', 'frontend:e2e']],
-    ['pnpm', ['run', 'test:target-scripts']],
-    ['docker', ['build', '--file', 'Dockerfile.target', '--tag', targetImage(), '.']],
-  ]
-  for (const [command, args] of steps) {
-    console.log(`\n==> ${command} ${args.join(' ')}`)
-    run(command, args)
+        '--report-xunit',
+        '--report-xunit-filename',
+        XUNIT_REPORT_FILE,
+        '--results-directory',
+        testResultsDirectory,
+        '--results-directory-layout',
+        'per-module',
+      ]),
+      ...EF_CONTEXTS.map((context) =>
+        commandStep('dotnet', [
+          'tool',
+          'run',
+          'dotnet-ef',
+          'migrations',
+          'has-pending-model-changes',
+          '--project',
+          'src/backend/Grimoire.Server/Grimoire.Server.csproj',
+          '--context',
+          context,
+          '--configuration',
+          'Release',
+          '--no-build',
+        ]),
+      ),
+    ],
+    frontend: [
+      commandStep('pnpm', ['run', 'frontend:check']),
+      // Playwright only: the prefix staged the release from this tree.
+      commandStep('pnpm', ['--filter', '@grimoire/frontend', 'run', 'e2e']),
+    ],
+    stack: [
+      commandStep('pnpm', ['run', 'test:target-scripts']),
+      commandStep('docker', ['build', '--file', 'Dockerfile.target', '--tag', targetImage(), '.']),
+      { label: 'compose stack: clean volume, start, verify, restart gates, stop', action: () => stackGate() },
+    ],
   }
+}
 
-  console.log('\n==> target stack: clean volume, start, verify, restart gates, stop')
+export const VALIDATE_LANES = Object.keys(validateLanes())
+
+/** The Compose phase of the gate, on clean volumes. */
+export async function stackGate() {
   try {
     wipeTargetVolumes()
     await start({ noBuild: true })
@@ -1397,10 +1496,221 @@ export async function validate() {
   }
 }
 
+/**
+ * validate wipes the disposable target volumes, so it refuses to tear down a stack the
+ * developer is using and checks every reset guard first.
+ */
+function refuseRunningStack() {
+  if (compose(['ps', '--all', '-q'], { capture: true }).stdout.trim() !== '') {
+    refuse([
+      'the target stack has containers (it may be your dev stack); run `pnpm target:stop` first. ' +
+        'validate starts from clean grimoire-target-pgdata and grimoire-target-catalog-cache volumes.',
+    ])
+  }
+  guardDestructive()
+}
+
+/** Runs one step, printing its start, outcome, and time, and records it. Rethrows a failure. */
+async function timedStep(results, lane, step, onRecord = () => {}) {
+  console.log(`\n==> ${step.label}`)
+  const started = Date.now()
+  const record = (outcome) => {
+    const milliseconds = Date.now() - started
+    results.push({ lane, label: step.label, outcome, milliseconds })
+    console.log(`<== ${step.label} ${outcome} in ${formatDuration(milliseconds)}`)
+    onRecord()
+  }
+  try {
+    await step.action()
+  } catch (error) {
+    record('failed')
+    throw error
+  }
+  record('passed')
+}
+
+/** One lane, run by `validate` as its own process with its output in the lane log. */
+export async function validateLane(lane) {
+  const steps = validateLanes()[lane]
+  if (!steps) {
+    throw new Error(`unknown validate lane ${JSON.stringify(lane)}; expected one of ${VALIDATE_LANES.join(', ')}`)
+  }
+  stripValidateVariables()
+  mkdirSync(validateOutput, { recursive: true })
+  const resultsFile = join(validateOutput, `${lane}.json`)
+  const results = []
+  // Rewritten after every step, so a lane killed mid-run still reports what it finished.
+  const save = () => writeFileSync(resultsFile, JSON.stringify(results, null, 2))
+  save()
+  if (lane === 'stack') {
+    // The gate checked these before the lanes; a direct run of this lane gets them too.
+    refuseRunningStack()
+  }
+  for (const step of steps) {
+    await timedStep(results, lane, step, save)
+  }
+}
+
+function readLaneResults(lane, directory = validateOutput) {
+  try {
+    const results = JSON.parse(readFileSync(join(directory, `${lane}.json`), 'utf8'))
+    return Array.isArray(results) ? results : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Adds each finished lane's step results to `results`. A lane whose results file is missing or
+ * unreadable fails, whatever its exit code. Returns the names of the failed lanes.
+ */
+export function collectLaneResults(lanes, results, directory = validateOutput) {
+  for (const lane of lanes) {
+    const laneResults = readLaneResults(lane.lane, directory)
+    if (laneResults === null) {
+      lane.passed = false
+      results.push({ lane: lane.lane, label: '(no results file)', outcome: 'failed', milliseconds: 0 })
+    } else {
+      results.push(...laneResults)
+    }
+  }
+  return lanes.filter((lane) => !lane.passed).map((lane) => lane.lane)
+}
+
+function logTail(path, lines) {
+  try {
+    return readFileSync(path, 'utf8').trimEnd().split('\n').slice(-lines).join('\n')
+  } catch {
+    return '(no log)'
+  }
+}
+
+/**
+ * Starts one lane process; resolves with its outcome, decided by exit code and signal only.
+ * Never rejects. Tests pass `argv` (the child's Node arguments) and `directory`.
+ */
+export function runLane(lane, { argv = [fileURLToPath(import.meta.url), 'validate-lane', lane], directory = validateOutput } = {}) {
+  mkdirSync(directory, { recursive: true })
+  const log = join(directory, `${lane}.log`)
+  const output = openSync(log, 'w')
+  const started = Date.now()
+  console.log(`--> lane ${lane} started; log: ${relative(repositoryRoot, log)}`)
+  const child = spawn(process.execPath, argv, {
+    cwd: repositoryRoot,
+    env: childEnvironment(),
+    stdio: ['ignore', output, output],
+  })
+  closeSync(output)
+  return new Promise((resolveLane) => {
+    let settled = false
+    const finish = (passed, detail) => {
+      if (settled) {
+        return
+      }
+      settled = true
+      const milliseconds = Date.now() - started
+      if (passed) {
+        console.log(`<-- lane ${lane} passed in ${formatDuration(milliseconds)}`)
+      } else {
+        console.log(
+          `<-- lane ${lane} FAILED (${detail}) in ${formatDuration(milliseconds)}; log: ${relative(repositoryRoot, log)}\n` +
+            `--- last ${FAILED_LANE_TAIL_LINES} lines of the ${lane} log ---\n${logTail(log, FAILED_LANE_TAIL_LINES)}\n--- end of the ${lane} log ---`,
+        )
+      }
+      resolveLane({ lane, passed, milliseconds, log })
+    }
+    child.once('error', (error) => finish(false, error.message))
+    child.once('exit', (code, signal) => finish(code === 0 && signal === null, signal ? `signal ${signal}` : `exit ${code}`))
+  })
+}
+
+function printSummary(results, lanes, milliseconds) {
+  const rows = results.map((result) => [result.lane, result.outcome, formatDuration(result.milliseconds), result.label])
+  for (const lane of lanes) {
+    rows.push([lane.lane, lane.passed ? 'passed' : 'failed', formatDuration(lane.milliseconds), '(whole lane)'])
+  }
+  const widths = [0, 1, 2].map((column) => Math.max(...rows.map((row) => row[column].length), 7))
+  console.log('\n==> validate summary')
+  for (const row of rows) {
+    console.log(`${row[0].padEnd(widths[0])}  ${row[1].padEnd(widths[1])}  ${row[2].padStart(widths[2])}  ${row[3]}`)
+  }
+  console.log(`total wall-clock time: ${formatDuration(milliseconds)}`)
+}
+
+function printTestReport() {
+  const root = join(repositoryRoot, testResultsDirectory)
+  if (!existsSync(root)) {
+    return
+  }
+  const reports = readdirSync(root, { recursive: true })
+    .map(String)
+    .filter((path) => path.split(sep).pop() === XUNIT_REPORT_FILE)
+  const missing = TEST_PROJECTS.filter((project) => !reports.some((path) => path.split(sep)[0] === project))
+  const { assemblies, collections } = summarizeXunitReports(reports.map((path) => readFileSync(join(root, path), 'utf8')))
+  console.log('\n==> .NET test report')
+  for (const assembly of assemblies) {
+    console.log(
+      `${assembly.name}: ${assembly.total} tests, ${assembly.passed} passed, ${assembly.failed} failed, ` +
+        `${assembly.skipped} skipped, ${assembly.errors} errors, ${formatDuration(assembly.time * 1000)}`,
+    )
+  }
+  for (const project of missing) {
+    console.log(`${project}: no xUnit report (expected ${relative(repositoryRoot, join(root, project))}/**/${XUNIT_REPORT_FILE})`)
+  }
+  console.log('slowest collections:')
+  for (const collection of collections.slice(0, 10)) {
+    console.log(`  ${formatDuration(collection.time * 1000).padStart(6)}  ${String(collection.total).padStart(4)} tests  ${collection.name}`)
+  }
+}
+
+function stripValidateVariables() {
+  for (const name of VALIDATE_STRIPPED_VARIABLES) {
+    if (process.env[name] !== undefined) {
+      console.log(`validate ignores ${name} and runs the clean default.`)
+      delete process.env[name]
+    }
+  }
+}
+
+export async function validate() {
+  stripValidateVariables()
+
+  // Fail fast, before the long steps.
+  refuseRunningStack()
+
+  rmSync(validateOutput, { recursive: true, force: true })
+  mkdirSync(validateOutput, { recursive: true })
+
+  const started = Date.now()
+  const results = []
+  let lanes = []
+  try {
+    for (const step of validatePrefix()) {
+      await timedStep(results, 'prefix', step)
+    }
+
+    console.log(`\n==> lanes ${VALIDATE_LANES.join(', ')} run concurrently; logs in ${VALIDATE_OUTPUT_DIRECTORY}`)
+    lanes = await Promise.all(VALIDATE_LANES.map((lane) => runLane(lane)))
+    const failed = collectLaneResults(lanes, results)
+    if (failed.length > 0) {
+      throw new Error(`validate failed in lane ${failed.join(', ')}; see ${VALIDATE_OUTPUT_DIRECTORY}/<lane>.log`)
+    }
+  } finally {
+    try {
+      printTestReport()
+    } catch (error) {
+      // The report is diagnostic; it must not hide the gate's own outcome.
+      console.log(`(the .NET test report could not be read: ${error instanceof Error ? error.message : error})`)
+    }
+    printSummary(results, lanes, Date.now() - started)
+  }
+}
+
 // ---------------------------------------------------------------------------
 
 export const usage = [
   'Usage: stack.mjs start [--no-build] | stop | status | reset [--no-build] | verify | restart-gates | validate',
+  '                 | validate-lane dotnet|frontend|stack (internal: one lane of validate)',
   '                 | catalog-bootstrap [--force] [--no-build]',
   '                 | catalog-sync [--force] [--from-file <path>] [--sets-from-file <path>] [--no-build]',
   '                 | jobs list [--queue <queue>] [--state <state>] | retry <id> | cancel <id> | run-schedule <name> [--no-build]',
@@ -1410,6 +1720,9 @@ export const usage = [
 
 export async function main(argv) {
   const { command, noBuild, force, unknown, extra, forward } = parseArguments(argv)
+  if (command === 'validate-lane' && unknown.length === 0 && extra.length === 1 && !noBuild) {
+    return validateLane(extra[0])
+  }
   if (unknown.length > 0 || extra.length > 0) {
     console.error(usage)
     process.exitCode = 2

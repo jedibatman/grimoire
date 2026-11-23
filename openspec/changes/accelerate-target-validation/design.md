@@ -32,9 +32,9 @@ The machine running the gate has 14 host CPUs, and Docker Desktop gives its VM 1
 
 `validate()` runs every step through one helper that prints `==> <step>` before and `<== <step> passed|failed in <m>m<s>s` after, and records each result. A closing summary table (step, lane, outcome, time, and the total wall-clock time) prints from a `finally` block, so a failed gate still shows where it stopped.
 
-`dotnet test` gains `--report-xunit --report-xunit-filename xunit.xml --results-directory .tmp/target-validate/test-results --results-directory-layout per-module`. The fixed file name and per-module layout give exactly one report per test project at a known path; the default name is timestamped, so repeated runs would otherwise pile up reports. The xUnit v2 XML report lists each assembly and collection with `total`, `passed`, `failed`, `skipped`, and `time` attributes. A pure, exported `summarizeXunitReports(xmlTexts)` parses those attributes without a dependency and returns per-assembly totals and collections sorted by time. After the lanes, the gate prints each assembly's totals and the ten slowest collections, and names any test project whose report is missing. The report prints only when the test step ran; a gate that failed in the prefix has none. `stack.test.mjs` tests the parser and the duration formatting on fixed XML.
+`dotnet test` gains `--report-xunit --report-xunit-filename xunit.xml --results-directory .tmp/validate/test-results --results-directory-layout per-module`. The fixed file name and per-module layout give exactly one report per test project at a known path; the default name is timestamped, so repeated runs would otherwise pile up reports. The xUnit v2 XML report lists each assembly and collection with `total`, `passed`, `failed`, `skipped`, and `time` attributes. A pure, exported `summarizeXunitReports(xmlTexts)` parses those attributes without a dependency and returns per-assembly totals and collections sorted by time. After the lanes, the gate prints each assembly's totals and the ten slowest collections, and names any test project whose report is missing. The report prints only when the test step ran; a gate that failed in the prefix has none. `stack.test.mjs` tests the parser and the duration formatting on fixed XML.
 
-The gate empties `.tmp/target-validate/` before its first step, so no report, log, or lane result from an earlier run can be read as this run's.
+The gate empties `.tmp/validate/` before its first step, so no report, log, or lane result from an earlier run can be read as this run's.
 
 Alternative considered: `--report-trx`. TRX has per-test times but no collection element, so it cannot answer "which collection is slow" without rebuilding the grouping.
 
@@ -47,7 +47,7 @@ The prefix runs in the parent process with inherited output, in order:
 3. `dotnet build src/backend/Grimoire.slnx -c Release`
 4. `pnpm --filter @grimoire/frontend run release:prepare` (`vite build`, `dotnet publish` of the server into `.tmp/target-release`, and staging)
 
-Then the parent starts three lanes. Each lane is a child process, `node scripts/target/stack.mjs validate-lane <name>`, whose standard output and error go to `.tmp/target-validate/<name>.log`. Each lane runs its steps in order with the existing synchronous helpers and stops at its first failure. It rewrites its step results to `.tmp/target-validate/<name>.json` after every step, so a lane killed mid-run still reports the steps it finished; the parent reads the file for the summary only. A lane's outcome comes from the child's exit code and signal alone: a non-zero code or any signal is a failure, and a missing or unreadable results file is reported as a failure too, never as a pass.
+Then the parent starts three lanes. Each lane is a child process, `node scripts/target/stack.mjs validate-lane <name>`, whose standard output and error go to `.tmp/validate/<name>.log`. Each lane runs its steps in order with the existing synchronous helpers and stops at its first failure. It rewrites its step results to `.tmp/validate/<name>.json` after every step, so a lane killed mid-run still reports the steps it finished; the parent reads the file for the summary only. A lane's outcome comes from the child's exit code and signal alone: a non-zero code or any signal is a failure, and a missing or unreadable results file is reported as a failure too, never as a pass.
 
 | Lane | Steps | What it reads and writes |
 | --- | --- | --- |
@@ -168,7 +168,7 @@ The change is enduring: it modifies the `delivery-and-operability` gate requirem
 
 ## Migration Plan
 
-No migration. Developers run `pnpm target:validate` as before, with `.tmp/target-validate/` as a new output directory, which `.tmp/` already ignores. Rollback is a revert of the slice commits.
+No migration. Developers run `pnpm target:validate` as before, with `.tmp/validate/` as a new output directory, which `.tmp/` already ignores. Rollback is a revert of the slice commits.
 
 ## Open Decisions
 
@@ -183,7 +183,7 @@ None. The final Playwright worker count and the real-clock collection placement 
 | # | Severity | Finding | Incorporated change |
 | --- | --- | --- | --- |
 | M1 | Material | Editing `stack.mjs` and the e2e harness on a side branch breaks the umbrella's one-editor shared-file rule | Decision 8 records the exclusive edit window the orchestrator assigned on 2026-11-23, its exact files, the rule for new test classes, and the base ref `refs/heads/main`, with a baseline remeasure after any rebase that adds tests; task 1.4 |
-| M2 | Material | Stale reports and lane results in `.tmp/target-validate/` could be read as this run's; the default xUnit report name is timestamped | Decision 1 empties the directory, fixes the report name with a per-module layout, and flags a missing report; Decision 2 decides lane outcomes from exit code and signal only |
+| M2 | Material | Stale reports and lane results in `.tmp/validate/` could be read as this run's; the default xUnit report name is timestamped | Decision 1 empties the directory, fixes the report name with a per-module layout, and flags a missing report; Decision 2 decides lane outcomes from exit code and signal only |
 | M3 | Material | The timing scenario demanded a collection report even when the gate fails before tests run; the requirement said "per-collection" while the design prints the ten slowest | The delta scopes the report to runs whose test step wrote reports and names per-assembly counts and the slowest collections |
 | M4 | Material | No run tested the combined CPU load of all harness changes before the one owner-gated gate run | Decision 7 and task 4.5: three combined-load runs (both lanes and the image build) choose the worker count |
 | M5 | Material | No CI evidence on CI's 4-vCPU runners | Two Playwright workers when `CI` is set. The orchestrator confirmed that nothing in this program is pushed, so task 5.2 records CI as not run, with the reason, and acceptance rests on the combined-load and whole-gate local evidence |
@@ -223,7 +223,25 @@ Closeout: no further material feedback.
 
 ## Implementation Review Evidence
 
-Recorded per slice.
+### Slice 1 (2026-11-23)
+
+**Lane:** one independent reviewer of the `stack.mjs`, `stack.test.mjs`, and documentation diff. **Result:** no material findings. The reviewer confirmed these points:
+
+- every serial step still runs once;
+- the browser tests run against a release staged in the same gate run;
+- the guards still come first;
+- every failure path exits non-zero;
+- the per-module report path matches `TEST_PROJECTS`.
+
+All five minor findings were fixed:
+
+| # | Finding | Change |
+| --- | --- | --- |
+| 1 | The ordering test passed even with the `rmSync` call removed | The test asserts refusal, then emptying, then the prefix, each present |
+| 2 | Lane outcomes were tested only by matching source text | `runLane` takes an `argv` and output directory, so behavioral tests can run children that exit 0, exit 3, and kill themselves with `SIGTERM`; `collectLaneResults` is extracted and tested with missing, torn, and empty results files |
+| 3 | `docs/operations/target-operations.md` said only reset, validate, and restart-gates delete the volumes | It names `validate-lane stack` too |
+| 4 | A direct `validate-lane frontend` kept `GRIMOIRE_E2E_BASE_URL` | `validateLane` strips the same variables, and the doc says so |
+| 5 | A failure while printing the test report could hide the gate's outcome; assembly `errors` were not shown | The report is printed inside a `try` that only warns, and the assembly line shows `errors` |
 
 ## Verification Evidence
 
@@ -268,3 +286,16 @@ Within `persistence-postgresql`, the planned split sums to:
 | `persistence-postgresql` (`Persistence/` and `Http/`) | 72s | 111 |
 
 This is balanced enough to keep the Decision 4 split unchanged.
+
+### Slice 1: Concurrent Lanes (2026-11-23, task 2.4)
+
+Each run did the prefix, then the `dotnet` and `frontend` lanes at once, without Compose. Both runs used `5048534` plus the slice 1 diff, on a warm tree.
+
+| Run | Prefix | `dotnet` lane | `frontend` lane | Lanes, wall | Total |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 15s | 16m17s (tests 16m14s) | 6m23s (check 19s, Playwright 6m04s) | 16m17s | 16m32s |
+| 2 | 14s | 16m05s (tests 16m02s) | 6m23s (check 18s, Playwright 6m05s) | 16m05s | 16m19s |
+
+Both runs had the baseline totals. The integration tests had 2,334 tests: 2,331 passed, 3 skipped, 0 failed. The unit tests had 379 passed. Playwright had 547 passed and 1 skipped. Running Playwright beside the .NET tests did not slow either.
+
+On the same steps, the baseline's serial total was about 23m40s. Running the lanes concurrently hides the frontend lane entirely, so the gate now waits on the .NET tests, which slice 2 targets. The `stack` lane (script tests, image build, Compose) also runs within the `dotnet` lane's time; task 5.1 measures it.

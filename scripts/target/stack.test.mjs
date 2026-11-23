@@ -21,7 +21,12 @@ import {
   PROJECT,
   TARGET_VOLUME,
   TARGET_VOLUMES,
+  EF_CONTEXTS,
+  TEST_PROJECTS,
+  VALIDATE_LANES,
+  VALIDATE_OUTPUT_DIRECTORY,
   VALIDATE_STRIPPED_VARIABLES,
+  XUNIT_REPORT_FILE,
   SEED_DIRECTORY,
   SEED_IMAGE_DIRECTORY,
   SEED_IMAGE_HASH_SCRIPT,
@@ -37,9 +42,11 @@ import {
   checkTargetConnectionString,
   checkVolumeInspect,
   checkVolumeUsers,
+  collectLaneResults,
   compareSeedBundles,
   ensureImportDirectory,
   findComposeEnvironment,
+  formatDuration,
   hashSeedDirectory,
   isDeniedVolumeName,
   parseArguments,
@@ -47,7 +54,11 @@ import {
   parseLabels,
   parseSha256Listing,
   repositoryRoot,
+  runLane,
+  summarizeXunitReports,
   usage,
+  validateLanes,
+  validatePrefix,
   volumeIdentity,
 } from './stack.mjs'
 
@@ -534,6 +545,147 @@ describe('validate environment', () => {
   })
 })
 
+describe('validate prefix and lanes', () => {
+  const labels = (steps) => steps.map((step) => step.label)
+
+  test('the prefix restores, checks format, builds, and publishes the release before any lane', () => {
+    assert.deepEqual(labels(validatePrefix()), [
+      'dotnet tool restore',
+      'dotnet format src/backend/Grimoire.slnx --verify-no-changes',
+      'dotnet build src/backend/Grimoire.slnx -c Release',
+      'pnpm --filter @grimoire/frontend run release:prepare',
+    ])
+  })
+
+  test('three lanes, every step of the serial gate exactly once', () => {
+    assert.deepEqual(VALIDATE_LANES, ['dotnet', 'frontend', 'stack'])
+    const lanes = validateLanes()
+    const all = [...labels(validatePrefix()), ...VALIDATE_LANES.flatMap((lane) => labels(lanes[lane]))]
+    assert.equal(new Set(all).size, all.length)
+    assert.equal(all.length, 4 + 5 + 2 + 3)
+  })
+
+  test('the dotnet lane tests without building, with one fixed-name xUnit report per module, then checks every EF context', () => {
+    const [testStep, ...efSteps] = labels(validateLanes().dotnet)
+    assert.match(testStep, /^dotnet test --solution src\/backend\/Grimoire\.slnx -c Release --no-build /)
+    assert.match(testStep, new RegExp(`--report-xunit --report-xunit-filename ${XUNIT_REPORT_FILE} `))
+    assert.match(testStep, /--results-directory \S*validate\S*test-results --results-directory-layout per-module$/)
+    assert.deepEqual(EF_CONTEXTS, ['PlatformDbContext', 'AccountsDbContext', 'OperationsDbContext', 'CatalogDbContext'])
+    assert.deepEqual(
+      efSteps.map((label) => / --context (\w+) /.exec(label)?.[1]),
+      EF_CONTEXTS,
+    )
+    for (const label of efSteps) {
+      assert.match(label, /has-pending-model-changes .* --configuration Release --no-build$/)
+    }
+    assert.deepEqual(TEST_PROJECTS, ['Grimoire.Server.Tests', 'Grimoire.Server.IntegrationTests'])
+  })
+
+  test('the frontend lane runs the checks, then Playwright against the staged release without republishing', () => {
+    assert.deepEqual(labels(validateLanes().frontend), [
+      'pnpm run frontend:check',
+      'pnpm --filter @grimoire/frontend run e2e',
+    ])
+  })
+
+  test('the stack lane runs the script tests and the image build before the Compose phase', () => {
+    const steps = labels(validateLanes().stack)
+    assert.equal(steps[0], 'pnpm run test:target-scripts')
+    assert.match(steps[1], /^docker build --file Dockerfile\.target --tag \S+ \.$/)
+    assert.match(steps[2], /^compose stack: /)
+  })
+
+  test('the output directory is under the ignored .tmp', () => {
+    assert.equal(VALIDATE_OUTPUT_DIRECTORY.split(/[\\/]/)[0], '.tmp')
+  })
+})
+
+describe('validate lane outcomes', () => {
+  const directory = () => mkdtempSync(join(tmpdir(), 'validate-lanes-'))
+  const script = (code) => ['--input-type=module', '--eval', code]
+
+  test('a lane passes only on exit 0 with no signal, and a failure shows its log tail', async () => {
+    const root = directory()
+    try {
+      const passed = await runLane('ok', { argv: script("console.log('fine')"), directory: root })
+      assert.equal(passed.passed, true)
+      const exited = await runLane('exit', { argv: script("console.log('boom'); process.exit(3)"), directory: root })
+      assert.equal(exited.passed, false)
+      assert.match(readFileSync(join(root, 'exit.log'), 'utf8'), /boom/)
+      const killed = await runLane('signal', { argv: script("process.kill(process.pid, 'SIGTERM')"), directory: root })
+      assert.equal(killed.passed, false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test('a lane without a readable results file fails whatever its exit code', () => {
+    const root = directory()
+    try {
+      writeFileSync(join(root, 'good.json'), JSON.stringify([{ lane: 'good', label: 'step', outcome: 'passed', milliseconds: 5 }]))
+      writeFileSync(join(root, 'torn.json'), '[{"lane":')
+      const lanes = [
+        { lane: 'good', passed: true },
+        { lane: 'missing', passed: true },
+        { lane: 'torn', passed: true },
+        { lane: 'failed', passed: false },
+      ]
+      writeFileSync(join(root, 'failed.json'), '[]')
+      const results = []
+      assert.deepEqual(collectLaneResults(lanes, results, root), ['missing', 'torn', 'failed'])
+      assert.deepEqual(
+        results.map((result) => [result.lane, result.outcome]),
+        [['good', 'passed'], ['missing', 'failed'], ['torn', 'failed']],
+      )
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('validate reporting', () => {
+  test('formats durations as seconds or minutes and padded seconds', () => {
+    assert.equal(formatDuration(0), '0s')
+    assert.equal(formatDuration(42_400), '42s')
+    assert.equal(formatDuration(59_600), '1m00s')
+    assert.equal(formatDuration(187_000), '3m07s')
+    assert.equal(formatDuration(1_003_000), '16m43s')
+  })
+
+  test('summarizes assemblies and sorts collections slowest first', () => {
+    const report = `<?xml version="1.0" encoding="utf-8"?>
+<assemblies>
+  <assembly name="/build/Grimoire.Server.IntegrationTests.dll" total="5" passed="3" failed="1" skipped="1" time="12.5">
+    <collection total="3" passed="2" failed="1" skipped="0" name="persistence-postgresql" time="10.25">
+      <test name="a" type="T" time="1" />
+    </collection>
+    <collection total="2" passed="1" failed="0" skipped="1" name="Test collection for Grimoire.Tests.HealthTests (id: 0a1b2c)" time="2.25" />
+  </assembly>
+</assemblies>`
+    const other = `<assemblies><assembly name="C:\\build\\Grimoire.Server.Tests.dll" total="1" passed="1" failed="0" skipped="0" time="0.5">
+  <collection total="1" passed="1" failed="0" skipped="0" name="Test collection for &quot;quoted&quot; &amp; more" time="20"></collection>
+</assembly></assemblies>`
+    const { assemblies, collections } = summarizeXunitReports([report, other])
+    assert.deepEqual(assemblies, [
+      { name: 'Grimoire.Server.IntegrationTests.dll', total: 5, passed: 3, failed: 1, skipped: 1, errors: 0, time: 12.5 },
+      { name: 'Grimoire.Server.Tests.dll', total: 1, passed: 1, failed: 0, skipped: 0, errors: 0, time: 0.5 },
+    ])
+    assert.deepEqual(
+      collections.map((collection) => [collection.assembly, collection.name, collection.total, collection.skipped, collection.time]),
+      [
+        ['Grimoire.Server.Tests.dll', 'Test collection for "quoted" & more', 1, 0, 20],
+        ['Grimoire.Server.IntegrationTests.dll', 'persistence-postgresql', 3, 0, 10.25],
+        ['Grimoire.Server.IntegrationTests.dll', 'Grimoire.Tests.HealthTests', 2, 1, 2.25],
+      ],
+    )
+  })
+
+  test('an empty or report-less input yields nothing', () => {
+    assert.deepEqual(summarizeXunitReports([]), { assemblies: [], collections: [] })
+    assert.deepEqual(summarizeXunitReports(['<assemblies />']), { assemblies: [], collections: [] })
+  })
+})
+
 describe('volume label guard', () => {
   test('accepts the Compose-created target volume', () => {
     assert.deepEqual(checkVolumeInspect(volumeInspect()), [])
@@ -652,6 +804,11 @@ describe('parsing helpers', () => {
     })
   })
 
+  test('validate-lane takes exactly one lane name and is listed as internal', () => {
+    assert.deepEqual(parseArguments(['validate-lane', 'dotnet']).extra, ['dotnet'])
+    assert.match(usage, /validate-lane dotnet\|frontend\|stack \(internal/)
+  })
+
   test('only catalog-bootstrap accepts --force', () => {
     assert.deepEqual(parseArguments(['catalog-bootstrap', '--force', '--no-build']), {
       command: 'catalog-bootstrap',
@@ -724,13 +881,36 @@ describe('restart gates wiring', () => {
   })
 
   test('validate runs restart-gates after a passing verify and stops the stack afterwards', () => {
-    const validate = body('validate')
-    const verify = validate.indexOf('await verify()')
-    const gates = validate.indexOf('await restartGates()')
-    assert.ok(verify > -1 && gates > verify)
-    const exit = validate.indexOf('process.exitCode', verify)
+    const gate = body('stackGate')
+    const wipe = gate.indexOf('wipeTargetVolumes()')
+    const verify = gate.indexOf('await verify()')
+    const gates = gate.indexOf('await restartGates()')
+    assert.ok(wipe > -1 && verify > wipe && gates > verify)
+    const exit = gate.indexOf('process.exitCode', verify)
     assert.ok(exit > verify && exit < gates)
-    assert.ok(validate.indexOf('stop()', gates) > gates)
+    assert.ok(gate.indexOf('stop()', gates) > gates)
+  })
+
+  test('validate refuses a running stack and checks the reset guards before any step, and the stack lane repeats it', () => {
+    const validate = body('validate')
+    const refusal = validate.indexOf('refuseRunningStack()')
+    assert.ok(refusal > -1 && refusal < validate.indexOf('validatePrefix()'))
+    const lane = body('validateLane')
+    assert.ok(lane.indexOf("lane === 'stack'") < lane.indexOf('refuseRunningStack()'))
+    assert.ok(lane.indexOf('refuseRunningStack()') < lane.indexOf('for (const step of steps)'))
+    const refuseStart = source.indexOf('function refuseRunningStack(')
+    const refuse = source.slice(refuseStart, source.indexOf('\n}\n', refuseStart))
+    assert.match(refuse, /compose\(\['ps', '--all', '-q'\]/)
+    assert.match(refuse, /guardDestructive\(\)/)
+  })
+
+  test('validate refuses, then empties its output directory, then runs the prefix', () => {
+    const validate = body('validate')
+    const refusal = validate.indexOf('refuseRunningStack()')
+    const empty = validate.indexOf('rmSync(validateOutput')
+    const prefix = validate.indexOf('validatePrefix()')
+    assert.ok(refusal > -1 && empty > refusal && prefix > empty)
+    assert.match(validate, /collectLaneResults\(lanes, results\)/)
   })
 
   test('only validate and CI invoke restart-gates: no root script, and the test is registered', () => {
@@ -741,12 +921,9 @@ describe('restart gates wiring', () => {
   })
 
   test('validate and CI check pending model changes for every context, including CatalogDbContext', () => {
-    const contexts = ['PlatformDbContext', 'AccountsDbContext', 'OperationsDbContext', 'CatalogDbContext']
-    const validate = body('validate')
     const workflow = readFileSync(join(repositoryRoot, '.github', 'workflows', 'ci.yml'), 'utf8')
     const loop = /for context in ([A-Za-z ]+); do/.exec(workflow)?.[1]?.trim().split(/\s+/)
-    assert.deepEqual(loop, contexts)
-    assert.match(validate, new RegExp(contexts.map((context) => `'${context}'`).join(', ')))
+    assert.deepEqual(loop, EF_CONTEXTS)
   })
 
   test('start creates the import directory, then brings up web and worker together', () => {

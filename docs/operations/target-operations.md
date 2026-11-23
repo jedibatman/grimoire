@@ -168,7 +168,7 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 
 Spec: [Local Reset and Recovery Boundaries](../../openspec/specs/delivery-and-operability/spec.md#requirement-local-reset-and-recovery-boundaries).
 
-- The target volumes `grimoire-target-pgdata` (the database) and `grimoire-target-catalog-cache` (the worker's download cache) are disposable. `pnpm target:reset` and `pnpm target:validate` delete both, and so does a direct `node scripts/target/stack.mjs restart-gates` run, whose last phase resets them; no other target command does.
+- The target volumes `grimoire-target-pgdata` (the database) and `grimoire-target-catalog-cache` (the worker's download cache) are disposable. `pnpm target:reset` and `pnpm target:validate` delete both, and so do a direct `node scripts/target/stack.mjs restart-gates` run, whose last phase resets them, and a direct `node scripts/target/stack.mjs validate-lane stack` run, which is `validate`'s Compose lane; no other target command does.
 - `pnpm target:stop` stops web and the worker and never deletes a volume.
 - No target command deletes or changes the host import directory `.tmp/catalog-imports`; web and worker mount it read-only.
 - If a re-stamp (`--restamp-target-marker`) fails its post-grant fact check, the marker stays re-stamped and web stays pending until you fix the offending grant and rerun `migrate`.

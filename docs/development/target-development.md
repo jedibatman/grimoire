@@ -201,13 +201,25 @@ pnpm target:stop
 pnpm target:validate
 ```
 
-This is the single target gate ([Compact Target Validation Gate](../../openspec/specs/delivery-and-operability/spec.md#requirement-compact-target-validation-gate)). It runs, in order:
+This is the single target gate ([Compact Target Validation Gate](../../openspec/specs/delivery-and-operability/spec.md#requirement-compact-target-validation-gate)). It first runs a serial prefix that builds everything the later steps read:
 
-- `dotnet tool restore`, .NET format, the Release build with the OpenAPI drift check, unit, architecture, and PostgreSQL integration tests, and the EF Core pending-model check
-- `pnpm frontend:check`: contract drift, lint, import boundaries, types, unit and component tests, build, and gzip budgets
-- `pnpm frontend:e2e`: release-mode Playwright and axe at 390 px and 1440 px, on its own disposable database container
-- the stack-script, catalog-parity, operations-evidence, and collection-parity harness tests (`pnpm test:target-scripts`) and the image build
-- a clean-volume start, `verify`, the Compose restart gates (`stack.mjs restart-gates`), and stop
+- `dotnet tool restore`, .NET format, and the Release build with the OpenAPI drift check
+- `release:prepare`: the Vite build and `dotnet publish`, staged into `.tmp/target-release` for the browser tests
+
+Then three lanes run at the same time, each in its own process, each stopping at its first failure:
+
+| Lane | Steps |
+| --- | --- |
+| `dotnet` | unit, architecture, and PostgreSQL integration tests, then the EF Core pending-model check for each context |
+| `frontend` | `pnpm frontend:check` (contract drift, lint, import boundaries, types, unit and component tests, build, and gzip budgets), then release-mode Playwright and axe at 390 px and 1440 px against the staged release, on its own disposable database container |
+| `stack` | the stack-script, catalog-parity, operations-evidence, and collection-parity harness tests (`pnpm test:target-scripts`), the image build, then a clean-volume start, `verify`, the Compose restart gates (`stack.mjs restart-gates`), and stop |
+
+Each lane writes its output to `.tmp/validate/<lane>.log`, and the gate prints a line when each lane starts and finishes. The gate fails if any lane fails. It names the failed lane and prints the last 60 lines of its log, and the full log stays in that file. At the end, the gate prints:
+
+- each assembly's test, failure, and skip counts, and the ten slowest xUnit collections, from the reports in `.tmp/validate/test-results/`;
+- a summary of every step's outcome and time.
+
+The gate empties `.tmp/validate/` when it starts.
 
 The restart gates drive the running stack with the documentation client, plain HTTP calls, and the `/dev/mailbox` JSON. They check that:
 
@@ -224,7 +236,7 @@ The last phase resets the target volume. No root script runs the restart gates o
 
 ### Narrower Checks
 
-While iterating, run one part of the gate: `pnpm frontend:check`, `pnpm frontend:e2e`, `pnpm test:target-scripts`, or `dotnet test --solution src/backend/Grimoire.slnx`.
+While iterating, run one part of the gate: `pnpm frontend:check`, `pnpm frontend:e2e`, `pnpm test:target-scripts`, or `dotnet test --solution src/backend/Grimoire.slnx`. `node scripts/target/stack.mjs validate-lane dotnet` or `validate-lane frontend` runs one lane as the gate does, after its prefix has run; like the gate, it ignores `GRIMOIRE_E2E_BASE_URL`. Running the `stack` lane on its own wipes the target volumes, as `validate` does.
 
 ## Contract Regeneration
 
