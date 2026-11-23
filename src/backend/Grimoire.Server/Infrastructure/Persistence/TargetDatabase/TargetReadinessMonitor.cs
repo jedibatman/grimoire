@@ -30,7 +30,6 @@ public sealed record TargetReadinessSnapshot(
 /// </summary>
 public sealed class TargetReadinessMonitor(
     TargetReadinessGate gate,
-    TargetDatabaseGuard guard,
     TargetPlatformConnection platform,
     IDbContextFactory<PlatformDbContext> platformContexts,
     IEnumerable<ITargetReadinessCheck> checks,
@@ -235,7 +234,7 @@ public sealed class TargetReadinessMonitor(
             {
                 // Npgsql caches the database's types per connection string from the
                 // first connection, which a pending pass may have opened before
-                // migrate created citext and the adopted tables (or before the database
+                // migrate created citext and the identity tables (or before the database
                 // was recreated). Reload them before the gate lets any request use the
                 // same connection string.
                 await connection.ReloadTypesAsync(cancellationToken);
@@ -282,10 +281,9 @@ public sealed class TargetReadinessMonitor(
             }
         }
 
-        var outcome = await guard.EvaluateAsync(
+        var outcome = await TargetDatabaseGuard.EvaluateAsync(
             connection,
             transaction,
-            platform.ConnectionString,
             TargetGuardPolicy.Web,
             TargetMigrationArguments.None,
             cancellationToken);

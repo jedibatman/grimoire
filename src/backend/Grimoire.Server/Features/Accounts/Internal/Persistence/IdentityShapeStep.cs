@@ -1,15 +1,14 @@
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Npgsql;
 
 namespace Grimoire.Server.Features.Accounts.Internal.Persistence;
 
 /// <summary>
-/// <c>migrate</c> step 3 (design Decision 4). In one transaction on the lock connection
-/// it creates the adopted identity shape when neither table exists, or verifies it when
-/// both do, compares the result with <see cref="LegacyIdentityShape"/>, and stamps the
-/// marker the run's intent calls for. A partial or mismatched shape, or a marker that
+/// The <c>migrate</c> identity step. In one transaction on the lock connection it creates
+/// the identity shape on a create run, or verifies it on any other run, compares the
+/// result with <see cref="IdentityShape"/>, and stamps the marker the run's intent calls
+/// for, so the marker and the identity tables commit together. A partial or mismatched shape, or a marker that
 /// records another manifest version, refuses the run with a fixed object class before
 /// anything is committed.
 /// </summary>
@@ -57,21 +56,33 @@ internal sealed class IdentityShapeStep : ITargetMigrationStep
         var reader = new ReadOnlyStatementExecutor(run.LockConnection, transaction);
         if (!await RequireExpectedTablesAsync(reader, run.Intent, cancellationToken))
         {
+            // The guard saw an empty public schema; a relation created since then must not
+            // end up under the marker this transaction stamps.
+            if (await reader.QuerySingleAsync(
+                TargetDatabaseGuard.PublicRelationsSql,
+                static row => row.GetBoolean(0),
+                cancellationToken))
+            {
+                throw new TargetDatabaseRefusedException(
+                    TargetDatabaseRefusalReasons.UnmarkedPublicSchema,
+                    "public_schema");
+            }
+
             await using var create = new NpgsqlCommand(
-                LegacyIdentityShapeDdl.CreateSql,
+                IdentityShapeDdl.CreateSql,
                 run.LockConnection,
                 transaction);
             await create.ExecuteNonQueryAsync(cancellationToken);
         }
 
         await RequireMatchingShapeAsync(reader, cancellationToken);
-        await run.StampMarkerAsync(transaction, LegacyIdentityShape.ManifestVersion, cancellationToken);
+        await run.StampMarkerAsync(transaction, IdentityShape.ManifestVersion, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 
     private static void RequireSupportedMarkerVersion(TargetMigrationRun run)
     {
-        if (run.Marker is { } marker && marker.ManifestVersion != LegacyIdentityShape.ManifestVersion)
+        if (run.Marker is { } marker && marker.ManifestVersion != IdentityShape.ManifestVersion)
         {
             throw new TargetDatabaseRefusedException(
                 TargetDatabaseRefusalReasons.MarkerVersionUnsupported,
@@ -109,7 +120,7 @@ internal sealed class IdentityShapeStep : ITargetMigrationStep
         ReadOnlyStatementExecutor reader,
         CancellationToken cancellationToken)
     {
-        var comparison = await LegacyIdentityShape.CompareAsync(reader, cancellationToken);
+        var comparison = await IdentityShape.CompareAsync(reader, cancellationToken);
         if (!comparison.Matches)
         {
             throw new TargetDatabaseRefusedException(

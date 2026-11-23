@@ -6,9 +6,8 @@ public static class PersistenceConfiguration
 {
     public const string PlatformConnectionName = "Platform";
     public const string PlatformMigrationsConnectionName = "PlatformMigrations";
-    public const string LegacyIdentityInspectionConnectionName = "LegacyIdentityInspection";
-    public const string PlatformWebRoleKey = "Target:Platform:WebRole";
-    public const string ReadinessPollIntervalKey = "Target:Platform:ReadinessPollInterval";
+    public const string PlatformWebRoleKey = "Platform:WebRole";
+    public const string ReadinessPollIntervalKey = "Platform:ReadinessPollInterval";
 
     /// <summary>How often a pending web process rechecks its platform database.</summary>
     public static readonly TimeSpan DefaultReadinessPollInterval = TimeSpan.FromSeconds(5);
@@ -23,8 +22,8 @@ public static class PersistenceConfiguration
     }
 
     /// <summary>
-    /// The DDL-owning migrator credential. Only migration mode reads it; web and
-    /// inspection processes are not configured with it.
+    /// The DDL-owning migrator credential. Only migration mode reads it; the web and
+    /// worker processes are not configured with it.
     /// </summary>
     public static string GetRequiredPlatformMigrationsConnectionString(
         IConfiguration configuration)
@@ -40,19 +39,7 @@ public static class PersistenceConfiguration
     }
 
     /// <summary>
-    /// The read-only connection of the identity inspection command. The target-database
-    /// guard compares its server identity with the platform database's.
-    /// </summary>
-    public static string? GetLegacyIdentityInspectionConnectionString(
-        IConfiguration configuration)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-
-        return configuration.GetConnectionString(LegacyIdentityInspectionConnectionName);
-    }
-
-    /// <summary>
-    /// The PostgreSQL role that migration mode grants the target web privileges to.
+    /// The PostgreSQL role that migration mode grants the web privileges to.
     /// Migration mode requires it, so the grants and their fact check never get skipped.
     /// </summary>
     public static string GetRequiredPlatformWebRole(IConfiguration configuration)
@@ -84,7 +71,7 @@ public static class PersistenceConfiguration
 }
 
 /// <summary>
-/// Migration mode was started without <c>Target:Platform:WebRole</c>.
+/// Migration mode was started without <c>Platform:WebRole</c>.
 /// </summary>
 internal sealed class MissingWebRoleException() :
     InvalidOperationException($"{PersistenceConfiguration.PlatformWebRoleKey} is required for migration mode.");

@@ -11,14 +11,14 @@ using Npgsql;
 namespace Grimoire.Server.IntegrationTests.Accounts;
 
 /// <summary>
-/// The Accounts persistence slice against PostgreSQL 16: adopted-table mappings,
+/// The Accounts persistence slice against PostgreSQL 16: identity-table mappings,
 /// target-owned identity tables, credential provisioning, and the credential audit.
 /// </summary>
 [Collection(AccountsPostgreSqlTestGroup.Name)]
 public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
 {
     [Fact]
-    public async Task AdoptedTimestampsRoundTripAsUtcWholeSecondsAndRejectOtherKinds()
+    public async Task IdentityTimestampsRoundTripAsUtcWholeSecondsAndRejectOtherKinds()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
@@ -136,24 +136,28 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
-    /// Adoption keeps every Phoenix identifier, and the Phoenix and target tables that
-    /// reference a user still cascade when that user is deleted.
+    /// Every table that references a user cascades when that user is deleted.
     /// </summary>
     [Fact]
-    public async Task AdoptionKeepsIdentifiersAndUserDeletionCascadesToEveryReferencingTable()
+    public async Task UserDeletionCascadesToEveryReferencingTable()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        await fixture.CreatePhoenixIdentityAsync(cancellationToken);
-        var before = await ReadIdentifiersAsync(cancellationToken);
-        await fixture.MigrateAsync(
-            cancellationToken,
-            new TargetMigrationArguments(false, await fixture.ReadTargetIdentityAsync(cancellationToken), null));
-        Assert.Equal(before, await ReadIdentifiersAsync(cancellationToken));
+        await fixture.MigrateAsync(cancellationToken);
         await OpenWebGateAsync(cancellationToken);
 
-        var userId = await fixture.ScalarTargetAdminAsync<Guid>(
-            "SELECT user_id FROM public.users_tokens ORDER BY id LIMIT 1",
+        var userId = Guid.NewGuid();
+        await using (var context = CreateWebContext())
+        {
+            context.Users.Add(NewUser(userId, "cascade@example.test", DateTime.UtcNow));
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        await fixture.ExecuteTargetAdminAsync(
+            $"""
+            INSERT INTO public.external_identities (id, provider, issuer, subject, last_used_at, user_id, inserted_at, updated_at)
+            VALUES (gen_random_uuid(), 'oidc', 'https://issuer.example.test', 'cascade', now(), '{userId}', now(), now());
+            """,
             cancellationToken);
         await using (var context = CreateWebContext())
         {
@@ -185,7 +189,6 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
 
         foreach (var table in new[]
         {
-            "public.users_tokens",
             "public.external_identities",
             "grimoire_identity.browser_sessions",
             "grimoire_identity.one_time_tokens"
@@ -247,7 +250,7 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
             first.Select(static credential => credential.Split('|', 4)[0..3]).Select(static parts => string.Join('|', parts)));
         Assert.Equal(first, await ReadCredentialsAsync(cancellationToken));
         Assert.Equal(1, await fixture.ScalarTargetAdminAsync<long>(
-            "SELECT count(*) FROM grimoire_platform.target_database_marker",
+            "SELECT count(*) FROM grimoire_platform.database_marker",
             cancellationToken));
         Assert.Equal(TargetReadinessState.Open, (await CheckWebReadinessAsync(cancellationToken)).State);
     }
@@ -331,18 +334,6 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
             UpdatedAt = timestamp,
             LastLoginAt = timestamp
         };
-    }
-
-    private async Task<string> ReadIdentifiersAsync(CancellationToken cancellationToken)
-    {
-        return await fixture.ScalarTargetAdminAsync<string>(
-            """
-            SELECT concat_ws(';',
-                (SELECT string_agg(id::text, ',' ORDER BY id) FROM public.users),
-                (SELECT string_agg(id::text || '>' || user_id::text, ',' ORDER BY id) FROM public.external_identities),
-                (SELECT string_agg(id::text || '>' || user_id::text, ',' ORDER BY id) FROM public.users_tokens))
-            """,
-            cancellationToken);
     }
 
     private async Task<IReadOnlyList<string>> ReadCredentialsAsync(CancellationToken cancellationToken)

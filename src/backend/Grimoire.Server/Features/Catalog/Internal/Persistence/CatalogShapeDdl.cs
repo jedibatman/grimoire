@@ -1,15 +1,11 @@
 namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
 /// <summary>
-/// The DDL behind the catalog shape step (design Decision 3). <see cref="ExtensionsSql"/>
-/// installs the two extensions in <c>public</c> unless the database already has them.
-/// <see cref="CreatePhoenixShapeSql"/> is the six tables exactly as Phoenix's own
-/// migrations leave them on PostgreSQL 16, taken from a schema dump of a database
-/// those migrations built, without the optional <c>oban_jobs</c> foreign keys.
-/// <see cref="ObanForeignKeysSql"/> adds those three keys, and
-/// <see cref="TargetAdditionsSql"/> turns the Phoenix shape into v3. The step runs each
-/// inside its own transaction and verifies the result against the manifest before it
-/// commits, so a created or upgraded shape matches v3 exactly or nothing changes.
+/// The DDL behind the catalog shape step. <see cref="ExtensionsSql"/> installs the two
+/// extensions in <c>public</c> unless the database already has them, and
+/// <see cref="CreateSql"/> creates the six tables. The step runs both inside one
+/// transaction and verifies the result against the manifest before it commits, so a
+/// created shape matches v1 exactly or nothing changes.
 /// </summary>
 internal static class CatalogShapeDdl
 {
@@ -18,7 +14,7 @@ internal static class CatalogShapeDdl
         CREATE EXTENSION IF NOT EXISTS fuzzystrmatch WITH SCHEMA public;
         """;
 
-    public const string CreatePhoenixShapeSql = """
+    public const string CreateSql = """
         CREATE TABLE public.catalog_imports (
             id uuid NOT NULL,
             game character varying(255) NOT NULL,
@@ -44,12 +40,13 @@ internal static class CatalogShapeDdl
             sets_source_uri character varying(255),
             sets_updated_at timestamp(0) without time zone,
             sets_digest character varying(255),
-            oban_job_id bigint,
             selection character varying(255),
-            CONSTRAINT catalog_imports_pkey PRIMARY KEY (id)
+            job_id bigint,
+            CONSTRAINT catalog_imports_pkey PRIMARY KEY (id),
+            CONSTRAINT catalog_imports_job_id_fkey FOREIGN KEY (job_id) REFERENCES grimoire_operations.jobs(id) ON DELETE SET NULL
         );
         CREATE INDEX catalog_imports_game_provider_dataset_type_status_index ON public.catalog_imports USING btree (game, provider, dataset_type, status);
-        CREATE INDEX catalog_imports_oban_job_id_index ON public.catalog_imports USING btree (oban_job_id);
+        CREATE INDEX catalog_imports_job_id_index ON public.catalog_imports USING btree (job_id);
         CREATE INDEX catalog_imports_selection_index ON public.catalog_imports USING btree (selection);
         CREATE INDEX catalog_imports_source_kind_index ON public.catalog_imports USING btree (source_kind);
         CREATE INDEX catalog_imports_started_at_index ON public.catalog_imports USING btree (started_at);
@@ -165,15 +162,16 @@ internal static class CatalogShapeDdl
             updated_print_count integer,
             missing_print_count integer,
             error_summary text,
-            oban_job_id bigint,
+            job_id bigint,
             started_at timestamp(0) without time zone NOT NULL,
             finished_at timestamp(0) without time zone,
             inserted_at timestamp(0) without time zone NOT NULL,
             updated_at timestamp(0) without time zone NOT NULL,
-            CONSTRAINT catalog_pricing_refreshes_pkey PRIMARY KEY (id)
+            CONSTRAINT catalog_pricing_refreshes_pkey PRIMARY KEY (id),
+            CONSTRAINT catalog_pricing_refreshes_job_id_fkey FOREIGN KEY (job_id) REFERENCES grimoire_operations.jobs(id) ON DELETE SET NULL
         );
         CREATE INDEX catalog_pricing_refreshes_game_provider_dataset_type_status_ind ON public.catalog_pricing_refreshes USING btree (game, provider, dataset_type, status);
-        CREATE INDEX catalog_pricing_refreshes_oban_job_id_index ON public.catalog_pricing_refreshes USING btree (oban_job_id);
+        CREATE INDEX catalog_pricing_refreshes_job_id_index ON public.catalog_pricing_refreshes USING btree (job_id);
         CREATE INDEX catalog_pricing_refreshes_started_at_index ON public.catalog_pricing_refreshes USING btree (started_at);
 
         CREATE TABLE public.catalog_refresh_signal_evaluations (
@@ -190,43 +188,11 @@ internal static class CatalogShapeDdl
             evaluated_at timestamp(0) without time zone NOT NULL,
             inserted_at timestamp(0) without time zone NOT NULL,
             updated_at timestamp(0) without time zone NOT NULL,
-            CONSTRAINT catalog_refresh_signal_evaluations_pkey PRIMARY KEY (id)
+            CONSTRAINT catalog_refresh_signal_evaluations_pkey PRIMARY KEY (id),
+            CONSTRAINT catalog_refresh_signal_evaluations_snapshot_job_id_fkey FOREIGN KEY (snapshot_job_id) REFERENCES grimoire_operations.jobs(id) ON DELETE SET NULL
         );
         CREATE INDEX catalog_refresh_signal_evaluations_decision_index ON public.catalog_refresh_signal_evaluations USING btree (decision);
         CREATE INDEX catalog_refresh_signal_evaluations_evaluated_at_index ON public.catalog_refresh_signal_evaluations USING btree (evaluated_at);
         CREATE INDEX catalog_refresh_signal_evaluations_snapshot_job_id_index ON public.catalog_refresh_signal_evaluations USING btree (snapshot_job_id);
-        """;
-
-    /// <summary>
-    /// The three Phoenix audit keys to <c>public.oban_jobs</c>, added on the create path only
-    /// when that table exists. Phoenix-migrated databases already carry them.
-    /// </summary>
-    public const string ObanForeignKeysSql = """
-        ALTER TABLE public.catalog_imports
-            ADD CONSTRAINT catalog_imports_oban_job_id_fkey FOREIGN KEY (oban_job_id) REFERENCES public.oban_jobs(id) ON DELETE SET NULL;
-        ALTER TABLE public.catalog_pricing_refreshes
-            ADD CONSTRAINT catalog_pricing_refreshes_oban_job_id_fkey FOREIGN KEY (oban_job_id) REFERENCES public.oban_jobs(id) ON DELETE SET NULL;
-        ALTER TABLE public.catalog_refresh_signal_evaluations
-            ADD CONSTRAINT catalog_refresh_signal_evaluations_snapshot_job_id_fkey FOREIGN KEY (snapshot_job_id) REFERENCES public.oban_jobs(id) ON DELETE SET NULL;
-        """;
-
-    /// <summary>
-    /// Everything v3 adds to the Phoenix shape: the target job links to
-    /// <c>grimoire_operations.jobs</c>, each with its own index. Read indexes that later
-    /// evidence admits (design Decision 13) belong here too, on both paths.
-    /// </summary>
-    public const string TargetAdditionsSql = """
-        ALTER TABLE public.catalog_imports
-            ADD COLUMN target_job_id bigint,
-            ADD CONSTRAINT catalog_imports_target_job_id_fkey FOREIGN KEY (target_job_id) REFERENCES grimoire_operations.jobs(id) ON DELETE SET NULL;
-        CREATE INDEX catalog_imports_target_job_id_index ON public.catalog_imports USING btree (target_job_id);
-        ALTER TABLE public.catalog_pricing_refreshes
-            ADD COLUMN target_job_id bigint,
-            ADD CONSTRAINT catalog_pricing_refreshes_target_job_id_fkey FOREIGN KEY (target_job_id) REFERENCES grimoire_operations.jobs(id) ON DELETE SET NULL;
-        CREATE INDEX catalog_pricing_refreshes_target_job_id_index ON public.catalog_pricing_refreshes USING btree (target_job_id);
-        ALTER TABLE public.catalog_refresh_signal_evaluations
-            ADD COLUMN target_snapshot_job_id bigint,
-            ADD CONSTRAINT catalog_refresh_signal_evaluations_target_snapshot_job_id_fkey FOREIGN KEY (target_snapshot_job_id) REFERENCES grimoire_operations.jobs(id) ON DELETE SET NULL;
-        CREATE INDEX catalog_refresh_signal_evaluations_target_snapshot_job_id_index ON public.catalog_refresh_signal_evaluations USING btree (target_snapshot_job_id);
         """;
 }

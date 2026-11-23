@@ -1,9 +1,8 @@
 namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
-// Mappings of every column of the six target-owned catalog tables in
-// CatalogShape.v3.json. A payload is the raw jsonb text. Phoenix timestamps are
-// timestamp(0) without time zone, so they map to DateTime values of kind Unspecified
-// that hold UTC wall-clock time. The target never writes oban_job_id or snapshot_job_id.
+// Mappings of every column of the six catalog tables in CatalogShape.v1.json. A payload
+// is the raw jsonb text. Timestamps are timestamp(0) without time zone, so they map to
+// DateTime values of kind Unspecified that hold UTC wall-clock time.
 
 internal sealed class CatalogImportRow
 {
@@ -55,11 +54,9 @@ internal sealed class CatalogImportRow
 
     public string? SetsDigest { get; set; }
 
-    public long? ObanJobId { get; set; }
-
     public string? Selection { get; set; }
 
-    public long? TargetJobId { get; set; }
+    public long? JobId { get; set; }
 }
 
 internal sealed class CatalogSetRow
@@ -227,8 +224,6 @@ internal sealed class CatalogPricingRefreshRow
 
     public string? ErrorSummary { get; set; }
 
-    public long? ObanJobId { get; set; }
-
     public DateTime StartedAt { get; set; }
 
     public DateTime? FinishedAt { get; set; }
@@ -237,7 +232,7 @@ internal sealed class CatalogPricingRefreshRow
 
     public DateTime UpdatedAt { get; set; }
 
-    public long? TargetJobId { get; set; }
+    public long? JobId { get; set; }
 }
 
 internal sealed class CatalogRefreshSignalEvaluationRow
@@ -260,13 +255,11 @@ internal sealed class CatalogRefreshSignalEvaluationRow
 
     public string[] ObservedSetCodes { get; set; } = [];
 
-    public long? SnapshotJobId { get; set; }
-
     public DateTime EvaluatedAt { get; set; }
 
     public DateTime InsertedAt { get; set; }
 
     public DateTime UpdatedAt { get; set; }
 
-    public long? TargetSnapshotJobId { get; set; }
+    public long? SnapshotJobId { get; set; }
 }

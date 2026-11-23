@@ -79,7 +79,7 @@ internal sealed class ProviderTestHost : IAsyncDisposable
         var mailer = new CapturingAccountMailer();
         clock ??= new ProviderTestClock();
         var logs = new TestLogCollectorProvider();
-        var allSettings = new Dictionary<string, string?> { ["Target:Platform:ReadinessPollInterval"] = "00:00:00.100" };
+        var allSettings = new Dictionary<string, string?> { ["Platform:ReadinessPollInterval"] = "00:00:00.100" };
         foreach (var (name, value) in settings ?? new Dictionary<string, string?>())
         {
             allSettings[name] = value;

@@ -59,17 +59,17 @@ public sealed class CatalogRefreshJobPostgreSqlTests(PostgreSqlFixture fixture, 
 
         Assert.Equal(JobStates.Completed, row.State);
         Assert.Equal(1, row.Attempt);
-        Assert.Equal(1L, await ScalarAsync<long>($"SELECT count(*) FROM public.catalog_imports WHERE status = 'completed' AND source_kind = 'seed' AND target_job_id = {first}"));
+        Assert.Equal(1L, await ScalarAsync<long>($"SELECT count(*) FROM public.catalog_imports WHERE status = 'completed' AND source_kind = 'seed' AND job_id = {first}"));
         // One transaction wrote the completed audit and the completed job.
         Assert.True(await ScalarAsync<bool>(
-            $"SELECT (SELECT xmin::text FROM public.catalog_imports WHERE target_job_id = {first}) = (SELECT xmin::text FROM grimoire_operations.jobs WHERE id = {first})"));
+            $"SELECT (SELECT xmin::text FROM public.catalog_imports WHERE job_id = {first}) = (SELECT xmin::text FROM grimoire_operations.jobs WHERE id = {first})"));
         Assert.Equal(1L, await ScalarAsync<long>("SELECT count(*) FROM public.catalog_prints"));
 
         var second = await EnqueueAsync(worker, new CatalogRefreshJobArgs("seed"));
         var noOp = await harness.WaitForJobAsync(second, job => job.State is JobStates.Completed or JobStates.Cancelled or JobStates.Discarded, Cancellation);
 
         Assert.Equal(JobStates.Completed, noOp.State);
-        Assert.Equal(0L, await ScalarAsync<long>($"SELECT count(*) FROM public.catalog_imports WHERE target_job_id = {second}"));
+        Assert.Equal(0L, await ScalarAsync<long>($"SELECT count(*) FROM public.catalog_imports WHERE job_id = {second}"));
     }
 
     /// <summary>
@@ -100,7 +100,7 @@ public sealed class CatalogRefreshJobPostgreSqlTests(PostgreSqlFixture fixture, 
         var row = await harness.WaitForJobAsync(job, job => job.State is JobStates.Completed or JobStates.Cancelled or JobStates.Discarded, Cancellation);
 
         Assert.Equal(JobStates.Completed, row.State);
-        var importId = await ScalarAsync<Guid>($"SELECT id FROM public.catalog_imports WHERE status = 'completed' AND source_kind = 'snapshot' AND target_job_id = {job}");
+        var importId = await ScalarAsync<Guid>($"SELECT id FROM public.catalog_imports WHERE status = 'completed' AND source_kind = 'snapshot' AND job_id = {job}");
         var completed = Assert.Single(harness.Logs.Entries, static entry => entry.EventId.Id == 1560);
         Assert.Equal(
             ("CatalogImportCompleted", CatalogImportService.JobRoute, importId, (long?)job, 2, 1, 1, 1, "local-cards.json"),

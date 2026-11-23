@@ -75,7 +75,7 @@ internal sealed class CollectionStateProbe(
         try
         {
             await using var context = await platformContexts.CreateDbContextAsync(cancellationToken);
-            return await context.TargetShapeVersions
+            return await context.ShapeVersions
                 .AsNoTracking()
                 .Where(version =>
                     version.Shape == CollectionShape.ShapeName ||

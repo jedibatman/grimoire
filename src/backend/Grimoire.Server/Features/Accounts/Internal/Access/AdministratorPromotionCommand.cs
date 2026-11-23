@@ -1,8 +1,8 @@
 using System.Data;
 using Grimoire.Server.Features.Accounts.Contracts;
+using Grimoire.Server.Features.Accounts.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Npgsql;
 
@@ -12,7 +12,7 @@ namespace Grimoire.Server.Features.Accounts.Internal.Access;
 /// The <c>promote-admin</c> one-shot mode (design Decision 17). It runs only after
 /// <see cref="TargetOneShotGuard"/> has refused a missing or mismatched marker and
 /// opened the write gate. Before writing <c>public.users</c> it verifies, in a read-only
-/// transaction, that the marker records the current manifest version and the adopted
+/// transaction, that the marker records the current manifest version and the identity
 /// shape matches it exactly, as web readiness does; a refusal writes nothing.
 /// </summary>
 internal sealed class AdministratorPromotionCommand(
@@ -36,7 +36,7 @@ internal sealed class AdministratorPromotionCommand(
 
         try
         {
-            await VerifyAdoptedShapeAsync(cancellationToken);
+            await VerifyIdentityShapeAsync(cancellationToken);
         }
         catch (TargetDatabaseRefusedException refusal)
         {
@@ -51,7 +51,7 @@ internal sealed class AdministratorPromotionCommand(
         return await access.PromoteAdministratorAsync(email, cancellationToken);
     }
 
-    private async Task VerifyAdoptedShapeAsync(CancellationToken cancellationToken)
+    private async Task VerifyIdentityShapeAsync(CancellationToken cancellationToken)
     {
         await using var connection = new NpgsqlConnection(platform.ConnectionString);
         await connection.OpenAsync(cancellationToken);
@@ -70,12 +70,12 @@ internal sealed class AdministratorPromotionCommand(
                 ManifestVersionSql,
                 static row => row.GetString(0),
                 cancellationToken);
-            if (!string.Equals(manifestVersion, LegacyIdentityShape.ManifestVersion, StringComparison.Ordinal))
+            if (!string.Equals(manifestVersion, IdentityShape.ManifestVersion, StringComparison.Ordinal))
             {
                 throw new TargetDatabaseRefusedException(TargetDatabaseRefusalReasons.MarkerVersionUnsupported, "marker");
             }
 
-            var shape = await LegacyIdentityShape.CompareAsync(reader, cancellationToken);
+            var shape = await IdentityShape.CompareAsync(reader, cancellationToken);
             if (!shape.Matches)
             {
                 throw new TargetDatabaseRefusedException(

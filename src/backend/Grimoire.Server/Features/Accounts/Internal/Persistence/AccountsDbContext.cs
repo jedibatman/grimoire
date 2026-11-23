@@ -7,11 +7,11 @@ using OpenIddict.EntityFrameworkCore.Models;
 namespace Grimoire.Server.Features.Accounts.Internal.Persistence;
 
 /// <summary>
-/// The Accounts context (design Decision 3). It maps the adopted <c>public.users</c> and
+/// The Accounts context (design Decision 3). It maps the <c>public.users</c> and
 /// <c>public.external_identities</c> tables, which are excluded from migrations, and
 /// owns the <c>grimoire_identity</c> schema with its own migration history: browser
 /// sessions, one-time tokens, the OpenIddict stores, and credentials. It binds only to
-/// the target-database connection of the runtime mode, never to a legacy connection.
+/// the database connection of the runtime mode.
 /// </summary>
 internal sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> options) : DbContext(options)
 {
@@ -33,7 +33,7 @@ internal sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> opti
 
     public DbSet<OneTimeToken> OneTimeTokens => Set<OneTimeToken>();
 
-    public DbSet<TargetCredential> Credentials => Set<TargetCredential>();
+    public DbSet<ProviderCredential> Credentials => Set<ProviderCredential>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -41,14 +41,14 @@ internal sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> opti
 
         modelBuilder.HasDefaultSchema(SchemaName);
 
-        MapAdoptedTables(modelBuilder);
+        MapIdentityTables(modelBuilder);
         MapSessions(modelBuilder);
         MapOneTimeTokens(modelBuilder);
         MapCredentials(modelBuilder);
         MapOpenIddict(modelBuilder);
     }
 
-    private static void MapAdoptedTables(ModelBuilder modelBuilder)
+    private static void MapIdentityTables(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AccountUser>(entity =>
         {
@@ -162,16 +162,16 @@ internal sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> opti
 
     private static void MapCredentials(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<TargetCredential>(entity =>
+        modelBuilder.Entity<ProviderCredential>(entity =>
         {
             entity.ToTable(CredentialsTable, static table =>
             {
                 table.HasCheckConstraint(
                     "ck_credentials_purpose",
-                    $"purpose IN ('{TargetCredential.SigningPurpose}', '{TargetCredential.EncryptionPurpose}')");
+                    $"purpose IN ('{ProviderCredential.SigningPurpose}', '{ProviderCredential.EncryptionPurpose}')");
                 table.HasCheckConstraint(
                     "ck_credentials_status",
-                    $"status IN ('{TargetCredential.ActiveStatus}', '{TargetCredential.RetiredStatus}')");
+                    $"status IN ('{ProviderCredential.ActiveStatus}', '{ProviderCredential.RetiredStatus}')");
             });
             entity.HasKey(credential => credential.Id);
             entity.Property(credential => credential.Id).HasColumnName("id").ValueGeneratedNever();
@@ -187,7 +187,7 @@ internal sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> opti
                 .HasDatabaseName("ix_credentials_key_id");
             entity.HasIndex(credential => credential.Purpose)
                 .IsUnique()
-                .HasFilter($"status = '{TargetCredential.ActiveStatus}'")
+                .HasFilter($"status = '{ProviderCredential.ActiveStatus}'")
                 .HasDatabaseName("ix_credentials_one_active_per_purpose");
         });
     }
@@ -235,9 +235,9 @@ internal sealed class AccountsDbContextDesignTimeFactory : IDesignTimeDbContextF
 }
 
 /// <summary>
-/// The adopted tables' Ecto <c>:utc_datetime</c> columns: <c>timestamp(0) without time
-/// zone</c> holding UTC. Values are truncated to whole seconds before they are written,
-/// as Ecto truncates, because PostgreSQL would round them, and read back as UTC.
+/// The identity tables' timestamp columns: <c>timestamp(0) without time zone</c> holding
+/// UTC. Values are truncated to whole seconds before they are written, because
+/// PostgreSQL would round them, and read back as UTC.
 /// </summary>
 internal static class UtcSecondTimestamps
 {
@@ -256,7 +256,7 @@ internal static class UtcSecondTimestamps
     {
         if (value.Kind != DateTimeKind.Utc)
         {
-            throw new ArgumentException("Adopted-table timestamps must be UTC.", nameof(value));
+            throw new ArgumentException("Identity-table timestamps must be UTC.", nameof(value));
         }
 
         return new DateTime(value.Ticks - (value.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Unspecified);

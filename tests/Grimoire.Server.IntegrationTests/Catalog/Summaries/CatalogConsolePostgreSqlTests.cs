@@ -423,7 +423,7 @@ public sealed class CatalogConsolePostgreSqlTests(PostgreSqlFixture fixture)
                     SignalKeys = index == 0 ? ["bulk_data_changed"] : [],
                     ReasonSummary = "reason " + index.ToString(CultureInfo.InvariantCulture),
                     ObservedSetCodes = [],
-                    TargetSnapshotJobId = index == 0 ? snapshotJob : index == 1 ? signalJob : null,
+                    SnapshotJobId = index == 0 ? snapshotJob : index == 1 ? signalJob : null,
                     EvaluatedAt = DateTime.SpecifyKind(evaluated, DateTimeKind.Unspecified),
                     InsertedAt = DateTime.SpecifyKind(Start.UtcDateTime.AddSeconds(index), DateTimeKind.Unspecified),
                     UpdatedAt = DateTime.SpecifyKind(Start.UtcDateTime, DateTimeKind.Unspecified)

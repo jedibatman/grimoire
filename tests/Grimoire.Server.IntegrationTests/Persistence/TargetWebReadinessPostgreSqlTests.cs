@@ -250,7 +250,7 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        await fixture.CreatePhoenixIdentityAsync(cancellationToken);
+        await fixture.ExecuteTargetAdminAsync("CREATE TABLE public.users (id uuid PRIMARY KEY);", cancellationToken);
         var logs = new TestLogCollectorProvider();
         await using var factory = CreateFactory(logs);
 
@@ -261,7 +261,7 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
             Assert.DoesNotContain("Password", inner.Message, StringComparison.OrdinalIgnoreCase));
         Assert.Contains(logs.Entries, static entry =>
             entry.EventId.Id == 1205 &&
-            entry.SearchableText.Contains(TargetDatabaseRefusalReasons.PhoenixMarkers, StringComparison.Ordinal));
+            entry.SearchableText.Contains(TargetDatabaseRefusalReasons.UnmarkedPublicSchema, StringComparison.Ordinal));
         AssertNoSecrets(logs);
     }
 
@@ -289,7 +289,7 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
         startInfo.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
         startInfo.Environment["ASPNETCORE_URLS"] = "http://127.0.0.1:0";
         startInfo.Environment["ConnectionStrings__Platform"] = fixture.TargetWebConnectionString;
-        startInfo.Environment["Target__Platform__ReadinessPollInterval"] = "00:00:00.200";
+        startInfo.Environment["Platform__ReadinessPollInterval"] = "00:00:00.200";
 
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("Target process could not be started.");
@@ -305,7 +305,7 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
                 cancellationToken);
             Assert.False(process.HasExited);
 
-            // An adopted table appears without a marker or an opt-in.
+            // A public table appears without a marker.
             await fixture.ExecuteTargetAdminAsync("CREATE TABLE public.users (id uuid PRIMARY KEY);", cancellationToken);
 
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -324,7 +324,7 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
         var lines = output.ToArray();
         Assert.Contains(lines, static line =>
             line.Contains("\"EventId\":1205", StringComparison.Ordinal) &&
-            line.Contains(TargetDatabaseRefusalReasons.AdoptedTablesUnmarked, StringComparison.Ordinal));
+            line.Contains(TargetDatabaseRefusalReasons.UnmarkedPublicSchema, StringComparison.Ordinal));
         Assert.Contains(lines, static line =>
             line.Contains("\"EventId\":1900", StringComparison.Ordinal) &&
             line.Contains("\"reason\":\"target_database_refused\"", StringComparison.Ordinal));
@@ -341,7 +341,7 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
             fixture.TargetWebConnectionString,
             new Dictionary<string, string?>
             {
-                ["Target:Platform:ReadinessPollInterval"] = "00:00:00.100"
+                ["Platform:ReadinessPollInterval"] = "00:00:00.100"
             },
             builder =>
             {

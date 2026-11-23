@@ -870,41 +870,6 @@ public sealed class AccountHttpBoundaryTests
         Assert.Equal(origin, options.IssuerOrigin);
     }
 
-    [Theory]
-    [InlineData("Development", "Target:BootstrapPrincipal:Enabled", "false")]
-    [InlineData("Development", "Target:BootstrapPrincipal:Enabled", "true")]
-    [InlineData("Production", "Target:BootstrapPrincipal:Subject", "local-development")]
-    [InlineData("Production", "Target:BootstrapPrincipal", "")]
-    public void AnyBootstrapPrincipalSettingFailsStartup(string environment, string key, string value)
-    {
-        using var factory = CreateFactory(
-            open: false,
-            environment: environment,
-            settings: new Dictionary<string, string?> { [key] = value });
-
-        Assert.ThrowsAny<Exception>(() => factory.CreateClient());
-
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { [key] = value })
-            .Build();
-        var refusal = Assert.Throws<TargetUsageException>(() => RetiredTargetConfiguration.ThrowIfPresent(configuration));
-        Assert.Equal(RetiredTargetConfiguration.BootstrapPrincipalRemoved, refusal.Message);
-    }
-
-    [Fact]
-    public void OtherTargetSettingsAreNotRetired()
-    {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Target:Platform:WebRole"] = "grimoire_web",
-                ["Target:BootstrapPrincipalX"] = "unrelated"
-            })
-            .Build();
-
-        RetiredTargetConfiguration.ThrowIfPresent(configuration);
-    }
-
     private static ValidateOptionsResult Validate(string environment, AccountsOptions options)
     {
         var host = new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = environment };

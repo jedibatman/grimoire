@@ -3,22 +3,11 @@ using NpgsqlTypes;
 
 namespace Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 
-/// <summary>The marker row's origin.</summary>
-public enum TargetMarkerOrigin
-{
-    /// <summary>The target's own create path made the adopted tables.</summary>
-    Created,
-
-    /// <summary>An explicit <c>--adopt-existing-identity</c> run verified existing tables.</summary>
-    Adopted
-}
-
 /// <summary>
-/// The singleton <c>grimoire_platform.target_database_marker</c> row as the guard reads
-/// it: which database it was stamped on and which adopted-shape manifest it matched.
+/// The singleton <c>grimoire_platform.database_marker</c> row as the guard reads it:
+/// which database it was stamped on and which identity manifest it matched.
 /// </summary>
 public sealed record TargetDatabaseMarkerState(
-    TargetMarkerOrigin Origin,
     TargetDatabaseIdentity Identity,
     string ManifestVersion);
 
@@ -30,15 +19,11 @@ public sealed record TargetDatabaseMarkerState(
 public sealed class TargetDatabaseMarker
 {
     public const int SingletonId = 1;
-    public const string TableName = "target_database_marker";
-    public const string CreatedOrigin = "created";
-    public const string AdoptedOrigin = "adopted";
+    public const string TableName = "database_marker";
 
     public int Id { get; private set; } = SingletonId;
 
     public Guid MarkerId { get; private set; }
-
-    public string Origin { get; private set; } = string.Empty;
 
     public string DatabaseName { get; private set; } = string.Empty;
 
@@ -69,17 +54,16 @@ internal static class TargetDatabaseMarkerStore
         """;
 
     private const string ReadSql = $"""
-        SELECT origin, server_identity, database_name, manifest_version
+        SELECT server_identity, database_name, manifest_version
         FROM {QualifiedTable}
         WHERE id = 1
         """;
 
     private const string InsertSql = $"""
         INSERT INTO {QualifiedTable}
-            (id, marker_id, origin, database_name, server_identity, manifest_version, stamped_at_utc)
+            (id, marker_id, database_name, server_identity, manifest_version, stamped_at_utc)
         VALUES
-            (1, @markerId, @origin, @database, @serverIdentity,
-             @manifestVersion, now())
+            (1, @markerId, @database, @serverIdentity, @manifestVersion, now())
         """;
 
     private const string RestampSql = $"""
@@ -117,44 +101,27 @@ internal static class TargetDatabaseMarkerStore
             return null;
         }
 
-        var origin = reader.GetString(0) switch
-        {
-            TargetDatabaseMarker.CreatedOrigin => TargetMarkerOrigin.Created,
-            TargetDatabaseMarker.AdoptedOrigin => TargetMarkerOrigin.Adopted,
-            _ => throw new TargetDatabaseRefusedException(
-                TargetDatabaseRefusalReasons.MarkerMismatch,
-                "marker")
-        };
-
         return new TargetDatabaseMarkerState(
-            origin,
-            new TargetDatabaseIdentity(reader.GetString(1), reader.GetString(2)),
-            reader.GetString(3));
+            new TargetDatabaseIdentity(reader.GetString(0), reader.GetString(1)),
+            reader.GetString(2));
     }
 
     public static async Task InsertAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
-        TargetMarkerOrigin origin,
         TargetDatabaseIdentity identity,
         string manifestVersion,
         CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(InsertSql, connection, transaction);
         command.Parameters.AddWithValue("markerId", NpgsqlDbType.Uuid, Guid.NewGuid());
-        command.Parameters.AddWithValue(
-            "origin",
-            NpgsqlDbType.Varchar,
-            origin == TargetMarkerOrigin.Created
-                ? TargetDatabaseMarker.CreatedOrigin
-                : TargetDatabaseMarker.AdoptedOrigin);
         AddIdentity(command, identity, manifestVersion);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     /// <summary>
-    /// Records the current identity on the existing marker, keeping its origin and
-    /// moving the identity it held into the previous-identity columns.
+    /// Records the current identity on the existing marker, moving the identity it held
+    /// into the previous-identity columns.
     /// </summary>
     public static async Task RestampAsync(
         NpgsqlConnection connection,

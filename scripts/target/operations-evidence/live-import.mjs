@@ -112,7 +112,7 @@ export function checkS1({ reference, evaluations, signalJob, newCatalogJobs, tri
     assertion('signal job completed', signalJob?.state, 'completed'),
     assertion('one new signal evaluation', evaluations.length, 1),
     assertion('evaluation decides skip', evaluation?.decision, 'skip'),
-    assertion('evaluation links no snapshot job', evaluation?.target_snapshot_job_id ?? null, null),
+    assertion('evaluation links no snapshot job', evaluation?.snapshot_job_id ?? null, null),
     assertion('no new catalog.refresh job queued', newCatalogJobs.map((job) => job.id), []),
     assertion('schedule-daily-signal trigger exists', triggerBefore !== null && triggerAfter !== null, true),
     assertion('schedule-daily-signal next_fire_time unchanged', triggerAfter?.next_fire_ticks ?? null, triggerBefore?.next_fire_ticks ?? null),

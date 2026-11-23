@@ -229,8 +229,8 @@ public sealed class ArchitectureBoundaryTests
     }
 
     /// <summary>
-    /// Accounts, Catalog, and Operations read and write only through the platform connection: none
-    /// reaches the legacy identity inspection connection or the legacy hardening.
+    /// Feature internals read and write only through the platform connection: none reaches
+    /// the hardened read-only connection the identity preflight uses.
     /// </summary>
     [Theory]
     [InlineData("Accounts")]
@@ -239,48 +239,23 @@ public sealed class ArchitectureBoundaryTests
     [InlineData("Collection")]
     [InlineData("Analytics")]
     [InlineData("Decks")]
-    public void FeatureInternalsNeverUseALegacyConnection(string feature)
+    public void FeatureInternalsNeverUseTheReadOnlyConnection(string feature)
     {
-        string[] legacyConnectionTypes =
-        [
-            "Grimoire.Server.Infrastructure.Persistence.LegacyIdentity.LegacyIdentityInspectionConnectionProvider",
-            "Grimoire.Server.Infrastructure.Persistence.LegacyReadOnlyConnection"
-        ];
-        Assert.All(legacyConnectionTypes, static name => Assert.NotNull(ServerAssembly.GetType(name)));
+        const string readOnlyConnectionType = "Grimoire.Server.Infrastructure.Persistence.ReadOnlyConnection";
+        Assert.NotNull(ServerAssembly.GetType(readOnlyConnectionType));
         Assert.NotEmpty(FeatureInternals(feature).GetObjects(ServerArchitecture));
 
-        var legacyConnections = Types()
-            .That()
-            .HaveFullName(legacyConnectionTypes[0])
-            .Or()
-            .HaveFullName(legacyConnectionTypes[1]);
-        Assert.Equal(2, legacyConnections.GetObjects(ServerArchitecture).Count());
+        var readOnlyConnection = Types().That().HaveFullName(readOnlyConnectionType);
+        Assert.Single(readOnlyConnection.GetObjects(ServerArchitecture));
 
         var rule = Types()
             .That()
             .Are(FeatureInternals(feature))
             .Should()
-            .NotDependOnAny(legacyConnections)
+            .NotDependOnAny(readOnlyConnection)
             .Because("feature persistence binds only to the platform connection");
 
         Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
-    }
-
-    /// <summary>
-    /// No legacy catalog path is left: no type in the server assembly is a legacy catalog
-    /// connection, context, inspection, or shape, and the catalog reads through the
-    /// target-owned <c>CatalogDbContext</c>.
-    /// </summary>
-    [Fact]
-    public void NoLegacyCatalogTypeRemains()
-    {
-        // The migration that drops the old verification table keeps its historical name.
-        Assert.DoesNotContain(
-            ServerAssembly.GetTypes()
-                .Where(static type => type.Namespace != "Grimoire.Server.Infrastructure.Persistence.Migrations")
-                .Select(static type => type.FullName ?? type.Name),
-            static name => name.Contains("LegacyCatalog", StringComparison.Ordinal));
-        Assert.NotNull(ServerAssembly.GetType("Grimoire.Server.Features.Catalog.Internal.Persistence.CatalogDbContext"));
     }
 
     [Fact]

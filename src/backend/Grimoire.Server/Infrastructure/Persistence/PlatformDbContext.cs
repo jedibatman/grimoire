@@ -8,12 +8,12 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public const string SchemaName = "grimoire_platform";
     public const string MigrationsHistoryTableName = "__ef_migrations_history";
 
-    public DbSet<TargetShapeVersion> TargetShapeVersions => Set<TargetShapeVersion>();
+    public DbSet<TargetShapeVersion> ShapeVersions => Set<TargetShapeVersion>();
 
     public DbSet<PlatformDataProtectionKey> DataProtectionKeys =>
         Set<PlatformDataProtectionKey>();
 
-    public DbSet<TargetDatabaseMarker> TargetDatabaseMarkers => Set<TargetDatabaseMarker>();
+    public DbSet<TargetDatabaseMarker> DatabaseMarkers => Set<TargetDatabaseMarker>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -31,10 +31,6 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
                 .ValueGeneratedNever();
             entity.Property(version => version.ManifestVersion)
                 .HasColumnName("manifest_version")
-                .HasColumnType("text")
-                .IsRequired();
-            entity.Property(version => version.Origin)
-                .HasColumnName("origin")
                 .HasColumnType("text")
                 .IsRequired();
             entity.Property(version => version.StampedAt)
@@ -63,11 +59,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.ToTable(TargetDatabaseMarker.TableName, table =>
             {
                 table.HasCheckConstraint(
-                    "ck_target_database_marker_singleton",
+                    "ck_database_marker_singleton",
                     $"id = {TargetDatabaseMarker.SingletonId}");
-                table.HasCheckConstraint(
-                    "ck_target_database_marker_origin",
-                    $"origin IN ('{TargetDatabaseMarker.CreatedOrigin}', '{TargetDatabaseMarker.AdoptedOrigin}')");
             });
             entity.HasKey(marker => marker.Id);
             entity.Property(marker => marker.Id)
@@ -75,10 +68,6 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
                 .ValueGeneratedNever();
             entity.Property(marker => marker.MarkerId)
                 .HasColumnName("marker_id")
-                .IsRequired();
-            entity.Property(marker => marker.Origin)
-                .HasColumnName("origin")
-                .HasMaxLength(16)
                 .IsRequired();
             entity.Property(marker => marker.DatabaseName)
                 .HasColumnName("database_name")
@@ -102,7 +91,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
 }
 
 /// <summary>
-/// One Data Protection key element of the <c>Grimoire.Target</c> key ring. The XML is
+/// One Data Protection key element of the <c>Grimoire</c> key ring. The XML is
 /// stored unencrypted: the key ring shares the database's trust boundary.
 /// </summary>
 public sealed class PlatformDataProtectionKey
@@ -124,19 +113,17 @@ public sealed class PlatformDataProtectionKey
 }
 
 /// <summary>
-/// One row per target-owned shape outside the identity marker (design Decision 3). Only
+/// One row per feature-owned shape outside the identity marker. Only
 /// the migration role writes it, from the shape's <c>migrate</c> step; the web role may
 /// only read it. The <c>catalog</c> row gates every catalog read and write.
 /// </summary>
 public sealed class TargetShapeVersion
 {
-    public const string TableName = "target_shape_versions";
+    public const string TableName = "shape_versions";
 
     public string Shape { get; private set; } = string.Empty;
 
     public string ManifestVersion { get; private set; } = string.Empty;
-
-    public string Origin { get; private set; } = string.Empty;
 
     public DateTimeOffset StampedAt { get; private set; }
 }

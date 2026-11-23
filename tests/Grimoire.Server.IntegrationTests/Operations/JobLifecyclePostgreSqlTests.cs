@@ -247,7 +247,7 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
         Assert.Equal(
             [JobRecoveryOutcome.Succeeded, JobRecoveryOutcome.Ineligible],
             retries.Select(static result => result.Outcome).Order());
-        await AssertOnlyAttemptTriggerAsync(discarded.Id, 2, cancellationToken);
+        await AssertOnlyAttemptTriggerAsync(discarded.Id, 2, cancellationToken, dueNow: true);
         var retried = await harness.AssertTerminalAsync(discarded.Id, JobStates.Completed, attempts: 2, effects: 1, cancellationToken);
         Assert.Equal(2, retried.MaxAttempts);
 
@@ -385,9 +385,9 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
 
         // The real catalog import audit of a pruned job stays, unlinked; the boundary job's stays linked.
         Assert.Equal(1, await OperationsTestDatabase.ScalarAsync<long>(
-            fixture, "SELECT count(*) FROM public.catalog_imports WHERE id = @id AND target_job_id IS NULL", cancellationToken, ("id", prunedImport)));
+            fixture, "SELECT count(*) FROM public.catalog_imports WHERE id = @id AND job_id IS NULL", cancellationToken, ("id", prunedImport)));
         Assert.Equal(boundary, await OperationsTestDatabase.ScalarAsync<long>(
-            fixture, "SELECT target_job_id FROM public.catalog_imports WHERE id = @id", cancellationToken, ("id", boundaryImport)));
+            fixture, "SELECT job_id FROM public.catalog_imports WHERE id = @id", cancellationToken, ("id", boundaryImport)));
         Assert.Contains(harness.Logs.Entries, static entry => entry.EventId.Id == 1609);
         await harness.PumpUntilAsync(
             async () => (await OperationsTestDatabase.AttemptTriggersAsync(fixture, pruneId, cancellationToken)).Count == 0,
@@ -434,7 +434,10 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
 
     /// <summary>
     /// Case 17: retrying a <c>retryable</c> job with a pending backoff trigger replaces that
-    /// trigger, and the job runs once.
+    /// trigger, and the job runs once. The replacement shares the backoff trigger's name and is
+    /// due now, so the worker may acquire, fire, or even finish it before the test reads the
+    /// trigger tables; the proof of replacement is that attempt 2 completes while the fake
+    /// clock is still short of the backoff time.
     /// </summary>
     [Fact]
     public async Task Case17RetryReplacesThePendingBackoffTriggerAndRunsOnce()
@@ -452,8 +455,16 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
         var retried = await worker.Recovery.RetryAsync(job.Id, "cli", cancellationToken);
         Assert.Equal(JobRecoveryOutcome.Succeeded, retried.Outcome);
         Assert.Equal(JobStates.Available, retried.Job!.State);
-        Assert.Equal([$"trigger:job-{job.Id}-2"], await OperationsTestDatabase.AttemptTriggersAsync(fixture, job.Id, cancellationToken));
+        await AssertOnlyAttemptTriggerAsync(job.Id, 2, cancellationToken, dueNow: true);
 
+        // Step the clock in tenths of a second, stopping a second short of the backoff.
+        await harness.WaitForJobAsync(
+            job.Id,
+            static row => row.State == JobStates.Completed,
+            cancellationToken,
+            TimeSpan.FromMilliseconds(100),
+            failed.ScheduledAt - harness.Time.GetUtcNow() - TimeSpan.FromSeconds(1));
+        Assert.True(harness.Time.GetUtcNow() < failed.ScheduledAt);
         await harness.AssertTerminalAsync(job.Id, JobStates.Completed, attempts: 2, effects: 1, cancellationToken);
         await harness.PumpForAsync(TimeSpan.FromMinutes(2), cancellationToken);
         Assert.Single(harness.Script.Calls, call => call.JobId == job.Id && call.Attempt == 2);
@@ -500,9 +511,15 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
     /// <summary>
     /// The job has exactly one trigger, for <paramref name="attempt"/>, once the previous fire's
     /// entry is cleared (Quartz removes it just after the runner returns). It may already be
-    /// firing, so a fired entry of the same name also counts.
+    /// firing, so a fired entry of the same name also counts. A trigger that is
+    /// <paramref name="dueNow"/> may also have finished and been removed already, so no entry
+    /// at all is accepted for it; the caller then proves the attempt ran.
     /// </summary>
-    private async Task AssertOnlyAttemptTriggerAsync(long jobId, int attempt, CancellationToken cancellationToken)
+    private async Task AssertOnlyAttemptTriggerAsync(
+        long jobId,
+        int attempt,
+        CancellationToken cancellationToken,
+        bool dueNow = false)
     {
         var expected = $"job-{jobId}-{attempt}";
         IReadOnlyList<string> names = [];
@@ -517,9 +534,14 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
             await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
         }
 
-        Assert.NotEmpty(names);
+        if (!dueNow)
+        {
+            Assert.NotEmpty(names);
+        }
+
         Assert.All(names, name => Assert.EndsWith(":" + expected, name, StringComparison.Ordinal));
         Assert.True(names.Count(static name => name.StartsWith("trigger:", StringComparison.Ordinal)) <= 1);
+        Assert.True(names.Count(static name => name.StartsWith("fired:", StringComparison.Ordinal)) <= 1);
     }
 
     private Task SetFinalAtAsync(long jobId, string column, DateTimeOffset at, CancellationToken cancellationToken) =>

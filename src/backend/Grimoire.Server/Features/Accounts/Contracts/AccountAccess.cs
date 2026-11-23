@@ -73,7 +73,7 @@ public interface IAccountAccessService
 
 /// <summary>
 /// The <c>promote-admin</c> one-shot mode's work, run after the target-database guard
-/// has passed and opened the write gate: it verifies the adopted identity shape
+/// has passed and opened the write gate: it verifies the identity shape
 /// read-only, promotes the user, and records the outcome by internal identifier only.
 /// </summary>
 public interface IAdministratorPromotionCommand

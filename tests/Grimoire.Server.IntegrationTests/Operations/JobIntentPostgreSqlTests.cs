@@ -235,7 +235,7 @@ public sealed class JobIntentPostgreSqlTests(PostgreSqlFixture fixture, ITestOut
                         await CountAsync(connection, transaction, $"SELECT count(*) FROM grimoire_operations.jobs WHERE id = {job.Id}", token),
                         await CountAsync(connection, transaction, "SELECT count(*) FROM grimoire_operations.qrtz_triggers WHERE trigger_group = 'jobs'", token)));
                     // The business row references the job through a foreign key, as a
-                    // signal evaluation's target_snapshot_job_id does.
+                    // signal evaluation's snapshot_job_id does.
                     await using var link = new NpgsqlCommand(
                         "INSERT INTO ops_test.audits (job_id, label) VALUES (@job, 'linked')", connection, transaction);
                     link.Parameters.AddWithValue("job", job.Id);

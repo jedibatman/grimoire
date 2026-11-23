@@ -64,7 +64,6 @@ public static class PersistenceServiceCollectionExtensions
 
         services.AddSingleton(new TargetRuntimeModeRegistration(mode, documentGeneration));
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton<TargetDatabaseGuard>();
         services.AddSingleton<TargetOneShotGuard>();
         services.AddSingleton<IPlatformMigrationRunner, PlatformMigrationRunner>();
         services.AddSingleton<TargetReadinessMonitor>();

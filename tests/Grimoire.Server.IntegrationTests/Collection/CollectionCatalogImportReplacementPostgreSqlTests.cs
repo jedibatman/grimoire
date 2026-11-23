@@ -11,14 +11,12 @@ using static Grimoire.Server.IntegrationTests.Collection.CollectionTestDatabase;
 namespace Grimoire.Server.IntegrationTests.Collection;
 
 /// <summary>
-/// The catalog replacement re-proofs (migrate-collection task 4.2, design Decisions 2, 5, and
-/// 10) through the real import finalize, on a Phoenix-migrated database adopted through
-/// <c>migrate</c> and, for the concurrency interleavings, on the created database too. Every
-/// replacement here is a real snapshot import through the Catalog import contract with a
-/// fixture source; none is emulated.
+/// The catalog replacement re-proofs through the real import finalize, on a database
+/// created through <c>migrate</c>. Every replacement here is a real snapshot import through
+/// the Catalog import contract with a fixture source; none is emulated.
 /// </summary>
 [Collection(CollectionDomainPostgreSqlTestGroup.Name)]
-public sealed class CollectionCatalogReplacementAdoptedPostgreSqlTests(PostgreSqlFixture fixture)
+public sealed class CollectionCatalogImportReplacementPostgreSqlTests(PostgreSqlFixture fixture)
 {
     private const string Transport = TargetDiagnosticEvents.CollectionPublicTransport;
     private const string Locale = DisplayLocales.EnglishUnitedStates;
@@ -28,19 +26,15 @@ public sealed class CollectionCatalogReplacementAdoptedPostgreSqlTests(PostgreSq
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     /// <summary>
-    /// Decision 10's re-proof on the adopted path: the Phoenix-migrated database is adopted
-    /// (marker and collection shape both <c>adopted</c>), and the real finalize unlinks P2's
-    /// copies of both owners, keeping every other column, while P1's copies stay as they were.
+    /// The real finalize unlinks P2's copies of both owners, keeping every other column, while
+    /// P1's copies stay as they were.
     /// </summary>
     [Fact]
-    public async Task OnTheAdoptedDatabaseTheReplacementUnlinksRemovedPrintsAndKeepsEverythingElse()
+    public async Task TheRealReplacementUnlinksRemovedPrintsAndKeepsEverythingElse()
     {
-        await using var database = await CreateAdoptedAsync(fixture, Cancellation);
-        Assert.Equal("adopted", await database.Catalog.ScalarAsync<string>(
-            "SELECT origin FROM grimoire_platform.target_database_marker", Cancellation));
-        Assert.Equal(("v1", CollectionShapeStep.OriginAdopted), (
-            await database.Catalog.ScalarAsync<string>("SELECT manifest_version FROM grimoire_platform.target_shape_versions WHERE shape = 'collection'", Cancellation),
-            await database.Catalog.ScalarAsync<string>("SELECT origin FROM grimoire_platform.target_shape_versions WHERE shape = 'collection'", Cancellation)));
+        await using var database = await CreateAsync(fixture, Cancellation);
+        Assert.Equal("v1", await database.Catalog.ScalarAsync<string>(
+            "SELECT manifest_version FROM grimoire_platform.shape_versions WHERE shape = 'collection'", Cancellation));
 
         var owner = await database.AddOwnerAsync(Cancellation);
         var other = await database.AddOwnerAsync(Cancellation);
@@ -93,12 +87,10 @@ public sealed class CollectionCatalogReplacementAdoptedPostgreSqlTests(PostgreSq
     /// delete of P2 until it commits; the replacement then unlinks the new copies, and
     /// neither side errors.
     /// </summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ACreateHoldingP2BlocksTheRealReplacementUntilItCommits(bool adopted)
+    [Fact]
+    public async Task ACreateHoldingP2BlocksTheRealReplacementUntilItCommits()
     {
-        await using var database = await OpenAsync(adopted);
+        await using var database = await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
         var gate = database.Faults.Hold(CollectionFaultPoint.AfterPrintResolved);
 
@@ -121,12 +113,10 @@ public sealed class CollectionCatalogReplacementAdoptedPostgreSqlTests(PostgreSq
     }
 
     /// <summary>A create that resolves P2 after the real replacement committed fails validation.</summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ACreateAfterTheRealReplacementFailsValidation(bool adopted)
+    [Fact]
+    public async Task ACreateAfterTheRealReplacementFailsValidation()
     {
-        await using var database = await OpenAsync(adopted);
+        await using var database = await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
         Assert.Equal(CatalogImportOutcome.Completed, (await database.ReplaceCatalogAsync(Cancellation, PrintA1, PrintB3)).Outcome);
 
@@ -146,12 +136,10 @@ public sealed class CollectionCatalogReplacementAdoptedPostgreSqlTests(PostgreSq
     /// its cascades unlink the updated group. No <c>40P01</c> is possible on this path: the
     /// serial order is the update, then the replacement.
     /// </summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AnUpdateHeldAfterThePrintKeyShareMakesTheRealReplacementWaitWithoutADeadlock(bool adopted)
+    [Fact]
+    public async Task AnUpdateHeldAfterThePrintKeyShareMakesTheRealReplacementWaitWithoutADeadlock()
     {
-        await using var database = await OpenAsync(adopted);
+        await using var database = await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
         var ids = await database.InsertCopiesAsync(owner, 2, Cancellation, collectorNumber: "162", printId: P2);
         var gate = database.Faults.Hold(CollectionFaultPoint.AfterPrintResolved);
@@ -188,12 +176,10 @@ public sealed class CollectionCatalogReplacementAdoptedPostgreSqlTests(PostgreSq
     /// The update locks P3 and the group rows before the real replacement starts: the
     /// replacement waits on P3, then unlinks the updated group.
     /// </summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AnUpdateHoldingP3AndTheRowsMakesTheRealReplacementWait(bool adopted)
+    [Fact]
+    public async Task AnUpdateHoldingP3AndTheRowsMakesTheRealReplacementWait()
     {
-        await using var database = await OpenAsync(adopted);
+        await using var database = await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
         var ids = await database.InsertCopiesAsync(owner, 2, Cancellation, collectorNumber: "162", printId: P2);
         var gate = database.Faults.Hold(CollectionFaultPoint.AfterRowsLocked);
@@ -222,12 +208,10 @@ public sealed class CollectionCatalogReplacementAdoptedPostgreSqlTests(PostgreSq
     /// finishes and its end-of-statement cascade then waits on those rows. The cascade
     /// re-checks the committed rows, finds them on P1, and leaves them linked.
     /// </summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AnUpdateToAKeptPrintHoldingTheRowsMakesTheCascadeWaitOnTheRows(bool adopted)
+    [Fact]
+    public async Task AnUpdateToAKeptPrintHoldingTheRowsMakesTheCascadeWaitOnTheRows()
     {
-        await using var database = await OpenAsync(adopted);
+        await using var database = await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
         var ids = await database.InsertCopiesAsync(owner, 2, Cancellation, collectorNumber: "162", printId: P2);
         var gate = database.Faults.Hold(CollectionFaultPoint.AfterRowsLocked);
@@ -252,12 +236,10 @@ public sealed class CollectionCatalogReplacementAdoptedPostgreSqlTests(PostgreSq
     /// The real replacement commits first: the update's re-verification sees the unlinked
     /// group, and both a move to a removed print and an update without a print are refused.
     /// </summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AnUpdateAfterTheRealReplacementSeesTheUnlinkedGroup(bool adopted)
+    [Fact]
+    public async Task AnUpdateAfterTheRealReplacementSeesTheUnlinkedGroup()
     {
-        await using var database = await OpenAsync(adopted);
+        await using var database = await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
         var ids = await database.InsertCopiesAsync(owner, 2, Cancellation, collectorNumber: "162", printId: P2);
         Assert.Equal(CatalogImportOutcome.Completed, (await database.ReplaceCatalogAsync(Cancellation, PrintA1)).Outcome);
@@ -274,9 +256,6 @@ public sealed class CollectionCatalogReplacementAdoptedPostgreSqlTests(PostgreSq
         Assert.All(before, static copy => Assert.Null(copy.CatalogPrintId));
         Assert.Equal(before, await database.CopiesAsync(Cancellation, owner));
     }
-
-    private Task<CollectionTestDatabase> OpenAsync(bool adopted) =>
-        adopted ? CreateAdoptedAsync(fixture, Cancellation) : CreateAsync(fixture, Cancellation);
 
     /// <summary>The backends of this test database waiting right now on a row or table lock of <paramref name="relation"/>.</summary>
     private static Task<long> WaitersAsync(CollectionTestDatabase database, string relation) =>

@@ -1,17 +1,17 @@
 using Npgsql;
 using NpgsqlTypes;
 
-namespace Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
+namespace Grimoire.Server.Infrastructure.Persistence.Schema;
 
 /// <summary>
-/// Reads the Decision 4 projection of the adopted identity tables from
-/// <c>pg_catalog</c> only: no row data and no Ecto ledger. Each statement is a single
+/// Reads the projection of a manifest's tables from <c>pg_catalog</c> only, with no
+/// row data. Each statement is a single
 /// <c>SELECT</c> that passes <see cref="ReadOnlyCommandPolicy"/>. Every relation with
 /// a manifest table's qualified name is projected whatever its kind, every index
 /// (partial and expression indexes included), every constraint the table owns (so
 /// foreign keys are outgoing only), and non-internal triggers, rules, and policies.
 /// </summary>
-internal static class LegacyIdentityShapeProjection
+internal static class SchemaProjection
 {
     internal const string RelationFilter = """
         namespace.nspname || '.' || relation.relname = ANY (@tables)
@@ -250,7 +250,7 @@ internal static class LegacyIdentityShapeProjection
         PoliciesSql
     ];
 
-    public static async Task<LegacyIdentityShapeSnapshot> ReadAsync(
+    public static async Task<SchemaSnapshot> ReadAsync(
         ReadOnlyStatementExecutor reader,
         IReadOnlyList<string> qualifiedTableNames,
         IReadOnlyList<string> extensionNames,
@@ -382,7 +382,7 @@ internal static class LegacyIdentityShapeProjection
                 NullableString(row, 7)),
             cancellationToken);
 
-        return new LegacyIdentityShapeSnapshot(
+        return new SchemaSnapshot(
             extensions,
             tableShapes,
             columns,

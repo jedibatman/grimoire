@@ -81,7 +81,7 @@ internal sealed class AccessRequestService(
         CancellationToken cancellationToken)
     {
         var id = Guid.NewGuid();
-        // Whole UTC seconds, as the adopted columns store them; sent as timestamptz and
+        // Whole UTC seconds, as the identity columns store them; sent as timestamptz and
         // converted to the columns' timestamp without time zone in UTC.
         var timestamp = DateTime.SpecifyKind(UtcSecondTimestamps.ToProvider(now.UtcDateTime), DateTimeKind.Utc);
 

@@ -6,16 +6,13 @@ namespace Grimoire.Server.Infrastructure.Persistence;
 /// <summary>What the guard allowed this <c>migrate</c> run to do with the marker.</summary>
 public enum TargetMigrationIntent
 {
-    /// <summary>A marker matches this database; the adopted shape is only verified.</summary>
+    /// <summary>A marker matches this database; the identity shape is only verified.</summary>
     Verify,
 
-    /// <summary>No marker and no adopted table: create the shape and stamp <c>created</c>.</summary>
+    /// <summary>No marker and an empty <c>public</c> schema: create the shape and stamp the marker.</summary>
     Create,
 
-    /// <summary>The adoption opt-in: verify existing tables and stamp <c>adopted</c>.</summary>
-    Adopt,
-
-    /// <summary>The re-stamp opt-in: verify, then record the new identity.</summary>
+    /// <summary>The re-stamp run: verify, then record the new identity.</summary>
     Restamp
 }
 
@@ -52,7 +49,7 @@ public sealed class TargetMigrationRun
 
     /// <summary>
     /// Writes the marker this run's intent calls for inside <paramref name="transaction"/>
-    /// on <see cref="LockConnection"/>, so a shape step can create or verify the adopted
+    /// on <see cref="LockConnection"/>, so a shape step can create or verify the identity
     /// tables and stamp in one transaction. A <see cref="TargetMigrationIntent.Verify"/>
     /// run writes nothing.
     /// </summary>
@@ -80,16 +77,6 @@ public sealed class TargetMigrationRun
                 await TargetDatabaseMarkerStore.InsertAsync(
                     LockConnection,
                     transaction,
-                    TargetMarkerOrigin.Created,
-                    Identity,
-                    manifestVersion,
-                    cancellationToken);
-                break;
-            case TargetMigrationIntent.Adopt:
-                await TargetDatabaseMarkerStore.InsertAsync(
-                    LockConnection,
-                    transaction,
-                    TargetMarkerOrigin.Adopted,
                     Identity,
                     manifestVersion,
                     cancellationToken);

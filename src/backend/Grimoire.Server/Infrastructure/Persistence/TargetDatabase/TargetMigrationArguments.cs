@@ -3,39 +3,33 @@ namespace Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 /// <summary>
 /// The <c>migrate</c> flags. They are parsed and removed before the host sees its
 /// arguments, because the command-line configuration provider would otherwise read a
-/// bare flag such as <c>--print-target-identity</c> as a key that swallows the next
+/// bare flag such as <c>--print-database-identity</c> as a key that swallows the next
 /// argument.
 /// </summary>
 /// <param name="PrintIdentity">
-/// <c>--print-target-identity</c>: the read-only preflight. It prints the server
+/// <c>--print-database-identity</c>: the read-only preflight. It prints the server
 /// identity and database name and runs nothing else.
 /// </param>
-/// <param name="AdoptExistingIdentity">
-/// <c>--adopt-existing-identity &lt;server-identity&gt;:&lt;database&gt;</c>: verify
-/// existing adopted tables and stamp the marker <c>adopted</c>.
-/// </param>
-/// <param name="RestampTargetMarker">
-/// <c>--restamp-target-marker &lt;server-identity&gt;:&lt;database&gt;</c>: record a
+/// <param name="RestampDatabaseMarker">
+/// <c>--restamp-database-marker &lt;server-identity&gt;:&lt;database&gt;</c>: record a
 /// restored database's new identity on its existing marker.
 /// </param>
 public sealed record TargetMigrationArguments(
     bool PrintIdentity,
-    TargetDatabaseIdentity? AdoptExistingIdentity,
-    TargetDatabaseIdentity? RestampTargetMarker)
+    TargetDatabaseIdentity? RestampDatabaseMarker)
 {
-    public const string PrintIdentityFlag = "--print-target-identity";
-    public const string AdoptExistingIdentityFlag = "--adopt-existing-identity";
-    public const string RestampTargetMarkerFlag = "--restamp-target-marker";
+    public const string PrintIdentityFlag = "--print-database-identity";
+    public const string RestampDatabaseMarkerFlag = "--restamp-database-marker";
 
-    public static TargetMigrationArguments None { get; } = new(false, null, null);
-
-    /// <summary>The identity the run's opt-in names, if it carries one.</summary>
-    public TargetDatabaseIdentity? OptInIdentity => AdoptExistingIdentity ?? RestampTargetMarker;
+    public static TargetMigrationArguments None { get; } = new(false, null);
 
     /// <summary>
     /// Splits <c>migrate</c>'s own flags from the host arguments. Each flag may appear
-    /// once; the preflight takes no other flag, and adoption and re-stamping exclude
-    /// each other.
+    /// once, and the preflight takes no other flag. Every other argument must be a
+    /// configuration override: a hierarchical key (one holding <c>:</c> or <c>__</c>) or one
+    /// of the host's own keys, with its value inline or next. Anything else, such as a
+    /// retired or misspelled flag, is refused before the database is touched, because the
+    /// host would otherwise read it as an unused key and run a full <c>migrate</c>.
     /// </summary>
     public static TargetMigrationArguments Parse(
         IReadOnlyList<string> arguments,
@@ -44,7 +38,6 @@ public sealed record TargetMigrationArguments(
         ArgumentNullException.ThrowIfNull(arguments);
 
         var printIdentity = false;
-        TargetDatabaseIdentity? adopt = null;
         TargetDatabaseIdentity? restamp = null;
         var remaining = new List<string>(arguments.Count);
 
@@ -63,43 +56,67 @@ public sealed record TargetMigrationArguments(
 
                     printIdentity = true;
                     break;
-                case AdoptExistingIdentityFlag:
-                    if (adopt is not null)
-                    {
-                        throw Usage($"{AdoptExistingIdentityFlag} may appear once.");
-                    }
-
-                    adopt = ReadIdentity(flag, inlineValue, arguments, ref index);
-                    break;
-                case RestampTargetMarkerFlag:
+                case RestampDatabaseMarkerFlag:
                     if (restamp is not null)
                     {
-                        throw Usage($"{RestampTargetMarkerFlag} may appear once.");
+                        throw Usage($"{RestampDatabaseMarkerFlag} may appear once.");
                     }
 
                     restamp = ReadIdentity(flag, inlineValue, arguments, ref index);
                     break;
                 default:
+                    RequireConfigurationOverride(argument);
                     remaining.Add(argument);
+                    if (inlineValue is null && IsOption(argument) &&
+                        index + 1 < arguments.Count && !IsOption(arguments[index + 1]))
+                    {
+                        remaining.Add(arguments[++index]);
+                    }
+
                     break;
             }
         }
 
-        if (adopt is not null && restamp is not null)
-        {
-            throw Usage(
-                $"{AdoptExistingIdentityFlag} and {RestampTargetMarkerFlag} cannot be combined.");
-        }
-
-        if (printIdentity && (adopt is not null || restamp is not null))
+        if (printIdentity && restamp is not null)
         {
             throw Usage($"{PrintIdentityFlag} cannot be combined with another migrate flag.");
         }
 
         hostArguments = [.. remaining];
-        return printIdentity || adopt is not null || restamp is not null
-            ? new TargetMigrationArguments(printIdentity, adopt, restamp)
+        return printIdentity || restamp is not null
+            ? new TargetMigrationArguments(printIdentity, restamp)
             : None;
+    }
+
+    /// <summary>The keys the host reads from its arguments outside any configuration section.</summary>
+    private static readonly string[] HostKeys = ["environment", "contentRoot", "applicationName", "urls"];
+
+    private static bool IsOption(string argument) =>
+        argument.StartsWith('-') || argument.StartsWith('/');
+
+    /// <summary>
+    /// Refuses an argument that is not a configuration override. The message names the
+    /// refused option as given, never a value, and nothing of a positional argument. Only
+    /// environment variables map <c>__</c> to <c>:</c>, so a command-line key with <c>__</c>
+    /// would be silently ignored and is refused too.
+    /// </summary>
+    private static void RequireConfigurationOverride(string argument)
+    {
+        if (!IsOption(argument) && !argument.Contains('=', StringComparison.Ordinal))
+        {
+            throw Usage("migrate takes no positional argument.");
+        }
+
+        var separator = argument.IndexOf('=', StringComparison.Ordinal);
+        var option = separator < 0 ? argument : argument[..separator];
+        var key = option.TrimStart('-', '/');
+        var isOverride =
+            key.Contains(':', StringComparison.Ordinal) ||
+            HostKeys.Contains(key, StringComparer.OrdinalIgnoreCase);
+        if (!isOverride)
+        {
+            throw Usage($"{option} is not a migrate flag or a configuration key.");
+        }
     }
 
     private static (string Flag, string? InlineValue) SplitFlag(string argument)
@@ -186,7 +203,7 @@ public sealed record TargetMigrationArguments(
             key = key[..separator];
         }
 
-        return new[] { PrintIdentityFlag, AdoptExistingIdentityFlag, RestampTargetMarkerFlag }
+        return new[] { PrintIdentityFlag, RestampDatabaseMarkerFlag }
             .FirstOrDefault(flag => string.Equals(flag[2..], key.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 

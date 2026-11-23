@@ -1,8 +1,4 @@
-using Grimoire.Server.Configuration;
-using Grimoire.Server.Infrastructure.Diagnostics;
-using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
 using Npgsql;
-using NpgsqlTypes;
 
 namespace Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 
@@ -12,7 +8,7 @@ public enum TargetGuardPolicy
     /// <summary><c>web</c>: an empty unmarked database is pending, not refused.</summary>
     Web,
 
-    /// <summary><c>migrate</c>: an empty unmarked database is created; opt-ins apply.</summary>
+    /// <summary><c>migrate</c>: an empty unmarked database is created; a superuser role is refused.</summary>
     Migrate,
 
     /// <summary>A writing one-shot mode: a missing marker is refused.</summary>
@@ -21,7 +17,7 @@ public enum TargetGuardPolicy
 
 /// <summary>
 /// The one list of runtime modes and the guard policy each runs. Every mode that opens
-/// a target-database connection (<c>ConnectionStrings:Platform</c>, or
+/// the application database (<c>ConnectionStrings:Platform</c>, or
 /// <c>ConnectionStrings:PlatformMigrations</c> for <c>migrate</c>) runs the guard before
 /// any DDL or DML; a mode that opens neither is exempt and maps to <c>null</c>. Web and
 /// <c>migrate</c> pass their policy to the guard directly; <see cref="TargetOneShotGuard"/>
@@ -48,12 +44,9 @@ public static class TargetDatabaseGuardModes
             // The worker follows web: its own readiness monitor opens its gate.
             TargetRuntimeMode.Worker => TargetGuardPolicy.Web,
 
-            // Opens only its own read-only inspection connection, never the platform one.
-            TargetRuntimeMode.InspectLegacyIdentity => null,
-
             // A host-only command that writes files and resolves no database.
             TargetRuntimeMode.CatalogSeedRefresh => null,
-            _ => throw new InvalidOperationException("The runtime mode has no target-database guard policy.")
+            _ => throw new InvalidOperationException("The runtime mode has no database guard policy.")
         };
     }
 }
@@ -69,38 +62,38 @@ public sealed record TargetGuardOutcome(
 }
 
 /// <summary>
-/// The target-database guard (design Decision 4). It reads only <c>pg_catalog</c>,
-/// server functions, <c>pg_stat_activity</c>, connection configuration, and the marker
-/// row, so a refused run writes nothing. Refusals throw
-/// <see cref="TargetDatabaseRefusedException"/> with a fixed reason and object class.
+/// The database guard. It reads only <c>pg_catalog</c>, server functions,
+/// <c>pg_stat_activity</c>, and the marker row, so a refused run writes nothing. It
+/// refuses a database whose marker is missing (except where the policy creates or
+/// waits), whose <c>public</c> schema has a relation but no marker, or whose marker names
+/// another server identity or database (except in a re-stamp run); <c>migrate</c> also
+/// refuses a superuser role. Refusals throw <see cref="TargetDatabaseRefusedException"/>
+/// with a fixed reason and object class.
 /// </summary>
-public sealed class TargetDatabaseGuard(
-    IEnumerable<TargetAdoptedTable> adoptedTables,
-    IConfiguration configuration,
-    ILogger<TargetDatabaseGuard> logger) : IAsyncDisposable
+public static class TargetDatabaseGuard
 {
-    /// <summary>The marker is missing on a database with no adopted or Phoenix table.</summary>
-    public const string MarkerMissingPendingReason = "target_marker_missing";
+    /// <summary>The marker is missing on a database whose <c>public</c> schema has no relation.</summary>
+    public const string MarkerMissingPendingReason = TargetDatabaseRefusalReasons.MarkerMissing;
 
-    private const string PhoenixMarkersSql = """
+    /// <summary>
+    /// Whether <c>public</c> holds a relation: a table, partitioned table, view,
+    /// materialized view, sequence, or foreign table. The identity step repeats it inside
+    /// its create transaction.
+    /// </summary>
+    internal const string PublicRelationsSql = """
         SELECT EXISTS (
             SELECT 1
             FROM pg_catalog.pg_class AS relation
             JOIN pg_catalog.pg_namespace AS namespace
               ON namespace.oid = relation.relnamespace
             WHERE namespace.nspname = 'public'
-              AND (relation.relname IN ('schema_migrations', 'users_tokens')
-                   OR left(relation.relname, 6) = 'oauth_')
-              AND relation.relkind IN ('r', 'p', 'v', 'm', 'f'))
+              AND relation.relkind IN ('r', 'p', 'v', 'm', 'S', 'f'))
         """;
 
-    private const string AdoptedTablesSql = """
-        SELECT EXISTS (
-            SELECT 1
-            FROM pg_catalog.pg_class AS relation
-            JOIN pg_catalog.pg_namespace AS namespace
-              ON namespace.oid = relation.relnamespace
-            WHERE namespace.nspname || '.' || relation.relname = ANY (@tables))
+    private const string SuperuserSql = """
+        SELECT coalesce(bool_or(rolsuper), true)
+        FROM pg_catalog.pg_roles
+        WHERE rolname IN (current_user, session_user)
         """;
 
     /// <summary>
@@ -116,27 +109,10 @@ public sealed class TargetDatabaseGuard(
           AND (backend_type IS NULL OR backend_type = 'client backend')
         """;
 
-    private readonly string[] _adoptedTables = [.. adoptedTables
-        .Select(static table => table.QualifiedName)
-        .Distinct(StringComparer.Ordinal)
-        .Order(StringComparer.Ordinal)];
-
-    private readonly Lazy<LegacyIdentityInspectionConnectionProvider> _inspection = new(() =>
-        LegacyIdentityInspectionConnectionProvider.Create(
-            PersistenceConfiguration.GetLegacyIdentityInspectionConnectionString(configuration)));
-
-    private readonly HashSet<string> _fallbackWarned = new(StringComparer.Ordinal);
-
-    public IReadOnlyList<string> AdoptedTables => _adoptedTables;
-
-    /// <summary>
-    /// Runs every guard rule against <paramref name="connection"/>, which reaches the
-    /// platform database as <paramref name="platformConnectionString"/> describes.
-    /// </summary>
-    public async Task<TargetGuardOutcome> EvaluateAsync(
+    /// <summary>Runs every guard rule against <paramref name="connection"/>.</summary>
+    public static async Task<TargetGuardOutcome> EvaluateAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction? transaction,
-        string platformConnectionString,
         TargetGuardPolicy policy,
         TargetMigrationArguments arguments,
         CancellationToken cancellationToken)
@@ -144,75 +120,42 @@ public sealed class TargetDatabaseGuard(
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(arguments);
 
-        if (policy != TargetGuardPolicy.Migrate && arguments.OptInIdentity is not null)
+        if (policy != TargetGuardPolicy.Migrate && arguments.RestampDatabaseMarker is not null)
         {
-            throw new InvalidOperationException("Only migrate takes an adoption or re-stamp opt-in.");
+            throw new InvalidOperationException("Only migrate takes a re-stamp.");
         }
 
         var identity = await TargetDatabaseIdentity.TryReadAsync(connection, transaction, cancellationToken)
             ?? throw Refused(TargetDatabaseRefusalReasons.IdentityUnreadable, "server_identity");
 
-        await RefuseLegacyDatabaseAsync(identity, platformConnectionString, cancellationToken);
-
-        var phoenixMarkers = await ScalarAsync<bool>(
-            connection,
-            transaction,
-            PhoenixMarkersSql,
-            null,
-            cancellationToken);
-        var adoptedTablesPresent = _adoptedTables.Length > 0 && await ScalarAsync<bool>(
-            connection,
-            transaction,
-            AdoptedTablesSql,
-            command => command.Parameters.AddWithValue(
-                "tables",
-                NpgsqlDbType.Array | NpgsqlDbType.Text,
-                _adoptedTables),
-            cancellationToken);
-        var marker = await TargetDatabaseMarkerStore.ReadAsync(connection, transaction, cancellationToken);
-
-        if (arguments.AdoptExistingIdentity is { } adopt)
+        if (policy == TargetGuardPolicy.Migrate &&
+            await ScalarAsync<bool>(connection, transaction, SuperuserSql, cancellationToken))
         {
-            if (marker is not null)
-            {
-                throw Refused(TargetDatabaseRefusalReasons.OptInMarkerPresent, "marker");
-            }
-
-            RequireOptInMatches(adopt, identity);
-            if (!adoptedTablesPresent)
-            {
-                throw Refused(TargetDatabaseRefusalReasons.OptInNothingToAdopt, "adopted_table");
-            }
-
-            return new TargetGuardOutcome(identity, null, TargetMigrationIntent.Adopt, null);
+            throw Refused(TargetDatabaseRefusalReasons.MigrationRoleSuperuser, "role");
         }
 
-        if (arguments.RestampTargetMarker is { } restamp)
+        var marker = await TargetDatabaseMarkerStore.ReadAsync(connection, transaction, cancellationToken);
+
+        if (arguments.RestampDatabaseMarker is { } restamp)
         {
             if (marker is null)
             {
                 throw Refused(TargetDatabaseRefusalReasons.RestampMarkerMissing, "marker");
             }
 
-            RequireOptInMatches(restamp, identity);
-            if (phoenixMarkers && marker.Origin != TargetMarkerOrigin.Adopted)
+            if (restamp != identity)
             {
-                throw Refused(TargetDatabaseRefusalReasons.PhoenixMarkers, "phoenix_table");
+                throw Refused(TargetDatabaseRefusalReasons.RestampIdentityMismatch, "restamp");
             }
 
             return new TargetGuardOutcome(identity, marker, TargetMigrationIntent.Restamp, null);
         }
 
-        if (phoenixMarkers && marker?.Origin != TargetMarkerOrigin.Adopted)
-        {
-            throw Refused(TargetDatabaseRefusalReasons.PhoenixMarkers, "phoenix_table");
-        }
-
         if (marker is null)
         {
-            if (adoptedTablesPresent)
+            if (await ScalarAsync<bool>(connection, transaction, PublicRelationsSql, cancellationToken))
             {
-                throw Refused(TargetDatabaseRefusalReasons.AdoptedTablesUnmarked, "adopted_table");
+                throw Refused(TargetDatabaseRefusalReasons.UnmarkedPublicSchema, "public_schema");
             }
 
             return policy switch
@@ -240,7 +183,7 @@ public sealed class TargetDatabaseGuard(
     }
 
     /// <summary>
-    /// The opt-in session check, run after the <c>migrate</c> advisory lock is held:
+    /// The re-stamp session check, run after the <c>migrate</c> advisory lock is held:
     /// refuses while any other client session, or any session whose backend type this
     /// role cannot see, is connected to the database.
     /// </summary>
@@ -250,129 +193,10 @@ public sealed class TargetDatabaseGuard(
     {
         ArgumentNullException.ThrowIfNull(connection);
 
-        var others = await ScalarAsync<long>(
-            connection,
-            null,
-            OtherSessionsSql,
-            null,
-            cancellationToken);
+        var others = await ScalarAsync<long>(connection, null, OtherSessionsSql, cancellationToken);
         if (others > 0)
         {
             throw Refused(TargetDatabaseRefusalReasons.DatabaseBusy, "session");
-        }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_inspection.IsValueCreated)
-        {
-            await _inspection.Value.DisposeAsync();
-        }
-
-        GC.SuppressFinalize(this);
-    }
-
-    private async Task RefuseLegacyDatabaseAsync(
-        TargetDatabaseIdentity platformIdentity,
-        string platformConnectionString,
-        CancellationToken cancellationToken)
-    {
-        // The identity inspection connection is the only legacy connection left.
-        if (PersistenceConfiguration.GetLegacyIdentityInspectionConnectionString(configuration) is not { } inspection ||
-            string.IsNullOrWhiteSpace(inspection))
-        {
-            return;
-        }
-
-        var legacyIdentity = await TryReadLegacyIdentityAsync(
-            _inspection.Value.GetRequiredDataSource(),
-            cancellationToken);
-        if (legacyIdentity is not null)
-        {
-            if (legacyIdentity == platformIdentity)
-            {
-                throw Refused(TargetDatabaseRefusalReasons.LegacyDatabase, "connection");
-            }
-
-            return;
-        }
-
-        WarnFallbackOnce(PersistenceConfiguration.LegacyIdentityInspectionConnectionName);
-        if (SameConnectionName(platformConnectionString, inspection))
-        {
-            throw Refused(TargetDatabaseRefusalReasons.LegacyDatabase, "connection");
-        }
-    }
-
-    private static async Task<TargetDatabaseIdentity?> TryReadLegacyIdentityAsync(
-        NpgsqlDataSource dataSource,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-            return await TargetDatabaseIdentity.TryReadAsync(
-                new ReadOnlyStatementExecutor(connection, null),
-                cancellationToken);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception) when (exception is NpgsqlException or TimeoutException or InvalidOperationException)
-        {
-            // Unreachable, or the role cannot run pg_control_system(): fall back to names.
-            return null;
-        }
-    }
-
-    private void WarnFallbackOnce(string connectionName)
-    {
-        bool first;
-        lock (_fallbackWarned)
-        {
-            first = _fallbackWarned.Add(connectionName);
-        }
-
-        if (first)
-        {
-            TargetDiagnosticEvents.TargetDatabaseGuardFallback(logger, connectionName);
-        }
-    }
-
-    /// <summary>
-    /// The fallback rule: normalized host list, port, and database name are equal.
-    /// </summary>
-    internal static bool SameConnectionName(string platform, string legacy)
-    {
-        var left = new NpgsqlConnectionStringBuilder(platform);
-        var right = new NpgsqlConnectionStringBuilder(legacy);
-
-        return NormalizeHosts(left.Host) == NormalizeHosts(right.Host) &&
-               left.Port == right.Port &&
-               string.Equals(
-                   left.Database?.Trim(),
-                   right.Database?.Trim(),
-                   StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string NormalizeHosts(string? hosts)
-    {
-        return string.Join(
-            ',',
-            (hosts ?? string.Empty)
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(static host => host.ToLowerInvariant())
-                .Order(StringComparer.Ordinal));
-    }
-
-    private static void RequireOptInMatches(
-        TargetDatabaseIdentity optIn,
-        TargetDatabaseIdentity identity)
-    {
-        if (optIn != identity)
-        {
-            throw Refused(TargetDatabaseRefusalReasons.OptInMismatch, "opt_in");
         }
     }
 
@@ -385,11 +209,9 @@ public sealed class TargetDatabaseGuard(
         NpgsqlConnection connection,
         NpgsqlTransaction? transaction,
         string sql,
-        Action<NpgsqlCommand>? bind,
         CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(sql, connection, transaction);
-        bind?.Invoke(command);
         return (T)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 }

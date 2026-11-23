@@ -222,7 +222,7 @@ internal sealed class CatalogImportDatabase : IAsyncDisposable
                    sets_source_uri, sets_updated_at, sets_digest, card_count, oracle_count,
                    print_count, standard_family_print_count, set_count, skipped_count,
                    warning_summary, error_summary, started_at, finished_at, inserted_at,
-                   updated_at, target_job_id
+                   updated_at, job_id
             FROM public.catalog_imports
             ORDER BY inserted_at, started_at, id
             """,

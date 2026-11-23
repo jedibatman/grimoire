@@ -153,7 +153,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
                 ["DOTNET_ENVIRONMENT"] = "Development",
                 ["ConnectionStrings__Platform"] = fixture.TargetWebConnectionString,
                 ["ConnectionStrings__PlatformMigrations"] = fixture.TargetMigratorConnectionString,
-                ["Target__Platform__WebRole"] = PostgreSqlFixture.TargetWeb,
+                ["Platform__WebRole"] = PostgreSqlFixture.TargetWeb,
                 ["Identity__Clients__probe__DisplayName"] = "Probe",
                 ["Identity__Clients__probe__Type"] = "confidential",
                 ["Identity__Clients__probe__SecretVariable"] = "GRIMOIRE_UNSET_" + Guid.NewGuid().ToString("N"),

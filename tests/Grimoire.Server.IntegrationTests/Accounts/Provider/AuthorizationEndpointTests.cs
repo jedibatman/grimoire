@@ -993,7 +993,7 @@ public sealed class AuthorizationEndpointTests(PostgreSqlFixture fixture) : IDis
 
         var settings = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
-            ["Target:Platform:ReadinessPollInterval"] = "00:00:00.100"
+            ["Platform:ReadinessPollInterval"] = "00:00:00.100"
         };
         if (issuer is not null)
         {

@@ -53,9 +53,9 @@ internal static class TargetServices
     }
 
     /// <summary>
-    /// Runs a full <c>migrate</c> with <paramref name="settings"/>. Before an adopt or
-    /// restamp it closes every idle pooled connection in the process: production runs that
-    /// opt-in as a one-shot process, and its no-other-sessions check would otherwise count
+    /// Runs a full <c>migrate</c> with <paramref name="settings"/>. Before a restamp it
+    /// closes every idle pooled connection in the process: production runs the restamp as
+    /// a one-shot process, and its no-other-sessions check would otherwise count
     /// the test's own idle sessions. Other collections' busy connections are unaffected.
     /// </summary>
     public static async Task MigrateAsync(
@@ -64,7 +64,7 @@ internal static class TargetServices
         TargetMigrationArguments? arguments = null,
         TestLogCollectorProvider? logs = null)
     {
-        if (arguments?.OptInIdentity is not null)
+        if (arguments?.RestampDatabaseMarker is not null)
         {
             NpgsqlConnection.ClearAllPools();
         }

@@ -46,7 +46,7 @@ internal sealed class PostgreSqlCollectionTransportWorld : CollectionTransportWo
         this.fixture = fixture;
         factory = new TargetWebApplicationFactory(
             fixture.TargetWebConnectionString,
-            new Dictionary<string, string?> { ["Target:Platform:ReadinessPollInterval"] = "00:00:00.100" },
+            new Dictionary<string, string?> { ["Platform:ReadinessPollInterval"] = "00:00:00.100" },
             builder =>
             {
                 builder.UseEnvironment(Environments.Development);

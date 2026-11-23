@@ -92,7 +92,7 @@ internal sealed class CatalogSignalRunner(
                 async (job, conflict, token) =>
                 {
                     row.Decision = conflict ? CatalogSignalDecisions.Reuse : CatalogSignalDecisions.Queue;
-                    row.TargetSnapshotJobId = job.Id;
+                    row.SnapshotJobId = job.Id;
                     context.RefreshSignalEvaluations.Add(row);
                     await context.SaveChangesAsync(token);
                 },
@@ -113,7 +113,7 @@ internal sealed class CatalogSignalRunner(
             row.Decision,
             row.SignalKeys.Length,
             row.ObservedSetCodes.Length,
-            row.TargetSnapshotJobId,
+            row.SnapshotJobId,
             time.GetElapsedTime(timer).TotalMilliseconds);
         return row;
     }

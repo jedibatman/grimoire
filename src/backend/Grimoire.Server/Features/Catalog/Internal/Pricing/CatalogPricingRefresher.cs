@@ -13,7 +13,7 @@ namespace Grimoire.Server.Features.Catalog.Internal.Pricing;
 /// <summary>A pricing refresh request: Phoenix <c>refresh_mtg_pricing/1</c> options.</summary>
 /// <param name="Force">Refresh even when the remote source matches the latest successful refresh.</param>
 /// <param name="FromFile">A server-local card file, confined again before it is read.</param>
-/// <param name="JobId">The job this refresh runs for, recorded as <c>target_job_id</c>.</param>
+/// <param name="JobId">The job this refresh runs for, recorded as <c>job_id</c>.</param>
 internal sealed record CatalogPricingRefreshRequest(bool Force = false, string? FromFile = null, long? JobId = null);
 
 /// <summary>
@@ -450,7 +450,7 @@ internal sealed class CatalogPricingRefresher(
             StartedAt = startedAt,
             InsertedAt = now,
             UpdatedAt = now,
-            TargetJobId = request.JobId
+            JobId = request.JobId
         };
     }
 

@@ -191,7 +191,6 @@ public sealed class PromoteAdminProcessTests(PostgreSqlFixture fixture)
         startInfo.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
         startInfo.Environment["ConnectionStrings__Platform"] = platformConnectionString;
         startInfo.Environment["ConnectionStrings__PlatformMigrations"] = string.Empty;
-        startInfo.Environment["ConnectionStrings__LegacyIdentityInspection"] = string.Empty;
 
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("Target process could not be started.");

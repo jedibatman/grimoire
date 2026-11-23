@@ -52,7 +52,6 @@ public sealed class WorkerProcessTests(PostgreSqlFixture fixture, ITestOutputHel
         startInfo.Environment["ASPNETCORE_URLS"] = $"http://127.0.0.1:{port}";
         startInfo.Environment["ConnectionStrings__Platform"] = fixture.TargetWebConnectionString;
         startInfo.Environment["ConnectionStrings__PlatformMigrations"] = string.Empty;
-        startInfo.Environment["ConnectionStrings__LegacyIdentityInspection"] = string.Empty;
 
         var lines = new ConcurrentQueue<string>();
         using var process = new Process { StartInfo = startInfo };

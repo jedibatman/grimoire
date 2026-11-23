@@ -119,32 +119,6 @@ internal sealed class CollectionTestDatabase : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// The same database on the adopted path: the target database Phoenix's own migrations
-    /// build, adopted through the production <c>migrate</c> (identity marker <c>adopted</c>,
-    /// collection shape verified and stamped <c>adopted</c>), then seeded with the same catalog.
-    /// </summary>
-    public static async Task<CollectionTestDatabase> CreateAdoptedAsync(PostgreSqlFixture fixture, CancellationToken cancellationToken)
-    {
-        await fixture.ResetAsync(cancellationToken);
-        await fixture.LoadPhoenixMigratedSchemaAsync(cancellationToken);
-        await fixture.MigrateAsync(
-            cancellationToken,
-            new TargetMigrationArguments(false, await fixture.ReadTargetIdentityAsync(cancellationToken), null));
-        var catalog = await CatalogImportDatabase.ConnectAsync(fixture, cancellationToken);
-        try
-        {
-            catalog.WriteSeedBundle(JsonArray([PrintA1, PrintA2, PrintB3]), SetsBody());
-            await catalog.SeedAsync(cancellationToken);
-            return new CollectionTestDatabase(fixture, catalog);
-        }
-        catch
-        {
-            await catalog.DisposeAsync();
-            throw;
-        }
-    }
-
     public CollectionMutationService Mutations(IDbContextFactory<CollectionDbContext>? contexts = null, ICollectionStateProbe? probe = null) =>
         new(
             contexts ?? Contexts,

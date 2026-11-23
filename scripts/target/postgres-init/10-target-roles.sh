@@ -4,7 +4,7 @@
 #
 # Creates the migration and web login roles, the grimoire_target database owned
 # by the migrator, and the grimoire_platform schema owned by the migrator. Table
-# privileges for the web role are granted by `migrate` mode (Target:Platform:WebRole),
+# privileges for the web role are granted by `migrate` mode (Platform:WebRole),
 # never here, so they always match the migrated schema.
 set -eu
 

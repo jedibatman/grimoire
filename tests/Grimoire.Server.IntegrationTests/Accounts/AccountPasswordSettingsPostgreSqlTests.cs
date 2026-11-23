@@ -22,7 +22,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts;
 /// <summary>
 /// Password sign-in and replacement, the settings endpoints, and the password abuse
 /// controls through the real composition root against PostgreSQL 16: the design's
-/// Passwords row, the settings and recency rules, the stable-user adoption proof, and
+/// Passwords row, the settings and recency rules, the stable-user proof, and
 /// the owner-lockout guarantee (design Decisions 7, 8, and 17; Task 4.6).
 /// </summary>
 [Collection(AccountsPostgreSqlTestGroup.Name)]
@@ -182,10 +182,9 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
     }
 
     /// <summary>
-    /// A user in a database built from the adopted-shape manifest, with an existing
-    /// identifier, administrator flag, premium tier, saved locale, Phoenix bcrypt hash,
-    /// external identity, and a product row that references it, signs in by password
-    /// and by magic link under the same identifier, and every reference stays intact.
+    /// A stored user with an existing identifier, administrator flag, premium tier, saved
+    /// locale, bcrypt hash, external identity, and a product row that references it, signs
+    /// in by password and by magic link under the same identifier, and every reference stays intact.
     /// </summary>
     [Fact]
     public async Task ManifestFixtureUserKeepsItsIdentifierAndProductReferencesAcrossPasswordAndMagicLinkSignIn()
@@ -193,7 +192,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var host = await StartAsync(cancellationToken);
         var userId = Guid.Parse("4f1c2b6e-8a7d-4e21-9c3b-5d6e7f8a9b0c");
-        const string email = "adopted.owner@example.test";
+        const string email = "stored.owner@example.test";
         await ExecuteAsync(
             "INSERT INTO public.users (id, email, hashed_password, confirmed_at, last_login_at, is_admin, product_tier, preferred_locale, inserted_at, updated_at) " +
             $"VALUES ('{userId}', '{email}', '{PhoenixBcryptVectors.PhoenixCost4}', '2026-01-01 00:00:00', NULL, true, 'premium', 'en-GB', " +
@@ -1235,7 +1234,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
 
         var allSettings = new Dictionary<string, string?>
         {
-            ["Target:Platform:ReadinessPollInterval"] = "00:00:00.100"
+            ["Platform:ReadinessPollInterval"] = "00:00:00.100"
         };
         foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
         {

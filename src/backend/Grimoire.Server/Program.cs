@@ -6,7 +6,6 @@ using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Http;
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.IdentityModel.Logging;
@@ -19,16 +18,6 @@ try
     TargetMigrationArguments.RequireNoneOutsideMigrate(
         runtimeMode,
         TargetRuntimeModeParser.HostArguments(args));
-
-    if (runtimeMode == TargetRuntimeMode.InspectLegacyIdentity)
-    {
-        // A read-only one-shot on its own connection: no web host, and it neither
-        // requires nor resolves ConnectionStrings:Platform.
-        Environment.ExitCode = await LegacyIdentityInspectionHost.RunAsync(
-            TargetRuntimeModeParser.HostArguments(args),
-            CancellationToken.None);
-        return;
-    }
 
     if (FeatureHostCommands.Find(runtimeMode) is { } hostCommand)
     {
@@ -102,10 +91,6 @@ try
     builder.Logging.AddTargetJsonConsole(
         logsToStandardError: runtimeMode is TargetRuntimeMode.CatalogSync or TargetRuntimeMode.Jobs);
 
-    // Before the early read-only branch; checked again on the built host below, which
-    // also sees configuration a test host adds at build time.
-    RetiredTargetConfiguration.ThrowIfPresent(builder.Configuration);
-
     if (migration.PrintIdentity)
     {
         // The read-only identity preflight: no migrations, no guard refusals, no writes.
@@ -147,11 +132,6 @@ try
 
     await using var app = builder.Build();
 
-    // Checked against the built host's configuration too, so every source (including a
-    // test host's) is included. inspect-legacy-identity checks its own configuration in
-    // LegacyIdentityInspectionHost, so every runtime mode refuses the retired setting.
-    RetiredTargetConfiguration.ThrowIfPresent(app.Configuration);
-
     if (runtimeMode == TargetRuntimeMode.Migrate)
     {
         await app.Services
@@ -162,7 +142,7 @@ try
 
     if (promotion is not null)
     {
-        // Promotion writes public.users as the web role, so the target-database guard
+        // Promotion writes public.users as the web role, so the database guard
         // runs first and refuses a missing or mismatched marker; only then does the
         // write gate open. A user that is missing or unconfirmed changes nothing.
         await app.Services
@@ -183,7 +163,7 @@ try
 
     if (bootstrap is not null)
     {
-        // Bootstrap writes the catalog as the web role, so the target-database guard runs
+        // Bootstrap writes the catalog as the web role, so the database guard runs
         // first and refuses a missing or mismatched marker; only then does the write gate
         // open. The host never runs, so no hosted service or job scheduler starts.
         await app.Services
@@ -198,7 +178,7 @@ try
 
     if (sync is not null)
     {
-        // catalog-sync writes a job row as the web role, so the target-database guard runs
+        // catalog-sync writes a job row as the web role, so the database guard runs
         // first and refuses a missing or mismatched marker; only then does the write gate
         // open. The host never runs, so the job scheduler only enlists the new trigger and
         // never starts: the worker runs the import.

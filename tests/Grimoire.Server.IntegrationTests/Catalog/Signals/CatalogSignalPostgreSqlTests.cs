@@ -40,7 +40,6 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(CatalogSignalDecisions.Skip, row.Decision);
         Assert.Equal(CatalogSignalEvaluator.NoBaselineReason, row.ReasonSummary);
         Assert.Empty(row.SignalKeys);
-        Assert.Null(row.TargetSnapshotJobId);
         Assert.Null(row.SnapshotJobId);
         Assert.Equal(Now, row.EvaluatedAt);
         Assert.Equal(0, host.Scryfall.BulkFetches);
@@ -103,7 +102,7 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal([CatalogSignalEvaluator.BulkSignalKey], row.SignalKeys);
         Assert.Equal(CatalogSignalEvaluator.BulkChangeReason, row.ReasonSummary);
         var job = Assert.Single(await host.JobsAsync(CatalogJobKinds.RefreshKind));
-        Assert.Equal(job.Id, row.TargetSnapshotJobId);
+        Assert.Equal(job.Id, row.SnapshotJobId);
         Assert.Equal((JobStates.Available, "snapshot"), (job.State, job.UniqueKey));
         Assert.True(JsonElement.DeepEquals(
             JsonElement.Parse("""{"source_kind":"snapshot","force":false}"""),
@@ -138,7 +137,7 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal([CatalogSignalEvaluator.SetsSignalKey], row.SignalKeys);
         Assert.Equal(["BBB", "CCC", "N1X", "N2X", "N3X", "N4X", "N5X", "N6X"], row.ObservedSetCodes);
         Assert.Equal("Released set metadata changed for BBB, CCC, N1X, N2X, N3X, and 3 more set codes.", row.ReasonSummary);
-        Assert.NotNull(row.TargetSnapshotJobId);
+        Assert.NotNull(row.SnapshotJobId);
     }
 
     [Fact]
@@ -204,7 +203,7 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
         var row = await RunAsync(host);
 
         Assert.Equal(CatalogSignalDecisions.Reuse, row.Decision);
-        Assert.Equal(existing.Id, row.TargetSnapshotJobId);
+        Assert.Equal(existing.Id, row.SnapshotJobId);
         var job = Assert.Single(await host.JobsAsync(CatalogJobKinds.RefreshKind));
         Assert.Equal(existing.Args, job.Args);
         Assert.True(JsonElement.Parse(job.Args).GetProperty("force").GetBoolean());
@@ -223,7 +222,7 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal((CatalogSignalDecisions.Failed, CatalogSignalEvaluator.BulkFetchFailedReason), (row.Decision, row.ReasonSummary));
         Assert.Equal(500, row.ErrorSummary!.Length);
         Assert.EndsWith("…", row.ErrorSummary, StringComparison.Ordinal);
-        Assert.Null(row.TargetSnapshotJobId);
+        Assert.Null(row.SnapshotJobId);
         Assert.Equal(0, host.Scryfall.SetsFetches);
         await AssertNoSnapshotJobAsync(host);
     }
@@ -302,7 +301,7 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
 
         Assert.Equal((CatalogSignalDecisions.Failed, CatalogSignalEvaluation.RaisedReason), (row.Decision, row.ReasonSummary));
         Assert.Equal(new string('e', 499) + "…", row.ErrorSummary);
-        Assert.Null(row.TargetSnapshotJobId);
+        Assert.Null(row.SnapshotJobId);
         await AssertNoSnapshotJobAsync(host);
     }
 
@@ -417,7 +416,7 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
         var stored = Assert.Single(await host.EvaluationsAsync());
         Assert.Equal(returned.Id, stored.Id);
         Assert.Equal(returned.Decision, stored.Decision);
-        Assert.Equal(returned.TargetSnapshotJobId, stored.TargetSnapshotJobId);
+        Assert.Equal(returned.SnapshotJobId, stored.SnapshotJobId);
         return stored;
     }
 

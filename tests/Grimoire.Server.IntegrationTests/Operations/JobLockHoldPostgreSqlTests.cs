@@ -255,7 +255,7 @@ public sealed class JobLockHoldPostgreSqlTests(PostgreSqlFixture fixture, ITestO
             Assert.Empty(guard.Violations);
             Assert.Equal([refresh], guard.ScheduledJobs);
             var evaluation = Assert.Single(await EvaluationsAsync(cancellationToken));
-            Assert.Equal((CatalogSignalDecisions.Queue, (long?)refresh), (evaluation.Decision, evaluation.TargetSnapshotJobId));
+            Assert.Equal((CatalogSignalDecisions.Queue, (long?)refresh), (evaluation.Decision, evaluation.SnapshotJobId));
             Assert.Equal(JobStates.Completed, (await OperationsTestDatabase.ReadJobAsync(fixture, signal, cancellationToken))!.State);
             Assert.Equal(JobStates.Available, (await OperationsTestDatabase.ReadJobAsync(fixture, refresh, cancellationToken))!.State);
 
@@ -309,7 +309,7 @@ public sealed class JobLockHoldPostgreSqlTests(PostgreSqlFixture fixture, ITestO
         Assert.Empty(guard.ScheduledJobs);
         Assert.Equal(0, Volatile.Read(ref enqueueFaults));
         var evaluation = Assert.Single(await EvaluationsAsync(cancellationToken));
-        Assert.Equal((CatalogSignalDecisions.Reuse, (long?)existing.Id), (evaluation.Decision, evaluation.TargetSnapshotJobId));
+        Assert.Equal((CatalogSignalDecisions.Reuse, (long?)existing.Id), (evaluation.Decision, evaluation.SnapshotJobId));
         Assert.Equal([existing.Id], await OperationsTestDatabase.JobIdsAsync(fixture, CatalogJobKinds.RefreshKind, cancellationToken));
         Assert.Equal(existing.Args, (await web.Services.GetRequiredService<IJobReader>().GetAsync(existing.Id, cancellationToken))!.Args);
         Assert.Equal(JobStates.Scheduled, (await OperationsTestDatabase.ReadJobAsync(fixture, existing.Id, cancellationToken))!.State);
@@ -413,12 +413,12 @@ public sealed class JobLockHoldPostgreSqlTests(PostgreSqlFixture fixture, ITestO
         return result.Job;
     }
 
-    private async Task<IReadOnlyList<(Guid Id, string Decision, long? TargetSnapshotJobId)>> EvaluationsAsync(CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<(Guid Id, string Decision, long? SnapshotJobId)>> EvaluationsAsync(CancellationToken cancellationToken)
     {
         await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand(
-            "SELECT id, decision, target_snapshot_job_id FROM public.catalog_refresh_signal_evaluations ORDER BY inserted_at, id",
+            "SELECT id, decision, snapshot_job_id FROM public.catalog_refresh_signal_evaluations ORDER BY inserted_at, id",
             connection);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var rows = new List<(Guid, string, long?)>();

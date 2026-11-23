@@ -146,7 +146,7 @@ internal sealed class CatalogObservationProbe(
         try
         {
             await using var context = await platformContexts.CreateDbContextAsync(cancellationToken);
-            return await context.TargetShapeVersions
+            return await context.ShapeVersions
                 .AsNoTracking()
                 .Where(version => version.Shape == CatalogShape.ShapeName)
                 .Select(version => version.ManifestVersion)

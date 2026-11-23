@@ -29,8 +29,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
     public enum GuardRefusal
     {
         CleanDatabaseWithoutMarker,
-        AdoptedTablesWithoutMarker,
-        PhoenixShapedDatabase
+        TablesWithoutMarker
     }
 
     /// <summary>
@@ -39,26 +38,18 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
     /// </summary>
     [Theory]
     [InlineData(GuardRefusal.CleanDatabaseWithoutMarker, TargetDatabaseRefusalReasons.MarkerMissing)]
-    [InlineData(GuardRefusal.AdoptedTablesWithoutMarker, TargetDatabaseRefusalReasons.AdoptedTablesUnmarked)]
-    [InlineData(GuardRefusal.PhoenixShapedDatabase, TargetDatabaseRefusalReasons.PhoenixMarkers)]
+    [InlineData(GuardRefusal.TablesWithoutMarker, TargetDatabaseRefusalReasons.UnmarkedPublicSchema)]
     public async Task RefusedGuardLeavesTheDatabaseByteIdentical(GuardRefusal refusal, string reason)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        var email = Email;
-        switch (refusal)
+        if (refusal == GuardRefusal.TablesWithoutMarker)
         {
-            case GuardRefusal.AdoptedTablesWithoutMarker:
-                await fixture.MigrateAsync(cancellationToken);
-                await AccountAccessTestData.InsertUserAsync(fixture, UserId, Email, cancellationToken);
-                await fixture.ExecuteTargetAdminAsync(
-                    "DELETE FROM grimoire_platform.target_database_marker;",
-                    cancellationToken);
-                break;
-            case GuardRefusal.PhoenixShapedDatabase:
-                await fixture.CreatePhoenixIdentityAsync(cancellationToken);
-                email = "identity-sentinel-low@example.invalid";
-                break;
+            await fixture.MigrateAsync(cancellationToken);
+            await AccountAccessTestData.InsertUserAsync(fixture, UserId, Email, cancellationToken);
+            await fixture.ExecuteTargetAdminAsync(
+                "DELETE FROM grimoire_platform.database_marker;",
+                cancellationToken);
         }
 
         var before = await fixture.DumpTargetAsync(cancellationToken);
@@ -66,7 +57,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
 
         await using var services = TargetServices.Create(TargetRuntimeMode.PromoteAdmin, fixture.TargetSettings(), logs);
         var refused = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            AccountAccessTestData.RunPromoteAdminAsync(services, email, cancellationToken));
+            AccountAccessTestData.RunPromoteAdminAsync(services, Email, cancellationToken));
 
         Assert.Equal(reason, refused.Reason);
         Assert.False(services.GetRequiredService<ITargetReadinessGate>().IsOpen);
@@ -98,7 +89,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
 
     /// <summary>
     /// After the guard passes, the promotion still verifies the marker's manifest
-    /// version and the adopted shape before writing <c>public.users</c>, as web readiness
+    /// version and the identity shape before writing <c>public.users</c>, as web readiness
     /// does, and a mismatch writes nothing.
     /// </summary>
     [Theory]
@@ -109,7 +100,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
         TargetDatabaseRefusalReasons.IdentityShapeMismatch,
         "trigger")]
     [InlineData(
-        "UPDATE grimoire_platform.target_database_marker SET manifest_version = 'v0';",
+        "UPDATE grimoire_platform.database_marker SET manifest_version = 'v0';",
         TargetDatabaseRefusalReasons.MarkerVersionUnsupported,
         "marker")]
     public async Task MismatchedShapeOrManifestVersionIsRefusedBeforeTheWrite(
@@ -197,32 +188,6 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
             Assert.Equal(after, await fixture.DumpTargetAsync(cancellationToken));
             AssertNoEmailLogged(rerunLogs, email);
         }
-    }
-
-    /// <summary>
-    /// The adopted canonical shape: after the opt-in stamps <c>adopted</c>, promotion
-    /// writes the existing Phoenix user in place and keeps its identifier.
-    /// </summary>
-    [Fact]
-    public async Task AdoptedPhoenixUserIsPromotedInPlace()
-    {
-        var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(cancellationToken);
-        await fixture.CreatePhoenixIdentityAsync(cancellationToken);
-        var identity = await fixture.ReadTargetIdentityAsync(cancellationToken);
-        await fixture.MigrateAsync(cancellationToken, new TargetMigrationArguments(false, identity, null));
-
-        await using var services = TargetServices.Create(TargetRuntimeMode.PromoteAdmin, WebRoleOnly());
-        var result = await AccountAccessTestData.RunPromoteAdminAsync(
-            services,
-            "Identity-Sentinel-Low@Example.Invalid",
-            cancellationToken);
-
-        Assert.Equal(AdministratorPromotionOutcome.Promoted, result.Outcome);
-        Assert.Equal(Guid.Parse("00000000-0000-0000-0000-000000000002"), result.UserId);
-        Assert.Equal(2L, await fixture.ScalarTargetAdminAsync<long>(
-            "SELECT count(*) FROM public.users WHERE is_admin",
-            cancellationToken));
     }
 
     /// <summary>Every context the promotion uses connects as the web role.</summary>

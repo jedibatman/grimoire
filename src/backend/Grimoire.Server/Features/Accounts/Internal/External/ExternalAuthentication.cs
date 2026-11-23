@@ -311,7 +311,7 @@ internal sealed class ExternalProviderCatalog(IOptionsMonitor<AccountsOptions> o
 /// <list type="bullet">
 /// <item>the redirect URI uses the <c>Identity:Issuer</c> origin;</item>
 /// <item>a validated ID token must carry the discovery issuer (which is the configured
-/// authority) and a non-empty subject that fit the adopted columns; its issuer, subject,
+/// authority) and a non-empty subject that fit the identity columns; its issuer, subject,
 /// and claims become protected items, and UserInfo claims are merged into the claims, its
 /// email only together with its own <c>email_verified</c>;</item>
 /// <item>the validated callback is stored for <c>/auth/{slug}/complete</c>;</item>
@@ -325,7 +325,7 @@ internal sealed class ExternalOidcEvents(
     ExternalStateLedger states,
     ILoggerFactory loggers) : OpenIdConnectEvents
 {
-    /// <summary>The adopted columns are <c>varchar(255)</c>.</summary>
+    /// <summary>The identity columns are <c>varchar(255)</c>.</summary>
     public const int MaxColumnLength = 255;
 
     /// <summary>

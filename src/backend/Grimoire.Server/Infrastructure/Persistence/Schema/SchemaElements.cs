@@ -1,6 +1,6 @@
-namespace Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
+namespace Grimoire.Server.Infrastructure.Persistence.Schema;
 
-// One record per Decision 4 element class. The manifest deserializes into these
+// One record per schema element class. The manifest deserializes into these
 // records and the pg_catalog projection reads into them, so both sides produce
 // canonical lines through the same serializer. Types are namespace plus name with
 // the raw typmod (for example pg_catalog.varchar 259 is character varying(255)).

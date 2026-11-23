@@ -1,6 +1,5 @@
 using Grimoire.Server.Configuration;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
 
 namespace Grimoire.Server.Infrastructure.Diagnostics;
 
@@ -100,7 +99,6 @@ internal static partial class TargetDiagnosticEvents
         return mode switch
         {
             TargetRuntimeMode.Migrate => "migrate",
-            TargetRuntimeMode.InspectLegacyIdentity => "inspect_legacy_identity",
             TargetRuntimeMode.PromoteAdmin => "promote_admin",
             TargetRuntimeMode.Worker => "worker",
             TargetRuntimeMode.CatalogBootstrap => "catalog_bootstrap",
@@ -109,23 +107,6 @@ internal static partial class TargetDiagnosticEvents
             TargetRuntimeMode.Jobs => "jobs",
             _ => "web"
         };
-    }
-
-    public static void TargetDatabaseGuardFallback(ILogger logger, string connectionName)
-    {
-        var connection = connectionName switch
-        {
-            PersistenceConfiguration.LegacyIdentityInspectionConnectionName =>
-                "legacy_identity_inspection",
-            _ => "unknown"
-        };
-
-        LogTargetDatabaseGuardFallback(
-            logger,
-            LifecycleTraceId,
-            "target_database_guard",
-            "name_comparison",
-            connection);
     }
 
     public static void TargetDatabaseRefused(
@@ -189,7 +170,6 @@ internal static partial class TargetDiagnosticEvents
         var outcome = intent switch
         {
             TargetMigrationIntent.Create => "created",
-            TargetMigrationIntent.Adopt => "adopted",
             TargetMigrationIntent.Restamp => "restamped",
             _ => "verified"
         };
@@ -255,17 +235,7 @@ internal static partial class TargetDiagnosticEvents
     // Event 1203 (PlatformWebRoleNotConfigured) is retired: a missing web role is now
     // the process failure target_migration_web_role_missing (event 1900).
 
-    [LoggerMessage(
-        EventId = 1204,
-        EventName = "TargetDatabaseGuardFallback",
-        Level = LogLevel.Warning,
-        Message = "Target database guard traceId={traceId} route={route} outcome={outcome} connection={connection}: the legacy connection's server identity is unreadable, so host, port, and database name were compared instead")]
-    private static partial void LogTargetDatabaseGuardFallback(
-        ILogger logger,
-        string traceId,
-        string route,
-        string outcome,
-        string connection);
+    // Event 1204 is retired.
 
     [LoggerMessage(
         EventId = 1205,
@@ -354,87 +324,7 @@ internal static partial class TargetDiagnosticEvents
         string? catalogState,
         string reason);
 
-    /// <summary>
-    /// The single <c>inspect-legacy-identity</c> event: the manifest outcome, the
-    /// mismatched object class, and aggregate counts (null when the shape mismatches).
-    /// It carries no email, hash, subject, claim, provider name, or connection string.
-    /// </summary>
-    public static void LegacyIdentityInspected(
-        ILogger logger,
-        LegacyIdentityShapeComparison comparison,
-        LegacyIdentityInventory? inventory,
-        string? connectionIdentity)
-    {
-        ArgumentNullException.ThrowIfNull(comparison);
-
-        var level = comparison.Matches ? LogLevel.Information : LogLevel.Warning;
-        if (!logger.IsEnabled(level))
-        {
-            return;
-        }
-
-        var safeManifestVersion = SafeToken(comparison.ManifestVersion, "unknown");
-        var safeObjectClass = comparison.Matches
-            ? "none"
-            : SafeToken(comparison.MismatchedObjectClass ?? "unknown", "unknown");
-        var safeConnectionIdentity = SafeConnectionIdentity(connectionIdentity);
-
-        LogLegacyIdentityInspected(
-            logger,
-            level,
-            LifecycleTraceId,
-            "inspect_legacy_identity",
-            comparison.Matches ? "matched" : "mismatched",
-            0,
-            safeManifestVersion,
-            safeObjectClass,
-            safeConnectionIdentity,
-            inventory?.Users,
-            inventory?.ConfirmedUsers,
-            inventory?.Administrators,
-            inventory?.FreeTierUsers,
-            inventory?.PremiumTierUsers,
-            inventory?.NullPasswords,
-            inventory?.BcryptCost04To09,
-            inventory?.BcryptCost10To11,
-            inventory?.BcryptCost12,
-            inventory?.BcryptCost13To31,
-            inventory?.OtherPasswords,
-            inventory?.ExternalIdentities,
-            inventory?.DistinctProviders,
-            inventory?.DuplicateCaseFoldedEmails,
-            inventory?.DuplicateIssuerSubjects);
-    }
-
-    [LoggerMessage(
-        EventId = 1310,
-        EventName = "LegacyIdentityInspected",
-        Message = "Legacy identity inspection traceId={traceId} route={route} outcome={outcome} elapsedMs={elapsedMs} manifestVersion={manifestVersion} objectClass={objectClass} connectionIdentity={connectionIdentity} users={users} confirmedUsers={confirmedUsers} administrators={administrators} freeTierUsers={freeTierUsers} premiumTierUsers={premiumTierUsers} nullPasswords={nullPasswords} bcryptCost04To09={bcryptCost04To09} bcryptCost10To11={bcryptCost10To11} bcryptCost12={bcryptCost12} bcryptCost13To31={bcryptCost13To31} otherPasswords={otherPasswords} externalIdentities={externalIdentities} distinctProviders={distinctProviders} duplicateCaseFoldedEmails={duplicateCaseFoldedEmails} duplicateIssuerSubjects={duplicateIssuerSubjects}")]
-    private static partial void LogLegacyIdentityInspected(
-        ILogger logger,
-        LogLevel level,
-        string traceId,
-        string route,
-        string outcome,
-        double elapsedMs,
-        string manifestVersion,
-        string objectClass,
-        string connectionIdentity,
-        long? users,
-        long? confirmedUsers,
-        long? administrators,
-        long? freeTierUsers,
-        long? premiumTierUsers,
-        long? nullPasswords,
-        long? bcryptCost04To09,
-        long? bcryptCost10To11,
-        long? bcryptCost12,
-        long? bcryptCost13To31,
-        long? otherPasswords,
-        long? externalIdentities,
-        long? distinctProviders,
-        long? duplicateCaseFoldedEmails,
-        long? duplicateIssuerSubjects);
+    // Event 1310 is retired.
 
     /// <summary>
     /// The logger category of identity events (design Decision 17). Each event records
@@ -859,13 +749,5 @@ internal static partial class TargetDiagnosticEvents
                    character is >= 'a' and <= 'z' or >= '0' and <= '9' or '_')
             ? value
             : fallback;
-    }
-
-    private static string SafeConnectionIdentity(string? value)
-    {
-        return value is { Length: 64 } && value.All(static character =>
-            character is >= '0' and <= '9' or >= 'a' and <= 'f')
-            ? value
-            : "none";
     }
 }

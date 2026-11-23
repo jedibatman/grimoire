@@ -1,15 +1,15 @@
 namespace Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 
 /// <summary>
-/// <c>migrate --print-target-identity</c>: reads the server identity and database name
+/// <c>migrate --print-database-identity</c>: reads the server identity and database name
 /// of the migration connection's database and prints <c>&lt;server-identity&gt;:&lt;database&gt;</c>.
-/// It uses the legacy hardening (read-only transactions, no caller Options) and the
-/// per-statement read-only command policy, runs no migrations, refuses nothing, and
-/// writes nothing, so it works on the canonical database and on a restored one.
+/// It uses the hardened read-only connection (read-only transactions, no caller Options)
+/// and the per-statement read-only command policy, runs no migrations, refuses nothing,
+/// and writes nothing, so it works on any reachable database, a restored one included.
 /// </summary>
 public static class TargetIdentityPreflight
 {
-    public const string ApplicationName = "grimoire-target-identity-preflight";
+    public const string ApplicationName = "grimoire-identity-preflight";
 
     public static async Task<TargetDatabaseIdentity> RunAsync(
         string connectionString,
@@ -19,7 +19,7 @@ public static class TargetIdentityPreflight
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         ArgumentNullException.ThrowIfNull(output);
 
-        var hardened = LegacyReadOnlyConnection.Create(
+        var hardened = ReadOnlyConnection.Create(
             connectionString,
             "ConnectionStrings:PlatformMigrations",
             ApplicationName);

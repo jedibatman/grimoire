@@ -8,13 +8,12 @@ namespace Grimoire.Server.Features.Collection.Internal.Persistence;
 
 /// <summary>
 /// The <c>migrate</c> step at <see cref="TargetMigrationStepOrder.CollectionShape"/>
-/// (design Decision 2). In one transaction on the lock connection it creates the v1
-/// collection shape when <c>public.cards</c> is absent, or verifies an existing one exactly;
-/// then it compares the result with the manifest and stamps the <c>collection</c> row of
-/// <c>grimoire_platform.target_shape_versions</c>. Every refusal the database can cause is
-/// decided by the read-only <see cref="PreflightAsync"/> too, so an adoption run refuses
-/// before the identity step stamps the marker. It also owns the web-role grants and facts
-/// for <c>cards</c>.
+/// In one transaction on the lock connection it creates the v1 collection shape when
+/// <c>public.cards</c> is absent, or verifies an existing one exactly; then it compares the
+/// result with the manifest and stamps the <c>collection</c> row of
+/// <c>grimoire_platform.shape_versions</c>. Every refusal the database can cause is decided
+/// by the read-only <see cref="PreflightAsync"/> too, so a refused run changes nothing. It
+/// also owns the web-role grants and facts for <c>cards</c>.
 /// </summary>
 internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) : ITargetMigrationStep
 {
@@ -39,13 +38,7 @@ internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) :
 
     public const string TypeCollisionObjectClass = "type";
 
-    /// <summary>The step created <c>cards</c>.</summary>
-    public const string OriginCreated = "created";
-
-    /// <summary>The step verified a <c>cards</c> it did not create.</summary>
-    public const string OriginAdopted = "adopted";
-
-    private const string ShapeVersionsTable = "grimoire_platform.target_shape_versions";
+    private const string ShapeVersionsTable = "grimoire_platform.shape_versions";
 
     private const string TableSql = """
         SELECT count(*)::integer,
@@ -100,11 +93,10 @@ internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) :
         """;
 
     private const string StampSql = $"""
-        INSERT INTO {ShapeVersionsTable} (shape, manifest_version, origin, stamped_at)
-        VALUES (@shape, @version, @origin, now())
+        INSERT INTO {ShapeVersionsTable} (shape, manifest_version, stamped_at)
+        VALUES (@shape, @version, now())
         ON CONFLICT (shape) DO UPDATE
         SET manifest_version = excluded.manifest_version,
-            origin = excluded.origin,
             stamped_at = excluded.stamped_at
         """;
 
@@ -188,9 +180,7 @@ internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) :
             static row => row.IsDBNull(0) ? null : row.GetString(0),
             cancellationToken);
 
-        // A create records origin created. A verify that finds the current row writes
-        // nothing; otherwise it records origin adopted, since the step did not create the
-        // table it verified.
+        // A verify that finds the current row writes nothing.
         if (action == CollectionShapeAction.Create ||
             stamped.Count == 0 ||
             stamped[0] != CollectionShape.ManifestVersion)
@@ -198,9 +188,6 @@ internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) :
             await using var stamp = new NpgsqlCommand(StampSql, run.LockConnection, transaction);
             stamp.Parameters.AddWithValue("shape", CollectionShape.ShapeName);
             stamp.Parameters.AddWithValue("version", CollectionShape.ManifestVersion);
-            stamp.Parameters.AddWithValue(
-                "origin",
-                action == CollectionShapeAction.Create ? OriginCreated : OriginAdopted);
             await stamp.ExecuteNonQueryAsync(cancellationToken);
         }
 

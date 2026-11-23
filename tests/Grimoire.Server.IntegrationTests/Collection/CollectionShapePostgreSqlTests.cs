@@ -3,7 +3,7 @@ using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Contracts;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
+using Grimoire.Server.Infrastructure.Persistence.Schema;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.Persistence;
@@ -25,12 +25,10 @@ public sealed class CollectionShapePostgreSqlTestGroup : ICollectionFixture<Post
 }
 
 /// <summary>
-/// The <c>migrate</c> collection shape step and its grants and facts (migrate-collection
-/// task 2.2, design Decision 2), through the production <c>migrate</c> against a real
-/// PostgreSQL 16 server: create on a clean database, verify of the database Phoenix's own
-/// migrations built (the pinned <c>phoenix-migrated.schema.sql</c>), every refusal by
-/// object class and by ownership, the collection state the gate derives from the shape
-/// rows, and the web role's privileges on <c>cards</c>.
+/// The <c>migrate</c> collection shape step and its grants and facts, through the
+/// production <c>migrate</c> against a real PostgreSQL 16 server: create, exact verify,
+/// every refusal by object class and by ownership, the collection state the gate derives
+/// from the shape rows, and the web role's privileges on <c>cards</c>.
 /// </summary>
 [Collection(CollectionShapePostgreSqlTestGroup.Name)]
 public sealed class CollectionShapePostgreSqlTests(PostgreSqlFixture fixture)
@@ -42,15 +40,18 @@ public sealed class CollectionShapePostgreSqlTests(PostgreSqlFixture fixture)
     // Create.
 
     [Fact]
-    public async Task CleanDatabaseGetsTheV1ShapeStampedCreated()
+    public async Task CleanDatabaseGetsTheV1ShapeAndIsStamped()
     {
         await fixture.ResetAsync(Cancellation);
 
         await fixture.MigrateAsync(Cancellation);
 
         Assert.Equal("v1", CollectionShape.ManifestVersion);
-        Assert.Equal(("v1", CollectionShapeStep.OriginCreated), ShapeRow(await ReadShapeRowAsync()));
+        Assert.Equal("v1", (await ReadShapeRowAsync())!.Value.Version);
         Assert.Null(await MismatchAsync());
+        Assert.Equal(
+            CollectionShape.Manifest.Lines.Order(StringComparer.Ordinal),
+            (await ProjectCollectionAsync()).Order(StringComparer.Ordinal));
         Assert.Equal(
             PostgreSqlFixture.TargetMigrator,
             await fixture.ScalarTargetAdminAsync<string>(
@@ -75,73 +76,17 @@ public sealed class CollectionShapePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Contains(logs.Entries, static entry => entry.EventId.Id == 1701);
     }
 
+    /// <summary>A missing <c>collection</c> row on a verified database is restamped.</summary>
     [Fact]
-    public async Task AdoptedIdentityOnlyDatabaseGetsTheShapeStampedCreated()
-    {
-        await fixture.ResetAsync(Cancellation);
-        await fixture.CreatePhoenixIdentityAsync(Cancellation);
-        using var logs = new TestLogCollectorProvider();
-
-        await fixture.MigrateAsync(Cancellation, Adopt(await fixture.ReadTargetIdentityAsync(Cancellation)), logs);
-
-        Assert.Equal(("v1", CollectionShapeStep.OriginCreated), ShapeRow(await ReadShapeRowAsync()));
-        Assert.Null(await MismatchAsync());
-        Assert.Contains(logs.Entries, static entry => entry.EventId.Id == 1700);
-    }
-
-    // Verify.
-
-    /// <summary>
-    /// The manifest is the capture: the projection of the database Phoenix's own migrations
-    /// built is exactly the manifest's lines.
-    /// </summary>
-    [Fact]
-    public async Task TheManifestIsExactlyThePhoenixMigratedShape()
-    {
-        await LoadPhoenixMigratedAsync();
-
-        var observed = await ProjectCollectionAsync();
-
-        Assert.Equal(
-            CollectionShape.Manifest.Lines.Order(StringComparer.Ordinal),
-            observed.Order(StringComparer.Ordinal));
-    }
-
-    /// <summary>
-    /// An adoption run on the Phoenix-migrated database verifies <c>cards</c> exactly,
-    /// keeps its rows, and stamps origin <c>adopted</c>; a later run writes nothing.
-    /// </summary>
-    [Fact]
-    public async Task PhoenixMigratedDatabaseIsVerifiedAndStampedAdopted()
-    {
-        await LoadPhoenixMigratedAsync();
-        var shapeBefore = await DumpCollectionAsync();
-
-        await fixture.MigrateAsync(Cancellation, Adopt(await fixture.ReadTargetIdentityAsync(Cancellation)));
-        var row = await ReadShapeRowAsync();
-        await fixture.MigrateAsync(Cancellation);
-
-        Assert.Equal(("v1", CollectionShapeStep.OriginAdopted), ShapeRow(row));
-        Assert.Equal(row, await ReadShapeRowAsync());
-        Assert.Equal(shapeBefore, await DumpCollectionAsync());
-    }
-
-    /// <summary>
-    /// A missing <c>collection</c> row on a verified database is restamped
-    /// <c>adopted</c>, because the step did not create the table it verified.
-    /// </summary>
-    [Fact]
-    public async Task AMissingRowOnAVerifiedTableIsStampedAdopted()
+    public async Task AMissingRowOnAVerifiedTableIsRestamped()
     {
         await fixture.ResetAsync(Cancellation);
         await fixture.MigrateAsync(Cancellation);
-        await fixture.ExecuteTargetMigratorAsync(
-            "DELETE FROM grimoire_platform.target_shape_versions WHERE shape = 'collection';",
-            Cancellation);
+        await SetCollectionRowAsync(null);
 
         await fixture.MigrateAsync(Cancellation);
 
-        Assert.Equal(("v1", CollectionShapeStep.OriginAdopted), ShapeRow(await ReadShapeRowAsync()));
+        Assert.Equal("v1", (await ReadShapeRowAsync())!.Value.Version);
     }
 
     // Refusals.
@@ -157,8 +102,6 @@ public sealed class CollectionShapePostgreSqlTests(PostgreSqlFixture fixture)
             "constraint"
         },
         { "ALTER TABLE public.cards DROP CONSTRAINT cards_catalog_print_id_fkey;", "constraint" },
-        { "ALTER TABLE public.cards RENAME CONSTRAINT cards_user_id_fkey TO items_user_id_fkey;", "constraint" },
-        { "ALTER TABLE public.cards RENAME CONSTRAINT cards_pkey TO items_pkey;", "index" },
         { "ALTER TABLE public.cards ADD CONSTRAINT cards_quantity_check CHECK (quantity > 0);", "constraint" },
         { "ALTER TABLE public.cards ENABLE ROW LEVEL SECURITY;", "table" },
         { "ALTER TABLE public.cards ADD COLUMN extra text;", "column" },
@@ -204,41 +147,6 @@ public sealed class CollectionShapePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.All(logs.Entries, entry => Assert.All(forbidden, text => Assert.DoesNotContain(text, entry.SearchableText, StringComparison.OrdinalIgnoreCase)));
     }
 
-    /// <summary>
-    /// On an adoption run every collection refusal comes from the read-only preflight, so
-    /// the identity step never stamps the marker and nothing changes.
-    /// </summary>
-    [Theory]
-    [InlineData("ALTER TABLE public.cards ADD COLUMN extra text;", false, CollectionShapeStep.ShapeMismatchReason, "column")]
-    [InlineData("ALTER TABLE public.cards DROP CONSTRAINT cards_catalog_print_id_fkey; ALTER TABLE public.cards ADD CONSTRAINT cards_catalog_print_id_fkey FOREIGN KEY (catalog_print_id) REFERENCES public.catalog_prints(id) ON DELETE RESTRICT;", false, CollectionShapeStep.ShapeMismatchReason, "constraint")]
-    [InlineData("ALTER TABLE public.cards OWNER TO CURRENT_USER;", true, CollectionShapeStep.OwnershipReason, CollectionShapeStep.OwnershipObjectClass)]
-    public async Task AnAdoptionRunRefusesEveryCollectionProblemBeforeTheMarkerStamp(
-        string tamperSql,
-        bool asAdministrator,
-        string reason,
-        string objectClass)
-    {
-        await LoadPhoenixMigratedAsync();
-        if (asAdministrator)
-        {
-            await fixture.ExecuteTargetAdminAsync(tamperSql, Cancellation);
-        }
-        else
-        {
-            await fixture.ExecuteTargetMigratorAsync(tamperSql, Cancellation);
-        }
-
-        var identity = await fixture.ReadTargetIdentityAsync(Cancellation);
-        var before = await fixture.DumpTargetAsync(Cancellation);
-
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            fixture.MigrateAsync(Cancellation, Adopt(identity)));
-
-        Assert.Equal((reason, objectClass), (refusal.Reason, refusal.ObjectClass));
-        Assert.Equal(before, await fixture.DumpTargetAsync(Cancellation));
-        Assert.Equal(0L, await CountPlatformSchemasAsync());
-    }
-
     /// <summary>A <c>cards</c> the migration role does not own is refused as ownership, by event <c>1703</c>.</summary>
     [Fact]
     public async Task ACardsTableTheMigrationRoleDoesNotOwnIsRefusedAsOwnership()
@@ -261,29 +169,26 @@ public sealed class CollectionShapePostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
-    /// Before a create, an adopted <c>users</c> the migration role neither owns nor may
-    /// reference is refused as ownership in preflight, before the marker stamp.
+    /// Before a create, a <c>users</c> the migration role neither owns nor may reference
+    /// is refused as ownership in preflight, before any change.
     /// </summary>
     [Fact]
     public async Task AnUnreferenceableUsersTableIsRefusedAsOwnershipBeforeACreate()
     {
-        await fixture.ResetAsync(Cancellation);
-        await fixture.CreatePhoenixIdentityAsync(Cancellation);
+        await MigrateWithoutCardsAsync();
         await fixture.ExecuteTargetAdminAsync(
             $"ALTER TABLE public.users OWNER TO CURRENT_USER; REVOKE REFERENCES ON TABLE public.users FROM {PostgreSqlFixture.TargetMigrator};",
             Cancellation);
-        var identity = await fixture.ReadTargetIdentityAsync(Cancellation);
         var before = await fixture.DumpTargetAsync(Cancellation);
         using var logs = new TestLogCollectorProvider();
 
         var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            fixture.MigrateAsync(Cancellation, Adopt(identity), logs));
+            fixture.MigrateAsync(Cancellation, logs: logs));
 
         Assert.Equal(
             (CollectionShapeStep.OwnershipReason, CollectionShapeStep.OwnershipObjectClass),
             (refusal.Reason, refusal.ObjectClass));
         Assert.Equal(before, await fixture.DumpTargetAsync(Cancellation));
-        Assert.Equal(0L, await CountPlatformSchemasAsync());
         Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1703);
     }
 
@@ -296,74 +201,64 @@ public sealed class CollectionShapePostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task AnUnreferenceableCatalogPrintsTableIsRefusedBeforeACreate()
     {
-        await LoadPhoenixMigratedAsync();
-        await fixture.ExecuteTargetMigratorAsync("DROP TABLE public.cards;", Cancellation);
+        await MigrateWithoutCardsAsync();
         await fixture.ExecuteTargetAdminAsync("ALTER TABLE public.catalog_prints OWNER TO CURRENT_USER;", Cancellation);
-        var identity = await fixture.ReadTargetIdentityAsync(Cancellation);
         var before = await fixture.DumpTargetAsync(Cancellation);
 
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            fixture.MigrateAsync(Cancellation, Adopt(identity)));
+        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() => fixture.MigrateAsync(Cancellation));
 
         Assert.Equal(CatalogShapeStep.OwnershipReason, refusal.Reason);
         Assert.Equal(before, await fixture.DumpTargetAsync(Cancellation));
-        Assert.Equal(0L, await CountPlatformSchemasAsync());
     }
 
     /// <summary>
-    /// <c>REFERENCES</c> on an adopted <c>users</c> another role owns is enough for the
-    /// create: the foreign key needs nothing more.
+    /// <c>REFERENCES</c> on a <c>users</c> another role owns is enough for the create: the
+    /// foreign key needs nothing more.
     /// </summary>
     [Fact]
     public async Task AReferenceableUsersTableAnotherRoleOwnsAllowsTheCreate()
     {
-        await fixture.ResetAsync(Cancellation);
-        await fixture.CreatePhoenixIdentityAsync(Cancellation);
+        await MigrateWithoutCardsAsync();
         await fixture.ExecuteTargetAdminAsync(
             $"""
             ALTER TABLE public.users OWNER TO CURRENT_USER;
             GRANT SELECT, INSERT, UPDATE, DELETE, REFERENCES ON TABLE public.users TO {PostgreSqlFixture.TargetMigrator} WITH GRANT OPTION;
             """,
             Cancellation);
-        var identity = await fixture.ReadTargetIdentityAsync(Cancellation);
 
         // Only the collection preflight is under test: a later step may still refuse a
         // users table it does not own, but never as a collection refusal.
-        var failure = await Record.ExceptionAsync(() => fixture.MigrateAsync(Cancellation, Adopt(identity)));
+        var failure = await Record.ExceptionAsync(() => fixture.MigrateAsync(Cancellation));
 
         Assert.False(
             failure is TargetDatabaseRefusedException { Reason: CollectionShapeStep.OwnershipReason },
             failure?.ToString());
         if (failure is null)
         {
-            Assert.Equal(("v1", CollectionShapeStep.OriginCreated), ShapeRow(await ReadShapeRowAsync()));
+            Assert.Equal("v1", (await ReadShapeRowAsync())!.Value.Version);
         }
     }
 
-    /// <summary>Another relation already holding a name the create would add is refused before any change.</summary>
+    /// <summary>Another relation or type already holding a name the create would add is refused before any change.</summary>
     [Theory]
     [InlineData("CREATE SEQUENCE public.cards_user_id_name_index;", CollectionShapeStep.NameCollisionObjectClass)]
     [InlineData("CREATE TYPE public.cards AS ENUM ('card');", CollectionShapeStep.TypeCollisionObjectClass)]
     [InlineData("CREATE DOMAIN public.cards AS text;", CollectionShapeStep.TypeCollisionObjectClass)]
     public async Task ANameTheCreateWouldAddIsRefusedBeforeAnyChange(string sql, string objectClass)
     {
-        await fixture.ResetAsync(Cancellation);
-        await fixture.CreatePhoenixIdentityAsync(Cancellation);
+        await MigrateWithoutCardsAsync();
         await fixture.ExecuteTargetMigratorAsync(sql, Cancellation);
-        var identity = await fixture.ReadTargetIdentityAsync(Cancellation);
         var before = await fixture.DumpTargetAsync(Cancellation);
 
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            fixture.MigrateAsync(Cancellation, Adopt(identity)));
+        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() => fixture.MigrateAsync(Cancellation));
 
         Assert.Equal((CollectionShapeStep.NameCollisionReason, objectClass), (refusal.Reason, refusal.ObjectClass));
         Assert.Equal(before, await fixture.DumpTargetAsync(Cancellation));
-        Assert.Equal(0L, await CountPlatformSchemasAsync());
     }
 
     /// <summary>
-    /// <c>cards</c> is a registered adopted table: on an unmarked database it is refused by
-    /// the guard before platform migrations or any step run.
+    /// <c>cards</c> on an unmarked database is refused by the guard before platform
+    /// migrations or any step run.
     /// </summary>
     [Fact]
     public async Task ACardsTableOnAnUnmarkedDatabaseIsRefusedBeforeAnyChange()
@@ -374,7 +269,7 @@ public sealed class CollectionShapePostgreSqlTests(PostgreSqlFixture fixture)
 
         var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() => fixture.MigrateAsync(Cancellation));
 
-        Assert.Equal(TargetDatabaseRefusalReasons.AdoptedTablesUnmarked, refusal.Reason);
+        Assert.Equal(TargetDatabaseRefusalReasons.UnmarkedPublicSchema, refusal.Reason);
         Assert.Equal(before, await fixture.DumpTargetAsync(Cancellation));
     }
 
@@ -486,7 +381,7 @@ public sealed class CollectionShapePostgreSqlTests(PostgreSqlFixture fixture)
                      "TRUNCATE public.cards",
                      "ALTER TABLE public.cards ADD COLUMN extra text",
                      "CREATE INDEX web_cards_index ON public.cards (name)",
-                     "UPDATE grimoire_platform.target_shape_versions SET origin = 'web' WHERE shape = 'collection'"
+                     "UPDATE grimoire_platform.shape_versions SET manifest_version = 'v0' WHERE shape = 'collection'"
                  })
         {
             var denied = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(connection, sql));
@@ -548,25 +443,13 @@ public sealed class CollectionShapePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Contains("it owns the collection table", await ViolationsAsync(PostgreSqlFixture.TargetWeb));
     }
 
-    private static TargetMigrationArguments Adopt(TargetDatabaseIdentity identity) => new(false, identity, null);
-
-    private static (string Version, string Origin) ShapeRow((string Version, string Origin, DateTime StampedAt)? row)
-    {
-        Assert.NotNull(row);
-        return (row.Value.Version, row.Value.Origin);
-    }
-
-    private async Task LoadPhoenixMigratedAsync()
+    /// <summary>A migrated database without <c>cards</c> or its shape row, so the next run creates it.</summary>
+    private async Task MigrateWithoutCardsAsync()
     {
         await fixture.ResetAsync(Cancellation);
-        await fixture.LoadPhoenixMigratedSchemaAsync(Cancellation);
-    }
-
-    private Task<long> CountPlatformSchemasAsync()
-    {
-        return fixture.ScalarTargetAdminAsync<long>(
-            "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname = 'grimoire_platform'",
-            Cancellation);
+        await fixture.MigrateAsync(Cancellation);
+        await fixture.ExecuteTargetMigratorAsync("DROP TABLE public.cards;", Cancellation);
+        await SetCollectionRowAsync(null);
     }
 
     private async Task SetCollectionRowAsync(string? version)
@@ -575,10 +458,10 @@ public sealed class CollectionShapePostgreSqlTests(PostgreSqlFixture fixture)
         await connection.OpenAsync(Cancellation);
         await using var command = new NpgsqlCommand(
             version is null
-                ? "DELETE FROM grimoire_platform.target_shape_versions WHERE shape = 'collection';"
+                ? "DELETE FROM grimoire_platform.shape_versions WHERE shape = 'collection';"
                 : """
-                  INSERT INTO grimoire_platform.target_shape_versions (shape, manifest_version, origin, stamped_at)
-                  VALUES ('collection', @version, 'created', now())
+                  INSERT INTO grimoire_platform.shape_versions (shape, manifest_version, stamped_at)
+                  VALUES ('collection', @version, now())
                   ON CONFLICT (shape) DO UPDATE SET manifest_version = excluded.manifest_version;
                   """,
             connection);
@@ -590,12 +473,12 @@ public sealed class CollectionShapePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(1, await command.ExecuteNonQueryAsync(Cancellation));
     }
 
-    private async Task<(string Version, string Origin, DateTime StampedAt)?> ReadShapeRowAsync()
+    private async Task<(string Version, DateTime StampedAt)?> ReadShapeRowAsync()
     {
         await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
         await connection.OpenAsync(Cancellation);
         await using var command = new NpgsqlCommand(
-            "SELECT manifest_version, origin, stamped_at FROM grimoire_platform.target_shape_versions WHERE shape = 'collection'",
+            "SELECT manifest_version, stamped_at FROM grimoire_platform.shape_versions WHERE shape = 'collection'",
             connection);
         await using var reader = await command.ExecuteReaderAsync(Cancellation);
         if (!await reader.ReadAsync(Cancellation))
@@ -603,7 +486,7 @@ public sealed class CollectionShapePostgreSqlTests(PostgreSqlFixture fixture)
             return null;
         }
 
-        return (reader.GetString(0), reader.GetString(1), reader.GetDateTime(2));
+        return (reader.GetString(0), reader.GetDateTime(1));
     }
 
     private async Task<string?> MismatchAsync()
@@ -617,7 +500,7 @@ public sealed class CollectionShapePostgreSqlTests(PostgreSqlFixture fixture)
     {
         await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
         await connection.OpenAsync(Cancellation);
-        var snapshot = await LegacyIdentityShapeProjection.ReadAsync(
+        var snapshot = await SchemaProjection.ReadAsync(
             new ReadOnlyStatementExecutor(connection, null),
             [CollectionShape.QualifiedTableName],
             [],

@@ -115,7 +115,7 @@ The catalog and settings pages need a signed-in session. The target delivers no 
 - The mailbox lives in process memory: a restart empties it, and it keeps the newest 500 messages.
 - If no new mail arrives, the per-email mail cap ([Target Identity Limits](#target-identity-limits)) may have suppressed it: the page still says to check your email. Reuse a link already in the mailbox, wait, or restart the backend.
 - `Identity:MailPreview:Enabled` is on in `appsettings.Development.json`, and Compose sets `Identity__MailPreview__Enabled` and `Identity__Issuer` on `target-web`. [Local Security Boundary](../operations/target-operations.md#local-security-boundary) covers who can reach the preview and where it is refused.
-- A leftover `Target:BootstrapPrincipal` setting, such as a `Target__BootstrapPrincipal__Enabled` shell variable, fails startup with `target_configuration_invalid`. Remove it; there is no replacement switch.
+- A leftover `Target:BootstrapPrincipal` setting, such as a `Target__BootstrapPrincipal__Enabled` shell variable, is ignored. Remove it; there is no replacement switch.
 
 To test settings and email change:
 

@@ -63,7 +63,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Platform: *platform-connection
       ConnectionStrings__PlatformMigrations: *migrations-connection
-      Target__Platform__WebRole: grimoire_web
+      Platform__WebRole: grimoire_web
       # Client redirect URIs resolve against this issuer, so it must match target-web's.
       Identity__Issuer: http://localhost:4100
     depends_on:

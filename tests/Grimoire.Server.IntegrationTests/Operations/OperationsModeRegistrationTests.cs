@@ -24,7 +24,7 @@ public sealed class OperationsModeRegistrationTests
     {
         ["ConnectionStrings:Platform"] = "Host=127.0.0.1;Port=1;Database=grimoire_unreachable;Username=target_web;Password=unused",
         ["ConnectionStrings:PlatformMigrations"] = "Host=127.0.0.1;Port=1;Database=grimoire_unreachable;Username=target_migrator;Password=unused",
-        ["Target:Platform:WebRole"] = PostgreSqlFixture.TargetWeb
+        ["Platform:WebRole"] = PostgreSqlFixture.TargetWeb
     };
 
     [Fact]

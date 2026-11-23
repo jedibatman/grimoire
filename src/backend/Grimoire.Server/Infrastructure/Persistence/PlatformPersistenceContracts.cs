@@ -30,7 +30,7 @@ public sealed record PlatformReadinessResult(bool IsReady, string? Reason)
 
 /// <summary>
 /// The process's readiness gate. It starts closed. In <c>web</c> it opens once the
-/// target-database guard, the adopted-shape check, and every
+/// database guard, the identity-shape check, and every
 /// <see cref="ITargetReadinessCheck"/> pass; in a one-shot mode that runs the guard it
 /// opens once the guard passes. While it is closed the gate-aware read-only command
 /// interceptor refuses every write, and <c>web</c> skips authentication.
@@ -80,7 +80,7 @@ public interface ITargetMigrationStep
 /// </summary>
 public static class TargetMigrationStepOrder
 {
-    /// <summary>Step 3: create the adopted identity shape, or verify it, and stamp the marker.</summary>
+    /// <summary>Step 3: create the identity shape, or verify it, and stamp the marker.</summary>
     public const int IdentityShape = 300;
 
     /// <summary>Step 4: the <c>grimoire_identity</c> EF Core migrations.</summary>
@@ -103,15 +103,15 @@ public static class TargetMigrationStepOrder
     public const int OperationsMigrations = 650;
 
     /// <summary>
-    /// Create, upgrade, or verify the target-owned catalog shape (manifest v3) and stamp
-    /// its <c>target_shape_versions</c> row. It runs after the Operations migrations,
-    /// because the catalog's target job links reference <c>grimoire_operations.jobs</c>.
+    /// Create or verify the catalog shape (manifest v1) and stamp its
+    /// <c>shape_versions</c> row. It runs after the Operations migrations, because the
+    /// catalog's job links reference <c>grimoire_operations.jobs</c>.
     /// </summary>
     public const int CatalogShape = 700;
 
     /// <summary>
-    /// Create or verify the target-owned collection shape (manifest v1, <c>public.cards</c>)
-    /// and stamp its <c>target_shape_versions</c> row. It runs after the catalog shape step,
+    /// Create or verify the collection shape (manifest v1, <c>public.cards</c>) and stamp
+    /// its <c>shape_versions</c> row. It runs after the catalog shape step,
     /// because <c>cards</c> references <c>catalog_prints</c>.
     /// </summary>
     public const int CollectionShape = 750;
@@ -145,8 +145,7 @@ public sealed record TargetPrivilegeFact(string Violation, string ViolationSql)
 }
 
 /// <summary>
-/// A table a feature adopts in place in <c>public</c>. The guard refuses an unmarked
-/// database that already has one, and the fact check forbids the web role every
+/// A table a feature owns in <c>public</c>. The fact check forbids the web role every
 /// <c>public</c> table no feature lists here.
 /// </summary>
 public sealed record TargetAdoptedTable(string Schema, string Name)
@@ -159,7 +158,7 @@ public sealed record TargetAdoptedTable(string Schema, string Name)
 /// Data Protection key repository bind to in this runtime mode:
 /// <c>ConnectionStrings:PlatformMigrations</c> (the migration role) in <c>migrate</c>,
 /// and <c>ConnectionStrings:Platform</c> (the web role) in every other mode that opens
-/// the target database. It is never a legacy connection.
+/// the database.
 /// </summary>
 public sealed record TargetPlatformConnection(
     TargetRuntimeMode Mode,

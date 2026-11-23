@@ -114,13 +114,11 @@ public sealed class CollectionCatalogReplacementPostgreSqlTests(PostgreSqlFixtur
     /// connection reads a role setting, and the replacement session sets its own.
     /// </summary>
     [Theory]
-    [InlineData(false, true)]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    [InlineData(true, false)]
-    public async Task UpdateRacingAReplacementThatDeadlocksEndsInOneSerialOrder(bool adopted, bool updateIsTheVictim)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UpdateRacingAReplacementThatDeadlocksEndsInOneSerialOrder(bool updateIsTheVictim)
     {
-        await using var database = adopted ? await CreateAdoptedAsync(fixture, Cancellation) : await CreateAsync(fixture, Cancellation);
+        await using var database = await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
         var ids = await database.InsertCopiesAsync(owner, 2, Cancellation, collectorNumber: "162", printId: P2);
         var (updateTimeout, replacementTimeout) = updateIsTheVictim ? ("5s", "30s") : ("30s", "50ms");
@@ -230,12 +228,10 @@ public sealed class CollectionCatalogReplacementPostgreSqlTests(PostgreSqlFixtur
     /// The replacement commits between the update's unlocked read and its row locks: the
     /// locked rows are recomputed, and a print the update itself locked still applies.
     /// </summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AReplacementBetweenReadAndLockIsReverified(bool adopted)
+    [Fact]
+    public async Task AReplacementBetweenReadAndLockIsReverified()
     {
-        await using var database = adopted ? await CreateAdoptedAsync(fixture, Cancellation) : await CreateAsync(fixture, Cancellation);
+        await using var database = await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
         var ids = await database.InsertCopiesAsync(owner, 2, Cancellation, collectorNumber: "162", printId: P2);
         var gate = database.Faults.Hold(CollectionFaultPoint.AfterPrintResolved);

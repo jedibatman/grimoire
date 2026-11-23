@@ -25,8 +25,8 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         "schema.owner=target_migrator",
         "table.__ef_migrations_history.owner=target_migrator",
         "table.data_protection_keys.owner=target_migrator",
-        "table.target_database_marker.owner=target_migrator",
-        "table.target_shape_versions.owner=target_migrator",
+        "table.database_marker.owner=target_migrator",
+        "table.shape_versions.owner=target_migrator",
         "web.database_connect=true",
         "web.history_insert=false",
         "web.history_select=true",
@@ -79,18 +79,17 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
             table == CollectionShape.QualifiedTableName ||
             CatalogShape.QualifiedTableNames.Contains(table),
             table));
-        Assert.Contains("grimoire_platform.target_shape_versions", targetTables);
-        Assert.DoesNotContain("grimoire_platform.legacy_catalog_verifications", targetTables);
-        Assert.Contains("grimoire_platform.target_database_marker", targetTables);
+        Assert.Contains("grimoire_platform.shape_versions", targetTables);
+        Assert.Contains("grimoire_platform.database_marker", targetTables);
         Assert.Contains("grimoire_platform.data_protection_keys", targetTables);
         Assert.Contains("grimoire_operations.jobs", targetTables);
         Assert.Contains("grimoire_operations.qrtz_triggers", targetTables);
         Assert.All(CatalogShape.QualifiedTableNames, table => Assert.Contains(table, targetTables));
         Assert.Contains(CollectionShape.QualifiedTableName, targetTables);
         Assert.Equal(
-            $"{CollectionShape.ManifestVersion}|{CollectionShapeStep.OriginCreated}",
+            CollectionShape.ManifestVersion,
             await fixture.ScalarTargetAdminAsync<string>(
-                "SELECT manifest_version || '|' || origin FROM grimoire_platform.target_shape_versions WHERE shape = 'collection';",
+                "SELECT manifest_version FROM grimoire_platform.shape_versions WHERE shape = 'collection';",
                 cancellationToken));
         Assert.Contains(targetTables, static table =>
             table.Contains("migrations", StringComparison.OrdinalIgnoreCase));
@@ -301,9 +300,9 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(CatalogObservationProbe.ShapeVersionObjectClass, absent.ObjectClass);
         Assert.Null(absent.ObservedManifestVersion);
 
-        // With no row to keep, a created database records the origin it implies.
+        // Migrate stamps the missing row again.
         await fixture.MigrateAsync(cancellationToken);
-        Assert.Equal("created", await ReadCatalogShapeOriginAsync(cancellationToken));
+        Assert.Equal(CatalogShapeVersion.ManifestVersion, await ReadCatalogShapeVersionAsync(cancellationToken));
         await fixture.SetCatalogShapeVersionAsMigratorAsync("v2", cancellationToken);
         clock.Advance(CatalogReadiness.CacheLifetime);
         var incompatible = await stateProbe.ObserveAsync(cancellationToken);
@@ -315,7 +314,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.False(readiness.GeneralReady);
 
         await fixture.MigrateAsync(cancellationToken);
-        Assert.Equal("created", await ReadCatalogShapeOriginAsync(cancellationToken));
+        Assert.Equal(CatalogShapeVersion.ManifestVersion, await ReadCatalogShapeVersionAsync(cancellationToken));
         clock.Advance(CatalogReadiness.CacheLifetime);
         Assert.Equal(CatalogState.Available, (await stateProbe.ObserveAsync(cancellationToken)).State);
     }
@@ -409,10 +408,10 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         return TargetServices.Create(TargetRuntimeMode.PromoteAdmin, values);
     }
 
-    private async Task<string> ReadCatalogShapeOriginAsync(CancellationToken cancellationToken)
+    private async Task<string> ReadCatalogShapeVersionAsync(CancellationToken cancellationToken)
     {
         return await fixture.ScalarTargetAdminAsync<string>(
-            "SELECT origin FROM grimoire_platform.target_shape_versions WHERE shape = 'catalog';",
+            "SELECT manifest_version FROM grimoire_platform.shape_versions WHERE shape = 'catalog';",
             cancellationToken);
     }
 

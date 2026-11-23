@@ -9,7 +9,7 @@ namespace Grimoire.Server.Features.Catalog.Internal.Summaries;
 /// Catalog and pricing refresh job summaries, ported from Phoenix <c>Operations</c>
 /// (<c>get_refresh_job_summary/1</c>, <c>list_recent_job_summaries/1</c>,
 /// <c>list_recent_pricing_job_summaries/1</c>, and the refresh-health counts). Jobs come from
-/// <see cref="IJobReader"/>; each links its audit by <c>target_job_id</c>, the latest by
+/// <see cref="IJobReader"/>; each links its audit by <c>job_id</c>, the latest by
 /// <c>inserted_at</c>, as Phoenix's <c>imports_by_job_id/1</c> does.
 /// </summary>
 internal sealed class CatalogRefreshJobSummaries(IJobReader jobs, IDbContextFactory<CatalogDbContext> contexts)
@@ -83,14 +83,14 @@ internal sealed class CatalogRefreshJobSummaries(IJobReader jobs, IDbContextFact
         var imports = refreshIds.Count == 0
             ? []
             : await context.Imports.AsNoTracking()
-                .Where(import => refreshIds.Contains(import.TargetJobId))
+                .Where(import => refreshIds.Contains(import.JobId))
                 .OrderByDescending(import => import.InsertedAt)
                 .ThenByDescending(import => import.Id)
                 .ToListAsync(cancellationToken);
         var refreshes = pricingIds.Count == 0
             ? []
             : await context.PricingRefreshes.AsNoTracking()
-                .Where(refresh => pricingIds.Contains(refresh.TargetJobId))
+                .Where(refresh => pricingIds.Contains(refresh.JobId))
                 .OrderByDescending(refresh => refresh.InsertedAt)
                 .ThenByDescending(refresh => refresh.Id)
                 .ToListAsync(cancellationToken);
@@ -98,13 +98,13 @@ internal sealed class CatalogRefreshJobSummaries(IJobReader jobs, IDbContextFact
         var importsByJob = new Dictionary<long, CatalogImportRow>();
         foreach (var import in imports)
         {
-            importsByJob.TryAdd(import.TargetJobId!.Value, import);
+            importsByJob.TryAdd(import.JobId!.Value, import);
         }
 
         var refreshesByJob = new Dictionary<long, CatalogPricingRefreshRow>();
         foreach (var refresh in refreshes)
         {
-            refreshesByJob.TryAdd(refresh.TargetJobId!.Value, refresh);
+            refreshesByJob.TryAdd(refresh.JobId!.Value, refresh);
         }
 
         return

@@ -1984,7 +1984,7 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
 
         var allSettings = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
-            ["Target:Platform:ReadinessPollInterval"] = "00:00:00.100"
+            ["Platform:ReadinessPollInterval"] = "00:00:00.100"
         };
         foreach (var (slug, issuer, method) in providers)
         {

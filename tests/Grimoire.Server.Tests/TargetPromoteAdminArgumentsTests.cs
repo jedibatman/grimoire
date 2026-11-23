@@ -48,6 +48,6 @@ public sealed class TargetPromoteAdminArgumentsTests
     {
         Assert.Throws<TargetUsageException>(() => TargetMigrationArguments.RequireNoneOutsideMigrate(
             TargetRuntimeMode.PromoteAdmin,
-            ["--email", Address, "--adopt-existing-identity", "7311234567890123456:grimoire_dev"]));
+            ["--email", Address, "--restamp-database-marker", "7311234567890123456:grimoire_dev"]));
     }
 }

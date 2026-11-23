@@ -112,10 +112,9 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1205` | Target database refused, with a fixed `reason` and `objectClass` |
 | `1206` | Readiness gate opened |
 | `1207` | Readiness pending, with a fixed `reason` (logged when the reason changes) |
-| `1208` | Target-database marker stamped (`created`, `adopted`, or `restamped`) |
+| `1208` | Target-database marker stamped (`created` or `restamped`) |
 | `1209` | Credentials provisioned, with the number created by this run |
 | `1210` | Catalog shape refused by `migrate`'s catalog shape step, with a fixed `reason`, the differing `objectClass`, and the expected `manifestVersion`; it precedes the `1205` for the same refusal |
-| `1310` | Legacy identity inspected by `inspect-legacy-identity`: shape match or the mismatched object class, with aggregate counts only on a match |
 | `1400` | `AccountAccessRequested`: an access request was accepted, with outcome `sent` or `suppressed` (the per-email mail cap) |
 | `1401` | `AccountMagicLinkConsumed`: outcome `signed_in`, `confirmed`, `invalid`, or `refused_mixed_state` (an unconfirmed user with a stored password) |
 | `1402` | `AccountSessionIssued`: a browser session was created, with its authentication method |
@@ -157,7 +156,7 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 - Request events carry `traceId`, the route template, an outcome (`success`, `client_error`, `server_error`, or `cancelled`), `elapsedMs`, `catalogState`, and `collectionState`. A catalog read on either transport, refused or not, logs only this one event, with the catalog state it saw; nothing logs the search text, filter values, identifiers, or catalog payloads. A collection request records the collection state once its gate has been consulted, so a request refused for its credentials carries none.
 - Collection events never carry a card name, set code, collector number, note, card, print, or owner identifier, a submitted value, or a request body.
 - Every `/api/v1/**` and `/api/health` response carries an `X-Trace-Id` header holding the request event's `traceId`, so a public client can quote it while the `errors` envelope stays free of diagnostics.
-- A process failure (`1900`) carries a fixed reason: `target_migration_connection_missing`, `target_migration_web_role_missing` (`migrate` without `Target:Platform:WebRole`), `target_database_refused` (the target-database guard, the adopted identity shape, or the credential audit refused the database, at startup or after it), `target_migration_failed`, `target_inspection_failed`, `target_promotion_failed` (any other `promote-admin` failure, such as an unreachable database), `target_configuration_invalid` (including a `migrate` flag such as `--adopt-existing-identity` passed to another mode), `target_client_manifest_invalid` (`migrate` found no usable `Identity:Issuer`, a malformed client, or an unset secret variable, before any change, or a stored confidential client declared public, before writing any client), or `target_startup_failed`.
+- A process failure (`1900`) carries a fixed reason: `target_migration_connection_missing`, `target_migration_web_role_missing` (`migrate` without `Platform:WebRole`), `target_database_refused` (the target-database guard, the identity shape, or the credential audit refused the database, at startup or after it), `target_migration_failed`, `target_promotion_failed` (any other `promote-admin` failure, such as an unreachable database), `target_configuration_invalid` (including a `migrate` flag such as `--restamp-database-marker` passed to another mode, and any `migrate` argument that is neither one of its flags nor a configuration key, such as a retired flag), `target_client_manifest_invalid` (`migrate` found no usable `Identity:Issuer`, a malformed client, or an unset secret variable, before any change, or a stored confidential client declared public, before writing any client), or `target_startup_failed`.
 - A credential-audit refusal (`1205` with reason `target_credential_audit_failed`) names the failed check as its object class, for example `signing_unprotect`, `encryption_key_size`, or `jwks_key_id`, never key material.
 - EF Core, Npgsql, static-file, and exception-middleware logging is silenced. When the Data Protection key ring cannot load (for example before the first `migrate`), its warning carries only a fixed message and SQLSTATE, not the Npgsql exception. Logs never include request bodies, cookies, tokens, connection strings, or catalog rows; the legacy identity inspection connection appears only as its identity hash (a SHA-256 of host, port, database, and username).
 - Every target failure response outside `/api/v1`, except the OAuth and OpenID Connect protocol errors and the local authorization error page, is RFC 9457 Problem Details with a `traceId` that matches the log, a fixed `type`, and a fixed `instance` URN. Unhandled exceptions become a redacted `500`. The writer falls back to `application/problem+json` even for an `Accept: text/html` request.
@@ -171,7 +170,7 @@ Spec: [Local Reset and Recovery Boundaries](../../openspec/specs/delivery-and-op
 - The target volumes `grimoire-target-pgdata` (the database) and `grimoire-target-catalog-cache` (the worker's download cache) are disposable. `pnpm target:reset` and `pnpm target:validate` delete both, and so do a direct `node scripts/target/stack.mjs restart-gates` run, whose last phase resets them, and a direct `node scripts/target/stack.mjs validate-lane stack` run, which is `validate`'s Compose lane; no other target command does.
 - `pnpm target:stop` stops web and the worker and never deletes a volume.
 - No target command deletes or changes the host import directory `.tmp/catalog-imports`; web and worker mount it read-only.
-- If a re-stamp (`--restamp-target-marker`) fails its post-grant fact check, the marker stays re-stamped and web stays pending until you fix the offending grant and rerun `migrate`.
+- If a re-stamp (`--restamp-database-marker`) fails its post-grant fact check, the marker stays re-stamped and web stays pending until you fix the offending grant and rerun `migrate`.
 - Dropping and recreating the target database while web runs with its readiness gate open needs a web restart; web checks the database again only while the gate is closed.
 - No target command touches the Phoenix volume. The catalog and the jobs live in the target database, so a reset discards them with everything else; run `pnpm target:catalog-bootstrap` afterward to load the seed again.
 - To roll back a target change, check out the previous revision and run `pnpm target:reset`. Every target write lands in the disposable target database, so no product data needs reversing.
@@ -204,14 +203,21 @@ Browser sessions survive the reset. `pnpm target:reset` also produces new keys, 
 
 ### Target Database Identity
 
-Every runtime mode that writes to the target database runs the target-database guard first; the read-only preflight below does not. The guard identifies a database by the server's `system_identifier` and the database name so another host alias for the same database does not hide it, and compares it with the identity stamped on the `grimoire_platform.target_database_marker` row ([Target Persistence And Database Roles](../architecture.md#target-persistence-and-database-roles)). Each refusal logs `1205` with a fixed reason, then `1900` `target_database_refused`, and changes nothing. Two `migrate` flags change the marker, and both need the exact value that the read-only preflight prints for that database, so a clone with the same database name does not match.
+Every runtime mode that writes to the target database runs the target-database guard first; the read-only preflight below does not. The guard identifies a database by the server's `system_identifier` and the database name so another host alias for the same database does not hide it, and compares it with the identity stamped on the `grimoire_platform.database_marker` row ([Target Persistence And Database Roles](../architecture.md#target-persistence-and-database-roles)). Each refusal logs `1205` with a fixed reason, then `1900` `target_database_refused`, and changes nothing:
 
-- **Preflight.** `migrate --print-target-identity` opens a read-only session on the migration connection, runs no migration or guard rule, writes nothing, and prints `<server-identity>:<database>`. It works on any database, marked or not.
-- **Session check.** A run with either flag takes the `migrate` lock, then refuses with `target_database_busy` while any other client session is connected to the database. Stop web first. An autovacuum worker can cause the same refusal; retry.
+- `identity_unreadable`: the server identity cannot be read.
+- `migration_role_superuser`: `migrate` connected as a superuser, or as a session whose login role is one.
+- `unmarked_public_schema`: the database has no marker but its `public` schema holds a table, view, materialized view, sequence, or foreign table. `migrate` creates only on an empty `public` schema, and stamps the marker in the same transaction as the identity tables.
+- `marker_missing`: web stays pending until `migrate` runs; a writing one-shot mode refuses.
+- `marker_mismatch`: the marker names another server or database, as after a restore.
+- `marker_version_unsupported` or `identity_shape_mismatch`: the marker's manifest version or the identity tables differ from the manifest.
+
+- **Preflight.** `migrate --print-database-identity` opens a read-only session on the migration connection, runs no migration or guard rule, writes nothing, and prints `<server-identity>:<database>`. It works on any database, marked or not.
+- **Session check.** A re-stamp takes the `migrate` lock, then refuses with `database_busy` while any other client session is connected to the database. Stop web first. An autovacuum worker can cause the same refusal; retry.
 
 #### Re-Stamping A Restored Database
 
-A target database restored from a dump onto another server, or under another database name, no longer matches its marker: web and `migrate` refuse it with `target_marker_mismatch`. The dump also carries the key ring and credentials, so handle it as a secret. To accept the restored database under Compose, from the repository root:
+A target database restored from a dump onto another server, or under another database name, no longer matches its marker: web and `migrate` refuse it with `marker_mismatch`. The dump also carries the key ring and credentials, so handle it as a secret. To accept the restored database under Compose, from the repository root:
 
 1. Stop web and start only the database:
 
@@ -225,21 +231,15 @@ A target database restored from a dump onto another server, or under another dat
 
    ```bash
    docker compose --project-name grimoire-target --file compose.target.yml \
-     --env-file scripts/target/compose.env run --rm --no-deps target-migrate migrate --print-target-identity
+     --env-file scripts/target/compose.env run --rm --no-deps target-migrate migrate --print-database-identity
    docker compose --project-name grimoire-target --file compose.target.yml \
      --env-file scripts/target/compose.env run --rm --no-deps target-migrate \
-     migrate --restamp-target-marker <server-identity>:<database>
+     migrate --restamp-database-marker <server-identity>:<database>
    ```
 
 3. Start web: `pnpm target:start --no-build`.
 
-The re-stamp keeps the marker's origin, records the previous identity, verifies the adopted identity shape, and logs `1208` `restamped`. It then runs the remaining `migrate` steps, including the grants and the post-grant fact check, which a restore onto another server needs. It refuses with `target_restamp_marker_missing` when there is no marker, `target_opt_in_mismatch` when the value differs from the printed identity, `target_phoenix_markers_present` when a `created` marker sits on a database with Phoenix tables, and `target_identity_shape_mismatch` when the adopted tables differ from the manifest. [Reset And Rollback](#reset-and-rollback) covers a re-stamp whose fact check fails. If you started the stack with `GRIMOIRE_TARGET_*_PASSWORD` or `GRIMOIRE_TARGET_IMAGE` overrides, set the same values for these commands.
-
-#### Adopting Existing Identity Tables
-
-`migrate --adopt-existing-identity <server-identity>:<database>` takes over a database that already holds `public.users` and `public.external_identities` but has no marker, such as the canonical Phoenix database. It verifies both tables against the manifest by exact equality, changes nothing in them, stamps the marker `adopted`, and runs the remaining `migrate` steps. After that, the guard accepts the database's Phoenix tables. Run it with the migration connection pointing at that database: stop every other client of the database, run the preflight, then pass its output to the flag. It refuses with `target_opt_in_marker_present` when a marker exists, `target_opt_in_nothing_to_adopt` when neither table exists, `target_opt_in_mismatch` when the value differs from the printed identity, and `target_identity_shape_mismatch` when the tables differ from the manifest.
-
-Adoption is the cutover path: the `cut-over-and-retire-phoenix` change will run it against the canonical database, and the integration tests run it on disposable fixtures. Until then the target writes only to its own database, so never point it at the Phoenix database. Without the flag, the guard refuses that database (`target_phoenix_markers_present` or `target_adopted_tables_unmarked`).
+The re-stamp records the previous identity, verifies the identity shape, and logs `1208` `restamped`. It then runs the remaining `migrate` steps, including the grants and the post-grant fact check, which a restore onto another server needs. It refuses with `restamp_marker_missing` when there is no marker, `restamp_identity_mismatch` when the value differs from the printed identity, and `identity_shape_mismatch` when the identity tables differ from the manifest. [Reset And Rollback](#reset-and-rollback) covers a re-stamp whose fact check fails. If you started the stack with `GRIMOIRE_TARGET_*_PASSWORD` or `GRIMOIRE_TARGET_IMAGE` overrides, set the same values for these commands.
 
 ## Target Identity Administration
 

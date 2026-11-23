@@ -4,51 +4,37 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Accounts.Internal.Mail;
-using Grimoire.Server.Features.Accounts.Internal.Persistence;
 using Grimoire.Server.Features.Accounts.Internal.Provider;
 using Grimoire.Server.Features.Accounts.Internal.Provider.Authorization;
 using Grimoire.Server.Features.Accounts.Internal.Sessions;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Grimoire.Server.IntegrationTests.Accounts.Provider;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.AspNetCore.WebUtilities;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
-using Npgsql;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Grimoire.Server.IntegrationTests.Accounts;
 
 /// <summary>
-/// The cross-runtime rejection suite (Task 7.1; design Decisions 14 and 19; the
-/// "Present Phoenix browser artifacts", "Present a Phoenix bearer or ID token", and
-/// "Inspect target data access" scenarios) on a database built from the manifest: the
-/// Phoenix identity tables and Boruta store with their sentinel rows, adopted by
-/// <c>migrate --adopt-existing-identity</c>.
-/// <para>
-/// A statement refused for lack of privilege leaves no trace in <c>pg_stat_statements</c>
-/// or the table counters, so once the gate opens the web role is granted every privilege
-/// on <c>users_tokens</c> and each <c>oauth_</c> table. The capture window then runs in the
-/// fixed order the design gives: grant, seed, reset, and baseline; the rejection probes
-/// and every identity flow; the capture and counters, which must be clean; administrator
-/// checks; a positive control and a mutation that the capture must catch; revoke.
-/// </para>
+/// Foreign tokens on a database created through <c>migrate</c>: cookies, a magic link,
+/// opaque bearer and refresh tokens, and a client this application never issued or
+/// registered are each refused, an RS512 ID token signed by a foreign key is never
+/// trusted, and every identity flow still works around them.
 /// </summary>
 [Collection(AccountsPostgreSqlTestGroup.Name)]
-public sealed class CrossRuntimeRejectionPostgreSqlTests(PostgreSqlFixture fixture)
+public sealed class ForeignTokenRejectionTests(PostgreSqlFixture fixture)
 {
     private const string Issuer = "http://localhost:4100/";
     private const string ExternalSlug = "test";
     private const string ExternalLabel = "Test Provider";
-    private const string ConfidentialClientId = "cross-runtime-confidential";
+    private const string ConfidentialClientId = "foreign-token-confidential";
     private const string ConfidentialRedirect = "http://localhost:4100/test/callback";
-    private const string BorutaClientId = "30000000-0000-0000-0000-000000000001";
-    private const string BorutaClientSecret = "identity-sentinel-client-secret";
+    private const string ForeignClientId = "30000000-0000-0000-0000-000000000001";
+    private const string ForeignClientSecret = "foreign-client-secret";
     private const string SettingsPath = "/app-api/account/settings";
     private const string LocalePath = "/app-api/account/locale";
     private const string EmailChangesPath = "/app-api/account/email-changes";
@@ -67,170 +53,65 @@ public sealed class CrossRuntimeRejectionPostgreSqlTests(PostgreSqlFixture fixtu
     private static readonly Guid PasswordUserId = Guid.Parse("70000000-0000-0000-0000-000000000002");
     private static readonly Guid ApprovalUserId = Guid.Parse("70000000-0000-0000-0000-000000000003");
 
-    private static readonly string PhoenixTableList = string.Join(", ", PhoenixAccessCapture.PhoenixTables);
-
-    /// <summary>The target tables the flows must have reached through the capture, so a blind capture cannot pass.</summary>
-    private static readonly string[] ExpectedTargetTables =
-    [
-        "browser_sessions",
-        "one_time_tokens",
-        "openiddict_applications",
-        "openiddict_authorizations",
-        "openiddict_tokens",
-        "external_identities",
-        "users"
-    ];
-
     [Fact]
-    public async Task PhoenixArtifactsAreRejectedAndNoIdentityFlowTouchesAPhoenixTable()
+    public async Task ForeignTokensAreRefusedAndEveryIdentityFlowStillWorks()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var capture = new PhoenixAccessCapture(fixture);
-        var secretVariable = "GRIMOIRE_TEST_CROSS_RUNTIME_SECRET_" + Guid.NewGuid().ToString("N");
+        var secretVariable = "GRIMOIRE_TEST_FOREIGN_TOKEN_SECRET_" + Guid.NewGuid().ToString("N");
         var confidentialSecret = "confidential-" + Guid.NewGuid().ToString("N");
         Environment.SetEnvironmentVariable(secretVariable, confidentialSecret);
-        await using var issuer = await TestOidcIssuer.StartAsync(cancellationToken);
-        using var provider = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
-        var granted = false;
-        var failed = true;
         try
         {
-            await capture.CreateExtensionAsync(cancellationToken);
+            await using var issuer = await TestOidcIssuer.StartAsync(cancellationToken);
+            using var provider = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
             await fixture.ResetAsync(cancellationToken);
-            await fixture.CreatePhoenixIdentityAsync(cancellationToken);
-            await TargetServices.MigrateAsync(
-                MigrateSettings(secretVariable),
-                cancellationToken,
-                new TargetMigrationArguments(false, await fixture.ReadTargetIdentityAsync(cancellationToken), null));
+            await TargetServices.MigrateAsync(MigrateSettings(secretVariable), cancellationToken);
 
             var flows = new FlowContext(confidentialSecret, issuer, provider);
-            IReadOnlyDictionary<string, string> baseline;
-            string phoenixRowsBefore;
             var hostSettings = issuer.Settings(ExternalSlug, ExternalLabel)
                 .ToDictionary(static entry => entry.Key, static entry => entry.Value, StringComparer.Ordinal);
-            await using (var host = await ProviderTestHost.StartAsync(
+            await using var host = await ProviderTestHost.StartAsync(
                 fixture,
                 cancellationToken,
                 settings: hostSettings,
                 reset: false,
                 stubAuthorization: false,
-                startupFilter: new BearerPolicyProbes()))
-            {
-                // 1. Grant (after the gate opens), seed, reset, and take the counter baseline.
-                await fixture.ExecuteTargetAdminAsync(
-                    $"GRANT ALL PRIVILEGES ON TABLE {PhoenixTableList} TO {PostgreSqlFixture.TargetWeb};",
-                    cancellationToken);
-                granted = true;
-                var artifacts = await SeedAsync(cancellationToken);
-                phoenixRowsBefore = await ReadPhoenixRowsAsync(cancellationToken);
-                await capture.WaitForIdleAsync(webStopped: false, cancellationToken);
-                await capture.ResetStatementsAsync(cancellationToken);
-                baseline = await capture.ReadCountersAsync(cancellationToken);
+                startupFilter: new BearerPolicyProbes());
+            var artifacts = await SeedAsync(cancellationToken);
 
-                // 2. The rejection probes and every identity flow.
-                await PhoenixCookiesAreAnonymousAsync(host, artifacts, cancellationToken);
-                await PhoenixMagicLinkIsRefusedAsync(host, artifacts, cancellationToken);
-                await BorutaTokensAndClientAreRefusedAsync(host, artifacts, cancellationToken);
-                await RunIdentityFlowsAsync(host, flows, artifacts, cancellationToken);
-            }
-
-            // 3. Web has stopped: the capture and counters must show no Phoenix access.
-            var report = await capture.ReadAsync(baseline, cancellationToken);
-            Assert.True(report.IsClean, report.Describe());
-            foreach (var table in ExpectedTargetTables)
-            {
-                Assert.True(
-                    report.WebStatements.Any(statement => Regex.IsMatch(statement, $@"\b{table}\b")),
-                    $"The capture saw no web statement on {table}; it may not cover the flows.");
-            }
-
-            // 4. Administrator checks, then the positive control and the mutation.
-            Assert.Equal(phoenixRowsBefore, await ReadPhoenixRowsAsync(cancellationToken));
-            await CaptureCatchesAWebRoleReadAsync(
-                capture,
-                "users_tokens",
-                async () =>
-                {
-                    // The positive control: a raw Npgsql read as the web role.
-                    await using var connection = new NpgsqlConnection(fixture.TargetWebConnectionString);
-                    await connection.OpenAsync(cancellationToken);
-                    await using var command = new NpgsqlCommand(
-                        "SELECT count(*) FROM public.users_tokens WHERE context = 'session'",
-                        connection);
-                    Assert.Equal(2L, (long)(await command.ExecuteScalarAsync(cancellationToken))!);
-                },
-                cancellationToken);
-            await CaptureCatchesAWebRoleReadAsync(
-                capture,
-                "oauth_tokens",
-                async () =>
-                {
-                    // The mutation: the Accounts context reading the Boruta store as the web
-                    // role, as a regressed feature would.
-                    var options = new DbContextOptionsBuilder<AccountsDbContext>();
-                    AccountsDbContextOptions.Configure(options, fixture.TargetWebConnectionString);
-                    await using var context = new AccountsDbContext(options.Options);
-                    var count = await context.Database
-                        .SqlQueryRaw<long>("SELECT count(*) AS \"Value\" FROM public.oauth_tokens")
-                        .SingleAsync(cancellationToken);
-                    Assert.Equal(2L, count);
-                },
-                cancellationToken);
-            failed = false;
+            await ForeignCookiesAreAnonymousAsync(host, artifacts, cancellationToken);
+            await UnknownMagicLinkIsRefusedAsync(host, artifacts, cancellationToken);
+            await ForeignTokensAndClientAreRefusedAsync(host, artifacts, cancellationToken);
+            await RunIdentityFlowsAsync(host, flows, artifacts, cancellationToken);
         }
         finally
         {
-            // 5. Revoke, and leave the cluster as the fixture built it.
-            await CleanUpAsync(
-                failed,
-                async () =>
-                {
-                    if (granted)
-                    {
-                        await fixture.ExecuteTargetAdminAsync(
-                            $"REVOKE ALL PRIVILEGES ON TABLE {PhoenixTableList} FROM {PostgreSqlFixture.TargetWeb};",
-                            CancellationToken.None);
-                    }
-                },
-                () => capture.DropExtensionAsync(CancellationToken.None),
-                () =>
-                {
-                    Environment.SetEnvironmentVariable(secretVariable, null);
-                    return Task.CompletedTask;
-                });
+            Environment.SetEnvironmentVariable(secretVariable, null);
         }
-
-        Assert.Equal(0L, await fixture.ScalarTargetAdminAsync<long>(
-            $"""
-            SELECT count(*) FROM unnest(ARRAY['{string.Join("', '", PhoenixAccessCapture.PhoenixTables)}']) AS phoenix(name)
-            WHERE has_table_privilege('{PostgreSqlFixture.TargetWeb}', phoenix.name,
-                'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
-            """,
-            cancellationToken));
     }
 
     /// <summary>
-    /// Phoenix's session and remember-me cookies, and a Phoenix session token presented in
-    /// the target's own cookie name, each alone and all together: the browser is anonymous,
-    /// session-protected calls are refused, and authorization asks it to sign in.
+    /// Foreign session and remember-me cookies, and a foreign session token presented in
+    /// this application's own cookie name, each alone and all together: the browser is
+    /// anonymous, session-protected calls are refused, and authorization asks it to sign in.
     /// </summary>
-    private static async Task PhoenixCookiesAreAnonymousAsync(
+    private static async Task ForeignCookiesAreAnonymousAsync(
         ProviderTestHost host,
-        PhoenixArtifacts artifacts,
+        ForeignTokens artifacts,
         CancellationToken cancellationToken)
     {
-        var phoenixSession = CrossRuntimeArtifacts.PlugSigned(CrossRuntimeArtifacts.SessionTerm(artifacts.SessionToken));
-        var phoenixRememberMe = CrossRuntimeArtifacts.PlugSigned(CrossRuntimeArtifacts.BinaryTerm(artifacts.SessionToken));
+        var foreignSession = CrossRuntimeArtifacts.PlugSigned(CrossRuntimeArtifacts.SessionTerm(artifacts.SessionToken));
+        var foreignRememberMe = CrossRuntimeArtifacts.PlugSigned(CrossRuntimeArtifacts.BinaryTerm(artifacts.SessionToken));
         var targetNamed = CrossRuntimeArtifacts.Base64Url(artifacts.SessionToken);
         Dictionary<string, string>[] cookieSets =
         [
-            new() { [CrossRuntimeArtifacts.PhoenixSessionCookie] = phoenixSession },
-            new() { [CrossRuntimeArtifacts.PhoenixRememberMeCookie] = phoenixRememberMe },
+            new() { [CrossRuntimeArtifacts.PhoenixSessionCookie] = foreignSession },
+            new() { [CrossRuntimeArtifacts.PhoenixRememberMeCookie] = foreignRememberMe },
             new() { [AccountSessionDefaults.CookieName] = targetNamed },
             new()
             {
-                [CrossRuntimeArtifacts.PhoenixSessionCookie] = phoenixSession,
-                [CrossRuntimeArtifacts.PhoenixRememberMeCookie] = phoenixRememberMe,
+                [CrossRuntimeArtifacts.PhoenixSessionCookie] = foreignSession,
+                [CrossRuntimeArtifacts.PhoenixRememberMeCookie] = foreignRememberMe,
                 [AccountSessionDefaults.CookieName] = targetNamed
             }
         ];
@@ -282,10 +163,10 @@ public sealed class CrossRuntimeRejectionPostgreSqlTests(PostgreSqlFixture fixtu
         }
     }
 
-    /// <summary>A magic link whose digest exists only in <c>users_tokens</c> is the uniform invalid link and signs nothing in.</summary>
-    private async Task PhoenixMagicLinkIsRefusedAsync(
+    /// <summary>A magic link this application never issued is the uniform invalid link and signs nothing in.</summary>
+    private async Task UnknownMagicLinkIsRefusedAsync(
         ProviderTestHost host,
-        PhoenixArtifacts artifacts,
+        ForeignTokens artifacts,
         CancellationToken cancellationToken)
     {
         var sessionsBefore = await CountAsync("grimoire_identity.browser_sessions", cancellationToken);
@@ -302,42 +183,42 @@ public sealed class CrossRuntimeRejectionPostgreSqlTests(PostgreSqlFixture fixtu
     }
 
     /// <summary>
-    /// Boruta's opaque access token is no bearer token, its refresh token is no grant, the
-    /// Boruta client and its secret are unknown, and introspection reports both inactive.
+    /// A foreign opaque access token is no bearer token, a foreign refresh token is no grant,
+    /// and a foreign client and its secret are unknown.
     /// </summary>
-    private static async Task BorutaTokensAndClientAreRefusedAsync(
+    private static async Task ForeignTokensAndClientAreRefusedAsync(
         ProviderTestHost host,
-        PhoenixArtifacts artifacts,
+        ForeignTokens artifacts,
         CancellationToken cancellationToken)
     {
-        await AssertBearerRejectedAsync(host, artifacts.BorutaAccessToken, cancellationToken);
-        await AssertBearerRejectedAsync(host, artifacts.BorutaRefreshToken, cancellationToken);
+        await AssertBearerRejectedAsync(host, artifacts.AccessToken, cancellationToken);
+        await AssertBearerRejectedAsync(host, artifacts.RefreshToken, cancellationToken);
 
-        using (var refresh = await host.RefreshAsync(artifacts.BorutaRefreshToken, cancellationToken))
+        using (var refresh = await host.RefreshAsync(artifacts.RefreshToken, cancellationToken))
         {
             await AssertOAuthErrorAsync(refresh, HttpStatusCode.BadRequest, Errors.InvalidGrant);
         }
 
-        using (var borutaClient = await ProviderFlowTestSupport.PostFormAsync(
+        using (var foreignClient = await ProviderFlowTestSupport.PostFormAsync(
             host.Client,
             ProviderDefaults.TokenPath,
             new Dictionary<string, string?>
             {
                 [Parameters.GrantType] = GrantTypes.RefreshToken,
-                [Parameters.RefreshToken] = artifacts.BorutaRefreshToken
+                [Parameters.RefreshToken] = artifacts.RefreshToken
             },
             cancellationToken,
-            message => message.Headers.Authorization = ProviderTestHost.BasicAuthentication(BorutaClientId, BorutaClientSecret)))
+            message => message.Headers.Authorization = ProviderTestHost.BasicAuthentication(ForeignClientId, ForeignClientSecret)))
         {
-            await AssertOAuthErrorAsync(borutaClient, HttpStatusCode.Unauthorized, Errors.InvalidClient);
+            await AssertOAuthErrorAsync(foreignClient, HttpStatusCode.Unauthorized, Errors.InvalidClient);
         }
 
-        var borutaAuthorize = ProviderAuthorizationRequest.ForDocumentationClient() with
+        var foreignAuthorize = ProviderAuthorizationRequest.ForDocumentationClient() with
         {
-            ClientId = BorutaClientId,
+            ClientId = ForeignClientId,
             RedirectUri = "http://localhost:4000/callback"
         };
-        using (var authorize = await host.Client.GetAsync(borutaAuthorize.ToUri(), cancellationToken))
+        using (var authorize = await host.Client.GetAsync(foreignAuthorize.ToUri(), cancellationToken))
         {
             // An unknown client gets the local error page, never a redirect.
             Assert.Null(authorize.Headers.Location);
@@ -346,7 +227,7 @@ public sealed class CrossRuntimeRejectionPostgreSqlTests(PostgreSqlFixture fixtu
     }
 
     /// <summary>
-    /// Every identity flow inside the capture window: magic-link sign-in, settings, the
+    /// Every identity flow: magic-link sign-in, settings, the
     /// email change, the authorization code flow, token, refresh, UserInfo, the foreign
     /// ID token (as a bearer token and as a signed-in <c>id_token_hint</c>), introspection,
     /// revocation, external sign-in and approval consumption, password sign-in and
@@ -355,7 +236,7 @@ public sealed class CrossRuntimeRejectionPostgreSqlTests(PostgreSqlFixture fixtu
     private static async Task RunIdentityFlowsAsync(
         ProviderTestHost host,
         FlowContext flows,
-        PhoenixArtifacts artifacts,
+        ForeignTokens artifacts,
         CancellationToken cancellationToken)
     {
         // Magic-link sign-in, settings, and an email change.
@@ -399,7 +280,7 @@ public sealed class CrossRuntimeRejectionPostgreSqlTests(PostgreSqlFixture fixtu
             rotated = await ProviderFlowTestSupport.ReadTokensAsync(refreshed, cancellationToken);
         }
 
-        // A confidential client's flow and introspection: its own tokens are active, Boruta's are not.
+        // A confidential client's flow and introspection: its own tokens are active, foreign ones are not.
         var confidential = ProviderAuthorizationRequest.ForDocumentationClient("openid cards:read") with
         {
             ClientId = ConfidentialClientId,
@@ -425,8 +306,8 @@ public sealed class CrossRuntimeRejectionPostgreSqlTests(PostgreSqlFixture fixtu
 
         await ForeignIdTokenIsRejectedAsync(host, browser, LinkUserId, confidentialTokens.IdToken!, cancellationToken);
         Assert.True(await IntrospectAsync(host, flows, confidentialTokens.AccessToken, cancellationToken));
-        Assert.False(await IntrospectAsync(host, flows, artifacts.BorutaAccessToken, cancellationToken));
-        Assert.False(await IntrospectAsync(host, flows, artifacts.BorutaRefreshToken, cancellationToken));
+        Assert.False(await IntrospectAsync(host, flows, artifacts.AccessToken, cancellationToken));
+        Assert.False(await IntrospectAsync(host, flows, artifacts.RefreshToken, cancellationToken));
 
         // Revocation ends the rotated refresh token.
         using (var revoked = await ProviderFlowTestSupport.PostFormAsync(
@@ -464,7 +345,7 @@ public sealed class CrossRuntimeRejectionPostgreSqlTests(PostgreSqlFixture fixtu
 
         Assert.Equal(ApprovalUserId, await approver.SessionUserAsync(cancellationToken));
 
-        // Password sign-in with the adopted Phoenix bcrypt value, then replacement.
+        // Password sign-in with a stored bcrypt value, then replacement.
         var byPassword = new AccountBrowser(host.Client);
         await byPassword.FetchAntiforgeryAsync(cancellationToken);
         using (var signIn = await byPassword.PostJsonAsync(
@@ -580,12 +461,8 @@ public sealed class CrossRuntimeRejectionPostgreSqlTests(PostgreSqlFixture fixtu
             ProviderFlowTestSupport.DecodePayload(issued.IdToken!).GetProperty("sub").GetString());
     }
 
-    private async Task<PhoenixArtifacts> SeedAsync(CancellationToken cancellationToken)
+    private async Task<ForeignTokens> SeedAsync(CancellationToken cancellationToken)
     {
-        var sessionToken = CrossRuntimeArtifacts.RandomToken();
-        var magicLink = CrossRuntimeArtifacts.RandomToken();
-        var access = CrossRuntimeArtifacts.Base64Url(CrossRuntimeArtifacts.RandomToken());
-        var refresh = CrossRuntimeArtifacts.Base64Url(CrossRuntimeArtifacts.RandomToken());
         await fixture.ExecuteTargetAdminAsync(
             $"""
             INSERT INTO public.users
@@ -594,31 +471,13 @@ public sealed class CrossRuntimeRejectionPostgreSqlTests(PostgreSqlFixture fixtu
                 ('{LinkUserId}', '{LinkEmail}', NULL, '2026-01-01 00:00:00', false, 'free', 'en-US', '2026-01-01 00:00:00', '2026-01-01 00:00:00'),
                 ('{PasswordUserId}', '{PasswordEmail}', '{PhoenixBcryptVectors.PhoenixCost4}', '2026-01-01 00:00:00', false, 'free', 'en-US', '2026-01-01 00:00:00', '2026-01-01 00:00:00'),
                 ('{ApprovalUserId}', '{ApprovalEmail}', NULL, '2026-01-01 00:00:00', false, 'free', 'en-US', '2026-01-01 00:00:00', '2026-01-01 00:00:00');
-
-            -- phx.gen.auth: the raw session token, and the SHA-256 of a login link's token.
-            INSERT INTO public.users_tokens (id, user_id, token, context, sent_to, authenticated_at, inserted_at)
-            VALUES
-                (gen_random_uuid(), '{LinkUserId}', '\x{Convert.ToHexString(sessionToken)}'::bytea, 'session', NULL, now(), now()),
-                (gen_random_uuid(), '{LinkUserId}', '\x{Convert.ToHexString(SHA256.HashData(magicLink))}'::bytea, 'login', '{LinkEmail}', NULL, now());
-
-            -- Boruta: an opaque access token and its refresh token for the sentinel client.
-            INSERT INTO public.oauth_tokens (id, type, value, refresh_token, sub, client_id, expires_at, inserted_at, updated_at)
-            VALUES (gen_random_uuid(), 'access_token', '{access}', '{refresh}', '{LinkUserId}', '{BorutaClientId}',
-                    extract(epoch FROM now() + interval '1 hour')::integer, now(), now());
             """,
             cancellationToken);
-        return new PhoenixArtifacts(sessionToken, CrossRuntimeArtifacts.Base64Url(magicLink), access, refresh);
-    }
-
-    /// <summary>Every row of every Phoenix table, as text, read as the administrator.</summary>
-    private Task<string> ReadPhoenixRowsAsync(CancellationToken cancellationToken)
-    {
-        var unions = string.Join(
-            " UNION ALL ",
-            PhoenixAccessCapture.PhoenixTables.Select(static table => $"SELECT '{table}:' || row_value::text AS line FROM {table} AS row_value"));
-        return fixture.ScalarTargetAdminAsync<string>(
-            $"SELECT string_agg(line, E'\\n' ORDER BY line) FROM ({unions}) AS phoenix_rows",
-            cancellationToken);
+        return new ForeignTokens(
+            CrossRuntimeArtifacts.RandomToken(),
+            CrossRuntimeArtifacts.Base64Url(CrossRuntimeArtifacts.RandomToken()),
+            CrossRuntimeArtifacts.Base64Url(CrossRuntimeArtifacts.RandomToken()),
+            CrossRuntimeArtifacts.Base64Url(CrossRuntimeArtifacts.RandomToken()));
     }
 
     private Task<long> CountAsync(string table, CancellationToken cancellationToken)
@@ -630,7 +489,7 @@ public sealed class CrossRuntimeRejectionPostgreSqlTests(PostgreSqlFixture fixtu
     {
         var settings = fixture.TargetSettings();
         var prefix = $"Identity:Clients:{ConfidentialClientId}:";
-        settings[prefix + "DisplayName"] = "Cross-runtime confidential client";
+        settings[prefix + "DisplayName"] = "Foreign-token confidential client";
         settings[prefix + "Type"] = "confidential";
         settings[prefix + "SecretVariable"] = secretVariable;
         settings[prefix + "RedirectUris:0"] = "/test/callback";
@@ -642,55 +501,6 @@ public sealed class CrossRuntimeRejectionPostgreSqlTests(PostgreSqlFixture fixtu
         }
 
         return settings;
-    }
-
-    /// <summary>
-    /// Runs every cleanup step even when an earlier one throws. After a test failure the
-    /// steps' own failures are dropped, so the original failure is the one reported;
-    /// after a pass they fail the test.
-    /// </summary>
-    private static async Task CleanUpAsync(bool testFailed, params Func<Task>[] steps)
-    {
-        var failures = new List<Exception>();
-        foreach (var step in steps)
-        {
-            try
-            {
-                await step();
-            }
-            catch (Exception exception) when (!testFailed)
-            {
-                failures.Add(exception);
-            }
-            catch (Exception) when (testFailed)
-            {
-                // Dropped: the test's own failure is already propagating.
-            }
-        }
-
-        if (failures.Count > 0)
-        {
-            throw new AggregateException("Cross-runtime cleanup failed.", failures);
-        }
-    }
-
-    /// <summary>
-    /// A web-role read of <paramref name="table"/> that the capture must catch: its
-    /// statement names the table and its counters move.
-    /// </summary>
-    private static async Task CaptureCatchesAWebRoleReadAsync(
-        PhoenixAccessCapture capture,
-        string table,
-        Func<Task> read,
-        CancellationToken cancellationToken)
-    {
-        await capture.WaitForIdleAsync(webStopped: true, cancellationToken);
-        var before = await capture.ReadCountersAsync(cancellationToken);
-        await read();
-
-        var report = await capture.ReadAsync(before, cancellationToken);
-        Assert.Contains(report.StatementHits, statement => statement.Contains(table, StringComparison.Ordinal));
-        Assert.Equal([table], report.CounterChanges);
     }
 
     private static async Task AssertBearerRejectedAsync(ProviderTestHost host, string token, CancellationToken cancellationToken)
@@ -840,12 +650,12 @@ public sealed class CrossRuntimeRejectionPostgreSqlTests(PostgreSqlFixture fixtu
         return message.Text[start..end];
     }
 
-    /// <summary>The Phoenix and Boruta artifacts seeded for <see cref="LinkUserId"/>.</summary>
-    private sealed record PhoenixArtifacts(
+    /// <summary>Tokens this application never issued: random bytes in each token's shape.</summary>
+    private sealed record ForeignTokens(
         byte[] SessionToken,
         string MagicLinkToken,
-        string BorutaAccessToken,
-        string BorutaRefreshToken);
+        string AccessToken,
+        string RefreshToken);
 
     private sealed record FlowContext(string ConfidentialSecret, TestOidcIssuer Issuer, HttpClient Provider)
     {

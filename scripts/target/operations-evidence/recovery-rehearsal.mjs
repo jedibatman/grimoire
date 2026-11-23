@@ -79,7 +79,7 @@ export function checkR1Bootstrapped({ audits, catalogJobs, counts }) {
   return [
     assertion('bootstrap wrote one audit', audits.length, 1),
     assertion('the audit is a completed seed import', [audits[0]?.source_kind, audits[0]?.status], ['seed', 'completed']),
-    assertion('bootstrap linked no job', audits[0]?.target_job_id ?? null, null),
+    assertion('bootstrap linked no job', audits[0]?.job_id ?? null, null),
     assertion('bootstrap wrote no catalog.refresh job', catalogJobs.length, 0),
     assertion('the catalog has prints', counts?.prints > 0, true),
   ]

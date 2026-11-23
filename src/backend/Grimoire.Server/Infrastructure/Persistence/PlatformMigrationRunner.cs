@@ -15,7 +15,7 @@ namespace Grimoire.Server.Infrastructure.Persistence;
 /// takes the session advisory lock on it, and keeps it open for the whole run, so
 /// concurrent runs serialize. On that connection it runs, in order:
 /// <list type="number">
-/// <item>the target-database guard, plus the opt-in session check, then each step's
+/// <item>the database guard, plus the re-stamp session check, then each step's
 /// read-only <see cref="ITargetMigrationStep.PreflightAsync"/>;</item>
 /// <item>platform migrations (on the platform context's own connection), then ensures a
 /// Data Protection key exists;</item>
@@ -28,7 +28,7 @@ namespace Grimoire.Server.Infrastructure.Persistence;
 /// </summary>
 public sealed partial class PlatformMigrationRunner(
     IConfiguration configuration,
-    TargetDatabaseGuard guard,
+    IEnumerable<TargetAdoptedTable> ownedTables,
     TargetReadinessGate gate,
     IDbContextFactory<PlatformDbContext> platformContexts,
     PlatformDataProtectionKeyRing keyRing,
@@ -42,9 +42,14 @@ public sealed partial class PlatformMigrationRunner(
     /// </summary>
     public const long MigrationLockKey = 0x4772696D6F697265;
 
-    public const string ApplicationName = "grimoire-target-migrate";
+    public const string ApplicationName = "grimoire-migrate";
 
     private readonly ITargetMigrationStep[] _steps = [.. steps.OrderBy(static step => step.Order)];
+
+    private readonly string[] _ownedTables = [.. ownedTables
+        .Select(static table => table.QualifiedName)
+        .Distinct(StringComparer.Ordinal)
+        .Order(StringComparer.Ordinal)];
 
     public async Task RunAsync(TargetMigrationArguments arguments, CancellationToken cancellationToken)
     {
@@ -79,15 +84,14 @@ public sealed partial class PlatformMigrationRunner(
         TargetMigrationRun run;
         try
         {
-            // Step 1: the guard, then the opt-in session check, before any DDL or DML.
-            var outcome = await guard.EvaluateAsync(
+            // Step 1: the guard, then the re-stamp session check, before any DDL or DML.
+            var outcome = await TargetDatabaseGuard.EvaluateAsync(
                 lockConnection,
                 null,
-                connectionString,
                 TargetGuardPolicy.Migrate,
                 arguments,
                 cancellationToken);
-            if (arguments.OptInIdentity is not null)
+            if (arguments.RestampDatabaseMarker is not null)
             {
                 await TargetDatabaseGuard.RequireNoOtherSessionsAsync(lockConnection, cancellationToken);
             }
@@ -134,7 +138,7 @@ public sealed partial class PlatformMigrationRunner(
 
         if (run.Intent != TargetMigrationIntent.Verify && !run.MarkerStamped)
         {
-            throw new InvalidOperationException("No migration step stamped the target-database marker.");
+            throw new InvalidOperationException("No migration step stamped the database marker.");
         }
 
         if (run.MarkerStamped && run.Intent != TargetMigrationIntent.Verify)
@@ -187,21 +191,21 @@ public sealed partial class PlatformMigrationRunner(
     /// security, be a member of the migration role, hold CREATE on the platform schema
     /// or <c>public</c> (for example through PUBLIC or another role), own the platform
     /// schema or any relation, type, or routine in it, write the platform migration
-    /// history, the marker, or the shape-version record, update or delete Data Protection
-    /// keys, hold <c>TRUNCATE</c> on any table, or hold any privilege on a <c>public</c>
-    /// table no feature adopts, which covers <c>users_tokens</c>, <c>oban_jobs</c>, and
-    /// every <c>oauth_</c> table. It must hold every platform privilege the grants give.
+    /// history, the marker, or the shape-version record, update or delete Data
+    /// Protection keys, hold <c>TRUNCATE</c> on any table, or hold any privilege on a
+    /// <c>public</c> table no feature owns. It must hold every platform privilege the
+    /// grants give.
     /// </summary>
-    internal static IReadOnlyList<TargetPrivilegeFact> PlatformFacts(IReadOnlyList<string> adoptedTables)
+    internal static IReadOnlyList<TargetPrivilegeFact> PlatformFacts(IReadOnlyList<string> ownedTables)
     {
         const string schema = PlatformDbContext.SchemaName;
         const string history = $"{schema}.{PlatformDbContext.MigrationsHistoryTableName}";
         const string marker = $"{schema}.{TargetDatabaseMarker.TableName}";
         const string keys = $"{schema}.{PlatformDataProtectionKey.TableName}";
         const string shapeVersions = $"{schema}.{TargetShapeVersion.TableName}";
-        var adopted = adoptedTables.Count == 0
+        var owned = ownedTables.Count == 0
             ? "ARRAY[]::text[]"
-            : "ARRAY[" + string.Join(", ", adoptedTables.Select(static name => $"'{name}'")) + "]";
+            : "ARRAY[" + string.Join(", ", ownedTables.Select(static name => $"'{name}'")) + "]";
 
         return
         [
@@ -239,7 +243,7 @@ public sealed partial class PlatformMigrationRunner(
                 """),
             new("it can write the migration history",
                 TargetPrivilegeFact.CanWrite(history, "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "INSERT,UPDATE,REFERENCES")),
-            new("it can write the target-database marker",
+            new("it can write the database marker",
                 TargetPrivilegeFact.CanWrite(marker, "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "INSERT,UPDATE,REFERENCES")),
             new("it can update or delete Data Protection keys",
                 TargetPrivilegeFact.CanWrite(keys, "UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "UPDATE,REFERENCES")),
@@ -257,7 +261,7 @@ public sealed partial class PlatformMigrationRunner(
                       AND left(namespace.nspname, 3) <> 'pg_'
                       AND has_table_privilege(@role, relation.oid, 'TRUNCATE'))
                 """),
-            new("it holds a privilege on an unadopted public table",
+            new("it holds a privilege on an unowned public table",
                 $"""
                 EXISTS (
                     SELECT 1
@@ -266,7 +270,7 @@ public sealed partial class PlatformMigrationRunner(
                       ON namespace.oid = relation.relnamespace
                     WHERE namespace.nspname = 'public'
                       AND relation.relkind IN ('r', 'p', 'v', 'm', 'f')
-                      AND NOT (namespace.nspname || '.' || relation.relname = ANY ({adopted}))
+                      AND NOT (namespace.nspname || '.' || relation.relname = ANY ({owned}))
                       AND (has_table_privilege(@role, relation.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
                            OR has_any_column_privilege(@role, relation.oid, 'SELECT,INSERT,UPDATE,REFERENCES')))
                 """),
@@ -274,7 +278,7 @@ public sealed partial class PlatformMigrationRunner(
                 $"NOT has_schema_privilege(@role, '{schema}', 'USAGE')"),
             new("it lacks SELECT on the platform migration history",
                 $"NOT has_table_privilege(@role, '{history}', 'SELECT')"),
-            new("it lacks SELECT on the target-database marker",
+            new("it lacks SELECT on the database marker",
                 $"NOT has_table_privilege(@role, '{marker}', 'SELECT')"),
             new("it lacks SELECT or INSERT on Data Protection keys",
                 $"NOT (has_table_privilege(@role, '{keys}', 'SELECT') AND has_table_privilege(@role, '{keys}', 'INSERT'))"),
@@ -362,7 +366,7 @@ public sealed partial class PlatformMigrationRunner(
         IReadOnlyList<ITargetMigrationStep> factSteps,
         CancellationToken cancellationToken)
     {
-        var facts = PlatformFacts(guard.AdoptedTables)
+        var facts = PlatformFacts(_ownedTables)
             .Concat(factSteps.SelectMany(static step => step.PrivilegeFacts));
         var violations = new List<string>();
 
@@ -390,7 +394,7 @@ public sealed partial class PlatformMigrationRunner(
     /// <summary>
     /// The lock connection stays outside the pool: a pooled connection would lose the
     /// session lock when the pool resets it, and idle pooled connections would count as
-    /// other sessions in the opt-in session check.
+    /// other sessions in the re-stamp session check.
     /// </summary>
     private static string DedicatedConnectionString(string connectionString)
     {

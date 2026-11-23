@@ -7,11 +7,14 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Grimoire.Server.Infrastructure.Persistence.Migrations;
 
 /// <inheritdoc />
-public partial class TargetDatabaseMarkerAndDataProtection : Migration
+public partial class Baseline : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.EnsureSchema(
+            name: "grimoire_platform");
+
         migrationBuilder.CreateTable(
             name: "data_protection_keys",
             schema: "grimoire_platform",
@@ -28,13 +31,12 @@ public partial class TargetDatabaseMarkerAndDataProtection : Migration
             });
 
         migrationBuilder.CreateTable(
-            name: "target_database_marker",
+            name: "database_marker",
             schema: "grimoire_platform",
             columns: table => new
             {
                 id = table.Column<int>(type: "integer", nullable: false),
                 marker_id = table.Column<Guid>(type: "uuid", nullable: false),
-                origin = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
                 database_name = table.Column<string>(type: "text", nullable: false),
                 server_identity = table.Column<string>(type: "text", nullable: false),
                 manifest_version = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
@@ -44,9 +46,22 @@ public partial class TargetDatabaseMarkerAndDataProtection : Migration
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_target_database_marker", x => x.id);
-                table.CheckConstraint("ck_target_database_marker_origin", "origin IN ('created', 'adopted')");
-                table.CheckConstraint("ck_target_database_marker_singleton", "id = 1");
+                table.PrimaryKey("PK_database_marker", x => x.id);
+                table.CheckConstraint("ck_database_marker_singleton", "id = 1");
+            });
+
+        migrationBuilder.CreateTable(
+            name: "shape_versions",
+            schema: "grimoire_platform",
+            columns: table => new
+            {
+                shape = table.Column<string>(type: "text", nullable: false),
+                manifest_version = table.Column<string>(type: "text", nullable: false),
+                stamped_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_shape_versions", x => x.shape);
             });
     }
 
@@ -58,7 +73,11 @@ public partial class TargetDatabaseMarkerAndDataProtection : Migration
             schema: "grimoire_platform");
 
         migrationBuilder.DropTable(
-            name: "target_database_marker",
+            name: "database_marker",
+            schema: "grimoire_platform");
+
+        migrationBuilder.DropTable(
+            name: "shape_versions",
             schema: "grimoire_platform");
     }
 }

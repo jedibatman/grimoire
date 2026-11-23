@@ -840,10 +840,10 @@ export function collectionProbeRequest(method) {
  * marker verified, which /health/ready proves, the gate is open, so no collection route
  * answers 503 on a migrated stack.
  */
-export const EXPECTED_COLLECTION_GATE_SHAPES = { catalog: 'v3', collection: 'v1' }
+export const EXPECTED_COLLECTION_GATE_SHAPES = { catalog: 'v1', collection: 'v1' }
 
 export const COLLECTION_GATE_SQL = [
-  "SELECT shape || '|' || manifest_version FROM grimoire_platform.target_shape_versions",
+  "SELECT shape || '|' || manifest_version FROM grimoire_platform.shape_versions",
   "WHERE shape IN ('catalog', 'collection')",
   'ORDER BY shape',
 ].join('\n')

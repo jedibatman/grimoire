@@ -296,7 +296,7 @@ internal static class RecurringWorkSeed
         return $"""
             INSERT INTO public.catalog_imports
                 (id, game, provider, dataset_type, download_uri, source_updated_at, size, status, started_at, finished_at,
-                 inserted_at, updated_at, source_kind, selection, set_count, target_job_id, error_summary)
+                 inserted_at, updated_at, source_kind, selection, set_count, job_id, error_summary)
             VALUES ('{id}', 'mtg', 'scryfall', 'default_cards', {Text(downloadUri)},
                     {Timestamp(sourceUpdatedAt ?? new DateTimeOffset(2026, 5, 31, 9, 0, 0, TimeSpan.Zero))}, {size?.ToString(CultureInfo.InvariantCulture) ?? "NULL"},
                     {Text(status)}, {Timestamp(inserted)}, {Timestamp(finishedAt)}, {Timestamp(inserted)}, {Timestamp(inserted)},
@@ -368,7 +368,7 @@ internal static class RecurringWorkSeed
         return $"""
             INSERT INTO public.catalog_pricing_refreshes
                 (id, game, provider, dataset_type, download_uri, source_updated_at, size, status, error_summary,
-                 started_at, finished_at, inserted_at, updated_at, target_job_id)
+                 started_at, finished_at, inserted_at, updated_at, job_id)
             VALUES ('{id}', 'mtg', 'scryfall', 'default_cards', {Text(downloadUri)},
                     {Timestamp(sourceUpdatedAt ?? new DateTimeOffset(2026, 5, 31, 9, 0, 0, TimeSpan.Zero))},
                     {size?.ToString(CultureInfo.InvariantCulture) ?? "NULL"}, {Text(status)}, {Text(errorSummary)},

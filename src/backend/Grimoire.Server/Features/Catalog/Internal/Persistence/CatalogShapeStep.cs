@@ -8,28 +8,27 @@ namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
 /// <summary>
 /// The <c>migrate</c> step at <see cref="TargetMigrationStepOrder.CatalogShape"/>
-/// (design Decision 3). In one transaction on the lock connection it creates the v3
-/// catalog shape on a database with none of the six tables, upgrades an adopted
-/// Phoenix-shaped database by adding the target additions, or verifies v3 exactly;
-/// then it compares the result with the manifest and stamps the <c>catalog</c> row of
-/// <c>grimoire_platform.target_shape_versions</c>. Every refusal the database can
-/// cause is decided by the read-only <see cref="PreflightAsync"/> too, so an adoption
-/// run refuses before the identity step stamps the marker. Every path installs the two
-/// extensions first, so a database missing one gains it rather than being refused. It
-/// also owns the web-role grants and facts for the six tables.
+/// In one transaction on the lock connection it creates the v1 catalog shape on a
+/// database with none of the six tables, or verifies v1 exactly when all six exist; then
+/// it compares the result with the manifest and stamps the <c>catalog</c> row of
+/// <c>grimoire_platform.shape_versions</c>. Every refusal the database can cause is
+/// decided by the read-only <see cref="PreflightAsync"/> too, so a refused run changes
+/// nothing. Both paths install the two extensions first, so a database missing one gains
+/// it rather than being refused. It also owns the web-role grants and facts for the six
+/// tables.
 /// </summary>
 internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITargetMigrationStep
 {
-    /// <summary>The six tables are partial, mismatched, or not upgradable here.</summary>
+    /// <summary>The six tables are partial or mismatched.</summary>
     public const string ShapeMismatchReason = "target_catalog_shape_mismatch";
 
-    /// <summary>The migration role does not own the tables, or cannot reference <c>oban_jobs</c>.</summary>
+    /// <summary>The migration role does not own the tables.</summary>
     public const string OwnershipReason = "target_catalog_ownership";
 
     public const string OwnershipObjectClass = "ownership";
 
     /// <summary>
-    /// Another relation already has the name of an index the create or upgrade would add,
+    /// Another relation already has the name of an index the create would add,
     /// or a standalone type has a table's name, so the step's DDL would fail part way.
     /// </summary>
     public const string NameCollisionReason = "target_catalog_name_collision";
@@ -47,13 +46,7 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
 
     public const string ExtensionObjectClass = "extension";
 
-    /// <summary>The step created the six tables.</summary>
-    public const string OriginCreated = "created";
-
-    /// <summary>The step upgraded an adopted Phoenix shape.</summary>
-    public const string OriginUpgraded = "upgraded";
-
-    private const string ShapeVersionsTable = "grimoire_platform.target_shape_versions";
+    private const string ShapeVersionsTable = "grimoire_platform.shape_versions";
 
     private const string TablesSql = """
         SELECT count(*)::integer,
@@ -64,18 +57,6 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
           AND relation.relname IN (
               'catalog_imports', 'catalog_sets', 'catalog_oracle_cards', 'catalog_prints',
               'catalog_pricing_refreshes', 'catalog_refresh_signal_evaluations')
-        """;
-
-    private const string ObanJobsSql = """
-        SELECT count(*)::integer,
-               count(*) FILTER (
-                   WHERE pg_catalog.pg_has_role(current_user, relation.relowner, 'USAGE')
-                      OR pg_catalog.has_table_privilege(current_user, relation.oid, 'REFERENCES'))::integer
-        FROM pg_catalog.pg_class AS relation
-        JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
-        WHERE namespace.nspname = 'public'
-          AND relation.relname = 'oban_jobs'
-          AND relation.relkind IN ('r', 'p')
         """;
 
     /// <summary>Installed catalog extensions that live outside <c>public</c>.</summary>
@@ -129,18 +110,8 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
         """;
 
     private const string StampSql = $"""
-        INSERT INTO {ShapeVersionsTable} (shape, manifest_version, origin, stamped_at)
-        VALUES (@shape, @version, @origin, now())
-        ON CONFLICT (shape) DO UPDATE
-        SET manifest_version = excluded.manifest_version,
-            origin = excluded.origin,
-            stamped_at = excluded.stamped_at
-        """;
-
-    /// <summary>A verify run's restamp: the version moves on and the recorded origin stays.</summary>
-    private const string RestampSql = $"""
-        INSERT INTO {ShapeVersionsTable} (shape, manifest_version, origin, stamped_at)
-        VALUES (@shape, @version, @origin, now())
+        INSERT INTO {ShapeVersionsTable} (shape, manifest_version, stamped_at)
+        VALUES (@shape, @version, now())
         ON CONFLICT (shape) DO UPDATE
         SET manifest_version = excluded.manifest_version,
             stamped_at = excluded.stamped_at
@@ -154,7 +125,7 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
 
         try
         {
-            await PlanAsync(new ReadOnlyStatementExecutor(run.LockConnection, null), run, cancellationToken);
+            await PlanAsync(new ReadOnlyStatementExecutor(run.LockConnection, null), cancellationToken);
         }
         catch (TargetDatabaseRefusedException refusal)
         {
@@ -182,34 +153,19 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
     {
         await using var transaction = await run.LockConnection.BeginTransactionAsync(cancellationToken);
         var reader = new ReadOnlyStatementExecutor(run.LockConnection, transaction);
-        var plan = await PlanAsync(reader, run, cancellationToken);
+        var plan = await PlanAsync(reader, cancellationToken);
 
-        // Every path: a database whose tables match may still lack an extension.
+        // Both paths: a database whose tables match may still lack an extension.
         await ExecuteAsync(run.LockConnection, transaction, CatalogShapeDdl.ExtensionsSql, cancellationToken);
-        switch (plan.Action)
+        if (plan == CatalogShapeAction.Create)
         {
-            case CatalogShapeAction.Create:
-                await ExecuteAsync(run.LockConnection, transaction, CatalogShapeDdl.CreatePhoenixShapeSql, cancellationToken);
-                if (plan.ObanJobsExists)
-                {
-                    await ExecuteAsync(run.LockConnection, transaction, CatalogShapeDdl.ObanForeignKeysSql, cancellationToken);
-                }
-
-                await ExecuteAsync(run.LockConnection, transaction, CatalogShapeDdl.TargetAdditionsSql, cancellationToken);
-                break;
-            case CatalogShapeAction.Upgrade:
-                await ExecuteAsync(run.LockConnection, transaction, CatalogShapeDdl.TargetAdditionsSql, cancellationToken);
-                break;
-            case CatalogShapeAction.Verify:
-                break;
-            default:
-                throw new InvalidOperationException("Unknown catalog shape action.");
+            await ExecuteAsync(run.LockConnection, transaction, CatalogShapeDdl.CreateSql, cancellationToken);
         }
 
-        var comparison = await CatalogShape.CompareAsync(reader, plan.ObanJobsExists, cancellationToken);
-        if (!comparison.MatchesCurrent)
+        var comparison = await CatalogShape.CompareAsync(reader, assumeExtensionsInstalled: false, cancellationToken);
+        if (!comparison.Matches)
         {
-            throw new TargetDatabaseRefusedException(ShapeMismatchReason, comparison.CurrentMismatch!);
+            throw new TargetDatabaseRefusedException(ShapeMismatchReason, comparison.MismatchedObjectClass!);
         }
 
         var stamped = await reader.QueryAsync(
@@ -218,28 +174,14 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
             static row => row.IsDBNull(0) ? null : row.GetString(0),
             cancellationToken);
 
-        // A verify run keeps the origin a row records. With no row, it records the origin
-        // the database's own history implies: a created database holds only a shape this
-        // step created, and an adopted one normally reached v3 by the upgrade.
-        var origin = plan.Action switch
-        {
-            CatalogShapeAction.Create => OriginCreated,
-            CatalogShapeAction.Upgrade => OriginUpgraded,
-            _ => plan.Adopted ? OriginUpgraded : OriginCreated
-        };
-
         // A verify run that finds the current row writes nothing.
-        if (plan.Action != CatalogShapeAction.Verify ||
+        if (plan != CatalogShapeAction.Verify ||
             stamped.Count == 0 ||
             stamped[0] != CatalogShape.ManifestVersion)
         {
-            await using var stamp = new NpgsqlCommand(
-                plan.Action == CatalogShapeAction.Verify ? RestampSql : StampSql,
-                run.LockConnection,
-                transaction);
+            await using var stamp = new NpgsqlCommand(StampSql, run.LockConnection, transaction);
             stamp.Parameters.AddWithValue("shape", CatalogShape.ShapeName);
             stamp.Parameters.AddWithValue("version", CatalogShape.ManifestVersion);
-            stamp.Parameters.AddWithValue("origin", origin);
             await stamp.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -248,17 +190,14 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
 
     /// <summary>
     /// Decides the action from <c>pg_catalog</c> alone, refusing a partial table set,
-    /// tables the migration role does not own, an <c>oban_jobs</c> it can neither own nor
-    /// reference, a catalog extension outside <c>public</c>, a full set that matches
-    /// neither form (or the Phoenix form on a database that is not adopted), and another
-    /// relation holding the name of an index the create or upgrade would add (or, on
-    /// create, a standalone type holding a table's name). A missing extension is not a
-    /// mismatch: every path installs it, so only a role without <c>CREATE</c> on the
-    /// database is refused for one.
+    /// tables the migration role does not own, a catalog extension outside <c>public</c>,
+    /// a full set that does not match v1, and, on create, another relation holding the
+    /// name of an index the create would add or a standalone type holding a table's name.
+    /// A missing extension is not a mismatch: both paths install it, so only a role
+    /// without <c>CREATE</c> on the database is refused for one.
     /// </summary>
-    internal static async Task<CatalogShapePlan> PlanAsync(
+    internal static async Task<CatalogShapeAction> PlanAsync(
         ReadOnlyStatementExecutor reader,
-        TargetMigrationRun run,
         CancellationToken cancellationToken)
     {
         var (existing, notOwned) = await reader.QuerySingleAsync(
@@ -275,16 +214,6 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
             throw new TargetDatabaseRefusedException(OwnershipReason, OwnershipObjectClass);
         }
 
-        var (obanJobs, obanReferenceable) = await reader.QuerySingleAsync(
-            ObanJobsSql,
-            static row => (row.GetInt32(0), row.GetInt32(1)),
-            cancellationToken);
-        var obanJobsExists = obanJobs > 0;
-        if (obanJobsExists && obanReferenceable == 0)
-        {
-            throw new TargetDatabaseRefusedException(OwnershipReason, OwnershipObjectClass);
-        }
-
         var misplacedExtensions = await reader.QuerySingleAsync(
             MisplacedExtensionsSql,
             static row => row.GetInt32(0),
@@ -294,8 +223,8 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
             throw new TargetDatabaseRefusedException(ShapeMismatchReason, "extension");
         }
 
-        // Every path installs a missing extension, so a role that cannot is refused here,
-        // before an adoption run's marker stamp, rather than part way through the run.
+        // Both paths install a missing extension, so a role that cannot is refused here
+        // rather than part way through the run.
         var (missingExtensions, canCreate) = await reader.QuerySingleAsync(
             MissingExtensionsSql,
             static row => (row.GetInt32(0), row.GetBoolean(1)),
@@ -305,8 +234,6 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
             throw new TargetDatabaseRefusedException(ExtensionPrivilegeReason, ExtensionObjectClass);
         }
 
-        var adopted = run.Intent == TargetMigrationIntent.Adopt ||
-            run.Marker?.Origin == TargetMarkerOrigin.Adopted;
         if (existing == 0)
         {
             var typeCollisions = await reader.QuerySingleAsync(
@@ -320,35 +247,21 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
 
             await RefuseNameCollisionsAsync(
                 reader,
-                CatalogShape.Manifest.Base.Indexes.Select(static index => index.Name),
+                CatalogShape.Manifest.Shape.Indexes.Select(static index => index.Name),
                 cancellationToken);
-            return new CatalogShapePlan(CatalogShapeAction.Create, obanJobsExists, adopted);
+            return CatalogShapeAction.Create;
         }
 
         var comparison = await CatalogShape.CompareAsync(
             reader,
-            obanJobsExists,
             assumeExtensionsInstalled: missingExtensions > 0,
             cancellationToken);
-        if (comparison.MatchesCurrent)
+        if (comparison.Matches)
         {
-            return new CatalogShapePlan(CatalogShapeAction.Verify, obanJobsExists, adopted);
+            return CatalogShapeAction.Verify;
         }
 
-        if (comparison.MatchesPhoenix && adopted)
-        {
-            await RefuseNameCollisionsAsync(
-                reader,
-                CatalogShape.Manifest.TargetAdditions.Indexes.Select(static index => index.Name),
-                cancellationToken);
-            return new CatalogShapePlan(CatalogShapeAction.Upgrade, obanJobsExists, adopted);
-        }
-
-        // An adopted database may hold either form, so its refusal names the closer one's
-        // difference; a created database may hold only v3.
-        throw new TargetDatabaseRefusedException(
-            ShapeMismatchReason,
-            (adopted ? comparison.ClosestMismatch : comparison.CurrentMismatch)!);
+        throw new TargetDatabaseRefusedException(ShapeMismatchReason, comparison.MismatchedObjectClass!);
     }
 
     /// <summary>
@@ -441,8 +354,8 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
 
     /// <summary>
     /// Refuses, before any change, when a relation in <c>public</c> already holds the name
-    /// of an index the action would create: the six tables are absent (create) or lack
-    /// these indexes (upgrade), so any holder is some other relation.
+    /// of an index the create would add: the six tables are absent, so any holder is some
+    /// other relation.
     /// </summary>
     private static async Task RefuseNameCollisionsAsync(
         ReadOnlyStatementExecutor reader,
@@ -475,9 +388,5 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
 internal enum CatalogShapeAction
 {
     Create,
-    Upgrade,
     Verify
 }
-
-/// <param name="Adopted">The run adopts the database, or its marker records origin <c>adopted</c>.</param>
-internal sealed record CatalogShapePlan(CatalogShapeAction Action, bool ObanJobsExists, bool Adopted);

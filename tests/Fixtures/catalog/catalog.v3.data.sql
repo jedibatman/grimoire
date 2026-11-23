@@ -1,7 +1,7 @@
--- Catalog read fixture, data only, for catalog shape manifest v3.
+-- Catalog read fixture, data only, for catalog shape manifest v1.
 --
 -- Rows for the four catalog tables the read path uses, loaded into a database that `migrate`
--- has already given the v3 catalog shape (src/backend/Grimoire.Server/Features/Catalog/Internal/Persistence/CatalogShape.v3.json).
+-- has already given the v1 catalog shape (src/backend/Grimoire.Server/Features/Catalog/Internal/Persistence/CatalogShape.v1.json).
 -- It creates, alters, and drops no persistent object: the rows go into session-local temporary
 -- tables first, and one INSERT ... SELECT per catalog table copies them across with
 -- deterministic filler for the NOT NULL columns the read path never reads. Each harness loads it

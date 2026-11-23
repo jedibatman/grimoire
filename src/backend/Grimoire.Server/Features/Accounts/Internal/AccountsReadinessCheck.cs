@@ -2,7 +2,6 @@ using Grimoire.Server.Features.Accounts.Internal.Credentials;
 using Grimoire.Server.Features.Accounts.Internal.Persistence;
 using Grimoire.Server.Features.Accounts.Internal.Provider;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +14,7 @@ namespace Grimoire.Server.Features.Accounts.Internal;
 /// <list type="number">
 /// <item>every <c>grimoire_identity</c> migration is applied, or the gate stays pending;</item>
 /// <item>the marker records the current manifest version, or web refuses;</item>
-/// <item>the adopted shape matches the manifest exactly, or web refuses;</item>
+/// <item>the identity shape matches the manifest exactly, or web refuses;</item>
 /// <item>both active credentials exist, or the gate stays pending;</item>
 /// <item>the credential audit passes, or web refuses;</item>
 /// <item>the JWKS OpenIddict would serve for those keys passes its audit, or web refuses.</item>
@@ -54,14 +53,14 @@ internal sealed class AccountsReadinessCheck(
             return TargetReadinessCheckResult.Pending(IdentityMigrationsPendingReason);
         }
 
-        if (context.Marker.ManifestVersion != LegacyIdentityShape.ManifestVersion)
+        if (context.Marker.ManifestVersion != IdentityShape.ManifestVersion)
         {
             return TargetReadinessCheckResult.Refused(
                 TargetDatabaseRefusalReasons.MarkerVersionUnsupported,
                 "marker");
         }
 
-        var shape = await LegacyIdentityShape.CompareAsync(reader, cancellationToken);
+        var shape = await IdentityShape.CompareAsync(reader, cancellationToken);
         if (!shape.Matches)
         {
             return TargetReadinessCheckResult.Refused(
@@ -72,7 +71,7 @@ internal sealed class AccountsReadinessCheck(
         var credentials = await reader.QueryAsync(
             CredentialsSql,
             null,
-            static row => new TargetCredential
+            static row => new ProviderCredential
             {
                 Purpose = row.GetString(0),
                 KeyId = row.GetString(1),
@@ -83,9 +82,9 @@ internal sealed class AccountsReadinessCheck(
             },
             cancellationToken);
 
-        var active = credentials.Where(static credential => credential.Status == TargetCredential.ActiveStatus).ToArray();
-        if (!active.Any(static credential => credential.Purpose == TargetCredential.SigningPurpose) ||
-            !active.Any(static credential => credential.Purpose == TargetCredential.EncryptionPurpose))
+        var active = credentials.Where(static credential => credential.Status == ProviderCredential.ActiveStatus).ToArray();
+        if (!active.Any(static credential => credential.Purpose == ProviderCredential.SigningPurpose) ||
+            !active.Any(static credential => credential.Purpose == ProviderCredential.EncryptionPurpose))
         {
             return TargetReadinessCheckResult.Pending(CredentialsMissingReason);
         }
@@ -105,8 +104,8 @@ internal sealed class AccountsReadinessCheck(
         var keys = ProviderCredentialStore.Load(protector, credentials);
         var jwksFailure = await ProviderJsonWebKeyAudit.AuditAsync(
             keys,
-            active.Single(static credential => credential.Purpose == TargetCredential.SigningPurpose).KeyId,
-            active.Single(static credential => credential.Purpose == TargetCredential.EncryptionPurpose).KeyId);
+            active.Single(static credential => credential.Purpose == ProviderCredential.SigningPurpose).KeyId,
+            active.Single(static credential => credential.Purpose == ProviderCredential.EncryptionPurpose).KeyId);
         if (jwksFailure is not null)
         {
             return TargetReadinessCheckResult.Refused(TargetDatabaseRefusalReasons.CredentialAuditFailed, jwksFailure);

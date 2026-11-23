@@ -32,7 +32,6 @@ public sealed class TargetReadinessGate : ITargetReadinessGate
 /// exempts runs no guard and leaves the gate closed for its whole run.
 /// </summary>
 public sealed class TargetOneShotGuard(
-    TargetDatabaseGuard guard,
     TargetReadinessGate gate,
     TargetPlatformConnection platform,
     ILogger<TargetOneShotGuard> logger)
@@ -54,10 +53,9 @@ public sealed class TargetOneShotGuard(
         {
             await using var connection = new Npgsql.NpgsqlConnection(platform.ConnectionString);
             await connection.OpenAsync(cancellationToken);
-            await guard.EvaluateAsync(
+            await TargetDatabaseGuard.EvaluateAsync(
                 connection,
                 null,
-                platform.ConnectionString,
                 policy.Value,
                 TargetMigrationArguments.None,
                 cancellationToken);

@@ -23,8 +23,8 @@ internal readonly record struct PasswordCheck(bool Verified, string? Rehash)
 /// <item>a well-formed ASP.NET Core <see cref="PasswordHasher{TUser}"/> V3 value goes to the
 /// hasher, and <see cref="PasswordVerificationResult.SuccessRehashNeeded"/> asks for a rehash;</item>
 /// <item>an unknown email, a null hash, a bcrypt cost above the cap (which would let a
-/// stored value buy unbounded work), the hasher's V2 format (which the target never
-/// writes and no adopted row holds), and any malformed or unknown-format hash each run
+/// stored value buy unbounded work), the hasher's V2 format (which the app never
+/// writes), and any malformed or unknown-format hash each run
 /// exactly one dummy V3 verification at the framework iteration count, then fail.</item>
 /// </list>
 /// The bcrypt and V3 paths do not take the same time; that gap closes as users sign in

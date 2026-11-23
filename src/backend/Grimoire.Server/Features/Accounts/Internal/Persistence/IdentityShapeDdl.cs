@@ -1,15 +1,12 @@
-namespace Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
+namespace Grimoire.Server.Features.Accounts.Internal.Persistence;
 
 /// <summary>
-/// The create path for the adopted identity shape: the DDL Ecto 3 emits on
-/// PostgreSQL 16 for the Phoenix identity migrations, restricted to <c>citext</c>,
-/// <c>users</c>, and <c>external_identities</c>, in migration order. Nothing else from
-/// those migrations (<c>users_tokens</c>, the Ecto ledger) is ever created. The
-/// identity-shape step verifies the result against <see cref="LegacyIdentityShape"/>
-/// in the same transaction before it stamps the marker, so the created tables match
-/// the manifest exactly or nothing is committed.
+/// The create path for the identity shape: <c>citext</c>, <c>users</c>, and
+/// <c>external_identities</c>. The identity-shape step verifies the result against
+/// <see cref="IdentityShape"/> in the same transaction before it stamps the marker, so
+/// the created tables match the manifest exactly or nothing is committed.
 /// </summary>
-internal static class LegacyIdentityShapeDdl
+internal static class IdentityShapeDdl
 {
     public const string CreateSql = """
         CREATE EXTENSION IF NOT EXISTS citext WITH SCHEMA public;
@@ -23,7 +20,6 @@ internal static class LegacyIdentityShapeDdl
         ALTER TABLE public."users" ADD COLUMN "is_admin" boolean DEFAULT false NOT NULL;
         CREATE INDEX "users_is_admin_index" ON public."users" ("is_admin");
         ALTER TABLE public."users" ADD COLUMN "preferred_locale" varchar(255);
-        ALTER TABLE public."users" ADD COLUMN "analytics_access" boolean DEFAULT false NOT NULL;
         ALTER TABLE public."users" ADD COLUMN "product_tier" varchar(255) DEFAULT 'free' NOT NULL;
         ALTER TABLE public."users" ADD CONSTRAINT "users_product_tier_must_be_known" CHECK (product_tier IN ('free', 'premium'));
         """;

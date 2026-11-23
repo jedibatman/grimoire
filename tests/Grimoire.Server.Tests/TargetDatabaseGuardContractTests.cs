@@ -23,63 +23,99 @@ public sealed class TargetDatabaseGuardContractTests
     public void PreflightFlagIsRemovedFromTheHostArguments()
     {
         var parsed = TargetMigrationArguments.Parse(
-            ["--print-target-identity", "--environment=Development"],
+            ["--print-database-identity", "--environment=Development"],
             out var hostArguments);
 
         Assert.True(parsed.PrintIdentity);
-        Assert.Null(parsed.OptInIdentity);
+        Assert.Null(parsed.RestampDatabaseMarker);
         Assert.Equal(["--environment=Development"], hostArguments);
     }
 
-    [Theory]
-    [InlineData("--adopt-existing-identity")]
-    [InlineData("--restamp-target-marker")]
-    public void OptInTakesItsIdentitySeparatelyOrInline(string flag)
+    [Fact]
+    public void RestampTakesItsIdentitySeparatelyOrInline()
     {
-        var separate = TargetMigrationArguments.Parse([flag, Identity, "--x=y"], out var separateHost);
+        const string flag = "--restamp-database-marker";
+        var separate = TargetMigrationArguments.Parse([flag, Identity, "--Section:Key=y"], out var separateHost);
         var inline = TargetMigrationArguments.Parse([$"{flag}={Identity}"], out var inlineHost);
 
         var expected = new TargetDatabaseIdentity("7311234567890123456", "grimoire_dev");
-        Assert.Equal(expected, separate.OptInIdentity);
-        Assert.Equal(expected, inline.OptInIdentity);
-        Assert.Equal(["--x=y"], separateHost);
+        Assert.Equal(expected, separate.RestampDatabaseMarker);
+        Assert.Equal(expected, inline.RestampDatabaseMarker);
+        Assert.Equal(["--Section:Key=y"], separateHost);
         Assert.Empty(inlineHost);
-        Assert.Equal(flag == "--adopt-existing-identity", separate.AdoptExistingIdentity is not null);
-        Assert.Equal(flag == "--restamp-target-marker", separate.RestampTargetMarker is not null);
     }
 
     [Theory]
-    [InlineData("--adopt-existing-identity")]
-    [InlineData("--adopt-existing-identity", "--environment=Development")]
-    [InlineData("--adopt-existing-identity", "grimoire_dev")]
-    [InlineData("--adopt-existing-identity", "abc:grimoire_dev")]
-    [InlineData("--adopt-existing-identity", "123:")]
-    [InlineData("--adopt-existing-identity=:grimoire_dev")]
-    [InlineData("--print-target-identity=yes")]
-    [InlineData("--print-target-identity", "--print-target-identity")]
-    [InlineData("--print-target-identity", "--adopt-existing-identity", Identity)]
-    [InlineData("--adopt-existing-identity", Identity, "--restamp-target-marker", Identity)]
-    [InlineData("--restamp-target-marker", Identity, "--restamp-target-marker", Identity)]
+    [InlineData("--restamp-database-marker")]
+    [InlineData("--restamp-database-marker", "--environment=Development")]
+    [InlineData("--restamp-database-marker", "grimoire_dev")]
+    [InlineData("--restamp-database-marker", "abc:grimoire_dev")]
+    [InlineData("--restamp-database-marker", "123:")]
+    [InlineData("--restamp-database-marker=:grimoire_dev")]
+    [InlineData("--print-database-identity=yes")]
+    [InlineData("--print-database-identity", "--print-database-identity")]
+    [InlineData("--print-database-identity", "--restamp-database-marker", Identity)]
+    [InlineData("--restamp-database-marker", Identity, "--restamp-database-marker", Identity)]
     public void InvalidFlagCombinationsAndValuesFailClosed(params string[] arguments)
     {
         Assert.Throws<TargetUsageException>(() => TargetMigrationArguments.Parse(arguments, out _));
     }
 
+    /// <summary>
+    /// A retired or unknown flag is refused rather than passed to the host, where it would
+    /// be an unused configuration key and the run a full <c>migrate</c>.
+    /// </summary>
     [Theory]
-    [InlineData(TargetRuntimeMode.Web, "--adopt-existing-identity", Identity)]
-    [InlineData(TargetRuntimeMode.Web, "--restamp-target-marker=" + Identity)]
-    [InlineData(TargetRuntimeMode.PromoteAdmin, "--print-target-identity")]
-    [InlineData(TargetRuntimeMode.InspectLegacyIdentity, "--environment=Development", "--adopt-existing-identity", Identity)]
-    [InlineData(TargetRuntimeMode.Web, "--Adopt-Existing-Identity", Identity)]
-    [InlineData(TargetRuntimeMode.Web, "--RESTAMP-TARGET-MARKER=" + Identity)]
-    [InlineData(TargetRuntimeMode.Web, "/adopt-existing-identity", Identity)]
-    [InlineData(TargetRuntimeMode.Web, "/Restamp-Target-Marker=" + Identity)]
-    [InlineData(TargetRuntimeMode.Web, "-print-target-identity")]
-    [InlineData(TargetRuntimeMode.Web, "adopt-existing-identity=" + Identity)]
-    [InlineData(TargetRuntimeMode.PromoteAdmin, "Print-Target-Identity=true")]
-    [InlineData(TargetRuntimeMode.CatalogBootstrap, "--force", "--adopt-existing-identity", Identity)]
-    [InlineData(TargetRuntimeMode.CatalogSync, "--force", "--adopt-existing-identity", Identity)]
-    [InlineData(TargetRuntimeMode.Jobs, "list", "--restamp-target-marker=" + Identity)]
+    [InlineData("--print-target-identity")]
+    [InlineData("--restamp-target-marker", Identity)]
+    [InlineData("--restamp-target-marker=" + Identity)]
+    [InlineData("--adopt-existing-identity", Identity)]
+    [InlineData("/adopt-existing-identity=" + Identity)]
+    [InlineData("adopt-existing-identity=" + Identity)]
+    [InlineData("--environment=Development", "--print-target-identity")]
+    [InlineData("--print-database-identity", "--x")]
+    [InlineData("--ConnectionStrings__Platform=Host=db")]
+    [InlineData(Identity)]
+    public void AnArgumentThatIsNeitherAFlagNorAConfigurationKeyIsRefused(params string[] arguments)
+    {
+        var refusal = Assert.Throws<TargetUsageException>(() => TargetMigrationArguments.Parse(arguments, out _));
+
+        Assert.DoesNotContain("7311234567890123456", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ConfigurationOverridesPassThroughWithTheirValues()
+    {
+        string[] arguments =
+        [
+            "--Platform:WebRole", "grimoire_web",
+            "--ConnectionStrings:Platform=Host=db",
+            "Identity:Clients:docs:Type=public",
+            "/environment", "Development",
+            "--urls=http://127.0.0.1:5000"
+        ];
+
+        var parsed = TargetMigrationArguments.Parse(arguments, out var hostArguments);
+
+        Assert.Same(TargetMigrationArguments.None, parsed);
+        Assert.Equal(arguments, hostArguments);
+    }
+
+    [Theory]
+    [InlineData(TargetRuntimeMode.Web, "--restamp-database-marker", Identity)]
+    [InlineData(TargetRuntimeMode.Web, "--restamp-database-marker=" + Identity)]
+    [InlineData(TargetRuntimeMode.PromoteAdmin, "--print-database-identity")]
+    [InlineData(TargetRuntimeMode.Worker, "--environment=Development", "--restamp-database-marker", Identity)]
+    [InlineData(TargetRuntimeMode.Web, "--Restamp-Database-Marker", Identity)]
+    [InlineData(TargetRuntimeMode.Web, "--RESTAMP-DATABASE-MARKER=" + Identity)]
+    [InlineData(TargetRuntimeMode.Web, "/restamp-database-marker", Identity)]
+    [InlineData(TargetRuntimeMode.Web, "/Restamp-Database-Marker=" + Identity)]
+    [InlineData(TargetRuntimeMode.Web, "-print-database-identity")]
+    [InlineData(TargetRuntimeMode.Web, "restamp-database-marker=" + Identity)]
+    [InlineData(TargetRuntimeMode.PromoteAdmin, "Print-Database-Identity=true")]
+    [InlineData(TargetRuntimeMode.CatalogBootstrap, "--force", "--restamp-database-marker", Identity)]
+    [InlineData(TargetRuntimeMode.CatalogSync, "--force", "--restamp-database-marker", Identity)]
+    [InlineData(TargetRuntimeMode.Jobs, "list", "--restamp-database-marker=" + Identity)]
     public void MigrateFlagsAreRefusedOutsideMigrate(TargetRuntimeMode mode, params string[] arguments)
     {
         var refusal = Assert.Throws<TargetUsageException>(() =>
@@ -94,7 +130,7 @@ public sealed class TargetDatabaseGuardContractTests
     {
         TargetMigrationArguments.RequireNoneOutsideMigrate(
             TargetRuntimeMode.Migrate,
-            ["--adopt-existing-identity", Identity]);
+            ["--restamp-database-marker", Identity]);
         TargetMigrationArguments.RequireNoneOutsideMigrate(
             TargetRuntimeMode.Web,
             ["--environment=Development", "--urls", "http://127.0.0.1:0"]);
@@ -102,13 +138,12 @@ public sealed class TargetDatabaseGuardContractTests
         // A bare value that only looks like a flag name is not a configuration key.
         TargetMigrationArguments.RequireNoneOutsideMigrate(
             TargetRuntimeMode.Web,
-            ["--note", "adopt-existing-identity", "/Logging:LogLevel:Default=Warning"]);
+            ["--note", "restamp-database-marker", "/Logging:LogLevel:Default=Warning"]);
     }
 
     [Theory]
     [InlineData(TargetRuntimeMode.Web, TargetGuardPolicy.Web)]
     [InlineData(TargetRuntimeMode.Migrate, TargetGuardPolicy.Migrate)]
-    [InlineData(TargetRuntimeMode.InspectLegacyIdentity, null)]
     [InlineData(TargetRuntimeMode.PromoteAdmin, TargetGuardPolicy.MarkedWriter)]
     [InlineData(TargetRuntimeMode.Worker, TargetGuardPolicy.Web)]
     [InlineData(TargetRuntimeMode.CatalogBootstrap, TargetGuardPolicy.MarkedWriter)]

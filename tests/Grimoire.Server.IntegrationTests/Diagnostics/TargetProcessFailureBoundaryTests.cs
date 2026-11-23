@@ -13,48 +13,6 @@ public sealed class TargetProcessFailureBoundaryTests
         $"Host=127.0.0.1;Port=1;Database=grimoire_secret;Username=secret_user;Password={ConnectionSecret};Timeout=1;Command Timeout=1";
 
     /// <summary>
-    /// The removed bootstrap principal's settings refuse startup in every environment and
-    /// in every runtime mode, the read-only <c>inspect-legacy-identity</c> and
-    /// <c>migrate --print-target-identity</c> branches included, and the refusal never
-    /// echoes a configured value.
-    /// </summary>
-    [Theory]
-    [InlineData("web", "web", "Production", "")]
-    [InlineData("web", "web", "Development", "")]
-    [InlineData("migrate", "migrate", "Development", "")]
-    [InlineData("migrate", "migrate", "Production", "--print-target-identity")]
-    [InlineData("inspect-legacy-identity", "inspect_legacy_identity", "Production", "")]
-    public async Task RetiredBootstrapPrincipalRefusalIsRedacted(
-        string mode,
-        string expectedRoute,
-        string environment,
-        string flag)
-    {
-        var result = await RunServerAsync(
-            mode,
-            new Dictionary<string, string?>
-            {
-                ["DOTNET_ENVIRONMENT"] = environment,
-                ["ASPNETCORE_ENVIRONMENT"] = environment,
-                ["Target__BootstrapPrincipal__Enabled"] = "true",
-                ["Target__BootstrapPrincipal__Subject"] = ConfigurationSecret,
-                // Pinned to an unreachable port so the run never reaches a developer's
-                // database through appsettings.json, even if validation moved later.
-                ["ConnectionStrings__Platform"] = UnreachableConnection,
-                ["ConnectionStrings__PlatformMigrations"] = UnreachableConnection,
-                ["ConnectionStrings__LegacyIdentityInspection"] = UnreachableConnection,
-                ["Target__Platform__WebRole"] = "grimoire_web"
-            },
-            flag.Length == 0 ? [] : [flag]);
-
-        AssertFailure(
-            result,
-            expectedRoute,
-            expectedReason: "target_configuration_invalid",
-            ConfigurationSecret);
-    }
-
-    /// <summary>
     /// The Development-only mail preview and an unusable issuer each refuse web startup
     /// outside their rules, without echoing the configured value.
     /// </summary>
@@ -98,7 +56,7 @@ public sealed class TargetProcessFailureBoundaryTests
                 ["ConnectionStrings__Platform"] = unreachableConnection,
                 ["ConnectionStrings__PlatformMigrations"] = unreachableConnection,
                 // Set so migrate reaches its connection, as every migrate run must.
-                ["Target__Platform__WebRole"] = "grimoire_web"
+                ["Platform__WebRole"] = "grimoire_web"
             });
 
         AssertFailure(result, expectedRoute, expectedReason, ConnectionSecret);
@@ -119,7 +77,7 @@ public sealed class TargetProcessFailureBoundaryTests
                 // appsettings.json no longer carries the migrator credential; blank it in
                 // case the developer's shell exports one.
                 ["ConnectionStrings__PlatformMigrations"] = string.Empty,
-                ["Target__Platform__WebRole"] = "grimoire_web"
+                ["Platform__WebRole"] = "grimoire_web"
             });
 
         AssertFailure(result, "migrate", "target_migration_connection_missing", ConnectionSecret);
@@ -140,7 +98,7 @@ public sealed class TargetProcessFailureBoundaryTests
                 ["ASPNETCORE_ENVIRONMENT"] = "Development",
                 ["ConnectionStrings__Platform"] = UnreachableConnection,
                 ["ConnectionStrings__PlatformMigrations"] = string.Empty,
-                ["Target__Platform__WebRole"] = string.Empty
+                ["Platform__WebRole"] = string.Empty
             });
 
         AssertFailure(result, "migrate", "target_migration_connection_missing", ConnectionSecret);
@@ -151,8 +109,8 @@ public sealed class TargetProcessFailureBoundaryTests
     /// the host silently ignores, and the process opens no connection.
     /// </summary>
     [Theory]
-    [InlineData("web", "web", "--adopt-existing-identity")]
-    [InlineData("inspect-legacy-identity", "inspect_legacy_identity", "--adopt-existing-identity")]
+    [InlineData("web", "web", "--restamp-database-marker")]
+    [InlineData("worker", "worker", "--restamp-database-marker")]
     public async Task MigrateFlagOutsideMigrateIsAConfigurationError(
         string mode,
         string expectedRoute,
@@ -165,13 +123,39 @@ public sealed class TargetProcessFailureBoundaryTests
                 ["DOTNET_ENVIRONMENT"] = "Development",
                 ["ASPNETCORE_ENVIRONMENT"] = "Development",
                 ["ConnectionStrings__Platform"] = UnreachableConnection,
-                ["ConnectionStrings__PlatformMigrations"] = UnreachableConnection,
-                ["ConnectionStrings__LegacyIdentityInspection"] = UnreachableConnection
+                ["ConnectionStrings__PlatformMigrations"] = UnreachableConnection
             },
             flag,
             "7311234567890123456:grimoire_dev");
 
         AssertFailure(result, expectedRoute, "target_configuration_invalid", ConnectionSecret);
+        Assert.DoesNotContain("7311234567890123456", result.StandardOutput + result.StandardError, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A retired <c>migrate</c> flag is a configuration error before any connection, not
+    /// an unused key that lets a full <c>migrate</c> run: both connections are unreachable,
+    /// so any attempt would fail as <c>target_migration_failed</c> instead.
+    /// </summary>
+    [Theory]
+    [InlineData("--print-target-identity")]
+    [InlineData("--restamp-target-marker", "7311234567890123456:grimoire_dev")]
+    [InlineData("--adopt-existing-identity", "7311234567890123456:grimoire_dev")]
+    public async Task RetiredMigrateFlagIsRefusedBeforeAnyConnection(params string[] arguments)
+    {
+        var result = await RunServerAsync(
+            "migrate",
+            new Dictionary<string, string?>
+            {
+                ["DOTNET_ENVIRONMENT"] = "Development",
+                ["ASPNETCORE_ENVIRONMENT"] = "Development",
+                ["ConnectionStrings__Platform"] = UnreachableConnection,
+                ["ConnectionStrings__PlatformMigrations"] = UnreachableConnection,
+                ["Platform__WebRole"] = "grimoire_web"
+            },
+            arguments);
+
+        AssertFailure(result, "migrate", "target_configuration_invalid", ConnectionSecret);
         Assert.DoesNotContain("7311234567890123456", result.StandardOutput + result.StandardError, StringComparison.Ordinal);
     }
 
@@ -190,7 +174,7 @@ public sealed class TargetProcessFailureBoundaryTests
                 ["ASPNETCORE_ENVIRONMENT"] = "Development",
                 ["ConnectionStrings__Platform"] = unreachableConnection,
                 ["ConnectionStrings__PlatformMigrations"] = unreachableConnection,
-                ["Target__Platform__WebRole"] = webRole ?? string.Empty
+                ["Platform__WebRole"] = webRole ?? string.Empty
             });
 
         AssertFailure(result, "migrate", "target_migration_web_role_missing", ConnectionSecret);

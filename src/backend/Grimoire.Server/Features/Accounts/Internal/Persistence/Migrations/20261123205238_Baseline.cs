@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Grimoire.Server.Features.Accounts.Internal.Persistence.Migrations;
 
 /// <inheritdoc />
-public partial class InitialIdentity : Migration
+public partial class Baseline : Migration
 {
     private static readonly string[] ApplicationStatusSubjectTypeColumns =
         ["ApplicationId", "Status", "Subject", "Type"];
@@ -33,7 +33,8 @@ public partial class InitialIdentity : Migration
                 authentication_method = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
                 expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                 remember = table.Column<bool>(type: "boolean", nullable: false),
-                reissued_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                reissued_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                lineage_id = table.Column<Guid>(type: "uuid", nullable: false)
             },
             constraints: table =>
             {
@@ -219,6 +220,12 @@ public partial class InitialIdentity : Migration
             table: "browser_sessions",
             column: "key_digest",
             unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "ix_browser_sessions_lineage_id",
+            schema: "grimoire_identity",
+            table: "browser_sessions",
+            column: "lineage_id");
 
         migrationBuilder.CreateIndex(
             name: "ix_browser_sessions_user_id",

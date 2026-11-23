@@ -27,7 +27,7 @@ internal sealed class CredentialProvisioningStep(
         await using var context = await contexts.CreateDbContextAsync(cancellationToken);
         var activePurposes = await context.Credentials
             .AsNoTracking()
-            .Where(static credential => credential.Status == TargetCredential.ActiveStatus)
+            .Where(static credential => credential.Status == ProviderCredential.ActiveStatus)
             .Select(static credential => credential.Purpose)
             .ToListAsync(cancellationToken);
 
@@ -35,13 +35,13 @@ internal sealed class CredentialProvisioningStep(
         var now = timeProvider.GetUtcNow();
         var provisioned = 0;
 
-        if (!activePurposes.Contains(TargetCredential.SigningPurpose))
+        if (!activePurposes.Contains(ProviderCredential.SigningPurpose))
         {
             context.Credentials.Add(CredentialMaterial.CreateSigning(protector, now));
             provisioned++;
         }
 
-        if (!activePurposes.Contains(TargetCredential.EncryptionPurpose))
+        if (!activePurposes.Contains(ProviderCredential.EncryptionPurpose))
         {
             context.Credentials.Add(CredentialMaterial.CreateEncryption(protector, now));
             provisioned++;

@@ -1,9 +1,7 @@
 namespace Grimoire.Server.Features.Accounts.Internal.Persistence;
 
 /// <summary>
-/// A row of the adopted <c>public.users</c> table. <c>analytics_access</c> stays in the
-/// table so clean and canonical databases match, but it is unmapped and relies on its
-/// default. Timestamps are UTC with second precision.
+/// A row of the <c>public.users</c> table. Timestamps are UTC with second precision.
 /// </summary>
 internal sealed class AccountUser
 {
@@ -28,7 +26,7 @@ internal sealed class AccountUser
     public DateTime UpdatedAt { get; set; }
 }
 
-/// <summary>A row of the adopted <c>public.external_identities</c> table, every column mapped.</summary>
+/// <summary>A row of the <c>public.external_identities</c> table, every column mapped.</summary>
 internal sealed class ExternalIdentity
 {
     public Guid Id { get; set; }
@@ -120,7 +118,7 @@ internal sealed class OneTimeToken
 /// An OpenIddict credential (design Decision 10). The private or symmetric material is
 /// Data Protection–protected; only <c>migrate</c> writes rows.
 /// </summary>
-internal sealed class TargetCredential
+internal sealed class ProviderCredential
 {
     public const string SigningPurpose = "signing";
     public const string EncryptionPurpose = "encryption";

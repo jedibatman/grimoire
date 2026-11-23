@@ -20,7 +20,7 @@ internal sealed class CatalogModule : IFeatureModule
 
         // The catalog owns its six target tables: the context on the runtime mode's
         // target connection, the migrate step that creates, upgrades, or verifies them,
-        // their adoption by the guard and the fact check, and the readiness rule.
+        // their ownership in the fact check, and the readiness rule.
         services.AddDbContextFactory<CatalogDbContext>((serviceProvider, options) =>
         {
             CatalogDbContextOptions.Configure(

@@ -18,7 +18,7 @@ internal sealed record CatalogImportCounts(
 /// <c>started_import_attrs/5</c>, <c>skipped_import_attrs/5</c>, the completion and failure
 /// changesets, and <c>latest_successful_import/2</c>). Every timestamp is a whole UTC second
 /// (<see cref="CatalogAuditClock"/>), every write sets <c>updated_at</c>, an insert sets
-/// <c>inserted_at</c> to the same instant, and <c>target_job_id</c> links the running job.
+/// <c>inserted_at</c> to the same instant, and <c>job_id</c> links the running job.
 /// </summary>
 internal static class CatalogImportAudits
 {
@@ -229,7 +229,7 @@ internal static class CatalogImportAudits
                 id, game, provider, dataset_type, source_kind, selection, download_uri,
                 source_updated_at, size, sets_source_uri, sets_updated_at, sets_digest, status,
                 started_at, finished_at, set_count, oracle_count, print_count,
-                standard_family_print_count, card_count, skipped_count, target_job_id,
+                standard_family_print_count, card_count, skipped_count, job_id,
                 inserted_at, updated_at)
             VALUES (
                 @id, 'mtg', 'scryfall', 'default_cards', @source_kind, @selection, @download_uri,

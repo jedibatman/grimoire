@@ -12,7 +12,7 @@ namespace Grimoire.Server.Features.Accounts.Internal.Credentials;
 /// </summary>
 internal static class CredentialMaterial
 {
-    public const string ProtectionPurpose = "Grimoire.Target.Accounts.Credentials.v1";
+    public const string ProtectionPurpose = "Grimoire.Accounts.Credentials.v1";
     public const int SigningKeySizeBits = 3072;
     public const int MinimumSigningKeySizeBits = 2048;
     public const int EncryptionKeySizeBytes = 32;
@@ -25,7 +25,7 @@ internal static class CredentialMaterial
         return provider.CreateProtector(ProtectionPurpose);
     }
 
-    public static TargetCredential CreateSigning(IDataProtector protector, DateTimeOffset now)
+    public static ProviderCredential CreateSigning(IDataProtector protector, DateTimeOffset now)
     {
         using var rsa = RSA.Create(SigningKeySizeBits);
         var parameters = rsa.ExportParameters(includePrivateParameters: false);
@@ -37,15 +37,15 @@ internal static class CredentialMaterial
         var privateKey = rsa.ExportPkcs8PrivateKey();
         try
         {
-            return new TargetCredential
+            return new ProviderCredential
             {
                 Id = Guid.NewGuid(),
-                Purpose = TargetCredential.SigningPurpose,
+                Purpose = ProviderCredential.SigningPurpose,
                 KeyId = NewKeyId(),
-                Algorithm = TargetCredential.SigningAlgorithm,
+                Algorithm = ProviderCredential.SigningAlgorithm,
                 ProtectedMaterial = Convert.ToBase64String(protector.Protect(privateKey)),
                 PublicMaterial = Convert.ToBase64String(rsa.ExportSubjectPublicKeyInfo()),
-                Status = TargetCredential.ActiveStatus,
+                Status = ProviderCredential.ActiveStatus,
                 CreatedAt = now
             };
         }
@@ -55,20 +55,20 @@ internal static class CredentialMaterial
         }
     }
 
-    public static TargetCredential CreateEncryption(IDataProtector protector, DateTimeOffset now)
+    public static ProviderCredential CreateEncryption(IDataProtector protector, DateTimeOffset now)
     {
         var key = RandomNumberGenerator.GetBytes(EncryptionKeySizeBytes);
         try
         {
-            return new TargetCredential
+            return new ProviderCredential
             {
                 Id = Guid.NewGuid(),
-                Purpose = TargetCredential.EncryptionPurpose,
+                Purpose = ProviderCredential.EncryptionPurpose,
                 KeyId = NewKeyId(),
-                Algorithm = TargetCredential.EncryptionAlgorithm,
+                Algorithm = ProviderCredential.EncryptionAlgorithm,
                 ProtectedMaterial = Convert.ToBase64String(protector.Protect(key)),
                 PublicMaterial = null,
-                Status = TargetCredential.ActiveStatus,
+                Status = ProviderCredential.ActiveStatus,
                 CreatedAt = now
             };
         }
@@ -87,7 +87,7 @@ internal static class CredentialMaterial
     /// key identifier, and no private or symmetric member in JWKS) run next, in
     /// <c>ProviderJsonWebKeyAudit</c>, over the document OpenIddict builds.
     /// </summary>
-    public static string? Audit(IDataProtector protector, IReadOnlyList<TargetCredential> credentials)
+    public static string? Audit(IDataProtector protector, IReadOnlyList<ProviderCredential> credentials)
     {
         ArgumentNullException.ThrowIfNull(protector);
         ArgumentNullException.ThrowIfNull(credentials);
@@ -100,15 +100,15 @@ internal static class CredentialMaterial
 
         foreach (var credential in credentials)
         {
-            if (credential.Status != TargetCredential.ActiveStatus)
+            if (credential.Status != ProviderCredential.ActiveStatus)
             {
                 continue;
             }
 
             var failure = credential.Purpose switch
             {
-                TargetCredential.SigningPurpose => AuditSigning(protector, credential),
-                TargetCredential.EncryptionPurpose => AuditEncryption(protector, credential),
+                ProviderCredential.SigningPurpose => AuditSigning(protector, credential),
+                ProviderCredential.EncryptionPurpose => AuditEncryption(protector, credential),
                 _ => "unknown_purpose"
             };
             if (failure is not null)
@@ -120,9 +120,9 @@ internal static class CredentialMaterial
         return null;
     }
 
-    private static string? AuditSigning(IDataProtector protector, TargetCredential credential)
+    private static string? AuditSigning(IDataProtector protector, ProviderCredential credential)
     {
-        if (credential.Algorithm != TargetCredential.SigningAlgorithm || credential.PublicMaterial is null)
+        if (credential.Algorithm != ProviderCredential.SigningAlgorithm || credential.PublicMaterial is null)
         {
             return "signing_metadata";
         }
@@ -167,9 +167,9 @@ internal static class CredentialMaterial
         }
     }
 
-    private static string? AuditEncryption(IDataProtector protector, TargetCredential credential)
+    private static string? AuditEncryption(IDataProtector protector, ProviderCredential credential)
     {
-        if (credential.Algorithm != TargetCredential.EncryptionAlgorithm || credential.PublicMaterial is not null)
+        if (credential.Algorithm != ProviderCredential.EncryptionAlgorithm || credential.PublicMaterial is not null)
         {
             return "encryption_metadata";
         }

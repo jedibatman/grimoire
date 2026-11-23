@@ -21,8 +21,8 @@ public sealed class CredentialMaterialAuditTests
         var encryption = CredentialMaterial.CreateEncryption(_protector, DateTimeOffset.UtcNow);
 
         Assert.Null(CredentialMaterial.Audit(_protector, [signing, encryption]));
-        Assert.Equal(TargetCredential.SigningAlgorithm, signing.Algorithm);
-        Assert.Equal(TargetCredential.EncryptionAlgorithm, encryption.Algorithm);
+        Assert.Equal(ProviderCredential.SigningAlgorithm, signing.Algorithm);
+        Assert.Equal(ProviderCredential.EncryptionAlgorithm, encryption.Algorithm);
         Assert.NotEqual(signing.KeyId, encryption.KeyId);
         Assert.Null(encryption.PublicMaterial);
 
@@ -82,7 +82,7 @@ public sealed class CredentialMaterialAuditTests
     public void RetiredCredentialsAreNotAuditedButUnknownPurposesFail()
     {
         var retired = CredentialMaterial.CreateSigning(_protector, DateTimeOffset.UtcNow);
-        retired.Status = TargetCredential.RetiredStatus;
+        retired.Status = ProviderCredential.RetiredStatus;
         retired.ProtectedMaterial = "not base64";
         Assert.Null(CredentialMaterial.Audit(_protector, [retired]));
 
@@ -91,14 +91,14 @@ public sealed class CredentialMaterialAuditTests
         Assert.Equal("unknown_purpose", CredentialMaterial.Audit(_protector, [unknown]));
     }
 
-    private string? AuditSigning(Action<TargetCredential> tamper)
+    private string? AuditSigning(Action<ProviderCredential> tamper)
     {
         var signing = CredentialMaterial.CreateSigning(_protector, DateTimeOffset.UtcNow);
         tamper(signing);
         return CredentialMaterial.Audit(_protector, [signing]);
     }
 
-    private string? AuditEncryption(Action<TargetCredential> tamper)
+    private string? AuditEncryption(Action<ProviderCredential> tamper)
     {
         var encryption = CredentialMaterial.CreateEncryption(_protector, DateTimeOffset.UtcNow);
         tamper(encryption);

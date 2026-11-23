@@ -26,7 +26,7 @@ internal sealed class ProviderCredentialStore
     /// Decrypts the active signing and encryption credentials and publishes them. Call it
     /// only with credentials that passed <c>CredentialMaterial.Audit</c>.
     /// </summary>
-    public void Publish(IDataProtector protector, IReadOnlyList<TargetCredential> credentials)
+    public void Publish(IDataProtector protector, IReadOnlyList<ProviderCredential> credentials)
     {
         Publish(Load(protector, credentials));
     }
@@ -42,14 +42,14 @@ internal sealed class ProviderCredentialStore
     /// stored key identifiers. Call it only with credentials that passed
     /// <c>CredentialMaterial.Audit</c>.
     /// </summary>
-    public static ProviderKeys Load(IDataProtector protector, IReadOnlyList<TargetCredential> credentials)
+    public static ProviderKeys Load(IDataProtector protector, IReadOnlyList<ProviderCredential> credentials)
     {
         ArgumentNullException.ThrowIfNull(protector);
         ArgumentNullException.ThrowIfNull(credentials);
 
-        var active = credentials.Where(static credential => credential.Status == TargetCredential.ActiveStatus).ToArray();
-        var signing = active.Single(static credential => credential.Purpose == TargetCredential.SigningPurpose);
-        var encryption = active.Single(static credential => credential.Purpose == TargetCredential.EncryptionPurpose);
+        var active = credentials.Where(static credential => credential.Status == ProviderCredential.ActiveStatus).ToArray();
+        var signing = active.Single(static credential => credential.Purpose == ProviderCredential.SigningPurpose);
+        var encryption = active.Single(static credential => credential.Purpose == ProviderCredential.EncryptionPurpose);
 
         var privateKey = protector.Unprotect(Convert.FromBase64String(signing.ProtectedMaterial));
         var rsa = RSA.Create();

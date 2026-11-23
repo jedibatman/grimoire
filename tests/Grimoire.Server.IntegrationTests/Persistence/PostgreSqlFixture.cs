@@ -7,10 +7,8 @@ using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Operations.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Grimoire.Server.IntegrationTests.Diagnostics;
-using Grimoire.Server.IntegrationTests.LegacyIdentity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
@@ -48,7 +46,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         .WithUsername(AdminUsername)
         .WithPassword(AdminPassword)
         // autovacuum=off: an autovacuum worker on the target database can appear as a
-        // hidden session and trip the adoption opt-in's no-other-sessions check.
+        // hidden session and trip the re-stamp's no-other-sessions check.
         // pg_stat_statements: the cross-runtime SQL capture (Task 7.1) sees raw Npgsql
         // statements as well as EF ones. The extension itself lives in the postgres database.
         .WithCommand(
@@ -224,8 +222,8 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand(
             manifestVersion is null
-                ? "DELETE FROM grimoire_platform.target_shape_versions WHERE shape = 'catalog';"
-                : "UPDATE grimoire_platform.target_shape_versions SET manifest_version = @version WHERE shape = 'catalog';",
+                ? "DELETE FROM grimoire_platform.shape_versions WHERE shape = 'catalog';"
+                : "UPDATE grimoire_platform.shape_versions SET manifest_version = @version WHERE shape = 'catalog';",
             connection);
         if (manifestVersion is not null)
         {
@@ -252,16 +250,6 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         return ExecuteTargetMigratorAsync(CatalogDataFixtureSql.Value, cancellationToken);
     }
 
-    /// <summary>
-    /// Makes the empty target database the one Phoenix's own migrations build, from the
-    /// pinned schema-only dump, as the migration role, so the role owns every table as
-    /// it would own the canonical tables at cutover.
-    /// </summary>
-    public Task LoadPhoenixMigratedSchemaAsync(CancellationToken cancellationToken)
-    {
-        return ExecuteTargetMigratorAsync(PhoenixMigratedSchemaSql.Value, cancellationToken);
-    }
-
     /// <summary>A checked-in file under the repository's <c>tests/Fixtures</c> folder.</summary>
     public static string FixturePath(params string[] relative)
     {
@@ -285,9 +273,6 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     private static readonly Lazy<string> CatalogDataFixtureSql = new(static () =>
         File.ReadAllText(CatalogDataFixturePath, Encoding.UTF8));
 
-    private static readonly Lazy<string> PhoenixMigratedSchemaSql = new(static () =>
-        File.ReadAllText(FixturePath("catalog", "phoenix-migrated.schema.sql"), Encoding.UTF8));
-
     /// <summary>
     /// The hand-written reference for the web-role grants <c>migrate</c> applies
     /// (design Decision 4, step 7), for comparison with its privilege snapshot.
@@ -298,8 +283,8 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         const string sql = """
             GRANT USAGE ON SCHEMA grimoire_platform TO target_web;
             GRANT SELECT ON TABLE grimoire_platform.__ef_migrations_history TO target_web;
-            GRANT SELECT ON TABLE grimoire_platform.target_database_marker TO target_web;
-            GRANT SELECT ON TABLE grimoire_platform.target_shape_versions TO target_web;
+            GRANT SELECT ON TABLE grimoire_platform.database_marker TO target_web;
+            GRANT SELECT ON TABLE grimoire_platform.shape_versions TO target_web;
             GRANT SELECT, INSERT ON TABLE grimoire_platform.data_protection_keys TO target_web;
             GRANT USAGE, SELECT
                 ON SEQUENCE grimoire_platform.data_protection_keys_id_seq
@@ -367,7 +352,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         {
             ["ConnectionStrings:Platform"] = TargetWebConnectionString,
             ["ConnectionStrings:PlatformMigrations"] = TargetMigratorConnectionString,
-            ["Target:Platform:WebRole"] = TargetWeb
+            ["Platform:WebRole"] = TargetWeb
         };
         foreach (var (key, value) in CheckedInIdentitySettings.Value)
         {
@@ -414,8 +399,8 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
 
     /// <summary>
     /// Builds every target object without <c>migrate</c>: the platform migrations, the
-    /// adopted identity shape's create DDL, the identity and Operations migrations, and
-    /// the v3 catalog shape's and v1 collection shape's create DDL, as the migration role, with no marker, no
+    /// identity shape's create DDL, the identity and Operations migrations, and
+    /// the v1 catalog shape's and v1 collection shape's create DDL, as the migration role, with no marker, no
     /// shape-version row, and no grant.
     /// </summary>
     public async Task ApplyTargetMigrationsDirectlyAsync(CancellationToken cancellationToken)
@@ -424,7 +409,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         await using (var connection = new NpgsqlConnection(TargetMigratorConnectionString))
         {
             await connection.OpenAsync(cancellationToken);
-            await ExecuteAsync(connection, LegacyIdentityShapeDdl.CreateSql, cancellationToken);
+            await ExecuteAsync(connection, IdentityShapeDdl.CreateSql, cancellationToken);
         }
 
         var options = new DbContextOptionsBuilder<AccountsDbContext>();
@@ -436,7 +421,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
 
         await ApplyOperationsMigrationsDirectlyAsync(cancellationToken);
         await ExecuteTargetMigratorAsync(
-            CatalogShapeDdl.ExtensionsSql + CatalogShapeDdl.CreatePhoenixShapeSql + CatalogShapeDdl.TargetAdditionsSql,
+            CatalogShapeDdl.ExtensionsSql + CatalogShapeDdl.CreateSql,
             cancellationToken);
         await ExecuteTargetMigratorAsync(CollectionShapeDdl.CreateSql, cancellationToken);
     }
@@ -451,21 +436,6 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         OperationsDbContextOptions.Configure(options, TargetMigratorConnectionString);
         await using var context = new OperationsDbContext(options.Options);
         await context.Database.MigrateAsync(cancellationToken);
-    }
-
-    /// <summary>
-    /// Makes the target database Phoenix-shaped: the Phoenix identity tables, ledger,
-    /// and Boruta store with their sentinel rows, owned by the migration role as the
-    /// canonical database's tables would be at cutover.
-    /// </summary>
-    public async Task CreatePhoenixIdentityAsync(CancellationToken cancellationToken)
-    {
-        await using var connection = new NpgsqlConnection(TargetAdminConnectionString);
-        await connection.OpenAsync(cancellationToken);
-        await ExecuteAsync(connection, "CREATE EXTENSION IF NOT EXISTS citext;", cancellationToken);
-        await ExecuteAsync(connection, $"SET ROLE {TargetMigrator};", cancellationToken);
-        await PhoenixIdentityDatabase.CreateAsync(connection, cancellationToken);
-        await ExecuteAsync(connection, "RESET ROLE;", cancellationToken);
     }
 
     /// <summary>The target database's server identity, as the preflight prints it.</summary>
@@ -835,31 +805,31 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
                 'INSERT'),
             has_table_privilege(
                 'target_web',
-                'grimoire_platform.target_shape_versions',
+                'grimoire_platform.shape_versions',
                 'SELECT'),
             has_table_privilege(
                 'target_web',
-                'grimoire_platform.target_shape_versions',
+                'grimoire_platform.shape_versions',
                 'INSERT'),
             has_table_privilege(
                 'target_web',
-                'grimoire_platform.target_shape_versions',
+                'grimoire_platform.shape_versions',
                 'UPDATE'),
             has_table_privilege(
                 'target_web',
-                'grimoire_platform.target_shape_versions',
+                'grimoire_platform.shape_versions',
                 'DELETE'),
             has_table_privilege(
                 'target_web',
-                'grimoire_platform.target_shape_versions',
+                'grimoire_platform.shape_versions',
                 'TRUNCATE'),
             has_table_privilege(
                 'target_web',
-                'grimoire_platform.target_shape_versions',
+                'grimoire_platform.shape_versions',
                 'REFERENCES'),
             has_table_privilege(
                 'target_web',
-                'grimoire_platform.target_shape_versions',
+                'grimoire_platform.shape_versions',
                 'TRIGGER'),
             has_table_privilege('target_web', 'public.catalog_imports', 'SELECT'),
             has_table_privilege('target_web', 'public.catalog_imports', 'INSERT'),
@@ -957,27 +927,27 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         UNION ALL
         SELECT 'web.shape_versions_select=' || has_table_privilege(
             'target_web',
-            'grimoire_platform.target_shape_versions',
+            'grimoire_platform.shape_versions',
             'SELECT')::text
         UNION ALL
         SELECT 'web.shape_versions_insert=' || has_table_privilege(
             'target_web',
-            'grimoire_platform.target_shape_versions',
+            'grimoire_platform.shape_versions',
             'INSERT')::text
         UNION ALL
         SELECT 'web.shape_versions_update=' || has_table_privilege(
             'target_web',
-            'grimoire_platform.target_shape_versions',
+            'grimoire_platform.shape_versions',
             'UPDATE')::text
         UNION ALL
         SELECT 'web.shape_versions_delete=' || has_table_privilege(
             'target_web',
-            'grimoire_platform.target_shape_versions',
+            'grimoire_platform.shape_versions',
             'DELETE')::text
         UNION ALL
         SELECT 'web.shape_versions_truncate=' || has_table_privilege(
             'target_web',
-            'grimoire_platform.target_shape_versions',
+            'grimoire_platform.shape_versions',
             'TRUNCATE')::text;
         """;
 }

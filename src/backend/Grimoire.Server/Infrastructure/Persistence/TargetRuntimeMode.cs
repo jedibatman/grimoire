@@ -6,7 +6,6 @@ public enum TargetRuntimeMode
 {
     Web,
     Migrate,
-    InspectLegacyIdentity,
 
     /// <summary>
     /// <c>promote-admin --email &lt;address&gt;</c>: grants internal-administrator status
@@ -76,11 +75,6 @@ public static class TargetRuntimeModeParser
             return TargetRuntimeMode.Migrate;
         }
 
-        if (arguments[0].Equals("inspect-legacy-identity", StringComparison.OrdinalIgnoreCase))
-        {
-            return TargetRuntimeMode.InspectLegacyIdentity;
-        }
-
         if (arguments[0].Equals("promote-admin", StringComparison.OrdinalIgnoreCase))
         {
             return TargetRuntimeMode.PromoteAdmin;
@@ -112,7 +106,7 @@ public static class TargetRuntimeModeParser
         }
 
         throw new InvalidOperationException(
-            "The first positional argument must be web, migrate, worker, inspect-legacy-identity, promote-admin, catalog-bootstrap, catalog-seed-refresh, catalog-sync, or jobs.");
+            "The first positional argument must be web, migrate, worker, promote-admin, catalog-bootstrap, catalog-seed-refresh, catalog-sync, or jobs.");
     }
 
     public static string[] HostArguments(IReadOnlyList<string> arguments)

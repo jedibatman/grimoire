@@ -32,7 +32,7 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
         "DELETE FROM grimoire_platform.__ef_migrations_history;",
         "INSERT INTO grimoire_identity.__ef_migrations_history VALUES ('x', 'y');",
         "DELETE FROM grimoire_identity.__ef_migrations_history;",
-        "UPDATE grimoire_platform.target_database_marker SET origin = 'adopted';",
+        "UPDATE grimoire_platform.database_marker SET manifest_version = 'v0';",
         "DELETE FROM grimoire_platform.data_protection_keys;",
         "DELETE FROM grimoire_identity.credentials;",
         "DELETE FROM public.users;"
@@ -108,12 +108,12 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
         var settings = fixture.TargetSettings();
-        settings["Target:Platform:WebRole"] = null;
+        settings["Platform:WebRole"] = null;
 
         var exception = await Assert.ThrowsAsync<MissingWebRoleException>(() =>
             TargetServices.MigrateAsync(settings, cancellationToken));
 
-        Assert.Contains("Target:Platform:WebRole", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Platform:WebRole", exception.Message, StringComparison.Ordinal);
         Assert.False(await PlatformSchemaExistsAsync(cancellationToken));
     }
 
@@ -131,7 +131,7 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             MigrateWithWebRoleAsync(webRole, cancellationToken));
 
-        Assert.Contains("Target:Platform:WebRole", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Platform:WebRole", exception.Message, StringComparison.Ordinal);
         if (webRole == PostgreSqlFixture.TargetMigrator)
         {
             // Refused after migrating but before any grant or revoke.
@@ -243,7 +243,7 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     [InlineData("GRANT CREATE ON SCHEMA grimoire_identity TO PUBLIC;", "it can create objects in the identity schema")]
     [InlineData("GRANT DELETE ON TABLE public.users TO PUBLIC;", "it can delete users")]
     [InlineData("GRANT TRUNCATE ON TABLE public.users TO PUBLIC;", "it can delete users")]
-    [InlineData("GRANT INSERT ON TABLE grimoire_platform.target_database_marker TO PUBLIC;", "it can write the target-database marker")]
+    [InlineData("GRANT INSERT ON TABLE grimoire_platform.database_marker TO PUBLIC;", "it can write the database marker")]
     [InlineData("GRANT UPDATE ON TABLE grimoire_platform.data_protection_keys TO PUBLIC;", "it can update or delete Data Protection keys")]
     [InlineData("GRANT DELETE ON TABLE grimoire_platform.data_protection_keys TO PUBLIC;", "it can update or delete Data Protection keys")]
     [InlineData("GRANT INSERT ON TABLE grimoire_platform.__ef_migrations_history TO PUBLIC;", "it can write the migration history")]
@@ -251,8 +251,8 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     [InlineData("GRANT UPDATE ON TABLE grimoire_identity.credentials TO PUBLIC;", "it can write credentials, the client or scope store, or the identity migration history")]
     [InlineData("GRANT INSERT ON TABLE grimoire_identity.openiddict_applications TO PUBLIC;", "it can write credentials, the client or scope store, or the identity migration history")]
     [InlineData("GRANT DELETE ON TABLE grimoire_identity.openiddict_scopes TO PUBLIC;", "it can write credentials, the client or scope store, or the identity migration history")]
-    [InlineData("CREATE TABLE public.stray (id integer); GRANT SELECT (id) ON public.stray TO PUBLIC;", "it holds a privilege on an unadopted public table")]
-    [InlineData("CREATE TABLE public.stray (id integer); GRANT SELECT ON public.stray TO PUBLIC;", "it holds a privilege on an unadopted public table")]
+    [InlineData("CREATE TABLE public.stray (id integer); GRANT SELECT (id) ON public.stray TO PUBLIC;", "it holds a privilege on an unowned public table")]
+    [InlineData("CREATE TABLE public.stray (id integer); GRANT SELECT ON public.stray TO PUBLIC;", "it holds a privilege on an unowned public table")]
     public async Task EachForbiddenWebPrivilegeTripsTheFactCheck(string setupSql, string violation)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -325,7 +325,7 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     private Task MigrateWithWebRoleAsync(string webRole, CancellationToken cancellationToken)
     {
         var settings = fixture.TargetSettings();
-        settings["Target:Platform:WebRole"] = webRole;
+        settings["Platform:WebRole"] = webRole;
         return TargetServices.MigrateAsync(settings, cancellationToken);
     }
 

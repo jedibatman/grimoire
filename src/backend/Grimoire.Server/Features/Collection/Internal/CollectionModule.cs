@@ -16,7 +16,7 @@ internal sealed class CollectionModule : IFeatureModule
 
         // The collection owns public.cards (design Decision 2): the context on the runtime
         // mode's target connection, the migrate step that creates or verifies it, its
-        // adoption by the guard and the fact check, and the gate both transports consult.
+        // ownership in the fact check, and the gate both transports consult.
         services.AddDbContextFactory<CollectionDbContext>((serviceProvider, options) =>
         {
             CollectionDbContextOptions.Configure(

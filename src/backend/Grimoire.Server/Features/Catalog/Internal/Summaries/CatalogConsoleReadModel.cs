@@ -74,7 +74,7 @@ internal sealed record CatalogPricingAttempt(
             refresh.UpdatedPrintCount,
             refresh.MissingPrintCount,
             refresh.ErrorSummary,
-            refresh.TargetJobId,
+            refresh.JobId,
             CatalogFreshness.Utc(refresh.StartedAt)!.Value,
             CatalogFreshness.Utc(refresh.FinishedAt));
     }

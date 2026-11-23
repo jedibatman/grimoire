@@ -11,7 +11,7 @@ using Npgsql;
 namespace Grimoire.Server.Infrastructure.Persistence;
 
 /// <summary>
-/// The <c>Grimoire.Target</c> Data Protection key ring in
+/// The <c>Grimoire</c> Data Protection key ring in
 /// <c>grimoire_platform.data_protection_keys</c>. It only reads and inserts, which is
 /// all the web role may do there, and its statements run through the platform
 /// context's gate-aware interceptor, so no key is written before the readiness gate
@@ -20,7 +20,7 @@ namespace Grimoire.Server.Infrastructure.Persistence;
 public sealed class PlatformDataProtectionXmlRepository(
     IDbContextFactory<PlatformDbContext> contextFactory) : IXmlRepository
 {
-    public const string ApplicationName = "Grimoire.Target";
+    public const string ApplicationName = "Grimoire";
 
     public IReadOnlyCollection<XElement> GetAllElements()
     {
@@ -119,7 +119,7 @@ public sealed class PlatformDataProtectionKeyRing(
     /// The purpose of the throwaway protect call that forces the key-ring load. Nothing
     /// is ever unprotected under it.
     /// </summary>
-    public const string KeyRingLoadPurpose = "Grimoire.Target.KeyRing";
+    public const string KeyRingLoadPurpose = "Grimoire.KeyRing";
 
     /// <summary>
     /// Forces a key-ring load and Data Protection's own key decision with write access:
@@ -138,7 +138,7 @@ public sealed class PlatformDataProtectionKeyRing(
 internal static class PlatformDataProtectionRegistration
 {
     /// <summary>
-    /// Binds the <c>Grimoire.Target</c> key ring to the platform database. Under
+    /// Binds the <c>Grimoire</c> key ring to the platform database. Under
     /// build-time document generation the ring lives only in memory instead: the
     /// Data Protection hosted service loads the ring at host start, and that run must
     /// touch neither a database nor the default key directory on disk.

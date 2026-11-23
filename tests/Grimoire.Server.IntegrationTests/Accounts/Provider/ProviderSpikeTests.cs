@@ -377,7 +377,7 @@ public sealed class ProviderSpikeTests(PostgreSqlFixture fixture)
         await fixture.MigrateAsync(cancellationToken);
         await ProviderFlowTestSupport.RegisterDocumentationClientAsync(fixture, cancellationToken);
 
-        var allSettings = new Dictionary<string, string?> { ["Target:Platform:ReadinessPollInterval"] = "00:00:00.100" };
+        var allSettings = new Dictionary<string, string?> { ["Platform:ReadinessPollInterval"] = "00:00:00.100" };
         foreach (var (name, value) in settings ?? new Dictionary<string, string?>())
         {
             allSettings[name] = value;

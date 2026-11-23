@@ -12,7 +12,7 @@ namespace Grimoire.Server.Features.Catalog.Internal.Ingestion;
 
 /// <summary>Who runs an import and how its finalize ends.</summary>
 /// <param name="Route">The diagnostic route: <see cref="CatalogImportService.JobRoute"/> or <see cref="CatalogImportService.BootstrapRoute"/>.</param>
-/// <param name="JobId">The running job, linked as the audit's <c>target_job_id</c>; <see langword="null"/> for bootstrap.</param>
+/// <param name="JobId">The running job, linked as the audit's <c>job_id</c>; <see langword="null"/> for bootstrap.</param>
 /// <param name="CompleteJob">
 /// The job's guarded completion, called on the final import transaction after the catalog
 /// rows and the audit row (design Decision 6); <see langword="null"/> for bootstrap.
@@ -185,7 +185,7 @@ internal sealed class CatalogImportService(
     }
 
     /// <summary>
-    /// Refuses unless the catalog shape is adopted and writable. Raw import SQL bypasses the
+    /// Refuses unless the catalog shape is current and writable. Raw import SQL bypasses the
     /// gate-aware EF interceptor, so the import checks the gate and the shape itself.
     /// </summary>
     private async Task EnsureWritableAsync(CatalogImportRun run, CancellationToken cancellationToken) =>

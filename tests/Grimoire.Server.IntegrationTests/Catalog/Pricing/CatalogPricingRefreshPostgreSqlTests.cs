@@ -59,7 +59,7 @@ public sealed class CatalogPricingRefreshPostgreSqlTests(PostgreSqlFixture fixtu
         Assert.Equal(new DateTime(2026, 5, 31, 9, 0, 0), stored.SourceUpdatedAt);
         Assert.Equal(1000, stored.Size);
         Assert.Equal((Now, Now), (stored.StartedAt, stored.FinishedAt!.Value));
-        Assert.Null(stored.TargetJobId);
+        Assert.Null(stored.JobId);
         Assert.Equal(1, host.Scryfall.Downloads);
 
         var a = await host.PrintAsync(PrintA);
@@ -509,7 +509,7 @@ public sealed class CatalogPricingRefreshPostgreSqlTests(PostgreSqlFixture fixtu
             Cancellation);
 
         var audit = Assert.Single(await host.PricingAuditsAsync());
-        Assert.Equal(job.Id, audit.TargetJobId);
+        Assert.Equal(job.Id, audit.JobId);
         Assert.Equal(CatalogAuditStatuses.Completed, audit.Status);
     }
 

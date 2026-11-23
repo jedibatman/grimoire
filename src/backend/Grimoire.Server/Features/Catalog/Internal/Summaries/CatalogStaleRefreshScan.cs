@@ -40,14 +40,14 @@ internal sealed class CatalogStaleRefreshScan(
         UPDATE public.catalog_imports AS i
         SET status = 'failed', finished_at = @now, error_summary = s.message, updated_at = @now
         FROM ROWS FROM (pg_catalog.unnest(@jobIds), pg_catalog.unnest(@messages)) AS s(job_id, message)
-        WHERE i.target_job_id = s.job_id AND i.status = 'started'
+        WHERE i.job_id = s.job_id AND i.status = 'started'
         """;
 
     private const string FailPricingRefreshesSql = """
         UPDATE public.catalog_pricing_refreshes AS r
         SET status = 'failed', finished_at = @now, error_summary = s.message, updated_at = @now
         FROM ROWS FROM (pg_catalog.unnest(@jobIds), pg_catalog.unnest(@messages)) AS s(job_id, message)
-        WHERE r.target_job_id = s.job_id AND r.status = 'started'
+        WHERE r.job_id = s.job_id AND r.status = 'started'
         """;
 
     private readonly ILogger _logger = logger;
@@ -86,12 +86,12 @@ internal sealed class CatalogStaleRefreshScan(
         await using (var context = await contexts.CreateDbContextAsync(cancellationToken))
         {
             var imports = await context.Imports.AsNoTracking()
-                .Where(static row => row.Status == CatalogAuditStatuses.Started && row.TargetJobId != null)
-                .Select(static row => row.TargetJobId!.Value)
+                .Where(static row => row.Status == CatalogAuditStatuses.Started && row.JobId != null)
+                .Select(static row => row.JobId!.Value)
                 .ToListAsync(cancellationToken);
             var pricing = await context.PricingRefreshes.AsNoTracking()
-                .Where(static row => row.Status == CatalogAuditStatuses.Started && row.TargetJobId != null)
-                .Select(static row => row.TargetJobId!.Value)
+                .Where(static row => row.Status == CatalogAuditStatuses.Started && row.JobId != null)
+                .Select(static row => row.JobId!.Value)
                 .ToListAsync(cancellationToken);
             linked = [.. imports.Concat(pricing).Distinct().Order()];
         }

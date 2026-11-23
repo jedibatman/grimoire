@@ -733,7 +733,7 @@ describe('live import checks', () => {
     const trigger = { trigger_name: 'schedule-daily-signal', next_fire_ticks: '639000000000000000' }
     const facts = {
       reference: job,
-      evaluations: [{ decision: 'skip', target_snapshot_job_id: null }],
+      evaluations: [{ decision: 'skip', snapshot_job_id: null }],
       signalJob: { state: 'completed' },
       newCatalogJobs: [],
       triggerBefore: trigger,
@@ -742,7 +742,7 @@ describe('live import checks', () => {
     assert.ok(passedAll(live.checkS1(facts)))
     const queued = {
       ...facts,
-      evaluations: [{ decision: 'queue', target_snapshot_job_id: 50 }],
+      evaluations: [{ decision: 'queue', snapshot_job_id: 50 }],
       newCatalogJobs: [{ id: 50 }],
       triggerAfter: { ...trigger, next_fire_ticks: '639000000000000001' },
     }
@@ -768,7 +768,7 @@ describe('live import checks', () => {
       now: read('now', '2026-11-21T10:10:00.000000+00:00'),
       maxJobId: read('maxJobId', 59),
       jobsAfter: read('jobsAfter', (id, { queue }) => (queue === 'catalog_signal' && world.signalJob ? [world.signalJob] : [])),
-      signalEvaluationsSince: read('signalEvaluationsSince', [{ decision: 'skip', target_snapshot_job_id: null }]),
+      signalEvaluationsSince: read('signalEvaluationsSince', [{ decision: 'skip', snapshot_job_id: null }]),
     }
     const ctx = {
       db,
@@ -815,9 +815,9 @@ describe('recovery rehearsal checks', () => {
 
   test('R1 reset, bootstrap, and no-op', () => {
     assert.ok(passedAll(recovery.checkR1Reset({ counts: { imports: 0, prints: 0, jobs: 0 } })))
-    const audits = [{ source_kind: 'seed', status: 'completed', target_job_id: null }]
+    const audits = [{ source_kind: 'seed', status: 'completed', job_id: null }]
     assert.ok(passedAll(recovery.checkR1Bootstrapped({ audits, catalogJobs: [], counts: { prints: 100 } })))
-    assert.deepEqual(failedNames(recovery.checkR1Bootstrapped({ audits: [{ ...audits[0], target_job_id: 3 }], catalogJobs: [{ id: 3 }], counts: { prints: 100 } })), [
+    assert.deepEqual(failedNames(recovery.checkR1Bootstrapped({ audits: [{ ...audits[0], job_id: 3 }], catalogJobs: [{ id: 3 }], counts: { prints: 100 } })), [
       'bootstrap linked no job',
       'bootstrap wrote no catalog.refresh job',
     ])
@@ -931,7 +931,7 @@ describe('recovery rehearsal checks', () => {
     const db = {
       schedulerInstances: async () => [{ current: true }],
       catalogCounts: async () => ({ imports: world.imports, prints: world.bootstrapped ? 100 : 0, jobs: 0 }),
-      importAudits: async () => (world.bootstrapped ? [{ source_kind: 'seed', status: 'completed', target_job_id: null }] : []),
+      importAudits: async () => (world.bootstrapped ? [{ source_kind: 'seed', status: 'completed', job_id: null }] : []),
       jobsAfter: async () => [],
     }
     const ctx = {
@@ -978,7 +978,7 @@ describe('recovery rehearsal checks', () => {
       db: {
         schedulerInstances: async () => [{ current: true }],
         catalogCounts: async () => ({ imports: bootstrapped ? 1 : 0, prints: bootstrapped ? 100 : 0, jobs: 0 }),
-        importAudits: async () => (bootstrapped ? [{ source_kind: 'seed', status: 'completed', target_job_id: null }] : []),
+        importAudits: async () => (bootstrapped ? [{ source_kind: 'seed', status: 'completed', job_id: null }] : []),
         jobsAfter: async () => [],
       },
       evidence: createEvidence({ run: 'r1-stuck', root: temporaryRoot(), log: silent }),

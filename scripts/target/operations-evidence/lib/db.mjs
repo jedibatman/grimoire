@@ -174,20 +174,20 @@ export const queries = {
     asJsonRows(
       'audits-for-job',
       'SELECT id, status, source_kind, selection, started_at, finished_at, set_count, oracle_count, print_count,' +
-        ' standard_family_print_count, card_count, skipped_count, error_summary, target_job_id, inserted_at' +
-        ` FROM public.catalog_imports WHERE target_job_id = ${sqlInteger(id)} ORDER BY started_at, inserted_at, id`,
+        ' standard_family_print_count, card_count, skipped_count, error_summary, job_id, inserted_at' +
+        ` FROM public.catalog_imports WHERE job_id = ${sqlInteger(id)} ORDER BY started_at, inserted_at, id`,
     ),
   importAudits: () =>
     asJsonRows(
       'import-audits',
-      'SELECT id, status, source_kind, selection, started_at, finished_at, print_count, target_job_id' +
+      'SELECT id, status, source_kind, selection, started_at, finished_at, print_count, job_id' +
         ' FROM public.catalog_imports ORDER BY started_at, inserted_at, id',
     ),
   signalEvaluationsSince: (instant) =>
     asJsonRows(
       'signal-evaluations',
       'SELECT id, decision, signal_keys, reason_summary, error_summary, observed_bulk_updated_at, observed_bulk_size,' +
-        ' observed_sets_updated_at, cardinality(observed_set_codes) AS observed_set_code_count, target_snapshot_job_id,' +
+        ' observed_sets_updated_at, cardinality(observed_set_codes) AS observed_set_code_count, snapshot_job_id,' +
         ' evaluated_at, inserted_at FROM public.catalog_refresh_signal_evaluations' +
         ` WHERE inserted_at >= date_trunc('second', ${sqlInstant(instant)} AT TIME ZONE 'UTC') ORDER BY inserted_at, id`,
     ),

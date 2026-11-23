@@ -302,7 +302,7 @@ function fixture(name: string): string {
 
 /**
  * The fixture SQL that gives a freshly migrated target database its catalog state, run as the
- * migration role. `migrate` leaves the v3 shape with no imports, which is `not_ready`; the data
+ * migration role. `migrate` leaves the v1 shape with no imports, which is `not_ready`; the data
  * fixture makes it `available`; deleting the `catalog` shape-version row makes it `absent`; and
  * naming another manifest version there makes it `incompatible`.
  */
@@ -314,11 +314,11 @@ function catalogStateSql(state: CatalogState): string {
     case 'available':
       return asMigrator + readFileSync(catalogDataFixture, 'utf8')
     case 'absent':
-      return asMigrator + "DELETE FROM grimoire_platform.target_shape_versions WHERE shape = 'catalog';\n"
+      return asMigrator + "DELETE FROM grimoire_platform.shape_versions WHERE shape = 'catalog';\n"
     case 'incompatible':
       return (
         asMigrator +
-        `UPDATE grimoire_platform.target_shape_versions SET manifest_version = '${incompatibleManifestVersion}' WHERE shape = 'catalog';\n`
+        `UPDATE grimoire_platform.shape_versions SET manifest_version = '${incompatibleManifestVersion}' WHERE shape = 'catalog';\n`
       )
   }
 }
@@ -383,14 +383,15 @@ function connectionString(
 }
 
 /**
- * The host environment minus anything that could redirect the target's configuration: no
- * inherited connection strings, `Target__` keys (a `Target:BootstrapPrincipal` key would fail
- * startup), `Identity__` keys (each server gets its own issuer), or hosting environment.
+ * The host environment minus anything that could redirect the server's configuration: no
+ * inherited connection strings, `Platform__` keys (the web role and readiness poll),
+ * `Catalog__` keys, `Identity__` keys (each server gets its own issuer), or hosting
+ * environment.
  */
 function targetEnvironment(settings: Record<string, string>): NodeJS.ProcessEnv {
   const inherited = Object.fromEntries(
     Object.entries(process.env).filter(
-      ([name]) => !/^(ConnectionStrings__|Target__|Identity__|ASPNETCORE_|DOTNET_ENVIRONMENT$)/i.test(name),
+      ([name]) => !/^(ConnectionStrings__|Platform__|Catalog__|Identity__|ASPNETCORE_|DOTNET_ENVIRONMENT$)/i.test(name),
     ),
   )
   // The mail preview at /dev/mailbox is Development-only, so the release build runs as Development.
@@ -675,7 +676,7 @@ async function startServer(
         credentials.migrator,
       ),
       // The real migrate-mode grant step gives the web role its least privileges.
-      Target__Platform__WebRole: 'target_web',
+      Platform__WebRole: 'target_web',
     }),
   )
   if (migrate.status !== 0) {

@@ -55,7 +55,7 @@ internal sealed class CatalogSignalEvidenceReader(
         }
 
         var snapshotJobs = new List<JobSummary>();
-        foreach (var jobId in evaluations.Select(static evaluation => evaluation.TargetSnapshotJobId).OfType<long>().Distinct())
+        foreach (var jobId in evaluations.Select(static evaluation => evaluation.SnapshotJobId).OfType<long>().Distinct())
         {
             if (await jobs.GetAsync(jobId, cancellationToken) is { Kind: CatalogJobKinds.RefreshKind } job)
             {
@@ -76,8 +76,8 @@ internal sealed class CatalogSignalEvidenceReader(
                 evaluation.ObservedBulkSize,
                 CatalogFreshness.Utc(evaluation.ObservedSetsUpdatedAt),
                 evaluation.ObservedSetCodes,
-                evaluation.TargetSnapshotJobId,
-                evaluation.TargetSnapshotJobId is { } id ? snapshotSummaries.GetValueOrDefault(id) : null,
+                evaluation.SnapshotJobId,
+                evaluation.SnapshotJobId is { } id ? snapshotSummaries.GetValueOrDefault(id) : null,
                 CatalogFreshness.Utc(evaluation.EvaluatedAt)!.Value,
                 CatalogFreshness.Utc(evaluation.InsertedAt)!.Value))
         ];

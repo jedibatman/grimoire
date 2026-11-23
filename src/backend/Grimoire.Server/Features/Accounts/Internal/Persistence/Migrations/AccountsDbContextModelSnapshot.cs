@@ -270,7 +270,7 @@ namespace Grimoire.Server.Features.Accounts.Internal.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Grimoire.Server.Features.Accounts.Internal.Persistence.TargetCredential", b =>
+            modelBuilder.Entity("Grimoire.Server.Features.Accounts.Internal.Persistence.ProviderCredential", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
