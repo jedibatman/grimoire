@@ -369,7 +369,7 @@ public sealed class DeckTransportContractTests
             Assert.NotNull(endpoint.Metadata.GetMetadata<AntiforgeryProtectionMetadata>());
             Assert.Null(endpoint.Metadata.GetMetadata<ExpectedUserExemptionMetadata>());
             Assert.Null(endpoint.Metadata.GetMetadata<IEndpointGroupNameMetadata>()?.EndpointGroupName);
-            Assert.Contains(DeckEndpoints.DecksTag, endpoint.Metadata.GetMetadata<ITagsMetadata>()!.Tags);
+            Assert.Contains(OpenApiDocuments.DecksTag, endpoint.Metadata.GetMetadata<ITagsMetadata>()!.Tags);
             Assert.Null(endpoint.Metadata.GetMetadata<IAllowAnonymous>());
             Assert.Contains(ProblemTypes.Unauthenticated, ProblemTypesOf(endpoint, StatusCodes.Status401Unauthorized));
             Assert.Equal(

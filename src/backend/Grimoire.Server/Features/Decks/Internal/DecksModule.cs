@@ -2,6 +2,7 @@ using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Features.Decks.Contracts;
 using Grimoire.Server.Features.Decks.Internal.Banlists;
 using Grimoire.Server.Features.Decks.Internal.Construction;
+using Grimoire.Server.Features.Decks.Internal.Http;
 using Grimoire.Server.Features.Decks.Internal.Import.Preview;
 using Grimoire.Server.Features.Decks.Internal.Persistence;
 using Grimoire.Server.Features.Decks.Internal.Reporting;
@@ -51,5 +52,6 @@ internal sealed class DecksModule : IFeatureModule
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
+        DeckEndpoints.Map(endpoints);
     }
 }

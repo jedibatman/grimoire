@@ -226,8 +226,8 @@ internal interface IDeckConstructionService
     /// <see cref="DeckConstructionOutcome.Succeeded"/>,
     /// <see cref="DeckConstructionOutcome.NotFound"/>,
     /// <see cref="DeckConstructionOutcome.Invalid"/>, or
-    /// <see cref="DeckConstructionOutcome.Conflict"/> (a second deadlock, or a catalog lock that
-    /// found a row gone). Invalid keys: <c>section</c> (not an entry section), <c>quantity</c>
+    /// <see cref="DeckConstructionOutcome.Conflict"/> (a second deadlock, a catalog lock that
+    /// found a row gone, or a catalog that became unreadable after the availability gate). Invalid keys: <c>section</c> (not an entry section), <c>quantity</c>
     /// (outside 1 to 2,147,483,647; a zero quantity removes an entry only through
     /// <see cref="SetEntryQuantityAsync"/>), <c>oracleCardId</c> (the card is designated as a
     /// commander in this deck, or the catalog does not hold it), and <c>catalogPrintId</c> (the
@@ -278,8 +278,8 @@ internal interface IDeckConstructionService
     /// <see cref="DeckConstructionOutcome.Succeeded"/>,
     /// <see cref="DeckConstructionOutcome.NotFound"/>,
     /// <see cref="DeckConstructionOutcome.Invalid"/>, or
-    /// <see cref="DeckConstructionOutcome.Conflict"/> (a second deadlock, or a catalog lock that
-    /// found a row gone). Invalid keys: <c>role</c> (not a role token), <c>oracleCardId</c>
+    /// <see cref="DeckConstructionOutcome.Conflict"/> (a second deadlock, a catalog lock that
+    /// found a row gone, or a catalog that became unreadable after the availability gate). Invalid keys: <c>role</c> (not a role token), <c>oracleCardId</c>
     /// (already designated in this deck, or the catalog does not hold it), and
     /// <c>catalogPrintId</c> (the catalog does not hold the print, or it is another Oracle
     /// card's).

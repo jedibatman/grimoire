@@ -2,7 +2,7 @@
   "openapi": "3.1.2",
   "info": {
     "title": "Grimoire Application API",
-    "description": "Grimoire application operations. Operations tagged Account, Catalog, and Collection serve the first-party browser under /app-api. Operations tagged ExternalSignIn are browser form posts and redirects under /auth for upstream OpenID Connect providers. None of them is part of the versioned /api/v1 contract, which the public document at /api/openapi describes.",
+    "description": "Grimoire application operations. Operations tagged Account, Catalog, Collection, and Decks serve the first-party browser under /app-api. Operations tagged ExternalSignIn are browser form posts and redirects under /auth for upstream OpenID Connect providers. None of them is part of the versioned /api/v1 contract, which the public document at /api/openapi describes.",
     "version": "1"
   },
   "paths": {
@@ -2550,6 +2550,1493 @@
             },
             "x-grimoire-problem-types": [
               "urn:grimoire:problem:collection-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/decks": {
+      "get": {
+        "tags": [
+          "Decks"
+        ],
+        "summary": "List the signed-in user's decks, most recently updated first",
+        "operationId": "ListDecks",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:decks-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecksUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:decks-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Decks"
+        ],
+        "summary": "Create a deck, optionally importing a deck list in replace_all mode",
+        "operationId": "CreateDeck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeckCreateRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckWorkspaceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ]
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed, urn:grimoire:problem:deck-conflict, urn:grimoire:problem:deck-import-stale.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed",
+              "urn:grimoire:problem:deck-conflict",
+              "urn:grimoire:problem:deck-import-stale"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Entity. Problem types: urn:grimoire:problem:deck-import-incomplete.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckImportIncompleteProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:deck-import-incomplete"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:decks-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecksUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:decks-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/decks/{id}": {
+      "get": {
+        "tags": [
+          "Decks"
+        ],
+        "summary": "Read one deck's workspace",
+        "operationId": "GetDeck",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Deck UUID, in its 36-character hyphenated form. Any other value is deck-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckWorkspaceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:deck-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:deck-not-found"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:decks-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecksUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:decks-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Decks"
+        ],
+        "summary": "Update a deck's name, format, or notes",
+        "operationId": "UpdateDeck",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Deck UUID, in its 36-character hyphenated form. Any other value is deck-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeckMetadataRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckWorkspaceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ]
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:deck-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:deck-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed, urn:grimoire:problem:deck-conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed",
+              "urn:grimoire:problem:deck-conflict"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:decks-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecksUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:decks-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Decks"
+        ],
+        "summary": "Delete a deck with its entries and commanders",
+        "operationId": "DeleteDeck",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Deck UUID, in its 36-character hyphenated form. Any other value is deck-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:deck-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:deck-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed, urn:grimoire:problem:deck-conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed",
+              "urn:grimoire:problem:deck-conflict"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:decks-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecksUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:decks-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/decks/{id}/commanders": {
+      "post": {
+        "tags": [
+          "Decks"
+        ],
+        "summary": "Designate a commander, removing that card's entries",
+        "operationId": "DesignateDeckCommander",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Deck UUID, in its 36-character hyphenated form. Any other value is deck-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeckCommanderRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckWorkspaceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ]
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:deck-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:deck-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed, urn:grimoire:problem:deck-conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed",
+              "urn:grimoire:problem:deck-conflict"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:decks-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecksUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:decks-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/decks/{id}/commanders/{commanderId}": {
+      "delete": {
+        "tags": [
+          "Decks"
+        ],
+        "summary": "Remove a commander designation",
+        "operationId": "RemoveDeckCommander",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Deck UUID, in its 36-character hyphenated form. Any other value is deck-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commanderId",
+            "in": "path",
+            "description": "Commander designation row UUID, in its 36-character hyphenated form. Any other value is deck-item-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckWorkspaceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:deck-not-found, urn:grimoire:problem:deck-item-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:deck-not-found",
+              "urn:grimoire:problem:deck-item-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed, urn:grimoire:problem:deck-conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed",
+              "urn:grimoire:problem:deck-conflict"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:decks-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecksUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:decks-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/decks/{id}/entries": {
+      "put": {
+        "tags": [
+          "Decks"
+        ],
+        "summary": "Add an entry, or replace the quantity of the entry with the same section, Oracle card, and print",
+        "operationId": "PutDeckEntry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Deck UUID, in its 36-character hyphenated form. Any other value is deck-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeckEntryPutRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckWorkspaceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ]
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:deck-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:deck-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed, urn:grimoire:problem:deck-conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed",
+              "urn:grimoire:problem:deck-conflict"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:decks-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecksUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:decks-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/decks/{id}/entries/{entryId}": {
+      "patch": {
+        "tags": [
+          "Decks"
+        ],
+        "summary": "Change an entry's quantity; zero removes the entry",
+        "operationId": "UpdateDeckEntry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Deck UUID, in its 36-character hyphenated form. Any other value is deck-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entryId",
+            "in": "path",
+            "description": "Entry UUID, in its 36-character hyphenated form. Any other value is deck-item-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeckEntryQuantityRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckWorkspaceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ]
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:deck-not-found, urn:grimoire:problem:deck-item-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:deck-not-found",
+              "urn:grimoire:problem:deck-item-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed, urn:grimoire:problem:deck-conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed",
+              "urn:grimoire:problem:deck-conflict"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:decks-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecksUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:decks-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Decks"
+        ],
+        "summary": "Remove an entry",
+        "operationId": "RemoveDeckEntry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Deck UUID, in its 36-character hyphenated form. Any other value is deck-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entryId",
+            "in": "path",
+            "description": "Entry UUID, in its 36-character hyphenated form. Any other value is deck-item-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckWorkspaceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:deck-not-found, urn:grimoire:problem:deck-item-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:deck-not-found",
+              "urn:grimoire:problem:deck-item-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed, urn:grimoire:problem:deck-conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed",
+              "urn:grimoire:problem:deck-conflict"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:decks-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecksUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:decks-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/decks/{id}/import/apply": {
+      "post": {
+        "tags": [
+          "Decks"
+        ],
+        "summary": "Apply a held preview after rebuilding and verifying it",
+        "operationId": "ApplyDeckImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Deck UUID, in its 36-character hyphenated form. Any other value is deck-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeckImportApplyRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckImportApplyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ]
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:deck-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:deck-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed, urn:grimoire:problem:deck-import-stale.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed",
+              "urn:grimoire:problem:deck-import-stale"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Entity. Problem types: urn:grimoire:problem:deck-import-incomplete.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckImportIncompleteProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:deck-import-incomplete"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:decks-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecksUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:decks-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/decks/{id}/import/preview": {
+      "post": {
+        "tags": [
+          "Decks"
+        ],
+        "summary": "Preview pasted deck-list text without changing the deck",
+        "operationId": "PreviewDeckImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Deck UUID, in its 36-character hyphenated form. Any other value is deck-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeckImportPreviewRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckImportPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ]
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:deck-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:deck-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:decks-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecksUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:decks-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/decks/{id}/import/preview-file": {
+      "post": {
+        "tags": [
+          "Decks"
+        ],
+        "summary": "Preview one uploaded .txt, .dec, .deck, or .list deck-list file without changing the deck",
+        "operationId": "PreviewDeckImportFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Deck UUID, in its 36-character hyphenated form. Any other value is deck-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "mode",
+                  "file"
+                ],
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "$ref": "#/components/schemas/DeckImportModeToken"
+                  },
+                  "file": {
+                    "type": "string",
+                    "description": "One .txt, .dec, .deck, or .list deck-list file; its raw bytes are parsed.",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckImportPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ]
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:deck-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:deck-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:decks-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecksUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:decks-unavailable",
               "urn:grimoire:problem:identity-unavailable"
             ]
           }
@@ -6149,6 +7636,1220 @@
           null
         ]
       },
+      "DeckCardFaceResponse": {
+        "required": [
+          "name",
+          "manaCost",
+          "typeLine"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "manaCost": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "typeLine": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "DeckCardResponse": {
+        "required": [
+          "name",
+          "layout",
+          "manaCost",
+          "typeLine",
+          "manaValue",
+          "colorIdentity",
+          "faces",
+          "displayPrint"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "layout": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "manaCost": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "typeLine": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "manaValue": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "colorIdentity": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "faces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeckCardFaceResponse"
+            }
+          },
+          "displayPrint": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DeckPrintResponse"
+              }
+            ]
+          }
+        }
+      },
+      "DeckCatalogStateToken": {
+        "enum": [
+          "available",
+          "absent",
+          "incompatible"
+        ],
+        "type": "string"
+      },
+      "DeckColorTotalResponse": {
+        "required": [
+          "symbol",
+          "label",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DeckCommanderRequestBody": {
+        "required": [
+          "oracleCardId",
+          "catalogPrintId",
+          "role"
+        ],
+        "type": "object",
+        "properties": {
+          "oracleCardId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "catalogPrintId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "role": {
+            "enum": [
+              "commander",
+              "partner",
+              "background",
+              "special",
+              null
+            ]
+          }
+        }
+      },
+      "DeckCommanderResponse": {
+        "required": [
+          "id",
+          "position",
+          "role",
+          "designationId",
+          "oracleCardId",
+          "catalogPrintId",
+          "card"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "role": {
+            "$ref": "#/components/schemas/DeckCommanderRoleToken"
+          },
+          "designationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "oracleCardId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "catalogPrintId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "card": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DeckCardResponse"
+              }
+            ]
+          }
+        }
+      },
+      "DeckCommanderRoleToken": {
+        "enum": [
+          "commander",
+          "partner",
+          "background",
+          "special"
+        ],
+        "type": "string"
+      },
+      "DeckCreateRequestBody": {
+        "required": [
+          "name",
+          "format",
+          "notes",
+          "importText"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "format": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "importText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "DeckCurveBucketResponse": {
+        "required": [
+          "label",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DeckEntryPutRequestBody": {
+        "required": [
+          "section",
+          "oracleCardId",
+          "catalogPrintId",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "section": {
+            "enum": [
+              "mainboard",
+              "sideboard",
+              "maybeboard"
+            ],
+            "type": "string"
+          },
+          "oracleCardId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "catalogPrintId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DeckEntryQuantityRequestBody": {
+        "required": [
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DeckEntryReportResponse": {
+        "required": [
+          "entryId",
+          "displayPrintId",
+          "requiredQuantity",
+          "ownedQuantity",
+          "missingQuantity",
+          "unitPriceUsd",
+          "ownedValueUsd",
+          "missingValueUsd",
+          "manaValue",
+          "curveBucket",
+          "colorIdentity",
+          "formatLegalityStatus",
+          "formatLegalityLabel"
+        ],
+        "type": "object",
+        "properties": {
+          "entryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayPrintId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "requiredQuantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ownedQuantity": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "missingQuantity": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "unitPriceUsd": {
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string that keeps its stored scale, or null."
+          },
+          "ownedValueUsd": {
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string that keeps its stored scale, or null."
+          },
+          "missingValueUsd": {
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string that keeps its stored scale, or null."
+          },
+          "manaValue": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "curveBucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "colorIdentity": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "formatLegalityStatus": {
+            "type": "string"
+          },
+          "formatLegalityLabel": {
+            "type": "string"
+          }
+        }
+      },
+      "DeckEntryResponse": {
+        "required": [
+          "id",
+          "section",
+          "oracleCardId",
+          "catalogPrintId",
+          "quantity",
+          "card"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "section": {
+            "$ref": "#/components/schemas/DeckEntrySectionToken"
+          },
+          "oracleCardId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "catalogPrintId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "card": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DeckCardResponse"
+              }
+            ]
+          }
+        }
+      },
+      "DeckEntrySectionToken": {
+        "enum": [
+          "mainboard",
+          "sideboard",
+          "maybeboard"
+        ],
+        "type": "string"
+      },
+      "DeckImportApplyRequestBody": {
+        "required": [
+          "mode",
+          "text",
+          "deckFingerprint",
+          "previewFingerprint"
+        ],
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "merge_add",
+              "replace_touched_sections",
+              "replace_all"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "deckFingerprint": {
+            "type": "string"
+          },
+          "previewFingerprint": {
+            "type": "string"
+          }
+        }
+      },
+      "DeckImportApplyResponse": {
+        "required": [
+          "workspace",
+          "mutationSummary"
+        ],
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "$ref": "#/components/schemas/DeckWorkspaceResponse"
+          },
+          "mutationSummary": {
+            "$ref": "#/components/schemas/DeckImportMutationSummaryResponse"
+          }
+        }
+      },
+      "DeckImportIncompleteProblem": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "instance",
+          "traceId",
+          "preview"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/DeckImportPreviewResponse"
+          }
+        }
+      },
+      "DeckImportIssueResponse": {
+        "required": [
+          "severity",
+          "code",
+          "message",
+          "lineNumber",
+          "rawLine",
+          "details"
+        ],
+        "type": "object",
+        "properties": {
+          "severity": {
+            "$ref": "#/components/schemas/DeckImportIssueSeverityToken"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "lineNumber": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "rawLine": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DeckImportIssueSeverityToken": {
+        "enum": [
+          "error",
+          "warning"
+        ],
+        "type": "string"
+      },
+      "DeckImportModeToken": {
+        "enum": [
+          "merge_add",
+          "replace_touched_sections",
+          "replace_all"
+        ],
+        "type": "string"
+      },
+      "DeckImportMutationSummaryResponse": {
+        "required": [
+          "entriesToInsert",
+          "entriesToUpdate",
+          "entriesToDelete",
+          "commandersToInsert",
+          "commandersToDelete",
+          "touchedSections"
+        ],
+        "type": "object",
+        "properties": {
+          "entriesToInsert": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "entriesToUpdate": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "entriesToDelete": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "commandersToInsert": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "commandersToDelete": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "touchedSections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeckSectionToken"
+            }
+          }
+        }
+      },
+      "DeckImportOracleCardResponse": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "DeckImportPreviewRequestBody": {
+        "required": [
+          "mode",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "merge_add",
+              "replace_touched_sections",
+              "replace_all"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "DeckImportPreviewResponse": {
+        "required": [
+          "mode",
+          "sourceText",
+          "sourceHash",
+          "deckFingerprint",
+          "previewFingerprint",
+          "rows",
+          "issues",
+          "mutationSummary",
+          "complete"
+        ],
+        "type": "object",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/DeckImportModeToken"
+          },
+          "sourceText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceHash": {
+            "type": "string"
+          },
+          "deckFingerprint": {
+            "type": "string"
+          },
+          "previewFingerprint": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeckImportPreviewRowResponse"
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeckImportIssueResponse"
+            }
+          },
+          "mutationSummary": {
+            "$ref": "#/components/schemas/DeckImportMutationSummaryResponse"
+          },
+          "complete": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DeckImportPreviewRowResponse": {
+        "required": [
+          "lineNumber",
+          "rawLine",
+          "section",
+          "quantity",
+          "name",
+          "setCode",
+          "collectorNumber",
+          "role",
+          "status",
+          "oracleCard",
+          "catalogPrintId",
+          "candidates",
+          "warnings"
+        ],
+        "type": "object",
+        "properties": {
+          "lineNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rawLine": {
+            "type": "string"
+          },
+          "section": {
+            "$ref": "#/components/schemas/DeckSectionToken"
+          },
+          "quantity": {
+            "type": "integer",
+            "description": "The parsed quantity with its exact digits, unbounded; display only."
+          },
+          "name": {
+            "type": "string"
+          },
+          "setCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "collectorNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "role": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeckImportRowStatusToken"
+          },
+          "oracleCard": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DeckImportOracleCardResponse"
+              }
+            ]
+          },
+          "catalogPrintId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeckImportOracleCardResponse"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DeckImportRowStatusToken": {
+        "enum": [
+          "resolved",
+          "unresolved",
+          "ambiguous"
+        ],
+        "type": "string"
+      },
+      "DeckLegalityRowResponse": {
+        "required": [
+          "status",
+          "label",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DeckLegalitySummaryResponse": {
+        "required": [
+          "format",
+          "label",
+          "statuses"
+        ],
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeckLegalityRowResponse"
+            }
+          }
+        }
+      },
+      "DeckListResponse": {
+        "required": [
+          "decks"
+        ],
+        "type": "object",
+        "properties": {
+          "decks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeckSummaryResponse"
+            }
+          }
+        }
+      },
+      "DeckMetadataRequestBody": {
+        "required": [
+          "name",
+          "format",
+          "notes"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "format": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "DeckPrintResponse": {
+        "required": [
+          "id",
+          "oracleCardId",
+          "setCode",
+          "setName",
+          "collectorNumber",
+          "rarity",
+          "iconSvgUri",
+          "imageUri",
+          "priceUsd"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "oracleCardId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "setCode": {
+            "type": "string"
+          },
+          "setName": {
+            "type": "string"
+          },
+          "collectorNumber": {
+            "type": "string"
+          },
+          "rarity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "iconSvgUri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "imageUri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "priceUsd": {
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string that keeps its stored scale, or null."
+          }
+        }
+      },
+      "DeckReportResponse": {
+        "required": [
+          "entries",
+          "totalRequiredQuantity",
+          "totalOwnedQuantity",
+          "totalMissingQuantity",
+          "currentValueUsd",
+          "missingValueUsd",
+          "ownedQuantityWithoutPrice",
+          "missingQuantityWithoutPrice",
+          "priceAnchorUnavailableEntryCount",
+          "curveBuckets",
+          "curveUnavailableQuantity",
+          "colorTotals",
+          "colorUnavailableQuantity",
+          "legality"
+        ],
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeckEntryReportResponse"
+            }
+          },
+          "totalRequiredQuantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalOwnedQuantity": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "totalMissingQuantity": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "currentValueUsd": {
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string that keeps its stored scale, or null."
+          },
+          "missingValueUsd": {
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string that keeps its stored scale, or null."
+          },
+          "ownedQuantityWithoutPrice": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "missingQuantityWithoutPrice": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "priceAnchorUnavailableEntryCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "curveBuckets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeckCurveBucketResponse"
+            }
+          },
+          "curveUnavailableQuantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "colorTotals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeckColorTotalResponse"
+            }
+          },
+          "colorUnavailableQuantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "legality": {
+            "$ref": "#/components/schemas/DeckLegalitySummaryResponse"
+          }
+        }
+      },
+      "DeckResponse": {
+        "required": [
+          "id",
+          "name",
+          "format",
+          "notes",
+          "insertedAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "insertedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DeckSectionToken": {
+        "enum": [
+          "mainboard",
+          "sideboard",
+          "maybeboard",
+          "commander"
+        ],
+        "type": "string"
+      },
+      "DeckSummaryResponse": {
+        "required": [
+          "id",
+          "name",
+          "format",
+          "insertedAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "insertedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DecksUnavailableProblem": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "instance",
+          "traceId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "decksState": {
+            "$ref": "#/components/schemas/DecksUnavailableStateToken"
+          }
+        }
+      },
+      "DecksUnavailableStateToken": {
+        "enum": [
+          "absent",
+          "incompatible"
+        ],
+        "type": "string"
+      },
+      "DeckWorkspaceResponse": {
+        "required": [
+          "deck",
+          "deckFingerprint",
+          "catalogState",
+          "entries",
+          "commanders",
+          "report"
+        ],
+        "type": "object",
+        "properties": {
+          "deck": {
+            "$ref": "#/components/schemas/DeckResponse"
+          },
+          "deckFingerprint": {
+            "type": "string"
+          },
+          "catalogState": {
+            "$ref": "#/components/schemas/DeckCatalogStateToken"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeckEntryResponse"
+            }
+          },
+          "commanders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeckCommanderResponse"
+            }
+          },
+          "report": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DeckReportResponse"
+              }
+            ]
+          }
+        }
+      },
       "ExternalLinkStartForm": {
         "required": [
           "__RequestVerificationToken"
@@ -6347,6 +9048,10 @@
     {
       "name": "Collection",
       "description": "The signed-in user's collection for the browser. Not /api/v1."
+    },
+    {
+      "name": "Decks",
+      "description": "The signed-in user's decks for the browser: construction, import, and the workspace report. Not /api/v1."
     },
     {
       "name": "ExternalSignIn",

@@ -31,11 +31,8 @@ namespace Grimoire.Server.IntegrationTests.Decks.Http;
 /// sessions; the catalog transport tests' bearer stand-in authenticates
 /// <c>Bearer test-scopes:&lt;scopes&gt;</c>.
 /// <para>
-/// The decks module maps no route until the orchestrator wires it, so
-/// <see cref="DeckRouteStartupFilter"/> maps <see cref="DeckEndpoints.Map"/> into its own route
-/// table and sets the matched endpoint before the application's routing runs, the way the
-/// bearer policy probes do. Routing then keeps it, and the application's own middleware and
-/// the endpoint's filters decide exactly as for a mapped route.
+/// The routes are the application's own, mapped by the decks module and matched by the
+/// application's routing.
 /// </para>
 /// </summary>
 internal sealed class DeckTransportTestHost : IDisposable
@@ -99,7 +96,6 @@ internal sealed class DeckTransportTestHost : IDisposable
                 collection.AddSingleton<IDeckWorkspaceReader>(services);
                 collection.AddSingleton<IDeckConstructionService>(services);
                 collection.AddSingleton<IDeckImportService>(services);
-                collection.AddSingleton<IStartupFilter, DeckRouteStartupFilter>();
                 collection.Configure<AuthenticationOptions>(options =>
                     options.SchemeMap[ProviderDefaults.ValidationScheme].HandlerType = typeof(TestBearerHandler));
 
@@ -138,66 +134,14 @@ internal sealed class DeckTransportTestHost : IDisposable
     public Task<AccountBrowser> CreateBrowserAsync(HttpClient client, CancellationToken cancellationToken) =>
         CreateBrowserAsync(client, OwnerId, cancellationToken);
 
-    /// <summary>The deck endpoints as the test host maps them, built against the host's services.</summary>
+    /// <summary>The deck endpoints from the application's route table.</summary>
     public IReadOnlyList<RouteEndpoint> Endpoints() =>
-        DeckRouteStartupFilter.Build(Factory.Services);
+        [.. Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .Where(static endpoint => endpoint.RoutePattern.RawText?.StartsWith(DeckEndpoints.Prefix, StringComparison.Ordinal) == true)];
 
     public void Dispose()
     {
         Factory.Dispose();
-    }
-}
-
-/// <summary>
-/// Maps <see cref="DeckEndpoints"/> into a private route table and, before the application's
-/// routing runs, sets the matching endpoint and its route values on the request. A request
-/// that matches no deck route, or matches a path with another method, passes on untouched.
-/// </summary>
-internal sealed class DeckRouteStartupFilter : IStartupFilter
-{
-    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
-    {
-        return app =>
-        {
-            var endpoints = Build(app.ApplicationServices)
-                .Select(static endpoint => (
-                    Endpoint: endpoint,
-                    Matcher: new TemplateMatcher(new RouteTemplate(endpoint.RoutePattern), new RouteValueDictionary()),
-                    Methods: endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? []))
-                .ToArray();
-            app.Use((context, nextMiddleware) =>
-            {
-                foreach (var (endpoint, matcher, methods) in endpoints)
-                {
-                    var values = new RouteValueDictionary();
-                    if (methods.Contains(context.Request.Method, StringComparer.OrdinalIgnoreCase) &&
-                        matcher.TryMatch(context.Request.Path, values))
-                    {
-                        context.Request.RouteValues = values;
-                        context.SetEndpoint(endpoint);
-                        break;
-                    }
-                }
-
-                return nextMiddleware(context);
-            });
-            next(app);
-        };
-    }
-
-    public static IReadOnlyList<RouteEndpoint> Build(IServiceProvider services)
-    {
-        var builder = new RouteTable(services);
-        DeckEndpoints.Map(builder);
-        return [.. builder.DataSources.SelectMany(static source => source.Endpoints).OfType<RouteEndpoint>()];
-    }
-
-    private sealed class RouteTable(IServiceProvider services) : IEndpointRouteBuilder
-    {
-        public IServiceProvider ServiceProvider { get; } = services;
-
-        public ICollection<EndpointDataSource> DataSources { get; } = [];
-
-        public IApplicationBuilder CreateApplicationBuilder() => new ApplicationBuilder(ServiceProvider);
     }
 }

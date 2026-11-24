@@ -35,7 +35,6 @@ namespace Grimoire.Server.Features.Decks.Internal.Http;
 internal static class DeckEndpoints
 {
     public const string Prefix = "/app-api/decks";
-    public const string DecksTag = "Decks";
     public const string DeckRouteValue = "id";
     public const string EntryRouteValue = "entryId";
     public const string CommanderRouteValue = "commanderId";
@@ -60,7 +59,7 @@ internal static class DeckEndpoints
             .MapGroup(Prefix)
             .RequireAuthorization(AccountsPolicies.AuthenticatedUser)
             .RequireAppApiRequestProtection()
-            .WithTags(DecksTag);
+            .WithTags(OpenApiDocuments.DecksTag);
 
         group
             .MapGet("", ListAsync)

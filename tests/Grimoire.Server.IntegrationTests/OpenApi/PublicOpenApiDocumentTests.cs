@@ -416,9 +416,12 @@ public sealed class PublicOpenApiDocumentTests
         Assert.Contains("catalog_data_as_of_display", required);
     }
 
-    /// <summary>Generation is deterministic: paths and schemas are in ordinal order.</summary>
+    /// <summary>
+    /// Generation is deterministic: paths are in ordinal order, and schemas in the order the
+    /// generator writes them, case-insensitive ordinal with ordinal breaking ties.
+    /// </summary>
     [Fact]
-    public void PathsAndSchemasAreInOrdinalOrder()
+    public void PathsAndSchemasAreInDeterministicOrder()
     {
         foreach (var load in new Func<JsonDocument>[] { PublicOpenApiDocument.Load, AppOpenApiDocument.Load })
         {
@@ -427,7 +430,7 @@ public sealed class PublicOpenApiDocumentTests
             string[] schemas = [.. document.RootElement.GetProperty("components").GetProperty("schemas").EnumerateObject().Select(static schema => schema.Name)];
 
             Assert.Equal(paths.Order(StringComparer.Ordinal), paths);
-            Assert.Equal(schemas.Order(StringComparer.Ordinal), schemas);
+            Assert.Equal(schemas.Order(StringComparer.OrdinalIgnoreCase).ThenBy(static name => name, StringComparer.Ordinal), schemas);
         }
     }
 

@@ -33,6 +33,7 @@ internal static class OpenApiDocuments
     public const string AdminTag = "Admin";
     public const string CatalogTag = "Catalog";
     public const string CollectionTag = "Collection";
+    public const string DecksTag = "Decks";
     public const string ExternalSignInTag = "ExternalSignIn";
     public const string HealthTag = "Health";
     public const string ProblemTypesExtension = "x-grimoire-problem-types";
@@ -45,7 +46,7 @@ internal static class OpenApiDocuments
     private const string DocumentTitle = "Grimoire Application API";
     private const string DocumentVersion = "1";
     private const string DocumentDescription =
-        "Grimoire application operations. Operations tagged Account, Catalog, and Collection serve " +
+        "Grimoire application operations. Operations tagged Account, Catalog, Collection, and Decks serve " +
         "the first-party browser under /app-api. Operations tagged ExternalSignIn are browser " +
         "form posts and redirects under /auth for upstream OpenID Connect providers. None of them is part " +
         "of the versioned /api/v1 contract, which the public document at /api/openapi describes.";
@@ -106,6 +107,11 @@ internal static class OpenApiDocuments
                     {
                         Name = CollectionTag,
                         Description = "The signed-in user's collection for the browser. Not /api/v1."
+                    },
+                    new()
+                    {
+                        Name = DecksTag,
+                        Description = "The signed-in user's decks for the browser: construction, import, and the workspace report. Not /api/v1."
                     },
                     new()
                     {

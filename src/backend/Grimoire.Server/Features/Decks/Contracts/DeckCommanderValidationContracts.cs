@@ -134,6 +134,8 @@ public interface IDeckCommanderValidation
     /// completed Commander banlist snapshot, and whether the catalog is Commander-ready, at
     /// call time, and validates them. The caller passes its own current user's identifier.
     /// The available value is null when the deck does not exist or belongs to another owner.
+    /// When the catalog cannot be read at call time, the deck is validated with no card facts,
+    /// so each card reports its catalog data as missing.
     /// </summary>
     Task<DecksResult<DeckCommanderValidationReport?>> ValidateAsync(
         Guid ownerId,
