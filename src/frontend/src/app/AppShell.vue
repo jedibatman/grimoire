@@ -206,7 +206,7 @@ async function recheck(): Promise<void> {
         >
           Collection
         </RouterLink>
-        <!-- Admin sits before API Docs and Settings, as in the Phoenix header. -->
+        <!-- Admin sits before API Docs and Settings. -->
         <RouterLink
           v-if="administrator"
           :to="{ name: 'admin' }"

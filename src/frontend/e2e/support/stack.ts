@@ -1,7 +1,7 @@
 // Builds and tears down the real release-mode stack for browser tests: a disposable,
-// labelled PostgreSQL container seeded from e2e/fixtures/cluster.sql, the published target
+// labelled PostgreSQL container seeded from e2e/fixtures/cluster.sql, the published app
 // (`pnpm run release:prepare`) migrated (including its catalog shape and web-role grant steps),
-// each catalog state set up from the target database alone by fixture SQL run as the migration
+// each catalog state set up from its own database alone by fixture SQL run as the migration
 // role (the shared data-only read fixture tests/Fixtures/catalog/catalog.v1.data.sql for
 // `available`, followed there by the collection fixture tests/Fixtures/collection/collection.v1.data.sql
 // with its two harness users), then seven web servers: one per catalog state (absent, available, incompatible,
@@ -16,9 +16,9 @@ import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 export const repositoryRoot = resolve(import.meta.dirname, '..', '..', '..', '..')
-export const outputRoot = join(repositoryRoot, '.tmp', 'target-e2e')
+export const outputRoot = join(repositoryRoot, '.tmp', 'e2e')
 
-const releaseRoot = join(repositoryRoot, '.tmp', 'target-release')
+const releaseRoot = join(repositoryRoot, '.tmp', 'release')
 const serverAssembly = 'Grimoire.Server.dll'
 const fixturesRoot = resolve(import.meta.dirname, '..', 'fixtures')
 /** The data-only catalog read fixture shared with the .NET PostgreSQL fixture, loaded after `migrate`. */
@@ -34,7 +34,7 @@ const stateFile = join(outputRoot, 'stack.json')
 export const locksRoot = join(outputRoot, 'locks')
 
 const postgresImage = 'postgres:16.14-alpine'
-const containerLabel = 'grimoire.target-e2e=true'
+const containerLabel = 'grimoire.e2e=true'
 const readinessTimeoutMs = 90_000
 
 export type CatalogState = 'absent' | 'available' | 'incompatible' | 'not_ready'
@@ -107,7 +107,7 @@ const serverPlans: readonly ServerPlan[] = [
   {
     name: 'absent',
     catalog: 'absent',
-    database: 'grimoire_target_absent',
+    database: 'grimoire_e2e_absent',
     administrator: false,
     accessRequestsPerMinute: raisedAccessRequestLimit,
     accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
@@ -117,7 +117,7 @@ const serverPlans: readonly ServerPlan[] = [
   {
     name: 'available',
     catalog: 'available',
-    database: 'grimoire_target_available',
+    database: 'grimoire_e2e_available',
     administrator: false,
     accessRequestsPerMinute: raisedAccessRequestLimit,
     accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
@@ -127,7 +127,7 @@ const serverPlans: readonly ServerPlan[] = [
   {
     name: 'incompatible',
     catalog: 'incompatible',
-    database: 'grimoire_target_incompatible',
+    database: 'grimoire_e2e_incompatible',
     administrator: false,
     accessRequestsPerMinute: raisedAccessRequestLimit,
     accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
@@ -137,7 +137,7 @@ const serverPlans: readonly ServerPlan[] = [
   {
     name: 'not_ready',
     catalog: 'not_ready',
-    database: 'grimoire_target_not_ready',
+    database: 'grimoire_e2e_not_ready',
     administrator: false,
     accessRequestsPerMinute: raisedAccessRequestLimit,
     accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
@@ -147,7 +147,7 @@ const serverPlans: readonly ServerPlan[] = [
   {
     name: 'accounts',
     catalog: 'available',
-    database: 'grimoire_target_accounts',
+    database: 'grimoire_e2e_accounts',
     administrator: true,
     accessRequestsPerMinute: raisedAccessRequestLimit,
     accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
@@ -157,7 +157,7 @@ const serverPlans: readonly ServerPlan[] = [
   {
     name: 'rate-limited',
     catalog: 'not_ready',
-    database: 'grimoire_target_rate_limited',
+    database: 'grimoire_e2e_rate_limited',
     administrator: false,
     accessRequestsPerMinute: lowAccessRequestLimit,
     accessRequestMailsPerEmail: null,
@@ -167,7 +167,7 @@ const serverPlans: readonly ServerPlan[] = [
   {
     name: 'providers',
     catalog: 'not_ready',
-    database: 'grimoire_target_providers',
+    database: 'grimoire_e2e_providers',
     administrator: false,
     accessRequestsPerMinute: raisedAccessRequestLimit,
     accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
@@ -301,13 +301,13 @@ function fixture(name: string): string {
 }
 
 /**
- * The fixture SQL that gives a freshly migrated target database its catalog state, run as the
+ * The fixture SQL that gives a freshly migrated database its catalog state, run as the
  * migration role. `migrate` leaves the v1 shape with no imports, which is `not_ready`; the data
  * fixture makes it `available`; deleting the `catalog` shape-version row makes it `absent`; and
  * naming another manifest version there makes it `incompatible`.
  */
 function catalogStateSql(state: CatalogState): string {
-  const asMigrator = 'SET ROLE target_migrator;\n'
+  const asMigrator = 'SET ROLE e2e_migrator;\n'
   switch (state) {
     case 'not_ready':
       return ''
@@ -344,7 +344,7 @@ function removeStaleContainer(): void {
   }
   const label = spawnSync(
     'docker',
-    ['inspect', '--format', '{{index .Config.Labels "grimoire.target-e2e"}}', container],
+    ['inspect', '--format', '{{index .Config.Labels "grimoire.e2e"}}', container],
     { encoding: 'utf8' },
   )
   // Only a container carrying this suite's label is ours to remove. The record stays until
@@ -659,7 +659,7 @@ async function startServer(
     ConnectionStrings__Platform: connectionString(
       port,
       plan.database,
-      'target_web',
+      'e2e_web',
       credentials.web,
     ),
     Identity__Issuer: baseUrl,
@@ -672,11 +672,11 @@ async function startServer(
       ConnectionStrings__PlatformMigrations: connectionString(
         port,
         plan.database,
-        'target_migrator',
+        'e2e_migrator',
         credentials.migrator,
       ),
       // The real migrate-mode grant step gives the web role its least privileges.
-      Platform__WebRole: 'target_web',
+      Platform__WebRole: 'e2e_web',
     }),
   )
   if (migrate.status !== 0) {
@@ -691,16 +691,16 @@ async function startServer(
   // The collection fixture's catalog-backed rows need the catalog fixture's prints, so it
   // loads only where that fixture did, as the migration role in the same way.
   if (plan.catalog === 'available') {
-    await psqlAsync(container, plan.database, 'SET ROLE target_migrator;\n' + readFileSync(collectionDataFixture, 'utf8'))
+    await psqlAsync(container, plan.database, 'SET ROLE e2e_migrator;\n' + readFileSync(collectionDataFixture, 'utf8'))
   }
 
   if (plan.administrator) {
     // A confirmed account, as a completed magic-link sign-in would leave it, promoted by the
-    // real one-shot mode as the web role behind the target-database guard.
+    // real one-shot mode as the web role behind the database guard.
     await psqlAsync(
       container,
       plan.database,
-      `SET ROLE target_migrator;
+      `SET ROLE e2e_migrator;
        INSERT INTO public.users (id, email, confirmed_at, inserted_at, updated_at)
        VALUES (gen_random_uuid(), :'email', timezone('utc', now()), timezone('utc', now()), timezone('utc', now()));\n`,
       { email: administratorEmail },
@@ -757,7 +757,7 @@ export async function startStack(): Promise<Teardown> {
   const shell = join(releaseRoot, 'wwwroot', 'index.html')
   if (!existsSync(assembly) || !existsSync(shell)) {
     throw new Error(
-      'No staged release in .tmp/target-release; run `pnpm run release:prepare` ' +
+      'No staged release in .tmp/release; run `pnpm run release:prepare` ' +
         '(or `pnpm run e2e:release`) first.',
     )
   }
@@ -797,7 +797,7 @@ export async function startStack(): Promise<Teardown> {
       '--detach',
       '--rm',
       '--name',
-      `grimoire-target-e2e-${runId}`,
+      `grimoire-e2e-${runId}`,
       '--label',
       containerLabel,
       '--env',

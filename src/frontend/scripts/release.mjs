@@ -1,8 +1,8 @@
 // Single definition of the same-origin release layout shared by local release
-// runs, browser tests, and the target image.
+// runs, browser tests, and the image.
 //
 //   stage <distDir> <wwwrootDir>  copy a Vite build into an ASP.NET Core web root
-//   prepare                       build Vue, publish .NET, and stage into .tmp/target-release
+//   prepare                       build Vue, publish .NET, and stage into .tmp/release
 //
 // Vite builds with base `/app-assets/`, so `dist/assets/x.js` is referenced as
 // `/app-assets/assets/x.js`. The HTML shell goes to the web root and every other
@@ -99,7 +99,7 @@ function run(command, args, cwd) {
 }
 
 export function prepare() {
-  const output = join(repositoryRoot, '.tmp', 'target-release')
+  const output = join(repositoryRoot, '.tmp', 'release')
   rmSync(output, { recursive: true, force: true })
   run('pnpm', ['exec', 'vite', 'build'], frontendRoot)
   run(

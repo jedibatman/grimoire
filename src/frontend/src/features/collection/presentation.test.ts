@@ -29,7 +29,7 @@ const pricing = (status: CollectionPricing['status'], display: string | null): C
 })
 
 describe('collection presentation', () => {
-  it('captions the collection value in Phoenix’s four variants', () => {
+  it('captions the collection value in its four variants', () => {
     expect(valueCaption({ ...stats, priced_groups: 0 }, pricing('fresh', 'Nov 20, 2026'))).toMatch(/^No priced groups yet/)
     expect(valueCaption(stats, pricing('fresh', 'Nov 20, 2026'))).toBe('Based on MTG prices refreshed Nov 20, 2026.')
     expect(valueCaption(stats, pricing('stale', 'Nov 1, 2026'))).toBe(

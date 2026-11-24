@@ -15,7 +15,7 @@ describe('truncate', () => {
     expect(truncate('a'.repeat(140), 140)).toBe('a'.repeat(140))
   })
 
-  it('counts and cuts by user-perceived characters, as Phoenix String.slice does', () => {
+  it('counts and cuts by user-perceived characters', () => {
     // Each family emoji is one grapheme of seven code points (eleven UTF-16 code units).
     const family = '👨‍👩‍👧‍👦'
     expect(truncate(family.repeat(5), 5)).toBe(family.repeat(5))

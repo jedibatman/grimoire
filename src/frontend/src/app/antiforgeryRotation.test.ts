@@ -16,7 +16,7 @@ import { createAppRouter } from './router'
  * The browser fetches a new antiforgery token after every sign-in, sign-out, or user switch.
  *
  * The server here binds each token to the user the session had when the token was issued and
- * refuses a token bound to anyone else, as the target does. The client's single
+ * refuses a token bound to anyone else, as the real server does. The client's single
  * rejection-retry would still get a stale-token request through, so the page alone cannot show a
  * regression: each test checks the exact order of token fetches and unsafe sends instead. A
  * fresh token must be fetched before the next unsafe request, and that request must be sent once.

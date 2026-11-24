@@ -187,7 +187,7 @@ async function queueCatalog(kind: CatalogEnqueue): Promise<void> {
     const cards = fromFile.value.trim()
     const sets = setsFromFile.value.trim()
     // The server ignores a blank path, which would quietly queue a plain snapshot refresh; the
-    // local import needs its cards file, as in Phoenix.
+    // local import needs its cards file.
     if (cards === '') {
       await showImportErrors({ fromFile: ["can't be blank"] })
       return

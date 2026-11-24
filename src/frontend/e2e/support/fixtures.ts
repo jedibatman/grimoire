@@ -21,7 +21,7 @@ export { expect }
 
 type StorageState = Awaited<ReturnType<BrowserContext['storageState']>>
 
-/** The target catalog API; `/app-api/catalog/mtg/cards/{id}`, `/prints/{id}`, and `/filter-options` sit beside it. */
+/** The catalog API; `/app-api/catalog/mtg/cards/{id}`, `/prints/{id}`, and `/filter-options` sit beside it. */
 export const catalogListPath = '/app-api/catalog/mtg/cards'
 export const catalogApiPrefix = '/app-api/catalog/mtg/'
 
@@ -532,7 +532,7 @@ export async function tabTo(page: Page, target: Locator, limit = 20): Promise<vo
       return
     }
   }
-  throw new Error(`Focus did not reach the target within ${String(limit)} Tab presses.`)
+  throw new Error(`Focus did not reach the element within ${String(limit)} Tab presses.`)
 }
 
 /** Requests a sign-in link through the access page and waits on check-email. */

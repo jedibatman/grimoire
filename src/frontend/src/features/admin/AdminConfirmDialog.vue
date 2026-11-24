@@ -11,7 +11,7 @@ let answer: ((confirmed: boolean) => void) | null = null
 let opener: HTMLElement | null = null
 
 /**
- * Asks before a retry or cancel, as the Phoenix console does, and resolves with the answer.
+ * Asks before a retry or cancel and resolves with the answer.
  * Nothing is sent until the administrator confirms. The dialog opens modally with focus on its
  * heading; Escape and Go Back decline. Focus returns to the control that asked.
  */

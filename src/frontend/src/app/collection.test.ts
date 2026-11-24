@@ -914,12 +914,12 @@ describe('collection unsaved work', () => {
 })
 
 describe('collection pack context and missing prints', () => {
-  it('cancels a pack-context form to the pack catalog, as Phoenix does, and keeps the group on a print change', async () => {
+  it('cancels a pack-context form to the pack catalog and keeps the group on a print change', async () => {
     prints[boltGroupId] = collectionPrint()
     await renderApp(`/cards/${boltGroupId}/edit?return_to=show&acquisition_context=pack`)
     await screen.findByRole('region', { name: 'Catalog print' })
     expect(screen.getByRole('link', { name: 'Cancel' }).getAttribute('href')).toBe('/catalog/mtg/cards?acquisition_context=pack')
-    // A sanctioned difference: Phoenix drops the group here; the target keeps it to return to.
+    // Changing the print keeps the group to return to.
     expect(screen.getByRole('link', { name: 'Change printing' }).getAttribute('href')).toBe(
       `/catalog/mtg/cards?q=Lightning+Bolt&return_to_card_id=${boltGroupId}&return_to=show&acquisition_context=pack`,
     )

@@ -3,8 +3,8 @@ import { serverEnvironment, startStack, waitForReadiness, type Teardown } from '
 /**
  * Default: build the disposable release-mode stack and expose its server URLs to the tests
  * through environment variables. External mode (`GRIMOIRE_E2E_BASE_URL`, for example the
- * Compose stack on :4100): build nothing, treat that origin as the not-ready-catalog server
- * (a migrated target with no completed import), and let the config run only `@not_ready` tests.
+ * validate-profile Compose stack on :4110): build nothing, treat that origin as the not-ready-catalog server
+ * (a migrated app with no completed import), and let the config run only `@not_ready` tests.
  *
  * In external mode the base URL must be the stack's `Identity:Issuer` origin, because mailed
  * sign-in links open there and cookies are scoped to that host. The sign-in helper fails with a

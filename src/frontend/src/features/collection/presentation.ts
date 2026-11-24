@@ -8,7 +8,7 @@ import type {
 } from '@/api'
 import type { CollectionGame as ManualGame } from '@/shared/collectionUrlContext'
 
-/** The games the manual form offers, in Phoenix's order; MTG comes only from the catalog. */
+/** The games the manual form offers, in display order; MTG comes only from the catalog. */
 export const manualGames: readonly { value: ManualGame; label: string }[] = [
   { value: 'pokemon', label: 'Pokemon' },
   { value: 'lorcana', label: 'Disney Lorcana' },
@@ -59,7 +59,7 @@ export function copyCount(count: number): string {
   return `${String(count)} ${count === 1 ? 'copy' : 'copies'}`
 }
 
-/** Set code and collector number, as Phoenix joins them; a dash when both are blank. */
+/** Set code and collector number joined by a bullet; a dash when both are blank. */
 export function printingLabel(card: Pick<CollectionCardSummary, 'set_code' | 'collector_number'>): string {
   const parts = [card.set_code, card.collector_number].filter((part): part is string => part !== null && part !== '')
   return parts.length === 0 ? '—' : parts.join(' • ')
@@ -84,7 +84,7 @@ export function valueLabel(card: Pick<CollectionCardSummary, 'valuation_status' 
   }
 }
 
-/** Phoenix's caption under the collection value, in its four variants. */
+/** The caption under the collection value, in four variants. */
 export function valueCaption(stats: CollectionStats, pricing: CollectionPricing): string {
   if (stats.priced_groups === 0) {
     return 'No priced groups yet. Add catalog-backed cards with finish and price data to build a collection value.'
@@ -127,7 +127,7 @@ export const entryContextCopy: Readonly<Record<EntryContext, string>> = {
   manual: 'Use the manual form for fallback records and non-MTG entries that do not come from the catalog flow.',
 }
 
-/** The form's subtitle, as Phoenix's `CatalogEntryForm.subtitle/3` chooses it. */
+/** The form's subtitle, chosen by entry context, print, and mode. */
 export function formSubtitle(options: { context: EntryContext | null; hasPrint: boolean; editing: boolean }): string {
   if (options.context === 'pack') {
     return 'Pack add keeps the exact print locked while you capture quantity, finish, condition, and notes.'

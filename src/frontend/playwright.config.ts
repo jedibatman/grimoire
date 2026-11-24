@@ -1,11 +1,10 @@
-// Release-mode browser tests for the target stack. Separate from the Phoenix suite (root
-// playwright.config.js and e2e/). Run with `pnpm run e2e:release`, which stages the release
+// Release-mode browser tests for the app. Run with `pnpm run e2e:release`, which stages the release
 // first; e2e/support/global-setup.ts builds and tears down the disposable stack.
 import { join, resolve } from 'node:path'
 
 import { defineConfig } from '@playwright/test'
 
-const outputRoot = join(resolve(import.meta.dirname, '..', '..'), '.tmp', 'target-e2e')
+const outputRoot = join(resolve(import.meta.dirname, '..', '..'), '.tmp', 'e2e')
 const externalMode = Boolean(process.env['GRIMOIRE_E2E_BASE_URL'])
 
 export default defineConfig({

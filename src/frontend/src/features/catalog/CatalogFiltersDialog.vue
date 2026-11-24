@@ -67,7 +67,7 @@ function onClosed(): void {
 
 defineExpose({ open, close })
 
-// Phoenix shows 18 sets, or up to 24 that match the set search.
+// Shows 18 sets, or up to 24 that match the set search.
 const visibleSets = computed(() => {
   const sets = props.options?.sets ?? []
   const query = setSearch.value.trim().toLowerCase()

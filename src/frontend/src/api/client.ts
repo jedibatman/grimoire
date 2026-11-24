@@ -192,7 +192,7 @@ export async function sessionFetch(request: Request): Promise<Response> {
 }
 
 /**
- * Same-origin transport for target endpoints. The origin comes from the page itself, so release
+ * Same-origin transport for the app endpoints. The origin comes from the page itself, so release
  * builds hit ASP.NET Core directly and the Vite dev server proxies `/app-api/**` and `/health/**`.
  */
 export const transport = createClient<paths>({

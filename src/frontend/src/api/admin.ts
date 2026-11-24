@@ -1,5 +1,5 @@
 // Every administrator call goes through this module, on the typed transport, with the shapes
-// generated from the target OpenAPI document.
+// generated from the application OpenAPI document.
 import { transport } from './client'
 import type { components } from './generated/schema'
 import { settle, type RequestOptions } from './outcome'

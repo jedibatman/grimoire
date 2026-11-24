@@ -772,7 +772,7 @@ for (const scheme of schemes) {
 // | Card not found                        | available | fixture owner  | `/cards/{unknown}`                                      |
 // | Form, manual                          | available | fixture owner  | `/cards/new?game=other&acquisition_context=manual`      |
 // | Form, catalog-backed                  | available | fixture owner  | `/cards/{catalog-backed}/edit`                          |
-// | Form, legacy unknown finish           | available | fixture owner  | `/cards/{unknown-finish}/edit`                          |
+// | Form, unknown finish                  | available | fixture owner  | `/cards/{unknown-finish}/edit`                          |
 // | Re-identify redirect message          | available | fixture owner  | `/cards/{print-less}/edit`: the catalog with the banner |
 // | Catalog, pack context without a set   | available | fixture owner  | `/catalog/mtg/cards?acquisition_context=pack`           |
 // | Catalog, pack context with a set      | available | fixture owner  | `…&sets[]=TLE`                                          |
@@ -839,7 +839,7 @@ const fixtureCollectionRows: Row[] = [
     ),
   },
   {
-    name: 'collection form, legacy unknown finish',
+    name: 'collection form, unknown finish',
     heading: 'Edit Card',
     open: openAt(`/cards/${collectionFixture.groups.unknownFinish}/edit`, (page) =>
       expect(page.getByRole('combobox', { name: 'Finish' })).toHaveValue('unknown'),

@@ -19,8 +19,8 @@ export type CollectionSortOrder = Schemas['CollectionSort']
 
 /**
  * The `card` member of a browser write. Every member is optional: an update merges what it is
- * given, and the server, not the browser, decides what a create is missing, so its field errors
- * read as the reference application's do.
+ * given, and the server, not the browser, decides what a create is missing and answers with its
+ * own field errors.
  */
 export type CollectionCardWrite = Schemas['CollectionCardUpdateRequest']['card']
 
@@ -68,7 +68,7 @@ export function createCollectionCard(
   options: RequestOptions = {},
 ): Promise<ApiOutcome<CollectionCardSummary>> {
   // The create schema requires `quantity` and `finish`; the server answers its own field errors
-  // when they are missing, as the reference application does, so the browser sends what it has.
+  // when they are missing, so the browser sends what it has.
   const body = { card } as Schemas['CollectionCardCreateRequest']
   return shaped(settle(() => transport.POST('/app-api/collection/cards', { body, ...options }), options.signal), isSummary)
 }

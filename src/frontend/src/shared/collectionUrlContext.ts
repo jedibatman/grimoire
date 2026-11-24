@@ -78,7 +78,7 @@ export function normalizeAddPrint(raw: string | null): AddPrint | null {
   return oneOf<AddPrint>(['true', '1'], raw)
 }
 
-/** The manual-entry games; MTG is never offered there, and Phoenix forwarded any string. */
+/** The manual-entry games; MTG is never offered there, and any other string is dropped. */
 export function normalizeGame(raw: string | null): CollectionGame | null {
   return oneOf<CollectionGame>(['pokemon', 'lorcana', 'yugioh', 'other'], raw)
 }
@@ -162,7 +162,7 @@ export function normalizeCollectionQuery(query: LocationQuery, route: Collection
 }
 
 /**
- * True in the pack context while no opened set is chosen, as Phoenix's `pack_set_required?/1`:
+ * True in the pack context while no opened set is chosen:
  * the catalog list shows the prompt and makes no search request.
  */
 export function withholdResults(context: CatalogContextValues, openedSets: readonly string[]): boolean {

@@ -191,7 +191,7 @@ function afterEdit(saved: CollectionCardSummary): RouteLocationRaw {
 }
 
 /**
- * Phoenix's `cancel_path/4`: the pack context cancels to the catalog list first, on both forms.
+ * The pack context cancels to the catalog list first, on both forms.
  * Its `q` and `sets` never reach here, because these routes drop them from the address.
  */
 const cancelTo = computed<RouteLocationRaw>(() => {
@@ -320,7 +320,7 @@ useFocusRecovery(() => [problem.value, ready.value], pageRoot, heading)
         id-prefix="card"
         :mode="editing ? 'edit' : 'manual-create'"
         :print="print"
-        :legacy-unknown="editing && card?.finish === 'unknown'"
+        :keep-unknown="editing && card?.finish === 'unknown'"
         :errors="errors"
         :summary-message="summaryMessage"
         :saving="saving"

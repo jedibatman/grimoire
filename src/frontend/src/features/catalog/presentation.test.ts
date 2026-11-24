@@ -45,7 +45,7 @@ describe('catalog presentation', () => {
     expect(resultReleaseBadge(summary({ is_released: false, released_at: null }))).toBe('Pending')
   })
 
-  it('labels print and Oracle releases in Phoenix’s variants', () => {
+  it('labels print and Oracle releases in each variant', () => {
     expect(printReleaseBadge(print())).toEqual({ label: 'Released • Aug 5, 1993', tone: 'released' })
     expect(printReleaseBadge(print({ is_released: false, released_at_display: null }))).toEqual({
       label: 'Preview • —',

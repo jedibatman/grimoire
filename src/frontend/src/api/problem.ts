@@ -2,7 +2,7 @@ import type { components } from './generated/schema'
 
 export type CatalogState = components['schemas']['CatalogUnavailableStateToken']
 
-/** Why the target collection is unavailable: its shape row is missing, or names another version. */
+/** Why the collection is unavailable: its shape row is missing, or names another version. */
 export type CollectionState = 'absent' | 'incompatible'
 
 interface ProblemBase {
@@ -12,14 +12,14 @@ interface ProblemBase {
   traceId: string | null
 }
 
-/** App-owned classification of RFC 9457 Problem Details returned by target endpoints. */
+/** App-owned classification of RFC 9457 Problem Details returned by the API. */
 export type ApiProblem =
   /**
    * The catalog cannot be read. `catalogReason` is the server's machine reason, such as
-   * `catalog_shape_incompatible` when the target database's catalog shape row names another version.
+   * `catalog_shape_incompatible` when the database's catalog shape row names another version.
    */
   | (ProblemBase & { kind: 'unavailable'; catalogState: CatalogState; catalogReason: string | null })
-  /** The target collection cannot be used (`503`); `collectionState` says why. */
+  /** The collection cannot be used (`503`); `collectionState` says why. */
   | (ProblemBase & { kind: 'collection-unavailable'; collectionState: CollectionState })
   /** A collection write met a concurrent change and was not applied (`409`); it can be retried. */
   | (ProblemBase & { kind: 'collection-conflict' })

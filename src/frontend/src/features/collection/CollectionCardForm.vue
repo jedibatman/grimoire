@@ -17,8 +17,8 @@ const props = withDefaults(
     mode: FormMode
     /** The locked print, or `null` for a manual entry. */
     print: PrintSummary | null
-    /** The existing group's finish is `unknown`, so "Unknown (legacy)" stays selectable. */
-    legacyUnknown?: boolean
+    /** The existing group's finish is `unknown`, so "Unknown" stays selectable. */
+    keepUnknown?: boolean
     errors?: Readonly<Record<string, readonly string[]>>
     /** A form-level message with no field, such as the conflict retry message. */
     summaryMessage?: string | null
@@ -31,7 +31,7 @@ const props = withDefaults(
     headingLevel?: 2 | 3
   }>(),
   {
-    legacyUnknown: false,
+    keepUnknown: false,
     errors: () => ({}),
     summaryMessage: null,
     saving: false,
@@ -63,8 +63,8 @@ const finishAsChoice = computed(() => props.mode === 'catalog-create')
 
 const finishOptions = computed(() => {
   const options: { value: string; label: string }[] = []
-  if (props.legacyUnknown) {
-    options.push({ value: 'unknown', label: 'Unknown (legacy)' })
+  if (props.keepUnknown) {
+    options.push({ value: 'unknown', label: 'Unknown' })
   } else if (props.mode !== 'edit') {
     options.push({ value: 'unknown', label: 'Select a finish' })
   }
@@ -72,7 +72,7 @@ const finishOptions = computed(() => {
   const current = values.value.finish
   if (current !== '' && !options.some((option) => option.value === current)) {
     // A finish the print no longer advertises still shows as selected.
-    options.push({ value: current, label: current === 'unknown' ? 'Unknown (legacy)' : finishLabel(current as CollectionFinish) })
+    options.push({ value: current, label: current === 'unknown' ? 'Unknown' : finishLabel(current as CollectionFinish) })
   }
   return options
 })

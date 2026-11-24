@@ -2,8 +2,7 @@ import type { CatalogGroupedPrints, CatalogPrint } from '@/api'
 
 /**
  * Print choices the detail routes make from the grouped prints the server returns. The server
- * already orders families and special prints; these rules only pick among them, the way the
- * Phoenix detail page does.
+ * already orders families and special prints; these rules only pick among them.
  */
 
 type KeyPart = number | string | bigint | readonly KeyPart[]
@@ -21,7 +20,7 @@ function compareStrings(left: string, right: string): number {
   return Math.sign(a.length - b.length)
 }
 
-/** Erlang-style term order for the key parts used here: numbers before strings before lists. */
+/** Term order for the key parts used here: numbers before strings before lists. */
 function compareParts(left: KeyPart, right: KeyPart): number {
   const rank = (part: KeyPart) => (typeof part === 'number' || typeof part === 'bigint' ? 0 : typeof part === 'string' ? 1 : 2)
   const difference = rank(left) - rank(right)
@@ -64,7 +63,7 @@ export function utcToday(now: Date = new Date()): string {
 }
 
 /**
- * Phoenix's print display order: ordinary before special, standard family first, released
+ * The print display order: ordinary before special, standard family first, released
  * before unreleased or undated, newest first, then standard root, set, natural collector
  * number, and identifier.
  */

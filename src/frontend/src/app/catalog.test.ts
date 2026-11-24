@@ -604,14 +604,14 @@ describe('catalog list route', () => {
   })
 
   it.each([
-    ['absent', 'catalog_shape_absent', 'Catalog Not Set Up', /no catalog shape record.*Run migrate.*pnpm target:reset/],
+    ['absent', 'catalog_shape_absent', 'Catalog Not Set Up', /no catalog shape record.*Run migrate.*pnpm reset --discard-data/],
     [
       'incompatible',
       'catalog_shape_incompatible',
       'Catalog Shape Out Of Date',
-      /names a different catalog version.*Run migrate.*pnpm target:reset/,
+      /names a different catalog version.*Run migrate.*pnpm reset --discard-data/,
     ],
-    ['incompatible', 'catalog_privilege_denied', 'Catalog Not Readable', /could not confirm.*Run migrate.*pnpm target:reset/],
+    ['incompatible', 'catalog_privilege_denied', 'Catalog Not Readable', /could not confirm.*Run migrate.*pnpm reset --discard-data/],
     ['incompatible', 'catalog_marker_unverified', 'Catalog Not Readable', /could not confirm.*Run migrate/],
     ['incompatible', undefined, 'Catalog Not Readable', /could not confirm.*Run migrate/],
   ])('explains the %s catalog state (reason %s) with the migrate action', async (catalogState, reason, heading, body) => {
@@ -625,7 +625,7 @@ describe('catalog list route', () => {
     expect(screen.getByRole('button', { name: 'Check Again' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: /Results|Browse Cards|No Cards Found/ })).toBeNull()
     // Only an imported catalog is fixed by bootstrapping; these states never suggest it.
-    expect(document.body.textContent).not.toMatch(/probe|bootstrap|legacy|inspect/i)
+    expect(document.body.textContent).not.toMatch(/probe|bootstrap|inspect/i)
   })
 
   it('explains the not_ready catalog state with the bootstrap command', async () => {
@@ -634,11 +634,11 @@ describe('catalog list route', () => {
     await renderApp('/catalog/mtg/cards')
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Catalog Not Imported Yet' })).toBeTruthy()
-    expect(screen.getByText(/no completed card import is recorded yet\. Run pnpm target:catalog-bootstrap/)).toBeTruthy()
+    expect(screen.getByText(/no completed card import is recorded yet\. Run pnpm catalog:bootstrap/)).toBeTruthy()
     expect(screen.getByText(traceId)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Check Again' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: /Results|Browse Cards|No Cards Found/ })).toBeNull()
-    expect(document.body.textContent).not.toMatch(/probe|legacy|inspect/i)
+    expect(document.body.textContent).not.toMatch(/probe|inspect/i)
   })
 
   it('renders validation problems with the server message', async () => {
@@ -765,7 +765,7 @@ describe('catalog list route', () => {
 
     await renderApp('/catalog/mtg/cards')
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Target Server Unreachable' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Server Unreachable' })).toBeTruthy()
     const retry = screen.getByRole('button', { name: 'Retry' })
     retry.focus()
 
@@ -781,7 +781,7 @@ describe('catalog list route', () => {
 
     await fireEvent.click(retry)
     await screen.findByRole('link', { name: 'Lightning Bolt' })
-    expect(screen.queryByRole('heading', { name: 'Target Server Unreachable' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Server Unreachable' })).toBeNull()
   })
 
   it('renders an HTML shell returned for an API call as an error, not results', async () => {

@@ -36,7 +36,7 @@ async function renderRoute(path: string, session: 'anonymous' | 'unknown' = 'ano
 }
 
 describe('account routes', () => {
-  it('redirects the legacy registration route to unified access', async () => {
+  it('redirects /users/register to unified access', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: accountRoutes })
     await router.push('/users/register')
     expect(router.currentRoute.value.name).toBe('log-in')

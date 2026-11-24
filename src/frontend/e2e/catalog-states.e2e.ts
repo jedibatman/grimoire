@@ -36,10 +36,10 @@ test.describe('unavailable catalog states', () => {
     await page.goto(new URL('/catalog/mtg/cards', server('absent')).href)
 
     await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Catalog Not Set Up')
-    await expect(page.getByText(/Run migrate.*pnpm target:reset/u)).toBeVisible()
+    await expect(page.getByText(/Run migrate.*pnpm reset --discard-data/u)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Check Again' })).toBeVisible()
     await expect(catalogStatus(page)).toHaveText('The catalog could not be shown.')
-    await expect(page.getByRole('main')).not.toContainText(/probe|bootstrap|legacy/iu)
+    await expect(page.getByRole('main')).not.toContainText(/probe|bootstrap/iu)
     await expectCheckedState(page)
 
     await page.goto(new URL(`/catalog/mtg/cards/${alphaCardId}`, server('absent')).href)
@@ -74,7 +74,7 @@ test.describe('unavailable catalog states', () => {
       await page.goto(new URL('/catalog/mtg/cards', server('absent')).href)
 
       await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText(heading)
-      await expect(page.getByText(/Run migrate.*pnpm target:reset/u)).toBeVisible()
+      await expect(page.getByText(/Run migrate.*pnpm reset --discard-data/u)).toBeVisible()
       await expect(page.getByRole('main')).not.toContainText(/bootstrap/iu)
       await expect(page.getByText(`Trace ID: ${String(absent['traceId'])}`)).toBeVisible()
       await expect(page.getByRole('button', { name: 'Check Again' })).toBeVisible()
@@ -93,7 +93,7 @@ test.describe('incompatible catalog state', () => {
 
     await page.goto(new URL('/catalog/mtg/cards', server('incompatible')).href)
     await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Catalog Shape Out Of Date')
-    await expect(page.getByText(/Run migrate.*pnpm target:reset/u)).toBeVisible()
+    await expect(page.getByText(/Run migrate.*pnpm reset --discard-data/u)).toBeVisible()
     await expect(page.getByRole('main')).not.toContainText(/bootstrap/iu)
     await expect(page.getByRole('button', { name: 'Check Again' })).toBeVisible()
     await expect(catalogStatus(page)).toHaveText('The catalog could not be shown.')
@@ -118,7 +118,7 @@ test.describe('not-ready catalog state', { tag: '@not_ready' }, () => {
     await page.goto(new URL('/catalog/mtg/cards', server('not_ready')).href)
 
     await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Catalog Not Imported Yet')
-    await expect(page.getByText(/pnpm target:catalog-bootstrap/u)).toBeVisible()
+    await expect(page.getByText(/pnpm catalog:bootstrap/u)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Check Again' })).toBeVisible()
     await expectCheckedState(page)
   })

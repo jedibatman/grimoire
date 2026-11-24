@@ -32,25 +32,26 @@ interface ProblemCopy {
 
 const copy = computed<ProblemCopy>(() => {
   const problem = props.problem
-  // Both collection states come from the target database and are fixed by migrate.
+  // Both collection states come from the database and are fixed by migrate.
   if (problem?.kind === 'collection-unavailable') {
     return problem.collectionState === 'absent'
       ? {
           heading: 'Collection Not Set Up',
           body:
-            'The target database has no collection shape record, so migrate has not set up the ' +
-            'collection table here. Run migrate, or run pnpm target:reset to start over with a ' +
-            'clean target database, then check again.',
+            'The database has no collection shape record, so migrate has not set up the ' +
+            'collection table here. Run migrate, or run pnpm reset --discard-data to start over ' +
+            'with an empty database (it backs up the current data first), then check again.',
           retryLabel: 'Check Again',
           backToCollection: false,
         }
       : {
           heading: 'Collection Not Readable',
           body:
-            'The target could not confirm that it may read the collection from its database. The ' +
+            'The server could not confirm that it may read the collection from its database. The ' +
             'collection or catalog shape record may name a different version than this build ' +
             'expects, or the database marker may not match this server. Run migrate, or run pnpm ' +
-            'target:reset to start over with a clean target database, then check again.',
+            'reset --discard-data to start over with an empty database (it backs up the current ' +
+            'data first), then check again.',
           retryLabel: 'Check Again',
           backToCollection: false,
         }

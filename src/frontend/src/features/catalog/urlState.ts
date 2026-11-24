@@ -33,13 +33,13 @@ export const defaultCatalogListState: Readonly<CatalogListState> = {
   types: [],
 }
 
-/** Largest page the target accepts; anything else selects page 1, as the server does. */
+/** Largest page the server accepts; anything else selects page 1, as the server does. */
 export const maxCatalogPage = 2_147_483_647
 
-/** Longest search text the target accepts, in Unicode code points after trimming. */
+/** Longest search text the server accepts, in Unicode code points after trimming. */
 export const maxSearchCodePoints = 200
 
-/** Case rule per filter key, as Phoenix applies it: sets and colors upper, the rest lower. */
+/** Case rule per filter key: sets and colors upper, the rest lower. */
 const filterCase: Readonly<Record<CatalogFilterKey, (value: string) => string>> = {
   sets: (value) => value.toUpperCase(),
   rarities: (value) => value.toLowerCase(),

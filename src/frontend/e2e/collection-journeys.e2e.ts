@@ -89,12 +89,12 @@ test.describe('collection, seeded fixture owner (read only)', () => {
     )
   })
 
-  test('the legacy unknown finish stays selectable and a print-less MTG group re-identifies', async ({ page }) => {
+  test('an unknown finish stays selectable and a print-less MTG group re-identifies', async ({ page }) => {
     await page.goto(at(`/cards/${groups.unknownFinish}/edit`))
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Edit Card')
     const finish = page.getByRole('combobox', { name: 'Finish' })
     await expect(finish).toHaveValue('unknown')
-    await expect(finish.getByRole('option', { name: 'Unknown (legacy)' })).toHaveCount(1)
+    await expect(finish.getByRole('option', { name: 'Unknown', exact: true })).toHaveCount(1)
 
     // The print-less group goes back to the catalog with its name and the group to return to.
     await page.goto(at(`/cards/${groups.printlessMtg}/edit?return_to=show`))

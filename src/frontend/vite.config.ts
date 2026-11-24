@@ -6,10 +6,10 @@ import { defineConfig } from 'vitest/config'
 
 import { themeBootAssetName, themeBootSource } from './src/shared/themeBoot'
 
-// The ASP.NET Core origin the development server proxies to. GRIMOIRE_DEV_PROXY_TARGET exists for
+// The ASP.NET Core origin the development server proxies to. GRIMOIRE_DEV_PROXY_ORIGIN exists for
 // scripts/check-dev-proxy.mjs, which points it at a stub; developers keep the default.
 const backendServer = {
-  target: process.env['GRIMOIRE_DEV_PROXY_TARGET'] || 'http://localhost:4100',
+  target: process.env['GRIMOIRE_DEV_PROXY_ORIGIN'] || 'http://localhost:4110',
   changeOrigin: false,
 }
 
@@ -80,7 +80,7 @@ export default defineConfig(({ command }) => ({
     strictPort: true,
     // Keys starting with `^` are regular expressions. The protocol and mail-preview paths use
     // anchored patterns so SPA routes that merely contain those words stay with Vite. Mailed
-    // links point at the Identity:Issuer origin (port 4100), so they open on ASP.NET Core.
+    // links point at the Identity:Issuer origin (port 4110), so they open on ASP.NET Core.
     proxy: {
       '/app-api': backendServer,
       // The server-hosted API documentation page and its OAuth callback.

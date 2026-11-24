@@ -140,7 +140,7 @@ describe('administrator routing', () => {
     await renderApp('/')
     const link = await within(primaryNavigation()).findByRole('link', { name: 'Admin' })
     expect(link.getAttribute('href')).toBe('/admin')
-    // Where the Phoenix header puts it: before API Docs and Settings.
+    // Before API Docs and Settings.
     expect(within(primaryNavigation()).getAllByRole('link').map((item) => item.textContent?.trim())).toEqual([
       'Home',
       'Catalog',
@@ -258,7 +258,7 @@ describe('operator console', () => {
     expect(
       screen.getByText('Latest successful pricing refresh completed 2026-11-19 04:00:00Z using source data updated 2026-11-19 03:00:00Z.'),
     ).toBeTruthy()
-    // The schedule labels, as Phoenix shows them.
+    // The schedules show as their cron expressions.
     expect(screen.getByText('0 5 * * *')).toBeTruthy()
     expect(screen.getByText('0 4 * * 0')).toBeTruthy()
     // Smart-signal evidence.
@@ -619,7 +619,7 @@ describe('console actions', () => {
     expect(screen.getByLabelText('Cards snapshot file').getAttribute('aria-invalid')).toBeNull()
   })
 
-  it('refuses a blank cards path without a request, as Phoenix does', async () => {
+  it('refuses a blank cards path without a request', async () => {
     serveConsole()
     await renderApp('/admin')
     await consoleReady()

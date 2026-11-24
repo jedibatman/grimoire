@@ -28,7 +28,7 @@ import {
   type CatalogListState,
 } from './urlState'
 
-/** Typing waits this long before it replaces the address, as Phoenix's search field does. */
+/** Typing waits this long before it replaces the address. */
 const searchDebounceMs = 650
 /** A burst of filter toggles fetches once, after the last toggle settles. */
 const filterDebounceMs = 300

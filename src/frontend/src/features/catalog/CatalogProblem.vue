@@ -37,7 +37,7 @@ const signInQuery = computed(() => ({
 const copy = computed<ProblemCopy>(() => {
   const problem = props.problem
 
-  // Every catalog state comes from the target database. `absent` and `incompatible` are fixed
+  // Every catalog state comes from the database. `absent` and `incompatible` are fixed
   // by migrate; only `not_ready` is fixed by importing the catalog.
   if (problem?.kind === 'unavailable') {
     switch (problem.catalogState) {
@@ -45,9 +45,9 @@ const copy = computed<ProblemCopy>(() => {
         return {
           heading: 'Catalog Not Set Up',
           body:
-            'The target database has no catalog shape record, so migrate has not set up the ' +
-            'catalog tables here. Run migrate, or run pnpm target:reset to start over with a ' +
-            'clean target database, then check again.',
+            'The database has no catalog shape record, so migrate has not set up the catalog ' +
+            'tables here. Run migrate, or run pnpm reset --discard-data to start over with an ' +
+            'empty database (it backs up the current data first), then check again.',
           retryLabel: 'Check Again',
           startOver: false,
         }
@@ -56,21 +56,21 @@ const copy = computed<ProblemCopy>(() => {
           ? {
               heading: 'Catalog Shape Out Of Date',
               body:
-                'The catalog shape record in the target database names a different catalog ' +
-                'version than this build expects. Run migrate to bring the catalog tables up to ' +
-                'date, or run pnpm target:reset to start over with a clean target database, then ' +
-                'check again.',
+                'The catalog shape record in the database names a different catalog version ' +
+                'than this build expects. Run migrate to bring the catalog tables up to date, or ' +
+                'run pnpm reset --discard-data to start over with an empty database (it backs up ' +
+                'the current data first), then check again.',
               retryLabel: 'Check Again',
               startOver: false,
             }
           : {
               heading: 'Catalog Not Readable',
               body:
-                'The target could not confirm that it may read the catalog from its database. ' +
+                'The server could not confirm that it may read the catalog from its database. ' +
                 'The database marker may not match this server, the web role may lack a catalog ' +
                 'privilege, or the database may not have answered. Run migrate, which restores ' +
-                'the catalog grants, or run pnpm target:reset to start over with a clean target ' +
-                'database, then check again.',
+                'the catalog grants, or run pnpm reset --discard-data to start over with an empty ' +
+                'database (it backs up the current data first), then check again.',
               retryLabel: 'Check Again',
               startOver: false,
             }
@@ -79,7 +79,7 @@ const copy = computed<ProblemCopy>(() => {
           heading: 'Catalog Not Imported Yet',
           body:
             'The catalog tables are set up, but no completed card import is recorded yet. Run ' +
-            'pnpm target:catalog-bootstrap to import the committed card seed, then check again.',
+            'pnpm catalog:bootstrap to import the committed card seed, then check again.',
           retryLabel: 'Check Again',
           startOver: false,
         }
@@ -113,9 +113,9 @@ const copy = computed<ProblemCopy>(() => {
       }
     case 'network':
       return {
-        heading: 'Target Server Unreachable',
+        heading: 'Server Unreachable',
         body:
-          'The request did not reach the target server. Check that it is running and that this ' +
+          'The request did not reach the server. Check that it is running and that this ' +
           'page is served from it, then retry.',
         retryLabel: 'Retry',
         startOver: false,

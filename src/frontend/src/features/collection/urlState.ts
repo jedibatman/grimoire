@@ -16,8 +16,8 @@ export function withoutKeys(query: LocationQuery, keys: readonly string[]): Loca
 
 /**
  * The catalog list URL that re-identifies a print-less MTG group: its name as the search, the
- * group to return to, and the return and add contexts. Phoenix's ignored `set_code` and
- * `collector_number` are not carried.
+ * group to return to, and the return and add contexts. `set_code` and `collector_number` are
+ * not carried.
  */
 export function reidentifyQuery(
   card: { id: string; name: string },

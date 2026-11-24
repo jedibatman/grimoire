@@ -26,7 +26,7 @@ const sessionResolved = computed(() => currentSession.value !== undefined)
 /**
  * Opened by the authorization endpoint (`continue=authorize`), which kept the client's request in
  * its own cookie. Every sign-in from here returns to the resume path, which reads that cookie and
- * re-sends the request; this copy wins over the reauthentication copy, as in Phoenix. A return
+ * re-sends the request; this copy wins over the reauthentication copy. A return
  * path of exactly the resume path means the same, so any page that keeps `returnUrl` keeps the
  * mode.
  */

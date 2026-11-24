@@ -8,8 +8,7 @@ import type {
   AdminSnapshotFreshness,
 } from '@/api'
 
-// Console and job-detail copy, ported from the Phoenix operator console
-// (`GrimoireWeb.AdminLive.Index` and `.Show`). Instants show in UTC, as the Phoenix job page does.
+// Console and job-detail copy for the operator console and job page. Instants show in UTC.
 
 /** `2026-11-21 09:30:00Z`, or an em dash when there is no instant. */
 export function formatInstant(value: string | null | undefined): string {
@@ -23,7 +22,7 @@ export function formatInstant(value: string | null | undefined): string {
   return `${instant.toISOString().slice(0, 19).replace('T', ' ')}Z`
 }
 
-/** Elixir `String.capitalize/1`: the first letter upper case, the rest lower case. */
+/** The first letter upper case, the rest lower case. */
 export function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1).toLowerCase()
 }
@@ -35,9 +34,8 @@ export function presentText(value: string | null | undefined): string | null {
 }
 
 /**
- * The text as user-perceived characters (grapheme clusters), as Elixir's `String.length/1` and
- * `String.slice/3` count them, so an emoji or an accented letter is never split. Without
- * `Intl.Segmenter`, code points are the nearest fallback.
+ * The text as user-perceived characters (grapheme clusters), so an emoji or an accented letter
+ * is never split. Without `Intl.Segmenter`, code points are the nearest fallback.
  */
 function graphemes(text: string): string[] {
   const segmenter = graphemeSegmenter()
@@ -52,7 +50,7 @@ function graphemeSegmenter(): Intl.Segmenter | null {
   return segmenterCache
 }
 
-/** Phoenix `truncate_copy/2`: trimmed, and cut to `maxLength` characters with an ellipsis. */
+/** Trimmed, and cut to `maxLength` characters with an ellipsis. */
 export function truncate(copy: string, maxLength: number): string {
   const normalized = copy.trim()
   const characters = graphemes(normalized)
@@ -72,7 +70,7 @@ export function freshnessLabel(status: string): string {
   }
 }
 
-/** Phoenix `JobSummary.activity_at/1`: the latest finish, else the latest start, else the insert. */
+/** The latest finish, else the latest start, else the insert. */
 export function activityAt(job: AdminCatalogJobSummary): string | null {
   return (
     job.pricingRefreshFinishedAt ??
@@ -244,7 +242,7 @@ const decisionLabels: Readonly<Record<string, string>> = {
   failed: 'Failed',
 }
 
-/** An unknown decision reads as unavailable, as Phoenix treats malformed evidence. */
+/** An unknown decision reads as unavailable, so malformed evidence is never shown as a decision. */
 export function decisionLabel(decision: string): string {
   return decisionLabels[decision] ?? 'Unavailable'
 }

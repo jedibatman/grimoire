@@ -179,7 +179,7 @@ test.describe('catalog journeys', () => {
       { from: cards.nth(9).getByRole('link'), to: cards.nth(8).getByRole('link'), key: 'Shift+Tab' },
     ] as const
     for (const { from, to, key } of cases) {
-      // Focus the neighbor without scrolling, then park the target just inside the header's
+      // Focus the neighbor without scrolling, then park the element that takes focus just inside the header's
       // lower edge: below the old fixed allowance, still behind the header.
       await from.evaluate((element) => {
         ;(element as HTMLElement).focus({ preventScroll: true })
@@ -263,7 +263,7 @@ test.describe('catalog journeys', () => {
 
     await page.keyboard.press('Enter')
     await expect(dialog).toBeVisible()
-    // Only sets with set metadata are offered (Phoenix parity), so the fixture's metadata-less
+    // Only sets with set metadata are offered, so the fixture's metadata-less
     // TST set is never an option; Preview Horizons is.
     await dialog.getByRole('searchbox', { name: 'Search sets' }).fill('preview')
     const before = searches.length

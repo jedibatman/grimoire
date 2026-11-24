@@ -13,7 +13,7 @@ import {
 const immutable = 'public, max-age=31536000, immutable'
 const shellMarker = '<div id="app">'
 
-// Everything here needs only a running target origin, so it also runs in external mode.
+// Everything here needs only a running app origin, so it also runs in external mode.
 test.describe('release shell', { tag: '@not_ready' }, () => {
   test('home page is accessible, fits the viewport, and stores nothing', async ({ page }) => {
     await page.goto(server('not_ready'))

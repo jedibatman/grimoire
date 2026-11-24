@@ -7,7 +7,7 @@ interface WithFaces {
   thumbnail_uri: string | null
 }
 
-/** The face at `index`, falling back to the front face, as Phoenix does. */
+/** The face at `index`, falling back to the front face. */
 export function faceAt<T extends WithFaces>(record: T, index: number): CatalogCardFace | null {
   return record.card_faces[index] ?? record.card_faces[0] ?? null
 }
@@ -75,7 +75,7 @@ export function printReleaseBadge(print: Pick<CatalogPrint, 'is_released' | 'rel
     : { label: `Preview • ${displayDate(print)}`, tone: 'pending' }
 }
 
-/** The Oracle detail badge in Phoenix's four variants. */
+/** The Oracle detail badge, in four variants. */
 export function oracleReleaseBadge(
   featured: Pick<CatalogPrint, 'is_released' | 'released_at_display'> | null,
   releasedGameplayPrint: boolean,
@@ -117,14 +117,14 @@ const colorLabels: Readonly<Record<string, string>> = {
   C: 'Colorless',
 }
 
-/** The six color-identity filter options, in Phoenix's order. */
+/** The six color-identity filter options, in WUBRG order with colorless last. */
 export const colorOptions = ['W', 'U', 'B', 'R', 'G', 'C'] as const
 
 export function colorLabel(code: string): string {
   return colorLabels[code] ?? code
 }
 
-/** `mythic_rare` reads as "Mythic rare", as Phoenix formats rarities. */
+/** `mythic_rare` reads as "Mythic rare". */
 export function formatLabel(value: string): string {
   const spaced = value.replaceAll('_', ' ')
   return spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase()

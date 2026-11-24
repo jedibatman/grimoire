@@ -1,6 +1,6 @@
 // Proves the development server proxies the API documentation page and its OAuth callback to
 // ASP.NET Core instead of answering them with the Vue shell. A stub stands in for ASP.NET Core;
-// Vite starts from the real vite.config.ts with GRIMOIRE_DEV_PROXY_TARGET pointed at the stub.
+// Vite starts from the real vite.config.ts with GRIMOIRE_DEV_PROXY_ORIGIN pointed at the stub.
 // Both servers listen on random loopback ports, so a running development server is never touched.
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -75,7 +75,7 @@ before(async () => {
     stub.once('error', reject)
     stub.listen(0, '127.0.0.1', resolve)
   })
-  process.env['GRIMOIRE_DEV_PROXY_TARGET'] = `http://127.0.0.1:${listening(stub)}`
+  process.env['GRIMOIRE_DEV_PROXY_ORIGIN'] = `http://127.0.0.1:${listening(stub)}`
   cacheDir = await mkdtemp(join(tmpdir(), 'grimoire-dev-proxy-'))
 
   vite = await createViteServer({

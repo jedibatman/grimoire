@@ -109,7 +109,7 @@ const loading = computed(
 const fetching = computed(() => required.value.some((query) => query.isFetching.value))
 const ready = computed(() => failure.value === null && !loading.value && card.value !== null && grouped.value !== null)
 
-/** Card name on the Oracle route; the print's own record on the print route, as in Phoenix. */
+/** Card name on the Oracle route; the print's own record on the print route. */
 const detailRecord = computed(() => (mode.value === 'print' ? individualPrint.value : card.value))
 const faceIndex = ref(0)
 const faces = computed(() => (detailRecord.value?.card_faces ?? []).map((face, index) => ({ index, name: face.name })))
@@ -185,7 +185,7 @@ function openImage(event: MouseEvent): void {
   imageDialog.value?.open(event.currentTarget instanceof HTMLElement ? event.currentTarget : null)
 }
 
-// A new card or print starts on its front face with the image closed, as Phoenix does.
+// A new card or print starts on its front face with the image closed.
 watch(
   () => route.fullPath,
   () => {
