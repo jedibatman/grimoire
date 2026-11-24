@@ -32,7 +32,7 @@ The plan was re-scoped on 2026-11-24 to the owner's current direction (design "R
 
 ### Modified Capabilities
 
-- `deck-management-and-import`: adds construction serialization, the client-held preview and verified apply, the browser transport and its ownership boundary, the Commander validation contract with its construction reader and explicit-input form, the Commander banlist reader, deck rows across catalog replacement, and the workspace report; modifies "Non-Mutating Complete Import Preview" and "Transactional Stale-Safe Bulk Apply Modes", whose server-held preview and mode normalization no longer describe the app.
+- `deck-management-and-import`: adds construction serialization, the client-held preview and verified apply, the browser transport and its ownership boundary, the Commander validation contract with its construction reader and explicit-input form, the Commander banlist reader, deck rows across catalog replacement, the workspace report, and legality withheld while the catalog data predates a card; modifies "Non-Mutating Complete Import Preview" and "Transactional Stale-Safe Bulk Apply Modes", whose server-held preview and mode normalization no longer describe the app.
 - `modern-dotnet-platform`: adds the `Decks` feature's persistence ownership (manifest v1, the 800 step, the `decks` shape row, grants, the feature-local availability gate) and the Catalog and Collection contracts it consumes.
 - `vue-frontend-application`: adds the deck workspace experience and modifies the bundle-budget requirement to add the `decks` group.
 - `delivery-and-operability`: adds deck diagnostics and their redaction rules.
@@ -41,12 +41,13 @@ The plan was re-scoped on 2026-11-24 to the owner's current direction (design "R
 
 - **Backend:**
   - **`Features/Decks`:** owns persistence, the import pipeline, construction validation, the banlist reader, the report, and the `/app-api/decks/**` transport. The parser and report calculator already exist.
-  - **`Features/Catalog`:** gains two published contracts for Decks in new files only: exact import resolution, and deck card facts mirroring `Grimoire.GameRules`' `CatalogCardFacts` without referencing the library.
+  - **`Features/Catalog`:** gains two published contracts for Decks in new files only: exact import resolution, and deck card facts mirroring `Grimoire.GameRules`' `CatalogCardFacts` without referencing the library, which withhold legalities the catalog data has not caught up with.
   - **`Features/Collection`:** consumed through its existing `ICollectionOwnedCopyCounts`.
   - **`Infrastructure/Persistence`:** `MigrationStepOrder.DeckShape = 800` (and `RulesShape = 900` if playtesting has not added it), and a `PrivilegeFactsFor` default member on `IMigrationStep`, so a step's facts can depend on which step orders are registered.
 - **Dependencies:** no new package. `Grimoire.Server` gains a project reference to `Grimoire.GameRules`, used only by `Features/Decks`, and the `Dockerfile` restores and copies it.
 - **Frontend:** a `decks` feature with four routes, a header link, the shared card presentation in `src/shared/cards/`, and a `decks` bundle group.
 - **Data:** five tables created in the app database's `public` schema. The owner's deck and banlist rows arrive once through `tools/data-import/`. The web role only reads the two banlist tables until the playtesting rules shape step adds its `INSERT`.
-- **Tooling:** `scripts/target/deck-parity/**` and the parser comparison test are deleted; a deck client joins `scripts/perf/decks/`; `tools/data-import/` gains the two groups, a second restore of a cleaned run's kept dump, and the shape's delete actions for parents missing from the destination.- **Validation:** behavior tests ported from the old app's deck tests, a concurrency suite, a catalog-replacement proof, shape create, verify, and refusal tests, performance budgets, and browser accessibility. No comparison against the old app.
+- **Tooling:** `scripts/target/deck-parity/**` and the parser comparison test are deleted; a deck client joins `scripts/perf/decks/`; `tools/data-import/` gains the two groups, a second restore of a cleaned run's kept dump, and the shape's delete actions for parents missing from the destination.
+- **Validation:** behavior tests ported from the old app's deck tests, a concurrency suite, a catalog-replacement proof, shape create, verify, and refusal tests, performance budgets, and browser accessibility. No comparison against the old app.
 - **Documentation:** `README.md`, `docs/architecture.md`, `docs/development/development.md`, and `docs/operations/operations.md`.
 - **Unchanged:** the public `/api/v1` surface.

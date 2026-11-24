@@ -238,6 +238,42 @@ The system SHALL compute an owner-scoped deck report at read time from the deck'
 - **WHEN** a deck contains cards across mana values, colors, and legality statuses for its format
 - **THEN** the curve, color, and legality totals sum the required quantities in their fixed orders; a card whose `color_identity` key is absent or holds an empty list counts as colorless, a card whose `color_identity` is null or holds no known color counts as color-unavailable, and cards without a mana value or a legality for the format count as unavailable
 
+### Requirement: Deck Legality Waits For Current Catalog Data
+The system SHALL withhold a card's stored legalities from the card facts it supplies for a deck's report and Commander validation when those legalities may still be the provider's pre-release placeholders. A card's gameplay prints SHALL be its base prints and variations, not special prints; a print is released by the catalog's release rule. The legalities SHALL be withheld when either holds:
+
+- the card has no released gameplay print; or
+- the catalog data date (catalog-management "Catalog Data Date") is known, at least one released gameplay print has a stored release date, and the earliest such stored date is on or after the catalog data date's UTC calendar date.
+
+Otherwise the stored legalities SHALL be used, including when the catalog data date is unknown or no released gameplay print has a stored release date. A withheld card SHALL be treated as having an empty legality map, so the report counts its required quantity as `unavailable` legality, and Commander validation reports the `commander_legality_unavailable` warning instead of a legality error.
+
+#### Scenario: Report a card released after the catalog data
+- **WHEN** a Commander deck holds a card whose earliest released gameplay print was released on 2026-11-20, the catalog data is dated 2026-11-19, and the stored Commander legality is `not_legal`
+- **THEN** the entry's legality is `unavailable` and its required quantity counts toward the `unavailable` total, not `not_legal`
+
+#### Scenario: Catalog data dated on the release day
+- **WHEN** the catalog data is dated on the same UTC day as the card's earliest release
+- **THEN** the card's legalities are withheld
+
+#### Scenario: Catalog data dated after the release
+- **WHEN** the catalog data is dated the day after the card's earliest release
+- **THEN** the stored legality is reported
+
+#### Scenario: A recent reprint of an older card
+- **WHEN** a card was first released years before the catalog data date and its newest print was released after it
+- **THEN** the stored legality is reported
+
+#### Scenario: A card that has not been released
+- **WHEN** a deck holds a card none of whose gameplay prints is released yet, whatever the catalog data date
+- **THEN** the card's legalities are withheld
+
+#### Scenario: Unknown catalog data date
+- **WHEN** the latest completed import recorded no source update time and the card has a released gameplay print
+- **THEN** the stored legality is reported
+
+#### Scenario: Validate a Commander deck with a withheld legality
+- **WHEN** a Commander deck's validation includes a card whose legalities are withheld and whose stored Commander legality is `not_legal`
+- **THEN** the report carries the `commander_legality_unavailable` warning for that card and no legality error, so the card alone does not make the deck invalid
+
 ## MODIFIED Requirements
 
 ### Requirement: Non-Mutating Complete Import Preview
