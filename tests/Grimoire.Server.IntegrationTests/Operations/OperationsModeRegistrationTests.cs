@@ -13,7 +13,7 @@ using Microsoft.Extensions.Options;
 namespace Grimoire.Server.IntegrationTests.Operations;
 
 /// <summary>
-/// Which hosted work each runtime mode registers (design Decision 5): only the worker starts
+/// Which hosted work each runtime mode registers: only the worker starts
 /// the scheduler, through its gated hosted service and reconciler, and it runs none of the
 /// web mode's hosted services; web and the command modes never start a scheduler; the
 /// command modes and build-time document generation register no Operations hosted work.

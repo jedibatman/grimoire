@@ -14,7 +14,7 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace Grimoire.Server.IntegrationTests.Accounts.Provider;
 
 /// <summary>
-/// <c>migrate</c> step 6 (Task 6.4): the checked-in manifest's reconciliation, its
+/// <c>migrate</c> step 6: the checked-in manifest's reconciliation, its
 /// refusal before any DDL, confidential secrets stored as hashes with rotation that
 /// revokes the client's tokens, client-authenticated introspection, and the fact check
 /// that forbids the web role TRUNCATE, REFERENCES, and TRIGGER on the tables
@@ -460,7 +460,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
-    /// Decision 17 redaction for the provider: code redemption, UserInfo, introspection,
+    /// Log redaction for the provider: code redemption, UserInfo, introspection,
     /// refresh rotation, refresh reuse, revocation, code reuse, a wrong client secret, and
     /// a secret rotation by <c>migrate</c>, with every category at the shipped level. No
     /// client secret, code, verifier, access, refresh, or ID token, link token, cookie, or
@@ -583,7 +583,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
-    /// The Slice 2 obligation for Task 6.4: migrate writes token and authorization rows,
+    /// <c>migrate</c> writes token and authorization rows,
     /// so the web role may not truncate, reference, or attach a trigger to them, through
     /// any path.
     /// </summary>
@@ -734,7 +734,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
         }
 
         using var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException("Target process could not be started.");
+            ?? throw new InvalidOperationException("Server process could not be started.");
         var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

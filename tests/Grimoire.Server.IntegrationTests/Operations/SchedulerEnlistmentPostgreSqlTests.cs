@@ -9,7 +9,7 @@ using Quartz;
 namespace Grimoire.Server.IntegrationTests.Operations;
 
 /// <summary>
-/// The spike's Enlistment and Lock-hold checks (design Decision 2): a trigger scheduled
+/// The spike's Enlistment and Lock-hold checks: a trigger scheduled
 /// through <c>EnlistTransaction</c> on the transaction an <c>OperationsDbContext</c> began
 /// commits or rolls back with the business row that context saved, on the same backend,
 /// and holding that transaction open for a second delays no unrelated trigger beyond it.

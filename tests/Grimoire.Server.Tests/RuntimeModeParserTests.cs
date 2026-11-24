@@ -39,12 +39,12 @@ public sealed class RuntimeModeParserTests
     }
 
     /// <summary>
-    /// An unknown mode fails closed, and the retired inspection modes are unknown.
+    /// An unknown mode fails closed, including names shaped like a real mode.
     /// </summary>
     [Theory]
     [InlineData("unknown-mode")]
-    [InlineData("inspect-legacy")]
-    [InlineData("inspect-legacy-identity")]
+    [InlineData("inspect")]
+    [InlineData("inspect-identity")]
     public void UnknownPositionalModeFailsClosed(string token)
     {
         var exception = Assert.Throws<InvalidOperationException>(() =>

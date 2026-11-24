@@ -17,7 +17,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts;
 
 /// <summary>
 /// The <c>InternalAdministrator</c> and <c>ProductCapability:analytics</c> policies
-/// (design Decision 13) through the real composition root and session handler against
+/// through the real composition root and session handler against
 /// PostgreSQL 16. Test-only probe endpoints are attached by a startup filter in this
 /// assembly, so the application assembly maps none of them; the probe sets its endpoint
 /// before routing and then runs the real gate, authentication, and authorization.

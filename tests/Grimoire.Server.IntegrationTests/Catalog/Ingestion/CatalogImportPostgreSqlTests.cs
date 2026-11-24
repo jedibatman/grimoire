@@ -11,7 +11,7 @@ using static Grimoire.Server.IntegrationTests.Catalog.Ingestion.IngestionTestSup
 namespace Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 
 /// <summary>
-/// The database half of the import engine (task 4.2) against PostgreSQL: the audit
+/// The database half of the import engine against PostgreSQL: the audit
 /// lifecycle, staging, the finalize order, stale deletion, the no-op and skip rules before
 /// and under the catalog write lock, and the failure rules of each phase.
 /// </summary>
@@ -56,7 +56,7 @@ public sealed class CatalogImportPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal("Alpha Renamed", await database.ScalarAsync<string>($"SELECT name FROM public.catalog_oracle_cards WHERE id = '{OracleA}'", Cancellation));
         Assert.Equal(2, await database.ScalarAsync<int>($"SELECT print_count FROM public.catalog_oracle_cards WHERE id = '{OracleA}'", Cancellation));
 
-        // Upserts keep inserted_at and move updated_at, as Phoenix's replace lists do.
+        // Upserts keep inserted_at and move updated_at.
         Assert.Equal(firstInsertedAt, await database.ScalarAsync<DateTime>($"SELECT inserted_at FROM public.catalog_prints WHERE id = '{PrintA1}'", Cancellation));
         Assert.Equal(CatalogImportDatabase.Seconds(FixedNow.AddHours(2)), await database.ScalarAsync<DateTime>($"SELECT updated_at FROM public.catalog_prints WHERE id = '{PrintA1}'", Cancellation));
         Assert.Equal(1L, await database.ScalarAsync<long>($"SELECT count(DISTINCT catalog_import_id) FROM public.catalog_prints", Cancellation));
@@ -315,7 +315,7 @@ public sealed class CatalogImportPostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     [Fact]
-    public async Task ACardPayloadIsStoredInPhoenixsFloatForm()
+    public async Task ACardPayloadIsStoredInShortestFloatForm()
     {
         await using var database = await CatalogImportDatabase.CreateAsync(fixture, Cancellation);
         database.WriteSeedBundle(Cards(), SetsBody("ldg"));
@@ -324,8 +324,8 @@ public sealed class CatalogImportPostgreSqlTests(PostgreSqlFixture fixture)
 
         await database.SnapshotAsync(Cancellation, fromFile: file);
 
-        // Jason decodes these as floats and re-encodes them in Erlang's short form, whose
-        // text sets the numeric scale jsonb keeps: 1000000.0 is stored as 1.0e6.
+        // Floats are re-encoded in the shortest round-trip form, whose text sets the
+        // numeric scale jsonb keeps: 1000000.0 is stored as 1.0e6.
         Assert.Equal(
             "3.0|1000000|0.000010|100.0|café \"q\"",
             await database.ScalarAsync<string>(

@@ -20,7 +20,7 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace Grimoire.Server.IntegrationTests.Accounts.Provider;
 
 /// <summary>
-/// The provider rows of the design's security table that Tasks 6.1 and 6.3 own:
+/// The provider token security cases:
 /// discovery and JWKS, ID-token verification, forged and substituted bearer tokens,
 /// code and PKCE misuse, revocation, deletion, password replacement, demotion, the fixed
 /// refresh ceiling, pruning with reuse detection, and the credential-row reset.
@@ -31,7 +31,7 @@ public sealed class ProviderTokenPostgreSqlTests(PostgreSqlFixture fixture)
     private const string Issuer = "http://localhost:4100/";
 
     /// <summary>
-    /// The whole discovery document, pinned. Members beyond Decision 12's list are
+    /// The whole discovery document, pinned. Members beyond the configured ones are
     /// OpenIddict's, and each describes real behavior: no PAR, no mTLS-bound tokens, no
     /// claims or request objects, and <c>iss</c> on authorization responses.
     /// </summary>
@@ -76,7 +76,7 @@ public sealed class ProviderTokenPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(Normalize(ExpectedDiscovery), Normalize(body));
 
-        // The seven scopes live in server options only (design Decision 12).
+        // The seven scopes live in server options only.
         Assert.Equal(0L, await fixture.ScalarAdminAsync<long>(
             "SELECT count(*) FROM grimoire_identity.openiddict_scopes;",
             cancellationToken));

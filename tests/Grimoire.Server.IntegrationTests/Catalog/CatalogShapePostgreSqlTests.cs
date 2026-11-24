@@ -15,7 +15,7 @@ namespace Grimoire.Server.IntegrationTests.Catalog;
 
 /// <summary>
 /// The catalog shape's own PostgreSQL collection: one fixture container shared by the
-/// shape step tests, each of which resets the target database first.
+/// shape step tests, each of which resets the database first.
 /// </summary>
 [CollectionDefinition(Name)]
 public sealed class CatalogShapePostgreSqlTestGroup : ICollectionFixture<PostgreSqlFixture>
@@ -392,7 +392,7 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
         { "GRANT DELETE ON TABLE grimoire_platform.shape_versions TO PUBLIC;", "it can write the shape-version record" },
         { "GRANT TRUNCATE ON TABLE grimoire_platform.shape_versions TO PUBLIC;", "it can write the shape-version record" },
         { "GRANT CREATE ON SCHEMA public TO PUBLIC;", "it can create objects in the public schema" },
-        { $"GRANT CREATE ON DATABASE {PostgreSqlFixture.DatabaseName} TO PUBLIC;", "it can create schemas in the target database" },
+        { $"GRANT CREATE ON DATABASE {PostgreSqlFixture.DatabaseName} TO PUBLIC;", "it can create schemas in the database" },
         {
             $"DROP ROLE IF EXISTS catalog_fact_group; CREATE ROLE catalog_fact_group NOLOGIN; GRANT catalog_fact_group TO {PostgreSqlFixture.WebRole};",
             "it is a member of a role"
@@ -459,7 +459,7 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(
             [
                 "it lacks SELECT on the shape-version record",
-                "it lacks TEMPORARY on the target database",
+                "it lacks TEMPORARY on the database",
                 "it lacks SELECT, INSERT, UPDATE, or DELETE on a catalog table"
             ],
             violations);

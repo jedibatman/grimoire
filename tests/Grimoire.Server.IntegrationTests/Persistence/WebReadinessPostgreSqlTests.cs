@@ -91,7 +91,7 @@ public sealed class WebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
 
         // The authentication middleware never ran while the gate was closed, and no
         // authenticate, challenge, or forbid call reached an OpenIddict or upstream
-        // OpenID Connect handler (the Slice 2 obligation for Task 6.1).
+        // OpenID Connect handler.
         Assert.Equal(0, authentication.Count);
         Assert.Equal(0, handlers.ProtocolResolutions);
 
@@ -292,7 +292,7 @@ public sealed class WebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
         startInfo.Environment["Platform__ReadinessPollInterval"] = "00:00:00.200";
 
         using var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException("Target process could not be started.");
+            ?? throw new InvalidOperationException("Server process could not be started.");
         process.OutputDataReceived += (_, line) => { if (line.Data is not null) { output.Enqueue(line.Data); } };
         process.ErrorDataReceived += (_, line) => { if (line.Data is not null) { output.Enqueue(line.Data); } };
         process.BeginOutputReadLine();

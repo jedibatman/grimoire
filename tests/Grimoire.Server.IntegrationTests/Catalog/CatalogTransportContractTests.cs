@@ -11,9 +11,8 @@ using Grimoire.Server.IntegrationTests.OpenApi;
 namespace Grimoire.Server.IntegrationTests.Catalog;
 
 /// <summary>
-/// The two catalog transports against a read-service double, with no database (design
-/// Decision 6; public-api <c>MTG Catalog Search Contract</c> and <c>MTG Catalog Detail
-/// and Print Contracts</c>). The order is scope (by policy), then readiness, then the
+/// The two catalog transports against a read-service double, with no database (public-api
+/// <c>MTG Catalog Search Contract</c> and <c>MTG Catalog Detail and Print Contracts</c>). The order is scope (by policy), then readiness, then the
 /// search-text bound or identifier; the read service runs only when all pass.
 /// </summary>
 public sealed class CatalogTransportContractTests
@@ -591,7 +590,7 @@ public sealed class CatalogTransportContractTests
 
     /// <summary>The wire details the schemas cannot express on their own.</summary>
     [Fact]
-    public async Task SerializedRepresentationsKeepPhoenixWireDetails()
+    public async Task SerializedRepresentationsKeepTheirWireDetails()
     {
         using var host = CatalogTransportTestHost.Create(
             signedIn: false,
@@ -727,7 +726,7 @@ public sealed class CatalogTransportContractTests
     }
 
     /// <summary>
-    /// An unexpected read failure is Phoenix's <c>500</c> <c>errors</c> envelope on
+    /// An unexpected read failure is the <c>500</c> <c>errors</c> envelope on
     /// <c>/api/v1</c> and the Problem Details <c>500</c> with <c>traceId</c> on
     /// <c>/app-api</c>. Each logs one failure event whose trace identifier the response
     /// carries, and neither the response nor the log carries the exception text or input.
@@ -913,7 +912,7 @@ public sealed class CatalogTransportContractTests
         using var unknownBrowser = await client.GetAsync("/app-api/catalog/mtg/sets", TestContext.Current.CancellationToken);
         using var problem = await ReadProblemAsync(unknownBrowser);
         Assert.Equal(HttpStatusCode.NotFound, unknownBrowser.StatusCode);
-        Assert.Equal("Target API endpoint not found", problem.RootElement.GetProperty("title").GetString());
+        Assert.Equal("API endpoint not found", problem.RootElement.GetProperty("title").GetString());
 
         // An unsupported method on a literal path is not a catalog read.
         using var post = new HttpRequestMessage(HttpMethod.Post, "/api/v1/catalog/mtg/cards");

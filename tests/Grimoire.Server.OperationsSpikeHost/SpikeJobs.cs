@@ -16,7 +16,7 @@ public sealed class SpikeCountingJob(SpikeProbe probe) : IJob
 }
 
 /// <summary>
-/// The spike's test-only stand-in for the per-queue runner of design Decisions 5 and 6:
+/// The spike's test-only stand-in for the per-queue runner:
 /// one fire claims a <c>grimoire_operations.jobs</c> row for the attempt its trigger
 /// names, then holds it until released, timed out, or cancelled. It shows the three
 /// outcomes the Recovery check tells apart:

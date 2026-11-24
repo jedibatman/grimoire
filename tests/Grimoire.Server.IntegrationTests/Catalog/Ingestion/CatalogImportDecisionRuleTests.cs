@@ -4,7 +4,7 @@ namespace Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 
 /// <summary>
 /// The unchanged-source and seed no-op rules as a pure function over the latest completed
-/// import (design Decisions 7, 8, and 10). The database half calls it before the
+/// import. The database half calls it before the
 /// <c>started</c> audit and again under the write lock.
 /// </summary>
 public sealed class CatalogImportDecisionRuleTests

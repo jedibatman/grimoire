@@ -16,7 +16,7 @@ using Quartz;
 namespace Grimoire.Server.IntegrationTests.Operations;
 
 /// <summary>
-/// The in-process Decision 14 harness: a migrated target database with the suite's tables,
+/// The in-process operations harness: a migrated database with the suite's tables,
 /// one shared clock (a <see cref="FakeTimeProvider"/>, or real time for case 21), one shared
 /// handler script, and any number of nodes. A worker node is the production <c>worker</c>
 /// registration with its hosted services started by hand; a web node is the production

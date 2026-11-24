@@ -7,7 +7,7 @@ using Quartz;
 namespace Grimoire.Server.IntegrationTests.Operations;
 
 /// <summary>
-/// The spike's Recovery check (design Decision 2), with the spike's test-only runner
+/// The spike's Recovery check, with the spike's test-only runner
 /// (<see cref="SpikeQueuedJobRunner"/>) standing in for the per-queue runner:
 /// <list type="number">
 /// <item>a scheduler process killed with SIGKILL mid-execution has its
@@ -61,7 +61,7 @@ public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, 
             cancellationToken,
             ("trigger", $"job-{jobId}-1")));
 
-        // Decision 6's reconciler matches a claim to its fired-trigger row: the runner
+        // The reconciler matches a claim to its fired-trigger row: the runner
         // stored context.FireInstanceId, which is that row's entry_id.
         Assert.NotNull(claimed.FireInstanceId);
         Assert.Equal(claimed.FireInstanceId, await OperationsSpikeDatabase.ScalarAsync<string>(
@@ -170,7 +170,7 @@ public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, 
         Assert.Equal("retryable", row.State);
         Assert.Equal(1, row.Attempt);
         Assert.Equal([StoppedAttemptOne], row.Errors);
-        Assert.Equal(0, await RecoveryTriggerCountAsync(cancellationToken));
+        Assert.Equal(0, await RecoveryTriggerCountSettledAsync(cancellationToken));
 
         await restarted.Shutdown(true, cancellationToken);
     }
@@ -207,6 +207,25 @@ public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, 
         Assert.Equal(1, row.Attempt);
         Assert.Equal(["attempt timed out"], row.Errors);
         Assert.Equal(0, await RecoveryTriggerCountAsync(cancellationToken));
+    }
+
+    /// <summary>
+    /// Quartz removes a fired recovery trigger only after its job finishes, which can be just
+    /// after the job reports, so poll briefly for the count to reach zero.
+    /// </summary>
+    private async Task<long> RecoveryTriggerCountSettledAsync(CancellationToken cancellationToken)
+    {
+        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(20);
+        while (true)
+        {
+            var count = await RecoveryTriggerCountAsync(cancellationToken);
+            if (count == 0 || DateTimeOffset.UtcNow >= deadline)
+            {
+                return count;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken);
+        }
     }
 
     private Task<long> RecoveryTriggerCountAsync(CancellationToken cancellationToken)

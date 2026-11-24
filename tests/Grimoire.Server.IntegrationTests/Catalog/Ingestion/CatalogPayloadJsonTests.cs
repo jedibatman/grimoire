@@ -5,9 +5,9 @@ using Grimoire.Server.Features.Catalog.Internal.Ingestion;
 namespace Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 
 /// <summary>
-/// The stored payload form (task 4.2): Phoenix decodes each card with Jason, and Postgrex
-/// re-encodes floats with <c>:erlang.float_to_binary(f, [:short])</c>, whose text sets the
-/// <c>numeric</c> scale <c>jsonb</c> keeps. The expected strings were produced by Erlang.
+/// The stored payload form: each float is re-encoded as the shortest round-trip digits,
+/// in plain form unless the scientific form is strictly shorter or the magnitude is at least
+/// 2^53, and that text sets the <c>numeric</c> scale <c>jsonb</c> keeps.
 /// </summary>
 public sealed class CatalogPayloadJsonTests
 {
@@ -55,9 +55,9 @@ public sealed class CatalogPayloadJsonTests
     [InlineData("-9007199254740992.0", "-9.007199254740992e15")]
     [InlineData("18014398509481984.0", "1.8014398509481984e16")]
     [InlineData("4503599627370496.0", "4503599627370496.0")]
-    public void FloatsTakeErlangsShortForm(string json, string erlang)
+    public void FloatsTakeTheShortestForm(string json, string expected)
     {
-        Assert.Equal(erlang, ShortestFloatText.Format(double.Parse(json, NumberStyles.Float, CultureInfo.InvariantCulture)));
+        Assert.Equal(expected, ShortestFloatText.Format(double.Parse(json, NumberStyles.Float, CultureInfo.InvariantCulture)));
     }
 
     [Fact]

@@ -51,9 +51,9 @@ public sealed class CatalogPricingPayloadTests
 
     [Theory]
     [MemberData(nameof(FinishShapes))]
-    public async Task FinishFlagsMatchTheImportNormalizer(string? finishes, string legacy)
+    public async Task FinishFlagsMatchTheImportNormalizer(string? finishes, string flags)
     {
-        var extra = JsonNode.Parse(legacy)!.AsObject();
+        var extra = JsonNode.Parse(flags)!.AsObject();
         if (finishes is not null)
         {
             extra["finishes"] = JsonNode.Parse(finishes);

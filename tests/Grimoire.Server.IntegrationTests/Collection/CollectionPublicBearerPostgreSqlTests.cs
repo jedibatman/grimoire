@@ -18,7 +18,7 @@ namespace Grimoire.Server.IntegrationTests.Collection;
 /// (<see cref="ProviderTestHost"/>): the bearer policies' envelopes for a missing
 /// credential, a token without the route's scope, and a browser session cookie; the
 /// deleted-user, revoked, expired, forged, and malformed tokens of "Present a revoked,
-/// expired, or foreign token to the target"; and "Prefer the saved actor locale", where the
+/// expired, or foreign token"; and "Prefer the saved actor locale", where the
 /// saved locale is the user row the real bearer resolution reads on every request.
 /// </summary>
 [Collection(CollectionDomainPostgreSqlTestGroup.Name)]

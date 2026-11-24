@@ -73,8 +73,8 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
 
     /// <summary>
     /// An unmarked database whose <c>public</c> schema holds any relation, including one
-    /// built with Phoenix's table names, is refused by every mode that opens it, and none
-    /// of them writes anything.
+    /// shaped like an earlier product schema (<c>users</c>, <c>users_tokens</c>, <c>cards</c>), is refused by every
+    /// mode that opens it, and none of them writes anything.
     /// </summary>
     [Theory]
     [InlineData("CREATE TABLE public.notes (id integer);")]

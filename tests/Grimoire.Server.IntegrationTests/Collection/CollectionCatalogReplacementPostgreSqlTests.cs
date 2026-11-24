@@ -12,7 +12,7 @@ using static Grimoire.Server.IntegrationTests.Collection.CollectionTestDatabase;
 namespace Grimoire.Server.IntegrationTests.Collection;
 
 /// <summary>
-/// The catalog replacement re-proofs (migrate-collection design Decisions 5 and 10) on the
+/// The catalog replacement re-proofs on the
 /// target import path: the <c>ON DELETE SET NULL</c> handoff, create racing the replacement,
 /// and update racing a replacement that removes both the group's print and the requested one,
 /// in each interleaving.

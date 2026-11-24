@@ -5,7 +5,7 @@ using Quartz;
 namespace Grimoire.Server.IntegrationTests.Operations;
 
 /// <summary>
-/// The spike's Roles check (design Decision 2): in the clustered <c>grimoire</c>
+/// The spike's Roles check: in the clustered <c>grimoire</c>
 /// scheduler, an unstarted web instance schedules triggers but never executes one, and
 /// a started worker instance executes each trigger exactly once.
 /// </summary>

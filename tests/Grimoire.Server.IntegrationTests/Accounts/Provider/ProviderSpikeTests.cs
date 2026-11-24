@@ -14,7 +14,7 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace Grimoire.Server.IntegrationTests.Accounts.Provider;
 
 /// <summary>
-/// The Decision 12 stop-condition spikes: <c>offline_access</c> suppression with refresh
+/// The provider stop-condition spikes: <c>offline_access</c> suppression with refresh
 /// tokens still issued, the UserInfo <c>401</c> shape, the app <see cref="TimeProvider"/>
 /// driving OpenIddict lifetimes, and the advertised issuer.
 /// </summary>

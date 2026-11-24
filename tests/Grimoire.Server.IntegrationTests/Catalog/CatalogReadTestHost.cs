@@ -15,7 +15,7 @@ using Npgsql;
 namespace Grimoire.Server.IntegrationTests.Catalog;
 
 /// <summary>
-/// Lane A's own PostgreSQL collection: one fixture container that the catalog read tests
+/// The catalog read tests' own PostgreSQL collection: one fixture container that they
 /// share. The tests only read, except the ones that revoke a privilege, which reset the
 /// fixture afterwards.
 /// </summary>
@@ -26,8 +26,8 @@ public sealed class CatalogReadPostgreSqlTestGroup : ICollectionFixture<PostgreS
 }
 
 /// <summary>
-/// The real <see cref="CatalogReadService"/> over a migrated target database holding the
-/// v3 read fixture, read as the web role, with the production
+/// The real <see cref="CatalogReadService"/> over a migrated database holding the
+/// read fixture, read as the web role, with the production
 /// <see cref="ReadOnlyCommandInterceptor"/>, a fixed clock, a recording readiness
 /// invalidation, and a statement capture.
 /// </summary>
@@ -57,8 +57,8 @@ internal sealed class CatalogReadTestHost : IAsyncDisposable
     public NpgsqlDataSource DataSource { get; }
 
     /// <summary>
-    /// A host over the fixture's target database, which it first makes a migrated one
-    /// holding the v3 read fixture when a reset left it empty.
+    /// A host over the fixture's database, which it first makes a migrated one
+    /// holding the read fixture when a reset left it empty.
     /// </summary>
     public static async Task<CatalogReadTestHost> CreateAsync(PostgreSqlFixture fixture, DateTimeOffset? now = null)
     {

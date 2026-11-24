@@ -55,7 +55,7 @@ internal sealed class MutableClock(DateTimeOffset now) : TimeProvider
 }
 
 /// <summary>
-/// A migrated target database behind the guarded web-role one-shot provider (the role
+/// A migrated database behind the guarded web-role one-shot provider (the role
 /// <c>catalog-bootstrap</c> runs as), with the import engine wired to a scratch seed bundle,
 /// a scratch import and cache directory, a stub Scryfall, and a test clock.
 /// </summary>

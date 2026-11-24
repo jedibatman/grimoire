@@ -16,7 +16,7 @@ namespace Grimoire.Server.IntegrationTests.Collection;
 
 /// <summary>
 /// The collection shape's own PostgreSQL collection: one fixture container shared by the
-/// shape step tests, each of which resets the target database first.
+/// shape step tests, each of which resets the database first.
 /// </summary>
 [CollectionDefinition(Name)]
 public sealed class CollectionShapePostgreSqlTestGroup : ICollectionFixture<PostgreSqlFixture>
@@ -292,7 +292,7 @@ public sealed class CollectionShapePostgreSqlTests(PostgreSqlFixture fixture)
     // Gating.
 
     /// <summary>
-    /// The collection state (Decision 2): available only with the marker verified, the
+    /// The collection state: available only with the marker verified, the
     /// <c>collection</c> row naming v1, and the <c>catalog</c> row naming the catalog
     /// manifest this build expects; catalog import readiness is not consulted.
     /// </summary>

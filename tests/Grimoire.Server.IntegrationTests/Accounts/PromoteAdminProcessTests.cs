@@ -156,7 +156,7 @@ public sealed class PromoteAdminProcessTests(PostgreSqlFixture fixture)
                 }
                 catch (JsonException)
                 {
-                    Assert.Fail("The target process wrote a non-JSON output line.");
+                    Assert.Fail("The server process wrote a non-JSON output line.");
                     throw;
                 }
             })
@@ -193,7 +193,7 @@ public sealed class PromoteAdminProcessTests(PostgreSqlFixture fixture)
         startInfo.Environment["ConnectionStrings__PlatformMigrations"] = string.Empty;
 
         using var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException("Target process could not be started.");
+            ?? throw new InvalidOperationException("Server process could not be started.");
         var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
 

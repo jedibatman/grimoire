@@ -100,25 +100,25 @@ public sealed class ForeignTokenRejectionTests(PostgreSqlFixture fixture)
         ForeignTokens artifacts,
         CancellationToken cancellationToken)
     {
-        var foreignSession = ForeignArtifacts.PlugSigned(ForeignArtifacts.SessionTerm(artifacts.SessionToken));
-        var foreignRememberMe = ForeignArtifacts.PlugSigned(ForeignArtifacts.BinaryTerm(artifacts.SessionToken));
+        var foreignSession = ForeignArtifacts.SignedCookieValue(ForeignArtifacts.SessionTerm(artifacts.SessionToken));
+        var foreignRememberMe = ForeignArtifacts.SignedCookieValue(ForeignArtifacts.BinaryTerm(artifacts.SessionToken));
         var ownCookieValue = ForeignArtifacts.Base64Url(artifacts.SessionToken);
         Dictionary<string, string>[] cookieSets =
         [
-            new() { [ForeignArtifacts.PhoenixSessionCookie] = foreignSession },
-            new() { [ForeignArtifacts.PhoenixRememberMeCookie] = foreignRememberMe },
+            new() { [ForeignArtifacts.ForeignSessionCookie] = foreignSession },
+            new() { [ForeignArtifacts.ForeignRememberMeCookie] = foreignRememberMe },
             new() { [AccountSessionDefaults.CookieName] = ownCookieValue },
             new()
             {
-                [ForeignArtifacts.PhoenixSessionCookie] = foreignSession,
-                [ForeignArtifacts.PhoenixRememberMeCookie] = foreignRememberMe,
+                [ForeignArtifacts.ForeignSessionCookie] = foreignSession,
+                [ForeignArtifacts.ForeignRememberMeCookie] = foreignRememberMe,
                 [AccountSessionDefaults.CookieName] = ownCookieValue
             }
         ];
 
         foreach (var cookies in cookieSets)
         {
-            // A fresh browser per request, so a cookie the target clears is still presented next time.
+            // A fresh browser per request, so a cookie the application clears is still presented next time.
             AccountBrowser Browser()
             {
                 var browser = new AccountBrowser(host.Client);
@@ -328,7 +328,7 @@ public sealed class ForeignTokenRejectionTests(PostgreSqlFixture fixture)
             await AssertOAuthErrorAsync(afterRevocation, HttpStatusCode.BadRequest, Errors.InvalidGrant);
         }
 
-        // External sign-in for a verified email the target already holds mails an approval;
+        // External sign-in for a verified email the application already holds mails an approval;
         // consuming it links the identity and signs the owner in.
         flows.Issuer.Email = ApprovalEmail;
         Assert.Equal(
@@ -380,8 +380,8 @@ public sealed class ForeignTokenRejectionTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
-    /// An RS512 ID token signed by a key the target never provisioned, with the target's
-    /// own issuer and its active key identifier, built from a genuine ID token issued to
+    /// An RS512 ID token signed by a key the application never provisioned, with the
+    /// application's own issuer and its active key identifier, built from a genuine ID token issued to
     /// the confidential client. As a bearer token it is rejected. As the
     /// <c>id_token_hint</c> of a signed-in <c>prompt=none</c> documentation-client request it
     /// is never trusted: the genuine token is refused there for its audience, while the
@@ -416,7 +416,7 @@ public sealed class ForeignTokenRejectionTests(PostgreSqlFixture fixture)
         var forged = ForeignArtifacts.SignRs512(foreignKey, header, payload);
         Assert.NotEqual(genuineIdToken, forged);
 
-        // Required by the scenario, but no proof about the signature: the target refuses
+        // Required by the scenario, but no proof about the signature: the application refuses
         // every ID token as a bearer token, the genuine one included. The signature proof
         // is the id_token_hint comparison below, where the genuine token is validated and
         // refused for its audience while the forged copy is dropped as unverifiable.

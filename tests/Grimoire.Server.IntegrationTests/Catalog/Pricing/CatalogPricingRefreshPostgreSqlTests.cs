@@ -15,7 +15,7 @@ using static Grimoire.Server.IntegrationTests.Catalog.Summaries.RecurringWorkSee
 namespace Grimoire.Server.IntegrationTests.Catalog.Pricing;
 
 /// <summary>
-/// The pricing refresh (design Decision 9) against PostgreSQL: the readiness, fetch, and skip
+/// The pricing refresh against PostgreSQL: the readiness, fetch, and skip
 /// audits, the change predicate, the counts, chunking, the write lock, and the job handler.
 /// </summary>
 [Collection(CatalogOperationsPostgreSqlTestGroup.Name)]
@@ -75,7 +75,7 @@ public sealed class CatalogPricingRefreshPostgreSqlTests(PostgreSqlFixture fixtu
         Assert.Single(host.Events(1580));
     }
 
-    /// <summary>Design Decision 10, "Scryfall bulk format": a JSON Lines bulk file prices the catalog.</summary>
+    /// <summary>Scryfall bulk format: a JSON Lines bulk file prices the catalog.</summary>
     [Fact]
     public async Task AJsonLinesBulkFileUpdatesPricesAndRecordsItsPairedProvenance()
     {
@@ -296,9 +296,8 @@ public sealed class CatalogPricingRefreshPostgreSqlTests(PostgreSqlFixture fixtu
     }
 
     /// <summary>
-    /// Decision 10 "Duplicate print ids in a pricing source": the last occurrence is applied
-    /// and each print id counts once toward matched and updated, within a chunk and across
-    /// chunks, where Phoenix counted each occurrence.
+    /// Duplicate print ids in a pricing source: the last occurrence is applied and each
+    /// print id counts once toward matched and updated, within a chunk and across chunks.
     /// </summary>
     [Fact]
     public async Task ADuplicatePrintIdCountsOnceAndItsLastOccurrenceIsApplied()
@@ -330,9 +329,8 @@ public sealed class CatalogPricingRefreshPostgreSqlTests(PostgreSqlFixture fixtu
     }
 
     /// <summary>
-    /// Decision 10 "Payload price equality": merged payload keys compare under <c>jsonb</c>
-    /// equality, so a source <c>1.0</c> equals a stored <c>1</c> and the row is not updated,
-    /// where Phoenix's map equality counted it.
+    /// Payload price equality: merged payload keys compare under <c>jsonb</c> equality, so a
+    /// source <c>1.0</c> equals a stored <c>1</c> and the row is not updated.
     /// </summary>
     [Fact]
     public async Task JsonbEqualityTreatsOnePointZeroAsOne()
@@ -353,8 +351,8 @@ public sealed class CatalogPricingRefreshPostgreSqlTests(PostgreSqlFixture fixtu
     }
 
     /// <summary>
-    /// Decision 10 "Missing pricing timestamp": a null remote <c>updated_at</c> never matches a
-    /// stored one, so the unforced refresh proceeds, where Phoenix raised.
+    /// Missing pricing timestamp: a null remote <c>updated_at</c> never matches a stored one,
+    /// so the unforced refresh proceeds.
     /// </summary>
     [Fact]
     public async Task ANullRemoteSourceTimestampNeverMatchesAStoredOne()
@@ -373,7 +371,7 @@ public sealed class CatalogPricingRefreshPostgreSqlTests(PostgreSqlFixture fixtu
         Assert.Equal(1, host.Scryfall.Downloads);
     }
 
-    /// <summary>Phoenix parity: a null stored and a null remote timestamp still match, so the refresh is skipped.</summary>
+    /// <summary>A null stored and a null remote timestamp still match, so the refresh is skipped.</summary>
     [Fact]
     public async Task NullStoredAndRemoteSourceTimestampsStillMatch()
     {

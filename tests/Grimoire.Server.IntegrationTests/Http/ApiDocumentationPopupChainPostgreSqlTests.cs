@@ -15,8 +15,8 @@ namespace Grimoire.Server.IntegrationTests.Http;
 
 /// <summary>
 /// The documentation page's popup chain through the real composition root on PostgreSQL
-/// 16 (design Decision 8): the page, the anonymous authorization request, the sign-in
-/// shell, the resume path, the redirect to the target-owned callback, and the callback
+/// 16: the page, the anonymous authorization request, the sign-in shell, the resume path,
+/// the redirect to the application-owned callback, and the callback
 /// itself. None of them sends <c>Cross-Origin-Opener-Policy</c>, so the popup keeps its
 /// opener. The code is then redeemed with the S256 verifier and no secret, and the token
 /// reaches a catalog read (absent here, so the readiness envelope).
@@ -113,7 +113,7 @@ public sealed class ApiDocumentationPopupChainPostgreSqlTests(PostgreSqlFixture 
             AssertNoOpenerPolicy(authorized);
         }
 
-        // 6. The callback is the target-owned page, never the shell.
+        // 6. The callback is the application-owned page, never the shell.
         using (var page = await GetAsync(browser, new Uri(callback).PathAndQuery, cancellationToken))
         {
             var body = await page.Content.ReadAsStringAsync(cancellationToken);

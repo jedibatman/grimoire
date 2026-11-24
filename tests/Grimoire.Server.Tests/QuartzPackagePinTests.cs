@@ -3,10 +3,9 @@ using System.Xml.Linq;
 namespace Grimoire.Server.Tests;
 
 /// <summary>
-/// The scheduler dependency stays exactly as the ingestion design pins it: <c>Quartz</c>
-/// at 4.7.3, centrally, and none of the 4.x companion packages, which ship empty because
-/// their code moved into <c>Quartz</c> (migrate-catalog-ingestion-operations design
-/// Decision 2). Every MSBuild file in the backend and test trees is checked (project files,
+/// The scheduler dependency stays pinned: <c>Quartz</c> at 4.7.3, centrally, and none of
+/// the 4.x companion packages, which ship empty because their code moved into
+/// <c>Quartz</c>. Every MSBuild file in the backend and test trees is checked (project files,
 /// <c>Directory.Packages.props</c>, and <c>Directory.Build.*</c>), through <c>Include</c> and
 /// <c>Update</c> items and <c>Version</c> or <c>VersionOverride</c> attributes or metadata, so
 /// no file can reintroduce a companion or move Quartz off its pin.

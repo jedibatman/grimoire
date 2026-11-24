@@ -124,7 +124,7 @@ public sealed class CollectionReadPostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
-    /// Phoenix <c>load_owned_quantities_by_oracle_id/2</c>: every owned copy of every print
+    /// Owned quantities by Oracle card: every owned copy of every print
     /// of the Oracle card, across finishes (<c>unknown</c> and foil included), conditions, and
     /// notes; print-less copies and other owners excluded; <c>0</c> for a requested card
     /// without copies.

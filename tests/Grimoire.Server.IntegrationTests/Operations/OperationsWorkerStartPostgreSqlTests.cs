@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 namespace Grimoire.Server.IntegrationTests.Operations;
 
 /// <summary>
-/// The worker's start (design Decisions 5 and 6): a transient database error is retried with a
+/// The worker's start: a transient database error is retried with a
 /// bounded backoff instead of stopping the worker at once, and the durable runner jobs are added
 /// only when missing, never silently replaced.
 /// </summary>

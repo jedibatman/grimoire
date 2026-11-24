@@ -106,7 +106,7 @@ public sealed partial class CatalogReadSqlShapeTests
     [Fact]
     public void EveryOrderingEndsWithTheConceptId()
     {
-        // Target fix 2: equal keys break by id, so pages are deterministic.
+        // Equal keys break by id, so pages are deterministic.
         foreach (var criteria in AllCriteria())
         {
             var sql = CatalogSearchSql.Page(criteria, Today, 0, 20).Sql;
@@ -117,7 +117,7 @@ public sealed partial class CatalogReadSqlShapeTests
     [Fact]
     public void ATokenlessSearchOrdersByNoConstantKey()
     {
-        // Phoenix ordered by a literal 0 for the token counts, which PostgreSQL rejects (42P10).
+        // Ordering by a literal 0 for the token counts would make PostgreSQL reject it (42P10).
         var criteria = new CatalogSearchCriteria("%", [], [], [], [], []);
 
         var sql = CatalogSearchSql.Page(criteria, Today, 0, 20).Sql;

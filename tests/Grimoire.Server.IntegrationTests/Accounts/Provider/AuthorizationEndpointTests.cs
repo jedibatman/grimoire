@@ -18,10 +18,9 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace Grimoire.Server.IntegrationTests.Accounts.Provider;
 
 /// <summary>
-/// The pass-through authorization endpoints and the continuation resume path (Task 6.2,
-/// design Decision 12) through the real composition root against PostgreSQL 16, signed in
-/// through the real magic-link and external sign-in flows. These are the authorization
-/// and prompt rows of the Decision 18 provider security table.
+/// The pass-through authorization endpoints and the continuation resume path through the
+/// real composition root against PostgreSQL 16, signed in through the real magic-link and
+/// external sign-in flows: the provider's authorization and prompt security cases.
 /// <para>
 /// The test browser keeps its own cookie jar and sends every cookie on every request, so
 /// cookie scoping is asserted on the <c>Set-Cookie</c> attributes instead. Neither this

@@ -5,7 +5,7 @@ using Quartz;
 namespace Grimoire.Server.IntegrationTests.Operations;
 
 /// <summary>
-/// The spike's Cron check (design Decision 2): a UTC cron trigger with the
+/// The spike's Cron check: a UTC cron trigger with the
 /// <c>DoNothing</c> misfire instruction, with every scheduler down across missed
 /// occurrences, fires none of them and fires the next occurrence on time. Real time
 /// with short intervals stands in for the daily schedules: a five-second cron and a

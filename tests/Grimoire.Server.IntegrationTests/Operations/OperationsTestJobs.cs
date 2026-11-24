@@ -8,8 +8,8 @@ using Npgsql;
 namespace Grimoire.Server.IntegrationTests.Operations;
 
 /// <summary>
-/// The test-only job kinds of the Decision 14 suite, standing in for the catalog kinds that
-/// later slices declare. Every handler writes one row into <c>ops_test.effects</c>, the
+/// The test-only job kinds of the failure-injection suite, standing in for the catalog
+/// kinds. Every handler writes one row into <c>ops_test.effects</c>, the
 /// business effect each case counts.
 /// </summary>
 internal static class OperationsTestKinds

@@ -18,7 +18,7 @@ using Npgsql;
 namespace Grimoire.Server.IntegrationTests.Catalog.Summaries;
 
 /// <summary>
-/// Lane R's database host: a reset, migrated target database; the production registrations
+/// The recurring-work database host: a reset, migrated database; the production registrations
 /// for one runtime mode with a fake clock, a scripted Scryfall source, and a temporary import
 /// directory; and the readiness gate opened, so catalog writes are allowed. Web mode builds
 /// the enqueuer's scheduler on first use and never starts it, so nothing runs a job.
@@ -64,7 +64,7 @@ internal sealed class RecurringWorkTestHost : IAsyncDisposable
         settings["Catalog:CacheDirectory"] = Path.Combine(directory, "cache");
         host.Services = ServerServices.Create(mode, settings, host.Logs, host.Clock, services =>
         {
-            // The production composition declares catalog.refresh (Lane I's real handler), so
+            // The production composition declares catalog.refresh (the real ingestion handler), so
             // a signal can enqueue its snapshot job. Web mode never runs it.
             services.AddSingleton<IScryfallSource>(host.Scryfall);
             configure?.Invoke(services);
@@ -176,7 +176,7 @@ internal sealed class FakeScryfallSource : IScryfallSource
 
     /// <summary>
     /// A <c>default_cards</c> row; <paramref name="jsonLines"/> writes Scryfall's current
-    /// <c>jsonl_download_uri</c> and <c>compressed_size</c> fields instead of Phoenix's.
+    /// <c>jsonl_download_uri</c> and <c>compressed_size</c> fields instead of <c>download_uri</c> and <c>size</c>.
     /// </summary>
     public static string Bulk(string? downloadUri, string? updatedAt, long? size, bool jsonLines = false)
     {
@@ -263,7 +263,7 @@ internal sealed class FakeScryfallSource : IScryfallSource
     }
 }
 
-/// <summary>SQL builders for the catalog rows Lane R's tests seed, as the migration role.</summary>
+/// <summary>SQL builders for the catalog rows the recurring-work tests seed, as the migration role.</summary>
 internal static class RecurringWorkSeed
 {
     public static readonly Guid OracleId = Guid.Parse("00000000-0000-0000-0000-0000000000aa");

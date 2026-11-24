@@ -10,9 +10,9 @@ namespace Grimoire.Server.IntegrationTests.Catalog.Operations;
 
 /// <summary>
 /// The production composition declares each catalog job kind and schedule exactly once in
-/// every runtime mode that builds the feature modules: Lane I's <c>AddCatalogIngestion()</c>
-/// owns <c>catalog.refresh</c> and the weekly snapshot, and Lane R's
-/// <c>AddCatalogRecurringWork()</c> owns pricing and signals. A second declaration would make
+/// every runtime mode that builds the feature modules: <c>AddCatalogIngestion()</c> owns
+/// <c>catalog.refresh</c> and the weekly snapshot, and <c>AddCatalogRecurringWork()</c> owns
+/// pricing and signals. A second declaration would make
 /// <see cref="JobKindCatalog"/> throw when the enqueuer or the worker first resolves it.
 /// </summary>
 public sealed class CatalogJobRegistrationTests

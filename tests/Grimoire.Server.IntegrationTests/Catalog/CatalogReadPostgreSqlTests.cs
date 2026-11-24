@@ -11,11 +11,11 @@ using Npgsql;
 namespace Grimoire.Server.IntegrationTests.Catalog;
 
 /// <summary>
-/// The real catalog read service over a migrated target database holding the v3 read
-/// fixture, read as the web role through the production read-only interceptor, against a fixed clock
+/// The real catalog read service over a migrated database holding the read fixture, read
+/// as the web role through the production read-only interceptor, against a fixed clock
 /// (2026-11-17 12:00 UTC unless a test moves it). Covers the read-owned
-/// <c>catalog-management</c> scenarios, the ADDED presentation scenarios, the named
-/// parity hazards and target fixes, statement capture, privilege loss, and cancellation.
+/// <c>catalog-management</c> scenarios, the presentation scenarios, query edge cases,
+/// statement capture, privilege loss, and cancellation.
 /// </summary>
 [Collection(CatalogReadPostgreSqlTestGroup.Name)]
 public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
@@ -91,7 +91,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         var released = all.Take(80).Select(static card => card.ReleasedAt!.Value).ToList();
         Assert.Equal(released.OrderDescending(), released);
 
-        // Target fix 2: equal names and dates break by id. The fixture pairs straddle the
+        // Equal names and dates break by id. The fixture pairs straddle the
         // signed 32-bit boundary, which uuid order (and so SQL) still ranks low first.
         var wardens = all.Where(static card => card.Name == "Mirror Warden").Select(static card => card.Id).ToList();
         Assert.Equal([MirrorWardenLow, MirrorWardenHigh], wardens);
@@ -196,7 +196,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal("Paged Card 01", paged[0]);
     }
 
-    // Typo tolerance. Phoenix's token predicate allows an edit distance of 1 for a query
+    // Typo tolerance. The token predicate allows an edit distance of 1 for a query
     // token of up to 4 characters and 2 for a longer one, and only between tokens with the
     // same first letter. None of these queries is a substring or a prefix of the name, so
     // only the levenshtein_less_equal branch can match them.
@@ -311,7 +311,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [InlineData("q=under_", "Under_score Adept")]
     public async Task WildcardCharactersMatchOnlyLiterally(string query, string? expected)
     {
-        // Target fix 1: Phoenix's unescaped % and _ matched every name.
+        // % and _ are escaped, so they match only themselves, never every name.
         await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var names = await host.NamesAsync(query);
@@ -330,7 +330,8 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task ATokenlessQueryIsAnswered()
     {
-        // Phoenix ordered such a query by a literal 0 and PostgreSQL refused it (42P10).
+        // A query with no search tokens still orders and answers; ordering by a literal 0
+        // would make PostgreSQL refuse it (42P10).
         await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var response = await host.SearchAsync("q=the");
@@ -341,12 +342,12 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     [Fact]
-    public async Task GreekNamesMatchTheElixirLowercasingWithoutFinalSigma()
+    public async Task GreekNamesMatchTheUnicodeLowercasingWithoutFinalSigma()
     {
         await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         // Upper case lowercases to the stored σ form, so it matches; a typed final ς is a
-        // different letter and, as in Phoenix, does not.
+        // different letter and does not.
         Assert.Equal([Odysseus], (await host.AllAsync("q=%CE%9F%CE%94%CE%A5%CE%A3%CE%A3%CE%95%CE%A5%CE%A3")).Select(static card => card.Id));
         Assert.Equal([Odysseus], (await host.AllAsync("q=%CE%BF%CE%B4%CF%85%CF%83%CF%83%CE%B5%CF%85%CF%83")).Select(static card => card.Id));
         Assert.Empty(await host.AllAsync("q=%CE%BF%CE%B4%CF%85%CF%83%CF%83%CE%B5%CF%85%CF%82"));
@@ -356,7 +357,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task AccentedNamesNeedTheirAccents()
     {
         // The SQL side tokenizes names on [^a-z0-9]+, so the unaccented spelling shares no
-        // token with the accented name, exactly as in Phoenix.
+        // token with the accented name.
         await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         Assert.DoesNotContain("Séance", await host.NamesAsync("q=seance"));
@@ -520,7 +521,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.True(special.IsSpecialPrint);
         Assert.All(grouped.PrintFamilies, static family => Assert.False(family.BasePrint.IsSpecialPrint));
 
-        // Target fix 3: the print detail reports the same flag the grouping used.
+        // The print detail reports the same flag the grouping used.
         var detail = (await host.PrintAsync(TreasureBlankToken))!;
         Assert.True(detail.IsSpecialPrint);
         Assert.True(CatalogReadTestHost.Wire(detail).GetProperty("is_special_print").GetBoolean());
@@ -616,7 +617,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
 
         var glyph = (await host.CardAsync(GlyphOddity))!;
 
-        // {Z} is in the checked-in symbology copy (as in Phoenix's seed), so it is known;
+        // {Z} is in the checked-in symbology copy, so it is known;
         // the unknown-symbol defaults are covered by the rule tests.
         Assert.Equal(["{2}", "{Z}"], glyph.ManaSymbols.Select(static token => token.Symbol));
         var line = glyph.OracleTextLines[0];
@@ -710,7 +711,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task UndatedSetsComeFirstInTheFilterOptionsInCodeOrder()
     {
-        // Phoenix ordered by desc: s.released_at, and PostgreSQL puts NULL first under DESC.
+        // Sets order by released_at descending, and PostgreSQL puts NULL first under DESC.
         // The fixture has no undated set, so two are inserted, each with one print.
         await using var host = await CatalogReadTestHost.CreateAsync(fixture);
         try
@@ -1066,7 +1067,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
 
     /// <summary>
     /// Inserts ordinary concepts with Lightning Bolt's payload (renamed, and redated when
-    /// asked), no featured print, and the search text Phoenix's import derives: the
+    /// asked), no featured print, and the search text the import derives: the
     /// lowercased name followed by the lowercased face names.
     /// </summary>
     private Task SeedConceptsAsync(params SeededConcept[] concepts)
@@ -1173,7 +1174,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
 
     /// <summary>
     /// Runs SQL as the migration role against the loaded read fixture, loading it first
-    /// when an earlier test's reset left the target database empty.
+    /// when an earlier test's reset left the database empty.
     /// </summary>
     private async Task ExecuteAsMigratorAsync(string sql, CancellationToken cancellationToken)
     {

@@ -38,21 +38,11 @@ public sealed class ShapeManifestTests
     }
 
     [Fact]
-    public void EveryManifestRestartsAtV1AndNamesNoJobQueueObject()
+    public void EveryManifestRestartsAtV1AndKeysJobColumnsToTheJobsTable()
     {
         SchemaManifest[] manifests = [IdentityShape.Manifest, CatalogShape.Manifest, CollectionShape.Manifest];
-        string[] ddl =
-        [
-            IdentityShapeDdl.CreateSql,
-            CatalogShapeDdl.ExtensionsSql,
-            CatalogShapeDdl.CreateSql,
-            CollectionShapeDdl.CreateSql
-        ];
 
         Assert.All(manifests, static manifest => Assert.Equal("v1", manifest.Version));
-        Assert.All(
-            manifests.SelectMany(static manifest => manifest.Lines).Concat(ddl),
-            static text => Assert.DoesNotContain("oban", text, StringComparison.OrdinalIgnoreCase));
         Assert.Contains(CatalogShape.Manifest.Lines, static line => line.Contains("catalog_imports_job_id_fkey", StringComparison.Ordinal));
         Assert.Contains(
             CatalogShape.Manifest.Lines,

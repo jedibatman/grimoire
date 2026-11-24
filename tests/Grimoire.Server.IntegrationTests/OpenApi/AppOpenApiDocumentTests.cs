@@ -515,7 +515,7 @@ public sealed class AppOpenApiDocumentTests
     }
 
     /// <summary>
-    /// The administrator browser contract Lane V generates its schema from: each operation's
+    /// The administrator browser contract the frontend generates its schema from: each operation's
     /// statuses and bodies, the camelCase job summary without the computed members, the
     /// optional <c>force</c>, and the <c>job</c> extension of the <c>409</c>.
     /// </summary>

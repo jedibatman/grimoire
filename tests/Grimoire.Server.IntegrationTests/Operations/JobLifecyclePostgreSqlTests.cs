@@ -12,7 +12,7 @@ using Quartz;
 namespace Grimoire.Server.IntegrationTests.Operations;
 
 /// <summary>
-/// Decision 14's in-process failure injection, retries, schedules, administrator recovery,
+/// In-process failure injection, retries, schedules, administrator recovery,
 /// and retention: cases 5, 8, 9, 10, 11, 15, 17, and 18.
 /// </summary>
 [Collection(OperationsPostgreSqlTestGroup.Name)]

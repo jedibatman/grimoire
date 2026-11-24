@@ -15,7 +15,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts;
 
 /// <summary>
 /// The Accounts access service and the <c>promote-admin</c> one-shot mode against
-/// PostgreSQL 16 (design Decisions 4, 13, and 17): the guard refuses before any write
+/// PostgreSQL 16: the guard refuses before any write
 /// and leaves the database byte-identical, a passing guard lets the promotion write as
 /// the web role, and the final-administrator guard holds under concurrent demotions.
 /// </summary>

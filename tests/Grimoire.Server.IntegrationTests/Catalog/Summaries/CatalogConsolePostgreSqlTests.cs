@@ -368,7 +368,7 @@ public sealed class CatalogConsolePostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
-    /// Phoenix <c>get_job_summary/1</c>: only refresh kinds are summarized, and linked fields
+    /// A job summary by id: only refresh kinds are summarized, and linked fields
     /// come from the latest audit by insertion.
     /// </summary>
     [Fact]
@@ -398,7 +398,7 @@ public sealed class CatalogConsolePostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
-    /// Phoenix <c>list_recent_catalog_signal_evaluation_summaries/1</c>: newest by evaluation
+    /// Recent catalog signal evaluation summaries: newest by evaluation
     /// then insertion, capped, with a summary only for a <c>catalog.refresh</c> snapshot job.
     /// </summary>
     [Fact]

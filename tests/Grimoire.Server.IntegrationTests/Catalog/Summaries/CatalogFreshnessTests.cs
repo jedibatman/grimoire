@@ -5,8 +5,8 @@ using Grimoire.Server.Features.Operations.Contracts;
 namespace Grimoire.Server.IntegrationTests.Catalog.Summaries;
 
 /// <summary>
-/// Read-time freshness (baseline "Audit-Backed Catalog And Pricing Freshness") and the job
-/// summary rules ported from Phoenix <c>JobSummary</c>.
+/// Read-time freshness (requirement "Audit-Backed Catalog And Pricing Freshness") and the
+/// job summary rules.
 /// </summary>
 public sealed class CatalogFreshnessTests
 {
@@ -108,7 +108,7 @@ public sealed class CatalogFreshnessTests
     [InlineData("completed", "Completed")]
     [InlineData("cancelled", "Cancelled")]
     [InlineData("discarded", "Discarded")]
-    public void StateLabelsMatchPhoenix(string state, string label)
+    public void StateLabelsNameEachJobState(string state, string label)
     {
         Assert.Equal(label, CatalogRefreshJobSummary.From(Job("catalog.refresh", "{}", state)).StateLabel);
     }
@@ -131,7 +131,7 @@ public sealed class CatalogFreshnessTests
     }
 
     [Fact]
-    public void OpenFailureAndActivityFollowPhoenix()
+    public void OpenFailureAndActivityFollowTheJobAndImport()
     {
         var import = Import();
         import.Status = "failed";

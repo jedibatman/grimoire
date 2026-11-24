@@ -46,22 +46,21 @@ public sealed class ArchitectureBoundaryTests
     private const string DecksNamespace = $"{FeatureNamespace}.Decks";
     private const string DecksInternal = $"{DecksNamespace}.Internal";
 
-    /// <summary>The Decks internal areas of migrate-decks-and-import design Decision 4.</summary>
+    /// <summary>The Decks internal areas.</summary>
     private static readonly string[] DecksInternalAreas =
         ["Banlists", "Construction", "Http", "Import.Parsing", "Import.Preview", "Persistence", "Reporting", "Validation"];
     private const string AnalyticsNamespace = $"{FeatureNamespace}.Analytics";
     private const string AnalyticsInternal = $"{AnalyticsNamespace}.Internal";
 
-    /// <summary>The Analytics internal areas of migrate-analytics design Decision 4.</summary>
+    /// <summary>The Analytics internal areas.</summary>
     private static readonly string[] AnalyticsInternalAreas =
         ["Capture", "Dashboard", "Entitlement", "Events", "Http", "Jobs", "Persistence", "Rules", "Usage"];
 
-    /// <summary>The Collection internal areas of migrate-collection design Decision 3.</summary>
+    /// <summary>The Collection internal areas.</summary>
     private static readonly string[] CollectionInternalAreas = ["Http", "Mutation", "Persistence", "Reading", "Rules"];
 
     /// <summary>
-    /// The Catalog internal areas of design Decision 3, plus the Slice 4 catalog operations
-    /// areas frozen by migrate-catalog-ingestion-operations task 4.1.
+    /// The Catalog internal areas, including the catalog operations areas.
     /// </summary>
     private static readonly string[] CatalogInternalAreas =
         [
@@ -294,7 +293,7 @@ public sealed class ArchitectureBoundaryTests
     }
 
     /// <summary>
-    /// The test-only policy probe endpoints (design Decision 13) live in the integration
+    /// The test-only policy probe endpoints live in the integration
     /// test host and never in the application assembly: no probe type, no reference to a
     /// test assembly, and no <c>/__probe</c> or <c>/__policy</c> route literal.
     /// </summary>
@@ -432,8 +431,7 @@ public sealed class ArchitectureBoundaryTests
     }
 
     /// <summary>
-    /// Collection reads the caller and the catalog only through their published contracts
-    /// (migrate-collection design Decision 3).
+    /// Collection reads the caller and the catalog only through their published contracts.
     /// </summary>
     [Theory]
     [InlineData("Accounts")]
@@ -482,7 +480,7 @@ public sealed class ArchitectureBoundaryTests
 
     /// <summary>
     /// Decks reaches the caller, the catalog, the collection, and jobs only through their
-    /// published contracts (migrate-decks-and-import design Decision 4).
+    /// published contracts.
     /// </summary>
     [Theory]
     [InlineData("Accounts")]
@@ -510,7 +508,7 @@ public sealed class ArchitectureBoundaryTests
 
     /// <summary>
     /// Catalog and Collection never depend on Decks: Decks consumes their contracts, and the
-    /// dependency runs one way (migrate-decks-and-import design Decision 4).
+    /// dependency runs one way.
     /// </summary>
     [Theory]
     [InlineData("Catalog")]
@@ -561,7 +559,7 @@ public sealed class ArchitectureBoundaryTests
 
     /// <summary>
     /// Analytics reads the caller, the collection, the catalog, and jobs only through their
-    /// published contracts (migrate-analytics design Decision 4).
+    /// published contracts.
     /// </summary>
     [Theory]
     [InlineData("Accounts")]
@@ -587,8 +585,7 @@ public sealed class ArchitectureBoundaryTests
     }
 
     /// <summary>
-    /// Analytics publishes no contract and nothing depends on it (migrate-analytics design
-    /// Decision 4): the composition root reaches its module only through reflection.
+    /// Analytics publishes no contract and nothing depends on it: the composition root reaches its module only through reflection.
     /// </summary>
     [Fact]
     public void NothingDependsOnAnalytics()
@@ -634,8 +631,7 @@ public sealed class ArchitectureBoundaryTests
     }
 
     /// <summary>
-    /// Operations owns no product rules (migrate-catalog-ingestion-operations design
-    /// Decision 5): Catalog declares its kinds through the Operations contracts, never the
+    /// Operations owns no product rules: Catalog declares its kinds through the Operations contracts, never the
     /// reverse.
     /// </summary>
     [Fact]
@@ -661,7 +657,7 @@ public sealed class ArchitectureBoundaryTests
     }
 
     /// <summary>
-    /// Quartz.NET is an Operations implementation detail (design Decision 5): every other
+    /// Quartz.NET is an Operations implementation detail: every other
     /// feature and the infrastructure reach durable jobs only through the Operations contracts.
     /// </summary>
     [Fact]
@@ -683,8 +679,8 @@ public sealed class ArchitectureBoundaryTests
     }
 
     /// <summary>
-    /// Operations reads the clock only through the injected <see cref="TimeProvider"/>
-    /// (design Decision 14), so the failure-injection suite can drive it on a fake clock.
+    /// Operations reads the clock only through the injected <see cref="TimeProvider"/>,
+    /// so the failure-injection suite can drive it on a fake clock.
     /// </summary>
     [Fact]
     public void OperationsReadsTheClockOnlyThroughTimeProvider()
@@ -699,8 +695,8 @@ public sealed class ArchitectureBoundaryTests
     }
 
     /// <summary>
-    /// Catalog presentation reads the date through the injected <see cref="TimeProvider"/>
-    /// (design Decision 3), so no Catalog method body, including lambdas, local functions,
+    /// Catalog presentation reads the date through the injected <see cref="TimeProvider"/>,
+    /// so no Catalog method body, including lambdas, local functions,
     /// and async state machines, calls an ambient clock getter.
     /// </summary>
     [Fact]
@@ -864,7 +860,7 @@ public sealed class ArchitectureBoundaryTests
     }
 
     /// <summary>
-    /// Infrastructure may declare only the target platform context; every other
+    /// Infrastructure may declare only the platform context; every other
     /// DbContext is a feature's persistence mapping and lives beneath that feature's
     /// <c>Internal</c> namespace.
     /// </summary>

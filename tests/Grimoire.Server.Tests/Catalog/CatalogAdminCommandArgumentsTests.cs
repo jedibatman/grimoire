@@ -3,8 +3,8 @@ using Grimoire.Server.Features.Catalog.Contracts;
 namespace Grimoire.Server.Tests.Catalog;
 
 /// <summary>
-/// The <c>catalog-sync</c> and <c>jobs</c> argument parsers (design Decision 12): the options
-/// Phoenix's tasks accept, and usage errors that name an option but never echo a value.
+/// The <c>catalog-sync</c> and <c>jobs</c> argument parsers: the options each command
+/// accepts, and usage errors that name an option but never echo a value.
 /// </summary>
 public sealed class CatalogAdminCommandArgumentsTests
 {

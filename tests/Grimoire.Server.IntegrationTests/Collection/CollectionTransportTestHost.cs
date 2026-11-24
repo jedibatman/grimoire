@@ -17,7 +17,7 @@ namespace Grimoire.Server.IntegrationTests.Collection;
 
 /// <summary>
 /// A host for the collection transports with no database: a collection-state double that
-/// counts its calls, a recording mutation service (or the Slice 2 stub), the in-memory
+/// counts its calls, a recording mutation service (or the stub mutation service), the in-memory
 /// session store with the gate held open, and the catalog transport tests' bearer stand-in
 /// that authenticates <c>Bearer test-scopes:&lt;scopes&gt;</c>.
 /// </summary>
@@ -143,7 +143,7 @@ internal sealed class FakeCollectionStateProbe(CollectionState state) : ICollect
     }
 }
 
-/// <summary>Records what the endpoints pass the mutation service and answers as the Slice 2 stub does.</summary>
+/// <summary>Records what the endpoints pass the mutation service and answers as the stub mutation service does.</summary>
 internal sealed class RecordingCollectionMutationService : ICollectionMutationService
 {
     private int calls;

@@ -5,9 +5,9 @@ using Microsoft.Extensions.Logging;
 namespace Grimoire.Server.IntegrationTests.Diagnostics;
 
 /// <summary>
-/// The event registry stays collision-free while concurrent lanes add events: every
-/// <see cref="LoggerMessageAttribute"/> event id in the server is unique, and every event in
-/// the catalog operations block sits in a lane sub-block assigned by task 4.1 or 5.1.
+/// The event registry stays collision-free: every <see cref="LoggerMessageAttribute"/>
+/// event id in the server is unique, and every event in the catalog operations block sits
+/// in its assigned sub-block.
 /// </summary>
 public sealed class DiagnosticEventRegistryTests
 {
@@ -157,8 +157,7 @@ public sealed class DiagnosticEventRegistryTests
     }
 
     /// <summary>
-    /// Redaction for every catalog operations and jobs event, <c>1500</c>–<c>1699</c> (design
-    /// Decision 13): each value is a number, flag, identity, or a string from the closed set of
+    /// Redaction for every catalog operations and jobs event, <c>1500</c>–<c>1699</c>: each value is a number, flag, identity, or a string from the closed set of
     /// token names below, which the wrappers reduce to safe tokens or base names. No event can
     /// carry a body, payload, arguments, server-local path, URL, address, credential, or
     /// free-text message.
@@ -226,7 +225,7 @@ public sealed class DiagnosticEventRegistryTests
     }
 
     /// <summary>
-    /// The collection block, <c>1700</c>–<c>1799</c> (migrate-collection design Decision 12):
+    /// The collection block, <c>1700</c>–<c>1799</c>:
     /// three disjoint sub-blocks inside it, and exactly the declared events, each in the
     /// server's one event registry.
     /// </summary>
@@ -347,7 +346,7 @@ public sealed class DiagnosticEventRegistryTests
     }
 
     /// <summary>
-    /// The analytics block, <c>2000</c>–<c>2099</c> (migrate-analytics design Decision 17):
+    /// The analytics block, <c>2000</c>–<c>2099</c>:
     /// seven contiguous, disjoint sub-blocks, a reserved tail no event may use, and every
     /// analytics event inside its sub-blocks.
     /// </summary>
@@ -378,7 +377,7 @@ public sealed class DiagnosticEventRegistryTests
     }
 
     /// <summary>
-    /// The decks block, <c>1800</c>–<c>1899</c> (migrate-decks-and-import design Decision 14):
+    /// The decks block, <c>1800</c>–<c>1899</c>:
     /// three contiguous, disjoint sub-blocks, an unused tail no event may use, and every decks
     /// event inside its sub-blocks.
     /// </summary>

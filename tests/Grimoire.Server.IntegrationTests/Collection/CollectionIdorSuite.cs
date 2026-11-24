@@ -11,8 +11,7 @@ using static Grimoire.Server.IntegrationTests.Collection.CollectionHttp;
 namespace Grimoire.Server.IntegrationTests.Collection;
 
 /// <summary>
-/// Owner-hidden collection access on both transports (migrate-collection design
-/// Decision 6), for every operation × {own, another owner's, absent, malformed}:
+/// Owner-hidden collection access on both transports, for every operation × {own, another owner's, absent, malformed}:
 /// <list type="bullet">
 /// <item>the owner comes only from the authenticated user, never from a body member, query
 /// parameter, or header;</item>
@@ -163,7 +162,7 @@ public abstract class CollectionIdorSuite
 
     /// <summary>
     /// A body without a <c>card</c> member is refused before the identifier and ownership
-    /// (migrate-collection design Decision 7, "Missing card wrapper on update"): another
+    /// (scenario "Missing card wrapper on update"): another
     /// owner's copy, an absent copy, and an owned copy all answer the exact public <c>400</c>
     /// on both verbs, and the browser <c>card</c> validation problem, without any service
     /// call, so nothing anyone holds changes.
@@ -511,7 +510,7 @@ public abstract class CollectionIdorSuite
     }
 }
 
-/// <summary>The IDOR suite against the in-memory services (Slice 3 Lane T).</summary>
+/// <summary>The IDOR suite against the in-memory services.</summary>
 public sealed class CollectionIdorInMemoryTests : CollectionIdorSuite
 {
     internal override Task<CollectionTransportWorld> CreateWorldAsync() =>
@@ -533,7 +532,7 @@ public sealed class CollectionIdorPostgreSqlTests(PostgreSqlFixture fixture) : C
     /// <summary>
     /// An owner deleted after authentication makes the insert fail on
     /// <c>cards_user_id_fkey</c>; both transports answer the documented not-found, not a
-    /// <c>500</c>, and nothing is written (migrate-collection design Decision 11).
+    /// <c>500</c>, and nothing is written.
     /// </summary>
     [Fact]
     public async Task ACreateForADeletedOwnerIsNotFoundOnBothTransports()

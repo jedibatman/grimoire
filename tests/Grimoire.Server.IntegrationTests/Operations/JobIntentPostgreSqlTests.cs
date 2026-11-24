@@ -8,7 +8,7 @@ using Quartz;
 namespace Grimoire.Server.IntegrationTests.Operations;
 
 /// <summary>
-/// Decision 14's in-process failure injection, atomic intent and uniqueness: cases 1, 2, 6,
+/// In-process failure injection, atomic intent and uniqueness: cases 1, 2, 6,
 /// 7, and 8. Each case asserts the business-effect count, the job's terminal state and
 /// attempts, and that no trigger is orphaned.
 /// </summary>
@@ -206,7 +206,7 @@ public sealed class JobIntentPostgreSqlTests(PostgreSqlFixture fixture, ITestOut
     }
 
     /// <summary>
-    /// The before-schedule continuation (task 4.1, for Decision 9's signal evaluation): it runs
+    /// The before-schedule continuation, which signal evaluation uses: it runs
     /// once, on the caller's transaction, after the job row exists and before its trigger, so
     /// a business row can link the job and the schedule stays last; on a partition conflict it
     /// gets the existing job and nothing is scheduled.

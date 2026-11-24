@@ -21,13 +21,13 @@ using Quartz;
 namespace Grimoire.Server.IntegrationTests.Operations;
 
 /// <summary>
-/// Decision 14's case 21, on real time (it waits on a real database lock and Quartz's firing
+/// Failure-injection case 21, on real time (it waits on a real database lock and Quartz's firing
 /// loop): an enqueue and a signal evaluation, each held at a test-released fault-point gate
 /// before its enlisted schedule, do not delay an unrelated serial trigger that falls due while
 /// they are held; and a command interceptor fails the case if any business command runs on
 /// the transaction after the enlisted schedule. The enqueue's own
 /// <see cref="OperationsFaultPoint.AfterEnqueueSchedule"/> marks each flow scheduled. The
-/// signal evaluation is the real Slice 4 <c>catalog.signal</c> job on a started worker, whose
+/// signal evaluation is the real <c>catalog.signal</c> job on a started worker, whose
 /// <see cref="CatalogDbContext"/> carries the interceptor.
 /// </summary>
 [Collection(OperationsPostgreSqlTestGroup.Name)]
@@ -118,8 +118,8 @@ public sealed class JobLockHoldPostgreSqlTests(PostgreSqlFixture fixture, ITestO
     /// <summary>
     /// One business flow on its own <c>READ COMMITTED</c> transaction: business writes first,
     /// either before the plain enqueue or, with <paramref name="continuation"/>, in the
-    /// enqueue's before-schedule continuation linked to the new job, as Decision 9's signal
-    /// evaluation shapes it; then the enlisted schedule as the last statement, then commit.
+    /// enqueue's before-schedule continuation linked to the new job, as signal evaluation
+    /// shapes it; then the enlisted schedule as the last statement, then commit.
     /// </summary>
     private async Task<long> RunFlowAsync(
         OperationsNode node,
@@ -176,7 +176,7 @@ public sealed class JobLockHoldPostgreSqlTests(PostgreSqlFixture fixture, ITestO
     }
 
     /// <summary>
-    /// Case 21 against the real Slice 4 signal command: a started worker runs a
+    /// Case 21 against the real signal command: a started worker runs a
     /// <c>catalog.signal</c> job whose evaluation queues a snapshot refresh, and is held at
     /// <see cref="OperationsFaultPoint.BeforeEnqueueSchedule"/> with its evaluation row and the
     /// new refresh job written and its completion recorded. While held, nothing holds

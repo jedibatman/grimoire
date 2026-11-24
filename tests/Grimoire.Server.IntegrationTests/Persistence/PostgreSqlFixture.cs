@@ -45,10 +45,10 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         .WithDatabase(AdminDatabase)
         .WithUsername(AdminUsername)
         .WithPassword(AdminPassword)
-        // autovacuum=off: an autovacuum worker on the target database can appear as a
+        // autovacuum=off: an autovacuum worker on the fixture database can appear as a
         // hidden session and trip the re-stamp's no-other-sessions check.
-        // pg_stat_statements: the cross-runtime SQL capture (Task 7.1) sees raw Npgsql
-        // statements as well as EF ones. The extension itself lives in the postgres database.
+        // pg_stat_statements: preloaded so statement capture sees raw Npgsql statements
+        // as well as EF ones. The extension itself lives in the postgres database.
         .WithCommand(
             "-c", "allow_system_table_mods=on",
             "-c", "autovacuum=off",
@@ -88,7 +88,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         await _container.DisposeAsync();
     }
 
-    /// <summary>Recreates the two roles and an empty target database the migration role owns.</summary>
+    /// <summary>Recreates the two roles and an empty fixture database the migration role owns.</summary>
     public async Task ResetAsync(CancellationToken cancellationToken = default)
     {
         await _resetGate.WaitAsync(cancellationToken);
@@ -106,7 +106,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     }
 
     /// <summary>
-    /// Makes the target database a migrated one holding the v3 read fixture, unless it
+    /// Makes the fixture database a migrated one holding the catalog read fixture, unless it
     /// already is one since the last reset: the catalog read tests' starting state.
     /// </summary>
     public async Task EnsureCatalogDataAsync(CancellationToken cancellationToken = default)
@@ -119,7 +119,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         await ResetWithCatalogDataAsync(cancellationToken);
     }
 
-    /// <summary>Resets the target database, runs <c>migrate</c>, and loads the v3 read fixture.</summary>
+    /// <summary>Resets the fixture database, runs <c>migrate</c>, and loads the catalog read fixture.</summary>
     public async Task ResetWithCatalogDataAsync(CancellationToken cancellationToken = default)
     {
         await ResetAsync(cancellationToken);
@@ -233,7 +233,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         Assert.Equal(1, await command.ExecuteNonQueryAsync(cancellationToken));
     }
 
-    /// <summary>Runs SQL as the migration role, which owns the target database's objects.</summary>
+    /// <summary>Runs SQL as the migration role, which owns the fixture database's objects.</summary>
     public async Task ExecuteMigratorAsync(string sql, CancellationToken cancellationToken)
     {
         await using var connection = new NpgsqlConnection(MigratorConnectionString);
@@ -242,8 +242,8 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     }
 
     /// <summary>
-    /// Loads the data-only v3 read fixture into a target database <c>migrate</c> has
-    /// already given the v3 catalog shape, as the migration role.
+    /// Loads the data-only catalog read fixture into a fixture database <c>migrate</c> has
+    /// already given the catalog shape, as the migration role.
     /// </summary>
     public Task LoadCatalogDataAsync(CancellationToken cancellationToken)
     {
@@ -274,8 +274,8 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         File.ReadAllText(CatalogDataFixturePath, Encoding.UTF8));
 
     /// <summary>
-    /// The hand-written reference for the web-role grants <c>migrate</c> applies
-    /// (design Decision 4, step 7), for comparison with its privilege snapshot.
+    /// The hand-written reference for the web-role grants <c>migrate</c> applies, for
+    /// comparison with its privilege snapshot.
     /// </summary>
     public async Task GrantWebPrivilegesAsync(
         CancellationToken cancellationToken = default)
@@ -375,7 +375,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         ];
     });
 
-    /// <summary>Runs the full <c>migrate</c>, including the marker, against the target.</summary>
+    /// <summary>Runs the full <c>migrate</c>, including the marker, against the fixture database.</summary>
     internal Task MigrateAsync(
         CancellationToken cancellationToken,
         MigrationArguments? arguments = null,
@@ -438,16 +438,16 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         await context.Database.MigrateAsync(cancellationToken);
     }
 
-    /// <summary>The target database's server identity, as the preflight prints it.</summary>
+    /// <summary>The fixture database's server identity, as the preflight prints it.</summary>
     public async Task<DatabaseIdentity> ReadDatabaseIdentityAsync(CancellationToken cancellationToken)
     {
         await using var connection = new NpgsqlConnection(AdminConnectionString);
         await connection.OpenAsync(cancellationToken);
         return await DatabaseIdentity.TryReadAsync(connection, null, cancellationToken)
-            ?? throw new InvalidOperationException("The target identity is unreadable.");
+            ?? throw new InvalidOperationException("The database identity is unreadable.");
     }
 
-    /// <summary>A full schema-and-data <c>pg_dump</c> of the target database.</summary>
+    /// <summary>A full schema-and-data <c>pg_dump</c> of the fixture database.</summary>
     public Task<string> DumpDatabaseAsync(CancellationToken cancellationToken)
     {
         return DumpAsync(DatabaseName, cancellationToken);
@@ -469,7 +469,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     }
 
     /// <summary>
-    /// Connects a logical-replication walsender, a non-client backend, to the target
+    /// Connects a logical-replication walsender, a non-client backend, to the fixture
     /// database as the migration role (temporarily granted <c>REPLICATION</c>, over the
     /// container's local socket), so the role can see its backend type. Disposing the
     /// result terminates it and takes the attribute back.
@@ -555,9 +555,9 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     }
 
     /// <summary>
-    /// Copies the target database to <see cref="RestoredDatabaseName"/> with
+    /// Copies the fixture database to <see cref="RestoredDatabaseName"/> with
     /// <c>CREATE DATABASE ... TEMPLATE</c>, as a restore under a new name would, and
-    /// returns the settings that point every target connection at the copy.
+    /// returns the settings that point every application connection at the copy.
     /// </summary>
     public async Task<Dictionary<string, string?>> RestoreDatabaseCopyAsync(CancellationToken cancellationToken)
     {
@@ -587,7 +587,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         return DumpAsync(RestoredDatabaseName, cancellationToken);
     }
 
-    /// <summary>A target-database connection string for another login role.</summary>
+    /// <summary>A fixture-database connection string for another login role.</summary>
     public string BuildConnectionString(string username, string password)
     {
         return BuildConnectionString(DatabaseName, username, password);

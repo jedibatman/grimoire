@@ -6,8 +6,8 @@ using Grimoire.Server.IntegrationTests.OpenApi;
 namespace Grimoire.Server.IntegrationTests.Catalog;
 
 /// <summary>
-/// The development bootstrap catalog under <c>/app-api/bootstrap/catalog</c> is retired
-/// (design Decision 6): neither OpenAPI document names a bootstrap route, tag,
+/// The development bootstrap catalog under <c>/app-api/bootstrap/catalog</c> is retired:
+/// neither OpenAPI document names a bootstrap route, tag,
 /// operation, or extension, and every former path, signed in or not, falls to the
 /// <c>/app-api</c> boundary fallback without reaching readiness or the read service.
 /// </summary>
@@ -90,7 +90,7 @@ public sealed class BootstrapRetirementTests
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         using var problem = JsonDocument.Parse(body);
         Assert.Equal(404, problem.RootElement.GetProperty("status").GetInt32());
-        Assert.Equal("Target API endpoint not found", problem.RootElement.GetProperty("title").GetString());
+        Assert.Equal("API endpoint not found", problem.RootElement.GetProperty("title").GetString());
         Assert.Equal("urn:grimoire:problem:app-api", problem.RootElement.GetProperty("instance").GetString());
         Assert.DoesNotContain("bootstrap", body, StringComparison.OrdinalIgnoreCase);
 

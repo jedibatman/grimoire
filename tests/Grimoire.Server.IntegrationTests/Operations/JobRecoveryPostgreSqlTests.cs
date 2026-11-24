@@ -10,7 +10,7 @@ using Quartz;
 namespace Grimoire.Server.IntegrationTests.Operations;
 
 /// <summary>
-/// Decision 14's in-process failure injection, stops and recovery: cases 3, 4, 12, 13, 14,
+/// In-process failure injection, stops and recovery: cases 3, 4, 12, 13, 14,
 /// 16, 19, and 20, plus the reconciler's errored-trigger, paging, lapsed check-in, and
 /// unregistered recovering-fire rules. "Either recovery path" is proven path by path: Quartz
 /// recovery (a recovering fire applies the single recovery rule) and the reconciler's

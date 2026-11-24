@@ -4,7 +4,7 @@ namespace Grimoire.Server.IntegrationTests.Persistence;
 // own PostgreSqlFixture and container, and runs beside the other collections; tests inside one
 // collection still run one at a time.
 
-/// <summary>Platform persistence, readiness, the target-database guard, and HTTP checks that need PostgreSQL.</summary>
+/// <summary>Platform persistence, readiness, the database guard, and HTTP checks that need PostgreSQL.</summary>
 [CollectionDefinition(Name)]
 public sealed class PersistencePostgreSqlTestGroup : ICollectionFixture<PostgreSqlFixture>
 {

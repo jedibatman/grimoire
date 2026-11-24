@@ -14,8 +14,8 @@ using static Grimoire.Server.IntegrationTests.Catalog.Ingestion.IngestionTestSup
 namespace Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 
 /// <summary>
-/// The host-only <c>catalog-seed-refresh</c> command (design Decision 8) over a stubbed
-/// Scryfall source: Phoenix's descending order and manifest, byte-deterministic output,
+/// The host-only <c>catalog-seed-refresh</c> command over a stubbed Scryfall source: the
+/// descending card order and the manifest, byte-deterministic output,
 /// <c>.tmp</c> promotion with the manifest last, and the symbology copy rewrite.
 /// </summary>
 public sealed class CatalogSeedRefreshCommandTests : IDisposable
@@ -85,7 +85,7 @@ public sealed class CatalogSeedRefreshCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task ALiveRefreshFetchesInPhoenixOrderAndWritesTheBundle()
+    public async Task ALiveRefreshFetchesInOrderAndWritesTheBundle()
     {
         var output = _scratch.Combine("out");
 
@@ -111,15 +111,15 @@ public sealed class CatalogSeedRefreshCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task CardsKeepEveryValidRowInPhoenixDescendingOrder()
+    public async Task CardsKeepEveryValidRowInDescendingOrder()
     {
         var output = _scratch.Combine("out");
 
         await Command().RunAsync(new CatalogSeedRefreshArguments(output, null, false), TestContext.Current.CancellationToken);
 
         // No release date sorts as 9999-12-31; a missing set type as "zzz"; equal keys keep
-        // Phoenix's reversed accumulation, so the later duplicate comes first; the row
-        // missing its name is dropped.
+        // reversed input order, so the later duplicate comes first; the row missing its name
+        // is dropped.
         Assert.Equal(
             ["undated", "2021", "2020-duplicate-second", "2020-duplicate-first", "2020-core", "other-oracle"],
             Markers(ReadCards(output)));
@@ -146,7 +146,7 @@ public sealed class CatalogSeedRefreshCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task TheManifestHasPhoenixKeysInSortedOrder()
+    public async Task TheManifestHasItsKeysInSortedOrder()
     {
         var output = _scratch.Combine("out");
 
@@ -268,7 +268,7 @@ public sealed class CatalogSeedRefreshCommandTests : IDisposable
     [InlineData("default-cards-.json", "local://default-cards-.json")]
     [InlineData("default-cards-20261121100620.jsonl.gz", "https://data.scryfall.io/default-cards/default-cards-20261121100620.jsonl.gz")]
     [InlineData("default-cards-20261121100620.jsonl", "https://data.scryfall.io/default-cards/default-cards-20261121100620.jsonl.gz")]
-    public void LocalCardFileNamesMapToPhoenixDownloadUris(string name, string expected)
+    public void LocalCardFileNamesMapToDownloadUris(string name, string expected)
     {
         var path = _scratch.Write(name, "[]"u8.ToArray());
 

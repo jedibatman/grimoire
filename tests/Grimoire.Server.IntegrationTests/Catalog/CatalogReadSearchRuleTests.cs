@@ -4,8 +4,8 @@ using Grimoire.Server.Features.Catalog.Internal.Rules;
 namespace Grimoire.Server.IntegrationTests.Catalog;
 
 /// <summary>
-/// Search-text rules and the Elixir text semantics they port (design Decision 4 parity
-/// hazards and target fix 1), plus the read service's criteria and page-meta helpers.
+/// Search-text rules and the Unicode text semantics they rely on, plus the read service's
+/// criteria and page-meta helpers.
 /// Pure unit tests: no database.
 /// </summary>
 public sealed class CatalogReadSearchRuleTests
@@ -16,17 +16,16 @@ public sealed class CatalogReadSearchRuleTests
     [InlineData("JÖTUN", "jötun")]
     [InlineData("Straße", "straße")]
     [InlineData("\U00010400", "\U00010428")]
-    public void DowncaseFollowsElixirDefaultMode(string value, string expected)
+    public void DowncaseFollowsUnicodeDefaultMapping(string value, string expected)
     {
-        // Elixir's default String.downcase maps every sigma to σ (no final-sigma context)
+        // Default full lowercase mapping turns every sigma into σ (no final-sigma context)
         // and İ to i + U+0307, and lowercases astral letters such as Deseret.
         Assert.Equal(expected, CatalogText.Downcase(value));
     }
 
     /// <summary>
-    /// Expected values come from Elixir 1.20.5 (Unicode 17) <c>String.upcase/1</c>: the
-    /// unconditional SpecialCasing expansions, dotless i, every sigma to capital sigma,
-    /// and İ left as it is.
+    /// Expected values follow Unicode 17 default full uppercase mapping: the unconditional
+    /// SpecialCasing expansions, dotless i, every sigma to capital sigma, and İ left as it is.
     /// </summary>
     [Theory]
     [InlineData("neo", "NEO")]
@@ -47,7 +46,7 @@ public sealed class CatalogReadSearchRuleTests
     [InlineData("ǆ", "Ǆ")]
     [InlineData("\U00010428", "\U00010400")]
     [InlineData("", "")]
-    public void UpcaseFollowsElixirDefaultMode(string value, string expected)
+    public void UpcaseFollowsUnicodeDefaultMapping(string value, string expected)
     {
         Assert.Equal(expected, CatalogText.Upcase(value));
     }
@@ -56,7 +55,7 @@ public sealed class CatalogReadSearchRuleTests
     public void CaseChangesKeepUnpairedSurrogatesForTheStorabilityCheck()
     {
         // A fact rather than a theory: lone surrogates do not survive theory-data
-        // serialization. Elixir passes undecodable input through its case functions.
+        // serialization. Undecodable input passes through the case functions unchanged.
         Assert.Equal("A\uD800B", CatalogText.Upcase("a\uD800b"));
         Assert.Equal("\uDC00SS", CatalogText.Upcase("\uDC00ß"));
         Assert.Equal("a\uD800b", CatalogText.Downcase("A\uD800B"));
@@ -135,7 +134,7 @@ public sealed class CatalogReadSearchRuleTests
     [InlineData("100% under_score\\", "%100\\% under\\_score\\\\%")]
     public void ContainsPatternEscapesWildcardsAndTheEscape(string value, string expected)
     {
-        // Target fix 1: Phoenix interpolated the value unescaped.
+        // The value is never interpolated unescaped.
         Assert.Equal(expected, CatalogSearchProductRule.ContainsPattern(value));
     }
 

@@ -15,7 +15,7 @@ namespace Grimoire.Server.IntegrationTests.Collection;
 
 /// <summary>
 /// Every collection service outcome through both transports, driven by scripted service
-/// doubles (migrate-collection design Decisions 6, 7, and 12): the envelope or Problem,
+/// doubles: the envelope or Problem,
 /// status, <c>Location</c>, and empty <c>204</c> of each outcome; the summary, list
 /// <c>meta</c>, and item <c>print</c> field by field; what the endpoints pass the services;
 /// the <c>500</c> envelope with <c>X-Trace-Id</c>; literal routes over the fallbacks; and
@@ -466,8 +466,8 @@ public sealed class CollectionTransportOutcomeTests
     }
 
     /// <summary>
-    /// A duplicated top-level <c>card</c> member keeps the last one, as Phoenix's JSON
-    /// decoder does when it builds the parameter map.
+    /// A duplicated top-level <c>card</c> member keeps the last one when the parameter map
+    /// is built.
     /// </summary>
     [Fact]
     public async Task ADuplicatedCardMemberKeepsTheLastOne()

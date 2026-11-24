@@ -4,7 +4,7 @@ namespace Grimoire.Server.IntegrationTests.Catalog;
 
 /// <summary>
 /// The display-print key, families, featured-print choice, grouping, and the special-print
-/// rule (design Decision 4 parity hazards and target fix 3). Pure unit tests.
+/// rule. Pure unit tests.
 /// </summary>
 public sealed class CatalogReadDisplayPrintRuleTests
 {
@@ -117,8 +117,7 @@ public sealed class CatalogReadDisplayPrintRuleTests
     [Fact]
     public void TheIdTieBreakComparesLowercaseHyphenatedStringsNotGuids()
     {
-        // Phoenix held ids as strings, so the tie-break is the ordinal order of the
-        // lowercase hyphenated form; the fixture's Ledger Clerk ids straddle the signed
+        // The tie-break is the ordinal order of the lowercase hyphenated id string; the fixture's Ledger Clerk ids straddle the signed
         // 32-bit boundary (7fffffff / 80000000) that a signed Guid comparison would invert.
         var upper = Guid.Parse("000000A0-0000-4000-8000-000000000000");
         Assert.Equal("000000a0-0000-4000-8000-000000000000", DisplayPrintProductRule.IdKey(upper));
@@ -242,7 +241,7 @@ public sealed class CatalogReadDisplayPrintRuleTests
         string? columnSetName,
         bool expected)
     {
-        // Target fix 3: every reported is_special_print uses this one rule.
+        // Every reported is_special_print uses this one rule.
         Assert.Equal(
             expected,
             SpecialPrintProductRule.IsSpecial(ProviderPayload.Parse(payload), columnLayout, columnSetType, columnSetName));

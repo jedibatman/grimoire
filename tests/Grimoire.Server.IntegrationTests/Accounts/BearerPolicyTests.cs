@@ -12,8 +12,8 @@ using Microsoft.Extensions.Hosting;
 namespace Grimoire.Server.IntegrationTests.Accounts;
 
 /// <summary>
-/// The bearer policies and the <c>/api/v1</c> envelopes (design Decision 13, Task 6.5) and
-/// their rows of the Decision 18 security table: every envelope, scope independence,
+/// The bearer policies and the <c>/api/v1</c> envelopes and
+/// their security cases: every envelope, scope independence,
 /// scheme crossing, an ID token as a bearer, deleted-user, post-password-replacement, and
 /// demoted-administrator tokens, and the fallback policy and current-user contract on an
 /// endpoint without a policy. Tokens come from a real PKCE flow through the provider in

@@ -11,15 +11,14 @@ using Quartz;
 namespace Grimoire.Server.IntegrationTests.Operations;
 
 /// <summary>
-/// Shared steps for the Quartz.NET entry spike (migrate-catalog-ingestion-operations
-/// design Decision 2): a migrated target database, test job rows, the per-queue runner's
+/// Shared steps for the Quartz.NET entry spike: a migrated database, test job rows, the per-queue runner's
 /// job and attempt triggers, and reads of the job store.
 /// </summary>
 internal static class OperationsSpikeDatabase
 {
     public const string SpikeGroup = "spike";
 
-    /// <summary>A fresh target database after a full <c>migrate</c>, which grants the web role.</summary>
+    /// <summary>A fresh database after a full <c>migrate</c>, which grants the web role.</summary>
     public static async Task ResetAndMigrateAsync(PostgreSqlFixture fixture, CancellationToken cancellationToken)
     {
         await fixture.ResetAsync(cancellationToken);
@@ -198,7 +197,7 @@ internal static class OperationsSpikeDatabase
             ("pattern", namePattern));
     }
 
-    /// <summary>The durable per-queue job of design Decision 5, running the spike's runner.</summary>
+    /// <summary>The durable per-queue job, running the spike's runner.</summary>
     public static IJobDetail QueueJob(string queue)
     {
         return JobBuilder.Create<SpikeQueuedJobRunner>()

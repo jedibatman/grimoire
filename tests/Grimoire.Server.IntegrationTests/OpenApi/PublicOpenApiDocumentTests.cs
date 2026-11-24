@@ -6,8 +6,7 @@ using Microsoft.Extensions.Hosting;
 namespace Grimoire.Server.IntegrationTests.OpenApi;
 
 /// <summary>
-/// The checked-in public document, <c>openapi/grimoire-public.json</c> (design
-/// Decision 7): its separation from the application document, its security scheme and
+/// The checked-in public document, <c>openapi/grimoire-public.json</c>: its separation from the application document, its security scheme and
 /// operations, and that <c>/api/openapi</c> serves exactly its bytes. The server build
 /// regenerates it and fails on any byte difference.
 /// </summary>
@@ -111,7 +110,7 @@ public sealed class PublicOpenApiDocumentTests
     }
 
     /// <summary>
-    /// Every catalog operation names its Phoenix operation id, requires <c>catalog:read</c>,
+    /// Every catalog operation names its published operation id, requires <c>catalog:read</c>,
     /// answers JSON only, and declares the failure statuses the transport can produce.
     /// </summary>
     [Fact]
@@ -158,9 +157,9 @@ public sealed class PublicOpenApiDocumentTests
     }
 
     /// <summary>
-    /// The collection card operations (migrate-collection design Decision 7): Phoenix's
-    /// operation ids, <c>cards:read</c> for reads and <c>cards:write</c> for writes, a required
-    /// JSON <c>card</c> envelope on create and both update methods, the Phoenix error envelope
+    /// The collection card operations: their published operation ids, <c>cards:read</c> for
+    /// reads and <c>cards:write</c> for writes, a required JSON <c>card</c> envelope on create
+    /// and both update methods, the public <c>errors</c> envelope
     /// for every refusal, the field-keyed <c>422</c>, and a bodiless <c>204</c> on delete.
     /// </summary>
     [Fact]
@@ -243,8 +242,8 @@ public sealed class PublicOpenApiDocumentTests
 
     /// <summary>
     /// The administrator import (public-api <c>Administrator Catalog Import Contract</c>):
-    /// Phoenix's operation id, the <c>catalog:admin</c> scope, a required JSON
-    /// <c>CatalogImportRequest</c>, the <c>202</c> summary envelope, the Phoenix error
+    /// its published operation id, the <c>catalog:admin</c> scope, a required JSON
+    /// <c>CatalogImportRequest</c>, the <c>202</c> summary envelope, the public <c>errors</c>
     /// envelope for every refusal, and the field-keyed <c>422</c>.
     /// </summary>
     [Fact]
@@ -304,8 +303,8 @@ public sealed class PublicOpenApiDocumentTests
 
     /// <summary>
     /// Every response of every public operation declares the required <c>X-Trace-Id</c>
-    /// string header (design Decision 6), so a client can correlate an answer whose body is
-    /// the Phoenix-exact envelope.
+    /// string header, so a client can correlate an answer whose body is the public
+    /// <c>errors</c> envelope.
     /// </summary>
     [Fact]
     public void EveryResponseDeclaresTheTraceIdHeader()

@@ -8,7 +8,7 @@ namespace Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 
 /// <summary>
 /// The committed seed bundle through the streaming reader, set resolution, print
-/// normalization, and the finalize passes, with no database (tasks 4.2 and 4.3). The counts
+/// normalization, and the finalize passes, with no database. The counts
 /// must match the bundle's manifest.
 /// </summary>
 public sealed class CatalogSeedImportTests
@@ -34,19 +34,18 @@ public sealed class CatalogSeedImportTests
     }
 
     /// <summary>
-    /// Edge cases the seed lacks, against rows Phoenix's own code produced from the same
-    /// files: skip summary order, duplicate ids, face names, image fallback, JSON-number and
+    /// Edge cases the seed lacks, against the expected rows in the edge fixture: skip
+    /// summary order, duplicate ids, face names, image fallback, JSON-number and
     /// empty prices, finish flags, invalid dates, set fallbacks, parent and cyclic set
     /// families, variation chains, cycles, and outside parents, and the featured pick with
     /// special, preview, and non-Standard prints.
     /// </summary>
     [Fact]
-    public async Task EdgeCasesMatchRowsPhoenixProducedFromTheSameFiles()
+    public async Task EdgeCasesMatchTheFixtureRows()
     {
-        var expected = await File.ReadAllLinesAsync(FixturePath("phoenix-edge-rows.tsv"), TestContext.Current.CancellationToken);
-        // The one designed difference ("Variation-cycle roots" in the design's deviation
-        // table): Phoenix roots the 07 <-> 08 cycle at whichever print its unordered SELECT
-        // visits first (08 here); the target always picks the smallest id, 07.
+        var expected = await File.ReadAllLinesAsync(FixturePath("catalog-edge-rows.tsv"), TestContext.Current.CancellationToken);
+        // The fixture rows root the 07 <-> 08 cycle at 08; the import always roots a
+        // variation cycle at its smallest id, 07, so those two expected rows are rewritten.
         foreach (var cycleMember in new[] { "c0000000-0000-4000-8000-000000000007", "c0000000-0000-4000-8000-000000000008" })
         {
             var index = Array.FindIndex(expected, line => line.StartsWith($"P\t{cycleMember}\t", StringComparison.Ordinal));
@@ -54,7 +53,7 @@ public sealed class CatalogSeedImportTests
             expected[index] = expected[index][..expected[index].LastIndexOf('\t')] + "\tc0000000-0000-4000-8000-000000000007";
         }
 
-        var (actual, _, _, _) = await ImportAsync(FixturePath("phoenix-edge-cards.json"), FixturePath("phoenix-edge-sets.json"), DumpDate(expected));
+        var (actual, _, _, _) = await ImportAsync(FixturePath("catalog-edge-cards.json"), FixturePath("catalog-edge-sets.json"), DumpDate(expected));
 
         AssertSameLines(expected, actual);
     }
@@ -70,11 +69,11 @@ public sealed class CatalogSeedImportTests
         var mismatches = expected.Zip(actual).Where(pair => pair.First != pair.Second).Take(5).ToList();
         Assert.True(
             mismatches.Count == 0,
-            string.Join("\n", mismatches.Select(pair => $"phoenix: {pair.First}\ntarget:  {pair.Second}")));
+            string.Join("\n", mismatches.Select(pair => $"expected: {pair.First}\nactual:   {pair.Second}")));
         Assert.Equal(expected.Length, actual.Count);
     }
 
-    /// <summary>The canonical lines the Phoenix dump script writes, in the same order.</summary>
+    /// <summary>The canonical lines in the edge fixture's format and order.</summary>
     private static async Task<(List<string> Lines, CatalogStreamResult Result, CatalogFinalizePlan Plan, CatalogResolvedSets Sets)> ImportAsync(
         string cardsPath,
         string setsPath,

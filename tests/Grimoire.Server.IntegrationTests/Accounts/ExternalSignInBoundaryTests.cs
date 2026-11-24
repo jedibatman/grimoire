@@ -16,8 +16,8 @@ namespace Grimoire.Server.IntegrationTests.Accounts;
 
 /// <summary>
 /// The <c>/auth</c> boundary with no platform database: the route table, the closed-gate
-/// answers, the redacted fallback, and the provider configuration rules that fail startup
-/// (design Decision 9). Ceremonies against a provider live in
+/// answers, the redacted fallback, and the provider configuration rules that fail startup.
+/// Ceremonies against a provider live in
 /// <see cref="AccountExternalSignInPostgreSqlTests"/>.
 /// </summary>
 public sealed class ExternalSignInBoundaryTests
@@ -181,7 +181,7 @@ public sealed class ExternalSignInBoundaryTests
                 .ClientSecret);
     }
 
-    /// <summary>A provider configuration that breaks a Decision 9 rule fails startup, and the rule is named.</summary>
+    /// <summary>A provider configuration that breaks a configuration rule fails startup, and the rule is named.</summary>
     [Theory]
     [InlineData("google", "http://accounts.example.test", "client_secret_basic", "s3cr3t-value", "https")]
     [InlineData("google", "https://accounts.example.test/?x=1", "client_secret_basic", "s3cr3t-value", "Authority")]

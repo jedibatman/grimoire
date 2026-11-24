@@ -9,9 +9,9 @@ using static Grimoire.Server.IntegrationTests.Catalog.Ingestion.IngestionTestSup
 namespace Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 
 /// <summary>
-/// The Scryfall source over a stubbed handler: Phoenix's headers, base URL, and error
-/// semantics; the set digest over the fetched bytes (design Decision 10); and the cache
-/// download through a <c>.part</c> file with unvalidated reuse (design Decision 7).
+/// The Scryfall source over a stubbed handler: request headers, base URL, and error
+/// semantics; the set digest over the fetched bytes; and the cache download through a
+/// <c>.part</c> file with unvalidated reuse.
 /// </summary>
 public sealed class ScryfallHttpSourceTests : IDisposable
 {
@@ -24,7 +24,7 @@ public sealed class ScryfallHttpSourceTests : IDisposable
     public void Dispose() => _scratch.Dispose();
 
     [Fact]
-    public async Task RequestsCarryPhoenixHeadersAgainstTheConfiguredBaseUrl()
+    public async Task RequestsCarryTheClientHeadersAgainstTheConfiguredBaseUrl()
     {
         _handler.Json("/sets", SetsBody, ResponseDate);
         var source = Source(apiBaseUrl: "http://127.0.0.1:9/api/v1");
@@ -32,7 +32,7 @@ public sealed class ScryfallHttpSourceTests : IDisposable
         var document = await source.FetchSetsAsync(TestContext.Current.CancellationToken);
 
         var request = Assert.Single(_handler.Requests);
-        // URI.merge/2 semantics: the absolute path replaces the base path.
+        // RFC 3986 reference resolution: the absolute path replaces the base path.
         Assert.Equal("http://127.0.0.1:9/sets", request.RequestUri!.AbsoluteUri);
         Assert.Equal("http://127.0.0.1:9/sets", document.SourceUri);
         Assert.Equal(ScryfallClientOptions.DefaultUserAgent, request.Headers.NonValidated["user-agent"].ToString());
@@ -94,7 +94,7 @@ public sealed class ScryfallHttpSourceTests : IDisposable
         Assert.Contains("\"size\":512", Encoding.UTF8.GetString(dataset.MetadataJson.Span), StringComparison.Ordinal);
     }
 
-    /// <summary>Design Decision 10, "Scryfall bulk format": the URI and size are read as one pair.</summary>
+    /// <summary>Scryfall bulk format: the URI and size are read as one pair.</summary>
     [Theory]
     [InlineData("""{"type":"default_cards","jsonl_download_uri":"https://data.example.test/d.jsonl.gz","compressed_size":81,"updated_at":"u"}""", "https://data.example.test/d.jsonl.gz", 81L)]
     [InlineData("""{"type":"default_cards","download_uri":"https://data.example.test/d.json","size":512,"jsonl_download_uri":"https://data.example.test/d.jsonl.gz","compressed_size":81}""", "https://data.example.test/d.json", 512L)]
@@ -111,7 +111,7 @@ public sealed class ScryfallHttpSourceTests : IDisposable
     }
 
     [Fact]
-    public async Task AMissingDatasetTypeFailsWithPhoenixMessage()
+    public async Task AMissingDatasetTypeFailsWithANotFoundMessage()
     {
         _handler.Json("/bulk-data", "{\"data\":[{\"type\":\"oracle_cards\"}]}"u8.ToArray());
 

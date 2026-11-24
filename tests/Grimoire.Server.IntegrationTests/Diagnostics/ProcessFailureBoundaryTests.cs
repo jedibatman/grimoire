@@ -133,15 +133,15 @@ public sealed class ProcessFailureBoundaryTests
     }
 
     /// <summary>
-    /// A retired <c>migrate</c> flag is a configuration error before any connection, not
+    /// An unknown <c>migrate</c> flag is a configuration error before any connection, not
     /// an unused key that lets a full <c>migrate</c> run: both connections are unreachable,
     /// so any attempt would fail as <c>migration_failed</c> instead.
     /// </summary>
     [Theory]
-    [InlineData("--print-target-identity")]
-    [InlineData("--restamp-target-marker", "7311234567890123456:grimoire_dev")]
-    [InlineData("--adopt-existing-identity", "7311234567890123456:grimoire_dev")]
-    public async Task RetiredMigrateFlagIsRefusedBeforeAnyConnection(params string[] arguments)
+    [InlineData("--print-server-identity")]
+    [InlineData("--restamp-server-marker", "7311234567890123456:grimoire_dev")]
+    [InlineData("--reuse-existing-identity", "7311234567890123456:grimoire_dev")]
+    public async Task UnknownMigrateFlagIsRefusedBeforeAnyConnection(params string[] arguments)
     {
         var result = await RunServerAsync(
             "migrate",
@@ -209,7 +209,7 @@ public sealed class ProcessFailureBoundaryTests
         }
 
         using var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException("Target process could not be started.");
+            ?? throw new InvalidOperationException("Server process could not be started.");
         var stdoutTask = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
         var stderrTask = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
 
@@ -261,7 +261,7 @@ public sealed class ProcessFailureBoundaryTests
 
         Assert.Equal(1900, root.GetProperty("EventId").GetInt32());
         Assert.Equal("Critical", root.GetProperty("LogLevel").GetString());
-        Assert.Equal("Target process failed.", root.GetProperty("Message").GetString());
+        Assert.Equal("Process failed.", root.GetProperty("Message").GetString());
         var state = root.GetProperty("State");
         Assert.Equal("lifecycle", state.GetProperty("traceId").GetString());
         Assert.Equal(expectedRoute, state.GetProperty("route").GetString());
@@ -279,7 +279,7 @@ public sealed class ProcessFailureBoundaryTests
         }
         catch (JsonException)
         {
-            Assert.Fail("The target process wrote a non-JSON output line.");
+            Assert.Fail("The server process wrote a non-JSON output line.");
             throw;
         }
     }

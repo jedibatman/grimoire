@@ -18,7 +18,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts;
 
 /// <summary>
 /// An in-process upstream OpenID Connect provider on a loopback Kestrel port, for the
-/// upstream rows of the security table (design Decision 9, Task 5.5). It serves
+/// upstream rows of the security table. It serves
 /// discovery, JWKS, an authorization endpoint that answers at once, a token endpoint
 /// that checks the client authentication method, PKCE, and single-use codes, and
 /// UserInfo. Each property below makes the next exchange misbehave in one way.

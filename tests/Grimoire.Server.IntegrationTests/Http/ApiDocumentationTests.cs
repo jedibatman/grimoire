@@ -11,8 +11,8 @@ using Microsoft.Extensions.Logging;
 namespace Grimoire.Server.IntegrationTests.Http;
 
 /// <summary>
-/// The documentation page, its callback, and its guard script (design Decision 8;
-/// public-api <c>Target Interactive API Documentation</c>), through the real composition
+/// The documentation page, its callback, and its guard script (public-api
+/// <c>Interactive API Documentation</c>), through the real composition
 /// root with no platform database: the identity gate is closed, and every documentation
 /// route is still served anonymously with the documentation CSP and no opener policy.
 /// A temporary web root holds a shell, so "not the shell" is a real check.
@@ -297,7 +297,7 @@ public sealed partial class ApiDocumentationTests : IDisposable
     }
 
     /// <summary>
-    /// Route precedence on one host: target API, documentation, and health routes answer
+    /// Route precedence on one host: app API, documentation, and health routes answer
     /// before the shell fallback; <c>/api/{**path}</c> is a Problem Details <c>404</c> and
     /// <c>/api/v1/{**path}</c> the public envelope; only a client route gets the shell.
     /// </summary>

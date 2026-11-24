@@ -42,8 +42,8 @@ public sealed class AccountHttpBoundaryTests
     private const string ConsumePath = "/app-api/account/magic-links/consume";
     private const string CatalogPath = "/app-api/catalog/mtg/cards";
 
-    /// <summary>The seven Decision 5 expected-user exemptions.</summary>
-    private static readonly string[] DecisionFiveExemptions =
+    /// <summary>The seven expected-user exemptions.</summary>
+    private static readonly string[] ExpectedUserExemptions =
     [
         "POST /app-api/account/access-requests",
         "POST /app-api/account/password-sessions",
@@ -54,7 +54,7 @@ public sealed class AccountHttpBoundaryTests
         "DELETE /app-api/account/session"
     ];
 
-    /// <summary>The Decision 13 anonymous <c>/app-api</c> endpoints that exist in this slice.</summary>
+    /// <summary>The anonymous <c>/app-api</c> endpoints.</summary>
     private static readonly string[] AnonymousAppApiEndpoints =
     [
         "* /app-api/{**path}",
@@ -273,15 +273,15 @@ public sealed class AccountHttpBoundaryTests
             endpoint.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
                 .Any(static data => data.Policy == AccountsPolicies.AuthenticatedUser));
 
-        // Exactly the Decision 5 exemptions that exist so far; the rest arrive with their tasks.
-        Assert.Subset(DecisionFiveExemptions.ToHashSet(StringComparer.Ordinal), exempt.ToHashSet(StringComparer.Ordinal));
+        // Exactly the expected-user exemptions that exist.
+        Assert.Subset(ExpectedUserExemptions.ToHashSet(StringComparer.Ordinal), exempt.ToHashSet(StringComparer.Ordinal));
         Assert.Equal(
-            DecisionFiveExemptions.Where(name => endpoints.Any(endpoint => endpoint.Name == name)).Order(StringComparer.Ordinal),
+            ExpectedUserExemptions.Where(name => endpoints.Any(endpoint => endpoint.Name == name)).Order(StringComparer.Ordinal),
             exempt.Order(StringComparer.Ordinal));
     }
 
     /// <summary>
-    /// The <c>/api/v1/**</c> rules (design Decision 13): every endpoint declares an Accounts
+    /// The <c>/api/v1/**</c> rules: every endpoint declares an Accounts
     /// policy or anonymous access; an operation declares at least one <c>ApiScope</c>
     /// policy and never the session-only <c>AuthenticatedUser</c> policy; and no endpoint
     /// carries the browser request protections, which bearer callers never satisfy.
@@ -326,7 +326,7 @@ public sealed class AccountHttpBoundaryTests
 
     /// <summary>
     /// Every settings endpoint needs the session policy and a ten-minute recency check,
-    /// and password replacement a 20-minute one (design Decisions 7 and 8).
+    /// and password replacement a 20-minute one.
     /// </summary>
     [Fact]
     public void SettingsAndPasswordEndpointsDeclareTheirRecencyWindows()
@@ -545,7 +545,7 @@ public sealed class AccountHttpBoundaryTests
     }
 
     /// <summary>
-    /// Slice 2 review obligation: with the gate closed, an authorization-driven
+    /// With the gate closed, an authorization-driven
     /// authenticate, challenge, or forbid never reaches the Accounts handler beyond a
     /// no-result answer. The control run with the gate open proves the probe reaches it.
     /// </summary>
@@ -879,7 +879,7 @@ public sealed class AccountHttpBoundaryTests
     [Theory]
     [InlineData("Development")]
     [InlineData("Production")]
-    public async Task StartupNeedsNoBootstrapPrincipal(string environment)
+    public async Task HostIsLiveWithDefaultAccountSettingsAndNoDatabase(string environment)
     {
         using var factory = CreateFactory(open: false, environment: environment);
         using var client = factory.CreateClient();

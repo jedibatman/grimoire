@@ -62,17 +62,17 @@ public sealed class DatabaseGuardContractTests
     }
 
     /// <summary>
-    /// A retired or unknown flag is refused rather than passed to the host, where it would
+    /// An unknown flag is refused rather than passed to the host, where it would
     /// be an unused configuration key and the run a full <c>migrate</c>.
     /// </summary>
     [Theory]
-    [InlineData("--print-target-identity")]
-    [InlineData("--restamp-target-marker", Identity)]
-    [InlineData("--restamp-target-marker=" + Identity)]
-    [InlineData("--adopt-existing-identity", Identity)]
-    [InlineData("/adopt-existing-identity=" + Identity)]
-    [InlineData("adopt-existing-identity=" + Identity)]
-    [InlineData("--environment=Development", "--print-target-identity")]
+    [InlineData("--print-server-identity")]
+    [InlineData("--restamp-server-marker", Identity)]
+    [InlineData("--restamp-server-marker=" + Identity)]
+    [InlineData("--reuse-existing-identity", Identity)]
+    [InlineData("/reuse-existing-identity=" + Identity)]
+    [InlineData("reuse-existing-identity=" + Identity)]
+    [InlineData("--environment=Development", "--print-server-identity")]
     [InlineData("--print-database-identity", "--x")]
     [InlineData("--ConnectionStrings__Platform=Host=db")]
     [InlineData(Identity)]

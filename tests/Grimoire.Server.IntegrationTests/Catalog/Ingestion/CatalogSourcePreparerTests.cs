@@ -9,7 +9,7 @@ using static Grimoire.Server.IntegrationTests.Catalog.Ingestion.IngestionTestSup
 namespace Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 
 /// <summary>
-/// Source preparation and provenance (design Decision 7, step 1): live, local-file, and
+/// Source preparation and provenance: live, local-file, and
 /// seed sources; a local card file paired with the committed set seed; confinement before
 /// any network call; and the set digest over fetched bytes.
 /// </summary>
@@ -179,17 +179,17 @@ public sealed class CatalogSourcePreparerTests : IDisposable
     }
 
     [Fact]
-    public async Task ASeedManifestWithoutSetProvenanceFallsBackAsPhoenixDoes()
+    public async Task ASeedManifestWithoutSetProvenanceFallsBackToItsDownloadUri()
     {
         var bundle = _scratch.Combine("bundle");
         _scratch.Write(Path.Combine("bundle", CatalogSeedBundle.CardsFileName), Gzip("[]"u8.ToArray()));
         var setsPath = _scratch.Write(Path.Combine("bundle", CatalogSeedBundle.SetsFileName), SetsBody);
         _scratch.Write(Path.Combine("bundle", CatalogSeedBundle.ManifestFileName), Encoding.UTF8.GetBytes(
-            "{\"download_uri\":\"https://example.test/legacy.json\",\"generated_at\":\"2026-01-02T03:04:05Z\",\"selection\":null}"));
+            "{\"download_uri\":\"https://example.test/no-set-provenance.json\",\"generated_at\":\"2026-01-02T03:04:05Z\",\"selection\":null}"));
 
         var prepared = await Preparer(new CatalogSeedBundle(bundle)).PrepareAsync(new CatalogSourceRequest("seed", Force: false), TestContext.Current.CancellationToken);
 
-        Assert.Equal("https://example.test/legacy.json", prepared.Provenance.DownloadUri);
+        Assert.Equal("https://example.test/no-set-provenance.json", prepared.Provenance.DownloadUri);
         Assert.Null(prepared.Provenance.SourceUpdatedAt);
         Assert.Null(prepared.Provenance.Selection);
         Assert.Equal(CatalogSourcePreparer.LocalSeedSetsUri, prepared.Provenance.SetsSourceUri);

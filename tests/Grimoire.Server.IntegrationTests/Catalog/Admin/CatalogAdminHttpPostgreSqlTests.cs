@@ -17,9 +17,9 @@ using Grimoire.Server.IntegrationTests.Persistence;
 namespace Grimoire.Server.IntegrationTests.Catalog.Admin;
 
 /// <summary>
-/// Task 5.1's transport contract against the real web host on PostgreSQL 16: the public
-/// <c>POST /api/v1/admin/catalog/mtg/import</c> (public-api "Target Administrator Catalog
-/// Import" and the baseline "Administrator Catalog Import Contract"), its scope-then-role order
+/// The administrator import transport against the real web host on PostgreSQL 16: the public
+/// <c>POST /api/v1/admin/catalog/mtg/import</c> (public-api "Administrator Catalog Import
+/// Execution" and "Administrator Catalog Import Contract"), its scope-then-role order
 /// ("Reject a non-administrator catalog importer", "Demote an administrator after token
 /// issuance", identity-and-access "Use an administrator scope without the role"), the browser
 /// <c>/app-api/admin/**</c> routes and their denial of a non-administrator (identity-and-access
@@ -42,7 +42,7 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     /// <summary>
-    /// "Return the target job identity" and baseline "Return an accepted import summary" and
+    /// "Return the job identity" and "Return an accepted import summary" and
     /// "Default an omitted force flag at the transport boundary": a <c>202</c> with the whole
     /// snake_case summary under <c>data</c>, the new job row's id, and <c>force</c> false.
     /// </summary>
@@ -90,7 +90,7 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
-    /// "Reuse incomplete import work on the target": a forced snapshot while an unforced one
+    /// "Reuse incomplete import work": a forced snapshot while an unforced one
     /// is incomplete answers <c>202</c> with the existing job, <c>conflict</c> true, and that
     /// job's <c>force</c> still false.
     /// </summary>
@@ -141,7 +141,7 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
-    /// Baseline "Reject an unsupported import source" and "Submit an import body that is not
+    /// Scenarios "Reject an unsupported import source" and "Submit an import body that is not
     /// an object": each answers <c>422</c> with a message array under
     /// <c>errors.source_kind</c>, and nothing is enqueued.
     /// </summary>

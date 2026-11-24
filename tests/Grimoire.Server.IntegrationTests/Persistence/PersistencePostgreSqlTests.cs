@@ -54,8 +54,8 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
 
-        // The one principal change migrate makes is the web role's TEMPORARY on the target
-        // database (task 3.2), granted by the database owner, so the expected snapshot is
+        // The one principal change migrate makes is the web role's TEMPORARY on the
+        // database, granted by the database owner, so the expected snapshot is
         // taken with that grant made the same way and then revoked.
         var temporary = $"TEMPORARY ON DATABASE {PostgreSqlFixture.DatabaseName}";
         await fixture.ExecuteMigratorAsync($"GRANT {temporary} TO {PostgreSqlFixture.WebRole};", cancellationToken);

@@ -3,10 +3,9 @@ using Grimoire.Server.Features.Catalog.Contracts;
 namespace Grimoire.Server.Tests.Catalog;
 
 /// <summary>
-/// The Catalog display-locale rule against Phoenix <c>Grimoire.Localization</c>, tested
-/// through the published <see cref="IDisplayLocaleResolver"/> contract. Phoenix has no
-/// direct unit tests for the rule; the first cases port the locale assertions from its
-/// controller and authentication tests, and the rest pin each branch of the Elixir code.
+/// The Catalog display-locale rule, tested through the published
+/// <see cref="IDisplayLocaleResolver"/> contract: the saved locale, then the
+/// <c>Accept-Language</c> header, then the default, with one case per parsing branch.
 /// </summary>
 public sealed class DisplayLocaleResolverTests
 {
@@ -22,14 +21,14 @@ public sealed class DisplayLocaleResolverTests
     }
 
     [Theory]
-    // card_controller_test and catalog_controller_test: the saved locale beats the header.
+    // The saved locale beats the header.
     [InlineData("en-GB", "en-US,en;q=0.9", GB)]
-    // user_auth_test: a blank saved locale falls through to the header.
+    // A blank saved locale falls through to the header.
     [InlineData(null, "en-GB,en;q=0.9", GB)]
     [InlineData(null, "en-US,en;q=0.9", US)]
-    // accounts_test: fr-FR is not a supported locale.
+    // fr-FR is not a supported locale.
     [InlineData("fr-FR", null, US)]
-    public void PortsThePhoenixLocaleCases(string? saved, string? acceptLanguage, string expected)
+    public void ResolvesTheSavedLocaleThenTheHeader(string? saved, string? acceptLanguage, string expected)
     {
         Assert.Equal(expected, Resolver.Resolve(saved, acceptLanguage));
     }
@@ -91,11 +90,11 @@ public sealed class DisplayLocaleResolverTests
     [InlineData("en-IN", US)]
     [InlineData("en-001", US)]
     [InlineData("en-", US)]
-    // Phoenix takes the second hyphen piece, so a script subtag hides the region.
+    // The region is the second hyphen piece, so a script subtag hides it.
     [InlineData("en-Latn-GB", US)]
-    // Elixir String.upcase maps the dotless i to I, as ToUpperInvariant does.
+    // Upper-casing maps the dotless i to I, as ToUpperInvariant does.
     [InlineData("en-\u0131e", GB)]
-    public void MapsEnglishRegionsLikePhoenix(string acceptLanguage, string expected)
+    public void MapsEnglishRegions(string acceptLanguage, string expected)
     {
         Assert.Equal(expected, Resolver.Resolve(null, acceptLanguage));
     }
@@ -118,7 +117,7 @@ public sealed class DisplayLocaleResolverTests
     }
 
     [Theory]
-    // Float.parse takes the longest numeric prefix.
+    // A weight is its longest numeric prefix.
     [InlineData("en-US;q=0.5junk, en-GB;q=0.4", US)]
     [InlineData("en-US;q=1e-1, en-GB;q=0.05", US)]
     [InlineData("en-US;q=1E0, en-GB;q=0.9", US)]
@@ -137,9 +136,9 @@ public sealed class DisplayLocaleResolverTests
     [InlineData("en-US;q=\u0663, en-GB;q=0.001", GB)]
     // A malformed weight is still a candidate.
     [InlineData("en-GB;q=abc, fr", GB)]
-    // Target-only: Phoenix raises CaseClauseError on two ;q= separators.
+    // Two ;q= separators make the weight malformed (0.0).
     [InlineData("en-US;q=0.9;q=0.8, en-GB;q=0.1", GB)]
-    public void ParsesWeightsLikeElixirFloatParse(string acceptLanguage, string expected)
+    public void ParsesWeightsByTheirLongestNumericPrefix(string acceptLanguage, string expected)
     {
         Assert.Equal(expected, Resolver.Resolve(null, acceptLanguage));
     }
@@ -156,12 +155,12 @@ public sealed class DisplayLocaleResolverTests
     // Only the hyphenated form takes the region path; en_GB is caught by normalization.
     [InlineData("en_AU", US)]
     [InlineData("en_AU, en-GB;q=0.1", GB)]
-    // Elixir trims Unicode White_Space only.
+    // Trimming removes Unicode White_Space only.
     [InlineData("\u00A0en-GB\u2028", GB)]
     [InlineData("\u200Ben-GB", US)]
     [InlineData("\u200Ben-US, en-GB;q=0.1", GB)]
     [InlineData("\uFEFFen-US, en-GB;q=0.1", GB)]
-    public void KeepsPhoenixParsingQuirks(string acceptLanguage, string expected)
+    public void KeepsHeaderParsingQuirks(string acceptLanguage, string expected)
     {
         Assert.Equal(expected, Resolver.Resolve(null, acceptLanguage));
     }

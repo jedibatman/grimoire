@@ -5,9 +5,9 @@ using static Grimoire.Server.IntegrationTests.Catalog.Ingestion.IngestionTestSup
 namespace Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 
 /// <summary>
-/// The in-memory passes the finalize SQL consumes (design Decisions 7 and 10): variation
-/// roots, including parents outside the import and cycles, and the featured print in
-/// Phoenix's <c>finalize_oracle_builders</c> order with the payload-free special rule.
+/// The in-memory passes the finalize SQL consumes: variation roots, including parents
+/// outside the import and cycles, and the featured-print order with the payload-free
+/// special rule.
 /// </summary>
 public sealed class CatalogFinalizePlannerTests
 {
@@ -35,7 +35,7 @@ public sealed class CatalogFinalizePlannerTests
         Assert.Equal(Id(3), roots[Id(3)]);
         Assert.Equal(outside, roots[Id(4)]);
         Assert.Equal(Id(5), roots[Id(5)]);
-        // A parent link without the variation flag is still followed, as Phoenix's query includes it.
+        // A parent link without the variation flag is still followed.
         Assert.Equal(Id(3), roots[Id(6)]);
     }
 

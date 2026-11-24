@@ -14,7 +14,7 @@ using static Grimoire.Server.IntegrationTests.Catalog.Summaries.RecurringWorkSee
 namespace Grimoire.Server.IntegrationTests.Catalog.Signals;
 
 /// <summary>
-/// Refresh signals (design Decision 9) against PostgreSQL: the baseline rules, the two
+/// Refresh signals against PostgreSQL: the signal rules, the two
 /// signals, the fail-closed paths, the bounds, and the atomic queue or reuse decision.
 /// </summary>
 [Collection(CatalogOperationsPostgreSqlTestGroup.Name)]
@@ -25,7 +25,7 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
-    /// <summary>Baseline "No comparable baseline exists": no completed snapshot.</summary>
+    /// <summary>Scenario "No comparable baseline exists": no completed snapshot.</summary>
     [Fact]
     public async Task NoCompletedSnapshotIsASkipWithNoJob()
     {
@@ -46,7 +46,7 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
         await AssertNoSnapshotJobAsync(host);
     }
 
-    /// <summary>Baseline "No comparable baseline exists": incomplete comparison metadata.</summary>
+    /// <summary>Scenario "No comparable baseline exists": incomplete comparison metadata.</summary>
     [Theory]
     [InlineData("download_uri")]
     [InlineData("size")]
@@ -83,7 +83,7 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
         await AssertNoSnapshotJobAsync(host);
     }
 
-    /// <summary>Baseline "Bulk metadata or released-set state changes": bulk metadata.</summary>
+    /// <summary>Scenario "Bulk metadata or released-set state changes": bulk metadata.</summary>
     [Theory]
     [InlineData("https://data.scryfall.io/default-cards/default-cards-2.json", "2026-05-31T09:00:00Z", 1000L)]
     [InlineData("https://data.scryfall.io/default-cards/default-cards-1.json", "2026-05-31T09:00:01.5+00:00", 1000L)]
@@ -110,7 +110,7 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Single(host.Events(1583));
     }
 
-    /// <summary>Baseline "Bulk metadata or released-set state changes": released sets, and the reason text.</summary>
+    /// <summary>Scenario "Bulk metadata or released-set state changes": released sets, and the reason text.</summary>
     [Fact]
     public async Task ReleasedSetDeltasQueueWithUppercasedCodesAndABoundedReason()
     {
@@ -154,7 +154,7 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(CatalogSignalEvaluator.BulkChangeReason + " Released set metadata changed for NEW.", row.ReasonSummary);
     }
 
-    /// <summary>Baseline "Only unreleased sets differ", and malformed rows are ignored.</summary>
+    /// <summary>Scenario "Only unreleased sets differ", and malformed rows are ignored.</summary>
     [Fact]
     public async Task UnreleasedAndMalformedSetDifferencesDoNotQueue()
     {
@@ -185,7 +185,7 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
-    /// Baseline "Existing snapshot work has custom arguments" and target "A queue decision meets
+    /// Scenarios "Existing snapshot work has custom arguments" and "A queue decision meets
     /// incomplete snapshot work".
     /// </summary>
     [Fact]
@@ -209,7 +209,7 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.True(JsonElement.Parse(job.Args).GetProperty("force").GetBoolean());
     }
 
-    /// <summary>Baseline "Upstream signal data is unavailable or malformed": bulk fetch.</summary>
+    /// <summary>Scenario "Upstream signal data is unavailable or malformed": bulk fetch.</summary>
     [Fact]
     public async Task BulkFetchFailureIsAFailedDecisionWithNoJob()
     {
@@ -227,7 +227,7 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
         await AssertNoSnapshotJobAsync(host);
     }
 
-    /// <summary>Baseline "Upstream signal data is unavailable or malformed": malformed bulk metadata.</summary>
+    /// <summary>Scenario "Upstream signal data is unavailable or malformed": malformed bulk metadata.</summary>
     [Theory]
     [InlineData("https://x.example/a.json", "2026-05-31", null, "Missing required fields: updated_at, size")]
     [InlineData("", "2026-05-31T09:00:00Z", 1000L, "Missing required fields: download_uri")]
@@ -259,7 +259,7 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal("Missing required fields: size", row.ErrorSummary);
     }
 
-    /// <summary>Baseline "Upstream signal data is unavailable or malformed": set metadata.</summary>
+    /// <summary>Scenario "Upstream signal data is unavailable or malformed": set metadata.</summary>
     [Fact]
     public async Task SetsFetchFailureIsAFailedDecisionKeepingTheBulkObservation()
     {

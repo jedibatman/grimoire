@@ -40,8 +40,8 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
     private readonly TestLogCollectorProvider _logs = new();
 
     /// <summary>
-    /// Over HTTPS the session cookie gains <c>Secure</c> and keeps the rest of the
-    /// baseline; plain-HTTP localhost keeps it off, as the baseline test shows.
+    /// Over HTTPS the session cookie gains <c>Secure</c> and keeps its other attributes;
+    /// plain-HTTP localhost keeps it off.
     /// </summary>
     [Fact]
     public async Task TheSessionCookieIsSecureWhenServedOverHttps()

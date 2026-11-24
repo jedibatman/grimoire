@@ -14,9 +14,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.Server.IntegrationTests.Catalog.Admin;
 
 /// <summary>
-/// The <c>catalog-sync</c> and <c>jobs</c> one-shot modes (design Decision 12) through the
-/// production registrations for each mode on a migrated, marked database, after the
-/// target-database guard opens the write gate: Phoenix's output lines, the snake_case summary,
+/// The <c>catalog-sync</c> and <c>jobs</c> one-shot modes through the production
+/// registrations for each mode on a migrated, marked database, after the database guard
+/// opens the write gate: the output lines, the snake_case summary,
 /// the exit codes, and the <c>cli</c> actor and transport.
 /// </summary>
 [Collection(CatalogOperationsPostgreSqlTestGroup.Name)]
@@ -57,7 +57,7 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
     }
 
     /// <summary>
-    /// The command's values reach validation raw, as Phoenix's <c>OptionParser</c> passes them:
+    /// The command's values reach validation raw, exactly as given on the command line:
     /// a blank or relative path fails under its field and exits <c>2</c>; a confined file is
     /// stored canonical. Neither the output nor a log carries the directory.
     /// </summary>

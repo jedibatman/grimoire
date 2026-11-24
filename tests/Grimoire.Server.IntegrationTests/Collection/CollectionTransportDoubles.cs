@@ -15,7 +15,7 @@ internal static class CollectionSamples
     public static readonly Guid PrintId = Guid.Parse("30000000-0000-4000-8000-000000000001");
     public static readonly Guid OracleCardId = Guid.Parse("20000000-0000-4000-8000-000000000001");
 
-    /// <summary>The baseline's sixteen members, in Phoenix's order.</summary>
+    /// <summary>The sixteen summary members, in their published order.</summary>
     public static readonly string[] SummaryMembers =
     [
         "id", "catalog_print_id", "game", "name", "set_code", "collector_number", "copy_count", "quantity",

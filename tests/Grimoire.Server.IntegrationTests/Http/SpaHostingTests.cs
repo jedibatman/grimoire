@@ -262,7 +262,7 @@ public sealed class SpaHostingTests : IDisposable
 
     private static void AssertShellFraming(HttpResponseMessage response)
     {
-        // No framing; images only from the target, data URIs, and the Scryfall image hosts.
+        // No framing; images only from the application, data URIs, and the Scryfall image hosts.
         Assert.Equal(
             "frame-ancestors 'none'; img-src 'self' data: https://cards.scryfall.io https://svgs.scryfall.io",
             Assert.Single(response.Headers.GetValues("Content-Security-Policy")));

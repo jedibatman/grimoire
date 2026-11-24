@@ -13,7 +13,7 @@ using static Grimoire.Server.IntegrationTests.Catalog.Ingestion.IngestionTestSup
 namespace Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 
 /// <summary>
-/// <c>catalog.refresh</c> on a real worker (task 4.2): a seed refresh runs the bootstrap
+/// <c>catalog.refresh</c> on a real worker: a seed refresh runs the bootstrap
 /// rules and completes its job in the import transaction; malformed arguments cancel it.
 /// </summary>
 [Collection(CatalogOperationsPostgreSqlTestGroup.Name)]

@@ -8,7 +8,7 @@ using static Grimoire.Server.IntegrationTests.Catalog.Ingestion.IngestionTestSup
 namespace Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 
 /// <summary>
-/// <c>catalog-bootstrap</c> (task 4.3): the committed-seed import inline as the web role,
+/// <c>catalog-bootstrap</c>: the committed-seed import inline as the web role,
 /// its no-op rules and <c>--force</c>, the bounded lock wait that exits <c>1</c>, and no job row.
 /// </summary>
 [Collection(CatalogOperationsPostgreSqlTestGroup.Name)]

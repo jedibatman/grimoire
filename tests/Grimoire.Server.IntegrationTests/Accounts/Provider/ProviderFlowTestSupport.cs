@@ -90,8 +90,8 @@ internal sealed record ProviderTokens(
     JsonElement Document);
 
 /// <summary>
-/// The browser session the stub authorization signs in, until Lane B's pass-through
-/// authorization endpoint exists. <c>null</c> <see cref="UserId"/> leaves the request
+/// The browser session the stub authorization signs in, in place of the pass-through
+/// authorization endpoint. <c>null</c> <see cref="UserId"/> leaves the request
 /// unhandled.
 /// </summary>
 internal sealed class StubAuthorizationSession
@@ -121,7 +121,7 @@ internal static class ProviderFlowTestSupport
     public const string DocumentationRedirectUri = Issuer + "/api/docs/oauth2-redirect";
 
     /// <summary>
-    /// Test-only until Lane B lands: turns off the authorization passthrough and signs in
+    /// Test-only: turns off the authorization passthrough and signs in
     /// <paramref name="session"/>'s user from an OpenIddict event handler through
     /// <see cref="ProviderPrincipals"/>, as the real endpoint will.
     /// </summary>
@@ -158,7 +158,7 @@ internal static class ProviderFlowTestSupport
 
     /// <summary>
     /// Registers the documentation client directly as the migration role when it is
-    /// absent. Kept for callers written before Task 6.4: <c>migrate</c> now reconciles the
+    /// absent. <c>migrate</c> also reconciles the
     /// checked-in manifest, so after <c>fixture.MigrateAsync</c> the client already exists
     /// and this does nothing.
     /// </summary>

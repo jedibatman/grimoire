@@ -135,7 +135,7 @@ public sealed class RequestDiagnosticsTests
     }
 
     /// <summary>
-    /// An unhandled exception on <c>/api/v1/**</c> is Phoenix's <c>500</c> <c>errors</c>
+    /// An unhandled exception on <c>/api/v1/**</c> is the <c>500</c> <c>errors</c>
     /// envelope, never Problem Details, and the response's <c>X-Trace-Id</c> header is the
     /// trace identifier of the single failure event. Nothing prohibited reaches either.
     /// </summary>

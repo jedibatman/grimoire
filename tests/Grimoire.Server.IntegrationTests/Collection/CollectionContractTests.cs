@@ -14,9 +14,8 @@ using Microsoft.Extensions.Logging;
 namespace Grimoire.Server.IntegrationTests.Collection;
 
 /// <summary>
-/// The contracts migrate-collection task 2.3 publishes (design Decisions 3, 7, and 12),
-/// without a database: the catalog display formatting and case mapping Collection consumes,
-/// the Slice 2 reader, owned-count, and mutation stubs, the post-commit observer
+/// The collection contracts, without a database: the catalog display formatting and case
+/// mapping Collection consumes, the stub reader, owned-count, and mutation services, the post-commit observer
 /// notification, and the public field-keyed <c>422</c>.
 /// </summary>
 public sealed class CollectionContractTests
@@ -39,10 +38,10 @@ public sealed class CollectionContractTests
         { 15, 4, DisplayLocales.EnglishGreatBritain, "16 Jul 2010 15:04 UTC" }
     };
 
-    /// <summary>Phoenix <c>Localization.format_datetime/2</c> of a UTC instant.</summary>
+    /// <summary>The localized display of a UTC instant.</summary>
     [Theory]
     [MemberData(nameof(DateTimes))]
-    public void DateTimeDisplayMatchesPhoenix(int hour, int minute, string locale, string expected)
+    public void DateTimeDisplayFollowsTheLocale(int hour, int minute, string locale, string expected)
     {
         var instant = new DateTimeOffset(2010, 7, 16, hour, minute, 42, TimeSpan.Zero);
 
@@ -61,7 +60,7 @@ public sealed class CollectionContractTests
         Assert.Null(Formatting.FormatDateTime(null, DisplayLocales.EnglishUnitedStates));
     }
 
-    /// <summary>Phoenix <c>Localization.format_currency/3</c>, through the published contract.</summary>
+    /// <summary>The localized currency display, through the published contract.</summary>
     [Theory]
     [InlineData("1234.5", DisplayCurrencies.Usd, DisplayLocales.EnglishUnitedStates, "$1,234.50")]
     [InlineData("1234.5", DisplayCurrencies.Usd, DisplayLocales.EnglishGreatBritain, "US$1,234.50")]
@@ -151,7 +150,7 @@ public sealed class CollectionContractTests
     // Public failures.
 
     [Fact]
-    public async Task TheFieldKeyedUnprocessableEntityIsPhoenixsChangesetEnvelope()
+    public async Task TheFieldKeyedUnprocessableEntityIsTheErrorsEnvelope()
     {
         var context = new DefaultHttpContext();
         context.Response.Body = new MemoryStream();

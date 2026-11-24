@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.Server.IntegrationTests.Accounts;
 
 /// <summary>
-/// Test-host-only probe endpoints for the bearer policies (design Decision 13). The
+/// Test-host-only probe endpoints for the bearer policies. The
 /// application maps no <c>/api/v1</c> operation in this change, so these stand in for one.
 /// <para>
 /// A startup filter runs outside the application's pipeline, so it cannot map endpoints

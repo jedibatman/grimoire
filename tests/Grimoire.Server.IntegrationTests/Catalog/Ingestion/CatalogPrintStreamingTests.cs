@@ -6,10 +6,9 @@ using static Grimoire.Server.IntegrationTests.Catalog.Ingestion.IngestionTestSup
 namespace Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 
 /// <summary>
-/// The single streaming pass (design Decision 7): the validity rule and skip summary,
-/// print normalization as Phoenix <c>print_row/4</c>, last-occurrence deduplication, and
-/// decode failures. Expectations come from the Phoenix code; the full-seed comparison in
-/// <see cref="CatalogSeedImportTests"/> checks them against Phoenix itself.
+/// The single streaming pass: the validity rule and skip summary, print normalization,
+/// last-occurrence deduplication, and decode failures. The edge-fixture comparison in
+/// <see cref="CatalogSeedImportTests"/> covers the same rules over whole files.
 /// </summary>
 public sealed class CatalogPrintStreamingTests
 {
@@ -20,7 +19,7 @@ public sealed class CatalogPrintStreamingTests
     private const string OracleY = "10000000-0000-4000-8000-000000000002";
 
     [Fact]
-    public async Task InvalidRowsAreCountedIntoTheSkipSummaryWithPhoenixWordingAndOrder()
+    public async Task InvalidRowsAreCountedIntoTheSkipSummaryInCountThenReasonOrder()
     {
         var cards = JsonArray(
         [
@@ -37,7 +36,7 @@ public sealed class CatalogPrintStreamingTests
         Assert.Single(rows);
         Assert.Equal(6, result.ElementCount);
         Assert.Equal(5, result.SkippedCount);
-        // Descending count, then reason in binary order; fields in Phoenix's required order.
+        // Descending count, then reason in binary order; fields in the required-field order.
         Assert.Equal(
             "2 missing id, set; 2 missing oracle_id; 1 missing name, collector_number",
             result.WarningSummary);
@@ -53,7 +52,7 @@ public sealed class CatalogPrintStreamingTests
     }
 
     [Fact]
-    public async Task APrintIsNormalizedAsPhoenixPrintRowDoes()
+    public async Task APrintIsNormalizedIntoItsStoredRow()
     {
         var sets = Sets(Set("ldg", "expansion"), Set("pldg", "promo", parent: "ldg", name: "LDG Promos"));
         var card = Card(PrintA, OracleX, name: "Fire // Ice", set: "pldg", collectorNumber: "12a", extra: new Dictionary<string, JsonNode?>
@@ -137,7 +136,7 @@ public sealed class CatalogPrintStreamingTests
     }
 
     [Fact]
-    public async Task VariationFieldsFollowPhoenix()
+    public async Task OnlyJsonTrueMarksAVariation()
     {
         var cards = JsonArray(
         [
@@ -155,7 +154,7 @@ public sealed class CatalogPrintStreamingTests
     }
 
     [Fact]
-    public async Task SearchTextUsesElixirLowercasingAndTrimming()
+    public async Task SearchTextUsesUnicodeLowercasingAndTrimming()
     {
         var card = Card(PrintA, OracleX, name: "İSTANBUL ΣΣ ", extra: new Dictionary<string, JsonNode?>
         {
@@ -242,7 +241,7 @@ public sealed class CatalogPrintStreamingTests
     [InlineData("{\"layout\": 5}", "layout is not a string")]
     [InlineData("{\"released_at\": 20250101}", "released_at is not a date string")]
     [InlineData("{\"card_faces\": [\"x\"]}", "card_faces has a face that is not an object")]
-    public async Task ValuesPhoenixCouldNotStoreFailTheImport(string overrides, string expected)
+    public async Task UnstorableValuesFailTheImport(string overrides, string expected)
     {
         var card = Card(PrintA, OracleX);
         foreach (var (key, value) in JsonNode.Parse(overrides)!.AsObject())
@@ -257,7 +256,7 @@ public sealed class CatalogPrintStreamingTests
     }
 
     [Fact]
-    public async Task JsonNumberPricesFollowElixirDecimalConversion()
+    public async Task JsonNumberPricesKeepTheirShortestDecimalForm()
     {
         var card = Card(PrintA, OracleX, extra: new Dictionary<string, JsonNode?>
         {
@@ -266,7 +265,7 @@ public sealed class CatalogPrintStreamingTests
 
         var (_, rows) = await StreamAsync(JsonArray([card]), Sets());
 
-        // Integers stay exact; floats become Erlang floats, whose text keeps one fraction digit.
+        // Integers stay exact; floats take the shortest float text, which keeps at least one fraction digit.
         Assert.Equal("2", rows[0].PriceUsd!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal("1.5", rows[0].PriceEur!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal("100.0", rows[0].PriceTix!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -359,7 +358,7 @@ public sealed class CatalogPrintStreamingTests
         }
     }
 
-    /// <summary>Design Decision 10, "Scryfall bulk format": one card object per line streams like an array element.</summary>
+    /// <summary>Scryfall bulk format: one card object per line streams like an array element.</summary>
     [Fact]
     public async Task JsonLinesCardsStreamOnePerLine()
     {

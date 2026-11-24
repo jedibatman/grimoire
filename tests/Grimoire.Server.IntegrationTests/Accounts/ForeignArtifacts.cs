@@ -6,29 +6,29 @@ using Microsoft.AspNetCore.WebUtilities;
 namespace Grimoire.Server.IntegrationTests.Accounts;
 
 /// <summary>
-/// Synthetic Phoenix and Boruta artifacts in their real formats (design Decision 14):
-/// Plug-signed cookies, the raw session token and SHA-256 magic-link digest that
-/// <c>phx.gen.auth</c> keeps in <c>users_tokens</c>, opaque Boruta tokens, and a compact
-/// RS512 JWS signed by a key the target never provisioned.
+/// Synthetic foreign credentials in realistic formats: signed cookies under the
+/// <c>_grimoire_*</c> names, a raw session token and SHA-256 magic-link digest stored in
+/// <c>users_tokens</c>, opaque bearer and refresh tokens, and a compact RS512 JWS signed by
+/// a key the application never provisioned.
 /// </summary>
 internal static class ForeignArtifacts
 {
-    /// <summary>Phoenix's Plug session cookie (<c>GrimoireWeb.Endpoint</c>).</summary>
-    public const string PhoenixSessionCookie = "_grimoire_key";
+    /// <summary>A foreign session cookie name the application never issues.</summary>
+    public const string ForeignSessionCookie = "_grimoire_key";
 
-    /// <summary>Phoenix's signed remember-me cookie (<c>GrimoireWeb.UserAuth</c>).</summary>
-    public const string PhoenixRememberMeCookie = "_grimoire_web_user_remember_me";
+    /// <summary>A foreign signed remember-me cookie name the application never issues.</summary>
+    public const string ForeignRememberMeCookie = "_grimoire_web_user_remember_me";
 
-    /// <summary>32 random bytes, as <c>phx.gen.auth</c> builds session and email tokens.</summary>
+    /// <summary>32 random bytes, the size of a foreign session or email token.</summary>
     public static byte[] RandomToken() => RandomNumberGenerator.GetBytes(32);
 
     public static string Base64Url(byte[] value) => WebEncoders.Base64UrlEncode(value);
 
     /// <summary>
-    /// A <c>Plug.Crypto.MessageVerifier</c> HS256 value: <c>SFMyNTY</c>, the base64url
-    /// External Term Format payload, and an HMAC under a Phoenix-side secret.
+    /// A signed HS256 cookie value: <c>SFMyNTY</c>, the base64url
+    /// External Term Format payload, and an HMAC under a secret the application never held.
     /// </summary>
-    public static string PlugSigned(byte[] termToBinary)
+    public static string SignedCookieValue(byte[] termToBinary)
     {
         const string protectedHeader = "SFMyNTY";
         var payload = Base64Url(termToBinary);

@@ -14,8 +14,7 @@ using static Grimoire.Server.IntegrationTests.Collection.CollectionTestDatabase;
 namespace Grimoire.Server.IntegrationTests.Collection;
 
 /// <summary>
-/// The collection mutation service against PostgreSQL 16 (migrate-collection design
-/// Decisions 4 and 5): create, update, and delete semantics, statement ownership scoping,
+/// The collection mutation service against PostgreSQL 16: create, update, and delete semantics, statement ownership scoping,
 /// serialization under concurrency, rollback at every fault point, the bounded deadlock and
 /// re-verification retry, the foreign-key backstops, and observers after commit.
 /// </summary>

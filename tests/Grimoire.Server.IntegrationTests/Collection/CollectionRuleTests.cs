@@ -5,20 +5,19 @@ using Grimoire.Server.Features.Collection.Internal.Rules;
 namespace Grimoire.Server.IntegrationTests.Collection;
 
 /// <summary>
-/// The collection product rules (migrate-collection design Decision 4), one named test per
-/// parity hazard. The changeset cases are transcribed from Phoenix's own
-/// <c>Collection.Card.changeset/4</c> run under Ecto 3.13 with the same attributes and print
-/// result; the rows marked as target-only are Decision 11's sanctioned differences.
+/// The collection product rules, one named test per edge case. Each changeset case gives the
+/// submitted attributes, the stored entry, and the print lookup result, and pins the
+/// resulting errors and fields.
 /// </summary>
 public sealed class CollectionRuleTests
 {
     private const string PrintId = "22222222-2222-2222-2222-222222222222";
 
-    /// <summary>Phoenix's <c>print_any</c>: Bolt, LEA 161, nonfoil only.</summary>
+    /// <summary>A print available in nonfoil only: Bolt, LEA 161.</summary>
     private static readonly CatalogPrintReference NonfoilOnly = new(
         Guid.Parse(PrintId), "Bolt", "LEA", "161", true, false, false, Guid.Parse("44444444-4444-4444-4444-444444444444"));
 
-    /// <summary>Phoenix's <c>print_none</c>: the same print advertising no finish.</summary>
+    /// <summary>The same print advertising no finish.</summary>
     private static readonly CatalogPrintReference NoneAdvertised = NonfoilOnly with { IsNonfoilAvailable = false };
 
     private static readonly CollectionCardFields Pokemon = new(null, "pokemon", "Pika", null, null, 3, "foil", "damaged", "n");
@@ -29,11 +28,11 @@ public sealed class CollectionRuleTests
 
     private static readonly CollectionCardFields MagicUnlinked = Magic with { CatalogPrintId = null };
 
-    /// <summary>A legacy <c>other</c>-game row stored before normalization: lowercase, padded text.</summary>
-    private static readonly CollectionCardFields LegacyOther = new(null, "other", " Pika ", "neo", " 5 ", 1, "foil", "near_mint", " n ");
+    /// <summary>An <c>other</c>-game row stored before normalization: lowercase, padded text.</summary>
+    private static readonly CollectionCardFields UnnormalizedOther = new(null, "other", " Pika ", "neo", " 5 ", 1, "foil", "near_mint", " n ");
 
     /// <summary>label, card JSON, current entry, print result, errors JSON, resulting fields.</summary>
-    public static TheoryData<string, string, string, string, string, string> PhoenixChangesetCases => new()
+    public static TheoryData<string, string, string, string, string, string> ChangesetCases => new()
     {
         // Defaults and the finish requirement.
         { "finish empty", """{"game":"pokemon","name":"X","quantity":1,"finish":""}""", "new", "missing", """{"finish":["must be selected for new collection entries"]}""", "pokemon|X|nil|nil|1|unknown|near_mint|nil|nil" },
@@ -119,19 +118,19 @@ public sealed class CollectionRuleTests
         { "update unknown finish with no field", "{}", "unknown", "ok", "{}", $"mtg|Bolt|LEA|161|2|unknown|near_mint|nil|{PrintId}" },
         { "update unlinked magic", "{}", "unlinked", "missing", """{"catalog_print_id":["must reference a catalog print for Magic entries"]}""", "mtg|Bolt|LEA|161|2|nonfoil|near_mint|nil|nil" },
 
-        // cast/4 decides "changed" on the raw value; update_change normalizes only a change,
-        // and put_change drops a normalized value equal to the stored one.
-        { "legacy set code restated stays as stored", """{"set_code":"neo"}""", "legacy", "missing", "{}", "other| Pika |neo| 5 |1|foil|near_mint| n |nil" },
-        { "legacy set code padded is a normalized change", """{"set_code":" neo"}""", "legacy", "missing", "{}", "other| Pika |NEO| 5 |1|foil|near_mint| n |nil" },
-        { "legacy set code upcased is a change", """{"set_code":"NEO"}""", "legacy", "missing", "{}", "other| Pika |NEO| 5 |1|foil|near_mint| n |nil" },
-        { "legacy padded text restated stays as stored", """{"name":" Pika ","collector_number":" 5 ","notes":" n "}""", "legacy", "missing", "{}", "other| Pika |neo| 5 |1|foil|near_mint| n |nil" },
-        { "legacy text differing by whitespace is trimmed", """{"name":"Pika ","collector_number":"5","notes":"  n "}""", "legacy", "missing", "{}", "other|Pika|neo|5|1|foil|near_mint|n|nil" },
+        // A field counts as changed by its raw value; only a change is normalized, and a
+        // normalized value equal to the stored one is dropped.
+        { "unnormalized set code restated stays as stored", """{"set_code":"neo"}""", "unnormalized", "missing", "{}", "other| Pika |neo| 5 |1|foil|near_mint| n |nil" },
+        { "unnormalized set code padded is a normalized change", """{"set_code":" neo"}""", "unnormalized", "missing", "{}", "other| Pika |NEO| 5 |1|foil|near_mint| n |nil" },
+        { "unnormalized set code upcased is a change", """{"set_code":"NEO"}""", "unnormalized", "missing", "{}", "other| Pika |NEO| 5 |1|foil|near_mint| n |nil" },
+        { "unnormalized padded text restated stays as stored", """{"name":" Pika ","collector_number":" 5 ","notes":" n "}""", "unnormalized", "missing", "{}", "other| Pika |neo| 5 |1|foil|near_mint| n |nil" },
+        { "unnormalized text differing by whitespace is trimmed", """{"name":"Pika ","collector_number":"5","notes":"  n "}""", "unnormalized", "missing", "{}", "other|Pika|neo|5|1|foil|near_mint|n|nil" },
         { "padded restatement normalizes back to the stored value", """{"name":" Pika ","notes":" n"}""", "pokemon", "missing", "{}", "pokemon|Pika|nil|nil|3|foil|damaged|n|nil" }
     };
 
     [Theory]
-    [MemberData(nameof(PhoenixChangesetCases))]
-    public void ChangesetMatchesPhoenix(string label, string card, string current, string printResult, string errors, string fields)
+    [MemberData(nameof(ChangesetCases))]
+    public void ChangesetProducesTheExpectedErrorsAndFields(string label, string card, string current, string printResult, string errors, string fields)
     {
         var result = Apply(card, current, printResult);
 
@@ -149,8 +148,8 @@ public sealed class CollectionRuleTests
     }
 
     /// <summary>
-    /// Decision 11: a malformed print reference is <c>is invalid</c> where Phoenix's lookup
-    /// raises; the value counts as present, so the Magic print requirement is not added.
+    /// A malformed print reference is <c>is invalid</c>; the value counts as present, so the
+    /// Magic print requirement is not added.
     /// </summary>
     [Theory]
     [InlineData("\"nope\"")]
@@ -199,7 +198,7 @@ public sealed class CollectionRuleTests
         Assert.Equal("Last", result.Fields.Name);
     }
 
-    // Target input bounds (Decision 11).
+    // Input bounds.
 
     [Fact]
     public void QuantityAboveTheBoundIsRefused()
@@ -439,9 +438,8 @@ public sealed class CollectionRuleTests
     }
 
     /// <summary>
-    /// Insertion order is chronological, with the id as the tie-break. Phoenix's
-    /// <c>Enum.sort_by(&amp;{&amp;1.inserted_at, &amp;1.id})</c> compares DateTime structs
-    /// field by field and would put 1 February before 31 January.
+    /// Insertion order is chronological, with the id as the tie-break, so 31 January comes
+    /// before 1 February even though a field-by-field comparison (day first) would invert them.
     /// </summary>
     [Fact]
     public void ResizeOrderIsChronological()
@@ -471,7 +469,7 @@ public sealed class CollectionRuleTests
             "magic" => Magic,
             "unknown" => MagicUnknownFinish,
             "unlinked" => MagicUnlinked,
-            "legacy" => LegacyOther,
+            "unnormalized" => UnnormalizedOther,
             _ => throw new ArgumentOutOfRangeException(nameof(current))
         };
         var request = CollectionChangesetProductRule.RequestedPrint(parameters, fields);

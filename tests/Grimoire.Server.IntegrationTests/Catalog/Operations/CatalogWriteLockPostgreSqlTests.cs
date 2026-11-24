@@ -8,8 +8,8 @@ using Npgsql;
 namespace Grimoire.Server.IntegrationTests.Catalog.Operations;
 
 /// <summary>
-/// The Slice 4 catalog operations PostgreSQL collection: one fixture container shared by
-/// the write lock tests and, as they land, the ingestion and recurring-work database tests.
+/// The catalog operations PostgreSQL collection: one fixture container shared by the
+/// write lock tests and the ingestion and recurring-work database tests.
 /// </summary>
 [CollectionDefinition(Name)]
 public sealed class CatalogOperationsPostgreSqlTestGroup : ICollectionFixture<PostgreSqlFixture>
@@ -18,7 +18,7 @@ public sealed class CatalogOperationsPostgreSqlTestGroup : ICollectionFixture<Po
 }
 
 /// <summary>
-/// The catalog write lock contract (design Decision 10, task 4.1): one transaction-scoped
+/// The catalog write lock contract: one transaction-scoped
 /// advisory lock on a fixed key, a bounded wait for <c>catalog-bootstrap</c>, and a lease that
 /// holds it across chunked commits for pricing.
 /// </summary>

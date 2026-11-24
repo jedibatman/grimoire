@@ -13,8 +13,8 @@ using Grimoire.Server.IntegrationTests.OpenApi;
 namespace Grimoire.Server.IntegrationTests.Collection;
 
 /// <summary>
-/// The two collection transports against a collection-state double and the Slice 2
-/// services, with no database (migrate-collection design Decision 7). The check order is
+/// The two collection transports against a collection-state double and the stub
+/// services, with no database. The check order is
 /// scope (by policy) and, for browser writes, the request protections; then the collection
 /// gate; then, for create and update, the media type and the <c>card</c> envelope; then the
 /// identifier; and only then the service.
@@ -262,7 +262,7 @@ public sealed class CollectionTransportContractTests
         Assert.Equal(0, host.Mutations.Calls);
     }
 
-    /// <summary>A missing <c>Content-Type</c> is read as JSON, as Phoenix's parser reads it.</summary>
+    /// <summary>A missing <c>Content-Type</c> is read as JSON.</summary>
     [Fact]
     public async Task AMissingContentTypeIsReadAsJson()
     {

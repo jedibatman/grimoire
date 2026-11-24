@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Http;
 namespace Grimoire.Server.IntegrationTests.Catalog;
 
 /// <summary>
-/// The catalog query-string and identifier binder (design Decision 4; public-api
+/// The catalog query-string and identifier binder (public-api
 /// <c>MTG Catalog Search Contract</c>). Pure unit tests: no host.
 /// </summary>
 public sealed class CatalogParameterBinderTests
@@ -134,12 +134,11 @@ public sealed class CatalogParameterBinderTests
     }
 
     /// <summary>
-    /// Sets and colors are upper-cased by Elixir's <c>String.upcase/1</c> and rarities and
-    /// types lower-cased by <c>String.downcase/1</c>, both in full Unicode default mode, and
-    /// duplicates are removed after that transform.
+    /// Sets and colors are upper-cased and rarities and types lower-cased with full Unicode
+    /// default case mapping (no locale), and duplicates are removed after that transform.
     /// </summary>
     [Fact]
-    public void ArrayValuesUseElixirFullUnicodeCasing()
+    public void ArrayValuesUseFullUnicodeCaseMapping()
     {
         var request = Bind(
             "?sets[]=stra%C3%9Fe&sets[]=STRASSE&sets[]=%EF%AC%81&sets[]=%C4%B1&sets[]=%C4%B0" +
@@ -154,7 +153,7 @@ public sealed class CatalogParameterBinderTests
     }
 
     /// <summary>
-    /// Trimming uses Elixir's <c>String.trim/1</c> set, not .NET's: U+001C through U+001F,
+    /// Trimming uses the Unicode <c>White_Space</c> set, not .NET's: U+001C through U+001F,
     /// U+200B, and U+FEFF survive, and Unicode spaces such as U+00A0 and U+3000 go.
     /// </summary>
     [Theory]
@@ -164,7 +163,7 @@ public sealed class CatalogParameterBinderTests
     [InlineData("%EF%BB%BFbolt", "\uFEFFbolt")]
     [InlineData("%C2%A0bolt%E3%80%80", "bolt")]
     [InlineData("%E3%80%80%C2%A0", null)]
-    public void TrimmingUsesThePhoenixWhitespaceSet(string encoded, string? expected)
+    public void TrimmingUsesTheUnicodeWhitespaceSet(string encoded, string? expected)
     {
         var request = Bind("?q=" + encoded + "&types[]=" + encoded);
 

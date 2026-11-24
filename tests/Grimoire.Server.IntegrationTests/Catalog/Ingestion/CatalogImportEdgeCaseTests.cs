@@ -7,25 +7,24 @@ using Npgsql;
 namespace Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 
 /// <summary>
-/// The edge fixtures through the database finalize (task 4.2): the stored sets, Oracle
-/// concepts, and prints must render the same canonical lines Phoenix's own code produced
-/// from the same files, and each Oracle row must carry its featured print's name, face
-/// names, search text, and payload. The fixture's code-less set is removed here, because a
-/// set without a code rolls the whole import back, as it does in Phoenix (see
-/// <see cref="CatalogImportPostgreSqlTests"/>).
+/// The edge fixtures through the database finalize: the stored sets, Oracle concepts, and
+/// prints must render the canonical lines in the edge fixture's expected rows, and each
+/// Oracle row must carry its featured print's name, face names, search text, and payload.
+/// The fixture's code-less set is removed here, because a set without a code rolls the
+/// whole import back (see <see cref="CatalogImportPostgreSqlTests"/>).
 /// </summary>
 [Collection(CatalogOperationsPostgreSqlTestGroup.Name)]
-public sealed class CatalogImportEdgeComparisonPostgreSqlTests(PostgreSqlFixture fixture)
+public sealed class CatalogImportEdgeCaseTests(PostgreSqlFixture fixture)
 {
     private const string Null = "∅";
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task StoredRowsMatchTheRowsPhoenixProducedFromTheSameFiles()
+    public async Task StoredRowsMatchTheFixtureRows()
     {
-        var expected = (await File.ReadAllLinesAsync(FixturePath("phoenix-edge-rows.tsv"), Cancellation)).ToList();
-        // The designed variation-cycle difference, as in CatalogSeedImportTests.
+        var expected = (await File.ReadAllLinesAsync(FixturePath("catalog-edge-rows.tsv"), Cancellation)).ToList();
+        // The variation-cycle root rewrite, as in CatalogSeedImportTests.
         foreach (var cycleMember in new[] { "c0000000-0000-4000-8000-000000000007", "c0000000-0000-4000-8000-000000000008" })
         {
             var index = expected.FindIndex(line => line.StartsWith($"P\t{cycleMember}\t", StringComparison.Ordinal));
@@ -41,14 +40,14 @@ public sealed class CatalogImportEdgeComparisonPostgreSqlTests(PostgreSqlFixture
 
         await using var database = await CatalogImportDatabase.CreateAsync(fixture, Cancellation);
         database.Clock.Now = new DateTimeOffset(day.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero);
-        var sets = JsonNode.Parse(await File.ReadAllBytesAsync(FixturePath("phoenix-edge-sets.json"), Cancellation))!.AsObject();
+        var sets = JsonNode.Parse(await File.ReadAllBytesAsync(FixturePath("catalog-edge-sets.json"), Cancellation))!.AsObject();
         var data = sets["data"]!.AsArray();
         foreach (var codeless in data.Where(set => set!["code"] is null).ToList())
         {
             data.Remove(codeless);
         }
 
-        var cardFile = database.WriteImportFile("edge-cards.json", await File.ReadAllBytesAsync(FixturePath("phoenix-edge-cards.json"), Cancellation));
+        var cardFile = database.WriteImportFile("edge-cards.json", await File.ReadAllBytesAsync(FixturePath("catalog-edge-cards.json"), Cancellation));
         var setsFile = database.WriteImportFile("edge-sets.json", Encoding.UTF8.GetBytes(sets.ToJsonString()));
 
         await database.SnapshotAsync(Cancellation, fromFile: cardFile, setsFromFile: setsFile);
@@ -65,7 +64,7 @@ public sealed class CatalogImportEdgeComparisonPostgreSqlTests(PostgreSqlFixture
         var expectedRows = expected.Where(line => line[0] is 'S' or 'O' or 'P').ToList();
 
         var mismatches = expectedRows.Zip(actual).Where(pair => pair.First != pair.Second).Take(5).ToList();
-        Assert.True(mismatches.Count == 0, string.Join("\n", mismatches.Select(pair => $"phoenix: {pair.First}\ntarget:  {pair.Second}")));
+        Assert.True(mismatches.Count == 0, string.Join("\n", mismatches.Select(pair => $"expected: {pair.First}\nactual:   {pair.Second}")));
         Assert.Equal(expectedRows.Count, actual.Count);
 
         Assert.Equal(0L, await database.ScalarAsync<long>(

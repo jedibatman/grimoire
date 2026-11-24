@@ -17,7 +17,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts;
 /// <summary>
 /// Upstream OpenID Connect sign-in, linking, approval, and unlinking through the real
 /// composition root against PostgreSQL 16 and an in-process provider: the Upstream OIDC
-/// row of the security table (design Decision 9; Tasks 5.1, 5.2, 5.3, and 5.5).
+/// row of the security table.
 /// </summary>
 [Collection(AccountsPostgreSqlTestGroup.Name)]
 public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixture) : IDisposable
@@ -134,7 +134,7 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
         }
     }
 
-    /// <summary>The Phoenix truthy <c>email_verified</c> values provision; anything else is unverified.</summary>
+    /// <summary>The truthy <c>email_verified</c> values provision; anything else is unverified.</summary>
     [Theory]
     [InlineData("bool:true", true)]
     [InlineData("string:true", true)]
@@ -424,7 +424,7 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
     }
 
     /// <summary>
-    /// Decision 17 redaction for the linking flows, with every log category at its shipped
+    /// Log redaction for the linking flows, with every log category at its shipped
     /// level: link start and completion, approval mail, preview, and consumption, and
     /// unlinking. No email, upstream subject, code, token, state, nonce, PKCE value, client
     /// secret, approval or magic-link token, cookie, or antiforgery token reaches any log.
@@ -1065,7 +1065,7 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
     }
 
     /// <summary>
-    /// Unlinking needs the settings recency window and follows the baseline last-method
+    /// Unlinking needs the settings recency window and follows the last-method
     /// definition: allowed with a confirmed email or another external identity; a stored
     /// password does not count.
     /// </summary>

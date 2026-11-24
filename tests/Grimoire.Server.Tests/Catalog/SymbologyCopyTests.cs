@@ -4,8 +4,9 @@ using System.Runtime.InteropServices;
 namespace Grimoire.Server.Tests.Catalog;
 
 /// <summary>
-/// The target-owned symbology copy stays byte-equal to the Phoenix seed until cutover
-/// (design Decision 5). Refreshing it means copying the seed again, never editing the copy.
+/// The application's symbology copy stays byte-equal to the seed bundle's
+/// <c>symbology_seed.json</c>. Refreshing it means copying the seed again, never editing
+/// the copy.
 /// </summary>
 public sealed class SymbologyCopyTests
 {
@@ -18,7 +19,7 @@ public sealed class SymbologyCopyTests
     private static readonly Assembly ServerAssembly = typeof(Program).Assembly;
 
     [Fact]
-    public void CommittedCopyIsByteEqualToThePhoenixSeed()
+    public void CommittedCopyIsByteEqualToTheSeed()
     {
         var seed = ReadSeed();
 
@@ -27,7 +28,7 @@ public sealed class SymbologyCopyTests
     }
 
     [Fact]
-    public void EmbeddedCopyIsByteEqualToThePhoenixSeed()
+    public void EmbeddedCopyIsByteEqualToTheSeed()
     {
         using var stream = ServerAssembly.GetManifestResourceStream(ResourceName);
         Assert.NotNull(stream);
@@ -55,7 +56,7 @@ public sealed class SymbologyCopyTests
     }
 
     /// <summary>
-    /// The symbology seed of the bundle the target reads: <c>Catalog:SeedDirectory</c>
+    /// The symbology seed of the bundle the application reads: <c>Catalog:SeedDirectory</c>
     /// unset, resolved from the server project directory as the host content root.
     /// </summary>
     private static byte[] ReadSeed()

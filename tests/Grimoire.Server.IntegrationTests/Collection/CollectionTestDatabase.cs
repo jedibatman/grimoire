@@ -46,7 +46,7 @@ internal sealed record StoredCopy(
     DateTime UpdatedAt);
 
 /// <summary>
-/// A migrated, guarded target database (the web role behind an open write gate) with a
+/// A migrated, guarded database (the web role behind an open write gate) with a
 /// seeded catalog, and the collection services built directly over it: a context factory
 /// that records every collection statement, the production catalog contracts, the test
 /// clock, scripted fault points, and recording observers.

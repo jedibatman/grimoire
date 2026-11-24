@@ -11,7 +11,7 @@ namespace Grimoire.Server.IntegrationTests.Collection;
 
 /// <summary>
 /// The success contract of both transports through a whole create, read, list, update,
-/// and delete cycle (migrate-collection design Decision 7): status codes, the public
+/// and delete cycle: status codes, the public
 /// <c>Location</c>, the <c>data</c> envelope on <c>/api/v1</c> and the bare summary on
 /// browser writes, the browser list <c>meta</c> and item <c>print</c>, the sixteen summary
 /// members in order with null members present, partial-merge updates through both
@@ -305,7 +305,7 @@ public abstract class CollectionRoundTripSuite
     }
 }
 
-/// <summary>The round-trip suite against the in-memory services (Slice 3 Lane T).</summary>
+/// <summary>The round-trip suite against the in-memory services.</summary>
 public sealed class CollectionRoundTripInMemoryTests : CollectionRoundTripSuite
 {
     internal override Task<CollectionTransportWorld> CreateWorldAsync() =>

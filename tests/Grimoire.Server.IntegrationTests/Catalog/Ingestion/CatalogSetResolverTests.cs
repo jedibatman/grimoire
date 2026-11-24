@@ -5,8 +5,7 @@ using static Grimoire.Server.IntegrationTests.Catalog.Ingestion.IngestionTestSup
 namespace Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 
 /// <summary>
-/// Set loading and Standard-family resolution, ported from Phoenix
-/// <c>Grimoire.Catalog.SetFamily</c> (design Decision 7, step 2).
+/// Set loading and Standard-family resolution.
 /// </summary>
 public sealed class CatalogSetResolverTests
 {
@@ -62,7 +61,7 @@ public sealed class CatalogSetResolverTests
     }
 
     [Fact]
-    public void NormalizationFollowsPhoenix()
+    public void MalformedOptionalSetFieldsNormalizeToDefaults()
     {
         var set = Set("abc", "expansion", name: "Alpha");
         set["released_at"] = "bad-date";

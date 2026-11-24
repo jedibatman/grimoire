@@ -8,7 +8,7 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 
 /// <summary>
 /// The <see cref="QuartzStore"/> migration carries the pinned Quartz.NET package's own
-/// PostgreSQL script (design Decision 2, Schema), so the schema the migration role
+/// PostgreSQL script, so the schema the migration role
 /// creates is the one <c>SchemaProvisioning.Validate</c> checks.
 /// </summary>
 public sealed partial class QuartzStoreScriptTests

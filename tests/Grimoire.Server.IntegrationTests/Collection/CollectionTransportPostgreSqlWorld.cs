@@ -20,7 +20,7 @@ using Npgsql;
 namespace Grimoire.Server.IntegrationTests.Collection;
 
 /// <summary>
-/// The PostgreSQL world: the whole target web host over a freshly reset and migrated
+/// The PostgreSQL world: the whole web host over a freshly reset and migrated
 /// fixture database, with the production collection registrations (the real read and
 /// mutation services, the real state probe, and the real context factory on the web role).
 /// Only authentication changes: the bearer stand-in answers <c>Bearer test-scopes:…</c> as

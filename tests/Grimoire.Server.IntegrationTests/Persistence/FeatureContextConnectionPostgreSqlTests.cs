@@ -53,7 +53,7 @@ public sealed class FeatureContextConnectionPostgreSqlTests(PostgreSqlFixture fi
         await using var context = await services.GetRequiredService<IDbContextFactory<TContext>>().CreateDbContextAsync(Cancellation);
         var configured = context.Database.GetConnectionString();
         Assert.Equal(expected, configured);
-        // The session the context opens is the expected role on the target database.
+        // The session the context opens is the expected role on the fixture database.
         var connection = context.Database.GetDbConnection();
         await connection.OpenAsync(Cancellation);
         try

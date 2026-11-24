@@ -18,8 +18,8 @@ using Microsoft.Net.Http.Headers;
 namespace Grimoire.Server.IntegrationTests.Http;
 
 /// <summary>
-/// The <c>/app-api</c> request-protection filters on a minimal host, because no Slice 3
-/// endpoint is unsafe and non-exempt yet. The expected-user filter runs before
+/// The <c>/app-api</c> request-protection filters on a minimal host with a probe write
+/// endpoint, so the filters are tested on their own. The expected-user filter runs before
 /// antiforgery and before the handler reads anything; a principal switch gets the
 /// <c>409</c> with no user ID, never an antiforgery rejection.
 /// </summary>

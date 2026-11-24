@@ -8,8 +8,8 @@ using Quartz;
 namespace Grimoire.Server.IntegrationTests.Operations;
 
 /// <summary>
-/// The spike's Schema check (design Decision 2) and the Operations grants and facts
-/// (design Decision 3): the migration role applies the Quartz.NET 4.7.3 script in
+/// The spike's Schema check and the Operations grants and facts:
+/// the migration role applies the Quartz.NET 4.7.3 script in
 /// <c>grimoire_operations</c>; the web role holds exactly <c>SELECT</c>, <c>INSERT</c>,
 /// <c>UPDATE</c>, and <c>DELETE</c> on the job record and every <c>qrtz_</c> table and no
 /// <c>CREATE</c> on the schema; and a web-role scheduler with
@@ -268,7 +268,7 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
-    /// Decision 3, Extensions: the migration role, a non-superuser database owner with
+    /// Extensions: the migration role, a non-superuser database owner with
     /// <c>public</c> closed to PUBLIC as the Compose init script leaves it, installs the
     /// trusted <c>pg_trgm</c> and <c>fuzzystrmatch</c> extensions in <c>public</c>.
     /// </summary>

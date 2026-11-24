@@ -3,8 +3,7 @@ using Grimoire.Server.Features.Catalog.Internal.Ingestion;
 namespace Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 
 /// <summary>
-/// Server-local path confinement under <c>Catalog:ImportDirectory</c> (design Decisions
-/// 10 and 11).
+/// Server-local path confinement under <c>Catalog:ImportDirectory</c>.
 /// </summary>
 public sealed class CatalogImportPathConfinementTests : IDisposable
 {

@@ -5,9 +5,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Grimoire.Server.IntegrationTests.Catalog.Admin;
 
 /// <summary>
-/// The loose binding and validation every administrator seam shares (design Decision 11):
-/// Phoenix's <c>truthy?/1</c> and <c>normalize_optional_string/1</c>, the last duplicate member
-/// winning, the source rules, path confinement, and newest-first field messages.
+/// The loose binding and validation every administrator seam shares: only <c>true</c> and
+/// <c>1</c> (bare or quoted) are truthy, optional strings are trimmed and absent when blank,
+/// and the last duplicate member wins; then the source rules, path confinement, and
+/// newest-first field messages.
 /// </summary>
 public sealed class CatalogImportRequestNormalizerTests
 {
@@ -24,7 +25,7 @@ public sealed class CatalogImportRequestNormalizerTests
     [InlineData("0", false)]
     [InlineData("null", false)]
     [InlineData("[true]", false)]
-    public void ForceIsTrueOnlyForPhoenixTruthyValues(string force, bool expected)
+    public void ForceIsTrueOnlyForTrueOrOne(string force, bool expected)
     {
         Assert.Equal(expected, Bind($$"""{"source": "snapshot", "force": {{force}}}""").Force);
     }
@@ -115,7 +116,7 @@ public sealed class CatalogImportRequestNormalizerTests
             var unconfigured = Validate(new CatalogImportInput("snapshot", false, false, cards, null), importDirectory: null);
             Assert.Equal(["server-local import files are not enabled"], unconfigured.Errors[CatalogImportRequestNormalizer.FromFileField]);
 
-            // Phoenix's traverse_errors lists the newest message first.
+            // Field errors list the newest message first.
             var seed = Validate(new CatalogImportInput("seed", false, false, "relative.json", cards), directory);
             Assert.Equal(
                 [CatalogImportRequestNormalizer.SnapshotOnlyMessage, "must be an absolute path"],

@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace Grimoire.Server.IntegrationTests.Accounts;
 
 /// <summary>
-/// The verifier spy (design Decision 7): it wraps the real framework hasher and records
+/// The verifier spy: it wraps the real framework hasher and records
 /// each V3 verification, telling a dummy verification (the verifier's own blank user)
 /// apart from a real one.
 /// </summary>

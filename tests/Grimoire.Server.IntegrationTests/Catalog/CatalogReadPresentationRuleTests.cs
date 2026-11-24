@@ -7,7 +7,7 @@ namespace Grimoire.Server.IntegrationTests.Catalog;
 
 /// <summary>
 /// The presentation rules of the ADDED <c>Catalog Card Presentation Semantics</c>
-/// requirement and the filter-option rules (design Decisions 4 and 5). Pure unit tests.
+/// requirement and the filter-option rules. Pure unit tests.
 /// </summary>
 public sealed class CatalogReadPresentationRuleTests
 {

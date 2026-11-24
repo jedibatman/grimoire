@@ -23,7 +23,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts;
 /// Password sign-in and replacement, the settings endpoints, and the password abuse
 /// controls through the real composition root against PostgreSQL 16: the design's
 /// Passwords row, the settings and recency rules, the stable-user proof, and
-/// the owner-lockout guarantee (design Decisions 7, 8, and 17; Task 4.6).
+/// the owner-lockout guarantee.
 /// </summary>
 [Collection(AccountsPostgreSqlTestGroup.Name)]
 public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fixture) : IDisposable
@@ -43,17 +43,17 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
     private readonly TestLogCollectorProvider _logs = new();
 
     [Fact]
-    public async Task PhoenixBcryptPasswordSignsInRehashesToV3AndTheNextSignInUsesV3()
+    public async Task BcryptPasswordSignsInRehashesToV3AndTheNextSignInUsesV3()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var host = await StartAsync(cancellationToken);
-        var userId = await SeedUserAsync("phoenix.user@example.test", BcryptVectors.Cost12, cancellationToken, locale: null);
+        var userId = await SeedUserAsync("bcrypt.user@example.test", BcryptVectors.Cost12, cancellationToken, locale: null);
         var browser = host.Browser();
         browser.AcceptLanguage = "en-GB";
 
         using var response = await PasswordSignInAsync(
             browser,
-            "  Phoenix.User@Example.TEST ",
+            "  Bcrypt.User@Example.TEST ",
             BcryptVectors.Password,
             cancellationToken,
             returnUrl: "/cards?page=2");
@@ -86,7 +86,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
 
         // The next sign-in verifies the V3 value once and leaves it as it is.
         var second = host.Browser();
-        using (var again = await PasswordSignInAsync(second, "phoenix.user@example.test", BcryptVectors.Password, cancellationToken, remember: true))
+        using (var again = await PasswordSignInAsync(second, "bcrypt.user@example.test", BcryptVectors.Password, cancellationToken, remember: true))
         {
             Assert.Equal(HttpStatusCode.OK, again.StatusCode);
             SetCookies.AssertProtectedSessionCookie(SetCookies.Find(again, AccountTestHosts.SessionCookie)!, remembered: true);
@@ -101,7 +101,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
         Assert.Contains(identity, entry => entry.EventId.Id == 1408 && Equals(entry.Properties["outcome"], "signed_in"));
         Assert.Contains(identity, static entry => entry.EventId.Id == 1402 && Equals(entry.Properties["method"], "password"));
         var emitted = string.Join('\n', _logs.Entries.Select(static entry => entry.SearchableText));
-        foreach (var secret in new[] { "phoenix.user", BcryptVectors.Password, BcryptVectors.Cost12, stored, cookie.Value.ToString() })
+        foreach (var secret in new[] { "bcrypt.user", BcryptVectors.Password, BcryptVectors.Cost12, stored, cookie.Value.ToString() })
         {
             Assert.DoesNotContain(secret, emitted, StringComparison.OrdinalIgnoreCase);
         }
@@ -200,7 +200,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
             "INSERT INTO public.external_identities (id, provider, issuer, subject, email, email_verified, claims, last_used_at, user_id, inserted_at, updated_at) " +
             "VALUES ('a0000000-0000-0000-0000-000000000001', 'fixture-provider', 'https://issuer.example.invalid', 'fixture-subject', " +
             $"'{email}', true, '{{}}', '2026-01-02 00:00:00', '{userId}', '2026-01-02 00:00:00', '2026-01-02 00:00:00');" +
-            // A product table shaped like the Phoenix ones: it references users.id and cascades.
+            // A product table that references users.id and cascades on delete.
             "CREATE TABLE public.decks (id uuid PRIMARY KEY, name varchar(255) NOT NULL, " +
             "user_id uuid NOT NULL CONSTRAINT decks_user_id_fkey REFERENCES public.users(id) ON DELETE CASCADE);" +
             $"INSERT INTO public.decks (id, name, user_id) VALUES ('d0000000-0000-0000-0000-000000000001', 'Fixture deck', '{userId}');",
@@ -283,7 +283,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
 
         browser.ExpectedUser = expected;
 
-        // The baseline rules: 12 to 72 characters, at most 72 bytes, a matching confirmation.
+        // The password rules: 12 to 72 characters, at most 72 bytes, a matching confirmation.
         foreach (var (body, field) in new (object Body, string Field)[]
                  {
                      (new { password = "elevenchars" }, "password"),
@@ -723,7 +723,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
     /// An attacker who exhausts the owner's failed-password and access-request quotas
     /// from other addresses gets <c>429</c>, yet the owner still signs in with an
     /// already-sent link, and with the correct password from a distinct address after
-    /// at most the bounded delay (design Decision 17, shipped default limits).
+    /// at most the bounded delay (the shipped default limits).
     /// </summary>
     [Fact]
     public async Task AttackerExhaustingTheOwnersQuotasCannotStopTheOwnerSigningIn()

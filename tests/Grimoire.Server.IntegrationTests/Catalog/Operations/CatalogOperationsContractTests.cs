@@ -8,9 +8,8 @@ using Microsoft.Extensions.Time.Testing;
 namespace Grimoire.Server.IntegrationTests.Catalog.Operations;
 
 /// <summary>
-/// The catalog operations contracts frozen by task 4.1: job kinds, queues, partitions, and
-/// schedules (design Decision 6), the stored argument shapes Phoenix's workers used, and the
-/// shared audit values, text bound, and clock.
+/// The catalog operations contracts: job kinds, queues, partitions, and schedules, the
+/// stored job argument shapes, and the shared audit values, text bound, and clock.
 /// </summary>
 public sealed class CatalogOperationsContractTests
 {
@@ -46,7 +45,7 @@ public sealed class CatalogOperationsContractTests
     }
 
     [Fact]
-    public void ArgumentsSerializeAsPhoenixsWorkerArgs()
+    public void ArgumentsSerializeAsTheStoredJobArgs()
     {
         Assert.Equal(
             """{"source_kind":"snapshot","force":true,"from_file":"/imports/c.json","sets_from_file":"/imports/s.json"}""",
@@ -73,7 +72,7 @@ public sealed class CatalogOperationsContractTests
     }
 
     [Fact]
-    public void AuditValuesAreThePhoenixTokens()
+    public void AuditValuesAreTheStoredTokens()
     {
         Assert.Equal(
             ("mtg", "scryfall", "default_cards", "full_default_cards", "seed", "snapshot"),

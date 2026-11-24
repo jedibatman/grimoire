@@ -138,8 +138,8 @@ public sealed class BoundaryFallbackTests
     }
 
     /// <summary>
-    /// An unknown public API path answers exactly as Phoenix did, for any method, with or
-    /// without a bearer token.
+    /// An unknown public API path answers with the public <c>404</c> envelope, for any
+    /// method, with or without a bearer token.
     /// </summary>
     [Theory]
     [InlineData("GET", null)]
