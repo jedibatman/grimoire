@@ -17,7 +17,16 @@ import {
   sendDeckRequest,
   signInDeckUser,
 } from './support/decks'
-import { boltCardId, expect, expectVisibleFocus, signIn, tabTo, test, uniqueEmail } from './support/fixtures'
+import {
+  boltCardId,
+  expect,
+  expectNoClientSecrets,
+  expectVisibleFocus,
+  signIn,
+  tabTo,
+  test,
+  uniqueEmail,
+} from './support/fixtures'
 
 // Deck journeys (design Decision 16). Each test signs in a fresh user on the `accounts` server
 // and makes its own decks. The 19 non-playtest cases of the old `deck_live_test.exs` are named
@@ -212,7 +221,10 @@ test.describe('deck workspace', () => {
     await expect(page.locator('.deck-notes')).toHaveText('still here')
   })
 
-  // Old: Show "searches Oracle cards and manages section entries from the deck page".
+  // Old: Show "searches Oracle cards and manages section entries from the deck page". The old
+  // per-entry quantity form is gone: a quantity is changed with the card menu or by adding the
+  // card again with a new quantity (both below), and a removal is the menu's Remove from deck,
+  // so the old "quantity 0 removes" path has no counterpart.
   test('search the catalog and manage section entries', async ({ page }) => {
     await signInDeckUser(page, 'sections')
     const id = await createDeck(page, { name: 'Section Work', format: 'modern' })
@@ -221,7 +233,7 @@ test.describe('deck workspace', () => {
 
     await searchCards(page, 'lightning bolt')
     await panel.getByLabel('Quantity').fill('2')
-    await panel.getByRole('button', { name: 'Add Lightning Bolt to Mainboard' }).click()
+    await panel.getByRole('button', { name: 'Add to Mainboard: Lightning Bolt', exact: true }).click()
     await expect(appAnnouncer(page)).toHaveText('Added 2 copies of Lightning Bolt to Mainboard.')
     await expect(canvasCounts(page)).toHaveText('1 card · 2 copies')
 
@@ -229,14 +241,19 @@ test.describe('deck workspace', () => {
     await expect(appAnnouncer(page)).toHaveText('Lightning Bolt: 3 copies.')
     await expect(canvasCounts(page)).toHaveText('1 card · 3 copies')
 
+    await panel.getByLabel('Quantity').fill('4')
+    await panel.getByRole('button', { name: 'Add to Mainboard: Lightning Bolt', exact: true }).click()
+    await expect(appAnnouncer(page)).toHaveText('Added 4 copies of Lightning Bolt to Mainboard.')
+    await expect(canvasCounts(page)).toHaveText('1 card · 4 copies')
+
     await panel.getByLabel('Section').selectOption('sideboard')
     await panel.getByLabel('Quantity').fill('1')
-    await panel.getByRole('button', { name: 'Add Lightning Bolt to Sideboard' }).click()
+    await panel.getByRole('button', { name: 'Add to Sideboard: Lightning Bolt', exact: true }).click()
     await expect(appAnnouncer(page)).toHaveText('Added 1 copy of Lightning Bolt to Sideboard.')
-    await expect(canvasCounts(page)).toHaveText('2 cards · 4 copies')
+    await expect(canvasCounts(page)).toHaveText('2 cards · 5 copies')
     const deck = await readDeck(page, id)
     expect(deck.entries.map((entry) => [entry.section, entry.quantity]).sort()).toEqual([
-      ['mainboard', 3],
+      ['mainboard', 4],
       ['sideboard', 1],
     ])
 
@@ -247,48 +264,51 @@ test.describe('deck workspace', () => {
     await dialog.getByRole('button', { name: 'Confirm Remove' }).click()
     await expect(appAnnouncer(page)).toHaveText('Removed Lightning Bolt from the deck.')
     await expect(sideboard).toHaveCount(0)
-    await expect(canvasCounts(page)).toHaveText('1 card · 3 copies')
+    await expect(canvasCounts(page)).toHaveText('1 card · 4 copies')
   })
 
   // Old: Show "renders a card-first deck canvas with view modes and context-menu quantity actions".
   test('view modes, grouping, and the card menu quantity actions', async ({ page }) => {
     await signInDeckUser(page, 'canvas')
-    const id = await createDeck(page, { name: 'Canvas Deck', importText: '1 Sol Ring\n' })
+    const id = await createDeck(page, { name: 'Canvas Deck', importText: '1 Counterspell\n' })
     await openDeck(page, id)
     const cards = canvas(page)
     await expect(cards.getByRole('radio', { name: 'Stacks' })).toBeChecked()
     await expect(cards.getByLabel('Group by')).toHaveValue('role')
-    await expect(cards.getByRole('heading', { level: 3, name: /^Artifact/u })).toBeVisible()
+    // Counterspell's role group (Other) and type group (Instant) differ, so the regrouping shows.
+    await expect(cards.getByRole('heading', { level: 3, name: /^Other/u })).toBeVisible()
 
     await cards.getByLabel('Group by').selectOption('type')
     await expect(page).toHaveURL(/[?&]group=type/u)
-    await expect(cards.getByRole('heading', { level: 3, name: /^Artifact/u })).toBeVisible()
+    await expect(cards.getByRole('heading', { level: 3, name: /^Instant/u })).toBeVisible()
+    await expect(cards.getByRole('heading', { level: 3, name: /^Other/u })).toHaveCount(0)
 
     await cards.getByRole('radio', { name: 'Grid' }).check()
     await expect(page).toHaveURL(/[?&]view=grid/u)
     await expect(cards.locator('.canvas-groups')).toHaveAttribute('data-view', 'grid')
-    await expect(cards.getByRole('list', { name: 'Sol Ring details' })).toBeVisible()
+    await expect(cards.getByRole('list', { name: 'Counterspell details' })).toBeVisible()
 
     await cards.getByRole('radio', { name: 'List' }).check()
     await expect(page).toHaveURL(/[?&]view=list/u)
     await expect(cards.locator('.canvas-groups')).toHaveAttribute('data-view', 'list')
 
-    const menuButton = cards.getByRole('button', { name: 'Actions for Sol Ring' })
+    const menuButton = cards.getByRole('button', { name: 'Actions for Counterspell' })
     await menuButton.click()
-    const menu = page.getByRole('menu', { name: 'Actions for Sol Ring' })
+    const menu = page.getByRole('menu', { name: 'Actions for Counterspell' })
     await expect(menu.getByRole('menuitem')).toHaveText(['Add one copy', 'Remove one copy', 'Set as commander', 'Remove from deck'])
     await expect(menu.getByRole('menuitem', { name: 'Remove one copy' })).toHaveAttribute('aria-disabled', 'true')
     await menu.getByRole('menuitem', { name: 'Add one copy' }).click()
-    await expect(appAnnouncer(page)).toHaveText('Sol Ring: 2 copies.')
+    await expect(appAnnouncer(page)).toHaveText('Counterspell: 2 copies.')
     await expect(menuButton).toBeFocused()
-    expect((await readDeck(page, id)).entries).toMatchObject([{ oracleCardId: deckCards.solRing, quantity: 2 }])
+    expect((await readDeck(page, id)).entries).toMatchObject([{ oracleCardId: deckCards.counterspell, quantity: 2 }])
 
-    await chooseCardAction(page, 'Sol Ring', 'Remove one copy')
-    await expect(appAnnouncer(page)).toHaveText('Sol Ring: 1 copy.')
+    await chooseCardAction(page, 'Counterspell', 'Remove one copy')
+    await expect(appAnnouncer(page)).toHaveText('Counterspell: 1 copy.')
   })
 
-  // Old: Show "suppresses derived Commander color errors until a commander is selected". The
-  // workspace shows no Commander validation at all; a red card without a commander raises nothing.
+  // Old: Show "suppresses derived Commander color errors until a commander is selected". This
+  // cannot fail today and is not counted as coverage: the spec keeps Commander validation out of
+  // the browser, so no color error is ever shown. It stays as a guard if that changes.
   test('a Commander deck without a commander shows no color errors', async ({ page }) => {
     await signInDeckUser(page, 'no-commander')
     const id = await createDeck(page, { name: 'Colorless Plans', importText: '1 Lightning Bolt\n' })
@@ -392,7 +412,7 @@ test.describe('deck workspace', () => {
     const id = await createDeck(page, { name: 'Duplicate Adds', format: 'modern' })
     await openDeck(page, id)
     const panel = addCards(page)
-    const add = panel.getByRole('button', { name: 'Add Lightning Bolt to Mainboard' })
+    const add = panel.getByRole('button', { name: 'Add to Mainboard: Lightning Bolt', exact: true })
 
     await searchCards(page, 'lightning bolt')
     await panel.getByLabel('Quantity').fill('1')
@@ -435,7 +455,7 @@ test.describe('deck workspace', () => {
     await expect(commandZone(page)).toContainText('No commander yet.')
 
     await searchCards(page, 'Atraxa')
-    await addCards(page).getByRole('button', { name: "Set Atraxa, Praetors' Voice as commander", exact: true }).click()
+    await addCards(page).getByRole('button', { name: "Set as commander: Atraxa, Praetors' Voice", exact: true }).click()
     await expect(appAnnouncer(page)).toHaveText("Atraxa, Praetors' Voice is now a commander.")
     await expect(commandZone(page)).toContainText("Atraxa, Praetors' Voice")
     await expect(canvasCounts(page)).toHaveText('0 cards · 0 copies')
@@ -452,8 +472,8 @@ test.describe('deck workspace', () => {
   })
 
   // Old: Show "renders non-Commander decks as outside the current playtester target". The
-  // playtester is not part of this change: a non-Commander deck has no command zone and no
-  // Playtest link.
+  // Playtest half cannot fail today and is not counted as coverage: no playtest route exists, so
+  // no deck shows the link. The command-zone half is real.
   test('a non-Commander deck has no command zone and no Playtest link', async ({ page }) => {
     await signInDeckUser(page, 'modern')
     const id = await createDeck(page, { name: 'Modern Burn', format: 'modern' })
@@ -565,6 +585,7 @@ test.describe('deck workspace', () => {
 
     await page.reload()
     await expect(canvas(page).getByRole('radio', { name: 'Grid' })).toBeChecked()
+    await expectNoClientSecrets(page, 'signed-in')
   })
 })
 
@@ -639,7 +660,9 @@ test('keyboard only: create, add a card, use the card menu, import, and delete',
   await tabTo(page, panel.getByLabel('Card name'), 40)
   await page.keyboard.type('Sol Ring')
   await page.keyboard.press('Enter')
-  const add = panel.getByRole('button', { name: 'Add Sol Ring to Mainboard' })
+  // Enter submits the search; focus stays in the search field.
+  await expect(panel.getByLabel('Card name')).toBeFocused()
+  const add = panel.getByRole('button', { name: 'Add to Mainboard: Sol Ring', exact: true })
   await expect(add).toBeVisible()
   await tabTo(page, add)
   await page.keyboard.press('Enter')

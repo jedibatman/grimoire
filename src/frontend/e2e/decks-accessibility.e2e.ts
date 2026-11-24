@@ -4,6 +4,7 @@ import { appAnnouncer } from './support/collection'
 import {
   addCards,
   canvas,
+  canvasCounts,
   createDeck,
   deckAt,
   deckCards,
@@ -51,7 +52,7 @@ import {
 // | Workspace, catalog-unavailable search     | the catalog search answered 503 from a real problem body   |
 // | Import preview, complete and incomplete   | Preview Import with a matching list, then a missing card   |
 // | Stale announcement                        | Save Changes after the deck changed through the API        |
-// | Conflict announcement                     | Save Changes answered 409 `deck-conflict`                  |
+// | Conflict announcement                     | a card menu change answered 409 `deck-conflict`            |
 // | Delete confirmation and focused fallback  | Delete on the list, Escape, then Confirm Delete            |
 
 type ColorScheme = 'light' | 'dark'
@@ -178,7 +179,8 @@ for (const scheme of schemes) {
         name: 'Matrix Cards',
         importText: "1 Atraxa, Praetors' Voice\n1 Sol Ring\n1 Counterspell\n1 Island\n",
       })
-      await sendDeckRequest(page, 'POST', `/app-api/decks/${id}/commanders`, { oracleCardId: deckCards.atraxa })
+      const designated = await sendDeckRequest(page, 'POST', `/app-api/decks/${id}/commanders`, { oracleCardId: deckCards.atraxa })
+      expect(designated.status).toBe(200)
 
       for (const view of ['stacks', 'grid', 'list'] as const) {
         await test.step(`workspace, ${view} view`, async () => {
@@ -329,23 +331,44 @@ for (const scheme of schemes) {
       })
 
       await test.step('conflict announcement', async () => {
-        await fulfillPath(
-          page,
-          `/app-api/decks/${id}/import/apply`,
-          409,
-          await problemFrom(page, {
-            status: 409,
-            title: 'The deck changed while saving.',
-            type: 'urn:grimoire:problem:deck-conflict',
-          }),
+        // A card change answered 409 `deck-conflict`, which the entry PATCH declares. Another tab
+        // adds Counterspell first, so the refetched workspace is the proof of the refetch.
+        await page.route(
+          (url) => url.pathname.startsWith(`/app-api/decks/${id}/entries/`),
+          async (route) => {
+            if (route.request().method() !== 'PATCH') {
+              return route.fallback()
+            }
+            return route.fulfill({
+              status: 409,
+              contentType: 'application/problem+json',
+              body: await problemFrom(page, {
+                status: 409,
+                title: 'The deck changed while saving.',
+                type: 'urn:grimoire:problem:deck-conflict',
+              }),
+            })
+          },
         )
-        await list.fill('1 Counterspell\n')
-        await previewButton.click()
-        await expect(preview(page).getByRole('heading', { name: 'Pending Import Ready' })).toBeFocused()
-        await panel.getByRole('button', { name: 'Save Changes' }).click()
+        const added = await sendDeckRequest(page, 'PUT', `/app-api/decks/${id}/entries`, {
+          section: 'mainboard',
+          oracleCardId: deckCards.counterspell,
+          catalogPrintId: null,
+          quantity: 1,
+        })
+        expect(added.status).toBe(200)
+        await expect(canvas(page).getByText('Counterspell', { exact: true })).toHaveCount(0)
+
+        const refetched = page.waitForResponse(
+          (response) => response.request().method() === 'GET' && new URL(response.url()).pathname === `/app-api/decks/${id}`,
+        )
+        await canvas(page).getByRole('button', { name: 'Actions for Sol Ring' }).click()
+        await page.getByRole('menuitem', { name: 'Add one copy' }).click()
+        await refetched
         const conflict = 'The deck changed while saving. Try again.'
-        await expect(importNotice(page)).toHaveText(conflict)
         await expect(appAnnouncer(page)).toHaveText(conflict)
+        await expect(canvas(page).getByText('Counterspell', { exact: true })).toBeVisible()
+        await expect(canvasCounts(page)).toHaveText('2 cards · 2 copies')
         await expectRow(page, 'Matrix Import Panel', scheme)
         await page.unrouteAll()
       })
