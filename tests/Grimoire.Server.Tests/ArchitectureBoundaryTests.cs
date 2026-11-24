@@ -78,6 +78,20 @@ public sealed class ArchitectureBoundaryTests
         (typeof(DateTimeOffset), "get_Now")
     ];
 
+    /// <summary>
+    /// A table named where a statement reads, writes, or locks it: after <c>FROM</c>,
+    /// <c>JOIN</c>, <c>UPDATE</c>, <c>INTO</c>, <c>TABLE</c>, <c>TRUNCATE</c>, <c>USING</c>, or
+    /// <c>COPY</c>, optionally <c>ONLY</c>, schema-qualified or not, quoted or not. A column
+    /// such as <c>catalog_print_id</c>, a foreign key's <c>REFERENCES</c> target, and a
+    /// <c>pg_catalog</c> lookup by name are not queries of the table.
+    /// </summary>
+    private static readonly Regex QueriedTable = new(
+        """\b(?:FROM|JOIN|UPDATE|INTO|TABLE|TRUNCATE|USING|COPY)\s+(?:ONLY\s+)?(?:"?[A-Za-z_][A-Za-z0-9_]*"?\s*\.\s*)?"?(?<table>[A-Za-z_][A-Za-z0-9_]*)"?""",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>The table-name prefixes of the Catalog and Collection features.</summary>
+    private static readonly string[] ForeignTablePrefixes = ["catalog_", "collection_"];
+
     private static readonly OpCode[] OneByteOpCodes = OpCodeTable(twoByte: false);
     private static readonly OpCode[] TwoByteOpCodes = OpCodeTable(twoByte: true);
 
@@ -731,6 +745,50 @@ public sealed class ArchitectureBoundaryTests
             static violation => violation.Contains(nameof(AmbientClockProbe.Injected), StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// Decks never queries a Catalog or Collection table: no string literal compiled into a
+    /// Decks type (method bodies, lambdas, async state machines, initializers, and constants)
+    /// names a <c>catalog_</c>- or <c>collection_</c>-prefixed table, or a table of the Catalog
+    /// or Collection shape, where a statement reads, writes, or locks it.
+    /// </summary>
+    [Fact]
+    public void DecksSqlNeverQueriesCatalogOrCollectionTables()
+    {
+        var decksTypes = ServerAssembly
+            .GetTypes()
+            .Where(static type => IsNamespaceWithin(type.Namespace, DecksNamespace))
+            .ToArray();
+        var foreignTables = ForeignShapeTables();
+
+        // The scan reads the deck statements themselves.
+        var queried = StringLiterals(decksTypes)
+            .SelectMany(static literal => QueriedTable.Matches(literal.Text))
+            .Select(static match => match.Groups["table"].Value)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.Superset(new HashSet<string>(["decks", "deck_entries", "deck_commanders"], StringComparer.OrdinalIgnoreCase), queried);
+        Assert.Contains("cards", foreignTables);
+        Assert.Contains("catalog_oracle_cards", foreignTables);
+
+        Assert.Empty(FindForeignTableQueries(decksTypes, foreignTables));
+    }
+
+    [Fact]
+    public void ForeignTableQueryProbesAreRejected()
+    {
+        var probeTypes = NestedTypes(typeof(ForeignTableQueryProbe)).Prepend(typeof(ForeignTableQueryProbe));
+
+        var violations = FindForeignTableQueries(probeTypes, ForeignShapeTables());
+
+        Assert.Equal(
+            ["cards", "catalog_imports", "catalog_oracle_cards", "catalog_prints", "catalog_sets", "collection_copies"],
+            violations
+                .Select(static violation => violation[(violation.LastIndexOf(' ') + 1)..])
+                .Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(
+            violations,
+            static violation => violation.Contains(nameof(ForeignTableQueryProbe.Allowed), StringComparison.Ordinal));
+    }
+
     /// <summary>Every string literal compiled into <paramref name="assembly"/> (the metadata user-string heap).</summary>
     private static string[] UserStrings(ReflectionAssembly assembly)
     {
@@ -1236,7 +1294,96 @@ public sealed class ArchitectureBoundaryTests
         return [.. violations];
     }
 
-    private static IEnumerable<int> MethodTokens(byte[] il)
+    /// <summary>
+    /// The unqualified table names of the Catalog and Collection shapes, read from the
+    /// application's own shape types.
+    /// </summary>
+    private static HashSet<string> ForeignShapeTables()
+    {
+        var catalogShape = ServerAssembly.GetType($"{CatalogInternal}.Persistence.CatalogShape", throwOnError: true)!;
+        var collectionShape = ServerAssembly.GetType($"{CollectionInternal}.Persistence.CollectionShape", throwOnError: true)!;
+        var catalogTables = (IEnumerable<string>)catalogShape
+            .GetProperty("QualifiedTableNames", BindingFlags.Public | BindingFlags.Static)!
+            .GetValue(null)!;
+        var collectionTable = (string)collectionShape
+            .GetField("QualifiedTableName", BindingFlags.Public | BindingFlags.Static)!
+            .GetRawConstantValue()!;
+
+        return catalogTables
+            .Append(collectionTable)
+            .Select(static qualified => qualified[(qualified.LastIndexOf('.') + 1)..])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Each string literal in <paramref name="types"/> that names a foreign table where a statement queries it.</summary>
+    private static string[] FindForeignTableQueries(IEnumerable<ReflectionType> types, HashSet<string> foreignTables)
+    {
+        var violations = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var (type, member, text) in StringLiterals(types))
+        {
+            foreach (Match match in QueriedTable.Matches(text))
+            {
+                var table = match.Groups["table"].Value;
+                if (foreignTables.Contains(table) ||
+                    ForeignTablePrefixes.Any(prefix => table.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+                {
+                    violations.Add($"{type.FullName}.{member} queries {table}");
+                }
+            }
+        }
+
+        return [.. violations];
+    }
+
+    /// <summary>
+    /// Every string constant declared by, and every <c>ldstr</c> operand in a method body of,
+    /// each type in <paramref name="types"/>.
+    /// </summary>
+    private static IEnumerable<(ReflectionType Type, string Member, string Text)> StringLiterals(IEnumerable<ReflectionType> types)
+    {
+        const BindingFlags declared = BindingFlags.Public | BindingFlags.NonPublic |
+                                      BindingFlags.Instance | BindingFlags.Static |
+                                      BindingFlags.DeclaredOnly;
+        foreach (var type in types)
+        {
+            foreach (var field in type.GetFields(declared).Where(static field => field.IsLiteral && field.FieldType == typeof(string)))
+            {
+                if (field.GetRawConstantValue() is string constant)
+                {
+                    yield return (type, field.Name, constant);
+                }
+            }
+
+            var methods = type.GetMethods(declared)
+                .Cast<MethodBase>()
+                .Concat(type.GetConstructors(declared))
+                .Append(type.TypeInitializer)
+                .OfType<MethodBase>()
+                .Distinct();
+            foreach (var method in methods)
+            {
+                var il = method.GetMethodBody()?.GetILAsByteArray();
+                if (il is null)
+                {
+                    continue;
+                }
+
+                foreach (var token in InlineTokens(il, OperandType.InlineString))
+                {
+                    yield return (type, method.Name, method.Module.ResolveString(token));
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<ReflectionType> NestedTypes(ReflectionType type) =>
+        type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic)
+            .SelectMany(static nested => NestedTypes(nested).Prepend(nested));
+
+    private static IEnumerable<int> MethodTokens(byte[] il) => InlineTokens(il, OperandType.InlineMethod);
+
+    /// <summary>The four-byte token operand of every instruction whose operand type is <paramref name="operandType"/>.</summary>
+    private static IEnumerable<int> InlineTokens(byte[] il, OperandType operandType)
     {
         var offset = 0;
         while (offset < il.Length)
@@ -1246,12 +1393,15 @@ public sealed class ArchitectureBoundaryTests
                 : OneByteOpCodes[il[offset]];
             offset += opCode.Size;
 
+            if (opCode.OperandType == operandType)
+            {
+                yield return BitConverter.ToInt32(il, offset);
+                offset += 4;
+                continue;
+            }
+
             switch (opCode.OperandType)
             {
-                case OperandType.InlineMethod:
-                    yield return BitConverter.ToInt32(il, offset);
-                    offset += 4;
-                    break;
                 case OperandType.InlineSwitch:
                     offset += 4 + (4 * BitConverter.ToInt32(il, offset));
                     break;
@@ -1326,6 +1476,35 @@ public sealed class ArchitectureBoundaryTests
     private static string NamespacePattern(string rootNamespace)
     {
         return $"^{Regex.Escape(rootNamespace)}(?:\\..*)?$";
+    }
+
+    /// <summary>
+    /// Deliberate Catalog and Collection table queries for the Decks SQL rule to find, in
+    /// each place a literal compiles to, beside statements the rule allows; never run.
+    /// </summary>
+    private static class ForeignTableQueryProbe
+    {
+        public const string Constant = "SELECT p.id FROM public.catalog_prints AS p";
+
+        public static string Initialized { get; } = "UPDATE collection_copies SET quantity = 1";
+
+        public static string Joined() =>
+            "SELECT d.id FROM public.decks AS d JOIN \"public\".\"catalog_oracle_cards\" AS c ON c.id = d.id";
+
+        public static string Lowercase() => "delete from public.cards where id = @id";
+
+        public static Func<string> Lambda() => static () => "LOCK TABLE ONLY public.catalog_sets IN SHARE MODE";
+
+        public static async Task<string> Deferred()
+        {
+            await Task.Yield();
+            return "INSERT INTO catalog_imports (id) VALUES (@id)";
+        }
+
+        public static string Allowed() =>
+            "SELECT e.catalog_print_id FROM public.deck_entries AS e; " +
+            "ALTER TABLE ONLY public.deck_entries ADD CONSTRAINT probe_fkey FOREIGN KEY (catalog_print_id) REFERENCES public.catalog_prints(id); " +
+            "SELECT relname FROM pg_catalog.pg_class WHERE relname IN ('catalog_prints', 'cards')";
     }
 
     /// <summary>Deliberate ambient clock reads for the clock rule to find; never called.</summary>
