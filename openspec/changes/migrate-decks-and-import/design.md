@@ -752,6 +752,19 @@ Task 8.3 records here each known gap's closing test and every accepted limitatio
 | `deck-cross-table-concurrency` | `DeckConstructionConcurrencyTests` |
 | `deck-cross-store-move` | `DeckImportPreviewTests.IntegrityIssuesComeFirstAndTheUnionKeepsCrossStoreReplacementUnsupported` |
 
+### Review Gaps Closed In Task 8.3
+
+| Gap | Closing test |
+| --- | --- |
+| Decision 16 "Preview and apply" through HTTP over the real services and PostgreSQL | `DeckImportHttpPostgreSqlTests` (both preview routes, every mode, the issue table, incomplete apply, stale deck, mode mismatch) |
+| A stale apply's event names the Problem's trace id | `DeckImportHttpPostgreSqlTests.AChangedDeckIsStaleAndTheEventCarriesTheProblemTraceId` |
+| Decks never query catalog or collection tables | `ArchitectureBoundaryTests.DecksSqlNeverQueriesCatalogOrCollectionTables`, with `ForeignTableQueryProbesAreRejected` |
+| Shape mismatch on every published contract | `DecksAvailabilityPostgreSqlTests.EveryDeckContractRefusesOnAShapeMismatch`, with `AMissingOrMismatchedShapeRowMakesDecksUnavailable` for the banlist reader |
+| A retried mutation deadlocks again, for every manual mutation | `DeckConstructionServiceTests.ASecondDeadlockAnswersConflictAndWritesNothing` (theory) |
+| Another deck's entry or commander | `DeckConstructionServiceTests.AnotherDecksEntryOrCommanderIsNotFoundAndNeitherDeckChanges` |
+| The web role cannot update or delete banlist entries | `DeckRulesStepPostgreSqlTests.TheRulesStepWithItsFourEntryListPasses` |
+| Import tool refusals before any destination session | `steps.test.mjs` (cleaned run without `--rehearsal`, wrong rehearsal account) |
+
 ### Accepted Limitations
 
 - **Import performance (Decision 16 exception).** `preview-100` (worst p95 1,471.8 ms against 500 ms) and `apply-replace-all-100` (1,479.1 ms against 750 ms) miss their budgets; the other three workloads pass. The owner accepted the miss on 2026-11-24 ("Record the miss") and kept the budgets and the resolver unchanged. Name resolution normalizes every Oracle card name and face name per request, which explains the cost only in part: the 100-line preview is about twice as slow as the 1,000-line one, likely from a different query plan, unconfirmed. Results and the fixes not taken are in `scripts/perf/README.md`.
@@ -762,7 +775,7 @@ Task 8.3 records here each known gap's closing test and every accepted limitatio
 - **Journeys that cannot fail today.** Commander color validation is never shown in the browser, and lane C's server tests prove the rule; the Playtest link is checked by `href` and the lint import boundary, and its navigation belongs to `migrate-commander-playtesting` (task 6.3).
 - **Stacks view.** Per-card price and legality show only in the grid and list views. The report panel carries the deck value and the legality table in every view, and the deck value needs no ownership (task 8.3).
 - **Banlist Oracle-card null adjustment.** The import tool's adjustment is proven on fakes only; the owner's data had no banlist entries (task 7.2).
-- **Catalog resolver cases.** The privilege-denied (`42501`) path and a Greek final-sigma normalization case are untested (task 4.3).
+- **Resolver privilege denial.** A privilege-denied (`42501`) catalog read makes the resolver throw instead of answering unavailable, as the deck card reader does, and it never reports rows as unresolved; `CatalogImportResolverPostgreSqlTests.APrivilegeDeniedReadFailsWithItsSqlStateAndAnswersNoRows` proves the resolver side. The preview's HTTP answer (an unexpected `500`) is not tested. The Greek final-sigma gap of task 4.3 is closed by `DeckImportKeysTests.NamesLowercaseEverySigmaWithoutTheFinalForm` and the resolver's `AGreekNameResolvesWithEverySigmaLowercasedAlike`.
 - **Indic grapheme counting.** `StringInfo` splits an Indic conjunct (Unicode rule GB9c) in two, so the DEK window and the name and notes limits count such text slightly higher (Decision 13).
 - **Ruleset ownership.** Handed to `migrate-commander-playtesting` task 3.2.
 - **Catalog-replacement collision (OD-3).** The set-null collision stays a whole-import failure, and the one-time import refuses on it; the recovery is in `docs/operations/operations.md`.

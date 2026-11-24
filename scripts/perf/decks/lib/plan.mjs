@@ -101,7 +101,7 @@ export function requestCount(plan) {
  * Returns `{ out, baseUrl, project, workloadsPath, plan, workloads, allowUnlimited, keepFixture }`;
  * throws a usage error otherwise.
  */
-export function parseOptions(argv, env = {}) {
+export function parseOptions(argv, env = {}, { cwd = process.cwd() } = {}) {
   const { values } = parseArgs({
     args: argv,
     options: {
@@ -119,7 +119,7 @@ export function parseOptions(argv, env = {}) {
   if (!values.out) {
     throw new Error(USAGE)
   }
-  const out = requireTmpOut(values.out)
+  const out = requireTmpOut(values.out, { cwd })
   const project = requirePerfProject(values.project, env)
   const baseUrl = validateOrigin(values['base-url'])
   const workloadsPath = resolve(values.workloads)

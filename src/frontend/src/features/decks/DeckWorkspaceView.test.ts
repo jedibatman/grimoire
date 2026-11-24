@@ -9,6 +9,7 @@ import {
   burnDeckId,
   card,
   commander,
+  entry,
   entryIds,
   oracle,
   populatedWorkspace,
@@ -549,6 +550,32 @@ describe('deck catalog search', () => {
       },
     ])
     expect(await within(canvas()).findByRole('button', { name: 'Actions for Lightning Bolt' })).toBeTruthy()
+  })
+
+  it.each([
+    ['replaces the no-print entry already there', null, 'Lightning Bolt in Sideboard set to 3 copies.'],
+    ['adds beside an exact-print entry', '84000000-0000-4000-8000-0000000000b0', 'Added 3 copies of Lightning Bolt to Sideboard.'],
+  ] as const)('announces an add that %s', async (_, catalogPrintId, message) => {
+    const deck = populatedWorkspace()
+    deck.entries = [
+      ...deck.entries,
+      entry({
+        id: '81000000-0000-4000-8000-0000000000b0',
+        section: 'sideboard',
+        oracleCardId: oracle.bolt,
+        catalogPrintId,
+        quantity: 2,
+        card: card({ name: 'Lightning Bolt', manaCost: '{R}', typeLine: 'Instant', manaValue: 1, colorIdentity: ['R'] }),
+      }),
+    ]
+    resetStore([deck])
+    await openWorkspace()
+    await fireEvent.update(screen.getByLabelText('Section'), 'sideboard')
+    await fireEvent.update(screen.getByLabelText('Quantity'), '3')
+    await searchFor('bolt')
+    await fireEvent.click(await screen.findByRole('button', { name: 'Add to Sideboard: Lightning Bolt' }))
+
+    await waitFor(() => expect(announcement.value).toBe(message))
   })
 
   it('says when nothing matched', async () => {

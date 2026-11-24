@@ -229,6 +229,11 @@ async function save(): Promise<void> {
       await context.refetch()
       return
     case 'deck-import-incomplete':
+      if (text.value !== typed.text || file.value !== typed.file) {
+        // The list changed during the save; the rebuilt preview describes one no longer on screen.
+        void announce(listChangedMessage)
+        return
+      }
       held.value = { preview: problem.preview, text: current.text }
       void announce('The import needs attention. Nothing has been saved.')
       // The preview mounts on the next render; its heading takes focus after that.

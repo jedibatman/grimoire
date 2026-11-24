@@ -12,7 +12,9 @@ const ownershipUnknown = computed(() => props.report !== null && props.report.to
 
 /**
  * The priced total of every required copy, from the per-card USD anchors. It needs no
- * ownership, so it still shows when the collection could not be read. Sums in cents.
+ * ownership, so it still shows when the collection could not be read. Sums in cents: a
+ * stored price with sub-cent digits is rounded per copy, so the total can differ from the
+ * server's exact owned and missing sums by a cent or so.
  */
 const deckValue = computed(() => {
   const entries = props.report?.entries ?? []

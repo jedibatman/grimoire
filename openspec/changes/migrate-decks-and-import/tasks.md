@@ -122,7 +122,7 @@ Lanes V and F start after task 5.6 has committed lanes S and T. Task 6.1 puts th
   - Budget: decks 26,715 / 122,880 bytes gzip.
 - [x] 6.4 Lane F: build `scripts/perf/decks/perf.mjs`, its workloads and fixture, and `node:test` cases, on `scripts/perf/lib/**` and the collection client's pattern, refusing any project but `grimoire-validate`.
   - Evidence: `scripts/perf/decks/**` holds the client (`perf.mjs`), the lifecycle in `lib/run.mjs` (`runDeckPerf`, which takes `send` and a clock), the plan, session, fixture and workload modules, the read-only `fixture.sql`, and `workloads.json`. The workloads, budgets and fixture shape follow design Decision 16.
-  - Tests: `node --test scripts/perf/decks/decks-perf.test.mjs` passes 26 of 26 in 8 suites, and the file is now in `test:scripts`, after the collection test. `node --test` takes file paths, not a directory, on Node 24.
+  - Tests: `node --test scripts/perf/decks/decks-perf.test.mjs` passed 26 of 26 in 8 suites at the time (28 since task 8.3), and the file is now in `test:scripts`, after the collection test. `node --test` takes file paths, not a directory, on Node 24.
   - Guards: `--project`, `COMPOSE_PROJECT_NAME` and `GRIMOIRE_PROJECT` are refused unless they name `grimoire-validate`, with exit 64, before any Docker or network call. Containers are found only by the `grimoire-validate` label. The origin is limited to `localhost:4110` or `127.0.0.1:4110`, and redirects are not followed (the sign-in requests too, since task 8.3). The refusal test puts a stub `docker` that fails loudly first on `PATH`.
   - Cleanup: the client signs in a fresh `@example.test` user, records only decks from its own 201 responses, and deletes them in `finally` and on SIGINT/SIGTERM, each deck exactly once. Every delete's result goes into `report.cleanup`, and a failed delete exits 1.
   - Timing: the apply target advances only after a 200, and throughput uses only the timed samples.
@@ -177,7 +177,24 @@ Lane I starts once lane P is committed and the `establish-canonical-app` task 6.
   - `b6b9996` adds the deck section to `scripts/perf/README.md`, with the recorded run and limitation, plus the docs review's last two wording minors.
   - Review: the independent docs review found two material findings, the missing perf README section and an overstated owner-predicate claim, and eleven minors. The rereview found no material findings.
   - `pnpm run check:docs`, `pnpm check:naming` and `git diff --check` pass.
-- [ ] 8.3 Run the full gate: `pnpm validate`; strict validation of every change and main spec; `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`; and the secret and local-path scans. Obtain a broad independent implementation and evidence review; fix and rereview material findings. Record each known gap's closing test and any accepted limitation in the design's Implementation Evidence, update tasks 8.1–8.3, and commit.
+- [x] 8.3 Run the full gate: `pnpm validate`; strict validation of every change and main spec; `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`; and the secret and local-path scans. Obtain a broad independent implementation and evidence review; fix and rereview material findings. Record each known gap's closing test and any accepted limitation in the design's Implementation Evidence, update tasks 8.1–8.3, and commit.
+  - **Evidence (2026-11-24):** strict validation passed 17 of 17 (13 changes and main specs under `check:openspec`), and `check:openspec`, `check:docs`, `check:naming`, `git diff --check`, and the secret and local-path scans were clean. `pnpm validate` passed after the review fixes (7m42s), and again after the rereview minors (7m27s); `grimoire-app` and `grimoire-db-1` were unchanged each time.
+  - **Broad review:** two independent lanes, backend and frontend with tooling and docs. Four material findings, all fixed:
+    - Decision 16 "Preview and apply" was not run over HTTP on PostgreSQL. `DeckImportHttpPostgreSqlTests` now covers it (`c280481`).
+    - The deferred task 6.4 perf items had been dropped. Closed in `7259282`.
+    - With unknown ownership, the stacks view showed no value. The report panel now shows a deck value (`fed32b1`).
+    - The perf README gave a cause its own numbers contradict. Reworded as partly explained (`fed32b1`).
+  - **Minors:** fixed in `fed32b1`, `f853ec8`, `96468c9`, `8d0af15` and `99ca09d`.
+  - **Rereview:** an independent rereview confirmed the four material fixes and found no material regression. Its eight minors and two nits were fixed in the task 8.3 commit:
+    - the announcement for an exact-print entry;
+    - the incomplete-save re-hold;
+    - tests for the save guard, the kept input and the sign-in redirects;
+    - the cwd-independent perf tests;
+    - the scan's stated limits;
+    - the sub-cent note;
+    - the evidence wording.
+  - **Known gaps and limitations:** each baseline known gap's closing test, the review gaps closed here, and every accepted limitation are in the design's Implementation Evidence.
+  - Material findings remaining: 0.
 
 ## 9. Archive
 

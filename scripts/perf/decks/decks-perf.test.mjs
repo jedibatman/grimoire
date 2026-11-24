@@ -56,6 +56,12 @@ function workspaceFor(list, overrides = {}) {
   }
 }
 
+
+/** `parseOptions` resolving relative `--out` paths from the repository root, wherever the tests run. */
+function parse(argv, env) {
+  return parseOptions(argv, env, { cwd: repositoryRoot })
+}
+
 describe('arguments and the project refusal', () => {
   it('accepts only grimoire-validate, from --project and from the environment', () => {
     assert.equal(requirePerfProject('grimoire-validate', {}), 'grimoire-validate')
@@ -68,7 +74,7 @@ describe('arguments and the project refusal', () => {
   })
 
   it('parses the defaults and refuses other projects, origins, and workloads', () => {
-    const options = parseOptions(['--out', '.tmp/perf/decks/perf.json'], {})
+    const options = parse(['--out', '.tmp/perf/decks/perf.json'], {})
     assert.equal(options.project, 'grimoire-validate')
     assert.equal(options.baseUrl, ORIGIN)
     assert.deepEqual(
@@ -78,21 +84,21 @@ describe('arguments and the project refusal', () => {
     assert.equal(options.allowUnlimited, false)
     assert.equal(options.keepFixture, false)
     assert.deepEqual(
-      parseOptions(['--out', '.tmp/x.json', '--only', 'entry-change,workspace-read', '--keep-fixture'], {}).workloads.map((workload) => workload.id),
+      parse(['--out', '.tmp/x.json', '--only', 'entry-change,workspace-read', '--keep-fixture'], {}).workloads.map((workload) => workload.id),
       ['workspace-read', 'entry-change'],
     )
-    assert.throws(() => parseOptions([], {}), /usage/u)
-    assert.throws(() => parseOptions(['--out', '.tmp/x.json', '--project', 'grimoire-app'], {}), /Refusing Compose project/u)
-    assert.throws(() => parseOptions(['--out', '.tmp/x.json'], { COMPOSE_PROJECT_NAME: 'grimoire-app' }), /Refusing Compose project/u)
-    assert.throws(() => parseOptions(['--out', '.tmp/x.json', '--base-url', 'http://localhost:4100'], {}), /grimoire-validate web origin/u)
-    assert.throws(() => parseOptions(['--out', '.tmp/x.json', '--only', 'nope'], {}), /unknown workloads: nope/u)
-    assert.throws(() => parseOptions(['--out', '.tmp/x.json', '--concurrency', '5'], {}), /Unknown option/u)
+    assert.throws(() => parse([], {}), /usage/u)
+    assert.throws(() => parse(['--out', '.tmp/x.json', '--project', 'grimoire-app'], {}), /Refusing Compose project/u)
+    assert.throws(() => parse(['--out', '.tmp/x.json'], { COMPOSE_PROJECT_NAME: 'grimoire-app' }), /Refusing Compose project/u)
+    assert.throws(() => parse(['--out', '.tmp/x.json', '--base-url', 'http://localhost:4100'], {}), /grimoire-validate web origin/u)
+    assert.throws(() => parse(['--out', '.tmp/x.json', '--only', 'nope'], {}), /unknown workloads: nope/u)
+    assert.throws(() => parse(['--out', '.tmp/x.json', '--concurrency', '5'], {}), /Unknown option/u)
   })
 
   it('writes its report only inside the repository\'s ignored .tmp/ directory', () => {
-    assert.equal(parseOptions(['--out', '.tmp/perf/decks/perf.json'], {}).out, join(repositoryRoot, '.tmp', 'perf', 'decks', 'perf.json'))
+    assert.equal(parse(['--out', '.tmp/perf/decks/perf.json'], {}).out, join(repositoryRoot, '.tmp', 'perf', 'decks', 'perf.json'))
     for (const out of ['perf.json', '.tmp', '.tmp/../perf.json', 'scripts/perf/decks/perf.json', join(tmpdir(), 'perf.json'), '../.tmp/perf.json']) {
-      assert.throws(() => parseOptions(['--out', out], {}), /outside .*\.tmp; reports go under the ignored \.tmp\/ directory/u, out)
+      assert.throws(() => parse(['--out', out], {}), /outside .*\.tmp; reports go under the ignored \.tmp\/ directory/u, out)
     }
   })
 
@@ -132,7 +138,7 @@ describe('arguments and the project refusal', () => {
         [['--out', 'x.json'], {}, /outside .*\.tmp/u],
         [[], {}, /usage: perf\.mjs/u],
       ]) {
-        const result = spawnSync(process.execPath, [script, ...args], { env: { ...env, ...extra }, encoding: 'utf8' })
+        const result = spawnSync(process.execPath, [script, ...args], { cwd: repositoryRoot, env: { ...env, ...extra }, encoding: 'utf8' })
         assert.doesNotMatch(result.stderr, /STUB DOCKER CALLED/u)
         assert.equal(result.status, 64, result.stderr)
         assert.match(result.stderr, pattern)
@@ -671,7 +677,7 @@ describe('session and antiforgery handling', () => {
     const fetchImpl = async (url, init = {}) => {
       const { pathname } = new URL(url)
       const method = init.method ?? 'GET'
-      calls.push({ method, pathname, headers: { ...init.headers }, body: init.body === undefined ? undefined : String(init.body) })
+      calls.push({ method, pathname, headers: { ...init.headers }, body: init.body === undefined ? undefined : String(init.body), redirect: init.redirect })
       if (pathname === '/app-api/account/antiforgery') {
         return json(200, { headerName: 'X-XSRF-TOKEN', token: signedIn ? 'user-token' : 'anonymous-token' }, signedIn ? [] : ['grimoire_antiforgery=cookie-token; path=/; httponly'])
       }
@@ -698,6 +704,11 @@ describe('session and antiforgery handling', () => {
     const app = fakeApp()
     const session = await signIn({ baseUrl: ORIGIN, fetchImpl: app.fetchImpl, pollMs: 1 })
     assert.equal(session.userId, uuid(7))
+    // No sign-in request follows a redirect.
+    assert.deepEqual(
+      app.calls.filter((call) => call.redirect !== 'manual').map((call) => `${call.method} ${call.pathname}`),
+      [],
+    )
     assert.deepEqual(session.antiforgery, { headerName: 'X-XSRF-TOKEN', token: 'user-token' })
     assert.deepEqual(
       app.calls.map((call) => `${call.method} ${call.pathname}`),

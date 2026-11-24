@@ -1,5 +1,5 @@
-// Argument helpers shared by the perf clients. Unit-tested in explain.test.mjs; only
-// requireTmpOut reads the file system.
+// Argument helpers shared by the perf clients. Unit-tested in explain.test.mjs, except
+// requireTmpOut, the only one that reads the file system, which decks-perf.test.mjs tests.
 import { lstatSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 

@@ -309,6 +309,69 @@ describe('deck import panel', () => {
     expect(within(panel()).queryByRole('button', { name: 'Save Changes' })).toBeNull()
   })
 
+  /** Holds the next apply until released; it then answers `answer`, or falls through to the harness. */
+  function holdApply(answer?: () => Response): () => void {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.post(
+        `${importPath}/apply`,
+        async () => {
+          await gate
+          return answer?.()
+        },
+        { once: true },
+      ),
+    )
+    return release
+  }
+
+  it('keeps a list typed while the save is in flight', async () => {
+    const release = holdApply()
+    await openPanel()
+    await previewText('1 Sol Ring')
+    await within(panel()).findByRole('heading', { name: 'Pending Import Ready' })
+    await fireEvent.click(within(panel()).getByRole('button', { name: 'Save Changes' }))
+    await fireEvent.update(within(panel()).getByLabelText('Deck list'), '2 Sol Ring')
+    release()
+
+    await waitFor(() => expect(notice()).toBe('Import saved: 1 entry added.'))
+    expect((within(panel()).getByLabelText('Deck list') as HTMLTextAreaElement).value).toBe('2 Sol Ring')
+  })
+
+  it('drops an incomplete apply answer for a list that changed during the save', async () => {
+    const release = holdApply(() =>
+      problem(422, { type: 'urn:grimoire:problem:deck-import-incomplete', preview: incompletePreview() }),
+    )
+    await openPanel()
+    await previewText('1 Sol Ring')
+    await within(panel()).findByRole('heading', { name: 'Pending Import Ready' })
+    await fireEvent.click(within(panel()).getByRole('button', { name: 'Save Changes' }))
+    await fireEvent.update(within(panel()).getByLabelText('Deck list'), '2 Sol Ring')
+    release()
+
+    await waitFor(() => expect(announcement.value).toBe('The deck list changed during the preview. Preview it again.'))
+    expect(within(panel()).queryByRole('heading', { name: 'Import Needs Attention' })).toBeNull()
+  })
+
+  it('ignores Save Changes while a new preview is being built', async () => {
+    await openPanel()
+    await previewText('1 Sol Ring')
+    await within(panel()).findByRole('heading', { name: 'Pending Import Ready' })
+    const release = holdPreview()
+    await fireEvent.click(within(panel()).getByRole('button', { name: 'Preview Import' }))
+    const save = within(panel()).getByRole('button', { name: 'Save Changes' })
+    await fireEvent.click(save)
+    // An ignored click starts no save, so the button never turns busy.
+    expect(save.getAttribute('aria-disabled')).toBeNull()
+    release()
+
+    await waitFor(() => expect(announcement.value).toBe('Preview ready: 1 entry added. Nothing has been saved.'))
+    expect(writes().filter((call) => call.path.endsWith('/apply'))).toEqual([])
+  })
+
   it('treats a conflict on apply, which the contract never sends, as an unexpected failure', async () => {
     server.use(http.post(`${importPath}/apply`, () => problem(409, { type: 'urn:grimoire:problem:deck-conflict' })))
     await openPanel()

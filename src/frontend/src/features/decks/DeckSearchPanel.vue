@@ -132,9 +132,10 @@ async function add(card: CatalogOracleCardSummary): Promise<void> {
     return
   }
   errors.value = {}
-  // The PUT sets the section's quantity, so a card already there is replaced, not added to.
+  // The PUT sets the quantity of the section's no-print entry for the card, so one already
+  // there is replaced, not added to. An exact-print entry is a separate row.
   const replaces = (context.workspace.value?.entries ?? []).some(
-    (entry) => entry.oracleCardId === card.id && entry.section === section.value,
+    (entry) => entry.oracleCardId === card.id && entry.section === section.value && entry.catalogPrintId === null,
   )
   busy.value = true
   const outcome = await putDeckEntry(context.deckId.value, {

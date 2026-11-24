@@ -83,7 +83,9 @@ public sealed class ArchitectureBoundaryTests
     /// <c>JOIN</c>, <c>UPDATE</c>, <c>INTO</c>, <c>TABLE</c>, <c>TRUNCATE</c>, <c>USING</c>, or
     /// <c>COPY</c>, optionally <c>ONLY</c>, schema-qualified or not, quoted or not. A column
     /// such as <c>catalog_print_id</c>, a foreign key's <c>REFERENCES</c> target, and a
-    /// <c>pg_catalog</c> lookup by name are not queries of the table.
+    /// <c>pg_catalog</c> lookup by name are not queries of the table. It does not see a second
+    /// table in a comma-separated <c>FROM</c> list or a table name built by interpolation; Decks
+    /// SQL uses neither today.
     /// </summary>
     private static readonly Regex QueriedTable = new(
         """\b(?:FROM|JOIN|UPDATE|INTO|TABLE|TRUNCATE|USING|COPY)\s+(?:ONLY\s+)?(?:"?[A-Za-z_][A-Za-z0-9_]*"?\s*\.\s*)?"?(?<table>[A-Za-z_][A-Za-z0-9_]*)"?""",
