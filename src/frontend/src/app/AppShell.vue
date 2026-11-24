@@ -210,6 +210,12 @@ async function recheck(): Promise<void> {
         >
           Collection
         </RouterLink>
+        <RouterLink
+          v-if="signedIn"
+          :to="{ name: 'decks' }"
+        >
+          Decks
+        </RouterLink>
         <!-- Admin sits before API Docs and Settings. -->
         <RouterLink
           v-if="administrator"

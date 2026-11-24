@@ -7,6 +7,7 @@ import { accountRoutes } from '@/features/accounts'
 import { adminRoutes } from '@/features/admin'
 import { catalogRoutes } from '@/features/catalog'
 import { collectionRoutes } from '@/features/collection'
+import { deckRoutes } from '@/features/decks'
 import { dropHeldLinkToken, signInRedirect } from '@/shared/returnNavigation'
 import {
   administratorDeniedRedirect,
@@ -41,6 +42,7 @@ export function createAppRouter(history: RouterHistory, queryClient: QueryClient
       ...accountRoutes,
       ...adminRoutes,
       ...collectionRoutes,
+      ...deckRoutes,
       {
         path: '/:pathMatch(.*)*',
         name: 'not-found',

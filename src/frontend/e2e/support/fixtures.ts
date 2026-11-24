@@ -370,6 +370,9 @@ const allowedSearchParameters = new Set([
   'catalog_print_id',
   'sort',
   'game',
+  // Deck workspace view state.
+  'view',
+  'group',
 ])
 
 /** A link token is 43 base64url characters. */

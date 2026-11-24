@@ -3,7 +3,8 @@
 // (`pnpm run release:prepare`) migrated (including its catalog shape and web-role grant steps),
 // each catalog state set up from its own database alone by fixture SQL run as the migration
 // role (the shared data-only read fixture tests/Fixtures/catalog/catalog.v1.data.sql for
-// `available`, followed there by the collection fixture tests/Fixtures/collection/collection.v1.data.sql
+// `available`, followed there by the deck catalog supplement tests/Fixtures/decks/deck-catalog.supplement.sql
+// and the collection fixture tests/Fixtures/collection/collection.v1.data.sql
 // with its two harness users), then seven web servers: one per catalog state (absent, available, incompatible,
 // not_ready) for read-only catalog checks, one for account journeys with raised rate limits and a
 // seeded administrator, one with a low limit for `429`, and one that configures a loopback
@@ -27,6 +28,7 @@ const catalogDataFixture = join(repositoryRoot, 'tests', 'Fixtures', 'catalog', 
  * The data-only collection fixture (its harness users and their groups), loaded after `migrate`
  * and the catalog fixture, whose prints its catalog-backed rows reference.
  */
+const deckCatalogSupplement = join(repositoryRoot, 'tests', 'Fixtures', 'decks', 'deck-catalog.supplement.sql')
 const collectionDataFixture = join(repositoryRoot, 'tests', 'Fixtures', 'collection', 'collection.v1.data.sql')
 const logsRoot = join(outputRoot, 'logs')
 const stateFile = join(outputRoot, 'stack.json')
@@ -688,9 +690,11 @@ async function startServer(
     await psqlAsync(container, plan.database, catalogSql)
   }
 
-  // The collection fixture's catalog-backed rows need the catalog fixture's prints, so it
-  // loads only where that fixture did, as the migration role in the same way.
+  // The deck catalog supplement and the collection fixture's catalog-backed rows need the
+  // catalog fixture's prints, so they load only where that fixture did, as the migration role
+  // in the same way.
   if (plan.catalog === 'available') {
+    await psqlAsync(container, plan.database, 'SET ROLE e2e_migrator;\n' + readFileSync(deckCatalogSupplement, 'utf8'))
     await psqlAsync(container, plan.database, 'SET ROLE e2e_migrator;\n' + readFileSync(collectionDataFixture, 'utf8'))
   }
 

@@ -39,7 +39,7 @@ describe('useFocusRecovery', () => {
     document.body.innerHTML = ''
   })
 
-  it('moves focus to the target when the focused element leaves', async () => {
+  it('moves focus to the fallback when the focused element leaves', async () => {
     const { items } = harness()
     document.getElementById('item-b')?.focus()
     items.value = ['a', 'c']

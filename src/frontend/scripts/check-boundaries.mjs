@@ -14,8 +14,9 @@ const eslint = new ESLint({ cwd: frontendRoot })
 const dynamicImportSourceMessage =
   'Dynamic import sources must be ordinary string literals so architecture boundaries remain analyzable.'
 const collectionEntrypoint = 'src/features/collection/index.ts'
+const deckEntrypoint = 'src/features/decks/index.ts'
 const collectionEntrypointMessage =
-  'The collection entrypoint is initial JavaScript: use only `import type` and `import()` here, never a static value import or re-export.'
+  'The collection and deck entrypoints are initial JavaScript: use only `import type` and `import()` here, never a static value import or re-export.'
 
 async function lint(source, relativeFilePath) {
   const [result] = await eslint.lintText(source, {
@@ -63,8 +64,8 @@ async function expectDynamicImportSyntaxViolation(name, source, relativeFilePath
   )
 }
 
-async function expectCollectionEntrypointViolation(name, source) {
-  const result = await lint(source, collectionEntrypoint)
+async function expectCollectionEntrypointViolation(name, source, relativeFilePath = collectionEntrypoint) {
+  const result = await lint(source, relativeFilePath)
   const violations = result.messages.filter(
     ({ ruleId, message }) =>
       ruleId === 'no-restricted-syntax' && message === collectionEntrypointMessage,
@@ -73,7 +74,7 @@ async function expectCollectionEntrypointViolation(name, source) {
   assert.equal(
     violations.length,
     1,
-    `${name} should produce one collection entrypoint error:\n${JSON.stringify(result.messages, null, 2)}`,
+    `${name} should produce one entrypoint error:\n${JSON.stringify(result.messages, null, 2)}`,
   )
 }
 
@@ -184,6 +185,18 @@ try {
     collectionEntrypoint,
   )
 
+  // The deck entrypoint is held to the same rule.
+  await expectCollectionEntrypointViolation(
+    'deck entrypoint importing a .vue component by value',
+    "import DeckListView from './DeckListView.vue'\nexport const view = DeckListView\n",
+    deckEntrypoint,
+  )
+  await expectAllowed(
+    'current deck entrypoint',
+    await readFile(join(frontendRoot, deckEntrypoint), 'utf8'),
+    deckEntrypoint,
+  )
+
   // The catalog slot seam: the catalog renders what src/shared/catalogExtensions.ts keys carry and
   // never reaches the collection; only the app composes the collection's slot loaders.
   await expectBoundaryViolation(
@@ -213,7 +226,7 @@ try {
   )
 
   console.log(
-    'Frontend boundary validation passed: 12 path bypasses, 3 collection entrypoint imports, and 4 dynamic-source bypasses rejected; 6 seams allowed.',
+    'Frontend boundary validation passed: 12 path bypasses, 4 entrypoint imports, and 4 dynamic-source bypasses rejected; 7 seams allowed.',
   )
 } finally {
   await rm(generatedFixture, { force: true })

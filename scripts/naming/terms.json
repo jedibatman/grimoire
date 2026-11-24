@@ -148,6 +148,7 @@
         "src/backend/Grimoire.Server/Features/Catalog/Internal/DeckSupport/**",
         "tests/**/Catalog/DeckSupport/**",
         "scripts/perf/decks/**",
+        "src/frontend/src/features/decks/**",
         "src/backend/Grimoire.Server/Infrastructure/Diagnostics/*DiagnosticEvents.Decks.cs"
       ],
       "reason": "In-flight deck paths."

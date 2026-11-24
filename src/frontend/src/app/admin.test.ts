@@ -145,6 +145,7 @@ describe('administrator routing', () => {
       'Home',
       'Catalog',
       'Collection',
+      'Decks',
       'Admin',
       'API Docs',
       'Settings',
