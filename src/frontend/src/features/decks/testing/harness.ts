@@ -132,11 +132,13 @@ export const server = setupServer(
     if (body.name !== null && body.name.trim() === '') {
       return problem(400, { type: 'urn:grimoire:problem:validation', errors: { name: ["can't be blank"] } })
     }
+    // As on the server: a null member is unchanged, and blank notes clear them.
+    const notes = body.notes === null ? deck.deck.notes : body.notes.trim() === '' ? null : body.notes
     deck.deck = {
       ...deck.deck,
       name: body.name ?? deck.deck.name,
       format: body.format ?? deck.deck.format,
-      notes: body.notes,
+      notes,
       updatedAt: '2026-11-24T12:00:00Z',
     }
     return HttpResponse.json(touch(deck))

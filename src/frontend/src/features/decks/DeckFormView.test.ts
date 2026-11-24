@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/vue'
-import { http } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { announcement } from '@/shared/announcer'
@@ -139,9 +139,12 @@ describe('edit deck form', () => {
       {
         method: 'PATCH',
         path: `/app-api/decks/${atraxaDeckId}`,
-        body: { name: 'Atraxa Counters', format: 'commander', notes: null },
+        body: { name: 'Atraxa Counters', format: 'commander', notes: '' },
       },
     ])
+    // Clearing the field clears the notes; a null would have left them unchanged.
+    expect(store.decks.get(atraxaDeckId)?.deck.notes).toBeNull()
+    expect(screen.queryByText('Proliferate.')).toBeNull()
     await waitFor(() => expect(announcement.value).toBe('Deck updated.'))
   })
 
@@ -171,6 +174,29 @@ describe('edit deck form', () => {
     await renderDeckRoute('/decks/not-a-deck/edit')
     expect(await screen.findByRole('heading', { level: 1, name: 'Deck Not Found' })).toBeTruthy()
     expect(store.calls).toEqual([])
+  })
+
+  it('shows an unexpected read with Try Again, then the form once it answers', async () => {
+    server.use(http.get('/app-api/decks/:id', () => HttpResponse.json({ deck: null }), { once: true }))
+    await renderDeckRoute(`/decks/${atraxaDeckId}/edit`)
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Decks Could Not Be Shown' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Save Deck' })).toBeNull()
+    await fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
+    await waitFor(() => expect(field('Name').value).toBe('Atraxa Superfriends'))
+  })
+
+  it('shows an unexpected save answer in the summary and keeps the edits', async () => {
+    server.use(http.patch('/app-api/decks/:id', () => HttpResponse.json({ nope: true }, { status: 500 })))
+    await renderDeckRoute(`/decks/${atraxaDeckId}/edit`)
+    await waitFor(() => expect(field('Name').value).toBe('Atraxa Superfriends'))
+    await fireEvent.update(field('Name'), 'Atraxa Counters')
+    await fireEvent.click(screen.getByRole('button', { name: 'Save Deck' }))
+
+    await screen.findByRole('heading', { level: 2, name: 'Deck Not Saved' })
+    expect(screen.getByText('The deck could not be saved. Check your connection, then try again.')).toBeTruthy()
+    expect(field('Name').value).toBe('Atraxa Counters')
+    expect(hasUnsavedWork()).toBe(true)
   })
 
   it('shows not-found when the deck is deleted before the save', async () => {

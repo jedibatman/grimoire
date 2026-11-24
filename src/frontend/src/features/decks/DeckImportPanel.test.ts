@@ -1,11 +1,11 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/vue'
-import { http } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { announcement } from '@/shared/announcer'
 import { hasUnsavedWork } from '@/shared/unsavedWork'
 
-import { atraxaDeckId, incompletePreview, populatedWorkspace } from './testing/fixtures'
+import { atraxaDeckId, incompletePreview, populatedWorkspace, preview, previewRow } from './testing/fixtures'
 import { destroyHistories, problem, renderDeckRoute, resetStore, server, store, writes } from './testing/harness'
 
 const deckPath = `/decks/${atraxaDeckId}`
@@ -67,6 +67,8 @@ describe('deck import panel', () => {
     await fireEvent.click(within(panel()).getByRole('button', { name: 'Save Changes' }))
     await waitFor(() => expect(notice()).toBe('Import saved: 1 entry added.'))
     expect(announcement.value).toBe('Import saved: 1 entry added.')
+    // Save Changes left with the preview; focus moves to the outcome, not the page body.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('import-notice')))
     expect(writes()).toEqual([
       { method: 'POST', path: `${importPath}/preview`, body: { mode: 'merge_add', text: '1 Sol Ring' } },
       {
@@ -144,12 +146,96 @@ describe('deck import panel', () => {
     await fireEvent.click(within(panel()).getByRole('button', { name: 'Save Changes' }))
     await waitFor(() => expect(notice()).toBe('Import saved: 1 entry added.'))
     expect(writes()[1]?.body).toMatchObject({ text: '1 Sol Ring\n' })
+    // The saved file is forgotten: Preview asks for a new one.
+    expect((input as HTMLInputElement).value).toBe('')
+    await fireEvent.click(within(panel()).getByRole('button', { name: 'Preview Import' }))
+    expect(within(panel()).getByText('Choose a .txt, .dec, .deck, or .list deck-list file.')).toBeTruthy()
 
     await chooseFile('other.txt')
     await fireEvent.click(within(panel()).getByRole('button', { name: 'Preview Import' }))
     await within(panel()).findByRole('heading', { name: 'Pending Import Ready' })
     await chooseFile('third.txt')
     expect(within(panel()).queryByRole('heading', { name: 'Pending Import Ready' })).toBeNull()
+  })
+
+  /** Holds the next text preview until `release` is called. */
+  function holdPreview(): () => void {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.post(
+        `${importPath}/preview`,
+        async () => {
+          await gate
+          return HttpResponse.json(preview({ mode: 'merge_add', sourceText: '1 Sol Ring' }))
+        },
+        { once: true },
+      ),
+    )
+    return release
+  }
+
+  it('drops a preview answered after the save mode changed, with the mode message', async () => {
+    const release = holdPreview()
+    await openPanel()
+    await previewText('1 Sol Ring')
+    expect(within(panel()).getByRole('button', { name: /Preview Import/u }).textContent).toContain('(building the preview)')
+    await fireEvent.click(within(panel()).getByRole('radio', { name: /Replace all/u }))
+    release()
+
+    await waitFor(() => expect(notice()).toBe('Import the selected save mode again.'))
+    await waitFor(() => expect(announcement.value).toBe('Import the selected save mode again.'))
+    expect(within(panel()).queryByRole('heading', { name: 'Pending Import Ready' })).toBeNull()
+    expect(within(panel()).queryByRole('button', { name: 'Save Changes' })).toBeNull()
+    expect(hasUnsavedWork()).toBe(false)
+  })
+
+  it('drops a preview answered after the list changed', async () => {
+    const release = holdPreview()
+    await openPanel()
+    await previewText('1 Sol Ring')
+    await fireEvent.update(within(panel()).getByLabelText('Deck list'), '4 Sol Ring')
+    const button = within(panel()).getByRole('button', { name: /Preview Import/u })
+    expect(button.textContent).toContain('(building the preview)')
+    release()
+
+    // The answer has arrived once the button is no longer busy.
+    await waitFor(() => expect(button.textContent).not.toContain('(building the preview)'))
+    expect(within(panel()).queryByRole('heading', { name: 'Pending Import Ready' })).toBeNull()
+    expect(notice()).toBeNull()
+    expect(writes().filter((call) => call.path.endsWith('/apply'))).toEqual([])
+  })
+
+  it('forgets a chosen file when the source changes', async () => {
+    await openPanel()
+    await chooseFile()
+    await fireEvent.click(within(panel()).getByRole('radio', { name: 'Paste text' }))
+    await fireEvent.click(within(panel()).getByRole('radio', { name: 'Upload a file' }))
+    await fireEvent.click(within(panel()).getByRole('button', { name: 'Preview Import' }))
+
+    expect(within(panel()).getByText('Choose a .txt, .dec, .deck, or .list deck-list file.')).toBeTruthy()
+    expect(writes()).toEqual([])
+  })
+
+  it('shows a row warning in the Match cell', async () => {
+    server.use(
+      http.post(`${importPath}/preview`, () =>
+        HttpResponse.json(
+          preview({ rows: [previewRow({ setCode: 'cmm', warnings: ['multiple_prints_same_oracle', 'unknown_token'] })] }),
+        ),
+      ),
+    )
+    await openPanel()
+    await previewText('1 Sol Ring (CMM)')
+
+    const table = await within(panel()).findByRole('table', { name: 'Matched rows' })
+    const match = within(table).getByText(/Matched Sol Ring/u).closest('td') as HTMLElement
+    expect(within(match).getAllByRole('listitem').map((item) => item.textContent?.trim())).toEqual([
+      'More than one print matched; the card was imported without a print.',
+      'Accepted with a warning.',
+    ])
   })
 
   it('shows an incomplete preview without Save Changes', async () => {
@@ -178,6 +264,7 @@ describe('deck import panel', () => {
       expect(notice()).toBe('The deck or catalog changed since the preview. Import the deck list again.'),
     )
     expect(within(panel()).queryByRole('heading', { name: 'Pending Import Ready' })).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('import-notice')))
     await waitFor(() => expect(reads()).toBe(before + 1))
     expect(screen.getByRole('heading', { level: 2, name: 'Cards' })).toBeTruthy()
   })

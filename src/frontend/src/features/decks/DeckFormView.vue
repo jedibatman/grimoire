@@ -156,15 +156,17 @@ async function save(): Promise<void> {
   errors.value = {}
   summaryMessage.value = null
   incompletePreview.value = null
-  const body = {
-    name: values.value.name,
-    format: values.value.format,
-    notes: values.value.notes.trim() === '' ? null : values.value.notes,
-  }
+  const blankNotes = values.value.notes.trim() === ''
+  const body = { name: values.value.name, format: values.value.format }
+  // An edit's null notes mean "unchanged", so blank notes go as '' and the server clears them.
   const outcome =
     editing.value && id.value
-      ? await updateDeck(id.value, body)
-      : await createDeck({ ...body, importText: values.value.importText.trim() === '' ? null : values.value.importText })
+      ? await updateDeck(id.value, { ...body, notes: blankNotes ? '' : values.value.notes })
+      : await createDeck({
+          ...body,
+          notes: blankNotes ? null : values.value.notes,
+          importText: values.value.importText.trim() === '' ? null : values.value.importText,
+        })
   saving.value = false
 
   if (outcome.ok) {
@@ -317,7 +319,6 @@ useFocusRecovery(() => [problem.value, ready.value], pageRoot, heading)
           name="name"
           type="text"
           autocomplete="off"
-          maxlength="120"
           :value="values.name"
           :aria-invalid="fieldError('name') ? 'true' : undefined"
           :aria-describedby="describedBy('name')"

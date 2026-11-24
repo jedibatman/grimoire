@@ -61,11 +61,31 @@ function discard(reason: string | null): void {
 // A preview describes one mode and one list. Changing either afterwards discards it.
 watch(mode, () => discard(modeChangedMessage))
 watch([text, file, source], () => discard(null))
+// A file chosen for the other source is not the one a later upload sends.
+watch(source, () => clearFile())
+
+const fileInput = useTemplateRef<HTMLInputElement>('file-input')
 
 function onFile(event: Event): void {
   const target = event.target
   file.value = target instanceof HTMLInputElement ? (target.files?.[0] ?? null) : null
   errors.value = {}
+}
+
+/** Forgets the chosen file and empties the file control, so it never shows a file that is gone. */
+function clearFile(): void {
+  file.value = null
+  if (fileInput.value) {
+    fileInput.value.value = ''
+  }
+}
+
+const noticeElement = useTemplateRef<HTMLElement>('notice')
+
+/** Moves focus to the outcome notice after the control that had focus left with the preview. */
+async function focusNotice(): Promise<void> {
+  await nextTick()
+  noticeElement.value?.focus({ focusVisible: true })
 }
 
 function fieldError(field: string): string | null {
@@ -124,19 +144,30 @@ async function preview(): Promise<void> {
     await focusInput()
     return
   }
+  // The inputs this request describes. A change while it is in flight makes its answer stale.
+  const sent = { mode: mode.value, source: source.value, text: text.value, file: chosen }
   previewing.value = true
   const outcome =
-    source.value === 'paste' || chosen === null
-      ? await previewDeckImport(context.deckId.value, mode.value, text.value)
-      : await previewDeckImportFile(context.deckId.value, mode.value, chosen, chosen.name)
+    sent.source === 'paste' || sent.file === null
+      ? await previewDeckImport(context.deckId.value, sent.mode, sent.text)
+      : await previewDeckImportFile(context.deckId.value, sent.mode, sent.file, sent.file.name)
   previewing.value = false
 
+  if (sent.mode !== mode.value) {
+    notice.value = { text: modeChangedMessage, tone: 'info' }
+    void announce(modeChangedMessage)
+    return
+  }
+  if (sent.source !== source.value || sent.text !== text.value || sent.file !== file.value) {
+    // The list changed after the request; its answer describes a list no longer on screen.
+    return
+  }
   if (!outcome.ok) {
     await showProblem(outcome.problem, 'The preview could not be built. Try again.')
     return
   }
   // A file preview applies the text the server decoded from it.
-  held.value = { preview: outcome.data, text: source.value === 'paste' ? text.value : outcome.data.sourceText }
+  held.value = { preview: outcome.data, text: sent.source === 'paste' ? sent.text : outcome.data.sourceText }
   void announce(
     outcome.data.complete
       ? `Preview ready: ${mutationSummaryText(outcome.data.mutationSummary)}. Nothing has been saved.`
@@ -165,11 +196,14 @@ async function save(): Promise<void> {
   if (outcome.ok) {
     held.value = null
     text.value = ''
-    file.value = null
-    context.store(outcome.data.workspace)
+    clearFile()
     const message = `Import saved: ${mutationSummaryText(outcome.data.mutationSummary)}.`
     notice.value = { text: message, tone: 'info' }
     void announce(message)
+    // Save Changes left with the preview. Focus moves to the outcome before the deck refreshes,
+    // so the page's own focus recovery finds it still on screen.
+    await focusNotice()
+    context.store(outcome.data.workspace)
     return
   }
   const problem = outcome.problem
@@ -179,6 +213,7 @@ async function save(): Promise<void> {
       held.value = null
       notice.value = { text: staleImportMessage, tone: 'error' }
       void announce(staleImportMessage)
+      await focusNotice()
       await context.refetch()
       return
     case 'deck-import-incomplete':
@@ -224,7 +259,10 @@ function discardPreview(): void {
       novalidate
       @submit.prevent="preview"
     >
-      <fieldset class="import-modes">
+      <fieldset
+        class="import-modes"
+        :aria-describedby="fieldError('mode') ? 'deck-import-mode-error' : undefined"
+      >
         <legend>Save mode</legend>
         <label
           v-for="option in importModes"
@@ -248,6 +286,7 @@ function discardPreview(): void {
         </label>
         <p
           v-if="fieldError('mode')"
+          id="deck-import-mode-error"
           class="field-error"
         >
           {{ fieldError('mode') }}
@@ -305,6 +344,7 @@ function discardPreview(): void {
         <label for="deck-import-file">Deck-list file</label>
         <input
           id="deck-import-file"
+          ref="file-input"
           type="file"
           :accept="acceptedImportFiles"
           :aria-invalid="fieldError('file') ? 'true' : undefined"
@@ -327,12 +367,18 @@ function discardPreview(): void {
           :aria-disabled="previewing ? 'true' : undefined"
         >
           Preview Import
+          <span
+            v-if="previewing"
+            class="visually-hidden"
+          >(building the preview)</span>
         </button>
       </div>
     </form>
 
     <p
       v-if="notice"
+      ref="notice"
+      tabindex="-1"
       class="notice"
       :class="{ 'notice-error': notice.tone === 'error' }"
       data-testid="import-notice"
@@ -355,6 +401,10 @@ function discardPreview(): void {
           @click="save"
         >
           Save Changes
+          <span
+            v-if="saving"
+            class="visually-hidden"
+          >(saving)</span>
         </button>
         <button
           type="button"

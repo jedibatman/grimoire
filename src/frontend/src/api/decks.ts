@@ -35,7 +35,7 @@ export interface DeckCreate {
   importText?: string | null
 }
 
-/** A metadata update; an omitted member is sent as `null` and left unchanged. */
+/** A metadata update; an omitted member is sent as `null` and left unchanged. Blank notes clear them. */
 export interface DeckMetadata {
   name?: string | null
   format?: string | null
