@@ -1,5 +1,54 @@
-// Argument helpers shared by the catalog perf.mjs and explain.mjs and the collection perf.mjs. Pure; unit-tested in explain.test.mjs.
-import { VALIDATE_PROFILE } from '../../stack/stack.mjs'
+// Argument helpers shared by the perf clients. Unit-tested in explain.test.mjs; only
+// requireTmpOut reads the file system.
+import { lstatSync, realpathSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+
+import { repositoryRoot, VALIDATE_PROFILE } from '../../stack/stack.mjs'
+
+/** True when `path` lies strictly inside `directory` (both absolute). */
+function isInside(directory, path) {
+  const rest = relative(directory, path)
+  return rest !== '' && !rest.startsWith('..') && !isAbsolute(rest)
+}
+
+/** `path` with its deepest existing ancestor replaced by that ancestor's real path. */
+function realPathOfNearest(path) {
+  const missing = []
+  let current = path
+  for (;;) {
+    try {
+      lstatSync(current)
+      break
+    } catch (error) {
+      if (error.code !== 'ENOENT' || dirname(current) === current) {
+        throw error
+      }
+      missing.unshift(basename(current))
+      current = dirname(current)
+    }
+  }
+  return join(realpathSync(current), ...missing)
+}
+
+/**
+ * The absolute `--out` path when it lies inside the repository's ignored `.tmp/` directory,
+ * both as written (resolved against `cwd`) and once symbolic links are followed; throws
+ * otherwise, so a report never lands in tracked files or outside the repository.
+ */
+export function requireTmpOut(path, { root = repositoryRoot, cwd = process.cwd() } = {}) {
+  const tmp = join(root, '.tmp')
+  const out = resolve(cwd, String(path))
+  let real
+  try {
+    real = isInside(tmp, out) ? realPathOfNearest(out) : null
+  } catch (error) {
+    throw new Error(`--out ${JSON.stringify(String(path))} cannot be resolved: ${error.message}`)
+  }
+  if (real === null || !isInside(realPathOfNearest(tmp), real)) {
+    throw new Error(`--out ${JSON.stringify(String(path))} resolves to ${real ?? out}, outside ${tmp}; reports go under the ignored .tmp/ directory.`)
+  }
+  return out
+}
 
 /**
  * The only web origins the perf tools may reach: the grimoire-validate profile's. They sign

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import { PROTECTED_PROJECT, VALIDATE_PROFILE } from '../../../stack/stack.mjs'
-import { selectWorkloads, validateOrigin } from '../../lib/cli.mjs'
+import { requireTmpOut, selectWorkloads, validateOrigin } from '../../lib/cli.mjs'
 import { PERF_PROJECT } from '../../lib/docker.mjs'
 
 /** `scripts/perf/decks`: the client, its workloads, and its fixture query. */
@@ -97,6 +97,7 @@ export function requestCount(plan) {
 
 /**
  * Parses `argv` and checks it against `env` before anything reaches Docker or the network.
+ * `--out` must resolve inside the repository's ignored `.tmp/` directory.
  * Returns `{ out, baseUrl, project, workloadsPath, plan, workloads, allowUnlimited, keepFixture }`;
  * throws a usage error otherwise.
  */
@@ -118,6 +119,7 @@ export function parseOptions(argv, env = {}) {
   if (!values.out) {
     throw new Error(USAGE)
   }
+  const out = requireTmpOut(values.out)
   const project = requirePerfProject(values.project, env)
   const baseUrl = validateOrigin(values['base-url'])
   const workloadsPath = resolve(values.workloads)
@@ -127,7 +129,7 @@ export function parseOptions(argv, env = {}) {
     throw new Error(`${workloadsPath} is not a valid deck plan:\n  - ${problems.join('\n  - ')}`)
   }
   return {
-    out: resolve(values.out),
+    out,
     baseUrl,
     project,
     workloadsPath,

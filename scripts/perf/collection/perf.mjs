@@ -15,7 +15,6 @@
 // Afterwards it deletes the user's cards unless --keep-fixture. Budgets: every concurrency-1
 // repetition's p95 within budgetMs, zero errors at both concurrencies. A miss is recorded, never
 // tuned away; the exit code is 1.
-import { spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -23,9 +22,10 @@ import { parseArgs } from 'node:util'
 import { VALIDATE_PROFILE } from '../../stack/stack.mjs'
 import { parsePositiveIntegers, selectWorkloads, validateOrigin } from '../lib/cli.mjs'
 import { DATABASE_NAME, findServiceContainer, psql, quoteLiteral } from '../lib/docker.mjs'
+import { containerLimits, limitProblems } from '../lib/limits.mjs'
 import { round3, summarizeLatencies } from '../lib/stats.mjs'
 import { COLLECTION_PERF_DIRECTORY, loadJson } from './lib/corpus.mjs'
-import { judge, limitProblems, requestSource } from './lib/perf.mjs'
+import { judge, requestSource } from './lib/perf.mjs'
 import { ensureFreshToken, send, signIn } from './lib/session.mjs'
 
 const { values } = parseArgs({
@@ -61,17 +61,6 @@ const shape = { ...plan, concurrency: concurrencyLevels }
 // Found by Compose labels in the grimoire-validate project and guarded before anything runs.
 const webContainer = findServiceContainer('web')
 const dbContainer = findServiceContainer('db')
-
-function containerLimits(entries) {
-  return entries.map(([name, id]) => {
-    const result = spawnSync('docker', ['inspect', id, '--format', '{{json .HostConfig}}'], { encoding: 'utf8' })
-    if (result.status !== 0) {
-      return { name, error: result.stderr.trim() }
-    }
-    const host = JSON.parse(result.stdout)
-    return { name, nanoCpus: host.NanoCpus, cpus: host.NanoCpus / 1e9, memoryBytes: host.Memory, memorySwapBytes: host.MemorySwap, pidsLimit: host.PidsLimit }
-  })
-}
 
 const containers = containerLimits([
   ['web', webContainer],

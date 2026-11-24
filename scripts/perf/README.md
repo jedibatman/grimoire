@@ -6,7 +6,7 @@ TL;DR: three clients time the application's catalog reads, collection operations
 - **Collection, 2026-11-23:** every workload passed at every concurrency-1 repetition with zero errors. The worst concurrency-1 p95 was 32.3 ms against a 500 ms list budget.
 - **Decks, 2026-11-24:** three of five workloads passed with zero errors. The 100-line import preview (1,471.8 ms against 500 ms) and the 100-line replace-all apply (1,479.1 ms against 750 ms) missed, and the miss is recorded, not tuned away.
 
-The tools never touch the day-to-day `grimoire-app` project. They find their containers by Compose labels in `grimoire-validate`, refuse any other project, and always refuse the protected `grimoire` project, its `grimoire-db-1` container, and anything that mounts `grimoire_postgres-data`. The collection client inserts and deletes rows, the deck client creates and deletes decks through `/app-api/decks`, and the plan capture changes the web role's settings, so they must only ever reach disposable data. All output goes under the ignored `.tmp/` directory.
+The tools never touch the day-to-day `grimoire-app` project. They find their containers by Compose labels in `grimoire-validate`, refuse any other project, and always refuse the protected `grimoire` project, its `grimoire-db-1` container, and anything that mounts `grimoire_postgres-data`. The collection client inserts and deletes rows, the deck client creates and deletes decks through `/app-api/decks`, and the plan capture changes the web role's settings, so they must only ever reach disposable data. All output goes under the ignored `.tmp/` directory; the deck client refuses an `--out` that resolves anywhere else, symbolic links followed, before it reaches Docker (exit 64).
 
 ## Files
 
@@ -20,12 +20,13 @@ The tools never touch the day-to-day `grimoire-app` project. They find their con
 | `collection/perf.mjs` | Collection client. It refuses unlimited containers, seeds `fixture.sql` for a fresh user, checks the fixture through both lists, runs the workloads, and deletes the fixture afterwards. |
 | `collection/workloads.json` | The seven collection workloads, their budgets, and the client shape. |
 | `collection/fixture.sql` | The synthetic owner: 1,000 groups of 5 copies (5,000 rows), 333 of them catalog-backed. |
-| `collection/lib/` | `perf.mjs` (request sources, limits, verdicts), `session.mjs` (PKCE sign-in that keeps the session cookies for `/app-api`), and `corpus.mjs` (file helpers). |
+| `collection/lib/` | `perf.mjs` (request sources and verdicts), `session.mjs` (PKCE sign-in that keeps the session cookies for `/app-api`), and `corpus.mjs` (file helpers). |
 | `decks/perf.mjs` | Deck client. It refuses unlimited containers and any project or origin but `grimoire-validate`'s, reads card names read-only through `fixture.sql`, signs in one fresh user, creates the fixture decks through `/app-api/decks`, runs the workloads, and deletes the decks afterwards, also on SIGINT or SIGTERM. |
 | `decks/workloads.json` | The five deck workloads, their budgets, the client shape, and the fixture sizes. |
 | `decks/fixture.sql` | A read-only query for commander and card names that resolve by name alone and are legal in Commander. |
 | `decks/lib/` | `run.mjs` (fixture lifecycle and cleanup), `workloads.mjs` (request sources and verdicts), `plan.mjs` (options and the project guard), `fixture.mjs` (deck lists and checks), and `session.mjs` (PKCE sign-in for `/app-api`). |
-| `lib/` | Shared helpers: `docker` (the container guard, the label lookup, and the `docker exec … psql` runner), `http-client` (the bearer-token flow), `request`, `corpus`, `stats`, `cli`, `explain`, and `admission`. |
+| `lib/limits.mjs` | The container limit policy every client shares: `containerLimits` reads each container's CPU, memory, and PID limits with `docker inspect`, and `limitProblems` requires 2 CPUs and 2 GiB without extra swap. The collection and deck clients refuse on its problems; the catalog client records the limits. |
+| `lib/` | Other shared helpers: `docker` (the container guard, the label lookup, and the `docker exec … psql` runner), `http-client` (the bearer-token flow), `request`, `corpus`, `stats`, `cli` (origin, workload, and `--out` checks), `explain`, and `admission`. |
 | `lib/*.test.mjs`, `collection/collection-perf.test.mjs`, `decks/decks-perf.test.mjs` | `node:test` coverage of the pure helpers and the checked-in workloads, run by `pnpm test:scripts`. None of them calls Docker. |
 
 ## Prerequisites

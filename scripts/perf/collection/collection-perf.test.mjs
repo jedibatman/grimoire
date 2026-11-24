@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { describe, it } from 'node:test'
 
 import { COLLECTION_PERF_DIRECTORY, loadJson } from './lib/corpus.mjs'
-import { judge, limitProblems, requestCount, requestSource, TWO_CPUS, TWO_GIB, WORKLOAD_KINDS } from './lib/perf.mjs'
+import { limitProblems, TWO_CPUS, TWO_GIB } from '../lib/limits.mjs'
+import { judge, requestCount, requestSource, WORKLOAD_KINDS } from './lib/perf.mjs'
 
 describe('performance helpers', () => {
   const plan = { warmups: 10, repetitions: 3, requestsPerRepetition: 50, concurrency: [1, 5] }

@@ -8,8 +8,8 @@
 //     [--base-url <grimoire-validate web origin>]
 //
 // Before anything reaches Docker or the network it refuses any Compose project but
-// grimoire-validate (from --project, COMPOSE_PROJECT_NAME, or GRIMOIRE_PROJECT) and any origin
-// but grimoire-validate's. It then finds the `web` and `db` containers by their Compose labels
+// grimoire-validate (from --project, COMPOSE_PROJECT_NAME, or GRIMOIRE_PROJECT), any origin
+// but grimoire-validate's, and any --out outside the repository's ignored .tmp/ directory. It then finds the `web` and `db` containers by their Compose labels
 // in grimoire-validate (the shared guard refuses the protected project, container, and volume),
 // and refuses unless each is limited to 2 CPUs and 2 GiB (--allow-unlimited records the run
 // anyway, marked unlimited). It reads card names from the catalog with a read-only
@@ -18,12 +18,11 @@
 // previews, run the workloads, and delete the decks unless --keep-fixture, also on SIGINT
 // (exit 130) or SIGTERM (exit 143). Each delete's result is in the report's `cleanup`. A miss,
 // a failed run, or a failed delete exits 1; a miss is recorded, never tuned away.
-import { spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
-import { limitProblems } from '../collection/lib/perf.mjs'
 import { DATABASE_NAME, findServiceContainer, psql } from '../lib/docker.mjs'
+import { containerLimits, limitProblems } from '../lib/limits.mjs'
 import { buildLists, fixtureQuery, parseNames } from './lib/fixture.mjs'
 import { parseOptions, USAGE } from './lib/plan.mjs'
 import { cleanupAfterSignal, cleanupFailed, createState, runDeckPerf } from './lib/run.mjs'
@@ -42,17 +41,6 @@ const { plan, workloads, baseUrl, project, out } = options
 // Found by Compose labels in the grimoire-validate project and guarded before anything runs.
 const webContainer = findServiceContainer('web')
 const dbContainer = findServiceContainer('db')
-
-function containerLimits(entries) {
-  return entries.map(([name, id]) => {
-    const result = spawnSync('docker', ['inspect', id, '--format', '{{json .HostConfig}}'], { encoding: 'utf8' })
-    if (result.status !== 0) {
-      return { name, error: result.stderr.trim() }
-    }
-    const host = JSON.parse(result.stdout)
-    return { name, nanoCpus: host.NanoCpus, cpus: host.NanoCpus / 1e9, memoryBytes: host.Memory, memorySwapBytes: host.MemorySwap, pidsLimit: host.PidsLimit }
-  })
-}
 
 const containers = containerLimits([
   ['web', webContainer],

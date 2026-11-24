@@ -1,10 +1,8 @@
 // Request sources and budget judgement for the collection performance client (perf.mjs).
-// Pure; unit-tested in collection-perf.test.mjs.
+// Pure; unit-tested in collection-perf.test.mjs. The container limit policy is ../../lib/limits.mjs.
 
 export const PUBLIC_CARDS = '/api/v1/cards'
 export const WORKLOAD_KINDS = new Set(['get', 'item', 'update-quantity', 'create', 'delete'])
-export const TWO_CPUS = 2_000_000_000
-export const TWO_GIB = 2 * 1024 * 1024 * 1024
 
 /** Total requests one workload sends: warm-ups plus every repetition at every concurrency. */
 export function requestCount(plan) {
@@ -65,27 +63,6 @@ export function requestSource(workload, dataset, plan) {
     default:
       throw new Error(`Unknown workload kind ${String(workload.kind)} in ${String(workload.id)}.`)
   }
-}
-
-/** Container limit problems: each container must have 2 CPUs and 2 GiB without extra swap. */
-export function limitProblems(containers) {
-  const problems = []
-  for (const container of containers) {
-    if (container.error) {
-      problems.push(`${container.name}: ${container.error}`)
-      continue
-    }
-    if (container.nanoCpus !== TWO_CPUS) {
-      problems.push(`${container.name} has NanoCpus ${String(container.nanoCpus)}, expected ${String(TWO_CPUS)}`)
-    }
-    if (container.memoryBytes !== TWO_GIB) {
-      problems.push(`${container.name} has Memory ${String(container.memoryBytes)}, expected ${String(TWO_GIB)}`)
-    }
-    if (container.memorySwapBytes !== TWO_GIB) {
-      problems.push(`${container.name} has MemorySwap ${String(container.memorySwapBytes)}, expected ${String(TWO_GIB)}`)
-    }
-  }
-  return problems
 }
 
 /**

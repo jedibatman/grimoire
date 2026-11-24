@@ -18,7 +18,6 @@
 //
 // Budgets: each workload's `budgetMs` in workloads.json, a fixed concurrency-1 p95 limit. Zero
 // errors at every concurrency. A miss is recorded, never tuned away; the exit code is 1.
-import { spawnSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -28,6 +27,7 @@ import { parsePositiveIntegers, selectWorkloads, validateOrigin } from '../lib/c
 import { CATALOG_PERF_DIRECTORY, expandWorkloadEntries, loadCorpus, loadJson } from '../lib/corpus.mjs'
 import { findServiceContainer } from '../lib/docker.mjs'
 import { acquireToken, ensureFresh } from '../lib/http-client.mjs'
+import { containerLimits } from '../lib/limits.mjs'
 import { appPath } from '../lib/request.mjs'
 import { round3, summarizeLatencies } from '../lib/stats.mjs'
 
@@ -59,17 +59,6 @@ try {
 } catch (error) {
   console.error(error.message)
   process.exit(64)
-}
-
-function containerLimits(services) {
-  return services.map((name) => {
-    const result = spawnSync('docker', ['inspect', findServiceContainer(name), '--format', '{{json .HostConfig}}'], { encoding: 'utf8' })
-    if (result.status !== 0) {
-      return { name, error: result.stderr.trim() }
-    }
-    const host = JSON.parse(result.stdout)
-    return { name, nanoCpus: host.NanoCpus, cpus: host.NanoCpus / 1e9, memoryBytes: host.Memory, memorySwapBytes: host.MemorySwap, pidsLimit: host.PidsLimit }
-  })
 }
 
 let token = await acquireToken({ baseUrl, locale: plan.locale })
@@ -115,7 +104,7 @@ const report = {
   baseUrl,
   client: { tool: `node ${process.version} fetch (undici)`, transport: 'HTTP/1.1 keep-alive over loopback', percentileRule: 'nearest rank per repetition; every repetition must pass' },
   shape: { warmups: plan.warmups, repetitions: plan.repetitions, requestsPerRepetition: plan.requestsPerRepetition, concurrency: concurrencyLevels },
-  containers: values.containers ? containerLimits(values.containers.split(',')) : [],
+  containers: values.containers ? containerLimits(values.containers.split(',').map((name) => [name, findServiceContainer(name)])) : [],
   workloads: [],
 }
 

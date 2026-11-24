@@ -3,12 +3,14 @@
 // and the CLI refusals in a child process whose PATH holds no docker.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { describe, it } from 'node:test'
 
-import { TWO_CPUS, TWO_GIB, limitProblems } from '../collection/lib/perf.mjs'
+import { repositoryRoot } from '../../stack/stack.mjs'
+import { requireTmpOut } from '../lib/cli.mjs'
+import { TWO_CPUS, TWO_GIB, limitProblems } from '../lib/limits.mjs'
 import {
   buildLists,
   deckListText,
@@ -76,15 +78,42 @@ describe('arguments and the project refusal', () => {
     assert.equal(options.allowUnlimited, false)
     assert.equal(options.keepFixture, false)
     assert.deepEqual(
-      parseOptions(['--out', 'x.json', '--only', 'entry-change,workspace-read', '--keep-fixture'], {}).workloads.map((workload) => workload.id),
+      parseOptions(['--out', '.tmp/x.json', '--only', 'entry-change,workspace-read', '--keep-fixture'], {}).workloads.map((workload) => workload.id),
       ['workspace-read', 'entry-change'],
     )
     assert.throws(() => parseOptions([], {}), /usage/u)
-    assert.throws(() => parseOptions(['--out', 'x.json', '--project', 'grimoire-app'], {}), /Refusing Compose project/u)
-    assert.throws(() => parseOptions(['--out', 'x.json'], { COMPOSE_PROJECT_NAME: 'grimoire-app' }), /Refusing Compose project/u)
-    assert.throws(() => parseOptions(['--out', 'x.json', '--base-url', 'http://localhost:4100'], {}), /grimoire-validate web origin/u)
-    assert.throws(() => parseOptions(['--out', 'x.json', '--only', 'nope'], {}), /unknown workloads: nope/u)
-    assert.throws(() => parseOptions(['--out', 'x.json', '--concurrency', '5'], {}), /Unknown option/u)
+    assert.throws(() => parseOptions(['--out', '.tmp/x.json', '--project', 'grimoire-app'], {}), /Refusing Compose project/u)
+    assert.throws(() => parseOptions(['--out', '.tmp/x.json'], { COMPOSE_PROJECT_NAME: 'grimoire-app' }), /Refusing Compose project/u)
+    assert.throws(() => parseOptions(['--out', '.tmp/x.json', '--base-url', 'http://localhost:4100'], {}), /grimoire-validate web origin/u)
+    assert.throws(() => parseOptions(['--out', '.tmp/x.json', '--only', 'nope'], {}), /unknown workloads: nope/u)
+    assert.throws(() => parseOptions(['--out', '.tmp/x.json', '--concurrency', '5'], {}), /Unknown option/u)
+  })
+
+  it('writes its report only inside the repository\'s ignored .tmp/ directory', () => {
+    assert.equal(parseOptions(['--out', '.tmp/perf/decks/perf.json'], {}).out, join(repositoryRoot, '.tmp', 'perf', 'decks', 'perf.json'))
+    for (const out of ['perf.json', '.tmp', '.tmp/../perf.json', 'scripts/perf/decks/perf.json', join(tmpdir(), 'perf.json'), '../.tmp/perf.json']) {
+      assert.throws(() => parseOptions(['--out', out], {}), /outside .*\.tmp; reports go under the ignored \.tmp\/ directory/u, out)
+    }
+  })
+
+  it('follows symbolic links when it checks --out', () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'decks-perf-out-')))
+    const elsewhere = mkdtempSync(join(tmpdir(), 'decks-perf-elsewhere-'))
+    try {
+      mkdirSync(join(root, '.tmp', 'perf'), { recursive: true })
+      symlinkSync(elsewhere, join(root, '.tmp', 'escape'))
+      assert.equal(requireTmpOut('.tmp/perf/new/perf.json', { root, cwd: root }), join(root, '.tmp', 'perf', 'new', 'perf.json'))
+      assert.equal(requireTmpOut(join(root, '.tmp', 'missing', 'perf.json'), { root }), join(root, '.tmp', 'missing', 'perf.json'))
+      assert.throws(() => requireTmpOut('.tmp/escape/perf.json', { root, cwd: root }), /resolves to .*, outside/u)
+      // A .tmp that is itself a link is followed on both sides.
+      const linked = realpathSync(mkdtempSync(join(tmpdir(), 'decks-perf-linked-')))
+      symlinkSync(join(root, '.tmp'), join(linked, '.tmp'))
+      assert.equal(requireTmpOut('.tmp/perf/perf.json', { root: linked, cwd: linked }), join(linked, '.tmp', 'perf', 'perf.json'))
+      rmSync(linked, { recursive: true, force: true })
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+      rmSync(elsewhere, { recursive: true, force: true })
+    }
   })
 
   it('exits 64 before reaching Docker when the project or origin is refused', () => {
@@ -100,6 +129,7 @@ describe('arguments and the project refusal', () => {
         [['--out', '.tmp/x.json', '--project', 'grimoire-app'], {}, /Refusing Compose project "grimoire-app"/u],
         [['--out', '.tmp/x.json'], { COMPOSE_PROJECT_NAME: 'grimoire' }, /protected project/u],
         [['--out', '.tmp/x.json', '--base-url', 'http://localhost:4100'], {}, /grimoire-validate web origin/u],
+        [['--out', 'x.json'], {}, /outside .*\.tmp/u],
         [[], {}, /usage: perf\.mjs/u],
       ]) {
         const result = spawnSync(process.execPath, [script, ...args], { env: { ...env, ...extra }, encoding: 'utf8' })
