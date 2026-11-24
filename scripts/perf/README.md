@@ -1,11 +1,12 @@
 # Performance Tools
 
-TL;DR: two clients time the application's catalog reads and collection operations against the `grimoire-validate` Compose project, on containers limited to 2 CPUs and 2 GiB, and judge each workload's concurrency-1 p95 against a fixed budget. Two more catalog tools capture query plans and decide whether a candidate index earns its place. The last recorded runs passed every budget.
+TL;DR: three clients time the application's catalog reads, collection operations, and deck operations against the `grimoire-validate` Compose project, on containers limited to 2 CPUs and 2 GiB, and judge each workload's concurrency-1 p95 against a fixed budget. Two more catalog tools capture query plans and decide whether a candidate index earns its place. The catalog and collection runs passed every budget. The deck run missed two import budgets, which the owner accepted as a recorded limitation.
 
 - **Catalog reads, 2026-11-21:** every workload passed at every concurrency-1 repetition with zero errors. The tightest margin was filter-browse at 3,212 ms against 3,913 ms.
 - **Collection, 2026-11-23:** every workload passed at every concurrency-1 repetition with zero errors. The worst concurrency-1 p95 was 32.3 ms against a 500 ms list budget.
+- **Decks, 2026-11-24:** three of five workloads passed with zero errors. The 100-line import preview (1,471.8 ms against 500 ms) and the 100-line replace-all apply (1,479.1 ms against 750 ms) missed, and the miss is recorded, not tuned away.
 
-The tools never touch the day-to-day `grimoire-app` project. They find their containers by Compose labels in `grimoire-validate`, refuse any other project, and always refuse the protected `grimoire` project, its `grimoire-db-1` container, and anything that mounts `grimoire_postgres-data`. The collection client inserts and deletes rows, and the plan capture changes the web role's settings, so they must only ever reach disposable data. All output goes under the ignored `.tmp/` directory.
+The tools never touch the day-to-day `grimoire-app` project. They find their containers by Compose labels in `grimoire-validate`, refuse any other project, and always refuse the protected `grimoire` project, its `grimoire-db-1` container, and anything that mounts `grimoire_postgres-data`. The collection client inserts and deletes rows, the deck client creates and deletes decks through `/app-api/decks`, and the plan capture changes the web role's settings, so they must only ever reach disposable data. All output goes under the ignored `.tmp/` directory.
 
 ## Files
 
@@ -20,8 +21,12 @@ The tools never touch the day-to-day `grimoire-app` project. They find their con
 | `collection/workloads.json` | The seven collection workloads, their budgets, and the client shape. |
 | `collection/fixture.sql` | The synthetic owner: 1,000 groups of 5 copies (5,000 rows), 333 of them catalog-backed. |
 | `collection/lib/` | `perf.mjs` (request sources, limits, verdicts), `session.mjs` (PKCE sign-in that keeps the session cookies for `/app-api`), and `corpus.mjs` (file helpers). |
+| `decks/perf.mjs` | Deck client. It refuses unlimited containers and any project or origin but `grimoire-validate`'s, reads card names read-only through `fixture.sql`, signs in one fresh user, creates the fixture decks through `/app-api/decks`, runs the workloads, and deletes the decks afterwards, also on SIGINT or SIGTERM. |
+| `decks/workloads.json` | The five deck workloads, their budgets, the client shape, and the fixture sizes. |
+| `decks/fixture.sql` | A read-only query for commander and card names that resolve by name alone and are legal in Commander. |
+| `decks/lib/` | `run.mjs` (fixture lifecycle and cleanup), `workloads.mjs` (request sources and verdicts), `plan.mjs` (options and the project guard), `fixture.mjs` (deck lists and checks), and `session.mjs` (PKCE sign-in for `/app-api`). |
 | `lib/` | Shared helpers: `docker` (the container guard, the label lookup, and the `docker exec … psql` runner), `http-client` (the bearer-token flow), `request`, `corpus`, `stats`, `cli`, `explain`, and `admission`. |
-| `lib/*.test.mjs`, `collection/collection-perf.test.mjs` | `node:test` coverage of the pure helpers and the checked-in workloads, run by `pnpm test:scripts`. None of them calls Docker. |
+| `lib/*.test.mjs`, `collection/collection-perf.test.mjs`, `decks/decks-perf.test.mjs` | `node:test` coverage of the pure helpers and the checked-in workloads, run by `pnpm test:scripts`. None of them calls Docker. |
 
 ## Prerequisites
 
@@ -141,3 +146,25 @@ It refuses unless `web` and `db` are each limited to 2 CPUs and 2 GiB (`--allow-
 | `update-quantity` | 250 | 4.0/4.9/5.0 · 4.1/5.5/5.6 · 4.2/6.6/7.0 | 8.7/11.7/15.6 · 9.5/12.7/12.8 · 10.9/13.8/14.3 | Pass |
 | `create-one` | 250 | 2.8/3.6/4.3 · 3.0/4.0/7.6 · 3.0/3.8/3.9 | 5.0/7.4/10.1 · 5.7/27.5/31.9 · 4.9/19.1/19.5 | Pass |
 | `delete` | 250 | 2.2/2.8/3.2 · 2.3/3.0/3.2 · 2.6/5.0/5.6 | 4.4/8.8/8.9 · 4.2/5.7/6.5 · 4.9/12.7/13.9 | Pass |
+
+## Decks
+
+After the prerequisites:
+
+```sh
+node scripts/perf/decks/perf.mjs --out .tmp/perf/decks/perf.json
+```
+
+It refuses unless `web` and `db` are each limited to 2 CPUs and 2 GiB (`--allow-unlimited` records the run anyway, marked unlimited). It reads card names with `fixture.sql`, signs in one fresh user, and creates three Commander decks through `/app-api/decks`: a workspace deck with one commander and 100 mainboard entries, an identical deck for entry changes, and a deck for imports. Every list is Commander-shaped and exactly 100 or 1,000 lines long. Previews run in `replace_all` mode against the workspace deck. Each apply follows an untimed preview whose fingerprints it presents, and alternates two disjoint lists, so every apply replaces the whole deck. The decks are deleted afterwards unless `--keep-fixture`, and each delete's result is in the report's `cleanup`. A workload passes when every concurrency-1 repetition's p95 is within its `budgetMs` and every request answers its expected status, with every preview complete and fully resolved.
+
+**Last result (2026-11-24).** Release image, `web` and `db` each limited to 2 CPUs and 2 GiB (no extra swap). Each cell is p50/p95/p99 in ms for repetitions 1, 2, and 3, with 20 requests each after 5 warm-ups at concurrency 1. Errors were 0 everywhere, and all three fixture decks were deleted.
+
+| Workload | Budget | Concurrency 1 | Verdict |
+| --- | --- | --- | --- |
+| `workspace-read` | 300 | 22.7/27.1/43.2 · 22.4/24.7/25.0 · 21.5/23.2/24.0 | Pass |
+| `preview-100` | 500 | 1425.0/1458.6/1458.7 · 1428.3/1471.8/1472.6 · 1415.8/1448.4/1464.4 | Miss |
+| `preview-1000` | 2,000 | 721.5/759.0/762.6 · 716.0/737.6/756.4 · 716.8/752.6/765.7 | Pass |
+| `apply-replace-all-100` | 750 | 1429.0/1456.9/1459.4 · 1428.0/1441.2/1449.7 · 1428.3/1479.1/1601.8 | Miss |
+| `entry-change` | 200 | 22.9/24.2/25.3 · 23.7/31.9/38.3 · 22.6/24.8/26.4 | Pass |
+
+**Accepted limitation.** The two 100-line import workloads miss their budgets, and the owner accepted the miss on 2026-11-24 rather than changing the budgets or the resolver. Name resolution (`CatalogImportResolver.NameSql`) normalizes every Oracle card name and face name on each request (37,474 cards in the seed), so its cost does not depend on the list's length. That is why the 1,000-line preview is no slower than the 100-line one. Two fixes were considered and not taken: prefiltering through the existing trigram index on `search_text`, which collapses whitespace differently from the import's name key, and an expression index on the normalized name, which changes the catalog shape that `migrate` only creates or verifies.

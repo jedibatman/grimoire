@@ -162,8 +162,21 @@ Lane I starts once lane P is committed and the `establish-canonical-app` task 6.
 
 ## 8. Evidence And Documentation
 
-- [ ] 8.1 Orchestrator: run the design Decision 16 performance workloads against `grimoire-validate`. A miss stops for the owner's decision.
-- [ ] 8.2 Orchestrator: update `README.md` (decks built; drop the "not built" line for decks), `docs/architecture.md` (the `Decks` feature, its routes, their `/app-api` session pipeline and owner boundary, no bearer deck API, and the first server reference to `Grimoire.GameRules`), `docs/development/development.md` (the deck tests and corpus expectation file), `docs/operations/operations.md` (deck diagnostics, deck legality shown as unavailable until a catalog refresh catches up with a new card, the catalog-replacement collision recovery, and the deck import groups), and `scripts/perf/README.md`; run `pnpm run check:docs`.
+- [x] 8.1 Orchestrator: run the design Decision 16 performance workloads against `grimoire-validate`. A miss stops for the owner's decision.
+  - Evidence (2026-11-24): `scripts/perf/decks/perf.mjs` ran against a reset `grimoire-validate` stack with the committed seed imported (37,474 Oracle cards), on the release image, with `web` and `db` each limited to 2 CPUs and 2 GiB (no extra swap). Shape: 5 warm-ups, then 3 repetitions of 20 requests at concurrency 1.
+  - Results (concurrency-1 worst p95): `workspace-read` 27.1 ms (300), `preview-1000` 759.0 ms (2,000) and `entry-change` 31.9 ms (200) passed. `preview-100` at 1,471.8 ms (500) and `apply-replace-all-100` at 1,479.1 ms (750) missed.
+  - Errors were 0 everywhere, and all three fixture decks were deleted. `grimoire-app` and `grimoire-db-1` were unchanged.
+  - Cause: `CatalogImportResolver.NameSql` normalizes every Oracle card name and face name on each request, so the cost does not depend on list length.
+  - The miss stopped for the owner's decision. The owner chose to record it ("Record the miss"), keeping the budgets and the resolver unchanged. The accepted limitation, the table and the two fixes not taken are in `scripts/perf/README.md`.
+- [x] 8.2 Orchestrator: update `README.md` (decks built; drop the "not built" line for decks), `docs/architecture.md` (the `Decks` feature, its routes, their `/app-api` session pipeline and owner boundary, no bearer deck API, and the first server reference to `Grimoire.GameRules`), `docs/development/development.md` (the deck tests and corpus expectation file), `docs/operations/operations.md` (deck diagnostics, deck legality shown as unavailable until a catalog refresh catches up with a new card, the catalog-replacement collision recovery, and the deck import groups), and `scripts/perf/README.md`; run `pnpm run check:docs`.
+  - Evidence: `5537416` and `ea121e3` update the four guides.
+    - `README.md`: decks built, no `/api/v1` deck API, and `Grimoire.GameRules`' first consumer.
+    - `docs/architecture.md`: Deck Routes covers the 13 `/app-api/decks/**` operations, the pipeline order, the owner boundary as the code enforces it, the gate, locking, the preview, catalog replacement and the report. The guide also gains the six-feature layout, `DecksDbContext`, and the grants.
+    - `docs/development/development.md`: Deck Tests, including the corpus and its expectation file.
+    - `docs/operations/operations.md`: deck diagnostics 1800–1853, Deck States and shape refusals, legality for new cards, catalog-replacement collision recovery, and the deck import groups.
+  - This commit adds the deck section to `scripts/perf/README.md`, with the recorded run and limitation, plus the docs review's last two wording minors.
+  - Review: the independent docs review found two material findings, the missing perf README section and an overstated owner-predicate claim, and eleven minors. The rereview found no material findings.
+  - `pnpm run check:docs`, `pnpm check:naming` and `git diff --check` pass.
 - [ ] 8.3 Run the full gate: `pnpm validate`; strict validation of every change and main spec; `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`; and the secret and local-path scans. Obtain a broad independent implementation and evidence review; fix and rereview material findings. Record each known gap's closing test and any accepted limitation in the design's Implementation Evidence, update tasks 8.1–8.3, and commit.
 
 ## 9. Archive

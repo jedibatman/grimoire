@@ -85,7 +85,7 @@ The deck state comes from `grimoire_platform.shape_versions` on every deck reque
 | `incompatible` | `decks_shape` | The `decks` row names a version other than `v1`. | Run `migrate`. It stamps `v1` when the five tables match it and refuses otherwise (below). |
 | `incompatible` | `catalog_shape` | The `catalog` row is missing or names a manifest other than `v1`. | Recover the catalog as [Catalog States](#catalog-states) describes; decks recover with it. |
 | `incompatible` | `database_marker` | The database marker has not been verified for this server and database, so the readiness gate is shut. | Check `/health/ready` and follow its `reasonCode` ([Health Endpoints](#health-endpoints)). |
-| `incompatible` | `probe` | The shape rows could not be read, for example after a lost grant. | Check `/health/ready`; once it is ready, run `migrate`, which reapplies the web-role grants. |
+| `incompatible` | `probe` | The shape rows could not be read, for example after a lost grant. | Run `migrate`, which reapplies the web-role grants, then check `/health/ready`. |
 
 Catalog readiness does not matter here: with the catalog `not_ready`, decks still list and render, and an import preview reports `catalog_not_synced`.
 
@@ -130,7 +130,7 @@ An import that drops an Oracle card or print that decks reference normally compl
    ```
 
    The colliding group is the one where the new catalog data drops one or more of the listed prints and would leave more than one entry with no print.
-2. In that deck's workspace, keep at most one entry of the group that has no print or whose print is dropped: add the others' quantities to it, then remove them.
+2. In that deck's workspace, of the group's entries that have no print or whose print the import drops, keep one: add the others' quantities to it, then remove them.
 3. Rerun the import: `pnpm jobs retry <id>` for the failed refresh job ([Job And Import Recovery](#job-and-import-recovery)), or rerun the command that started it.
 
 ## Worker
