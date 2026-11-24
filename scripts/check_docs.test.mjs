@@ -13,9 +13,9 @@ import {
   runDocsCheck,
   splitKeyWords,
 } from "./check_docs.mjs";
-import { CANONICAL_LEGACY_ENTRIES } from "./check_openspec_governance.mjs";
+import { CANONICAL_RETIRED_PLANNING_ENTRIES } from "./check_openspec_governance.mjs";
 
-const LEGACY_PATHS = new Set(CANONICAL_LEGACY_ENTRIES.map((entry) => entry.path));
+const RETIRED_PATHS = new Set(CANONICAL_RETIRED_PLANNING_ENTRIES.map((entry) => entry.path));
 
 // Token-shaped fixtures are assembled at runtime so this file holds no scanner-tripping literal.
 const join = (...parts) => parts.join("");
@@ -33,52 +33,29 @@ function baseFiles() {
     "package.json": JSON.stringify({
       name: "fixture",
       private: true,
-      scripts: { "check:docs": "node scripts/check_docs.mjs", "target:start": "node scripts/tool.mjs" },
+      scripts: { "check:docs": "node scripts/check_docs.mjs", start: "node scripts/tool.mjs" },
     }),
     "pnpm-workspace.yaml": "packages:\n  - src/frontend\n",
     "src/frontend/package.json": JSON.stringify({
       name: "@grimoire/frontend",
       scripts: { build: "vite build", "contract:generate": "node gen.mjs" },
     }),
-    "src/lib/mix/tasks/catalog.sync.ex": "defmodule Mix.Tasks.Catalog.Sync do\nend\n",
     "scripts/tool.mjs": "export {};\n",
   };
 }
 
-function mixExs(extras) {
-  const list = extras.map((entry) => `        "${entry}"`).join(",\n");
-  return `defmodule Fixture.MixProject do
-  use Mix.Project
-
-  def project do
-    [app: :fixture, aliases: aliases(), docs: docs()]
-  end
-
-  defp aliases do
-    [
-      setup: ["deps.get"],
-      "ecto.setup": ["ecto.create"]
-    ]
-  end
-
-  defp docs do
-    [
-      main: "readme",
-      extras: [
-${list}
-      ]
-    ]
-  end
-end
-`;
+/** The guides the docs index must list: current documents under docs/ except the index and decision records. */
+function guidesOf(files) {
+  return Object.keys(files)
+    .filter((file) => file.startsWith("docs/") && file.endsWith(".md"))
+    .filter((file) => file !== "docs/README.md" && !file.startsWith("docs/decisions/"))
+    .filter((file) => !RETIRED_PATHS.has(file))
+    .sort();
 }
 
-function currentDocsOf(files) {
-  return Object.keys(files)
-    .filter((file) => file === "README.md" || file === "AGENTS.md"
-      || (file.startsWith("docs/") && file.endsWith(".md")))
-    .filter((file) => !LEGACY_PATHS.has(file))
-    .sort();
+/** A docs index listing each given guide once. */
+function docsIndex(guides) {
+  return ["# Docs", "", ...guides.map((guide) => `- [${guide}](${guide.slice("docs/".length)})`), ""].join("\n");
 }
 
 function git(root, ...args) {
@@ -87,14 +64,16 @@ function git(root, ...args) {
 }
 
 /** Creates a temporary Git repository with the given files staged and returns its root. */
-function makeRepo(t, files, { extras, ignore, untracked = {} } = {}) {
+function makeRepo(t, files, { index, ignore, untracked = {} } = {}) {
   const root = mkdtempSync(path.join(tmpdir(), "check-docs-"));
   t.after(() => rmSync(root, { force: true, recursive: true }));
   const all = { ...baseFiles(), ...files };
   for (const [file, contents] of Object.entries(all)) {
     if (contents === null) delete all[file];
   }
-  if (extras !== false) all["mix.exs"] = mixExs(extras ?? currentDocsOf(all));
+  // Unless a test supplies its own (or passes `index: false`), a generated docs index lists every guide.
+  const guides = guidesOf(all);
+  if (index !== false && !("docs/README.md" in all) && guides.length > 0) all["docs/README.md"] = docsIndex(guides);
   if (ignore) all[".gitignore"] = ignore;
   const write = (file, contents) => {
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
@@ -125,8 +104,8 @@ function assertClean(diagnostics) {
 
 test("links: resolving files, directories, and anchors pass", (t) => {
   assertClean(check(t, {
-    "README.md": "# Fixture\n\n## Quick Start\n\nSee [arch](docs/architecture.md#target-shape), [scripts](scripts/), [top](#quick-start), and [web](https://example.com).\n",
-    "docs/architecture.md": "# Architecture\n\n## Target Shape\n",
+    "README.md": "# Fixture\n\n## Quick Start\n\nSee [arch](docs/architecture.md#platform-shape), [scripts](scripts/), [top](#quick-start), and [web](https://example.com).\n",
+    "docs/architecture.md": "# Architecture\n\n## Platform Shape\n",
   }));
 });
 
@@ -160,7 +139,7 @@ test("links: GitHub duplicate-suffix slugs resolve and missing suffixes fail", (
 
 test("links: slugs follow GitHub punctuation rules", () => {
   assert.equal(githubSlug("Decision 4: `docs/0` & Records!"), "decision-4-docs0--records");
-  assert.equal(githubSlug("Target Identity"), "target-identity");
+  assert.equal(githubSlug("Platform Identity"), "platform-identity");
 });
 
 test("links: link-shaped text in fenced code and inline code is not a link", (t) => {
@@ -169,13 +148,11 @@ test("links: link-shaped text in fenced code and inline code is not a link", (t)
   }));
 });
 
-test("links: a link sharing a current document's basename fails as a misroute", (t) => {
-  const diagnostics = byRule(check(t, {
+test("links: a link sharing a current document's basename passes", (t) => {
+  assertClean(check(t, {
     "docs/architecture.md": "# Architecture\n\n[archived readme](../openspec/changes/archive/2026-01-01-x/README.md)\n",
     "openspec/changes/archive/2026-01-01-x/README.md": "# Archived\n",
-  }), "links");
-  assert.equal(diagnostics.length, 1);
-  assert.match(diagnostics[0].message, /shares its basename/);
+  }));
 });
 
 test("links: active change files are checked and archives are not", (t) => {
@@ -201,37 +178,55 @@ test("headings: distinct headings and headings in code pass", (t) => {
 });
 
 // ---------------------------------------------------------------------------
-// Basenames and ExDoc extras
+// Docs index
 
-test("basenames: unique basenames listed in extras pass", (t) => {
+test("docs index: every guide listed once passes, and shared basenames are allowed", (t) => {
   assertClean(check(t, {
-    "docs/development/phoenix-development.md": "# Phoenix Development\n",
-    "docs/operations/phoenix-operations.md": "# Phoenix Operations\n",
+    "docs/README.md": "# Docs\n\n- [Development](development/notes.md)\n- [Operations](operations/notes.md#recovery)\n- [Decisions](decisions/decision-index.md)\n",
+    "docs/development/notes.md": "# Dev Notes\n",
+    "docs/operations/notes.md": "# Ops Notes\n\n## Recovery\n",
+    "docs/decisions/decision-index.md": "# Decision Index\n\n| Record | Status | Current state |\n| --- | --- | --- |\n",
   }));
 });
 
-test("basenames: two current documents sharing a basename fail", (t) => {
+test("docs index: a guide missing from the index fails", (t) => {
   const diagnostics = byRule(check(t, {
-    "docs/development/notes.md": "# Dev Notes\n",
-    "docs/operations/notes.md": "# Ops Notes\n",
-  }), "basenames");
-  assert.ok(diagnostics.some((diagnostic) => /basename "notes\.md"/.test(diagnostic.message)));
-  assert.ok(diagnostics.some((diagnostic) => /share a basename/.test(diagnostic.message)));
-});
-
-test("basenames: a current document missing from extras fails", (t) => {
-  const diagnostics = byRule(check(t, {
+    "docs/README.md": "# Docs\n\n- [Architecture](architecture.md)\n",
     "docs/architecture.md": "# Architecture\n",
-  }, { extras: ["README.md"] }), "basenames");
-  assert.equal(diagnostics.length, 1);
-  assert.equal(diagnostics[0].file, "mix.exs");
-  assert.match(diagnostics[0].message, /docs\/architecture\.md" is missing/);
+    "docs/operations/operations.md": "# Operations\n",
+  }), "docs-index");
+  assert.deepEqual(diagnostics.map((diagnostic) => [diagnostic.file, diagnostic.message]), [
+    ["docs/README.md", 'current guide "docs/operations/operations.md" is missing from the index'],
+  ]);
 });
 
-test("basenames: an extras entry naming a missing file fails", (t) => {
-  const diagnostics = byRule(check(t, {}, { extras: ["README.md", "docs/missing.md"] }), "basenames");
+test("docs index: a guide listed twice fails", (t) => {
+  const diagnostics = byRule(check(t, {
+    "docs/README.md": "# Docs\n\n- [Architecture](architecture.md)\n- [Again](architecture.md#architecture)\n",
+    "docs/architecture.md": "# Architecture\n",
+  }), "docs-index");
   assert.equal(diagnostics.length, 1);
-  assert.match(diagnostics[0].message, /docs\/missing\.md" is not a repository file/);
+  assert.equal(diagnostics[0].line, 4);
+  assert.match(diagnostics[0].message, /more than once \(first on line 3\)/);
+});
+
+test("docs index: an entry naming a missing guide fails", (t) => {
+  const diagnostics = byRule(check(t, {
+    "docs/README.md": "# Docs\n\n- [Architecture](architecture.md)\n- [Gone](gone.md)\n",
+    "docs/architecture.md": "# Architecture\n",
+  }), "docs-index");
+  assert.equal(diagnostics.length, 1);
+  assert.match(diagnostics[0].message, /index entry "gone\.md" is not a repository file/);
+});
+
+test("docs index: a missing index fails only when guides exist", (t) => {
+  const diagnostics = byRule(check(t, { "docs/architecture.md": "# Architecture\n" }, { index: false }), "docs-index");
+  assert.deepEqual(diagnostics.map((diagnostic) => [diagnostic.file, diagnostic.message]), [
+    ["docs/README.md", "the docs index is missing; it lists every current guide under docs/"],
+  ]);
+  assertClean(check(t, {
+    "docs/decisions/decision-index.md": "# Decision Index\n\n| Record | Status | Current state |\n| --- | --- | --- |\n",
+  }, { index: false }));
 });
 
 // ---------------------------------------------------------------------------
@@ -239,7 +234,7 @@ test("basenames: an extras entry naming a missing file fails", (t) => {
 
 test("paths: existing files and directories pass", (t) => {
   assertClean(check(t, {
-    "README.md": "# Fixture\n\nSee `scripts/tool.mjs`, `scripts/`, `src/frontend/package.json:3`, and `mix.exs`.\n",
+    "README.md": "# Fixture\n\nSee `scripts/tool.mjs`, `scripts/`, `src/frontend/package.json:3`, and `package.json`.\n",
   }));
 });
 
@@ -251,9 +246,9 @@ test("paths: a missing repository path fails", (t) => {
   assert.match(diagnostics[0].message, /scripts\/missing\.mjs/);
 });
 
-test("paths: placeholders and Elixir name/arity tokens are skipped", (t) => {
+test("paths: placeholder tokens are skipped", (t) => {
   assertClean(check(t, {
-    "README.md": "# Fixture\n\n`docs/0`, `src/<feature>/x.ex`, `src/lib/**`, `scripts/${NAME}`, `docs/...`, `src/:id/x`, and `src/{a,b}`.\n",
+    "README.md": "# Fixture\n\n`src/<feature>/x.cs`, `src/lib/**`, `scripts/${NAME}`, `scripts/...`, `src/:id/x`, and `src/{a,b}`.\n",
   }));
 });
 
@@ -267,16 +262,16 @@ test("paths: a path that exists only as an ignored file still fails", (t) => {
 // ---------------------------------------------------------------------------
 // Commands
 
-test("commands: project tasks, aliases, built-ins, and scripts pass", (t) => {
+test("commands: built-ins, root scripts, and workspace scripts pass", (t) => {
   assertClean(check(t, {
     "README.md": [
       "# Fixture",
       "",
-      "Run `mix catalog.sync`, `mix setup`, `mix ecto.setup`, `mix test`, and `pnpm check:docs`.",
+      "Run `pnpm start`, `pnpm run start`, and `pnpm check:docs`.",
       "",
       "```bash",
-      "pnpm install --frozen-lockfile && pnpm run target:start",
-      "MIX_ENV=dev mix docs",
+      "pnpm install --frozen-lockfile && pnpm run start",
+      "NODE_ENV=development pnpm start",
       "pnpm exec openspec validate --strict",
       "pnpm --filter @grimoire/frontend run contract:generate",
       "```",
@@ -285,20 +280,13 @@ test("commands: project tasks, aliases, built-ins, and scripts pass", (t) => {
   }));
 });
 
-test("commands: an unknown mix task fails", (t) => {
+test("commands: an unknown root script fails, and other tools are not checked", (t) => {
   const diagnostics = byRule(check(t, {
-    "README.md": "# Fixture\n\n```bash\nmix catalog.reticulate\n```\n",
+    "README.md": "# Fixture\n\n```bash\npnpm reticulate\nmix catalog.reticulate\nmake nope\n```\n",
   }), "commands");
   assert.equal(diagnostics.length, 1);
-  assert.match(diagnostics[0].message, /catalog\.reticulate/);
-});
-
-test("commands: a mix.exs alias passes and an unknown alias fails", (t) => {
-  const diagnostics = byRule(check(t, {
-    "README.md": "# Fixture\n\n`mix ecto.setup` and `mix ecto.teardown`\n",
-  }), "commands");
-  assert.equal(diagnostics.length, 1);
-  assert.match(diagnostics[0].message, /ecto\.teardown/);
+  assert.equal(diagnostics[0].line, 4);
+  assert.match(diagnostics[0].message, /"reticulate"/);
 });
 
 test("commands: pnpm --filter checks the workspace package's scripts", (t) => {
@@ -309,7 +297,7 @@ test("commands: pnpm --filter checks the workspace package's scripts", (t) => {
       "`pnpm --filter @grimoire/frontend build`",
       "`pnpm --filter @grimoire/frontend run nope`",
       "`pnpm --filter @grimoire/missing run build`",
-      "`pnpm target:stop`",
+      "`pnpm nope:stop`",
       "",
     ].join("\n"),
   }), "commands");
@@ -318,7 +306,7 @@ test("commands: pnpm --filter checks the workspace package's scripts", (t) => {
 
 test("commands: placeholders and prose outside code are ignored", (t) => {
   assertClean(check(t, {
-    "README.md": "# Fixture\n\nRun mix tasks or pnpm scripts. `mix <task>` and `pnpm run <script>`.\n",
+    "README.md": "# Fixture\n\nRun pnpm scripts. `pnpm <script>` and `pnpm run <script>`.\n",
   }));
 });
 
@@ -343,10 +331,10 @@ test("retired corpus: prose about owner plans and lookalike tokens pass", (t) =>
   }));
 });
 
-test("retired corpus: legacy paths are skipped only while present", (t) => {
-  const legacy = "docs/catalog-source-roadmap.md";
-  assert.ok(LEGACY_PATHS.has(legacy));
-  const present = check(t, { [legacy]: "# Roadmap\n\nSee M001 and docs/planning.\n" });
+test("retired corpus: retired planning paths are skipped only while present", (t) => {
+  const retired = "docs/catalog-source-roadmap.md";
+  assert.ok(RETIRED_PATHS.has(retired));
+  const present = check(t, { [retired]: "# Roadmap\n\nSee M001 and docs/planning.\n" });
   assertClean(present);
 
   const absent = byRule(check(t, {
@@ -444,12 +432,12 @@ test("decision records: links outside the allow-list fail", (t) => {
         "",
         "[change](../../openspec/changes/live/proposal.md)",
         "[readme](../../README.md)",
-        "[guide](../development/phoenix-development.md)",
+        "[guide](../development/development.md)",
         "[script](../../scripts/tool.mjs)",
       ].join("\n"),
     }),
     "openspec/changes/live/proposal.md": "# Proposal\n",
-    "docs/development/phoenix-development.md": "# Phoenix Development\n",
+    "docs/development/development.md": "# Development\n",
   }), "decision-records");
   assert.equal(diagnostics.length, 4);
   for (const diagnostic of diagnostics) assert.match(diagnostic.message, /allow-list/);
@@ -498,10 +486,10 @@ test("machine-local paths: home-relative and URL paths pass", (t) => {
 // Secret grammar
 
 test("secret grammar: key splitting follows separators, case, and acronyms", () => {
-  assert.deepEqual(splitKeyWords("Target__Identity__ClientSecret"), ["Target", "Identity", "Client", "Secret"]);
+  assert.deepEqual(splitKeyWords("Platform__Identity__ClientSecret"), ["Platform", "Identity", "Client", "Secret"]);
   assert.deepEqual(splitKeyWords("APIKey"), ["API", "Key"]);
   for (const key of ["CLIENT_SECRET", "access_token", "Password", "ClientSecret", "accessToken", "refreshToken",
-    "dbPassword", "apiKey", "Section__ClientSecret", "Target__Identity__ClientSecret", "APIKey"]) {
+    "dbPassword", "apiKey", "Section__ClientSecret", "Platform__Identity__ClientSecret", "APIKey"]) {
     assert.equal(isSecretKey(key), true, key);
   }
   for (const key of ["tokenCount", "oauth_tokens", "secretBearingRecordFamilyCountCompared", "password_hash"]) {
@@ -518,7 +506,7 @@ test("secret grammar: non-secret data and listed defaults are not flagged", (t) 
       '{"tokenCount": 0, "oauth_tokens": 2, "secretBearingRecordFamilyCountCompared": 5}',
       "```",
       "",
-      "Connection: `Host=db;Password=postgres` and `ecto://postgres:postgres@host/db`.",
+      "Connection: `Host=db;Password=postgres` and `postgres://postgres:postgres@host/db`.",
       "Module `Grimoire.Server.Features` is not a JWT.",
       "Placeholders: `CLIENT_SECRET=<client-secret>`, `password: ${DB_PASSWORD}`, `apiKey: REDACTED`, `TOKEN=******`.",
       "Prose line Password: must be set by the operator.",
@@ -529,7 +517,7 @@ test("secret grammar: non-secret data and listed defaults are not flagged", (t) 
 
 test("secret grammar: credentials under camelCase, PascalCase, and sectioned keys are flagged", (t) => {
   const keys = ["ClientSecret", "accessToken", "refreshToken", "dbPassword", "apiKey",
-    "Section__ClientSecret", "Target__Identity__ClientSecret"];
+    "Section__ClientSecret", "Platform__Identity__ClientSecret"];
   const diagnostics = byRule(check(t, {
     "openspec/changes/live/notes.json": `${keys.map((key) => `{"${key}": "${SECRET_VALUE}"}`).join("\n")}\n`,
   }), "secrets");
@@ -653,22 +641,22 @@ test("machine-local paths: Linux home, Windows profile, temp roots, and bare hom
   ]);
 });
 
-test("commands: pnpm and mix count only in command position", (t) => {
+test("commands: pnpm counts only in command position", (t) => {
   const diagnostics = byRule(check(t, {
     "README.md": [
       "# Fixture",
       "",
       "```text",
-      "Phoenix mix tasks live under src/lib/mix/tasks and pnpm scripts in package.json.",
+      "Stack commands are pnpm scripts in package.json, and pnpm nope-zero is prose here.",
       "```",
       "",
       "```bash",
-      "$ mix nope.one",
-      "MIX_ENV=dev mix nope.two",
+      "$ pnpm nope-one",
+      "NODE_ENV=dev pnpm nope-two",
       "cd src && pnpm nope-three",
       "```",
       "",
-      "`mix nope.four`",
+      "`pnpm nope-four`",
       "",
     ].join("\n"),
   }), "commands");
@@ -823,8 +811,8 @@ test("commands: docker compose exec and run put the inner command in command pos
       "# Fixture",
       "",
       "```bash",
-      "docker compose run --rm web mix nope.five",
-      "docker compose --profile e2e run --rm -e MIX_ENV=test web mix catalog.sync",
+      "docker compose run --rm web pnpm nope-five",
+      "docker compose --profile e2e run --rm -e NODE_ENV=test web pnpm start",
       "docker compose exec -T web pnpm nope-six",
       "```",
       "",
@@ -862,10 +850,10 @@ test("commands: docker compose flag values, env prefixes, and docker-compose are
       "# Fixture",
       "",
       "```bash",
-      "docker compose run --rm -w /app -u 1000 web mix nope.seven",
-      "docker-compose exec web env MIX_ENV=test mix nope.eight",
-      "docker compose run --workdir /app --user app web mix catalog.sync",
-      "docker-compose run --rm web env MIX_ENV=test mix catalog.sync",
+      "docker compose run --rm -w /app -u 1000 web pnpm nope-seven",
+      "docker-compose exec web env NODE_ENV=test pnpm nope-eight",
+      "docker compose run --workdir /app --user app web pnpm start",
+      "docker-compose run --rm web env NODE_ENV=test pnpm start",
       "```",
       "",
     ].join("\n"),
@@ -880,7 +868,7 @@ test("indented code blocks yield no links, anchors, or commands", (t) => {
       "",
       "Example:",
       "",
-      "    [gone](docs/gone.md) and `mix nope.nine` and `scripts/missing.mjs`",
+      "    [gone](docs/gone.md) and `pnpm nope-nine` and `scripts/missing.mjs`",
       "    Not A Heading",
       "",
       "[top](#fixture)",

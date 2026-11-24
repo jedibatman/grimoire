@@ -1,0 +1,292 @@
+# Development
+
+TL;DR: run the app with `pnpm start` and open `http://localhost:4100`. That starts the `grimoire-app` Compose project, which holds your real data. Validation, native host runs, and the test tools use the separate, disposable `grimoire-validate` project on `http://localhost:4110`. Run `pnpm validate` before handing work off. [Operations](../operations/operations.md) covers health states, diagnostics, reset, backups, and recovery.
+
+The web process is one ASP.NET Core process that serves the Vue build, its browser API under `/app-api/`, `/health/*`, the public `/api/v1` routes, `/api/health`, the public OpenAPI document at `/api/openapi`, and the API documentation page at `/api/docs`. A separate `worker` process runs the queued and scheduled jobs. A clean database has empty catalog tables: readiness passes, catalog state is `not_ready`, and once you sign in ([Identity In Development](#identity-in-development)) the catalog page says how to import the catalog. [Catalog Data In Development](#catalog-data-in-development) covers loading it.
+
+## Prerequisites
+
+- Docker with Compose.
+- Node 24.11 or later and pnpm 10.17.1 (`corepack enable pnpm`). Run `pnpm install` once at the repository root.
+- For the native loop and `pnpm validate` only: the .NET SDK pinned in `global.json` (11.0.100, latest patch), then `dotnet tool restore`.
+
+The Compose loop needs only the first two; the SDK and Node build tools run inside the image build.
+
+## Compose Loop
+
+`compose.yml` defines four services: `db` (PostgreSQL 16), a one-shot `migrate`, `web`, and `worker`. The three app services run the same image, built from `Dockerfile`, with the commands `migrate`, `web`, and `worker`. Drive the stack through `scripts/stack/stack.mjs`, using the root `pnpm` scripts below, rather than raw Compose: the Compose file requires the project name, ports, volumes, issuer, and image tag that the script sets, so a raw `docker compose` call fails.
+
+### Profiles
+
+Every stack command runs against one of two Compose projects. The `app` profile is the default; add `--profile validate` to use the other.
+
+| Profile | Project | Web | Database | Volumes | Use |
+| --- | --- | --- | --- | --- | --- |
+| `app` | `grimoire-app` | `http://localhost:4100` | `127.0.0.1:55433` | `grimoire-app-pgdata` and `grimoire-app-catalog-cache`, labelled `grimoire.disposable=false` | Day-to-day use. It holds your real collection and accounts. |
+| `validate` | `grimoire-validate` | `http://localhost:4110` | `127.0.0.1:55434` | `grimoire-validate-pgdata` and `grimoire-validate-catalog-cache`, labelled `grimoire.disposable=true` | `pnpm validate`, the restart gates, the native loop, the performance tools, and the operations evidence. Its data is always disposable. |
+
+Each profile builds its own image tag, `grimoire-app:local` or `grimoire-validate:local`, so validation never replaces the image the app runs.
+
+- The worker uses the web role's database login, serves no HTTP, and its health check only checks that the process is alive. Web never runs jobs, and its readiness does not depend on the worker. Its stop grace period is 30 seconds.
+- The worker keeps downloaded catalog files in the profile's catalog cache volume, mounted at `Catalog:CacheDirectory`. Only the worker mounts it.
+- Web and worker both mount the repository's `.tmp/catalog-imports` directory read-only at `/imports`, their `Catalog:ImportDirectory`, for server-local import files. `pnpm start` creates the directory if it is missing, and no stack command deletes or changes anything in it. `.tmp` is excluded from the image build context.
+
+### Commands
+
+Every command below except `validate` takes `--profile app` or `--profile validate`.
+
+| Command | What It Does |
+| --- | --- |
+| `pnpm start` | Builds the profile's image, creates `.tmp/catalog-imports` if missing, starts `db`, runs `migrate`, then waits for `web` to be ready and `worker` to be healthy. Add `--no-build` to reuse the existing image. |
+| `pnpm stop` | Stops and removes the project's containers, the worker included. Keeps both volumes. |
+| `pnpm status` | Shows the project's containers, the worker's state, and the current `/health/ready` response. |
+| `pnpm logs` | Prints every project container's logs, with timestamps. |
+| `pnpm reset` | Deletes the project's two volumes, then starts clean. In the `app` profile it refuses while the database has users unless you add `--discard-data`, which backs it up first. Leaves `.tmp/catalog-imports` alone. Accepts `--no-build`. See [Reset And Recovery](../operations/operations.md#reset-and-recovery). |
+| `pnpm verify` | Checks a freshly started stack before any catalog import; meant for `--profile validate`, since it expects catalog state `not_ready`. See [What Verify Checks](#what-verify-checks). |
+| `pnpm validate` | The full gate, always in the `validate` profile. See [Validation](#validation). |
+| `pnpm catalog:bootstrap` | Imports the committed seed bundle into the catalog in a one-shot `web` container, after starting `db` and `migrate`. Builds the image first unless `--no-build` is given; `--force` reimports. See [Catalog Bootstrap](../operations/operations.md#catalog-bootstrap). |
+| `pnpm catalog:sync` | Queues one snapshot catalog refresh, from Scryfall or from files under `/imports`, in a one-shot `web` container; the worker runs it. See [Catalog Sync](../operations/operations.md#catalog-sync). |
+| `pnpm jobs` | Lists, retries, or cancels jobs, or runs a registered schedule now, in a one-shot `web` container. See [Job Commands](../operations/operations.md#job-commands). |
+
+Repository checks that need no stack:
+
+| Command | What It Does |
+| --- | --- |
+| `pnpm test:scripts` | Runs the stack script, restart gate, performance tool, and operations-evidence tests. None of them calls Docker. |
+| `pnpm check:naming` | Scans the repository for retired names and terms, using `scripts/naming/terms.json`. |
+| `pnpm test:naming` | Runs the naming checker's own tests. |
+| `pnpm check:docs` and `pnpm test:docs` | Run the documentation checker and its tests. |
+| `pnpm check:openspec` and `pnpm test:openspec-governance` | Run the OpenSpec governance checker and its tests. |
+
+### What Verify Checks
+
+`pnpm verify` runs against a freshly started stack, before any catalog import, and fails on the first broken check. After `pnpm catalog:bootstrap` the readiness check below fails by design, so run it with `--profile validate` on a reset stack:
+
+- the image runs as non-root UID 1654 and holds no .NET SDK, Node, npm, pnpm, Corepack, or Yarn, and its copy of the seed bundle matches the committed one;
+- the Vue shell, a direct refresh of a client route, and the assets are served on the same origin, with the shell's CSP, framing, and referrer headers, and account responses are `no-store`;
+- every browser and public catalog and collection route answers an anonymous caller `401` without revealing catalog or collection state;
+- `/api/health`, `/api/openapi` (OpenAPI 3.1 with only `/api/health` and `/api/v1` paths and the OAuth2 scheme), and the `/api/docs` page, callback, and guard, with the documentation CSP;
+- `404` responses for unknown `/api` and `/app-api` paths;
+- readiness with catalog state `not_ready`, and the `catalog` and `collection` shape rows the collection gate needs;
+- a running, healthy worker whose scheduler has a current check-in in `qrtz_scheduler_state`;
+- read-only `/imports` mounts on web and worker, with the cache volume on the worker only;
+- one image digest for `migrate`, `web`, and `worker`, a `migrate` that exited `0`, and a rerun that changes nothing;
+- the owner's separate `grimoire` project volume, `grimoire_postgres-data`, is unchanged.
+
+### Stack Guards
+
+The guards exist so a stack command can only ever touch its own profile's project:
+
+- Every Compose call pins the project, the file, and an empty env file (`scripts/stack/compose.env`), and gets the profile's values in its own environment only. `COMPOSE_*` variables are stripped, and the repository `.env` is never read. A profile variable such as `GRIMOIRE_PROJECT` already set in your shell is refused.
+- Every start checks the resolved Compose config: exactly the profile's two volumes, each service mounting only what it is allowed (the database volume and init scripts on `db`, the cache volume on `worker`, and the read-only import directory on web and worker), and platform and migration connections that point at `db` with the expected users, with no migration credential on `web` or `worker`. Password variables may not contain `;`, `=`, quotes, braces, or whitespace, so they cannot rewrite a connection string.
+- `reset`, `validate`, and `restart-gates` also refuse when any `COMPOSE_*` variable is set, when `DOCKER_HOST` is set, or when the Docker context (or `DOCKER_CONTEXT`) is not `default` or `desktop-linux`. Before deleting, they confirm that each volume carries the project's Compose labels and the profile's `grimoire.disposable` value, that no other container uses it, and that it did not change while the stack stopped.
+- The `validate` profile refuses any volume whose name starts with `grimoire-app-`, so a validation run cannot reach your data.
+- Nothing deletes or mounts the owner's separate Compose project `grimoire` or its volume `grimoire_postgres-data`. `start` records the volume's metadata, and `verify` confirms it did not change.
+
+### Overrides
+
+The three password variables, `GRIMOIRE_DB_ADMIN_PASSWORD`, `GRIMOIRE_MIGRATOR_PASSWORD`, and `GRIMOIRE_WEB_PASSWORD`, override the local-only defaults defined in `compose.yml`. Every port binds to `127.0.0.1`.
+
+The database init script, `scripts/postgres-init/10-roles.sh`, creates the roles only when the volume is empty, so a password change needs a reset. The native launch profiles hard-code the default passwords, so keep the defaults for the `validate` profile when you use the native loop.
+
+## Native Loop
+
+The native loop is faster for backend and frontend changes. It runs the backend and Vite on the host against the `validate` profile's database, so it never touches your data. Run these from the repository root:
+
+```bash
+pnpm start --profile validate
+docker stop grimoire-validate-web-1 grimoire-validate-worker-1
+
+dotnet run --project src/backend/Grimoire.Server --launch-profile migrate
+dotnet run --project src/backend/Grimoire.Server --launch-profile http
+pnpm frontend:dev
+```
+
+- `pnpm start --profile validate` starts the database on `127.0.0.1:55434` and migrates it. Stopping its `web` container frees port 4110 for the native backend; stop the worker too if you want only your own process to run jobs. `pnpm stop --profile validate` removes the containers when you are done, and keeps the data.
+- The `migrate` and `http` launch profiles in `src/backend/Grimoire.Server/Properties/launchSettings.json` connect to `127.0.0.1:55434` with the same default credentials as Compose. `migrate` also grants the web role its table privileges.
+- The `http` profile serves the API and health endpoints on `http://localhost:4110` in the Development environment, which turns on the `/dev/mailbox` mail preview ([Identity In Development](#identity-in-development)). Its issuer is also `http://localhost:4110`.
+- `pnpm frontend:dev` runs Vite on `http://127.0.0.1:5173` and proxies `/app-api`, `/health`, `/dev/mailbox`, and the `/api/`, `/auth/`, `/openid/`, `/oauth/`, and `/.well-known/` prefixes to `GRIMOIRE_DEV_PROXY_ORIGIN`, which defaults to `http://localhost:4110`. Use the Vite URL during native development; for external sign-in, open it as `http://localhost:5173` instead ([Configuring A Local Provider](#configuring-a-local-provider)). The source `src/backend/Grimoire.Server/wwwroot` holds only a placeholder, so the native backend has no built shell to serve.
+- The native loop and the `validate` Compose project share the same volume, so platform and catalog data carry over between them. With the worker stopped, queued jobs wait until a worker runs.
+- Every build checks both OpenAPI documents. After changing an endpoint, run the commands under [Contract Regeneration](#contract-regeneration), or `dotnet run` fails with a drift error.
+
+## Catalog Data In Development
+
+A clean database has empty catalog tables and reports catalog state `not_ready`. To load the catalog:
+
+- **Seed bootstrap.** `pnpm catalog:bootstrap` imports the committed seed bundle inline, with no worker needed, and the state becomes `available`. In the native loop, run `dotnet run --project src/backend/Grimoire.Server --launch-profile http -- catalog-bootstrap`, which reads `src/catalog-seed/mtg` directly. [Catalog Bootstrap](../operations/operations.md#catalog-bootstrap) has the no-op rules, `--force`, and exit codes.
+- **Snapshot from Scryfall.** `pnpm catalog:sync` queues a refresh of the full `default_cards` dataset, which the running worker downloads into its cache volume and imports. It needs network access to Scryfall.
+- **Snapshot from a local file.** Put a card file, and optionally a sets file, under `.tmp/catalog-imports` on the host, then name them by their container paths: `pnpm catalog:sync --from-file /imports/cards.json.gz --sets-from-file /imports/sets.json`. A card file is a JSON array unless its name ends in `.jsonl` or `.jsonl.gz`, which is read as JSON Lines, the format Scryfall now publishes. Without `--sets-from-file`, the import pairs the cards with the committed set seed. The native loop sets no `Catalog:ImportDirectory`, so it refuses every server-local path.
+- **From the browser.** After `promote-admin` ([Identity Administration](../operations/operations.md#identity-administration)), sign in and open `/admin`. The console queues the same snapshot, seed, local-file, and pricing jobs, and its job pages offer retry and cancel.
+
+`pnpm jobs list` shows what the worker has queued, run, or failed, and [Job And Import Recovery](../operations/operations.md#job-and-import-recovery) covers what to do when a job fails or stalls.
+
+### Regenerating The Seed Bundle
+
+`catalog-seed-refresh` is a host-only command that rebuilds a seed bundle from Scryfall. It needs no database. It writes the gzipped cards, `sets_seed.json`, `symbology_seed.json`, and, last, the manifest into `--output`:
+
+```bash
+dotnet run --project src/backend/Grimoire.Server --no-launch-profile -- \
+  catalog-seed-refresh --output .tmp/catalog-seed [--from-file <cards.json>] [--update-symbology-copy]
+```
+
+- `--from-file` reads the cards from a local file instead of downloading `default_cards`; `/sets` and `/symbology` are still fetched. `Catalog:Scryfall:ApiBaseUrl` selects the API host.
+- `--update-symbology-copy` also rewrites the server's embedded `symbology.v1.json` from the new bundle.
+- It exits `0` once written, `1` on failure (event `1555`), and `2` for invalid arguments.
+- Write to a scratch directory, and replace the committed bundle under `src/catalog-seed/mtg` only as a deliberate, reviewed change: the image, `verify`, and the performance corpus all read it.
+- This differs from the console's seed refresh, which reimports the committed bundle through the worker and writes no file.
+
+### Performance And Evidence Tools
+
+Two tool sets exercise a started `grimoire-validate` stack and never touch `grimoire-app`. Each README has its prerequisites, commands, and pass conditions:
+
+- [`scripts/perf/README.md`](../../scripts/perf/README.md): catalog read and collection timing against fixed budgets, query plan capture, and index admission.
+- [`scripts/operations-evidence/README.md`](../../scripts/operations-evidence/README.md): worker fault injection, the limited live Scryfall import and signal check, and the recovery rehearsal.
+
+`pnpm test:scripts` runs their own tests along with the stack-script tests.
+
+## Identity In Development
+
+The catalog, collection, and settings pages need a signed-in session. The app delivers no real mail; in Development, account mail goes to an in-memory preview at `/dev/mailbox`. To sign in:
+
+1. Open `/users/log-in`: `http://localhost:4100/users/log-in` in the Compose loop, or `http://127.0.0.1:5173/users/log-in` in the native loop. Enter any email; a new one creates an account.
+2. Open `/dev/mailbox` on the same origin (Vite proxies it). Messages are plain text, newest first, so copy the newest link into the address bar. For scripts, the endpoint answers `Accept: application/json` with the list oldest first.
+3. On the confirm page, choose whether this browser stays signed in.
+
+- Mailed links use the `Identity:Issuer` origin: `http://localhost:4100` in the `app` profile, and `http://localhost:4110` in the `validate` profile and the native loop. In the native loop that origin is the backend, which has no built shell, so open the link's path on the Vite origin instead.
+- The mailbox lives in process memory: a restart empties it, and it keeps the newest 500 messages.
+- If no new mail arrives, the per-email mail cap ([Identity Limits](#identity-limits)) may have suppressed it: the page still says to check your email. Reuse a link already in the mailbox, wait, or restart the backend.
+- `Identity:MailPreview:Enabled` is on in `appsettings.Development.json`, and Compose sets `Identity__MailPreview__Enabled` and `Identity__Issuer` on `web`. [Local Security Boundary](../operations/operations.md#local-security-boundary) covers who can reach the preview and where it is refused.
+
+To test settings and email change:
+
+1. Sign in, then choose **Settings** in the header to open `/users/settings`. Settings need a sign-in from the last 10 minutes; after that the app sends you to `/users/log-in` to confirm it is you, which mails a fresh link.
+2. Enter a new address under the email section. The confirmation goes to the new address, so open `/dev/mailbox`, copy the newest link (`/users/settings/confirm-email/<token>`), and open it in the same browser, still signed in as the same user and within the 10 minutes.
+3. Confirm on the page it opens. Your sessions stay signed in, and the next magic link must go to the new address.
+
+- If the confirm page sends you to sign in first, it drops the token without using it; after signing in, open the same link again. The link stays valid for 7 days.
+- The SPA has no password form. To exercise password sign-in or replacement, call `POST /app-api/account/password-sessions` or `POST /app-api/account/password` directly, keeping a cookie jar. `GET /app-api/account/antiforgery` sets the `grimoire_antiforgery` cookie and returns the token to send as `X-XSRF-TOKEN`; the token is bound to the current user, so fetch a new one after signing in. Replacement also needs the `grimoire_session` cookie, `X-Grimoire-Expected-User` set to the `userId` from `GET /app-api/account/session`, and a sign-in from the last 20 minutes. The generated OpenAPI document has the request shapes.
+- To make an administrator, see [Identity Administration](../operations/operations.md#identity-administration).
+- The header's theme control is the only thing the app keeps in browser storage: the Local Storage key `grimoire:theme`, holding `light` or `dark`. Choosing the system theme removes it, so clear that key to reset the theme.
+
+### API Documentation In Development
+
+`/api/docs` is the interactive page for the public `/api/v1` operations, rendered from `/api/openapi` ([API Documentation](../architecture.md#api-documentation)). To call an operation from it:
+
+1. Sign in first, in the same browser: a mailed sign-in link opens in another tab and cannot finish the page's authorization popup. The page says the same and links to `/users/log-in`.
+2. Open `http://localhost:4100/api/docs`, choose **Authorize**, select `catalog:read` or the `cards` scopes, and sign in if asked; the manifest client needs no consent step. The page uses the registered documentation client with PKCE and no secret, and keeps the token only in memory, so a reload asks you to authorize again.
+3. Use **Try it out** on an operation. Until the catalog is imported, catalog reads answer `503`.
+
+On the Vite server the page loads and reads through the `/api/` proxy, but authorizing needs the issuer origin, because the callback, `{Identity:Issuer}/api/docs/oauth2-redirect`, resolves against it. Use a Compose stack to authorize: it serves both the sign-in page and `/api/docs` on its issuer origin.
+
+### Identity Limits
+
+Every limit lives under `Identity:RateLimits`, is held in process memory (a restart resets it), and refuses with `429` `rate-limited` unless noted. Under Compose every host client shares one client IP.
+
+| Limit | Default | Settings |
+| --- | --- | --- |
+| Access requests per client IP | 10 per minute | `AccessRequestsPerMinute` |
+| Sign-in mails per email | 3 per 15 minutes; a further request still gets `202` and sends nothing | `AccessRequestMailsPerEmail`, `AccessRequestMailWindow` |
+| External-approval mails per email | 3 per 15 minutes, counted apart from sign-in mails; a further approval sends nothing and the browser still gets the approval-sent page | `AccessRequestMailsPerEmail`, `AccessRequestMailWindow` |
+| Password sign-in attempts per client IP | 10 per minute | `PasswordSessionsPerMinute` |
+| Failed password verifications per (client IP, email) | 5 per 15 minutes | `PasswordFailuresPerClientAndEmail`, `PasswordFailureWindow` |
+| Password delay per email, from any address | After 10 failures in the failure window, 250 ms, doubling per further failure up to 4 seconds; a delay, never a refusal | `PasswordDelayAfterFailures`, `PasswordDelayBase`, `PasswordDelayCap` |
+| Email-change requests per user | 3 per 15 minutes | `EmailChangeRequestsPerUser`, `EmailChangeRequestWindow` |
+| External sign-in and link starts per client IP | 20 per minute; a refused start redirects to the sign-in or settings page with `reason=external-rate-limited` | `ExternalStartsPerMinute` |
+| External-approval previews per client IP | 10 per minute | `ExternalApprovalPreviewsPerMinute` |
+| `/oauth/token` requests per client IP | 30 per minute; a refusal is `429` with `Retry-After` and the OAuth body `{"error":"temporarily_unavailable","error_description":"Too many token requests. Try again later."}` | `TokenRequestsPerMinute` |
+
+The email-change limit counts every request that reaches the service, including ones refused for an invalid, unchanged, or taken address. Requests rejected earlier, with `401`, `403`, `409`, `413`, or an antiforgery `400`, do not count.
+
+### Configuring A Local Provider
+
+No external provider is configured by default, and none ships with the repository. Each provider is one `Identity:ExternalProviders:<slug>` section, where the slug is lower-case letters, digits, and inner hyphens, at most 32 characters, and names its `/auth/<slug>` routes. Startup fails when a setting breaks its rule.
+
+| Setting | Rule |
+| --- | --- |
+| `Authority` | The provider's issuer URL: `https`, or plain `http` only for a loopback host, with no query, fragment, or user info. It must not be Grimoire's own issuer, and it must equal the `issuer` in the provider's discovery document, ignoring trailing slashes, or sign-in fails with event `1415` `issuer_mismatch`. |
+| `ClientId` | Required. |
+| `ClientAuthenticationMethod` | `client_secret_basic`, `client_secret_post`, or `none`. Unset means `client_secret_basic` with a secret and `none` without one. |
+| `ClientSecret` | Required for the two secret methods and refused for `none`. |
+| `Scopes` | Space-separated and must include `openid`. Unset means `openid profile email`. |
+| `Label` | The name sign-in and settings show; required, at most 64 characters, with no control characters. |
+
+- Register `<Identity:Issuer>/auth/<slug>/callback` at the provider as the redirect URI: `http://localhost:4110/auth/<slug>/callback` for the native loop.
+- External sign-in needs the native loop, because Compose `web` passes no provider settings. Set the section as environment variables, such as `Identity__ExternalProviders__<slug>__Authority`, before `dotnet run`.
+- Open the app at `http://localhost:5173`, not `http://127.0.0.1:5173`. Cookies are scoped by host, not port, so a start from `127.0.0.1` reaches the callback without its correlation cookie and fails with event `1415`.
+- The provider returns the browser to `http://localhost:4110`, which shows only the placeholder. Reopen the same path and query on `http://localhost:5173` to see the outcome. A session started at `127.0.0.1` does not carry over to `localhost`, so sign in again there before linking.
+- A new account needs a verified email from the provider. A verified email that an existing user owns sends that user an approval link instead, which appears in `/dev/mailbox`.
+
+### Configuring Local Clients
+
+`migrate` registers the provider's clients from `Identity:Clients:<clientId>` ([Identity Provider](../architecture.md#identity-provider)); the checked-in `appsettings.json` declares only the public API documentation client. Each client is a section keyed by its client ID, never an array entry, and the ID is 1 to 100 letters, digits, `.`, `_`, `~`, or `-`. `migrate` needs `Identity:Issuer`, and refuses a missing issuer, an unknown setting, or a broken rule with `client_manifest_invalid` before it changes anything.
+
+| Setting | Rule |
+| --- | --- |
+| `DisplayName` | Required, at most 200 characters. |
+| `Type` | `public` or `confidential`. A client stored as confidential cannot be declared public; `migrate` refuses that before writing any client. |
+| `SecretVariable` | Confidential clients only, and required for them: the name of the environment variable that holds the secret, which must be set and not blank. The secret itself is never configuration. |
+| `RedirectUris` | 1 to 16 absolute paths, each at most 512 characters, resolved against the issuer origin: no query, fragment, dot segment, percent escape, backslash, or whitespace. |
+| `Scopes` | One or more of the seven advertised scopes. |
+| `AllowRefreshTokens` | Permits the refresh-token grant. Unset means `false`. |
+| `AllowIntrospection` | Permits introspection, for confidential clients only. Unset means `false`. |
+
+- Every client gets the authorization-code grant with PKCE, response type `code`, implicit consent, and the authorization, token, and revocation endpoints. Each `migrate` also resets the client's application type and clears any per-client settings, such as token-lifetime overrides, so a stored client's tokens cannot outlast the provider's lifetimes.
+- [Identity Credentials](../operations/operations.md#identity-credentials) covers secret rotation and changing the issuer.
+- A client that reads discovery sends the browser to the issuer origin, so in the native loop an anonymous browser lands on `/users/log-in?continue=authorize` at `http://localhost:4110`, which has no built shell. Use a Compose stack, or open the authorization URL on `http://localhost:5173` instead: Vite proxies `/openid/`, the provider's redirects are relative, and its cookies belong to `localhost`, so the flow completes there.
+
+## Validation
+
+```bash
+pnpm stop --profile validate
+pnpm validate
+```
+
+This is the single local gate, defined by the validation gate requirement in [`delivery-and-operability`](../../openspec/specs/delivery-and-operability/spec.md). It always runs in the `grimoire-validate` project and never touches `grimoire-app`, so your data and a running app stack are safe. It first runs a serial prefix that builds everything the later steps read:
+
+- `dotnet tool restore`, .NET format, and the Release build with the OpenAPI drift check
+- `pnpm frontend:check` (contract drift, lint, import boundaries, types, unit and component tests, build, and gzip budgets), before the lanes load the machine, because the unit tests wait on short timeouts
+- `release:prepare`: the Vite build and `dotnet publish`, staged into `.tmp/release` for the browser tests
+
+Then three lanes run at the same time, each in its own process, each stopping at its first failure:
+
+| Lane | Steps |
+| --- | --- |
+| `dotnet` | unit, architecture, and PostgreSQL integration tests, then the EF Core pending-model check for each context |
+| `frontend` | release-mode Playwright and axe at 390 px and 1440 px against the staged release, on four workers (two when `CI` is set). Each run works in `.tmp/e2e` and starts its own disposable database containers, labelled `grimoire.e2e=true` in Compose projects named `grimoire-e2e-*`. Tests that share a known account or a singleton job take a cross-worker lock (`withLock` in `src/frontend/e2e/support/fixtures.ts`) |
+| `stack` | `pnpm test:scripts`, the image build, then a clean-volume start, `verify`, the restart gates (`stack.mjs restart-gates`), and stop, all in `grimoire-validate` |
+
+Each lane writes its output to `.tmp/validate/<lane>.log`, and the gate prints a line when each lane starts and finishes. The gate fails if any lane fails. It names the failed lane and prints the last 60 lines of its log, and the full log stays in that file. At the end, the gate prints:
+
+- each assembly's test, failure, and skip counts, and the ten slowest xUnit collections, from the reports in `.tmp/validate/test-results/`;
+- a summary of every step's outcome and time.
+
+The gate empties `.tmp/validate/` when it starts.
+
+The restart gates drive the running `grimoire-validate` stack with the documentation client, plain HTTP calls, and the `/dev/mailbox` JSON. They check that:
+
+- rerunning `migrate` changes nothing: the signing key identifier, the credential rows, and the documentation client stay the same;
+- a session, the newest refresh token, and the key identifier survive a `web` restart and a full stop and start;
+- a `web` restart empties the mail preview, but a sign-in link sent before the restart still works after it;
+- the per-IP access-request limit refuses, the per-email sign-in mail cap suppresses further mail, and the per-(IP, email) password failure limit refuses, as stated in [Identity Limits](#identity-limits);
+- with every host client sharing one address under Compose, a magic link still signs the owner in after the password limit for that email is used up;
+- after a reset, the stack has new credentials, and the old session, refresh token, and access token no longer work.
+
+The last phase resets the `grimoire-validate` volumes. No root script runs the restart gates on their own; `pnpm validate` and the CI `image` job run them, and a direct `node scripts/stack/stack.mjs restart-gates` run also deletes those volumes.
+
+`validate` refuses to run while any `grimoire-validate` container exists, because it wipes that project's volumes. Run `pnpm stop --profile validate` first.
+
+### Narrower Checks
+
+While iterating, run one part of the gate: `pnpm frontend:check`, `pnpm frontend:e2e`, `pnpm test:scripts`, or `dotnet test --solution src/backend/Grimoire.slnx`. `node scripts/stack/stack.mjs validate-lane dotnet` or `validate-lane frontend` runs one lane as the gate does, after its prefix has run; like the gate, it ignores `GRIMOIRE_E2E_BASE_URL`. Running the `stack` lane on its own wipes the `grimoire-validate` volumes, as `validate` does.
+
+## Contract Regeneration
+
+The app has two checked-in wire contracts in `src/backend/Grimoire.Server/openapi/`: `grimoire.json` for the application routes, from which `src/frontend/src/api/generated/schema.ts` is generated, and `grimoire-public.json` for `/api/health` and `/api/v1`, which `/api/openapi` serves. After changing an endpoint, regenerate them:
+
+```bash
+dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true
+dotnet build src/backend/Grimoire.Server
+pnpm --filter @grimoire/frontend run contract:generate
+```
+
+The first build updates both documents. The public document is embedded before generation runs, so the second build is what makes `/api/openapi` serve the new copy.

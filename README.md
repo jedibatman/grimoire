@@ -1,25 +1,27 @@
 # Grimoire
 
-Grimoire is a personal trading-card collection manager, with Magic: The Gathering as the primary use case. The product is being rewritten from Phoenix to a .NET backend with a Vue frontend, so the repository holds two independent local apps.
+TL;DR: Grimoire is a personal trading-card collection manager, with Magic: The Gathering first. It is one ASP.NET Core and Vue 3 app on PostgreSQL 16 that runs locally through Docker Compose. Run `pnpm install`, `pnpm start`, and `pnpm catalog:bootstrap`, then open `http://localhost:4100`.
 
 ## Status
 
-| Stack | Source | Origin | Database | Role | Implemented scope |
-| --- | --- | --- | --- | --- | --- |
-| .NET and Vue target | `src/backend`, `src/frontend`, `compose.yml` | `http://localhost:4100` | Its own PostgreSQL 16 (volume `grimoire-target-pgdata`), which also holds its catalog | Noncanonical rewrite | Shell, health, magic-link, password, and external OIDC sign-in, account settings, its own OAuth2/OIDC provider, catalog search and detail in the browser and over `/api/v1`, the collection in the browser at `/cards` (including the add, pack, and re-identification controls on the catalog pages) and over `/api/v1/cards`, catalog import from the committed seed, Scryfall, or a server-local file, weekly snapshot and daily pricing and refresh-signal jobs run by `target-worker`, the administrator import API, the catalog and pricing operator console at `/admin`, and the API docs page |
+| Area | Implemented |
+| --- | --- |
+| Accounts | Magic-link, password (JSON endpoint only), and external OIDC sign-in; account settings for email, locale, and linked identities; administrator promotion |
+| API access | Grimoire's own OAuth2/OIDC provider, the versioned `/api/v1` catalog reads and collection operations, and the interactive API docs at `/api/docs` |
+| Catalog | Search and detail in the browser and over `/api/v1`; import from the committed seed, Scryfall, or a server-local file; weekly snapshot, daily pricing, and daily refresh-signal jobs run by the worker |
+| Collection | The collection in the browser at `/cards`, including the add, pack, and re-identification controls on the catalog pages, and over `/api/v1/cards` |
+| Operations | The administrator import API and the catalog and pricing operator console at `/admin` |
 
-Grimoire is local-only: there is no hosted environment, deployment pipeline, or external user, and CI validates without deploying anything.
+Grimoire is local-only: there is no hosted environment, deployment pipeline, or external user, and CI validates without deploying anything. Work in progress is scoped by the [`modernize-grimoire-platform`](openspec/changes/modernize-grimoire-platform/) umbrella change and its child changes under [`openspec/changes/`](openspec/changes/).
 
-The apps never call each other. The target does not proxy Phoenix or accept Phoenix sessions or tokens. It serves the `/api/v1` catalog reads and collection cards on its own origin with its own tokens, while Phoenix's `/api/v1` stays the canonical API until cutover. It keeps its catalog and its collection's `cards` table in its own database, and imports the catalog from the committed seed or from Scryfall, never from Phoenix. Its collection starts empty. Its only path to Phoenix data is one optional, explicitly configured read-only connection for identity, `ConnectionStrings:LegacyIdentityInspection`, used by the one-shot `inspect-legacy-identity` mode. Phoenix owns every product route until one deliberate local cutover at the end of the rewrite. Target work in progress is scoped by the [`modernize-grimoire-platform`](openspec/changes/modernize-grimoire-platform/) umbrella change and its [child changes](openspec/changes/modernize-grimoire-platform/design.md#2-child-contract-dependencies-and-write-ownership).
+## Stack
 
-## Stacks
-
-- **Target:** .NET 11 (SDK pinned in `global.json`), ASP.NET Core Minimal APIs, EF Core with Npgsql on the 10.x line, and PostgreSQL 16 ([decision record 0004](docs/decisions/0004-dotnet-feature-first-modular-monolith.md)). The frontend is Vue 3, Vite, strict TypeScript, Vue Router, and TanStack Query, with a generated `openapi-typescript` and `openapi-fetch` contract ([decision record 0003](docs/decisions/0003-vue-frontend-for-target.md)). Tests use Vitest, Testing Library, MSW, Playwright, and axe.
-- **Shared:** Docker Compose for local development and GitHub Actions for CI.
+- **Backend:** .NET 11 (SDK pinned in `global.json`), ASP.NET Core Minimal APIs, EF Core with Npgsql on the 10.x line, and PostgreSQL 16, as a feature-first modular monolith ([decision record 0004](docs/decisions/0004-dotnet-feature-first-modular-monolith.md)).
+- **Frontend:** Vue 3, Vite, strict TypeScript, Vue Router, and TanStack Query, with a generated `openapi-typescript` and `openapi-fetch` contract ([decision record 0003](docs/decisions/0003-vue-frontend.md)).
+- **Tests:** xUnit, Vitest, Testing Library, MSW, Playwright, and axe.
+- **Tooling:** Docker Compose for local runs and GitHub Actions for CI.
 
 ## Quick Start
-
-### Target Quick Start
 
 ```bash
 pnpm install
@@ -27,19 +29,19 @@ pnpm start
 pnpm catalog:bootstrap
 ```
 
-`pnpm start` builds the target image, starts `target-web` and `target-worker`, the job runner, and serves the target on `http://localhost:4100`, ready with catalog state `not_ready` (empty catalog tables), with interactive API docs at `/api/docs`. `pnpm catalog:bootstrap` then imports the committed seed bundle, and the catalog becomes `available`. The collection at `/cards` is ready as soon as `migrate` has run, before any import, though adding an MTG card needs the imported catalog to pick its print. After that, `pnpm catalog:sync` queues a Scryfall snapshot refresh for the worker, and `pnpm jobs` lists, retries, and cancels jobs or runs a schedule now. It needs Docker with Compose, Node 24.11 or later, and pnpm 10.17.1. [Target Development](docs/development/target-development.md) covers the native loop, the worker and import mounts, catalog data, and validation. [Target Operations](docs/operations/target-operations.md) covers health, catalog, and collection states, collection shape refusals, the worker, the catalog and job commands, diagnostics, job and import recovery, reset, identity credentials and their recovery, and administrator promotion.
+`pnpm start` builds the image, migrates the database, starts `web` and `worker` (the job runner), and serves the app on `http://localhost:4100`, ready with catalog state `not_ready`. `pnpm catalog:bootstrap` then imports the committed seed bundle, and the catalog becomes `available`. The collection at `/cards` works as soon as `migrate` has run, though adding an MTG card needs the imported catalog to pick its print. After that, `pnpm catalog:sync` queues a Scryfall snapshot refresh for the worker, and `pnpm jobs` lists, retries, and cancels jobs or runs a schedule now. You need Docker with Compose, Node 24.11 or later, and pnpm 10.17.1.
+
+This day-to-day stack is the `grimoire-app` Compose project, and it holds your real data: `pnpm reset` refuses to delete a database with users unless you pass `--discard-data`, which writes a backup first. Validation and tests use a separate, disposable `grimoire-validate` project on `http://localhost:4110`, so `pnpm validate` never touches your data. [Development](docs/development/development.md) covers both profiles, the native loop, catalog data, and validation. [Operations](docs/operations/operations.md) covers health and catalog and collection states, the worker, diagnostics, reset, backups and restore, identity credentials, and administrator promotion.
 
 ## Identity
 
-### Phoenix Reference Identity
+Users sign in with emailed magic links from `/users/log-in`, or with a configured external OpenID Connect provider (none is configured by default). A JSON endpoint also accepts passwords, with no browser form. Browser sessions live server-side in the database. Signed-in users manage their email, locale, and linked identities at `/users/settings`, and the one-shot `promote-admin` mode grants administrator status, which opens the operator console at `/admin`.
 
-Phoenix signs users in with passwordless magic links or a configured external OIDC provider, both from one page at `/users/log-in`. `User` is the canonical principal, and an external identity is never linked to an existing account by email alone. Phoenix is also a first-party OAuth2/OIDC provider for API clients and the API docs. Authorization stays internal: scopes, ownership, and the admin flag decide access, never upstream provider roles. [Phoenix Identity And Access](docs/architecture.md#phoenix-identity-and-access) has the model, and the [`identity-and-access`](openspec/specs/identity-and-access/spec.md) main spec has the rules.
+`User` is the canonical principal, and an external identity is never linked to an existing account by email alone. Authorization stays internal: scopes, ownership, and administrator status decide access, never upstream provider roles.
 
-### Target Identity
+Grimoire is also its own OAuth2/OIDC provider. `migrate` registers its clients, today only the API documentation client, from a checked-in manifest. Access tokens with `catalog:read` call the `/api/v1` catalog reads, and those with `cards:read` or `cards:write` the `/api/v1/cards` collection operations, including from the `/api/docs` page.
 
-The target signs users in with emailed magic links from `/users/log-in`, accepts existing passwords through a JSON compatibility endpoint with no browser form, and keeps server-side browser sessions in its own database. Users can also sign in with a configured external OpenID Connect provider (none is configured by default). Signed-in users manage their email, locale, and linked identities at `/users/settings`, and the one-shot `promote-admin` mode grants administrator status, which opens the operator console at `/admin`. It ships no mail adapter: in Development, account mail goes to an in-memory preview at `/dev/mailbox`. The browser catalog and collection need a signed-in session. The target is also Grimoire's own OAuth2/OIDC provider, at the same paths as Phoenix's, and `migrate` registers its clients, today only the API documentation client, from a checked-in manifest. Its access tokens with `catalog:read` call the `/api/v1` catalog reads, and those with `cards:read` or `cards:write` the `/api/v1/cards` collection operations, including from the `/api/docs` page. Mail delivery outside the Development preview is not built; the archived [`establish-dotnet-identity`](openspec/changes/archive/2026-11-17-establish-dotnet-identity/) change leaves it to cutover ([OD-7](openspec/changes/archive/2026-11-17-establish-dotnet-identity/design.md#open-decisions)). [Target Identity](docs/architecture.md#target-identity) and [Target Identity Provider](docs/architecture.md#target-identity-provider) have the model.
-
-Every user signs in again at the final cutover: the target honors only what it issued itself, so Phoenix cookies, magic links, and Boruta tokens stop working, while passwords carry over ([Target Identity](docs/architecture.md#target-identity)).
+No mail adapter ships: in Development, account mail goes to an in-memory preview at `/dev/mailbox`. [Identity](docs/architecture.md#identity) and [Identity Provider](docs/architecture.md#identity-provider) have the model, and the [`identity-and-access`](openspec/specs/identity-and-access/spec.md) main spec has the rules.
 
 ## Documentation
 
@@ -49,10 +51,11 @@ Each kind of information has one owner:
 | --- | --- |
 | Normative current behavior | [`openspec/specs/`](openspec/specs/) (synced main specs) |
 | Active scope, design, tasks, status | [`openspec/changes/`](openspec/changes/) |
-| Wire syntax | Phoenix: the generated `/api/openapi` document; target: [`grimoire.json`](src/backend/Grimoire.Server/openapi/grimoire.json) for the application routes and [`grimoire-public.json`](src/backend/Grimoire.Server/openapi/grimoire-public.json), served at `/api/openapi`, for `/api/health` and `/api/v1` |
-| Implemented architecture and current local topology | [Architecture Overview](docs/architecture.md) |
-| Local development and validation | `docs/development/`: [Target Development](docs/development/target-development.md) |
-| Health, diagnostics, operator tasks, reset, recovery | `docs/operations/`: [Target Operations](docs/operations/target-operations.md) |
+| Wire syntax | [`grimoire.json`](src/backend/Grimoire.Server/openapi/grimoire.json) for the application routes and [`grimoire-public.json`](src/backend/Grimoire.Server/openapi/grimoire-public.json), served at `/api/openapi`, for `/api/health` and `/api/v1` |
+| Index of current documents | [`docs/README.md`](docs/README.md) |
+| Implemented architecture and local topology | [Architecture Overview](docs/architecture.md) |
+| Local development and validation | [Development](docs/development/development.md) |
+| Health, diagnostics, operator tasks, reset, recovery | [Operations](docs/operations/operations.md) |
 | Accepted costly rationale | [Decision records](docs/decisions/decision-index.md) |
 | Contributor and agent working rules | [AGENTS.md](AGENTS.md) |
 | History | Git and [`openspec/changes/archive/`](openspec/changes/archive/) |
@@ -61,13 +64,8 @@ When a current document conflicts with a synced main spec or a generated OpenAPI
 
 ## Known Gaps
 
-Each item names the stack it applies to. Phoenix is frozen, so its gaps stay unbuilt there.
-
-- Target: its product features are the catalog (search and detail, import, and the weekly snapshot, daily pricing, and daily refresh-signal jobs), the collection, and the operator console's catalog and pricing sections. Decks, analytics (including the collection page's analytics panel and the collection product events), and the console's product-access and usage sections exist only in Phoenix. The archived [`migrate-collection`](openspec/changes/archive/2026-11-23-migrate-collection/) change ported the collection. Its identity is complete apart from these gaps: it has no mail delivery outside the Development preview, and the cutover that adopts Phoenix's users, after which each signs in again, has not happened ([Target Identity](#target-identity)).
-- Phoenix: there is no billing-backed plan catalog, self-serve plan change, checkout, or subscription synchronization. Admins set the free or premium tier by hand.
-- Phoenix: pricing covers the daily refresh and freshness reporting only; there is no wider market intelligence, and pricing refresh has no public API or Mix task.
-- Both stacks: Scryfall is the only catalog source for metadata, prices, and images; there are no provider-specific boundaries ([decision record 0001](docs/decisions/0001-scryfall-current-catalog-source.md)).
-- Phoenix: deck import accepts text decklists only: there is no CSV, MTGO `.dek`, or URL import, and no import API.
-- Phoenix: the Commander playtester has no saved sessions, replay browser, public API, or remote players.
-- Phoenix: rules coverage is partial and explicit: the playtester reports unsupported cards as readiness blockers rather than approximating them, and the Commander decks used to measure coverage are not fully supported.
-- Phoenix: there are no marketplace integrations, organizations or team-level authorization, mobile-native clients, or dynamic OAuth client registration.
+- Decks and deck import, analytics (including the collection page's analytics panel and product events), the Commander playtester and its rules kernel, and the console's product-access and usage sections are not built. Active changes cover them: [`migrate-decks-and-import`](openspec/changes/migrate-decks-and-import/), [`migrate-analytics`](openspec/changes/migrate-analytics/), [`migrate-commander-playtesting`](openspec/changes/migrate-commander-playtesting/), and [`port-mtg-rules-kernel`](openspec/changes/port-mtg-rules-kernel/).
+- There is no mail delivery outside the Development preview ([OD-7](openspec/changes/archive/2026-11-17-establish-dotnet-identity/design.md#open-decisions) in the archived identity design).
+- Scryfall is the only catalog source for metadata, prices, and images; there are no provider-specific boundaries ([decision record 0001](docs/decisions/0001-scryfall-current-catalog-source.md)). Pricing covers the daily refresh and freshness reporting only, with no wider market intelligence and no public pricing API.
+- There is no billing-backed plan catalog, self-serve plan change, checkout, or subscription synchronization.
+- There are no marketplace integrations, organizations or team-level authorization, mobile-native clients, or dynamic OAuth client registration.

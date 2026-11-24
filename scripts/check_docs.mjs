@@ -10,14 +10,14 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 import {
-  CANONICAL_LEGACY_ENTRIES,
+  CANONICAL_RETIRED_PLANNING_ENTRIES,
   enumerateGitCandidates,
 } from "./check_openspec_governance.mjs";
 
 export const RULES = Object.freeze({
   links: "links",
   headings: "headings",
-  basenames: "basenames",
+  index: "docs-index",
   paths: "paths",
   commands: "commands",
   retired: "retired-corpus",
@@ -31,16 +31,11 @@ export const PNPM_BUILTINS = Object.freeze(new Set([
   "outdated", "--version",
 ]));
 
-export const MIX_BUILTINS = Object.freeze(new Set([
-  "compile", "deps.get", "deps.compile", "format", "test", "run", "help", "docs", "credo",
-  "phx.server", "phx.routes", "phx.digest", "ecto.create", "ecto.migrate", "ecto.rollback",
-  "ecto.drop", "tailwind", "tailwind.install", "esbuild", "esbuild.install",
-]));
-
 export const ALLOWED_LOCAL_DEFAULTS = Object.freeze(new Set(["postgres"]));
 
 const DECISIONS_DIR = "docs/decisions/";
 const DECISION_INDEX = "docs/decisions/decision-index.md";
+const DOCS_INDEX = "docs/README.md";
 const RECORD_FILE = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
 const STATUS_VALUES = new Set(["Accepted", "Superseded"]);
 const CURRENT_STATE_VALUES = new Set(["Current", "Not current", "Superseded"]);
@@ -52,7 +47,7 @@ const RETIRED_TERMS = Object.freeze([
 ]);
 const MILESTONE_TOKEN = /(?<![A-Za-z0-9])(?:M\d+\.S\d+|M00\d)(?![A-Za-z0-9])/g;
 const PLACEHOLDER_MARKERS = ["<", ">", "*", "{", "}", "$", "..."];
-const LEGACY_PATHS = new Set(CANONICAL_LEGACY_ENTRIES.map((entry) => entry.path));
+const RETIRED_PATHS = new Set(CANONICAL_RETIRED_PLANNING_ENTRIES.map((entry) => entry.path));
 
 // ---------------------------------------------------------------------------
 // Markdown scanning
@@ -416,53 +411,6 @@ function isPlaceholderToken(token) {
     || /(?:^|\/):[A-Za-z_]/.test(token);
 }
 
-function parseMixExs(text) {
-  const result = { aliases: new Set(), extras: null, extrasLine: 1 };
-  if (text === null) return result;
-
-  const aliasesStart = text.search(/defp\s+aliases\s+do/);
-  if (aliasesStart >= 0) {
-    const block = text.slice(aliasesStart, findBlockEnd(text, aliasesStart));
-    for (const match of block.matchAll(/^\s*(?:"([^"]+)"|([a-z_][\w.]*)):\s*\[/gm)) {
-      result.aliases.add(match[1] ?? match[2]);
-    }
-  }
-
-  const docsStart = text.search(/defp\s+docs\s+do/);
-  if (docsStart >= 0) {
-    const block = text.slice(docsStart, findBlockEnd(text, docsStart));
-    const extrasAt = block.search(/\bextras:/);
-    if (extrasAt >= 0) {
-      result.extrasLine = text.slice(0, docsStart + extrasAt).split("\n").length;
-      const rest = block.slice(extrasAt + "extras:".length).trimStart();
-      if (rest.startsWith("[")) {
-        const listText = rest.slice(0, matchingBracket(rest) + 1);
-        result.extras = [...listText.matchAll(/(?:^|[[,{])\s*"([^"]+)"/gm)].map((match) => match[1]);
-      } else {
-        result.extras = "not-a-list";
-      }
-    }
-  }
-  return result;
-}
-
-function findBlockEnd(text, start) {
-  const next = text.slice(start + 1).search(/\n\s*defp?\s/);
-  return next < 0 ? text.length : start + 1 + next + 1;
-}
-
-function matchingBracket(text) {
-  let depth = 0;
-  for (let index = 0; index < text.length; index += 1) {
-    if (text[index] === "[") depth += 1;
-    if (text[index] === "]") {
-      depth -= 1;
-      if (depth === 0) return index;
-    }
-  }
-  return text.length - 1;
-}
-
 function readJson(root, repoPath) {
   const text = readText(root, repoPath);
   if (text === null) return null;
@@ -520,20 +468,14 @@ export function buildContext(root, { spawn = spawnSync } = {}) {
     }
   }
 
-  const presentLegacy = new Set([...LEGACY_PATHS].filter((legacy) => universe.has(legacy)));
+  const presentRetired = new Set([...RETIRED_PATHS].filter((retired) => universe.has(retired)));
   const currentDocs = [...universe]
     .filter((repoPath) => repoPath === "README.md" || repoPath === "AGENTS.md"
       || (repoPath.startsWith("docs/") && repoPath.endsWith(".md")))
-    .filter((repoPath) => !presentLegacy.has(repoPath))
+    .filter((repoPath) => !presentRetired.has(repoPath))
     .sort();
 
   const rootPackage = readJson(root, "package.json");
-  const mixExs = readText(root, "mix.exs");
-  const mixTasks = new Set();
-  for (const repoPath of universe) {
-    const match = /^src\/lib\/mix\/tasks\/(?:.*\/)?([^/]+)\.ex$/.exec(repoPath);
-    if (match) mixTasks.add(match[1]);
-  }
 
   return {
     root,
@@ -545,8 +487,6 @@ export function buildContext(root, { spawn = spawnSync } = {}) {
     currentDocSet: new Set(currentDocs),
     rootScripts: new Set(Object.keys(rootPackage?.scripts || {})),
     workspace: workspacePackages(root, universe),
-    mix: { present: mixExs !== null, ...parseMixExs(mixExs) },
-    mixTasks,
     texts: new Map(),
     scans: new Map(),
     headingCache: new Map(),
@@ -618,7 +558,6 @@ export function resolveLink(fromPath, target) {
 }
 
 function checkLinks(context, diagnostics) {
-  const currentBasenames = new Set(context.currentDocs.map((doc) => path.posix.basename(doc)));
   for (const source of linkScope(context)) {
     const scan = scanOf(context, source);
     if (!scan) continue;
@@ -634,15 +573,6 @@ function checkLinks(context, diagnostics) {
       if (!isFile && !isDir) {
         diagnostics.push({ file: source, line, rule: RULES.links, message: `link target "${target}" is not a repository file or directory` });
         continue;
-      }
-      if (isFile && context.currentDocSet.has(source) && resolved.path.endsWith(".md")
-        && !context.currentDocSet.has(resolved.path) && currentBasenames.has(path.posix.basename(resolved.path))) {
-        diagnostics.push({
-          file: source,
-          line,
-          rule: RULES.links,
-          message: `link "${target}" shares its basename with a current document, so generated docs would misroute it`,
-        });
       }
       if (resolved.anchor && isFile && resolved.path.endsWith(".md")) {
         const anchor = decodeAnchor(resolved.anchor);
@@ -682,48 +612,42 @@ function checkHeadings(context, diagnostics) {
   }
 }
 
-function checkBasenames(context, diagnostics) {
-  const byBasename = new Map();
-  for (const doc of context.currentDocs) {
-    const base = path.posix.basename(doc);
-    if (!byBasename.has(base)) byBasename.set(base, []);
-    byBasename.get(base).push(doc);
-  }
-  for (const [base, docs] of byBasename) {
-    if (docs.length < 2) continue;
-    for (const doc of docs) {
-      diagnostics.push({ file: doc, line: 1, rule: RULES.basenames, message: `basename "${base}" is shared by ${docs.join(", ")}` });
-    }
-  }
+/** The current guides the docs index must list: every current document under docs/ except the index and the decision records. */
+function indexedGuides(context) {
+  return context.currentDocs.filter((doc) => doc.startsWith("docs/") && doc !== DOCS_INDEX
+    && !doc.startsWith(DECISIONS_DIR));
+}
 
-  if (!context.mix.present) return;
-  const line = context.mix.extrasLine;
-  const { extras } = context.mix;
-  if (extras === null) {
-    diagnostics.push({ file: "mix.exs", line, rule: RULES.basenames, message: "docs/0 has no explicit extras list" });
+/**
+ * The docs index, docs/README.md, lists every current guide under docs/ exactly once, and
+ * every guide it lists exists. Decision records have their own index and are not listed.
+ */
+function checkDocsIndex(context, diagnostics) {
+  const push = (line, message) => diagnostics.push({ file: DOCS_INDEX, line, rule: RULES.index, message });
+  const guides = indexedGuides(context);
+  if (!context.universe.has(DOCS_INDEX)) {
+    if (guides.length > 0) push(1, "the docs index is missing; it lists every current guide under docs/");
     return;
   }
-  if (extras === "not-a-list") {
-    diagnostics.push({ file: "mix.exs", line, rule: RULES.basenames, message: "docs/0 extras must be an explicit list" });
-    return;
+  const scan = scanOf(context, DOCS_INDEX);
+  if (!scan) return;
+  const listed = new Map();
+  for (const { line, target } of extractLinks(scan)) {
+    const resolved = resolveLink(DOCS_INDEX, target);
+    if (resolved.external || resolved.escapes || resolved.sameFile) continue;
+    if (!resolved.path.startsWith("docs/") || !resolved.path.endsWith(".md") || resolved.path.startsWith(DECISIONS_DIR)) continue;
+    if (!context.universe.has(resolved.path)) {
+      push(line, `index entry "${target}" is not a repository file`);
+      continue;
+    }
+    if (listed.has(resolved.path)) {
+      push(line, `index lists ${resolved.path} more than once (first on line ${listed.get(resolved.path)})`);
+      continue;
+    }
+    listed.set(resolved.path, line);
   }
-  const extrasBasenames = new Map();
-  for (const entry of extras) {
-    if (!context.universe.has(entry)) {
-      diagnostics.push({ file: "mix.exs", line, rule: RULES.basenames, message: `extras entry "${entry}" is not a repository file` });
-    }
-    const base = path.posix.basename(entry);
-    if (extrasBasenames.has(base)) {
-      diagnostics.push({ file: "mix.exs", line, rule: RULES.basenames, message: `extras entries "${extrasBasenames.get(base)}" and "${entry}" share a basename` });
-    } else {
-      extrasBasenames.set(base, entry);
-    }
-  }
-  const listed = new Set(extras);
-  for (const doc of context.currentDocs) {
-    if (!listed.has(doc)) {
-      diagnostics.push({ file: "mix.exs", line, rule: RULES.basenames, message: `current document "${doc}" is missing from extras` });
-    }
+  for (const guide of guides) {
+    if (!listed.has(guide)) push(1, `current guide "${guide}" is missing from the index`);
   }
 }
 
@@ -739,7 +663,6 @@ function checkPaths(context, diagnostics) {
       const isTopDir = literal.includes("/") && context.topLevel.has(first);
       const isRootFile = context.rootFiles.has(first);
       if (!isTopDir && !isRootFile) continue;
-      if (/\/\d+$/.test(literal)) continue; // Elixir name/arity such as docs/0
       const normalized = literal.replace(/\/$/, "");
       if (context.universe.has(normalized) || context.directories.has(normalized)) continue;
       diagnostics.push({ file: doc, line, rule: RULES.paths, message: `path "${text}" is not a repository file or directory` });
@@ -798,22 +721,14 @@ function checkPnpm(context, tokens) {
     : `pnpm command "${name}" is neither a root package.json script nor a pnpm built-in`;
 }
 
-function checkMix(context, tokens) {
-  const name = tokens[0];
-  if (!name || name.startsWith("-") || isPlaceholderToken(name)) return null;
-  if (!/^[a-z][\w]*(?:\.[\w]+)*$/.test(name)) return null;
-  if (MIX_BUILTINS.has(name) || context.mixTasks.has(name) || context.mix.aliases.has(name)) return null;
-  return `mix task "${name}" is not a project task, mix.exs alias, or listed built-in`;
-}
-
-// `pnpm`/`mix` count only in command position: at the start of the snippet or after a prompt
+// `pnpm` counts only in command position: at the start of the snippet or after a prompt
 // (`$ `), `&&`, `||`, `|`, or `;`, optionally preceded by environment assignments, or as
-// the command run by `iex -S` or by `docker compose exec|run [flags] <service>` (also
-// `docker-compose`), with an optional `env` prefix.
+// the command run by `docker compose exec|run [flags] <service>` (also `docker-compose`),
+// with an optional `env` prefix.
 const COMMAND_POSITION = new RegExp([
-  "(?:^|\\$ |&&|\\|\\|?|;|\\biex\\s+-S",
+  "(?:^|\\$ |&&|\\|\\|?|;",
   "|\\bdocker(?:\\s+|-)compose\\s+(?:-\\S+\\s+(?:[^-\\s]\\S*\\s+)?)*?(?:exec|run)\\s+(?:-\\S+\\s+(?:[^-\\s]\\S*\\s+)?)*?[\\w.-]+\\s",
-  ")\\s*(?:env\\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*(pnpm|mix)(?=\\s)",
+  ")\\s*(?:env\\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*pnpm(?=\\s)",
 ].join(""), "g");
 
 function checkCommands(context, diagnostics) {
@@ -823,7 +738,7 @@ function checkCommands(context, diagnostics) {
     for (const { line, text } of commandSnippets(scan)) {
       for (const match of text.matchAll(COMMAND_POSITION)) {
         const tokens = commandTokens(text.slice(match.index + match[0].length));
-        const problem = match[1] === "pnpm" ? checkPnpm(context, tokens) : checkMix(context, tokens);
+        const problem = checkPnpm(context, tokens);
         if (problem) diagnostics.push({ file: doc, line, rule: RULES.commands, message: problem });
       }
     }
@@ -1038,7 +953,7 @@ export function runDocsCheck(root = process.cwd(), { paths = [], spawn = spawnSy
   const diagnostics = [];
   checkLinks(context, diagnostics);
   checkHeadings(context, diagnostics);
-  checkBasenames(context, diagnostics);
+  checkDocsIndex(context, diagnostics);
   checkPaths(context, diagnostics);
   checkCommands(context, diagnostics);
   checkRetired(context, diagnostics);

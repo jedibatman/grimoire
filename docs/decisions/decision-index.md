@@ -19,7 +19,7 @@ The body has `## Context`, `## Decision`, and `## Consequences` sections. A reco
 The two fields answer different questions, so acceptance never claims that something is running.
 
 - `Status` says whether the decision is accepted.
-- `Current state` says whether the canonical local runtime implements it today. Phoenix is the canonical runtime until the final cutover, so an accepted target decision stays `Not current` until then.
+- `Current state` says whether the application implements it today. An accepted decision whose work has not landed stays `Not current` until it does.
 
 ## Changing A Record
 
@@ -38,5 +38,5 @@ Among repository files, a record links only main specs (`openspec/specs/`), arch
 | --- | --- | --- | --- |
 | [0001](0001-scryfall-current-catalog-source.md) | Scryfall as the current catalog source | Accepted | Current |
 | [0002](0002-rules-provenance-without-verbatim-text.md) | Rules provenance without verbatim text | Accepted | Current |
-| [0003](0003-vue-frontend-for-target.md) | Vue 3 frontend for the target | Accepted | Not current |
-| [0004](0004-dotnet-feature-first-modular-monolith.md) | .NET 11 feature-first modular monolith | Accepted | Not current |
+| [0003](0003-vue-frontend.md) | Vue 3 frontend | Accepted | Current |
+| [0004](0004-dotnet-feature-first-modular-monolith.md) | .NET 11 feature-first modular monolith | Accepted | Current |

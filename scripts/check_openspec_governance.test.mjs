@@ -17,9 +17,9 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 
 import {
-  CANONICAL_LEGACY_ENTRIES,
+  CANONICAL_RETIRED_PLANNING_ENTRIES,
   assertPackageManager,
-  checkLegacyFreeze,
+  checkRetiredPlanningFreeze,
   parseManifest,
   resolveLocalOpenSpec,
   runGovernanceCheck,
@@ -30,13 +30,13 @@ const EXPECTED_PNPM_ENV = Object.freeze({
   npm_config_user_agent: "pnpm/10.17.1 npm/? node/v24.0.0 darwin arm64",
 });
 
-const CATALOG_ENTRY = CANONICAL_LEGACY_ENTRIES.find(
+const CATALOG_ENTRY = CANONICAL_RETIRED_PLANNING_ENTRIES.find(
   (entry) => entry.path === "docs/catalog-source-roadmap.md",
 );
 
 // This one small canonical blob is intentionally self-contained so the tests still
 // prove an unchanged file passes after the documentation-curation change deletes
-// the legacy corpus from the working tree.
+// the retired planning corpus from the working tree.
 const CATALOG_SOURCE_ROADMAP = `# Catalog Source Roadmap
 
 Grimoire keeps Scryfall as the active Magic: The Gathering source while the
@@ -136,7 +136,7 @@ function writeRepoFile(root, repoPath, contents, options) {
   return destination;
 }
 
-function canonicalManifest(entries = CANONICAL_LEGACY_ENTRIES) {
+function canonicalManifest(entries = CANONICAL_RETIRED_PLANNING_ENTRIES) {
   return `${entries.map(({ hash, path: repoPath }) => `${hash}  ${repoPath}`).join("\n")}\n`;
 }
 
@@ -221,21 +221,21 @@ function validationSpawn(calls, { changesStatus = 0, specsStatus = 0 } = {}) {
 
 assert.equal(sha256(CATALOG_SOURCE_ROADMAP), CATALOG_ENTRY.hash);
 
-test("a canonical manifest with deleted legacy files passes", (t) => {
+test("a canonical manifest with deleted retired planning files passes", (t) => {
   const root = makeRepo(t);
-  assert.doesNotThrow(() => checkLegacyFreeze(root));
+  assert.doesNotThrow(() => checkRetiredPlanningFreeze(root));
 });
 
-test("a canonical manifest with an unchanged legacy file passes", (t) => {
+test("a canonical manifest with an unchanged retired planning file passes", (t) => {
   const root = makeRepo(t);
   writeRepoFile(root, CATALOG_ENTRY.path, CATALOG_SOURCE_ROADMAP);
-  assert.doesNotThrow(() => checkLegacyFreeze(root));
+  assert.doesNotThrow(() => checkRetiredPlanningFreeze(root));
 });
 
 test("manifest entry order is not authoritative", (t) => {
   const root = makeRepo(t, { manifest: false });
-  writeRepoFile(root, MANIFEST_PATH, canonicalManifest([...CANONICAL_LEGACY_ENTRIES].reverse()));
-  assert.doesNotThrow(() => checkLegacyFreeze(root));
+  writeRepoFile(root, MANIFEST_PATH, canonicalManifest([...CANONICAL_RETIRED_PLANNING_ENTRIES].reverse()));
+  assert.doesNotThrow(() => checkRetiredPlanningFreeze(root));
 });
 
 test("unsafe manifest grammar is rejected consistently", async (t) => {
@@ -261,7 +261,7 @@ test("unsafe manifest grammar is rejected consistently", async (t) => {
 
   for (const [name, contents] of cases) {
     await t.test(name, () => {
-      assert.throws(() => parseManifest(contents), /legacy manifest/);
+      assert.throws(() => parseManifest(contents), /retired planning manifest/);
     });
   }
 });
@@ -277,26 +277,26 @@ test("duplicate manifest paths are rejected", () => {
 test("manifest semantic attacks cannot redefine the permanent baseline", async (t) => {
   const changedContent = `${CATALOG_SOURCE_ROADMAP}\ncoordinated rewrite\n`;
   const cases = [
-    ["missing entry", CANONICAL_LEGACY_ENTRIES.slice(1)],
+    ["missing entry", CANONICAL_RETIRED_PLANNING_ENTRIES.slice(1)],
     [
       "extra entry",
-      [...CANONICAL_LEGACY_ENTRIES, { hash: "0".repeat(64), path: "notes/extra.md" }],
+      [...CANONICAL_RETIRED_PLANNING_ENTRIES, { hash: "0".repeat(64), path: "notes/extra.md" }],
     ],
     [
       "changed hash",
-      CANONICAL_LEGACY_ENTRIES.map((entry) => (
+      CANONICAL_RETIRED_PLANNING_ENTRIES.map((entry) => (
         entry.path === CATALOG_ENTRY.path ? { ...entry, hash: "0".repeat(64) } : entry
       )),
     ],
     [
       "renamed path",
-      CANONICAL_LEGACY_ENTRIES.map((entry) => (
+      CANONICAL_RETIRED_PLANNING_ENTRIES.map((entry) => (
         entry.path === CATALOG_ENTRY.path ? { ...entry, path: "notes/catalog-roadmap.md" } : entry
       )),
     ],
     [
       "coordinated file and hash rewrite",
-      CANONICAL_LEGACY_ENTRIES.map((entry) => (
+      CANONICAL_RETIRED_PLANNING_ENTRIES.map((entry) => (
         entry.path === CATALOG_ENTRY.path ? { ...entry, hash: sha256(changedContent) } : entry
       )),
       changedContent,
@@ -308,7 +308,7 @@ test("manifest semantic attacks cannot redefine the permanent baseline", async (
       const root = makeRepo(subtest, { manifest: false });
       writeRepoFile(root, MANIFEST_PATH, canonicalManifest(entries));
       if (replacement) writeRepoFile(root, CATALOG_ENTRY.path, replacement);
-      assert.throws(() => checkLegacyFreeze(root), /legacy manifest/);
+      assert.throws(() => checkRetiredPlanningFreeze(root), /retired planning manifest/);
     });
   }
 });
@@ -316,14 +316,14 @@ test("manifest semantic attacks cannot redefine the permanent baseline", async (
 test("a modified canonical file fails while the manifest is present", (t) => {
   const root = makeRepo(t);
   writeRepoFile(root, CATALOG_ENTRY.path, `${CATALOG_SOURCE_ROADMAP}\nmodified\n`);
-  assert.throws(() => checkLegacyFreeze(root), /legacy file was modified/);
+  assert.throws(() => checkRetiredPlanningFreeze(root), /retired planning file was modified/);
 });
 
 test("new regular files and symlinks under docs/planning are forbidden", async (t) => {
   await t.test("regular file", (subtest) => {
     const root = makeRepo(subtest);
     writeRepoFile(root, "docs/planning/new-plan.md", "new authority\n");
-    assert.throws(() => checkLegacyFreeze(root), /new legacy planning path/);
+    assert.throws(() => checkRetiredPlanningFreeze(root), /new retired planning path/);
   });
 
   await t.test("symlink", (subtest) => {
@@ -331,7 +331,7 @@ test("new regular files and symlinks under docs/planning are forbidden", async (
     writeRepoFile(root, "symlink-target.md", "new authority\n");
     mkdirSync(fullPath(root, "docs/planning"), { recursive: true });
     symlinkSync("../../symlink-target.md", fullPath(root, "docs/planning/new-plan.md"));
-    assert.throws(() => checkLegacyFreeze(root), /new legacy planning path/);
+    assert.throws(() => checkRetiredPlanningFreeze(root), /new retired planning path/);
   });
 });
 
@@ -340,7 +340,7 @@ test("manifest, canonical file, and planning-root symlinks are forbidden", async
     const root = makeRepo(subtest, { manifest: false });
     writeRepoFile(root, "openspec/manifest-target.sha256", canonicalManifest());
     symlinkSync("manifest-target.sha256", fullPath(root, MANIFEST_PATH));
-    assert.throws(() => checkLegacyFreeze(root), /manifest must be a regular file/);
+    assert.throws(() => checkRetiredPlanningFreeze(root), /manifest must be a regular file/);
   });
 
   await t.test("canonical file symlink", (subtest) => {
@@ -348,25 +348,25 @@ test("manifest, canonical file, and planning-root symlinks are forbidden", async
     const target = writeRepoFile(root, "catalog-target.md", CATALOG_SOURCE_ROADMAP);
     mkdirSync(path.dirname(fullPath(root, CATALOG_ENTRY.path)), { recursive: true });
     symlinkSync(target, fullPath(root, CATALOG_ENTRY.path));
-    assert.throws(() => checkLegacyFreeze(root), /legacy path must be a regular file/);
+    assert.throws(() => checkRetiredPlanningFreeze(root), /retired planning path must be a regular file/);
   });
 
   await t.test("planning-root symlink", (subtest) => {
     const root = makeRepo(subtest);
     mkdirSync(fullPath(root, "docs/planning-target"), { recursive: true });
     symlinkSync("planning-target", fullPath(root, "docs/planning"));
-    assert.throws(() => checkLegacyFreeze(root), /planning root must be a real directory/);
+    assert.throws(() => checkRetiredPlanningFreeze(root), /planning root must be a real directory/);
   });
 });
 
-test("a symlinked ancestor of a canonical legacy file is forbidden", (t) => {
+test("a symlinked ancestor of a canonical retired planning file is forbidden", (t) => {
   const root = makeRepo(t);
   writeRepoFile(root, "linked-docs/catalog-source-roadmap.md", CATALOG_SOURCE_ROADMAP);
   symlinkSync("linked-docs", fullPath(root, "docs"));
 
   assert.throws(
-    () => checkLegacyFreeze(root),
-    /legacy governance path contains a symlink/,
+    () => checkRetiredPlanningFreeze(root),
+    /retired planning path contains a symlink/,
   );
 });
 
@@ -375,31 +375,31 @@ test("staged and untracked exact-content moves are detected outside the root", a
     const root = makeRepo(subtest);
     const source = writeRepoFile(root, CATALOG_ENTRY.path, CATALOG_SOURCE_ROADMAP);
     git(root, "add", MANIFEST_PATH, CATALOG_ENTRY.path);
-    const destination = fullPath(root, "archive/staged legacy roadmap.md");
+    const destination = fullPath(root, "archive/staged retired planning roadmap.md");
     mkdirSync(path.dirname(destination), { recursive: true });
     renameSync(source, destination);
     git(root, "add", "-A");
-    assert.throws(() => checkLegacyFreeze(root), /legacy content was copied or renamed/);
+    assert.throws(() => checkRetiredPlanningFreeze(root), /retired planning content was copied or renamed/);
   });
 
   await t.test("untracked copy with spaces", (subtest) => {
     const root = makeRepo(subtest);
     writeRepoFile(root, CATALOG_ENTRY.path, CATALOG_SOURCE_ROADMAP);
-    writeRepoFile(root, "scratch/untracked legacy roadmap.md", CATALOG_SOURCE_ROADMAP);
-    assert.throws(() => checkLegacyFreeze(root), /legacy content was copied or renamed/);
+    writeRepoFile(root, "scratch/untracked retired planning roadmap.md", CATALOG_SOURCE_ROADMAP);
+    assert.throws(() => checkRetiredPlanningFreeze(root), /retired planning content was copied or renamed/);
   });
 });
 
 test("a staged exact-content blob remains forbidden after its worktree copy changes", (t) => {
   const root = makeRepo(t);
-  const destination = "archive/staged legacy roadmap.md";
+  const destination = "archive/staged retired planning roadmap.md";
   writeRepoFile(root, destination, CATALOG_SOURCE_ROADMAP);
   git(root, "add", destination);
   writeRepoFile(root, destination, "different worktree content\n");
 
   assert.throws(
-    () => checkLegacyFreeze(root),
-    /legacy content was copied or renamed/,
+    () => checkRetiredPlanningFreeze(root),
+    /retired planning content was copied or renamed/,
   );
 });
 
@@ -412,8 +412,8 @@ test("a staged canonical mutation fails even when the worktree is restored", (t)
   writeRepoFile(root, CATALOG_ENTRY.path, CATALOG_SOURCE_ROADMAP);
 
   assert.throws(
-    () => checkLegacyFreeze(root),
-    /cached legacy path differs from the permanent baseline/,
+    () => checkRetiredPlanningFreeze(root),
+    /cached retired planning path differs from the permanent baseline/,
   );
 });
 
@@ -421,7 +421,7 @@ test("Git candidate enumeration failure is fatal", (t) => {
   const root = makeRepo(t);
   const spawn = () => ({ status: 128, stdout: "", stderr: "not a Git repository" });
   assert.throws(
-    () => checkLegacyFreeze(root, { spawn }),
+    () => checkRetiredPlanningFreeze(root, { spawn }),
     /Git candidate enumeration failed/,
   );
 });
@@ -431,22 +431,22 @@ test("invalid UTF-8 Git candidate output fails closed", (t) => {
   const spawn = () => successfulResult(Buffer.from([0xff, 0x00]));
 
   assert.throws(
-    () => checkLegacyFreeze(root, { spawn }),
+    () => checkRetiredPlanningFreeze(root, { spawn }),
     /Git candidate path is not valid UTF-8/,
   );
 });
 
 test("zero-exception mode passes only with an absent manifest and planning root", (t) => {
   const root = makeRepo(t, { manifest: false });
-  assert.doesNotThrow(() => checkLegacyFreeze(root));
+  assert.doesNotThrow(() => checkRetiredPlanningFreeze(root));
 });
 
 test("zero-exception mode rejects every surviving canonical path", async (t) => {
-  for (const entry of CANONICAL_LEGACY_ENTRIES) {
+  for (const entry of CANONICAL_RETIRED_PLANNING_ENTRIES) {
     await t.test(entry.path, (subtest) => {
       const root = makeRepo(subtest, { manifest: false });
-      writeRepoFile(root, entry.path, "surviving legacy path\n");
-      assert.throws(() => checkLegacyFreeze(root), /zero-exception mode forbids canonical path/);
+      writeRepoFile(root, entry.path, "surviving retired planning path\n");
+      assert.throws(() => checkRetiredPlanningFreeze(root), /zero-exception mode forbids canonical path/);
     });
   }
 });
@@ -455,31 +455,31 @@ test("manifest deletion cannot bypass planning-root or content enforcement", asy
   await t.test("empty planning root", (subtest) => {
     const root = makeRepo(subtest, { manifest: false });
     mkdirSync(fullPath(root, "docs/planning"), { recursive: true });
-    assert.throws(() => checkLegacyFreeze(root), /planning root itself to be absent/);
+    assert.throws(() => checkRetiredPlanningFreeze(root), /planning root itself to be absent/);
   });
 
   await t.test("planning-root symlink", (subtest) => {
     const root = makeRepo(subtest, { manifest: false });
     mkdirSync(fullPath(root, "docs/elsewhere"), { recursive: true });
     symlinkSync("elsewhere", fullPath(root, "docs/planning"));
-    assert.throws(() => checkLegacyFreeze(root), /planning root itself to be absent/);
+    assert.throws(() => checkRetiredPlanningFreeze(root), /planning root itself to be absent/);
   });
 
   await t.test("matching untracked content", (subtest) => {
     const root = makeRepo(subtest, { manifest: false });
     writeRepoFile(root, "notes/reintroduced roadmap.md", CATALOG_SOURCE_ROADMAP);
-    assert.throws(() => checkLegacyFreeze(root), /legacy content was copied or renamed/);
+    assert.throws(() => checkRetiredPlanningFreeze(root), /retired planning content was copied or renamed/);
   });
 });
 
 test("ignored untracked copies are outside the repository contract until cached", (t) => {
   const root = makeRepo(t, { manifest: false });
   writeRepoFile(root, ".gitignore", "ignored/\n");
-  writeRepoFile(root, "ignored/legacy roadmap.md", CATALOG_SOURCE_ROADMAP);
-  assert.doesNotThrow(() => checkLegacyFreeze(root));
+  writeRepoFile(root, "ignored/retired planning roadmap.md", CATALOG_SOURCE_ROADMAP);
+  assert.doesNotThrow(() => checkRetiredPlanningFreeze(root));
 
-  git(root, "add", "-f", "ignored/legacy roadmap.md");
-  assert.throws(() => checkLegacyFreeze(root), /legacy content was copied or renamed/);
+  git(root, "add", "-f", "ignored/retired planning roadmap.md");
+  assert.throws(() => checkRetiredPlanningFreeze(root), /retired planning content was copied or renamed/);
 });
 
 test("package-manager and dependency provenance must match exact pins", async (t) => {

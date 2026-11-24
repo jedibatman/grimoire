@@ -1,0 +1,374 @@
+# Operations
+
+TL;DR: `/health/ready` tells you whether the app can serve, and the catalog and collection states tell you what to run next. The `grimoire-app` stack on `http://localhost:4100` holds your real data: `pnpm reset` refuses to delete a database with users unless you pass `--discard-data`, which writes a backup to `.tmp/backups` first. The `grimoire-validate` stack on `http://localhost:4110` is always disposable. Start, stop, and validation commands are in [Development](../development/development.md). The normative behavior is in the `delivery-and-operability` main spec, especially [Separate Liveness, Readiness, and Catalog Compatibility](../../openspec/specs/delivery-and-operability/spec.md#requirement-separate-liveness-readiness-and-catalog-compatibility).
+
+Commands below use the default `app` profile. Add `--profile validate` to any `pnpm` stack command to act on `grimoire-validate` instead, and replace `grimoire-app` with `grimoire-validate` in container, image, and network names (`grimoire-validate_default`) and port 4100 with 4110, including in `Identity__Issuer`.
+
+## Health Endpoints
+
+- `/health/live` reports process liveness only.
+- `/health/ready` returns `200` once the readiness gate is open: the database is reachable, migrated, and accepted by the database guard, the identity shape matches, and both credentials exist and pass their audit. Otherwise it returns `503` with one of these `reasonCode` values:
+
+| Reason Code | Meaning |
+| --- | --- |
+| `database_unreachable` | The platform database cannot be reached. |
+| `migrations_out_of_date` | The database is reachable but pending: migrations not applied, no database marker, a missing credential, or `migrate` holding its lock. Run `migrate`, or let a running one finish; readiness recovers without a restart. |
+| `readiness_probe_failed` | The readiness probe failed for another reason. |
+| `database_refused` | The database guard, the identity shape, or the credential audit refused a reachable database. The `1205` event names the reason. |
+
+The readiness body also carries `status`, `platform` (database and migration state), `catalog.state`, and `traceId`. `pnpm status` prints it.
+
+Catalog state never makes readiness fail, so a clean database is ready with catalog `not_ready`. Readiness waits at most 2 seconds for the catalog check and reports `incompatible` if it has not answered, so a slow catalog query cannot hold up the health check. Readiness never depends on the worker: a stopped or unhealthy worker leaves web ready with the same catalog state. Worker liveness is its Compose process check, which `pnpm status` shows.
+
+`/api/health` is the public lightweight check for API clients: anonymous, always `200` `{"status":"ok","service":"grimoire"}`, and it reports nothing about the database or the catalog. Use `/health/ready` to diagnose the app.
+
+## Catalog States
+
+The catalog state comes from the database alone. Catalog reads reuse one observation for up to 5 seconds, so a `migrate` run, a restored grant, or a completed import can take that long to show. The caller's credentials are checked before the catalog state:
+
+- **Browser routes** (`/app-api/catalog/mtg/**`): an anonymous request gets `401` `urn:grimoire:problem:unauthenticated` with no catalog state. For a signed-in user, the routes answer `503` Problem Details (`urn:grimoire:problem:catalog-unavailable`) with `catalogState` and `catalogReason` members until the state is `available`.
+- **Public routes** (`/api/v1/catalog/mtg/**`): a missing or invalid token gets `401` and a token without `catalog:read` gets `403`, both in the `errors` envelope. A valid token gets `503` `{"errors":{"detail":"The MTG catalog is unavailable. Run the migrate step, then the catalog bootstrap."}}` until the state is `available`. The envelope carries no state or reason. `/health/ready` and the request log (found through the `X-Trace-Id` header) carry the state; the browser route's `503` `catalogReason` member gives the reason.
+
+| State | Reason | Meaning | Remedy |
+| --- | --- | --- | --- |
+| `available` | `catalog_available` | The catalog shape is current and the latest completed `mtg`/`scryfall`/`default_cards` import recorded sets. | None. Once you sign in, the catalog page shows results. |
+| `not_ready` | `catalog_import_not_ready` | The shape is current, but no completed import with sets is recorded. This is the normal clean-start state. | Run `pnpm catalog:bootstrap` to import the committed seed ([Catalog Bootstrap](#catalog-bootstrap)), or `pnpm catalog:sync` to queue a snapshot that the worker imports ([Catalog Sync](#catalog-sync)). A failed or stalled import leaves the state unchanged ([Job And Import Recovery](#job-and-import-recovery)). |
+| `absent` | `catalog_shape_absent` | `grimoire_platform.shape_versions` has no `catalog` row: `migrate` has not run its catalog shape step on this database. | Run `migrate` (`pnpm start` runs it). |
+| `incompatible` | `catalog_shape_incompatible` | The `catalog` row names a manifest version other than the one this build expects (`v1`, from `CatalogShape.v1.json`). | Run `migrate`. It restamps the row when the tables match v1 and refuses otherwise. |
+| `incompatible` | `catalog_marker_unverified`, `catalog_privilege_denied`, `catalog_probe_failed` | The database marker has not been verified for this server, the web role was refused a catalog read (`42501`), or the observation failed. | Run `migrate`, which reapplies the web-role grants, then check `/health/ready`. |
+
+`migrate` creates the six catalog tables in `public` on a clean database, or verifies the current shape, then stamps the `catalog` row. A partial or mismatched table set makes `migrate` fail rather than fit the tables; the refusal names the differing object class. A grant lost after readiness passed turns catalog reads into the catalog-unavailable outcome with reason `catalog_privilege_denied`, never a `500`, until the grant is restored. If nothing else works, [Reset And Recovery](#reset-and-recovery) starts over.
+
+## Collection States
+
+The collection state comes from the database on every collection request, with no cache, so a fix shows on the next request. It is never a readiness input: `/health/ready` stays `200` and does not report it ([Collection Routes](../architecture.md#collection-routes)). The caller's credentials are checked first, so an anonymous browser request gets `401` `urn:grimoire:problem:unauthenticated`, and a missing or invalid token gets `401` and a token without `cards:read` or `cards:write` gets `403` in the `errors` envelope, all without the state. Past that check, while the collection is unavailable:
+
+- **Browser routes** (`/app-api/collection/cards/**`) answer `503` Problem Details (`urn:grimoire:problem:collection-unavailable`) with a `collectionState` member, `absent` or `incompatible`, and no reason. Every collection page and the add-print dialog show an in-place unavailable state.
+- **Public routes** (`/api/v1/cards/**`) answer `503` `{"errors":{"detail":"The collection is unavailable. Run the migrate step."}}`, with no state or reason.
+
+The reason is in the log: event `1720` (`absent`) or `1721` (`incompatible`) carries it, and the request event, found through the `X-Trace-Id` header on `/api/v1`, carries `collectionState`.
+
+| State | Reason | Meaning | Remedy |
+| --- | --- | --- | --- |
+| `available` | `collection_available` | The database marker matches, the `collection` row names `v1`, and the `catalog` row names the catalog manifest this build expects (`v1`). | None. |
+| `absent` | `collection_shape_absent` | `grimoire_platform.shape_versions` has no `collection` row: `migrate` has not run the collection shape step on this database. | Run `migrate` (`pnpm start` runs it). |
+| `incompatible` | `collection_shape_incompatible` | The `collection` row names a version other than `v1`. | Run `migrate`. It restamps the row when `cards` matches v1 and refuses otherwise ([Collection Shape Refusals](#collection-shape-refusals)). |
+| `incompatible` | `collection_catalog_shape_incompatible` | The `catalog` row is missing or names a manifest other than `v1`, so the catalog state is `absent` or `incompatible` as well. | Recover the catalog as [Catalog States](#catalog-states) describes; the collection recovers with it. |
+| `incompatible` | `collection_marker_unverified`, `collection_probe_failed` | The database marker has not been verified for this server and database, or the shape rows could not be read. | Run `migrate`, then check `/health/ready`. |
+
+A write that finds the readiness gate shut partway through logs reason `collection_unavailable` and answers the same `503`. Catalog readiness does not matter here: with the catalog `not_ready`, the collection still lists, values unlinked or unpriced groups `missing_price`, and refuses an MTG create with a `catalog_print_id` field error because no print resolves. `pnpm verify` checks that every collection route answers an anonymous caller with `401` and no state, and that the `catalog` and `collection` rows both name `v1`.
+
+## Collection Shape Refusals
+
+`migrate`'s collection shape step creates `public.cards` on a database without it, or verifies an existing one exactly against `CollectionShape.v1.json`, then stamps the `collection` row ([Persistence And Database Roles](../architecture.md#persistence-and-database-roles)). It never alters an existing `cards`. Its checks also run in the read-only preflight, so a refusal comes before any step writes. Each refusal logs `1702` or `1703`, then `1205` with the same `reason` and `objectClass`, then `1900` `database_refused`, and `migrate` exits `1`.
+
+| Event | Reason | Object Class | Cause |
+| --- | --- | --- | --- |
+| `1702` | `collection_shape_mismatch` | The first of `table`, `column`, `index`, `constraint`, `trigger`, `rule`, or `policy` that differs | An existing `cards` differs from v1, such as a `catalog_print_id` key that does not `SET NULL`, an extra index or trigger, or a renamed constraint. |
+| `1702` | `collection_name_collision` | `index` or `type` | Before a create, another relation in `public` already holds the name of an index the create would add, or a standalone type is named `cards`. |
+| `1703` | `collection_ownership` | `ownership` | The migration role does not own an existing `cards`, or, before a create, it neither owns nor holds `REFERENCES` on `users` or `catalog_prints`. A `catalog_prints` it can neither own nor reference is usually refused first by the catalog step's own ownership check. |
+
+`migrate` created `cards`, so a refusal means someone changed it by hand. To recover:
+
+- **A mismatch.** Find the differing object with `\d public.cards` in `psql` as the database administrator (`docker exec -it grimoire-app-db-1 psql -U postgres -d grimoire`), compare it with the manifest, and undo the change. On the `validate` profile, `pnpm reset --profile validate` is quicker.
+- **Ownership.** Transfer `cards` to the migration role (`grimoire_migrator`), or before a create, give that role ownership of or `REFERENCES` on `users` and `catalog_prints`, then rerun `migrate`.
+- **A name collision.** Rename or drop the colliding relation or type, then rerun `migrate`.
+
+## Catalog Replacement And Collection Copies
+
+An import that drops a print that collection copies reference completes as usual; collection rows never make it refuse or warn. In its finalize transaction, `ON DELETE SET NULL` clears `catalog_print_id` on every affected copy of every owner ([Collection Mutations And Concurrency](../architecture.md#collection-mutations-and-concurrency)). No collection event is logged; the logs show only the import's own events, such as `1560` for a completed import.
+
+- **What owners see.** The copies keep their rows, name, set code, collector number, finish, condition, notes, and timestamps, and form their own group apart from copies still linked to a print. That group is valued `missing_price` ("Unavailable" in the list) and adds nothing to the collection value.
+- **Repair.** Editing the group in the browser sends the owner to the catalog search with the re-identification banner, to pick the matching print. Over `/api/v1`, an update of the group without a valid `catalog_print_id` gets `422` on that field and changes nothing. A later import that brings the print back does not relink the copies.
+- **Concurrent saves.** A collection save in flight holds its print with a key-share lock, so finalize waits for that save to commit. If a save is aborted as a deadlock victim twice, it answers `409` (event `1714`) and the owner retries. If the import is ever the one aborted, it fails like any other failed import and retries ([Job And Import Recovery](#job-and-import-recovery)).
+
+## Worker
+
+The `worker` service runs the `worker` mode from the same image as web, as the web role, and serves no HTTP. It waits for the readiness gate, registers the four schedules, and starts the job scheduler; it is the only process that runs jobs ([Operations And Jobs](../architecture.md#operations-and-jobs)). Web, `catalog-sync`, and `jobs` only queue work for it.
+
+- **Health.** Its Compose health check only checks that the process is alive. `pnpm status` shows its state, and `pnpm verify` also checks that its scheduler has a current check-in. Web readiness never depends on it ([Health Endpoints](#health-endpoints)).
+- **Logs.** Job events (`1600`–`1699`) and import, pricing, and signal events come from the worker. `pnpm logs` prints every container's logs; `docker logs grimoire-app-worker-1` prints only the worker's.
+- **Stop and start.** `pnpm stop` stops it with web. A stop interrupts a running attempt. After the next start, the job records `worker stopped during attempt N` and retries, or is discarded if that was its fifth attempt. While the worker is down, queued jobs wait as `available`, and a schedule whose time passes creates no job; the next occurrence fires normally.
+- **Start failure.** The worker retries a transient database error at start (event `1619`), then exits. Like web, it exits when the database guard refuses the database (`1205`, then `1900`).
+
+## Diagnostics
+
+Logs are single-line JSON on the console with UTC timestamps and fixed event IDs. Specs: [Structured Redacted Local Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-structured-redacted-local-diagnostics) and, for the collection events (`1700`–`1799`), [Collection Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-collection-diagnostics).
+
+| Event ID | Event |
+| --- | --- |
+| `1000` | Request completed |
+| `1001` | Request failed |
+| `1100`, `1101` | Process started, process stopping |
+| `1200` | Platform migration completed |
+| `1201` | Platform readiness probe failed |
+| `1202` | Web-role privileges granted and the post-grant fact check passed |
+| `1205` | Database refused, with a fixed `reason` and `objectClass` |
+| `1206` | Readiness gate opened |
+| `1207` | Readiness pending, with a fixed `reason` (logged when the reason changes) |
+| `1208` | Database marker stamped (`created`, `restamped`, or `verified`) |
+| `1209` | Credentials provisioned, with the number created by this run |
+| `1210` | Catalog shape refused by `migrate`'s catalog shape step, with a fixed `reason`, the differing `objectClass`, and the expected `manifestVersion`; it precedes the `1205` for the same refusal |
+| `1400` | `AccountAccessRequested`: an access request was accepted, with outcome `sent` or `suppressed` (the per-email mail cap) |
+| `1401` | `AccountMagicLinkConsumed`: outcome `signed_in`, `confirmed`, `invalid`, or `refused_mixed_state` (an unconfirmed user with a stored password) |
+| `1402` | `AccountSessionIssued`: a browser session was created, with its authentication method |
+| `1403` | `AccountSessionReissued`: a session at least 7 days old was reissued under a new key |
+| `1404` | `AccountSessionEnded`: a logout request (`DELETE /app-api/account/session`) |
+| `1405` | `IdentityRateLimited` (warning): an identity limit refused a request; the route names it (`identity_access_requests`, `identity_password_sessions`, `identity_password_failures`, `identity_email_change_requests`, `identity_external_starts`, `identity_external_approval_previews`, or `accounts_oauth_token`) |
+| `1406` | `AccountMailUndelivered` (warning): account mail was dropped because no mail adapter is configured outside the Development preview |
+| `1407` | `AccountSessionsPruned`: expired sessions and one-time tokens were deleted, with both counts; a failed run logs a warning with outcome `failed` and zero counts |
+| `1408` | `AccountPasswordSignIn`: outcome `signed_in`, `signed_in_rehashed`, or `invalid` |
+| `1409` | `AccountPasswordReplaced`: a password was replaced and the user's other sessions and links revoked |
+| `1410` | `AccountEmailChange`: outcome `requested`, `confirmed`, `invalid`, or `session_gone` |
+| `1411` | `AccountLocaleChanged`: a locale preference was saved |
+| `1412` | `AccountAdministratorPromoted`: a `promote-admin` outcome, `promoted` or `already_administrator`, or `user_not_found` as a warning |
+| `1413` | `AccountAccessUpdated`: an administrator-status or product-tier update (no route or runtime mode makes one yet), with the user ID and outcome `updated`, `unchanged`, `user_not_found`, `final_administrator`, or `unknown_product_tier` |
+| `1414` | `AccountExternalStart`: an external sign-in or link start, with the provider slug, the intent (`login` or `link`), and an outcome such as `redirected`, `unknown_provider`, `antiforgery`, `reauthentication_required`, or `provider_unreachable` |
+| `1415` | `AccountExternalCallbackFailed` (warning): a provider callback or discovery document was refused, with a fixed reason: `failed`, `issuer_mismatch` (the discovery issuer is not the configured `Authority`), `response_invalid` (not a GET with only a `code` or `error`), `state_replayed`, `state_expired`, `state_unconsumed`, `state_store_full`, `claims_too_large`, `ticket_invalid`, or `ticket_store_full`. The underlying error is never logged. |
+| `1416` | `AccountExternalCompleted`: a completed external ceremony, with an outcome such as `signed_in`, `provisioned`, `approval_sent`, `approval_suppressed` (the approval mail cap), `linked`, or a refusal such as `email_unverified`, `owned_elsewhere`, or `provider_mismatch` (an identity stored under another provider) |
+| `1417` | `AccountExternalApproval`: an approval preview or consumption, such as `previewed`, `approved`, `invalid`, or `provider_mismatch` |
+| `1418` | `AccountExternalIdentityUnlinked`: outcome `unlinked`, `not_found`, `last_sign_in_method`, or `session_gone` |
+| `1419` | `ProviderClientsReconciled`: `migrate` reconciled the client manifest, with outcome `reconciled` or `unchanged` and the counts created, updated, rotated, and unchanged; never a client ID or secret |
+| `1420` | `ProviderEntriesPruned`: the hourly pruning removed provider tokens and authorizations, with both counts; a failed run logs a warning with outcome `failed` and zero counts |
+| `1430` | `AuthorizationGranted`: a signed-in browser got an authorization code, with the client ID and user ID |
+| `1431` | `AuthorizationContinuationStored`: an authorization request was kept and the browser sent to sign-in, with outcome `sign_in_required`, `prompt_login`, or `max_age_expired` (the last two also signed the session out) |
+| `1432` | `AuthorizationLoginRequired`: a `prompt=none` request got `login_required` |
+| `1433` | `AuthorizationResumed`: `/openid/authorize/continue` sent the browser back to its stored request |
+| `1434` | `AuthorizationRefused` (warning): an authorization request was refused. The local error page logs a fixed refusal (`request_too_large`, `repeated_parameter`, `continuation_missing`, `continuation_invalid`, or `continuation_expired`) or the OAuth error code, such as `invalid_request` for an unknown client or redirect URI; `invalid_max_age` is a malformed `max_age` returned to the client as `invalid_request` |
+| `1500`–`1599` | Catalog operations block. `1500`–`1519` are reserved and unused. |
+| `1520`–`1525` | Administrator actions on either transport or from `catalog-sync`: an import enqueued, rejected with its field names, or refused for its body (`1520`–`1522`); a pricing refresh enqueued or refused because the catalog is not ready (`1523`, `1524`); and the console loaded, with each section's degraded flag (`1525`) |
+| `1550`–`1565` | Catalog ingestion: a bulk file downloaded or reused from the cache, an import path refused, and a card source streamed (`1550`–`1553`); a seed refresh completed or failed, and the embedded symbology copy updated (`1554`–`1556`); an import started, skipped, a no-op, completed, or failed (`1557`–`1561`); a catalog write-lock wait that expired, an import, pricing refresh, or signal evaluation refused because the catalog shape is absent, incompatible, or unverified (no audit row is written), and the write lock acquired (`1562`–`1564`); and a failed `catalog-bootstrap` run (`1565`) |
+| `1580`–`1586` | Recurring catalog work: a pricing refresh completed, skipped, or failed (`1580`–`1582`); a signal decision (`1583`); a degraded console section (`1584`); stale audits failed by the console's stale scan (`1585`); and a stale scan that failed while the console still loaded (`1586`) |
+| `1600`–`1619` | Jobs, from the worker and the job store (the block runs to `1699`): enqueued or reused (`1600`, `1601`), claimed, completed, retry scheduled, discarded, and cancelled (`1602`–`1606`), a stopped attempt recorded, a trigger reconciled, and jobs pruned (`1607`–`1609`), an administrator action with its actor (`1610`), a skipped fire, an interrupted or lost attempt, and the worker started (`1611`–`1614`), a final write that failed after its retries (with the attempt and retry count), a failed reconciler phase (with the phase), and stale jobs discarded (`1615`–`1617`), an errored Quartz trigger removed by the reconciler (`1618`), and a worker start retried after a transient database error (`1619`) |
+| `1700`–`1703` | Collection shape step, with the expected `manifestVersion`: created (`1700`), verified (`1701`), refused with a fixed `reason` and the differing `objectClass` (`1702`), and refused for `ownership` (`1703`). A refusal precedes the `1205` for the same refusal ([Collection Shape Refusals](#collection-shape-refusals)) |
+| `1710`–`1716` | Collection mutations, with the transport (`api_v1` or `app_api`) and kind (`create`, `update`, or `delete`): committed, with copies added and removed, the resulting group size, and elapsed time (`1710`); refused by validation, with the field keys only (`1711`); a mutation observer that threw after the commit, with the exception type (`1712`, warning); a retry after a deadlock or a failed re-verification, with the attempt and reason `deadlock` or `reverify` (`1713`); retries exhausted and answered with the `409` collection conflict (`1714`, warning); the addressed copy not found (`1715`); and the print-lock backstop, a print foreign-key failure answered as the `catalog_print_id` field error (`1716`, warning) |
+| `1720`, `1721` | Collection unavailable on either transport, as warnings, with the transport and a fixed `reason`: state `absent` (`1720`) or `incompatible` (`1721`) ([Collection States](#collection-states)) |
+| `1900` | Process failure, written to standard error |
+
+- Identity events (`1400`–`1420` and `1430`–`1434`) log under the `Grimoire.Server.Identity` category at information level unless marked as warnings; `1419` is written by `migrate` under its client step's own category. They never carry an email, token, code, cookie, key material, or request parameter apart from the validated client ID. The OpenID Connect handler's own log category is silenced, because its errors carry upstream exception text, and the `OpenIddict` and `Microsoft.IdentityModel` categories log only warnings and errors.
+- Catalog and job events carry, where they apply, the job id, kind, queue, attempt, audit id, counts, and elapsed time. They never carry job arguments or other payloads, file contents, a server-local path beyond its base name, set codes beyond the bounded signal summary, or connection details. Job events log under the `Grimoire.Server.Jobs` category.
+- Request events carry `traceId`, the route template, an outcome (`success`, `client_error`, `server_error`, or `cancelled`), `elapsedMs`, `catalogState`, and `collectionState`. A catalog read on either transport, refused or not, logs only this one event, with the catalog state it saw; nothing logs the search text, filter values, identifiers, or catalog payloads. A collection request records the collection state once its gate has been consulted, so a request refused for its credentials carries none.
+- Collection events never carry a card name, set code, collector number, note, card, print, or owner identifier, a submitted value, or a request body.
+- Every `/api/v1/**` and `/api/health` response carries an `X-Trace-Id` header holding the request event's `traceId`, so a public client can quote it while the `errors` envelope stays free of diagnostics.
+- A process failure (`1900`) carries a fixed reason: `migration_connection_missing`, `migration_web_role_missing` (`migrate` without `Platform:WebRole`), `database_refused` (the database guard, the identity shape, or the credential audit refused the database, at startup or after it), `migration_failed`, `promotion_failed` (any other `promote-admin` failure, such as an unreachable database), `configuration_invalid` (including a `migrate` flag such as `--restamp-database-marker` passed to another mode, and any `migrate` argument that is neither one of its flags nor a configuration key, such as a retired flag), `client_manifest_invalid` (`migrate` found no usable `Identity:Issuer`, a malformed client, or an unset secret variable, before any change, or a stored confidential client declared public, before writing any client), or `startup_failed`.
+- A credential-audit refusal (`1205` with reason `credential_audit_failed`) names the failed check as its object class, for example `signing_unprotect`, `encryption_key_size`, or `jwks_key_id`, never key material.
+- EF Core, Npgsql, static-file, and exception-middleware logging is silenced. When the Data Protection key ring cannot load (for example before the first `migrate`), its warning carries only a fixed message and SQLSTATE, not the Npgsql exception. Logs never include request bodies, cookies, tokens, connection strings, or catalog rows.
+- Every failure response outside `/api/v1`, except the OAuth and OpenID Connect protocol errors and the local authorization error page, is RFC 9457 Problem Details with a `traceId` that matches the log, a fixed `type`, and a fixed `instance` URN. Unhandled exceptions become a redacted `500`. The writer falls back to `application/problem+json` even for an `Accept: text/html` request.
+- `/api/v1` failures use the `errors` envelope. An unhandled exception there returns `500` `{"errors":{"detail":"Internal Server Error"}}`, still logged as `1001` with the `traceId` from `X-Trace-Id`.
+- The generated OpenAPI documents are the wire authority for these responses: `src/backend/Grimoire.Server/openapi/grimoire.json` for the application routes and `src/backend/Grimoire.Server/openapi/grimoire-public.json` for `/api/health` and `/api/v1`.
+
+## Reset And Recovery
+
+Spec: [Local Reset and Recovery Boundaries](../../openspec/specs/delivery-and-operability/spec.md#requirement-local-reset-and-recovery-boundaries).
+
+The two profiles treat data differently:
+
+- **`grimoire-app` holds your data.** Its volumes, `grimoire-app-pgdata` (the database) and `grimoire-app-catalog-cache` (the worker's download cache), are labelled `grimoire.disposable=false`. Only `pnpm reset` deletes them, and only after the checks below.
+- **`grimoire-validate` is disposable.** Its volumes, `grimoire-validate-pgdata` and `grimoire-validate-catalog-cache`, are labelled `grimoire.disposable=true`. `pnpm reset --profile validate` and `pnpm validate` delete both with no users check, and so do a direct `node scripts/stack/stack.mjs restart-gates` run, whose last phase resets them, and a direct `node scripts/stack/stack.mjs validate-lane stack` run, which is `validate`'s Compose lane.
+
+`pnpm reset` in the `app` profile works like this:
+
+| Command | What Happens |
+| --- | --- |
+| `pnpm reset` | Starts only `db` and counts the users. With none (or no database or users table yet), it deletes both volumes and starts clean. With any, it refuses and deletes nothing. If it cannot count, it refuses too. |
+| `pnpm reset --discard-data` | Counts the users and, if there are any, first writes a `pg_dump -Fc` backup of the `grimoire` database to `.tmp/backups/<UTC timestamp>.dump`, such as `.tmp/backups/20261123T171500Z.dump`. It checks that the file is not empty, then deletes both volumes and starts clean. A failed or empty backup deletes nothing. |
+| `pnpm reset --discard-data --no-backup` | Deletes both volumes without counting users or taking a backup, whether or not the database can start. Use it only for a database that cannot start; nothing can bring that data back. |
+
+`--no-backup` without `--discard-data` is refused. Every reset also runs the [stack guards](../development/development.md#stack-guards) first.
+
+- `pnpm stop` stops web and the worker and never deletes a volume.
+- No stack command deletes or changes the host import directory `.tmp/catalog-imports`; web and worker mount it read-only.
+- No stack command touches the owner's separate Compose project `grimoire` or its volume `grimoire_postgres-data`.
+- The catalog and the jobs live in the database, so a reset discards them with everything else; run `pnpm catalog:bootstrap` afterward to load the seed again.
+- If a re-stamp (`--restamp-database-marker`) fails its post-grant fact check, the marker stays re-stamped and web stays pending until you fix the offending grant and rerun `migrate`.
+- Dropping and recreating the database while web runs with its readiness gate open needs a web restart; web checks the database again only while the gate is closed.
+- To undo a code change, check out the previous revision and run `pnpm start`. `migrate` never alters a shape it did not create, so a revision whose manifests differ refuses the database rather than damage it; restore a backup taken under that revision instead.
+- To leave no local trace, run `pnpm stop` and `pnpm stop --profile validate`, then `docker volume rm` the four volumes above and `docker image rm grimoire-app:local grimoire-validate:local`, and delete `.tmp/backups`. That deletes your data with no backup.
+
+### Restoring A Backup
+
+A backup carries the whole database, including the Data Protection key ring and the identity credentials, so handle it as a secret. The restored database was stamped on another PostgreSQL server (the old volume), so it needs a re-stamp before the app accepts it. From the repository root:
+
+1. Reset to a clean stack. If the current database has users, `pnpm reset --discard-data` backs it up first.
+2. Stop web and the worker, and drop the clean database:
+
+   ```bash
+   docker stop grimoire-app-web-1 grimoire-app-worker-1
+   docker exec grimoire-app-db-1 dropdb -U postgres grimoire
+   ```
+
+3. Restore the backup, which recreates the database with its owner and grants:
+
+   ```bash
+   docker exec -i grimoire-app-db-1 pg_restore -U postgres --create --exit-on-error -d postgres \
+     < .tmp/backups/<timestamp>.dump
+   ```
+
+4. Re-stamp it as [Re-Stamping A Restored Database](#re-stamping-a-restored-database) describes.
+5. Start the stack: `pnpm start --no-build`. Then check `/health/ready` and sign in.
+
+## Identity Credentials
+
+The provider ([Identity Provider](../architecture.md#identity-provider)) signs with one RSA-3072 key using RS512 and encrypts codes and refresh tokens with one AES-256 key. Both live in `grimoire_identity.credentials`, with their private material protected by the Data Protection key ring in `grimoire_platform.data_protection_keys`, so a dump of the database alone can forge cookies and tokens. `migrate` creates each key only when none exists, and web never creates one. Web audits both before its readiness gate opens and refuses the database if the audit fails ([Health Endpoints](#health-endpoints)). Because the keys live in the database, key identifiers and refresh tokens survive web restarts; sessions do too. Web reads the keys once, when its gate opens, so changing the rows needs a web restart.
+
+No rotation command ships. To replace both keys, which rejects every access and refresh token issued before, run these from the repository root:
+
+1. Stop web and the worker, leaving the database running. Deleting the rows under a running web is not enough, because it keeps the keys it read. In the native loop, stop the `http` profile instead.
+
+   ```bash
+   docker stop grimoire-app-web-1 grimoire-app-worker-1
+   ```
+
+2. Delete the rows as the database administrator:
+
+   ```bash
+   docker exec grimoire-app-db-1 psql -U postgres -d grimoire -c 'DELETE FROM grimoire_identity.credentials;'
+   ```
+
+3. Run `migrate`, then start web: `pnpm start --no-build` does both, or run the `migrate` and then the `http` launch profile.
+
+Browser sessions survive the rotation. A reset also produces new keys, along with everything else in the volume.
+
+- **Client secrets.** A confidential client names the environment variable that holds its secret ([Configuring Local Clients](../development/development.md#configuring-local-clients)), and the client store keeps only a hash. To rotate it, stop web, change the variable, rerun `migrate`, and start web again. A web left running can issue a token under the old secret while `migrate`'s transaction is open, and that token survives. In one transaction, `migrate` revokes that client's authorizations and tokens first and replaces the hash last, so the old secret and everything issued under it stop working at once; a failed rotation leaves that client unchanged, and the next run repeats it. `migrate` fails with `client_manifest_invalid` while the variable is unset, and Compose passes no such variable to the `migrate` service.
+- **Issuer.** Registered redirect URIs resolve against the `Identity:Issuer` that `migrate` reads, so after changing the issuer, rerun `migrate` with the value web uses. Compose sets `Identity__Issuer` to the profile's origin, `http://localhost:4100` or `http://localhost:4110`, on both `migrate` and `web`.
+- **Expired key ring.** Web reads the credentials before its readiness gate opens, while nothing may write. If Data Protection wants a new key at that moment (there is no usable default key, or the default key has about 72 hours or less left with no successor), the write is refused, and web refuses the database with `1205` `credential_audit_failed` (object class `signing_unprotect` or `encryption_unprotect`) and exits. A web that uses Data Protection in that period adds the successor itself, so this follows a long stop or an idle web, about 87 days after the newest key was created. To recover, stop web, run `migrate`, which loads the key ring with write access so Data Protection adds the key it wants, then start web soon after. `pnpm start` runs `migrate` before web; in the native loop, run the `migrate` and then the `http` launch profile. Nothing is deleted, and the credentials and their key identifiers stay the same.
+
+### Database Identity
+
+Every runtime mode that writes to the database runs the database guard first; the read-only preflight below does not. The guard identifies a database by the server's `system_identifier` and the database name so another host alias for the same database does not hide it, and compares it with the identity stamped on the `grimoire_platform.database_marker` row ([Persistence And Database Roles](../architecture.md#persistence-and-database-roles)). Each refusal logs `1205` with a fixed reason, then `1900` `database_refused`, and changes nothing:
+
+- `identity_unreadable`: the server identity cannot be read.
+- `migration_role_superuser`: `migrate` connected as a superuser, or as a session whose login role is one.
+- `unmarked_public_schema`: the database has no marker but its `public` schema holds a table, view, materialized view, sequence, or foreign table. `migrate` creates only on an empty `public` schema, and stamps the marker in the same transaction as the identity tables.
+- `marker_missing`: web stays pending until `migrate` runs; a writing one-shot mode refuses.
+- `marker_mismatch`: the marker names another server or database, as after a restore.
+- `marker_version_unsupported` or `identity_shape_mismatch`: the marker's manifest version or the identity tables differ from the manifest.
+
+- **Preflight.** `migrate --print-database-identity` opens a read-only session on the migration connection, runs no migration or guard rule, writes nothing, and prints `<server-identity>:<database>`. It works on any database, marked or not.
+- **Session check.** A re-stamp takes the `migrate` lock, then refuses with `database_busy` while any other client session is connected to the database. Stop web and the worker first. An autovacuum worker can cause the same refusal; retry.
+
+#### Re-Stamping A Restored Database
+
+A database restored from a backup onto another server, which includes a new volume, or under another database name, no longer matches its marker: web and `migrate` refuse it with `marker_mismatch`. To accept it, run `migrate` from the app image on the project's network, with web and the worker stopped and the database running.
+
+Set `GRIMOIRE_MIGRATOR_PASSWORD` and `GRIMOIRE_WEB_PASSWORD` in your shell to the values the stack uses: your overrides, or the local-only defaults in `compose.yml`. Then print the identity and re-stamp with exactly that value:
+
+```bash
+docker run --rm --network grimoire-app_default \
+  -e ASPNETCORE_ENVIRONMENT=Development \
+  -e ConnectionStrings__Platform="Host=db;Port=5432;Database=grimoire;Username=grimoire_web;Password=$GRIMOIRE_WEB_PASSWORD" \
+  -e ConnectionStrings__PlatformMigrations="Host=db;Port=5432;Database=grimoire;Username=grimoire_migrator;Password=$GRIMOIRE_MIGRATOR_PASSWORD" \
+  -e Platform__WebRole=grimoire_web \
+  -e Identity__Issuer=http://localhost:4100 \
+  grimoire-app:local migrate --print-database-identity
+```
+
+Run the same command again with `migrate --restamp-database-marker <server-identity>:<database>` in place of the last line's `migrate --print-database-identity`, then start the stack with `pnpm start --no-build`.
+
+The re-stamp records the previous identity, verifies the identity shape, and logs `1208` `restamped`. It then runs the remaining `migrate` steps, including the grants and the post-grant fact check, which a restore onto another server needs. It refuses with `restamp_marker_missing` when there is no marker, `restamp_identity_mismatch` when the value differs from the printed identity, and `identity_shape_mismatch` when the identity tables differ from the manifest. [Reset And Recovery](#reset-and-recovery) covers a re-stamp whose fact check fails.
+
+## Identity Administration
+
+`promote-admin` grants internal-administrator status to an existing confirmed user; it is how a clean database gets its first administrator. It runs as the web role behind the database guard, then checks the marker's manifest version and the identity shape before it writes. With the stack running (`pnpm start`), run it in the web container:
+
+```bash
+docker exec grimoire-app-web-1 dotnet Grimoire.Server.dll promote-admin --email <address>
+```
+
+In the native loop, with the database up and `migrate` run, use the `http` launch profile instead:
+
+```bash
+dotnet run --project src/backend/Grimoire.Server --launch-profile http -- promote-admin --email <address>
+```
+
+| Exit Code | Meaning |
+| --- | --- |
+| `0` | The user was promoted or was already an administrator (event `1412`). |
+| `2` | No confirmed user has that email; nothing changed. Sign in once with a magic link to confirm the account, then rerun. |
+| `1` | A process failure (`1900`): `configuration_invalid` for a missing or repeated `--email`, `database_refused` when the guard, marker version, or identity shape refuses the database, or `promotion_failed` otherwise. Nothing changed. |
+
+Logs never include the email. There is no demotion command.
+
+## Catalog Bootstrap
+
+`catalog-bootstrap` imports the committed seed bundle (`src/catalog-seed/mtg`) into the catalog inline. It runs as the web role behind the database guard and writes import audits but no job row. It is a no-op when the latest completed import is a full `default_cards` snapshot or a seed whose provenance matches the bundle; `--force` reimports.
+
+With Compose:
+
+```bash
+pnpm catalog:bootstrap [--force] [--no-build]
+```
+
+It builds the profile's image unless `--no-build` is given, then runs a one-shot, removed `web` container in `catalog-bootstrap` mode. Compose starts `db` and runs `migrate` first, so it works whether or not the stack is up. The container reads the image's copy of the bundle at `/app/catalog-seed/mtg`, publishes no port, and mounts no cache. The script exits with the container's code. `pnpm verify` checks that the image's seed copy matches the committed one.
+
+In the native loop, with the database up and `migrate` run:
+
+```bash
+dotnet run --project src/backend/Grimoire.Server --launch-profile http -- catalog-bootstrap [--force]
+```
+
+| Exit Code | Meaning |
+| --- | --- |
+| `0` | The seed was imported (event `1560`), or the run was a no-op (`1559`). |
+| `1` | The import failed (`1561`, then `1565`), including a catalog write-lock wait that expired (`1562`), or a process failure (`1900`), such as `database_refused` when the guard refuses the database. |
+| `2` | An argument other than `--force`; nothing ran. `pnpm catalog:bootstrap` also exits `2`, without calling Docker, for an argument other than `--force`, `--no-build`, or `--profile`. |
+
+## Catalog Sync
+
+`catalog-sync` checks its arguments with the same rules as the administrator import routes, then queues one snapshot `catalog.refresh` job as the web role, behind the database guard. It never runs the import; the worker does. While an incomplete snapshot refresh already holds the partition, it reports that job instead of adding one.
+
+```bash
+pnpm catalog:sync [--force] [--from-file <path>] [--sets-from-file <path>] [--no-build]
+```
+
+- Like `catalog-bootstrap`, it builds the image unless `--no-build` is given, then runs a one-shot, removed `web` container. Compose starts `db` and runs `migrate` first, but does not start the worker, so the job waits until one runs.
+- Without a file, the worker downloads Scryfall's current `default_cards` bulk file and `/sets`. `--from-file` and `--sets-from-file` take container paths under `/imports`, the read-only mount of `.tmp/catalog-imports`, and each must be a regular file there.
+- `--force` imports even when the source is unchanged since the latest completed snapshot, which otherwise ends in a `skipped` audit.
+- It prints a one-line outcome and the job summary, as snake_case JSON, on standard output. Logs go to standard error.
+
+In the native loop, run `dotnet run --project src/backend/Grimoire.Server --launch-profile http -- catalog-sync` with the same options. The native loop sets no `Catalog:ImportDirectory`, so only the Scryfall form works there.
+
+| Exit Code | Meaning |
+| --- | --- |
+| `0` | A job was queued (event `1600`), or the incomplete snapshot refresh was reused (`1601`). |
+| `2` | Nothing was queued: an argument other than the three options, an option without its value, or a value that failed validation, such as a path outside `/imports`. The field errors go to standard error. |
+| `1` | A process failure (`1900`), such as `database_refused` when the guard refuses the database. |
+
+## Job Commands
+
+```bash
+pnpm jobs list [--queue <queue>] [--state <state>]
+pnpm jobs retry <id>
+pnpm jobs cancel <id>
+pnpm jobs run-schedule <name>
+```
+
+Each runs like `catalog-sync`, in a one-shot `web` container behind the database guard, as the web role, and accepts `--no-build`. Results go to standard output and logs to standard error. None of them runs a job.
+
+- **`list`** prints at most 50 jobs of every kind, newest first, as a tab-separated table: id, kind, queue, state, attempt out of the maximum, and insertion time in UTC. `--state` must be one of `available`, `scheduled`, `executing`, `retryable`, `completed`, `discarded`, or `cancelled`; `--queue` takes a queue name such as `catalog_refresh`.
+- **`retry`** and **`cancel`** apply the console's recovery with actor `cli` (event `1610`), to `catalog.refresh` and `catalog.pricing_refresh` jobs only. Retry takes a `retryable` or `discarded` job, makes it `available`, allows one more attempt if it used them all, and fires it now. Cancel takes an `available` or `scheduled` job and removes its trigger.
+- **`run-schedule`** fires one registered schedule now, through Quartz, with the schedule's stored data, so its job is queued under the same enqueue and partition rules as a cron fire and the next cron time does not move. The worker must be running: the command waits up to 60 seconds for it to run the fire, then prints the queued or reused job and its summary as camelCase JSON. The schedules are `weekly-snapshot`, `daily-pricing`, `daily-signal`, and `daily-prune` ([Operations And Jobs](../architecture.md#operations-and-jobs)); the worker registers them when it starts.
+
+| Exit Code | Meaning |
+| --- | --- |
+| `0` | `list` printed its table, or `No jobs found.`; `retry` or `cancel` changed the job; `run-schedule` queued a job, or reused the incomplete job that held the partition before the fire. |
+| `2` | Nothing changed: `retry` or `cancel` named a missing job, a job of another kind, or a job in an ineligible state; `run-schedule` named an unknown schedule and fired nothing; or the command was malformed, such as a missing subcommand, an unknown option, an unknown `--state`, or an id that is not a positive integer. |
+| `1` | `run-schedule` got no result. Either no worker ran the fire within 60 seconds, so the fire was withdrawn and never runs later: start the worker (`pnpm start --no-build`) and rerun. Or the fire ran but queued no job, because the worker's enqueue failed: check the [worker log](#worker). Any command also exits `1` on a process failure (`1900`). |
+
+## Job And Import Recovery
+
+Retry and cancel work the same from a console job page (`/admin/jobs/:id`) and from `pnpm jobs`, and apply only to catalog and pricing refresh jobs. `pnpm jobs list --queue catalog_refresh` finds a job's id. [Operations And Jobs](../architecture.md#operations-and-jobs) has the retry, timeout, and recovery rules.
+
+- **A failed import.** A failed attempt leaves the previous catalog in place and retries after a backoff. A failure while streaming or finalizing marks its audit `failed`. A failure while preparing the source, such as a Scryfall fetch, a download, or a file refused before streaming, leaves its audit `started` and unfinished; the job's error says why. After the fifth failure the job is `discarded`. Fix the cause, such as a bad file under `.tmp/catalog-imports`, then run `pnpm jobs retry <id>`.
+- **An unwanted queued job.** Run `pnpm jobs cancel <id>` while it is `available` or `scheduled`. A job in any other state, running included, cannot be cancelled.
+- **A stuck import.** A job stays `executing` while its attempt runs, for at most the one-hour attempt timeout. If the worker died mid-attempt, Quartz recovery on the next start, or the worker's reconciler five minutes after it sees the attempt lost, records `worker stopped during attempt N` (event `1607` names the path) and retries the job. The previous catalog stays in place, and the lost attempt's `started` audit stays unfinished. Opening the console also discards any catalog or pricing job that has been `executing` for more than two hours and fails its `started` audit (events `1617` and `1585`); retry it afterward.
+- **The worker is down.** Queued jobs wait as `available`. `pnpm start --no-build` starts it again, and the backlog drains one job at a time per queue. A schedule missed while it was down is not made up; `pnpm jobs run-schedule <name>` runs one now.
+- **Bootstrap gave up on the write lock.** `catalog-bootstrap` exits `1` after waiting 15 minutes for the catalog write lock (event `1562`) while a worker import or pricing refresh holds it. Wait for that job to finish (`pnpm jobs list --state executing`), then rerun.
+- **Start over.** A reset deletes the database, with every job, audit, and account, and the catalog cache, then starts clean ([Reset And Recovery](#reset-and-recovery)). Run `pnpm catalog:bootstrap` afterward.
+
+## Local Security Boundary
+
+- Every port binds to loopback: Compose publishes the `app` profile's database on `127.0.0.1:55433` and web on `127.0.0.1:4100`, and the `validate` profile's on `127.0.0.1:55434` and `127.0.0.1:4110`. The native `http` profile listens on `localhost:4110`, and Vite on `127.0.0.1:5173`.
+- The default database passwords in `compose.yml` are local-only and protect nothing beyond this machine. Override them with `GRIMOIRE_DB_ADMIN_PASSWORD`, `GRIMOIRE_MIGRATOR_PASSWORD`, and `GRIMOIRE_WEB_PASSWORD`; the stack script never reads the repository `.env`.
+- Compose runs the app in the Development environment, which turns on the `/dev/mailbox` mail preview. The preview shows every sign-in link, so anyone who can reach the web port can sign in as any account; that is why the ports stay on loopback. Host filtering accepts only `localhost`, `127.0.0.1`, and the `Identity:Issuer` host, so a DNS-rebinding page in your browser gets `400` instead of reaching `/dev/mailbox` or `/app-api/**`. Startup refuses the preview in any other environment.
+- Backups under `.tmp/backups` hold the key ring and credentials as well as your data. `.tmp` is ignored by Git and kept out of the image build context; keep backups off shared storage.

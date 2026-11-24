@@ -1,8 +1,9 @@
-# 0003. Vue 3 Frontend for the Target
+# 0003. Vue 3 Frontend
 
 - Status: Accepted
-- Current state: Not current
+- Current state: Current
 - Date: 2026-07-21
+- Current since: 2026-11-24
 - Related: [Vue 3 Strict-TypeScript Application](../../openspec/specs/vue-frontend-application/spec.md#requirement-vue-3-strict-typescript-application), [bootstrap-dotnet-platform archive](../../openspec/changes/archive/2026-11-13-bootstrap-dotnet-platform/design.md)
 
 ## Context
@@ -40,7 +41,3 @@ The keep verdict on 2026-11-13 confirmed Vue: the bootstrap passed every criteri
 - The bootstrap also chose app-owned CSS tokens for styling.
 - Pinia, form libraries, Tailwind, and headless component libraries are added only when an implemented workflow shows a need.
 - Server and domain validation stay authoritative. The frontend never owns the hard state.
-
-## Becomes Current When
-
-The `cut-over-and-retire-phoenix` change makes the .NET and Vue target the canonical local runtime and retires Phoenix. Until then, Phoenix LiveView is the current browser UI, and Vue runs only in the noncanonical target.

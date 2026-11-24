@@ -13,7 +13,7 @@ const EXPECTED_OPENSPEC = "1.4.1";
 const MANIFEST_PATH = "openspec/legacy-planning-manifest.sha256";
 const PLANNING_ROOT = "docs/planning";
 
-export const CANONICAL_LEGACY_ENTRIES = Object.freeze([
+export const CANONICAL_RETIRED_PLANNING_ENTRIES = Object.freeze([
   Object.freeze({
     hash: "7d41d111da35bffe1e9486def7f6841c907e04e837576b14ecb7dafeb92f5df9",
     path: ".artifacts/browser/2026-04-02T14-27-26-618Z-session/t03-browser-timeline.json",
@@ -57,13 +57,13 @@ export const CANONICAL_LEGACY_ENTRIES = Object.freeze([
 ]);
 
 const CANONICAL_BY_PATH = new Map(
-  CANONICAL_LEGACY_ENTRIES.map((entry) => [entry.path, entry.hash]),
+  CANONICAL_RETIRED_PLANNING_ENTRIES.map((entry) => [entry.path, entry.hash]),
 );
 const CANONICAL_HASHES = new Set(
-  CANONICAL_LEGACY_ENTRIES.map((entry) => entry.hash),
+  CANONICAL_RETIRED_PLANNING_ENTRIES.map((entry) => entry.hash),
 );
 const CANONICAL_SIZES = new Set(
-  CANONICAL_LEGACY_ENTRIES.map((entry) => entry.size),
+  CANONICAL_RETIRED_PLANNING_ENTRIES.map((entry) => entry.size),
 );
 
 class GovernanceError extends Error {
@@ -102,10 +102,10 @@ function assertNoSymlinkComponents(root, repoPath) {
     const stat = lstatIfPresent(current);
     if (!stat) return false;
     if (stat.isSymbolicLink()) {
-      fail(`legacy governance path contains a symlink: ${relativeDiagnostic(repoPath)}`);
+      fail(`retired planning path contains a symlink: ${relativeDiagnostic(repoPath)}`);
     }
     if (index < segments.length - 1 && !stat.isDirectory()) {
-      fail(`legacy governance path has a non-directory ancestor: ${relativeDiagnostic(repoPath)}`);
+      fail(`retired planning path has a non-directory ancestor: ${relativeDiagnostic(repoPath)}`);
     }
   }
   return true;
@@ -113,17 +113,17 @@ function assertNoSymlinkComponents(root, repoPath) {
 
 export function assertSafeManifestPath(repoPath) {
   if (typeof repoPath !== "string" || repoPath.length === 0) {
-    fail("legacy manifest contains an empty path");
+    fail("retired planning manifest contains an empty path");
   }
   if (repoPath.includes("\0") || repoPath.includes("\\")) {
-    fail(`legacy manifest contains an unsafe path: ${relativeDiagnostic(repoPath)}`);
+    fail(`retired planning manifest contains an unsafe path: ${relativeDiagnostic(repoPath)}`);
   }
   if (
     repoPath.startsWith("/")
     || repoPath.startsWith("//")
     || /^[A-Za-z]:/.test(repoPath)
   ) {
-    fail(`legacy manifest contains an absolute path: ${relativeDiagnostic(repoPath)}`);
+    fail(`retired planning manifest contains an absolute path: ${relativeDiagnostic(repoPath)}`);
   }
 
   const segments = repoPath.split("/");
@@ -131,7 +131,7 @@ export function assertSafeManifestPath(repoPath) {
     segments.some((segment) => segment === "" || segment === "." || segment === "..")
     || path.posix.normalize(repoPath) !== repoPath
   ) {
-    fail(`legacy manifest contains a non-canonical path: ${relativeDiagnostic(repoPath)}`);
+    fail(`retired planning manifest contains a non-canonical path: ${relativeDiagnostic(repoPath)}`);
   }
 }
 
@@ -141,7 +141,7 @@ export function parseManifest(contents) {
     : contents.split("\n");
 
   if (lines.length === 0 || (lines.length === 1 && lines[0] === "")) {
-    fail("legacy manifest is empty");
+    fail("retired planning manifest is empty");
   }
 
   const entries = [];
@@ -149,13 +149,13 @@ export function parseManifest(contents) {
   for (const line of lines) {
     const match = /^([0-9a-f]{64})  ([^\r\n]+)$/.exec(line);
     if (!match) {
-      fail("legacy manifest must use lowercase SHA-256, two spaces, and a POSIX path");
+      fail("retired planning manifest must use lowercase SHA-256, two spaces, and a POSIX path");
     }
 
     const [, hash, repoPath] = match;
     assertSafeManifestPath(repoPath);
     if (seenPaths.has(repoPath)) {
-      fail(`legacy manifest contains a duplicate path: ${relativeDiagnostic(repoPath)}`);
+      fail(`retired planning manifest contains a duplicate path: ${relativeDiagnostic(repoPath)}`);
     }
     seenPaths.add(repoPath);
     entries.push({ hash, path: repoPath });
@@ -165,14 +165,14 @@ export function parseManifest(contents) {
 }
 
 function assertCanonicalManifest(entries) {
-  if (entries.length !== CANONICAL_LEGACY_ENTRIES.length) {
-    fail("legacy manifest does not contain the exact canonical eight entries");
+  if (entries.length !== CANONICAL_RETIRED_PLANNING_ENTRIES.length) {
+    fail("retired planning manifest does not contain the exact canonical eight entries");
   }
 
   for (const entry of entries) {
     if (CANONICAL_BY_PATH.get(entry.path) !== entry.hash) {
       fail(
-        `legacy manifest differs from the permanent baseline at ${relativeDiagnostic(entry.path)}`,
+        `retired planning manifest differs from the permanent baseline at ${relativeDiagnostic(entry.path)}`,
       );
     }
   }
@@ -183,16 +183,16 @@ function assertRegularFile(root, repoPath, expectedHash) {
   const initialStat = lstatIfPresent(fullPath);
   if (!initialStat) return false;
   if (!initialStat.isFile() || initialStat.isSymbolicLink()) {
-    fail(`legacy path must be a regular file: ${relativeDiagnostic(repoPath)}`);
+    fail(`retired planning path must be a regular file: ${relativeDiagnostic(repoPath)}`);
   }
   assertNoSymlinkComponents(root, repoPath);
   const stat = lstatSync(fullPath);
   if (!stat.isFile() || stat.isSymbolicLink()) {
-    fail(`legacy path must be a regular file: ${relativeDiagnostic(repoPath)}`);
+    fail(`retired planning path must be a regular file: ${relativeDiagnostic(repoPath)}`);
   }
   const actualHash = hashFile(fullPath);
   if (actualHash !== expectedHash) {
-    fail(`legacy file was modified: ${relativeDiagnostic(repoPath)}`);
+    fail(`retired planning file was modified: ${relativeDiagnostic(repoPath)}`);
   }
   return true;
 }
@@ -287,14 +287,14 @@ function assertNoReintroducedContent(root, candidates, manifestMode, spawn) {
       }
       for (const indexEntry of candidate.indexEntries) {
         if (!indexEntry.mode.startsWith("100") || hashIndexBlob(root, indexEntry.oid, spawn) !== canonicalHash) {
-          fail(`cached legacy path differs from the permanent baseline: ${relativeDiagnostic(repoPath)}`);
+          fail(`cached retired planning path differs from the permanent baseline: ${relativeDiagnostic(repoPath)}`);
         }
       }
       continue;
     }
 
     if (repoPath.startsWith(`${PLANNING_ROOT}/`)) {
-      fail(`new legacy planning path is forbidden: ${relativeDiagnostic(repoPath)}`);
+      fail(`new retired planning path is forbidden: ${relativeDiagnostic(repoPath)}`);
     }
 
     for (const indexEntry of candidate.indexEntries) {
@@ -302,7 +302,7 @@ function assertNoReintroducedContent(root, candidates, manifestMode, spawn) {
         indexEntry.mode.startsWith("100")
         && CANONICAL_HASHES.has(hashIndexBlob(root, indexEntry.oid, spawn))
       ) {
-        fail(`legacy content was copied or renamed to ${relativeDiagnostic(repoPath)}`);
+        fail(`retired planning content was copied or renamed to ${relativeDiagnostic(repoPath)}`);
       }
     }
 
@@ -312,19 +312,19 @@ function assertNoReintroducedContent(root, candidates, manifestMode, spawn) {
     if (!CANONICAL_SIZES.has(stat.size)) continue;
 
     if (CANONICAL_HASHES.has(hashFile(fullPath))) {
-      fail(`legacy content was copied or renamed to ${relativeDiagnostic(repoPath)}`);
+      fail(`retired planning content was copied or renamed to ${relativeDiagnostic(repoPath)}`);
     }
   }
 }
 
-export function checkLegacyFreeze(root, { spawn = spawnSync } = {}) {
+export function checkRetiredPlanningFreeze(root, { spawn = spawnSync } = {}) {
   const manifestFullPath = path.join(root, ...MANIFEST_PATH.split("/"));
   const manifestStat = lstatIfPresent(manifestFullPath);
   const candidates = enumerateGitCandidates(root, spawn);
 
   if (manifestStat) {
     if (!manifestStat.isFile() || manifestStat.isSymbolicLink()) {
-      fail("legacy manifest must be a regular file, not a symlink");
+      fail("retired planning manifest must be a regular file, not a symlink");
     }
     assertNoSymlinkComponents(root, MANIFEST_PATH);
     assertCanonicalManifest(parseManifest(readFileSync(manifestFullPath, "utf8")));
@@ -332,15 +332,15 @@ export function checkLegacyFreeze(root, { spawn = spawnSync } = {}) {
     const planningRootPath = path.join(root, ...PLANNING_ROOT.split("/"));
     const planningRootStat = lstatIfPresent(planningRootPath);
     if (planningRootStat && (!planningRootStat.isDirectory() || planningRootStat.isSymbolicLink())) {
-      fail("legacy planning root must be a real directory while the manifest exists");
+      fail("retired planning root must be a real directory while the manifest exists");
     }
     if (planningRootStat) assertNoSymlinkComponents(root, PLANNING_ROOT);
 
-    for (const entry of CANONICAL_LEGACY_ENTRIES) {
+    for (const entry of CANONICAL_RETIRED_PLANNING_ENTRIES) {
       assertRegularFile(root, entry.path, entry.hash);
     }
   } else {
-    for (const entry of CANONICAL_LEGACY_ENTRIES) {
+    for (const entry of CANONICAL_RETIRED_PLANNING_ENTRIES) {
       const fullPath = path.join(root, ...entry.path.split("/"));
       if (lstatIfPresent(fullPath)) {
         fail(`zero-exception mode forbids canonical path ${relativeDiagnostic(entry.path)}`);
@@ -424,7 +424,7 @@ export function runGovernanceCheck(
 ) {
   assertPackageManager(root, env);
   const localOpenSpecBin = resolveLocalOpenSpec(root);
-  checkLegacyFreeze(root, { spawn });
+  checkRetiredPlanningFreeze(root, { spawn });
   runOpenSpec(root, localOpenSpecBin, ["validate", "--changes", "--strict", "--no-interactive"], spawn);
   runOpenSpec(root, localOpenSpecBin, ["validate", "--specs", "--strict", "--no-interactive"], spawn);
 }
