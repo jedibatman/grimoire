@@ -5,24 +5,20 @@ using Grimoire.Server.Features.Decks.Internal.Construction;
 namespace Grimoire.Server.Features.Decks.Internal.Reporting;
 
 /// <summary>
-/// Phoenix <c>Grimoire.Decks.Report.build/2</c> (migrate-decks-and-import design Decision 10,
-/// Repository Owner decision OD-2) as pure code over <see cref="DeckReportInput"/>.
+/// The workspace report as pure code over <see cref="DeckReportInput"/>.
 /// <list type="bullet">
 /// <item><b>Allocation.</b> Each Oracle card's owned copies (negative counts as zero) go to
 /// its entries in section priority (mainboard, sideboard, maybeboard, then anything else),
-/// then <c>inserted_at</c>, then identifier. An entry owns <c>min(required, remaining)</c>,
-/// and the remainder drops by the entry's stored quantity, floored at zero, exactly as
-/// Phoenix's <c>map_reduce</c> does.</item>
-/// <item><b>Order.</b> Entries sort by section priority, the <c>String.downcase/1</c> Oracle
-/// name in binary (code point) order, <c>inserted_at</c>, then the identifier as lowercase
-/// UUID text. Phoenix compares <c>inserted_at</c> with Erlang term order, which for a
-/// <c>DateTime</c> struct compares its fields in key order (day, hour, microsecond, minute,
-/// month, second, year) rather than chronologically; <see cref="CompareInsertedAt"/> keeps
-/// that order, and a missing timestamp is <c>0001-01-01T00:00:00Z</c>.</item>
+/// then chronological <c>inserted_at</c> (see <see cref="CompareInsertedAt"/>), then
+/// identifier as lowercase UUID text. An entry owns <c>min(required, remaining)</c>, and the
+/// remainder drops by the entry's stored quantity, floored at zero.</item>
+/// <item><b>Order.</b> Entries sort by section priority, the fully lowercased Oracle name in
+/// code point order, chronological <c>inserted_at</c>, then the identifier as lowercase UUID
+/// text, so entries of one Oracle card in one section list in the order they fill.</item>
 /// <item><b>Price.</b> The display print is the exact print when the entry has one and
 /// <see cref="DeckReportInput.ExactPrints"/> holds it, otherwise the featured print; its
 /// <c>price_usd</c> is the anchor. Values are <c>unit * quantity</c> in
-/// <see cref="decimal"/>, which keeps the scale <c>Decimal.mult/2</c> produces; a priced
+/// <see cref="decimal"/>, which keeps the scale of the multiplication; a priced
 /// zero quantity is <c>0</c>; an unpriced entry adds its owned and missing quantities and
 /// one entry to the unpriced counters.</item>
 /// <item><b>Composition.</b> Mana value is the <c>cmc</c> number truncated toward zero;
@@ -34,8 +30,8 @@ namespace Grimoire.Server.Features.Decks.Internal.Reporting;
 /// is one of the four known tokens, else <c>unavailable</c>.</item>
 /// </list>
 /// <para>
-/// <b>What Slice 3 must supply</b> in <see cref="DeckCardFacts"/>, mirroring
-/// <c>CardPresentation</c> over the stored Oracle payload:
+/// <b>What the caller must supply</b> in <see cref="DeckCardFacts"/>, read from the stored
+/// Oracle payload:
 /// <see cref="DeckCardFacts.ColorIdentity"/> is an empty list when the payload has no
 /// <c>color_identity</c> key, null when it holds JSON <c>null</c> or a non-array, and
 /// otherwise every element in order, a non-string element kept as some text that is not a
@@ -69,7 +65,7 @@ internal static class DeckReportCalculator
 
     private static readonly IReadOnlyList<string> Colorless = ["C"];
 
-    /// <summary>Phoenix's <c>~U[0001-01-01 00:00:00Z]</c> fallback for an entry without <c>inserted_at</c>.</summary>
+    /// <summary>The <c>inserted_at</c> an entry without one sorts as: <c>0001-01-01T00:00:00Z</c>.</summary>
     private static readonly DateTimeOffset MissingInsertedAt = new(1, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>Builds the report.</summary>
@@ -80,8 +76,8 @@ internal static class DeckReportCalculator
         var ownershipKnown = input.OwnedCopies is not null;
         var entryReports = new List<DeckEntryReport>(input.Entries.Count);
 
-        // Phoenix groups by Oracle card, orders the groups by lowercased name then Oracle
-        // identifier, and flat-maps each group's allocation before the final (stable) sort.
+        // Allocate per Oracle card, with groups ordered by lowercased name then Oracle
+        // identifier; the final sort is stable, so ties keep this order.
         var groups = input.Entries
             .GroupBy(static entry => entry.OracleCardId)
             .Select(group => (OracleCardId: group.Key, Name: SortName(Facts(input, group.Key)), Entries: group.ToList()))
@@ -217,8 +213,9 @@ internal static class DeckReportCalculator
     }
 
     /// <summary>
-    /// Phoenix's <c>format_label/1</c>: <c>oathbreaker</c> is <c>Oathbreaker</c>; any other
-    /// format has underscores replaced by spaces and is then <c>String.capitalize/1</c>d.
+    /// A format's label: <c>oathbreaker</c> is <c>Oathbreaker</c>; any other format has
+    /// underscores replaced by spaces and is then capitalized by
+    /// <see cref="TextCaseMapping.Capitalize"/>.
     /// </summary>
     public static string FormatLabel(string format)
     {
@@ -230,8 +227,7 @@ internal static class DeckReportCalculator
     }
 
     /// <summary>
-    /// Phoenix's <c>normalize_mana_value/1</c>: a nonnegative number truncated toward zero, or
-    /// null. A value beyond <see cref="long"/> saturates, which keeps its <c>6+</c> bucket.
+    /// A card's mana value: a nonnegative number truncated toward zero, or null. A value beyond <see cref="long"/> saturates, which keeps its <c>6+</c> bucket.
     /// </summary>
     public static long? NormalizeManaValue(decimal? value)
     {
@@ -244,7 +240,7 @@ internal static class DeckReportCalculator
         return truncated > long.MaxValue ? long.MaxValue : (long)truncated;
     }
 
-    /// <summary>Phoenix's <c>curve_bucket/1</c>.</summary>
+    /// <summary>A mana value's curve bucket: <c>0</c> through <c>5</c>, <c>6+</c>, or null when unavailable.</summary>
     public static string? CurveBucket(long? manaValue) => manaValue switch
     {
         null => null,
@@ -253,8 +249,8 @@ internal static class DeckReportCalculator
     };
 
     /// <summary>
-    /// Phoenix's <c>normalize_color_identity/1</c>: an empty list is <c>["C"]</c>; otherwise the
-    /// known colors, each once, in order; a list without one, or null, is empty (unavailable).
+    /// A card's report colors: an empty list is <c>["C"]</c>; otherwise the known colors, each
+    /// once, in order; a list without one, or null, is empty (unavailable).
     /// </summary>
     public static IReadOnlyList<string> NormalizeColorIdentity(IReadOnlyList<string>? colors)
     {
@@ -280,7 +276,7 @@ internal static class DeckReportCalculator
         return normalized;
     }
 
-    /// <summary>Phoenix's <c>legality_status/2</c> over the card's legalities.</summary>
+    /// <summary>The card's status in the format when it is one of the four known tokens; otherwise <c>unavailable</c>.</summary>
     public static string LegalityStatus(IReadOnlyDictionary<string, string>? legalities, string format)
     {
         if (legalities is null || !legalities.TryGetValue(format, out var status))
@@ -296,46 +292,11 @@ internal static class DeckReportCalculator
     }
 
     /// <summary>
-    /// Erlang term order of two <c>DateTime</c> structs with the same calendar and zone, as
-    /// Phoenix's <c>Enum.sort_by/2</c> compares <c>inserted_at</c>: map values in key order,
-    /// so day, hour, microsecond, minute, month, second, then year. A missing value is
-    /// <c>0001-01-01T00:00:00Z</c>.
+    /// Chronological order of two <c>inserted_at</c> values, for allocation and display. A
+    /// missing value is <c>0001-01-01T00:00:00Z</c>.
     /// </summary>
-    public static int CompareInsertedAt(DateTimeOffset? left, DateTimeOffset? right)
-    {
-        var x = (left ?? MissingInsertedAt).UtcDateTime;
-        var y = (right ?? MissingInsertedAt).UtcDateTime;
-
-        var compared = x.Day.CompareTo(y.Day);
-        if (compared == 0)
-        {
-            compared = x.Hour.CompareTo(y.Hour);
-        }
-
-        if (compared == 0)
-        {
-            compared = Microsecond(x).CompareTo(Microsecond(y));
-        }
-
-        if (compared == 0)
-        {
-            compared = x.Minute.CompareTo(y.Minute);
-        }
-
-        if (compared == 0)
-        {
-            compared = x.Month.CompareTo(y.Month);
-        }
-
-        if (compared == 0)
-        {
-            compared = x.Second.CompareTo(y.Second);
-        }
-
-        return compared != 0 ? compared : x.Year.CompareTo(y.Year);
-    }
-
-    private static long Microsecond(DateTime value) => value.Ticks % TimeSpan.TicksPerSecond / TimeSpan.TicksPerMicrosecond;
+    public static int CompareInsertedAt(DateTimeOffset? left, DateTimeOffset? right) =>
+        (left ?? MissingInsertedAt).UtcDateTime.CompareTo((right ?? MissingInsertedAt).UtcDateTime);
 
     private static decimal? ExtendedValue(decimal? unit, int? quantity) => unit switch
     {
@@ -362,7 +323,7 @@ internal static class DeckReportCalculator
         _ => 99
     };
 
-    /// <summary>Phoenix's <c>entry_priority_sort_key/1</c>: section, <c>inserted_at</c>, identifier.</summary>
+    /// <summary>Allocation order within an Oracle card: section, chronological <c>inserted_at</c>, identifier.</summary>
     private sealed class AllocationOrder : IComparer<DeckReportEntry>
     {
         public static AllocationOrder Instance { get; } = new();
@@ -382,7 +343,7 @@ internal static class DeckReportCalculator
         }
     }
 
-    /// <summary>Phoenix's <c>entry_sort_key/1</c>: section, lowercased name, <c>inserted_at</c>, identifier.</summary>
+    /// <summary>Display order: section, lowercased name, chronological <c>inserted_at</c>, identifier.</summary>
     private sealed class DisplayOrder : IComparer<(DeckEntryReport Report, string Name)>
     {
         public static DisplayOrder Instance { get; } = new();

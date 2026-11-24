@@ -1,14 +1,12 @@
 namespace Grimoire.Server.Features.Decks.Internal.Import.Parsing;
 
 /// <summary>
-/// The upload file-name check, ported from Phoenix <c>DeckLive.Show</c>'s
-/// <c>supported_import_upload_name?/1</c> and <c>Decks.Import.supported_upload_extensions/0</c>
-/// (migrate-decks-and-import design Decision 6): the extension as <c>Path.extname/1</c>
-/// gives it, lowercased by <c>String.downcase/1</c>, must be one of four.
+/// The upload file-name check: the name's extension (see <see cref="Extension"/>), lowercased
+/// by <see cref="DeckImportText.Downcase"/>, must be one of <see cref="SupportedExtensions"/>.
 /// </summary>
 internal static class DeckImportUploadName
 {
-    /// <summary><c>supported_upload_extensions/0</c>, in Phoenix's order.</summary>
+    /// <summary>The supported upload extensions.</summary>
     public static IReadOnlyList<string> SupportedExtensions { get; } = [".txt", ".dec", ".deck", ".list"];
 
     /// <summary>
@@ -17,12 +15,11 @@ internal static class DeckImportUploadName
     /// </summary>
     public static bool IsSupported(string? clientName) =>
         clientName is not null &&
-        SupportedExtensions.Contains(DeckImportElixirText.Downcase(Extension(clientName)), StringComparer.Ordinal);
+        SupportedExtensions.Contains(DeckImportText.Downcase(Extension(clientName)), StringComparer.Ordinal);
 
     /// <summary>
-    /// <c>Path.extname/1</c> (Erlang <c>filename:extension/1</c> on a Unix binary): from the
-    /// last dot, unless that dot starts the name or a <c>/</c> follows the character before
-    /// it; otherwise empty.
+    /// A file name's extension: from the last dot to the end, unless that dot starts the name
+    /// or a <c>/</c> follows the character before it, in which case the extension is empty.
     /// </summary>
     public static string Extension(string name)
     {

@@ -3,8 +3,8 @@ namespace Grimoire.Server.IntegrationTests.Decks;
 /// <summary>
 /// The raw-byte parser corpus under <c>tests/Fixtures/decks/import-corpus</c>, found by walking
 /// up from the test output directory as <c>PostgreSqlFixture.FixturePath</c> does. Files are
-/// listed as the Phoenix reference lists them: regular files whose name does not start with a
-/// dot, by corpus-relative path with <c>/</c> separators, in ordinal order.
+/// the regular files whose name does not start with a dot, listed by corpus-relative path
+/// with <c>/</c> separators, in ordinal order.
 /// </summary>
 internal static class DeckImportCorpus
 {

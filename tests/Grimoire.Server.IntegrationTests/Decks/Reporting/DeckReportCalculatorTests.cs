@@ -6,11 +6,9 @@ using Grimoire.Server.Features.Decks.Internal.Reporting;
 namespace Grimoire.Server.IntegrationTests.Decks.Reporting;
 
 /// <summary>
-/// The workspace report calculator (migrate-decks-and-import design Decision 10, task 2.3)
-/// on in-memory inputs. The <c>Golden*</c> cases are transcribed from Phoenix's own
-/// <c>Grimoire.Decks.Report.build/2</c>, compiled from the frozen source and run on the same
-/// hand-built decks; the others cover the spec's "Deck Ownership, Value, And Composition
-/// Report" scenarios and Phoenix's report tests by name.
+/// The workspace report calculator on in-memory inputs. The cases G1 to G5 and the empty deck
+/// compare a whole report with a fixed expected dump; the others cover the scenarios of the
+/// requirement "Deck Ownership, Value, And Composition Report" and pinned details.
 /// </summary>
 public sealed class DeckReportCalculatorTests
 {
@@ -56,11 +54,11 @@ public sealed class DeckReportCalculatorTests
 
     private static readonly Dictionary<Guid, int> NoneOwned = [];
 
-    // ---- Golden cases: Phoenix output, verbatim. ----
+    // ---- Whole reports against fixed expected dumps. ----
 
     private static readonly DeckCardFacts Bolt = Card(1, "Lightning Bolt", 1m, ["R"], Legal("modern", "legal"));
 
-    /// <summary>Golden G1: Phoenix "matches mixed owned prints by Oracle card and allocates coverage once".</summary>
+    /// <summary>G1: owned copies of mixed prints match by Oracle card, and coverage is allocated once.</summary>
     private static DeckReportInput G1(IReadOnlyDictionary<Guid, int>? owned) => Input(
         "modern",
         [
@@ -72,7 +70,7 @@ public sealed class DeckReportCalculatorTests
         owned: owned);
 
     [Fact]
-    public void GoldenMixedPrintsAllocateCoverageOnce() => AssertDump(
+    public void MixedPrintsAllocateCoverageOnce() => AssertDump(
         DeckReportCalculator.Build(G1(new Dictionary<Guid, int> { [Bolt.OracleCardId] = 5 })),
         """
         e0000000-0000-0000-0000-000000000001|mainboard|b0000000-0000-0000-0000-000000000001|4|4|0|2.50|10.00|0|1|1|[R]|legal|Legal
@@ -85,7 +83,7 @@ public sealed class DeckReportCalculatorTests
 
     private static readonly DeckCardFacts SolRing = Card(2, "Sol Ring", 1m, [], Legal("commander", "legal"));
 
-    /// <summary>Golden G2: Phoenix "prefers entry print preferences over featured prints".</summary>
+    /// <summary>G2: an entry's print preference wins over the featured print.</summary>
     private static DeckReportInput G2() => Input(
         "commander",
         [Row(1, DeckSection.Mainboard, SolRing, 1, T0, Print(22))],
@@ -95,7 +93,7 @@ public sealed class DeckReportCalculatorTests
         owned: NoneOwned);
 
     [Fact]
-    public void GoldenExactPrintPreferenceWinsOverFeaturedPrint() => AssertDump(
+    public void ExactPrintPreferenceWinsOverFeaturedPrint() => AssertDump(
         DeckReportCalculator.Build(G2()),
         """
         e0000000-0000-0000-0000-000000000001|mainboard|b0000000-0000-0000-0000-000000000022|1|0|1|2.25|0|2.25|1|1|[C]|legal|Legal
@@ -109,9 +107,9 @@ public sealed class DeckReportCalculatorTests
 
     private static readonly DeckCardFacts Finisher = Card(4, "Expensive Finisher", 7m, [], Legal("modern", "banned"));
 
-    /// <summary>Golden G3: Phoenix "keeps missing prices, nil mana values, and sparse legalities explicit".</summary>
+    /// <summary>G3: missing prices, missing mana values, and sparse legalities stay explicit.</summary>
     [Fact]
-    public void GoldenMissingPricesNilManaAndSparseLegalitiesStayExplicit() => AssertDump(
+    public void MissingPricesManaValuesAndSparseLegalitiesStayExplicit() => AssertDump(
         DeckReportCalculator.Build(Input(
             "modern",
             [
@@ -135,7 +133,7 @@ public sealed class DeckReportCalculatorTests
         """);
 
     /// <summary>
-    /// Golden G4: composition edges. The Phoenix payloads are, in order: no
+    /// G4: composition edges. The stored payloads these facts stand for are, in order: no
     /// <c>color_identity</c> key and <c>cmc</c> 2.5; <c>null</c> colors, <c>cmc</c> -1, and
     /// <c>null</c> legalities; <c>["C"]</c> and a capitalized status; <c>["w"]</c>;
     /// repeated and unknown colors with <c>cmc</c> 7.9; <c>[1]</c>, <c>cmc</c> <c>"3"</c>, and
@@ -159,7 +157,7 @@ public sealed class DeckReportCalculatorTests
     }
 
     [Fact]
-    public void GoldenCompositionEdges() => AssertDump(
+    public void CompositionEdges() => AssertDump(
         DeckReportCalculator.Build(G4()),
         """
         e0000000-0000-0000-0000-000000000001|mainboard|nil|1|0|1|nil|nil|nil|2|2|[C]|restricted|Restricted
@@ -180,9 +178,9 @@ public sealed class DeckReportCalculatorTests
     private static readonly DeckCardFacts Negative = Card(21, "Negative", 1m, ["U"], new Dictionary<string, string>());
 
     /// <summary>
-    /// Golden G5: allocation and ordering edges. Three mainboard entries of one Oracle card
-    /// whose <c>inserted_at</c> values sort in Erlang term order (a missing one, then
-    /// 2026-02-01, then 2026-01-31); exact prints priced <c>0.10</c>, <c>1.5</c>, and none;
+    /// G5: allocation and ordering edges. Three mainboard entries of one Oracle card with a
+    /// missing <c>inserted_at</c>, 2026-01-31, and 2026-02-01, which allocation and display
+    /// both take in that chronological order; exact prints priced <c>0.10</c>, <c>1.5</c>, and none;
     /// stored quantities of -2 and 0, which leave the remainder larger and unchanged; a
     /// negative owned count; and names whose order needs full lowercasing and code point
     /// order (<c>ﬁ</c> U+FB01 before an emoji, which UTF-16 ordinal order would reverse).
@@ -234,12 +232,12 @@ public sealed class DeckReportCalculatorTests
     };
 
     [Fact]
-    public void GoldenAllocationAndOrderingEdges() => AssertDump(
+    public void AllocationAndOrderingEdges() => AssertDump(
         DeckReportCalculator.Build(G5(G5Owned)),
         """
         e0000000-0000-0000-0000-000000000032|mainboard|b0000000-0000-0000-0000-000000000200|1|1|0|9.99|9.99|0|3|3|[B]|legal|Legal
-        e0000000-0000-0000-0000-000000000031|mainboard|b0000000-0000-0000-0000-000000000202|2|2|0|1.5|3.0|0|3|3|[B]|legal|Legal
-        e0000000-0000-0000-0000-000000000030|mainboard|b0000000-0000-0000-0000-000000000201|3|2|1|0.10|0.20|0.10|3|3|[B]|legal|Legal
+        e0000000-0000-0000-0000-000000000030|mainboard|b0000000-0000-0000-0000-000000000201|3|3|0|0.10|0.30|0|3|3|[B]|legal|Legal
+        e0000000-0000-0000-0000-000000000031|mainboard|b0000000-0000-0000-0000-000000000202|2|1|1|1.5|1.5|1.5|3|3|[B]|legal|Legal
         e0000000-0000-0000-0000-000000000040|mainboard|b0000000-0000-0000-0000-000000000210|0|0|0|0.33|0|0|1|1|[U]|unavailable|Unavailable
         e0000000-0000-0000-0000-000000000052|sideboard|nil|1|0|1|nil|nil|nil|nil|nil|[C]|unavailable|Unavailable
         e0000000-0000-0000-0000-000000000033|sideboard|b0000000-0000-0000-0000-000000000200|2|0|2|9.99|0|19.98|3|3|[B]|legal|Legal
@@ -250,14 +248,14 @@ public sealed class DeckReportCalculatorTests
         e0000000-0000-0000-0000-000000000053|sideboard|nil|1|0|1|nil|nil|nil|nil|nil|[C]|unavailable|Unavailable
         e0000000-0000-0000-0000-000000000034|maybeboard|b0000000-0000-0000-0000-000000000203|4|0|4|nil|nil|nil|3|3|[B]|legal|Legal
         e0000000-0000-0000-0000-000000000042|maybeboard|b0000000-0000-0000-0000-000000000210|3|3|0|0.33|0.99|0|1|1|[U]|unavailable|Unavailable
-        totals|20|8|12|14.18|20.08|0|9|6
+        totals|20|8|12|12.78|21.48|0|9|6
         curve|0=0,1=3,2=0,3=12,4=0,5=0,6+=0|unavailable=5
         colors|W:White=0,U:Blue=3,B:Black=12,R:Red=0,G:Green=0,C:Colorless=5|unavailable=0
         legality|pauper|Pauper|legal:Legal=12,not_legal:Not legal=0,restricted:Restricted=0,banned:Banned=0,unavailable:Unavailable=8
         """);
 
     [Fact]
-    public void GoldenEmptyOathbreakerDeck() => AssertDump(
+    public void EmptyOathbreakerDeck() => AssertDump(
         DeckReportCalculator.Build(Input("oathbreaker", [], [], owned: NoneOwned)),
         """
         totals|0|0|0|0|0|0|0|0
@@ -303,7 +301,7 @@ public sealed class DeckReportCalculatorTests
     [Fact]
     public void AnExactPrintMissingFromTheAnchorsFallsBackToTheFeaturedPrint()
     {
-        // Phoenix falls back when the entry's catalog_print is not loaded; Slice 3 supplies every exact print.
+        // The report service supplies every exact print; one missing from the anchors falls back.
         var input = G2() with { ExactPrints = new Dictionary<Guid, DeckPrintAnchor>() };
         var entry = Assert.Single(DeckReportCalculator.Build(input).Entries);
 
@@ -312,7 +310,7 @@ public sealed class DeckReportCalculatorTests
     }
 
     [Fact]
-    public void ReportBeforeOwnershipIsAvailableOnTheTarget()
+    public void ReportWhileOwnershipIsUnavailable()
     {
         var known = DeckReportCalculator.Build(G5(G5Owned));
         var unknown = DeckReportCalculator.Build(G5(owned: null));
@@ -365,8 +363,50 @@ public sealed class DeckReportCalculatorTests
     }
 
     /// <summary>
+    /// Scenario "Allocate owned copies within a section": the earlier-created entry is filled
+    /// first, even when its identifier is higher or its day of the month is later, and entries
+    /// created in the same second are filled in identifier order. The report lists the entries
+    /// in the order they fill.
+    /// </summary>
+    [Fact]
+    public void AllocateOwnedCopiesWithinASection()
+    {
+        var earlier = Row(2, DeckSection.Mainboard, Bolt, 2, new DateTimeOffset(2026, 1, 31, 23, 59, 59, TimeSpan.Zero), Print(2));
+        var later = Row(1, DeckSection.Mainboard, Bolt, 2, new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero), Print(3));
+
+        var byTime = DeckReportCalculator.Build(Input(
+            "modern",
+            [later, earlier],
+            [Bolt],
+            owned: new Dictionary<Guid, int> { [Bolt.OracleCardId] = 3 }));
+
+        Assert.Equal((2, 0), Owned(byTime, earlier.Id));
+        Assert.Equal((1, 1), Owned(byTime, later.Id));
+        Assert.Equal([earlier.Id, later.Id], byTime.Entries.Select(static entry => entry.Entry.Id));
+
+        var highId = Row(5, DeckSection.Mainboard, Bolt, 1, T0, Print(5));
+        var lowId = Row(4, DeckSection.Mainboard, Bolt, 1, T0, Print(4));
+
+        var bySecond = DeckReportCalculator.Build(Input(
+            "modern",
+            [highId, lowId],
+            [Bolt],
+            owned: new Dictionary<Guid, int> { [Bolt.OracleCardId] = 1 }));
+
+        Assert.Equal((1, 0), Owned(bySecond, lowId.Id));
+        Assert.Equal((0, 1), Owned(bySecond, highId.Id));
+        Assert.Equal([lowId.Id, highId.Id], bySecond.Entries.Select(static entry => entry.Entry.Id));
+
+        static (int?, int?) Owned(DeckReport report, Guid id)
+        {
+            var entry = Assert.Single(report.Entries, entry => entry.Entry.Id == id);
+            return (entry.OwnedQuantity, entry.MissingQuantity);
+        }
+    }
+
+    /// <summary>
     /// The calculator counts exactly the copies it is given, per Oracle card; the exclusion of
-    /// another user's copies is the owned-copy contract's (task 6.1).
+    /// another user's copies is the owned-copy contract's.
     /// </summary>
     [Fact]
     public void CountOnlyTheSuppliedOwnedCopies()
@@ -432,10 +472,10 @@ public sealed class DeckReportCalculatorTests
         Assert.Equal(DeckLegalityStatuses.Unavailable, DeckReportCalculator.LegalityStatus(null, "brawl"));
     }
 
-    // ---- Phoenix deck_live_test "renders ownership coverage, explicit price anchors, and legality analytics". ----
+    // ---- Workspace numbers: ownership coverage, explicit price anchors, and legality. ----
 
     [Fact]
-    public void PhoenixLiveWorkspaceReportNumbers()
+    public void WorkspaceReportNumbersCoverOwnershipPriceAndLegality()
     {
         var report = DeckReportCalculator.Build(Input(
             "modern",
@@ -468,14 +508,14 @@ public sealed class DeckReportCalculatorTests
     // ---- Pinned details. ----
 
     [Fact]
-    public void ValuesKeepDecimalMultScale()
+    public void ValuesKeepTheScaleOfTheMultiplication()
     {
         var report = DeckReportCalculator.Build(G5(G5Owned));
 
-        Assert.Equal("3.0", Text(report.Entries.Single(static entry => entry.Entry.Id == Entry(31)).OwnedValueUsd));
-        Assert.Equal("0.20", Text(report.Entries.Single(static entry => entry.Entry.Id == Entry(30)).OwnedValueUsd));
+        Assert.Equal("0.30", Text(report.Entries.Single(static entry => entry.Entry.Id == Entry(30)).OwnedValueUsd));
+        Assert.Equal("1.5", Text(report.Entries.Single(static entry => entry.Entry.Id == Entry(31)).OwnedValueUsd));
         Assert.Equal("0", Text(report.Entries.Single(static entry => entry.Entry.Id == Entry(32)).MissingValueUsd));
-        Assert.Equal("14.18", Text(report.CurrentValueUsd));
+        Assert.Equal("12.78", Text(report.CurrentValueUsd));
     }
 
     [Theory]
@@ -493,7 +533,7 @@ public sealed class DeckReportCalculatorTests
     [InlineData("brawl", "Brawl")]
     [InlineData("oathbreaker", "Oathbreaker")]
     [InlineData("two_headed_GIANT", "Two headed giant")]
-    public void FormatLabelMatchesPhoenix(string format, string label) =>
+    public void FormatLabelCapitalizesTheFormat(string format, string label) =>
         Assert.Equal(label, DeckReportCalculator.FormatLabel(format));
 
     [Theory]
@@ -520,19 +560,19 @@ public sealed class DeckReportCalculatorTests
         Assert.Null(DeckReportCalculator.NormalizeManaValue(decimal.Parse(raw, CultureInfo.InvariantCulture)));
 
     [Fact]
-    public void InsertedAtComparesInErlangTermOrder()
+    public void InsertedAtOrderIsChronological()
     {
         var jan31 = new DateTimeOffset(2026, 1, 31, 0, 0, 0, TimeSpan.Zero);
         var feb01 = new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero);
         var dec02 = new DateTimeOffset(2025, 12, 2, 0, 0, 0, TimeSpan.Zero);
 
-        // Phoenix: Enum.sort([~U[2026-01-31 ...], ~U[2026-02-01 ...], ~U[2025-12-02 ...]]).
         Assert.Equal(
-            [feb01, dec02, jan31],
+            [dec02, jan31, feb01],
             new[] { jan31, feb01, dec02 }.Order(Comparer<DateTimeOffset>.Create(static (x, y) => DeckReportCalculator.CompareInsertedAt(x, y))));
 
         // A missing timestamp is 0001-01-01T00:00:00Z, and offsets compare in UTC.
         Assert.Equal(0, DeckReportCalculator.CompareInsertedAt(null, new DateTimeOffset(1, 1, 1, 0, 0, 0, TimeSpan.Zero)));
+        Assert.True(DeckReportCalculator.CompareInsertedAt(null, dec02) < 0);
         Assert.Equal(0, DeckReportCalculator.CompareInsertedAt(
             new DateTimeOffset(2026, 1, 1, 2, 0, 0, TimeSpan.FromHours(2)),
             new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)));
@@ -573,7 +613,7 @@ public sealed class DeckReportCalculatorTests
         _ => value.ToString() ?? "nil"
     };
 
-    /// <summary>The golden script's dump format.</summary>
+    /// <summary>Compares a report with an expected dump: one line per entry, then the totals, curve, colors, and legality.</summary>
     private static void AssertDump(DeckReport report, string expected)
     {
         var lines = new StringBuilder();

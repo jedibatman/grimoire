@@ -1,8 +1,8 @@
 namespace Grimoire.Server.Features.Decks.Internal.Import.Parsing;
 
 /// <summary>
-/// Phoenix's parser issue codes, row-warning codes, ignored-line reasons, and messages
-/// (<c>Grimoire.Decks.Import</c>), as snake_case strings.
+/// The parser's issue codes, row-warning codes, and ignored-line reasons, as snake_case
+/// strings, and its issue messages.
 /// </summary>
 internal static class DeckImportParserTokens
 {
@@ -32,7 +32,7 @@ internal static class DeckImportParserTokens
     /// <summary>The role a Commander-section row carries.</summary>
     public const string CommanderRole = "commander";
 
-    /// <summary>Phoenix's <c>"Deck import is limited to #{max_lines} lines."</c></summary>
+    /// <summary>The <c>too_many_lines</c> message, naming the line limit.</summary>
     public static string TooManyLinesMessage(int maxLines) =>
         $"Deck import is limited to {maxLines.ToString(System.Globalization.CultureInfo.InvariantCulture)} lines.";
 }

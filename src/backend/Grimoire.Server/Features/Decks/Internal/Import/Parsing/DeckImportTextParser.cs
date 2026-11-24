@@ -6,33 +6,31 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Text.Unicode;
 using Grimoire.Server.Features.Decks.Internal.Construction;
-using static Grimoire.Server.Features.Decks.Internal.Import.Parsing.DeckImportElixirText;
 using static Grimoire.Server.Features.Decks.Internal.Import.Parsing.DeckImportParserTokens;
+using static Grimoire.Server.Features.Decks.Internal.Import.Parsing.DeckImportText;
 
 namespace Grimoire.Server.Features.Decks.Internal.Import.Parsing;
 
 /// <summary>
-/// A pure port of Phoenix <c>Grimoire.Decks.Import.parse_text/2</c>
-/// (migrate-decks-and-import design Decision 6). It takes raw bytes, checks the byte limit,
-/// then UTF-8 validity, then the CSV and MTGO <c>.dek</c> guards, and otherwise parses at
-/// most <see cref="MaxLines"/> newline-separated lines. Issue codes, messages, line
-/// numbers, and order match Phoenix; quantities are unbounded and never raise an issue here.
+/// The pure deck-list parser. It takes raw bytes, checks the byte limit, then UTF-8 validity,
+/// then the CSV and MTGO <c>.dek</c> guards, and otherwise parses at most
+/// <see cref="MaxLines"/> newline-separated lines into rows, issues, and ignored lines.
+/// Quantities are unbounded and never raise an issue here.
 /// </summary>
 /// <remarks>
-/// Each pattern is Phoenix's own, with PCRE2's <c>\s</c> and <c>\d</c> spelled as explicit
-/// classes: ASCII where Phoenix's regex has no <c>u</c> flag, Unicode where it has one, and
-/// ASCII-only case folding for its <c>i</c> flag. The patterns run on .NET's
+/// Whitespace and digits are spelled as explicit classes (<see cref="DeckImportText"/>):
+/// ASCII in the card-line and metadata patterns, Unicode in the others, and case-insensitive
+/// matching folds ASCII letters only. The patterns run on .NET's
 /// <see cref="RegexOptions.NonBacktracking"/> engine, which reports the same matches and
 /// captures as a backtracking engine for these constructs but in linear time, so a line of
-/// up to 128,000 bytes cannot stall the parser. Phoenix's PCRE2 instead gives up at Erlang's
-/// match limit on lines with whitespace runs of several thousand characters.
+/// up to 128,000 bytes, whatever its whitespace runs, cannot stall the parser.
 /// </remarks>
 internal static class DeckImportTextParser
 {
-    /// <summary>Phoenix's <c>@max_bytes</c>, checked on the raw input.</summary>
+    /// <summary>The byte limit, checked on the raw input.</summary>
     public const int MaxBytes = 128_000;
 
-    /// <summary>Phoenix's <c>@max_lines</c>, counted after newline normalization.</summary>
+    /// <summary>The line limit, counted after newline normalization.</summary>
     public const int MaxLines = 1_000;
 
     /// <summary>The <c>.dek</c> sniff reads this many grapheme clusters.</summary>
@@ -42,43 +40,48 @@ internal static class DeckImportTextParser
 
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-    /// <summary><c>~r/^\s*(?:[-*]\s*)?(\d+)\s*x?\s+(.+?)\s*$/i</c>.</summary>
+    /// <summary>
+    /// A card line: an optional <c>-</c> or <c>*</c> bullet, the quantity digits, an optional
+    /// <c>x</c> or <c>X</c>, whitespace, then the rest of the line.
+    /// </summary>
     private static readonly Regex CardLinePattern = new(
         $@"^{AsciiSpaceClass}*(?:[-*]{AsciiSpaceClass}*)?([0-9]+){AsciiSpaceClass}*[xX]?{AsciiSpaceClass}+(.+?){AsciiSpaceClass}*$",
         PatternOptions);
 
     /// <summary>
-    /// <c>~r/^(name|format|author|about|description|companion)\s*:/i</c>, matched against
+    /// A metadata line: one of six keys, optional whitespace, then a colon, matched against
     /// the ASCII-lowercased line.
     /// </summary>
     private static readonly Regex MetadataPattern = new(
         $"^(?:name|format|author|about|description|companion){AsciiSpaceClass}*:",
         PatternOptions);
 
-    /// <summary><c>~r/\*F\*/i</c>.</summary>
+    /// <summary>The <c>*F*</c> foil marker, either case.</summary>
     private static readonly Regex FoilPattern = new(@"\*[Ff]\*", PatternOptions);
 
-    /// <summary><c>~r/\^[^^]*\^/u</c>.</summary>
+    /// <summary>A <c>^...^</c> tag, such as a category with a color.</summary>
     private static readonly Regex CaretPattern = new(@"\^[^\^]*\^", PatternOptions);
 
-    /// <summary><c>~r/^(?:\/\/|#|;)\s*/u</c>.</summary>
+    /// <summary>One leading <c>//</c>, <c>#</c>, or <c>;</c> comment prefix and the whitespace after it.</summary>
     private static readonly Regex HeaderPrefixPattern = new($"^(?://|#|;){UnicodeSpaceClass}*", PatternOptions);
 
     /// <summary>
-    /// <c>~r/^(?&lt;name&gt;.+?)\s+\((?&lt;set&gt;[A-Za-z0-9]+)\)\s*(?&lt;collector&gt;[A-Za-z0-9★☆\-]+)?\s*$/u</c>.
+    /// A parenthesized print hint at the end of the line: the name, whitespace, an
+    /// alphanumeric set code in parentheses, then an optional collector number.
     /// </summary>
     private static readonly Regex ParenthesizedPrintPattern = new(
         $@"^(?<name>.+?){UnicodeSpaceClass}+\((?<set>[A-Za-z0-9]+)\){UnicodeSpaceClass}*(?<collector>[A-Za-z0-9\u2605\u2606\-]+)?{UnicodeSpaceClass}*$",
         PatternOptions);
 
     /// <summary>
-    /// <c>~r/^(?&lt;name&gt;.+?)\s+\[(?&lt;set&gt;[A-Za-z0-9]{2,6})\]\s+(?&lt;collector&gt;[A-Za-z0-9★☆\-]+)\s*$/u</c>.
+    /// A bracketed print hint at the end of the line: the name, whitespace, a set code of two
+    /// to six letters or digits in brackets, whitespace, then a required collector number.
     /// </summary>
     private static readonly Regex BracketedPrintPattern = new(
         $@"^(?<name>.+?){UnicodeSpaceClass}+\[(?<set>[A-Za-z0-9]{{2,6}})\]{UnicodeSpaceClass}+(?<collector>[A-Za-z0-9\u2605\u2606\-]+){UnicodeSpaceClass}*$",
         PatternOptions);
 
-    /// <summary><c>~r/\s+\[[^\]]+\]\s*$/u</c>.</summary>
+    /// <summary>A trailing bracketed category, such as <c>[Ramp]</c>, after whitespace.</summary>
     private static readonly Regex TrailingCategoryPattern = new(
         $@"{UnicodeSpaceClass}+\[[^\]]+\]{UnicodeSpaceClass}*$",
         PatternOptions);
@@ -89,13 +92,10 @@ internal static class DeckImportTextParser
 
     private static readonly IReadOnlyDictionary<string, string> NoDetails = ReadOnlyDictionary<string, string>.Empty;
 
-    /// <summary>Parses raw import bytes with Phoenix's limits.</summary>
+    /// <summary>Parses raw import bytes with the default limits.</summary>
     public static DeckImportParseResult Parse(ReadOnlySpan<byte> input) => Parse(input, MaxBytes, MaxLines);
 
-    /// <summary>
-    /// Parses raw import bytes with explicit limits, as <c>parse_text/2</c>'s
-    /// <c>:max_bytes</c> and <c>:max_lines</c> options allow.
-    /// </summary>
+    /// <summary>Parses raw import bytes with explicit byte and line limits.</summary>
     public static DeckImportParseResult Parse(ReadOnlySpan<byte> input, int maxBytes, int maxLines)
     {
         var normalized = NormalizeNewlines(input);
@@ -126,9 +126,9 @@ internal static class DeckImportTextParser
     }
 
     /// <summary>
-    /// <c>normalize_newlines/1</c> on bytes: <c>\r\n</c> then any remaining <c>\r</c> become
-    /// <c>\n</c>. Phoenix hashes this result even when the bytes are not UTF-8, and neither
-    /// byte can sit inside a multi-byte sequence, so validity is unchanged.
+    /// Newline normalization on bytes: <c>\r\n</c> then any remaining <c>\r</c> become
+    /// <c>\n</c>. The source hash covers this result even when the bytes are not UTF-8, and
+    /// neither byte can sit inside a multi-byte sequence, so validity is unchanged.
     /// </summary>
     private static byte[] NormalizeNewlines(ReadOnlySpan<byte> input)
     {
@@ -235,7 +235,7 @@ internal static class DeckImportTextParser
             return null;
         }
 
-        // Integer.parse/1 over ASCII digits: unbounded, and only zero fails the guard.
+        // The quantity is the digits' unbounded value; only zero is rejected.
         var quantity = BigInteger.Parse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture);
         if (quantity <= BigInteger.Zero)
         {
@@ -282,11 +282,11 @@ internal static class DeckImportTextParser
             [.. warnings]);
     }
 
-    /// <summary><c>strip_line_adornments/1</c> and <c>strip_inline_adornments/1</c>, which are identical.</summary>
+    /// <summary>Removes <c>*F*</c> foil markers, then <c>^...^</c> tags, then trims.</summary>
     private static string StripAdornments(string line) =>
         Trim(CaretPattern.Replace(FoilPattern.Replace(line, string.Empty), string.Empty));
 
-    /// <summary><c>extract_set_and_collector/1</c>: the parenthesized shape first, then the bracketed one.</summary>
+    /// <summary>Splits off a print hint: the parenthesized shape first, then the bracketed one.</summary>
     private static (string Name, string? SetCode, string? CollectorNumber) ExtractSetAndCollector(string rest)
     {
         var match = ParenthesizedPrintPattern.Match(rest);
@@ -307,7 +307,10 @@ internal static class DeckImportTextParser
             NormalizeCollector(collector.Success ? collector.Value : string.Empty));
     }
 
-    /// <summary><c>normalize_collector/1</c>: an unmatched group is Elixir's empty capture.</summary>
+    /// <summary>
+    /// Trims a collector number and drops its leading <c>#</c> marks; an absent or empty one
+    /// is null.
+    /// </summary>
     private static string? NormalizeCollector(string value)
     {
         var normalized = Trim(value).TrimStart('#');
@@ -327,16 +330,16 @@ internal static class DeckImportTextParser
     private static bool IsIgnoredSectionHeader(string line) =>
         IgnoredSectionHeaders.Contains(HeaderKey(line), StringComparer.Ordinal);
 
-    /// <summary><c>header_key/1</c>: trim, drop one comment prefix, drop trailing colons, downcase.</summary>
+    /// <summary>A section header's key: trim, drop one comment prefix, drop trailing colons, downcase.</summary>
     private static string HeaderKey(string line) =>
         Downcase(HeaderPrefixPattern.Replace(Trim(line), string.Empty, 1).TrimEnd(':'));
 
-    /// <summary><c>strip_bom/1</c>: one leading U+FEFF, per line.</summary>
+    /// <summary>Removes one leading U+FEFF byte order mark from a line.</summary>
     private static string StripBom(string line) => line.StartsWith('\uFEFF') ? line[1..] : line;
 
     /// <summary>
-    /// <c>csv_like?/1</c>: the first line that is not blank after trimming contains a comma
-    /// and, lowercased, <c>quantity</c>, <c>card</c>, or <c>name</c>.
+    /// CSV input: the first line that is not blank after trimming contains a comma and,
+    /// lowercased, <c>quantity</c>, <c>card</c>, or <c>name</c>.
     /// </summary>
     private static bool IsCsvLike(string text)
     {
@@ -352,7 +355,7 @@ internal static class DeckImportTextParser
                lowered.Contains("name", StringComparison.Ordinal);
     }
 
-    /// <summary><c>structured_dek_like?/1</c>: XML deck markers in the first 2,000 grapheme clusters.</summary>
+    /// <summary>MTGO <c>.dek</c> input: an XML deck marker in the first 2,000 grapheme clusters.</summary>
     private static bool IsStructuredDekLike(string text)
     {
         var lowered = Downcase(SliceGraphemes(text, DekSniffGraphemes));
@@ -364,7 +367,10 @@ internal static class DeckImportTextParser
     private static DeckImportIssue Error(string code, string message, int? lineNumber, string? rawLine) =>
         new(DeckImportIssueSeverity.Error, code, message, lineNumber, rawLine, NoDetails);
 
-    /// <summary>The parser's section state: the storage sections plus Phoenix's transient ones.</summary>
+    /// <summary>
+    /// The parser's section state: the storage sections plus Companion (stored in the
+    /// sideboard) and Ignored. A blank line ends Commander, Companion, and Ignored.
+    /// </summary>
     private enum ParseSection
     {
         Mainboard,

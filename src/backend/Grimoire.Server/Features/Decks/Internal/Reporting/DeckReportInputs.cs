@@ -3,10 +3,9 @@ using Grimoire.Server.Features.Decks.Internal.Construction;
 namespace Grimoire.Server.Features.Decks.Internal.Reporting;
 
 /// <summary>
-/// The card facts the workspace report reads for one Oracle card (Phoenix's
-/// <c>CardPresentation.color_identity/1</c>, <c>CardPresentation.mana_value/1</c>, and the
-/// payload's <c>legalities</c> map), as the catalog stores them, before the report
-/// normalizes them. Slice 3 fills it from <c>ICatalogDeckCards</c>.
+/// The card facts the workspace report reads for one Oracle card (its color identity, mana
+/// value, and <c>legalities</c> map), as the catalog stores them, before the report
+/// normalizes them. The report service fills it from <c>ICatalogDeckCards</c>.
 /// </summary>
 internal sealed record DeckCardFacts(
     Guid OracleCardId,
@@ -28,10 +27,10 @@ internal sealed record DeckReportEntry(
     DateTimeOffset? InsertedAt);
 
 /// <summary>
-/// Everything <c>Decks.Report.build/2</c> reads: the deck format (Phoenix's snake_case
-/// value), its entries, card facts by Oracle card, the featured-print anchor by Oracle card,
-/// exact-print anchors by print, and owned copies by Oracle card, which is null when
-/// ownership is unknown (migrate-decks-and-import design Decision 10).
+/// Everything <see cref="DeckReportCalculator.Build"/> reads: the deck format (its stored
+/// snake_case value), its entries, card facts by Oracle card, the featured-print anchor by
+/// Oracle card, exact-print anchors by print, and owned copies by Oracle card, which is null
+/// when ownership is unknown.
 /// </summary>
 internal sealed record DeckReportInput(
     string Format,

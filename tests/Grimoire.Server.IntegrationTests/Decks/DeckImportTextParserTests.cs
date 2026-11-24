@@ -8,11 +8,10 @@ using Grimoire.Server.Features.Decks.Internal.Import.Parsing;
 namespace Grimoire.Server.IntegrationTests.Decks;
 
 /// <summary>
-/// The deck-list parser (migrate-decks-and-import design Decision 6, task 2.2): every scenario of
-/// the baseline requirement "Bounded Text Decklist Grammar And Explicit Unsupported Formats",
-/// every grammar case of Phoenix's <c>deck_import_test.exs</c> and <c>decks_test.exs</c>, and
-/// each pinned detail. Expected values were checked against Phoenix's <c>parse_text/1</c>; the
-/// corpus parity run (<see cref="DeckImportParityRunnerTests"/>) compares every field.
+/// The deck-list parser: every scenario of the requirement "Bounded Text Decklist Grammar And
+/// Explicit Unsupported Formats", the import texts of the deck scenarios, and each pinned
+/// detail of the grammar. <see cref="DeckImportCorpusTests"/> compares every field of every
+/// corpus file with the committed expectation.
 /// </summary>
 public sealed class DeckImportTextParserTests
 {
@@ -28,12 +27,12 @@ public sealed class DeckImportTextParserTests
     private static string[] Codes(DeckImportParseResult result) =>
         [.. result.Issues.Select(static issue => issue.LineNumber is { } line ? $"{issue.Code}@{line}" : issue.Code)];
 
-    // Phoenix deck_import_test.exs
+    // Import scenarios
 
     [Fact]
-    public void PhoenixParsesBroadLineOrientedListsWithHeadersAndPrintHints()
+    public void ParsesBroadLineOrientedListsWithHeadersAndPrintHints()
     {
-        var result = ParseCorpus("phoenix/import-broad-list.txt");
+        var result = ParseCorpus("scenarios/import-broad-list.txt");
 
         Assert.True(result.IsValid);
         Assert.Empty(result.Issues);
@@ -55,9 +54,9 @@ public sealed class DeckImportTextParserTests
     }
 
     [Fact]
-    public void PhoenixParsesManaBoxSlashSectionExportsWithCommanderAndFoilAdornments()
+    public void ParsesManaBoxSlashSectionExportsWithCommanderAndFoilAdornments()
     {
-        var result = ParseCorpus("phoenix/import-manabox-slash-sections.txt");
+        var result = ParseCorpus("scenarios/import-manabox-slash-sections.txt");
 
         Assert.True(result.IsValid);
         Assert.Empty(result.Issues);
@@ -67,9 +66,9 @@ public sealed class DeckImportTextParserTests
     }
 
     [Fact]
-    public void PhoenixKeepsCommentsMetadataAndIgnoredSectionsOutOfParsedRows()
+    public void KeepsCommentsMetadataAndIgnoredSectionsOutOfParsedRows()
     {
-        var result = ParseCorpus("phoenix/import-comments-metadata-ignored.txt");
+        var result = ParseCorpus("scenarios/import-comments-metadata-ignored.txt");
 
         Assert.True(result.IsValid);
         Assert.Equal(["6|Mainboard|1|Island|nil|nil|nil|"], Describe(result));
@@ -80,7 +79,7 @@ public sealed class DeckImportTextParserTests
     }
 
     [Fact]
-    public void PhoenixSurfacesInvalidLinesWithoutMutatingThemIntoCardNames()
+    public void SurfacesInvalidLinesWithoutMutatingThemIntoCardNames()
     {
         var result = Parse("Lightning Bolt");
 
@@ -96,7 +95,7 @@ public sealed class DeckImportTextParserTests
     }
 
     [Fact]
-    public void PhoenixRejectsCsvAndStructuredMtgoDekInputsExplicitly()
+    public void RejectsCsvAndStructuredMtgoDekInputsExplicitly()
     {
         var csv = Parse("Quantity,Name\n4,Lightning Bolt\n");
         var dek = Parse("""<Deck><Cards CatID="1" Quantity="4" /></Deck>""");
@@ -114,7 +113,7 @@ public sealed class DeckImportTextParserTests
     }
 
     [Fact]
-    public void PhoenixRejectsInvalidUtf8AndOverLimitInput()
+    public void RejectsInvalidUtf8AndOverLimitInput()
     {
         var encoding = DeckImportTextParser.Parse([255, 254, 253]);
         var size = DeckImportTextParser.Parse(Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("1 Island\n", 20))), 12, 1_000);
@@ -127,27 +126,27 @@ public sealed class DeckImportTextParserTests
         Assert.Equal("Deck import text is too large.", size.Issues[0].Message);
     }
 
-    // Phoenix decks_test.exs import texts
+    // Deck scenario import texts
 
-    public static TheoryData<string, string[]> PhoenixDecksTestTexts => new()
+    public static TheoryData<string, string[]> DeckScenarioTexts => new()
     {
-        { "phoenix/decks-create-with-import.txt", ["1|Mainboard|4|Lightning Bolt|nil|nil|nil|", "2|Mainboard|2|Island|nil|nil|nil|"] },
-        { "phoenix/decks-missing-catalog-card.txt", ["1|Mainboard|1|Missing Catalog Card|nil|nil|nil|"] },
-        { "phoenix/decks-merge-add.txt", ["1|Mainboard|2|Lightning Bolt|nil|nil|nil|", "2|Mainboard|3|Sol Ring|nil|nil|nil|"] },
+        { "scenarios/decks-create-with-import.txt", ["1|Mainboard|4|Lightning Bolt|nil|nil|nil|", "2|Mainboard|2|Island|nil|nil|nil|"] },
+        { "scenarios/decks-missing-catalog-card.txt", ["1|Mainboard|1|Missing Catalog Card|nil|nil|nil|"] },
+        { "scenarios/decks-merge-add.txt", ["1|Mainboard|2|Lightning Bolt|nil|nil|nil|", "2|Mainboard|3|Sol Ring|nil|nil|nil|"] },
         {
-            "phoenix/decks-manabox-commander-prints.txt",
+            "scenarios/decks-manabox-commander-prints.txt",
             ["2|Commander|1|Kilo, Apogee Mind|EOC|3|commander|", "4|Mainboard|2|Island|EOE|270|nil|", "5|Mainboard|1|Island|EOE|269|nil|"]
         },
-        { "phoenix/decks-sideboard-only.txt", ["2|Sideboard|3|Negate|nil|nil|nil|"] },
-        { "phoenix/decks-single-island.txt", ["1|Mainboard|1|Island|nil|nil|nil|"] },
-        { "phoenix/decks-companion.txt", ["2|Sideboard|1|Jegantha, the Wellspring|nil|nil|nil|companion_as_sideboard"] },
-        { "phoenix/decks-commander.txt", ["2|Commander|1|Niv-Mizzet, Parun|nil|nil|commander|"] },
-        { "phoenix/decks-commander-and-entry.txt", ["2|Commander|1|Niv-Mizzet, Parun|nil|nil|commander|", "4|Mainboard|1|Niv-Mizzet, Parun|nil|nil|nil|"] }
+        { "scenarios/decks-sideboard-only.txt", ["2|Sideboard|3|Negate|nil|nil|nil|"] },
+        { "scenarios/decks-single-island.txt", ["1|Mainboard|1|Island|nil|nil|nil|"] },
+        { "scenarios/decks-companion.txt", ["2|Sideboard|1|Jegantha, the Wellspring|nil|nil|nil|companion_as_sideboard"] },
+        { "scenarios/decks-commander.txt", ["2|Commander|1|Niv-Mizzet, Parun|nil|nil|commander|"] },
+        { "scenarios/decks-commander-and-entry.txt", ["2|Commander|1|Niv-Mizzet, Parun|nil|nil|commander|", "4|Mainboard|1|Niv-Mizzet, Parun|nil|nil|nil|"] }
     };
 
     [Theory]
-    [MemberData(nameof(PhoenixDecksTestTexts))]
-    public void PhoenixDecksTestImportTextsParseAsPhoenixDoes(string file, string[] rows)
+    [MemberData(nameof(DeckScenarioTexts))]
+    public void DeckScenarioImportTextsParseIntoTheirRows(string file, string[] rows)
     {
         var result = ParseCorpus(file);
 
@@ -159,10 +158,10 @@ public sealed class DeckImportTextParserTests
     [Fact]
     public void SideboardOnlyImportTouchesOnlyTheSideboard()
     {
-        Assert.Equal(new HashSet<DeckSection> { DeckSection.Sideboard }, ParseCorpus("phoenix/decks-sideboard-only.txt").TouchedSections);
+        Assert.Equal(new HashSet<DeckSection> { DeckSection.Sideboard }, ParseCorpus("scenarios/decks-sideboard-only.txt").TouchedSections);
     }
 
-    // Baseline scenario: Common text deck list is parsed
+    // Scenario: Common text deck list is parsed
 
     [Fact]
     public void CommonTextDeckListIsParsed()
@@ -208,7 +207,7 @@ public sealed class DeckImportTextParserTests
         Assert.Equal(expected, $"{row.Name}|{row.SetCode ?? "nil"}|{row.CollectorNumber ?? "nil"}");
     }
 
-    // Baseline scenario: Print hint is followed by another trailing adornment
+    // Scenario: Print hint is followed by another trailing adornment
 
     [Fact]
     public void PrintHintFollowedByATrailingCategoryIsNotPreserved()
@@ -220,7 +219,7 @@ public sealed class DeckImportTextParserTests
         Assert.Null(row.CollectorNumber);
     }
 
-    // Baseline scenario: Section headers route parsed rows
+    // Scenario: Section headers route parsed rows
 
     public static TheoryData<string, string, string> SectionHeaders => new()
     {
@@ -275,7 +274,7 @@ public sealed class DeckImportTextParserTests
         Assert.Equal(["section_header", "comment"], result.IgnoredLines.Select(static line => line.Reason));
     }
 
-    // Baseline scenario: Non-card export lines are ignored
+    // Scenario: Non-card export lines are ignored
 
     [Fact]
     public void NonCardExportLinesAreIgnored()
@@ -295,7 +294,7 @@ public sealed class DeckImportTextParserTests
     }
 
     [Fact]
-    public void IgnoredSectionHeaderFoldsTheKelvinSignAsElixirDowncaseDoes()
+    public void IgnoredSectionHeaderFoldsTheKelvinSign()
     {
         var result = Parse("TO\u212AENS\n1 Food\n");
 
@@ -312,7 +311,7 @@ public sealed class DeckImportTextParserTests
         Assert.Equal(["invalid_line@1"], Codes(Parse(line)));
     }
 
-    // Baseline scenario: Blank line ends a temporary section
+    // Scenario: Blank line ends a temporary section
 
     [Theory]
     [InlineData("Commander", "Commander")]
@@ -347,7 +346,7 @@ public sealed class DeckImportTextParserTests
         Assert.Equal(["invalid_line@7"], Codes(result));
     }
 
-    // Baseline scenario: Invalid or excessive text is rejected
+    // Scenario: Invalid or excessive text is rejected
 
     [Fact]
     public void InvalidUtf8IsAnIncompleteParseWithNoSourceText()
@@ -357,7 +356,7 @@ public sealed class DeckImportTextParserTests
         Assert.False(result.IsValid);
         Assert.Null(result.SourceText);
         Assert.Equal(["invalid_encoding"], Codes(result));
-        // Phoenix hashes the newline-normalized bytes even when they are not text.
+        // The hash covers the newline-normalized bytes even when they are not text.
         byte[] normalized = [.. "1 Island\n"u8, 0xFF, (byte)'\n', (byte)'\n'];
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(normalized)), result.SourceHash);
     }
@@ -471,12 +470,12 @@ public sealed class DeckImportTextParserTests
     [InlineData("1\tIsland", "Island")]
     [InlineData("1\vIsland", "Island")]
     [InlineData("-  2   Island", "Island")]
-    public void QuantityMarkerBacktracksAsPhoenixsPatternDoes(string line, string name)
+    public void QuantityMarkerGivesWayToTheCardName(string line, string name)
     {
         Assert.Equal(name, Assert.Single(Parse(line).Rows).Name);
     }
 
-    // Baseline scenario: CSV input is submitted
+    // Scenario: CSV input is submitted
 
     [Theory]
     [InlineData("Quantity,Name\n4,Lightning Bolt\n")]
@@ -510,7 +509,7 @@ public sealed class DeckImportTextParserTests
         Assert.False(DeckImportUploadName.IsSupported(name));
     }
 
-    // Baseline scenario: Structured DEK input is submitted
+    // Scenario: Structured DEK input is submitted
 
     [Theory]
     [InlineData("<?xml version=\"1.0\"?>\n<Deck/>\n")]
@@ -545,7 +544,7 @@ public sealed class DeckImportTextParserTests
         Assert.Equal(dek, Codes(ParseCorpus(file)).SequenceEqual(["unsupported_format"]));
     }
 
-    // Baseline scenario: Deck URL is submitted
+    // Scenario: Deck URL is submitted
 
     [Fact]
     public void DeckUrlIsAnInvalidLineWithoutAnyRequest()
@@ -557,7 +556,7 @@ public sealed class DeckImportTextParserTests
         Assert.Equal(["invalid_line@1"], Codes(result));
     }
 
-    // Decision 6 pinned details
+    // Pinned grammar details
 
     [Fact]
     public void ByteOrderMarkIsStrippedPerLineOnce()
@@ -661,7 +660,7 @@ public sealed class DeckImportTextParserTests
     [InlineData("1 Sol Ring **F**", "Sol Ring **")]
     [InlineData("1 Sol Ring ^a^b^", "Sol Ring b^")]
     [InlineData("1 Sol^a^Ring", "SolRing")]
-    public void AdornmentsAndCategoriesAreStrippedAsPhoenixDoes(string line, string name)
+    public void AdornmentsAndCategoriesAreStripped(string line, string name)
     {
         Assert.Equal(name, Assert.Single(Parse(line).Rows).Name);
     }
@@ -669,8 +668,8 @@ public sealed class DeckImportTextParserTests
     [Fact]
     public void PathologicalWhitespaceRunParsesInLinearTime()
     {
-        // Phoenix's PCRE2 stops at Erlang's match limit on runs of roughly 4,500 or more and
-        // reports invalid_line; the target's linear-time engine parses the row.
+        // A whitespace run this long would exhaust a backtracking engine's match limit; the
+        // linear-time engine parses the row.
         var line = "1 Sol" + new string(' ', 127_000) + "Ring (C21) 263";
         var stopwatch = Stopwatch.StartNew();
 
@@ -680,30 +679,30 @@ public sealed class DeckImportTextParserTests
         Assert.Equal("C21", Assert.Single(result.Rows).SetCode);
     }
 
-    // Elixir string semantics
+    // Text rules
 
     [Fact]
-    public void ElixirTrimRemovesUnicodeWhiteSpaceExceptMongolianVowelSeparator()
+    public void TrimRemovesUnicodeWhiteSpaceExceptMongolianVowelSeparator()
     {
-        Assert.Equal("a", DeckImportElixirText.Trim("\u00A0\u2028\u3000\u0085a\t\v\u202F"));
-        Assert.Equal("\u180Ea\u200B", DeckImportElixirText.Trim(" \u180Ea\u200B "));
-        Assert.Equal("\uFEFFa", DeckImportElixirText.Trim("\uFEFFa"));
+        Assert.Equal("a", DeckImportText.Trim("\u00A0\u2028\u3000\u0085a\t\v\u202F"));
+        Assert.Equal("\u180Ea\u200B", DeckImportText.Trim(" \u180Ea\u200B "));
+        Assert.Equal("\uFEFFa", DeckImportText.Trim("\uFEFFa"));
     }
 
     [Fact]
-    public void ElixirDowncaseUsesFullMappingForDottedCapitalI()
+    public void DowncaseUsesFullMappingForDottedCapitalI()
     {
-        Assert.Equal("i\u0307", DeckImportElixirText.Downcase("\u0130"));
-        Assert.Equal("k", DeckImportElixirText.Downcase("\u212A"));
-        Assert.Equal("\u03C3\u03B1\u03C3", DeckImportElixirText.Downcase("\u03A3\u0391\u03A3"));
-        Assert.Equal("\U00010428", DeckImportElixirText.Downcase("\U00010400"));
+        Assert.Equal("i\u0307", DeckImportText.Downcase("\u0130"));
+        Assert.Equal("k", DeckImportText.Downcase("\u212A"));
+        Assert.Equal("\u03C3\u03B1\u03C3", DeckImportText.Downcase("\u03A3\u0391\u03A3"));
+        Assert.Equal("\U00010428", DeckImportText.Downcase("\U00010400"));
     }
 
     [Fact]
     public void GraphemeSliceCountsTextElements()
     {
-        Assert.Equal("e\u0301\U0001F468\u200D\U0001F469", DeckImportElixirText.SliceGraphemes("e\u0301\U0001F468\u200D\U0001F469x", 2));
-        Assert.Equal("ab", DeckImportElixirText.SliceGraphemes("ab", 5));
+        Assert.Equal("e\u0301\U0001F468\u200D\U0001F469", DeckImportText.SliceGraphemes("e\u0301\U0001F468\u200D\U0001F469x", 2));
+        Assert.Equal("ab", DeckImportText.SliceGraphemes("ab", 5));
     }
 
     // Upload extension check
@@ -729,7 +728,7 @@ public sealed class DeckImportTextParserTests
     [InlineData("deck.dek", false)]
     [InlineData("", false)]
     [InlineData(null, false)]
-    public void UploadNamesNeedASupportedExtensionAsPathExtnameGivesIt(string? name, bool supported)
+    public void UploadNamesNeedASupportedExtension(string? name, bool supported)
     {
         Assert.Equal(supported, DeckImportUploadName.IsSupported(name));
     }
@@ -746,7 +745,7 @@ public sealed class DeckImportTextParserTests
     [InlineData("a//b.txt", ".txt")]
     [InlineData(".", "")]
     [InlineData("", "")]
-    public void ExtensionMatchesElixirPathExtname(string name, string extension)
+    public void ExtensionStartsAtTheLastDotOfTheFileName(string name, string extension)
     {
         Assert.Equal(extension, DeckImportUploadName.Extension(name));
     }

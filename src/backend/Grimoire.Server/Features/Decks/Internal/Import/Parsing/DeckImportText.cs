@@ -4,30 +4,27 @@ using System.Text;
 namespace Grimoire.Server.Features.Decks.Internal.Import.Parsing;
 
 /// <summary>
-/// The Elixir string functions the deck import parser depends on, reproduced exactly
-/// (migrate-decks-and-import design Decision 6): <c>String.trim/1</c>,
-/// <c>String.downcase/1</c>, <c>String.slice/3</c> over grapheme clusters, and the two
-/// <c>\s</c> classes of Erlang's PCRE2 (ASCII without the <c>u</c> flag, Unicode with it).
+/// The text rules the deck import parser applies: which characters count as whitespace in a
+/// pattern and in a trim, how a header or file extension is lowercased, and how many grapheme
+/// clusters the <c>.dek</c> sniff reads.
 /// </summary>
-internal static class DeckImportElixirText
+internal static class DeckImportText
 {
     /// <summary>
-    /// PCRE2's <c>\s</c> without the <c>u</c> flag: ASCII space, tab, line feed, vertical
-    /// tab, form feed, and carriage return. Used in every ported pattern without <c>u</c>.
+    /// ASCII whitespace for the card-line and metadata patterns: space, tab, line feed,
+    /// vertical tab, form feed, and carriage return.
     /// </summary>
     public const string AsciiSpaceClass = @"[ \t\n\v\f\r]";
 
     /// <summary>
-    /// PCRE2's <c>\s</c> with the <c>u</c> flag (UCP): <c>\p{Z}</c>, <c>\h</c>, and
-    /// <c>\v</c>. It differs from .NET's <c>\s</c> by U+180E, which PCRE2's <c>\h</c> keeps.
+    /// Unicode whitespace for the header-prefix, print-hint, and category patterns: the
+    /// separators (<c>\p{Z}</c>), the horizontal and vertical space characters, and U+180E.
+    /// It differs from .NET's <c>\s</c> only by U+180E.
     /// </summary>
     public const string UnicodeSpaceClass =
         @"[\t\n\v\f\r \u0085\u00A0\u1680\u180E\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]";
 
-    /// <summary>
-    /// The code points <c>String.trim/1</c> removes: Unicode White_Space without U+180E.
-    /// Checked against Elixir 1.19.5 on OTP 28.
-    /// </summary>
+    /// <summary>The code points <see cref="Trim"/> removes: Unicode White_Space without U+180E.</summary>
     private static readonly char[] TrimCharacters =
     [
         '\t', '\n', '\v', '\f', '\r', ' ', '\u0085', '\u00A0', '\u1680',
@@ -35,13 +32,13 @@ internal static class DeckImportElixirText
         '\u2028', '\u2029', '\u202F', '\u205F', '\u3000'
     ];
 
-    /// <summary><c>String.trim/1</c>.</summary>
+    /// <summary>Removes leading and trailing Unicode White_Space, except U+180E.</summary>
     public static string Trim(string value) => value.Trim(TrimCharacters);
 
     /// <summary>
-    /// <c>String.downcase/1</c> in its default mode: each code point's lowercase mapping,
-    /// with SpecialCasing's one unconditional multi-code-point mapping (U+0130 to
-    /// <c>i</c> and U+0307), and no final-sigma rule.
+    /// Lowercases each code point by its lowercase mapping, plus SpecialCasing's one
+    /// unconditional multi-code-point mapping (U+0130 to <c>i</c> and U+0307), with no
+    /// final-sigma rule.
     /// </summary>
     public static string Downcase(string value)
     {
@@ -61,8 +58,8 @@ internal static class DeckImportElixirText
     }
 
     /// <summary>
-    /// ASCII-only lowercasing, the case folding of a PCRE2 pattern with <c>i</c> and no
-    /// <c>u</c>: only <c>A</c> to <c>Z</c> change.
+    /// ASCII-only lowercasing, the case folding of the case-insensitive ASCII patterns: only
+    /// <c>A</c> to <c>Z</c> change.
     /// </summary>
     public static string AsciiDowncase(string value) =>
         string.Create(value.Length, value, static (span, source) =>
@@ -75,8 +72,8 @@ internal static class DeckImportElixirText
         });
 
     /// <summary>
-    /// <c>String.slice(value, 0, count)</c>: the first <paramref name="count"/> extended
-    /// grapheme clusters, counted as <see cref="StringInfo"/> text elements.
+    /// The first <paramref name="count"/> extended grapheme clusters, counted as
+    /// <see cref="StringInfo"/> text elements.
     /// </summary>
     public static string SliceGraphemes(string value, int count)
     {
