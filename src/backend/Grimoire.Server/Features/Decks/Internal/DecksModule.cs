@@ -2,6 +2,7 @@ using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Features.Decks.Contracts;
 using Grimoire.Server.Features.Decks.Internal.Banlists;
 using Grimoire.Server.Features.Decks.Internal.Persistence;
+using Grimoire.Server.Features.Decks.Internal.Reporting;
 using Grimoire.Server.Features.Decks.Internal.Validation;
 using Grimoire.Server.Infrastructure.Persistence;
 
@@ -33,6 +34,7 @@ internal sealed class DecksModule : IFeatureModule
         services.AddSingleton<IDecksAvailabilityGate, DecksAvailabilityGate>();
         services.AddSingleton<IDeckCommanderBanlistReader, DeckCommanderBanlistReader>();
         services.AddSingleton<DeckCommanderValidator>();
+        services.AddSingleton<IDeckReportService, DeckReportService>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
