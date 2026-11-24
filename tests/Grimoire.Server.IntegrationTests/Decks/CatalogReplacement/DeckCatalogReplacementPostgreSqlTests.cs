@@ -56,7 +56,7 @@ public sealed class DeckCatalogReplacementPostgreSqlTests(PostgreSqlFixture fixt
     /// card and every other column unchanged, and every other row is unchanged.
     /// </summary>
     [Fact]
-    public async Task DroppingAReferencedOracleCardDeletesTheEntryAndCommanderAndUnresolvesTheBanlistEntry()
+    public async Task DroppingAReferencedOracleCardDeletesTheEntryAndCommanderAndNullsTheBanlistOracleCard()
     {
         await using var database = await CreateAsync(fixture, Cancellation);
         var before = await database.RowsAsync(Cancellation);
