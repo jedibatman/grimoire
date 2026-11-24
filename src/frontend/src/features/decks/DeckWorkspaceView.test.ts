@@ -1,0 +1,498 @@
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/vue'
+import { http, HttpResponse } from 'msw'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+
+import { announcement } from '@/shared/announcer'
+
+import {
+  atraxaDeckId,
+  burnDeckId,
+  card,
+  commander,
+  entryIds,
+  oracle,
+  populatedWorkspace,
+  report,
+  workspace,
+} from './testing/fixtures'
+import { currentUrl, destroyHistories, problem, renderDeckRoute, resetStore, server, store, writes } from './testing/harness'
+
+const deckPath = `/decks/${atraxaDeckId}`
+
+beforeAll(() => {
+  server.listen({ onUnhandledRequest: 'error' })
+  window.scrollTo = () => {}
+})
+beforeEach(() => {
+  resetStore([populatedWorkspace(), workspace({}, { id: burnDeckId, name: 'Mono Red Burn', format: 'modern' })])
+})
+afterEach(() => {
+  cleanup()
+  destroyHistories()
+  server.resetHandlers()
+})
+afterAll(() => server.close())
+
+function status(): string {
+  return document.querySelector('.deck-status')?.textContent?.trim() ?? ''
+}
+
+function reads(path: string): number {
+  return store.calls.filter((call) => call.method === 'GET' && call.path === path).length
+}
+
+async function openWorkspace(path = deckPath, options: { playtest?: boolean } = {}) {
+  const rendered = await renderDeckRoute(path, options)
+  await screen.findByRole('heading', { level: 2, name: 'Cards' })
+  return rendered
+}
+
+function canvas(): HTMLElement {
+  return screen.getByRole('region', { name: 'Cards' })
+}
+
+async function chooseFromMenu(cardName: string, item: string): Promise<HTMLElement> {
+  const button = screen.getByRole('button', { name: `Actions for ${cardName}` })
+  await fireEvent.click(button)
+  await fireEvent.click(await screen.findByRole('menuitem', { name: item }))
+  return button
+}
+
+describe('deck workspace states', () => {
+  it('shows a loading status, then the deck header, sections, and actions', async () => {
+    await renderDeckRoute(deckPath)
+
+    expect(status()).toBe('Loading deck…')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Atraxa Superfriends' })).toBeTruthy()
+    expect(status()).toBe('')
+    expect(screen.getByText('Commander deck · 35 copies')).toBeTruthy()
+    const actions = screen.getByRole('navigation', { name: 'Deck actions' })
+    expect(within(actions).getByRole('link', { name: 'All decks' }).getAttribute('href')).toBe('/decks')
+    expect(within(actions).getByRole('link', { name: 'Edit deck' }).getAttribute('href')).toBe(`${deckPath}/edit`)
+    for (const name of ['Command Zone', 'Cards', 'Add Cards', 'Import A Deck List', 'Ownership And Value']) {
+      expect(screen.getByRole('heading', { level: 2, name })).toBeTruthy()
+    }
+  })
+
+  it('shows an empty construction with the empty command zone', async () => {
+    resetStore([workspace()])
+    await openWorkspace()
+
+    expect(screen.getByRole('heading', { level: 3, name: 'No Cards Yet' })).toBeTruthy()
+    expect(screen.getByText('Commander deck · 0 copies')).toBeTruthy()
+    expect(screen.getByText(/No commander yet/u)).toBeTruthy()
+  })
+
+  it('leaves the command zone out of a non-Commander deck without commanders', async () => {
+    await openWorkspace(`/decks/${burnDeckId}`)
+    expect(screen.queryByRole('heading', { level: 2, name: 'Command Zone' })).toBeNull()
+  })
+
+  it('shows not-found for a deck that is not the owner’s', async () => {
+    await renderDeckRoute('/decks/80000000-0000-4000-8000-0000000000aa')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Deck Not Found' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Back To Decks' }).getAttribute('href')).toBe('/decks')
+    expect(status()).toBe('The deck could not be shown.')
+  })
+
+  it('shows not-found for a malformed id without a request', async () => {
+    await renderDeckRoute('/decks/not-a-deck')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Deck Not Found' })).toBeTruthy()
+    expect(store.calls).toEqual([])
+  })
+
+  it('shows the deck-unavailable state and checks again', async () => {
+    server.use(
+      http.get('/app-api/decks/:id', () =>
+        problem(503, { type: 'urn:grimoire:problem:decks-unavailable', decksState: 'incompatible' }),
+        { once: true },
+      ),
+    )
+    await renderDeckRoute(deckPath)
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Decks Not Readable' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Deck' })).toBeTruthy()
+    await fireEvent.click(screen.getByRole('button', { name: 'Check Again' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Atraxa Superfriends' })).toBeTruthy()
+  })
+
+  it('shows an unexpected answer with Try Again', async () => {
+    server.use(http.get('/app-api/decks/:id', () => HttpResponse.json({ deck: null })))
+    await renderDeckRoute(deckPath)
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Decks Could Not Be Shown' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Try Again' })).toBeTruthy()
+  })
+})
+
+describe('deck workspace view state', () => {
+  it('drops an invalid view or group from the URL and applies the default', async () => {
+    const { router } = await openWorkspace(`${deckPath}?view=tiles&group=type`)
+
+    await waitFor(() => expect(currentUrl()).toBe(`${deckPath}?group=type`))
+    expect((screen.getByRole('radio', { name: 'Stacks' }) as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByLabelText('Group by') as HTMLSelectElement).value).toBe('type')
+    // A replace, not a new history entry.
+    expect(router.options.history.state['back']).toBeNull()
+  })
+
+  it('writes a chosen view and group to the URL and regroups the canvas', async () => {
+    await openWorkspace()
+    const groups = () => within(canvas()).getAllByRole('heading', { level: 3 }).map((heading) => heading.firstChild?.textContent?.trim())
+    expect(groups()).toEqual(['Finisher', 'Creature', 'Artifact', 'Land'])
+
+    await fireEvent.click(screen.getByRole('radio', { name: 'List' }))
+    await waitFor(() => expect(currentUrl()).toBe(`${deckPath}?view=list`))
+    expect(within(canvas()).getByRole('list', { name: 'Sol Ring details' })).toBeTruthy()
+
+    await fireEvent.update(screen.getByLabelText('Group by'), 'section')
+    await waitFor(() => expect(currentUrl()).toBe(`${deckPath}?view=list&group=section`))
+    expect(groups()).toEqual(['Mainboard', 'Sideboard'])
+
+    await fireEvent.update(screen.getByLabelText('Group by'), 'role')
+    await waitFor(() => expect(currentUrl()).toBe(`${deckPath}?view=list`))
+    await fireEvent.click(screen.getByRole('radio', { name: 'Stacks' }))
+    await waitFor(() => expect(currentUrl()).toBe(deckPath))
+  })
+
+  it('shows report facts per card outside the stacks view', async () => {
+    await openWorkspace(`${deckPath}?view=grid`)
+    const facts = within(canvas()).getByRole('list', { name: 'Craterhoof Behemoth details' })
+    expect(within(facts).getByText('Banned')).toBeTruthy()
+    expect(within(facts).getByText('0 of 1 owned')).toBeTruthy()
+    expect(within(facts).getByText('$20.00')).toBeTruthy()
+  })
+})
+
+describe('deck workspace playtest link', () => {
+  it('links a Commander deck to its playtest when that route is registered', async () => {
+    await openWorkspace(deckPath, { playtest: true })
+    expect(screen.getByRole('link', { name: 'Playtest' }).getAttribute('href')).toBe(`${deckPath}/playtest`)
+  })
+
+  it('leaves the link out while only the catch-all route would match', async () => {
+    await openWorkspace()
+    expect(screen.queryByRole('link', { name: 'Playtest' })).toBeNull()
+  })
+
+  it('leaves the link out of a non-Commander deck', async () => {
+    await openWorkspace(`/decks/${burnDeckId}`, { playtest: true })
+    expect(screen.queryByRole('link', { name: 'Playtest' })).toBeNull()
+  })
+})
+
+describe('deck card menu', () => {
+  it('opens from the keyboard, moves through items, and returns focus on Escape', async () => {
+    await openWorkspace()
+    const button = screen.getByRole('button', { name: 'Actions for Sol Ring' })
+    expect(button.getAttribute('aria-haspopup')).toBe('menu')
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+
+    button.focus()
+    await fireEvent.keyDown(button, { key: 'ArrowDown' })
+    const menu = await screen.findByRole('menu', { name: 'Actions for Sol Ring' })
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    const items = within(menu).getAllByRole('menuitem')
+    expect(items.map((item) => item.firstChild?.textContent?.trim())).toEqual([
+      'Add one copy',
+      'Remove one copy',
+      'Set as commander',
+      'Remove from deck',
+    ])
+    await waitFor(() => expect(document.activeElement).toBe(items[0]))
+    expect(items[1]?.getAttribute('aria-disabled')).toBe('true')
+    expect(items[1]?.textContent).toContain('Only one copy is in the deck.')
+
+    await fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(items[1])
+    await fireEvent.keyDown(menu, { key: 'End' })
+    expect(document.activeElement).toBe(items[3])
+    await fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(items[0])
+    await fireEvent.keyDown(menu, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(items[3])
+    await fireEvent.keyDown(menu, { key: 'Home' })
+    expect(document.activeElement).toBe(items[0])
+
+    await fireEvent.keyDown(menu, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(button)
+
+    await fireEvent.keyDown(button, { key: 'ArrowUp' })
+    await waitFor(() => expect(document.activeElement?.textContent).toContain('Remove from deck'))
+    await fireEvent.pointerDown(document.body)
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('leaves Set as commander out of a non-Commander deck and ignores a disabled item', async () => {
+    resetStore([
+      workspace(
+        { entries: populatedWorkspace().entries, report: populatedWorkspace().report },
+        { id: burnDeckId, name: 'Mono Red Burn', format: 'modern' },
+      ),
+    ])
+    await openWorkspace(`/decks/${burnDeckId}`)
+    await fireEvent.click(screen.getByRole('button', { name: 'Actions for Sol Ring' }))
+    const menu = screen.getByRole('menu')
+    expect(within(menu).queryByRole('menuitem', { name: /Set as commander/u })).toBeNull()
+    await fireEvent.click(within(menu).getByRole('menuitem', { name: /Remove one copy/u }))
+    expect(writes()).toEqual([])
+  })
+
+  it('adds and removes one copy with announcements', async () => {
+    await openWorkspace()
+    const button = await chooseFromMenu('Sol Ring', 'Add one copy')
+    expect(document.activeElement).toBe(button)
+
+    await waitFor(() => expect(announcement.value).toBe('Sol Ring: 2 copies.'))
+    expect(writes()).toEqual([{ method: 'PATCH', path: `/app-api/decks/${atraxaDeckId}/entries/${entryIds.solRing}`, body: { quantity: 2 } }])
+    await waitFor(() => expect(screen.getByText('Commander deck · 36 copies')).toBeTruthy())
+
+    await chooseFromMenu('Sol Ring', 'Remove one copy')
+    await waitFor(() => expect(announcement.value).toBe('Sol Ring: 1 copy.'))
+  })
+
+  it('sets a card as commander', async () => {
+    await openWorkspace()
+    await chooseFromMenu('Sol Ring', 'Set as commander')
+
+    await waitFor(() => expect(announcement.value).toBe('Sol Ring is now a commander.'))
+    expect(writes()).toEqual([
+      { method: 'POST', path: `/app-api/decks/${atraxaDeckId}/commanders`, body: { oracleCardId: oracle.solRing, catalogPrintId: null, role: null } },
+    ])
+    const zone = screen.getByRole('region', { name: 'Command Zone' })
+    await waitFor(() => expect(within(zone).getByRole('button', { name: 'Remove Sol Ring as commander' })).toBeTruthy())
+  })
+
+  it('removes a card after confirmation and moves focus to the next card, then the previous', async () => {
+    await openWorkspace()
+    const button = await chooseFromMenu('Sol Ring', 'Remove from deck')
+
+    const dialog = screen.getByRole('dialog', { name: 'Remove Sol Ring from the deck?' })
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(document.activeElement).toBe(button)
+    expect(writes()).toEqual([])
+
+    await chooseFromMenu('Sol Ring', 'Remove from deck')
+    await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm Remove' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for Forest' })))
+    expect(screen.queryByRole('button', { name: 'Actions for Sol Ring' })).toBeNull()
+    await waitFor(() => expect(announcement.value).toBe('Removed Sol Ring from the deck.'))
+
+    await chooseFromMenu('Forest', 'Remove from deck')
+    await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm Remove' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for Llanowar Elves' })))
+  })
+
+  it('moves focus to the Cards heading when the last card leaves', async () => {
+    const single = populatedWorkspace()
+    single.entries = single.entries.slice(0, 1)
+    resetStore([single])
+    await openWorkspace()
+    await chooseFromMenu('Sol Ring', 'Remove from deck')
+    await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm Remove' }))
+
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Cards' })))
+    expect(screen.getByRole('heading', { level: 3, name: 'No Cards Yet' })).toBeTruthy()
+  })
+
+  it('keeps the dialog open on a conflict with focus on Confirm', async () => {
+    server.use(
+      http.delete('/app-api/decks/:id/entries/:entryId', () => problem(409, { type: 'urn:grimoire:problem:deck-conflict' })),
+    )
+    await openWorkspace()
+    await chooseFromMenu('Sol Ring', 'Remove from deck')
+    const dialog = screen.getByRole('dialog')
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Remove' }))
+
+    expect((await within(dialog).findByRole('alert')).textContent).toContain('The deck changed while saving. Try again.')
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Confirm Remove' }))
+  })
+
+  it('refreshes and announces a card already gone', async () => {
+    await openWorkspace()
+    const before = reads(`/app-api/decks/${atraxaDeckId}`)
+    const deck = store.decks.get(atraxaDeckId)
+    if (deck) {
+      deck.entries = deck.entries.filter((entry) => entry.id !== entryIds.solRing)
+    }
+    await chooseFromMenu('Sol Ring', 'Add one copy')
+
+    await waitFor(() => expect(announcement.value).toBe('That card is no longer in the deck. The deck was refreshed.'))
+    expect(reads(`/app-api/decks/${atraxaDeckId}`)).toBe(before + 1)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Actions for Sol Ring' })).toBeNull())
+  })
+
+  it('refreshes and announces a concurrent change', async () => {
+    server.use(
+      http.patch('/app-api/decks/:id/entries/:entryId', () => problem(409, { type: 'urn:grimoire:problem:deck-conflict' })),
+    )
+    await openWorkspace()
+    const before = reads(`/app-api/decks/${atraxaDeckId}`)
+    await chooseFromMenu('Sol Ring', 'Add one copy')
+
+    await waitFor(() => expect(announcement.value).toBe('The deck changed while saving. Try again.'))
+    expect(reads(`/app-api/decks/${atraxaDeckId}`)).toBe(before + 1)
+  })
+
+  it('replaces the workspace when the deck is gone', async () => {
+    await openWorkspace()
+    store.decks.delete(atraxaDeckId)
+    await chooseFromMenu('Sol Ring', 'Add one copy')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Deck Not Found' })).toBeTruthy()
+  })
+})
+
+describe('deck command zone', () => {
+  it('removes a commander after confirmation and moves focus to the next, then the heading', async () => {
+    const deck = populatedWorkspace()
+    deck.commanders.push(
+      commander({
+        id: '82000000-0000-4000-8000-000000000002',
+        position: 1,
+        oracleCardId: oracle.thrasios,
+        card: card({ name: 'Thrasios, Triton Hero', typeLine: 'Legendary Creature — Merfolk Wizard', displayPrint: null }),
+      }),
+    )
+    resetStore([deck])
+    await openWorkspace()
+    const zone = screen.getByRole('region', { name: 'Command Zone' })
+    const names = within(zone).getAllByRole('button').map((button) => button.getAttribute('aria-label'))
+    expect(names).toEqual(["Remove Atraxa, Praetors' Voice as commander", 'Remove Thrasios, Triton Hero as commander'])
+
+    await fireEvent.click(within(zone).getByRole('button', { name: "Remove Atraxa, Praetors' Voice as commander" }))
+    const dialog = screen.getByRole('dialog', { name: "Remove Atraxa, Praetors' Voice as commander?" })
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Remove' }))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove Thrasios, Triton Hero as commander' })),
+    )
+    await waitFor(() => expect(announcement.value).toBe("Atraxa, Praetors' Voice is no longer a commander."))
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove Thrasios, Triton Hero as commander' }))
+    await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm Remove' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Command Zone' })))
+    expect(screen.getByText(/No commander yet/u)).toBeTruthy()
+  })
+})
+
+describe('deck catalog search', () => {
+  async function searchFor(text: string) {
+    await fireEvent.update(screen.getByLabelText('Card name'), text)
+    await fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+  }
+
+  it('finds a card and adds it to the chosen section', async () => {
+    await openWorkspace()
+    await fireEvent.update(screen.getByLabelText('Section'), 'sideboard')
+    await fireEvent.update(screen.getByLabelText('Quantity'), '3')
+    await searchFor('bolt')
+
+    expect(await screen.findByText('1 card found. Choose one to add to Sideboard.')).toBeTruthy()
+    await fireEvent.click(screen.getByRole('button', { name: 'Add Lightning Bolt to Sideboard' }))
+
+    await waitFor(() => expect(announcement.value).toBe('Added 3 copies of Lightning Bolt to Sideboard.'))
+    expect(writes()).toEqual([
+      {
+        method: 'PUT',
+        path: `/app-api/decks/${atraxaDeckId}/entries`,
+        body: { section: 'sideboard', oracleCardId: oracle.bolt, catalogPrintId: null, quantity: 3 },
+      },
+    ])
+    expect(await within(canvas()).findByRole('button', { name: 'Actions for Lightning Bolt' })).toBeTruthy()
+  })
+
+  it('says when nothing matched', async () => {
+    await openWorkspace()
+    await searchFor('nothing')
+    expect(await screen.findByText('No cards matched “nothing”.')).toBeTruthy()
+  })
+
+  it('checks the quantity before sending and shows the server’s field errors', async () => {
+    await openWorkspace()
+    await searchFor('bolt')
+    await fireEvent.update(screen.getByLabelText('Quantity'), '0')
+    await fireEvent.click(await screen.findByRole('button', { name: 'Add Lightning Bolt to Mainboard' }))
+
+    expect(screen.getByText('Enter a whole number of copies, at least 1.')).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByLabelText('Quantity'))
+    expect(writes()).toEqual([])
+
+    server.use(
+      http.put('/app-api/decks/:id/entries', () =>
+        problem(400, { type: 'urn:grimoire:problem:validation', errors: { quantity: ['must be at most 1 in Commander'] } }),
+      ),
+    )
+    await fireEvent.update(screen.getByLabelText('Quantity'), '4')
+    await fireEvent.click(screen.getByRole('button', { name: 'Add Lightning Bolt to Mainboard' }))
+    expect(await screen.findByText('must be at most 1 in Commander')).toBeTruthy()
+  })
+
+  it('sets a found card as commander and shows a commander refusal', async () => {
+    await openWorkspace()
+    await searchFor('bolt')
+    await fireEvent.click(await screen.findByRole('button', { name: 'Set Lightning Bolt as commander' }))
+    await waitFor(() => expect(announcement.value).toBe('Lightning Bolt is now a commander.'))
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Set Lightning Bolt as commander' }))
+    expect(await screen.findByText('is already a commander')).toBeTruthy()
+  })
+
+  it('shows the catalog as unavailable from the workspace or the search', async () => {
+    resetStore([{ ...populatedWorkspace(), catalogState: 'absent', report: null }])
+    await openWorkspace()
+    expect(screen.getByTestId('catalog-unavailable')).toBeTruthy()
+    cleanup()
+    destroyHistories()
+
+    resetStore([populatedWorkspace()])
+    server.use(
+      http.get('/app-api/catalog/mtg/cards', () =>
+        problem(503, { type: 'urn:grimoire:problem:catalog-unavailable', catalogState: 'not_ready' }),
+      ),
+    )
+    await openWorkspace()
+    expect(screen.queryByTestId('catalog-unavailable')).toBeNull()
+    await searchFor('bolt')
+    expect(await screen.findByTestId('catalog-unavailable')).toBeTruthy()
+  })
+})
+
+describe('deck report', () => {
+  it('shows ownership, value, curve, colors, and legality', async () => {
+    await openWorkspace()
+    const panel = screen.getByRole('region', { name: 'Ownership And Value' })
+    expect(within(panel).getByText('34 of 34')).toBeTruthy()
+    expect(within(panel).getByRole('table', { name: 'Mana curve' })).toBeTruthy()
+    expect(within(panel).getByRole('table', { name: 'Colors' })).toBeTruthy()
+    expect(within(panel).getByRole('table', { name: 'Commander legality' })).toBeTruthy()
+    expect(within(panel).queryByTestId('ownership-unknown')).toBeNull()
+  })
+
+  it('shows ownership unknown when the collection could not be read', async () => {
+    const deck = populatedWorkspace()
+    deck.report = report(deck.report?.entries ?? [], {
+      totalOwnedQuantity: null,
+      totalMissingQuantity: null,
+      currentValueUsd: null,
+      missingValueUsd: null,
+      ownedQuantityWithoutPrice: null,
+      missingQuantityWithoutPrice: null,
+    })
+    resetStore([deck])
+    await openWorkspace()
+    const panel = screen.getByRole('region', { name: 'Ownership And Value' })
+
+    expect(within(panel).getByTestId('ownership-unknown').textContent).toContain('Ownership unknown.')
+    expect(within(panel).getAllByText('Unknown')).toHaveLength(4)
+    expect(within(panel).getByRole('table', { name: 'Mana curve' })).toBeTruthy()
+  })
+
+  it('says the report is unavailable without one', async () => {
+    resetStore([{ ...populatedWorkspace(), report: null }])
+    await openWorkspace()
+    expect(screen.getByText('The report is unavailable while the card catalog cannot be read.')).toBeTruthy()
+  })
+})

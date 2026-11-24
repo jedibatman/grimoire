@@ -1,0 +1,197 @@
+<script setup lang="ts">
+import { computed, ref, shallowRef, useTemplateRef } from 'vue'
+
+import { removeDeckCommander, type DeckCommander } from '@/api'
+import ManaSymbols from '@/shared/cards/ManaSymbols.vue'
+import { useFocusRecovery } from '@/shared/focusRecovery'
+
+import DeckConfirmDialog from './DeckConfirmDialog.vue'
+import { conflictMessage, formatLabel, itemGoneMessage, manaTokens } from './presentation'
+import { useDeckWorkspace } from './queries'
+
+const context = useDeckWorkspace()
+
+const commanders = computed(() => [...(context.workspace.value?.commanders ?? [])].sort((a, b) => a.position - b.position))
+const isCommanderDeck = computed(() => context.workspace.value?.deck.format === 'commander')
+
+function commanderName(commander: DeckCommander): string {
+  return commander.card?.name ?? 'Unknown card'
+}
+
+function removeId(commander: DeckCommander): string {
+  return `deck-commander-${commander.id}-remove`
+}
+
+const removeDialog = useTemplateRef<InstanceType<typeof DeckConfirmDialog>>('remove-dialog')
+const removing = shallowRef<DeckCommander | null>(null)
+const busy = ref(false)
+const removeMessage = ref<string | null>(null)
+/** The commander whose Remove button takes focus after a removal; `null` means the slot heading. */
+let focusFallback: string | null = null
+
+function askRemove(commander: DeckCommander, event: MouseEvent): void {
+  removing.value = commander
+  removeMessage.value = null
+  removeDialog.value?.open(event.currentTarget instanceof HTMLElement ? event.currentTarget : null)
+}
+
+async function confirmRemove(): Promise<void> {
+  const commander = removing.value
+  if (commander === null || busy.value) {
+    return
+  }
+  const list = commanders.value
+  const index = list.findIndex((candidate) => candidate.id === commander.id)
+  const neighbor = list[index + 1] ?? list[index - 1] ?? null
+  focusFallback = neighbor ? removeId(neighbor) : null
+
+  busy.value = true
+  removeMessage.value = null
+  const outcome = await removeDeckCommander(context.deckId.value, commander.id)
+  busy.value = false
+
+  if (outcome.ok || outcome.problem.kind === 'deck-item-not-found') {
+    removeDialog.value?.close()
+    await context.settle(outcome, `${commanderName(commander)} is no longer a commander.`, itemGoneMessage)
+    return
+  }
+  if (outcome.problem.kind === 'not-found' || outcome.problem.kind === 'decks-unavailable') {
+    removeDialog.value?.close()
+    context.replace(outcome.problem)
+    return
+  }
+  removeMessage.value =
+    outcome.problem.kind === 'deck-conflict' ? conflictMessage : 'The commander could not be removed. Try again.'
+  removeDialog.value?.focusConfirm()
+}
+
+const slot = useTemplateRef<HTMLElement>('slot')
+const heading = useTemplateRef<HTMLElement>('heading')
+
+function fallbackFocus(): HTMLElement | null {
+  return (focusFallback === null ? null : document.getElementById(focusFallback)) ?? heading.value
+}
+
+useFocusRecovery(() => context.workspace.value, slot, fallbackFocus)
+</script>
+
+<template>
+  <section
+    ref="slot"
+    class="commander-slot"
+    aria-labelledby="deck-commander-title"
+  >
+    <h2
+      id="deck-commander-title"
+      ref="heading"
+      tabindex="-1"
+    >
+      Command Zone
+    </h2>
+    <p
+      v-if="commanders.length === 0"
+      class="field-hint"
+    >
+      No commander yet. Use a card’s actions or the catalog search to set one.
+    </p>
+    <p
+      v-else-if="!isCommanderDeck"
+      class="field-hint"
+    >
+      This {{ formatLabel(context.workspace.value?.deck.format ?? '') }} deck still has commanders from an earlier format.
+    </p>
+    <ul
+      v-if="commanders.length > 0"
+      class="commander-list"
+    >
+      <li
+        v-for="commander in commanders"
+        :key="commander.id"
+        class="commander-card"
+      >
+        <div class="commander-body">
+          <p class="commander-name">
+            {{ commanderName(commander) }}
+            <ManaSymbols
+              v-if="commander.card?.manaCost"
+              :tokens="manaTokens(commander.card.manaCost)"
+              size="inline"
+            />
+          </p>
+          <p class="field-hint">
+            {{ formatLabel(commander.role) }}<template v-if="commander.card?.typeLine">
+              · {{ commander.card.typeLine }}
+            </template>
+          </p>
+        </div>
+        <button
+          :id="removeId(commander)"
+          type="button"
+          class="button button-secondary"
+          aria-haspopup="dialog"
+          :aria-label="`Remove ${commanderName(commander)} as commander`"
+          @click="askRemove(commander, $event)"
+        >
+          Remove
+        </button>
+      </li>
+    </ul>
+
+    <DeckConfirmDialog
+      ref="remove-dialog"
+      id-prefix="deck-remove-commander"
+      :question="removing ? `Remove ${commanderName(removing)} as commander?` : ''"
+      detail="The card leaves the command zone and is not added back to the deck."
+      confirm-label="Confirm Remove"
+      :message="removeMessage"
+      :busy="busy"
+      @confirm="confirmRemove"
+    />
+  </section>
+</template>
+
+<style scoped>
+.commander-slot {
+  margin-top: 2rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--border);
+  border-left: 0.3rem solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.commander-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.commander-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.commander-body {
+  min-width: 0;
+}
+
+.commander-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  color: var(--text-strong);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.commander-body .field-hint {
+  margin-top: 0.25rem;
+}
+</style>
