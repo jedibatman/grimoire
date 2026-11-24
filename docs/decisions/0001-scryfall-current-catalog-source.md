@@ -27,7 +27,7 @@ While Scryfall stays the source, Grimoire limits how deeply it depends on it:
 - The catalog stores one Oracle concept per Scryfall `oracle_id`, one print per Scryfall card identifier, and one set per normalized set code. Consumers use those normalized identities and fields, as the [source boundary requirement](../../openspec/specs/catalog-management/spec.md#requirement-scryfall-current-normalized-source-boundary) defines.
 - Imported records keep their game, provider, external identifiers, provider URI, and raw provider payload. Image URIs are optional presentation data, so catalog readiness, search, and detail never depend on images. The [provenance requirement](../../openspec/specs/catalog-management/spec.md#requirement-provider-provenance-and-image-independent-product-readiness) defines this.
 - The direction of travel is to split ingestion into separate metadata, valuation, and imagery provider roles, with Scryfall as one provider among them rather than the platform itself. That split is **not implemented**. Today's provider fields and image fallbacks are not separate provider roles, and multi-provider, MTGJSON, and Gatherer ingestion do not exist.
-- This record is Current because Phoenix implements the decision, and the synced, stack-neutral catalog specs that encode it also bind the target.
+- This record is Current: the application's catalog implements it, and the synced catalog specs encode it.
 
 ## Reassessment Trigger
 

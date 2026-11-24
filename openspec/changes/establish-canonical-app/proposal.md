@@ -4,7 +4,7 @@ Make the repository one canonical application. Delete the Phoenix app (kept read
 
 ## Status
 
-**Draft, not approved.** The Repository Owner decided the goals on 2026-11-23 (design, Repository Owner Decisions). Slice 1 (this plan and its review) may proceed now. Work that touches the files `accelerate-target-validation` is editing (`scripts/target/stack.mjs`, the e2e harness, and the two target guides) waits for it to merge, and that includes the whole Phoenix deletion, which must land in one commit to keep the docs checks green. The `phoenix-final` tag, the naming scan, and the import tool can start once this plan commits (design Decision 11).
+**Approved and in progress.** The Repository Owner decided the goals on 2026-11-23 (design, Repository Owner Decisions). As of 2026-11-24, sections 1 to 5 are done: the Phoenix app is deleted (tagged `phoenix-final`), the database is owned outright, every rename lane is integrated, and the naming guard runs in CI. The one-time data import (section 6) and verification and archive (section 7) remain; `tasks.md` holds the current state.
 
 ## Why
 

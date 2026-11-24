@@ -1,11 +1,11 @@
 -- Collection read fixture, data only, for collection shape manifest v1.
 --
 -- Two harness users and the first user's collection groups, loaded into a database that `migrate`
--- has already given the v1 collection shape (public.cards, Phoenix's exact columns) and that the
+-- has already given the v1 collection shape (public.cards) and that the
 -- catalog read fixture (tests/Fixtures/catalog/catalog.v1.data.sql) has already filled: the
 -- catalog-backed rows reference that fixture's prints. It creates, alters, and drops no persistent
 -- object, and holds no psql meta-commands, roles, or grants. src/frontend/e2e/support/stack.ts
--- loads it through psql as the target migration role, after `migrate` and the catalog fixture.
+-- loads it through psql as the migration role, after `migrate` and the catalog fixture.
 --
 -- Rows are copies: each holds quantity 1, and a group is the copies of one owner that share game,
 -- name, set_code, collector_number, finish, condition, notes, and catalog_print_id. A catalog-backed
@@ -37,7 +37,7 @@ INSERT INTO public.users (id, email, confirmed_at, inserted_at, updated_at) VALU
 INSERT INTO public.cards (id, user_id, game, name, set_code, collector_number, quantity, condition, finish, notes, catalog_print_id, inserted_at, updated_at) VALUES
     -- Catalog-backed.
     ('71000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-00000000000a', 'mtg', 'Lightning Bolt', 'TLE', '32', 1, 'near_mint', 'foil', NULL, '6881d7c8-5bb7-4f8c-9f03-50fb1309d9c8', TIMESTAMP '2026-02-01 12:00:01', TIMESTAMP '2026-02-01 12:00:01'),
-    -- Catalog-backed with the legacy `unknown` finish.
+    -- Catalog-backed with the `unknown` finish.
     ('71000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-00000000000a', 'mtg', 'Fire // Ice', 'MH2', '290', 1, 'near_mint', 'unknown', 'Legacy import', '0e09b054-4d33-4a12-bf2a-9b0009f33044', TIMESTAMP '2026-02-01 12:00:02', TIMESTAMP '2026-02-01 12:00:02'),
     -- Print-less MTG.
     ('71000000-0000-4000-8000-000000000003', '70000000-0000-4000-8000-00000000000a', 'mtg', 'Counterspell', '7ED', '67', 1, 'light_played', 'nonfoil', NULL, NULL, TIMESTAMP '2026-02-01 12:00:03', TIMESTAMP '2026-02-01 12:00:03'),

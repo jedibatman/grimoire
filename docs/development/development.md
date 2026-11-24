@@ -52,7 +52,7 @@ Repository checks that need no stack:
 
 | Command | What It Does |
 | --- | --- |
-| `pnpm test:scripts` | Runs the stack script, restart gate, performance tool, and operations-evidence tests. None of them calls Docker. |
+| `pnpm test:scripts` | Runs the stack script, restart gate, performance tool, and operations-evidence tests. They start no containers; when Docker is available, some cases render the Compose config with `docker compose config`, and `GRIMOIRE_SKIP_DOCKER_TESTS=1` skips them. |
 | `pnpm check:naming` | Scans the repository for retired names and terms, using `scripts/naming/terms.json`. |
 | `pnpm test:naming` | Runs the naming checker's own tests. |
 | `pnpm check:docs` and `pnpm test:docs` | Run the documentation checker and its tests. |

@@ -114,7 +114,7 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1402` | `AccountSessionIssued`: a browser session was created, with its authentication method |
 | `1403` | `AccountSessionReissued`: a session at least 7 days old was reissued under a new key |
 | `1404` | `AccountSessionEnded`: a logout request (`DELETE /app-api/account/session`) |
-| `1405` | `IdentityRateLimited` (warning): an identity limit refused a request; the route names it (`identity_access_requests`, `identity_password_sessions`, `identity_password_failures`, `identity_email_change_requests`, `identity_external_starts`, `identity_external_approval_previews`, or `accounts_oauth_token`) |
+| `1405` | `IdentityRateLimited` (warning): an identity limit refused a request; the route names it (`identity-access-requests`, `identity-password-sessions`, `identity-password-failures`, `identity-email-change-requests`, `identity-external-starts`, `identity-external-approval-previews`, or `accounts-oauth-token`) |
 | `1406` | `AccountMailUndelivered` (warning): account mail was dropped because no mail adapter is configured outside the Development preview |
 | `1407` | `AccountSessionsPruned`: expired sessions and one-time tokens were deleted, with both counts; a failed run logs a warning with outcome `failed` and zero counts |
 | `1408` | `AccountPasswordSignIn`: outcome `signed_in`, `signed_in_rehashed`, or `invalid` |
@@ -174,7 +174,7 @@ The two profiles treat data differently:
 | `pnpm reset --discard-data` | Counts the users and, if there are any, first writes a `pg_dump -Fc` backup of the `grimoire` database to `.tmp/backups/<UTC timestamp>.dump`, such as `.tmp/backups/20261123T171500Z.dump`. It checks that the file is not empty, then deletes both volumes and starts clean. A failed or empty backup deletes nothing. |
 | `pnpm reset --discard-data --no-backup` | Deletes both volumes without counting users or taking a backup, whether or not the database can start. Use it only for a database that cannot start; nothing can bring that data back. |
 
-`--no-backup` without `--discard-data` is refused. Every reset also runs the [stack guards](../development/development.md#stack-guards) first.
+`--no-backup` without `--discard-data` is refused. Counting users starts the `db` service; a refused reset leaves it running, so run `pnpm stop` afterwards if the stack was stopped before. Every reset also runs the [stack guards](../development/development.md#stack-guards) first.
 
 - `pnpm stop` stops web and the worker and never deletes a volume.
 - No stack command deletes or changes the host import directory `.tmp/catalog-imports`; web and worker mount it read-only.

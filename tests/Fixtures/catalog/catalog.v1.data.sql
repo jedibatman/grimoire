@@ -5,16 +5,15 @@
 -- It creates, alters, and drops no persistent object: the rows go into session-local temporary
 -- tables first, and one INSERT ... SELECT per catalog table copies them across with
 -- deterministic filler for the NOT NULL columns the read path never reads. Each harness loads it
--- as the target migration role after `migrate` (tests/Grimoire.Server.IntegrationTests/Persistence/PostgreSqlFixture.cs
+-- as the migration role after `migrate` (tests/Grimoire.Server.IntegrationTests/Persistence/PostgreSqlFixture.cs
 -- through Npgsql, src/frontend/e2e/support/stack.ts through psql). It holds no psql
 -- meta-commands, roles, or grants.
 --
--- The rows are those of the retired v2 read fixture. The concept, print, and set rows were
--- produced by Phoenix's own import (Grimoire.Catalog.bootstrap_mtg) from a small default_cards
+-- The concept, print, and set rows were produced by a catalog import from a small default_cards
 -- seed: real Scryfall payloads taken from src/catalog-seed/mtg/default_cards_seed.json.gz plus
 -- synthetic payloads for traps the real data lacks. Derived columns (featured prints, print
--- counts, standard family, variation roots, search text) are therefore Phoenix's, not
--- hand-written.
+-- counts, standard family, variation roots, search text) therefore come from the import, not
+-- from hand-written values.
 --
 -- Filler, identical on every load:
 --   catalog_imports.started_at and updated_at are the row's inserted_at;

@@ -1,8 +1,9 @@
 # 0002. Rules Provenance Without Verbatim Text
 
 - Status: Accepted
-- Current state: Current
+- Current state: Not current
 - Date: 2026-06-01
+- Not current since: 2026-11-24; the application does not yet ingest rules or banlist provenance
 - Related: [Versioned Rules And Banlist Provenance Without Verbatim Redistribution](../../openspec/specs/mtg-rules-capabilities/spec.md#requirement-versioned-rules-and-banlist-provenance-without-verbatim-redistribution)
 
 ## Context
@@ -23,5 +24,9 @@ Grimoire keeps provenance and structure, never the rules text itself:
 
 - Rules provenance records the declared version and effective date when supplied, the source kind and location, a SHA-256 digest computed from the received source, the parser version, completion state, structural counts, and the ordered numbered hierarchy with per-entry digests. Rule entries keep numbering, parentage, depth, order, and top-level headings, but no rule bodies.
 - Banlist provenance records the format, source, version, effective date when supplied, an opaque ingestion fingerprint, completion state, and entry and unresolved counts, and keeps each entry's resolution outcome separate.
-- The [versioned provenance requirement](../../openspec/specs/mtg-rules-capabilities/spec.md#requirement-versioned-rules-and-banlist-provenance-without-verbatim-redistribution) defines this behavior. Any future target rules implementation is bound by the same requirement.
-- This record is Current because Phoenix implements the decision, and the synced, stack-neutral rules spec that encodes it also binds the target.
+- The [versioned provenance requirement](../../openspec/specs/mtg-rules-capabilities/spec.md#requirement-versioned-rules-and-banlist-provenance-without-verbatim-redistribution) defines this behavior. Any rules implementation is bound by the same requirement.
+- The rules library parses ruleset structure (`src/backend/Grimoire.GameRules/Provenance`), but the application does not yet ingest or persist rules or banlist provenance, so this record is not current.
+
+## Becomes Current When
+
+The application ingests and persists rules and banlist provenance as the linked requirement defines. The active changes migrate-decks-and-import and migrate-commander-playtesting own that work.
