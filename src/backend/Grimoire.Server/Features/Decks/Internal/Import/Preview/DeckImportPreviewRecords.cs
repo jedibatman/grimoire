@@ -72,7 +72,7 @@ internal enum DeckImportSource
 /// The storage section; <see cref="DeckSection.Commander"/> for a commander row.
 /// </param>
 /// <param name="Quantity">
-/// The unbounded parsed quantity. Lane T writes it through a converter as a JSON integer with
+/// The unbounded parsed quantity. The transport writes it through a converter as a JSON integer with
 /// its exact decimal digits, documented in OpenAPI as <c>type: integer</c> with no
 /// <c>format</c>. It is display-only: a value beyond 2,147,483,647 already carries a
 /// <c>quantity_too_large</c> issue, and apply never reads it back because it parses the

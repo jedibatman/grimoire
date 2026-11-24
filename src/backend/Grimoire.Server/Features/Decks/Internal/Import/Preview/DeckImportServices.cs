@@ -89,7 +89,7 @@ internal abstract record DeckImportApplyOutcome
 /// <para>
 /// <b>Events.</b> A preview emits the frozen previewed event with its source. An apply emits
 /// only the applied, stale, or incomplete event, with operation <c>apply</c>, and never the
-/// previewed event for its rebuilt preview; a not-found apply emits none.
+/// previewed event for its rebuilt preview; a not-found apply that wrote nothing emits none.
 /// </para>
 /// </summary>
 internal interface IDeckImportService

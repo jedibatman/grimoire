@@ -141,8 +141,11 @@ internal interface IDeckWorkspaceReader
 /// <para>
 /// <b>Catalog checks for a manual mutation.</b> An entry put or a commander designation looks
 /// its Oracle card and print up through <see cref="Catalog.Contracts.ICatalogDeckCards"/>
-/// before its transaction opens: an Oracle card or print the catalog does not hold, or a
-/// print of another Oracle card, is <see cref="DeckConstructionOutcome.Invalid"/>. The
+/// before its transaction opens, but applies the result only in the value-validation step,
+/// after the deck lock has confirmed ownership, so <see cref="DeckConstructionOutcome.NotFound"/>
+/// and <see cref="DeckConstructionOutcome.ItemNotFound"/> still come first. An Oracle card or
+/// print the catalog does not hold, or a print of another Oracle card, is then
+/// <see cref="DeckConstructionOutcome.Invalid"/>. The
 /// catalog locks inside the transaction still confirm the rows exist; a row they report
 /// missing (a catalog refresh removed it in between) rolls back and answers
 /// <see cref="DeckConstructionOutcome.Conflict"/>.

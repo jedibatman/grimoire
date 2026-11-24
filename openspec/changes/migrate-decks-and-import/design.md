@@ -218,7 +218,7 @@ Otherwise the facts carry the stored legalities, including when the date is unkn
 ### 5. Construction CRUD and serialization
 
 - **Lock first.** Every construction mutation opens a `READ COMMITTED` transaction, runs `SELECT … FROM decks WHERE id = @id AND user_id = @user FOR UPDATE`, answers `deck-not-found` when that returns nothing, and only then reads or writes children. This per-deck lock covers manual mutations too and closes `deck-cross-table-concurrency`.
-- **Entries:** an add-or-update replaces the quantity of the key (section, Oracle card, exact print) through the matching partial-index `ON CONFLICT`. A zero quantity removes. Adding an Oracle card designated as a commander in that deck is a `400` on `oracleCardId`.
+- **Entries:** an add-or-update replaces the quantity of the key (section, Oracle card, exact print) through the matching partial-index `ON CONFLICT`, and requires a positive quantity. A quantity change to zero through `PATCH /entries/{id}` removes the entry. Adding an Oracle card designated as a commander in that deck is a `400` on `oracleCardId`.
 - **Commanders:** designate appends at the next position (max plus one, or zero), creates a new designation identity, and deletes every normal entry for that Oracle card in the same transaction. A duplicate is a `400`. Removal never creates an entry.
 - **Metadata:** name trimmed and at most 120 characters, format one of the thirteen tokens with `commander` as default, notes trimmed and at most 1,000 characters. Lengths count grapheme clusters (`StringInfo` text elements), not UTF-16 code units.
 - **Manual entry identity:** `PUT /entries` with an exact print whose Oracle card differs from `oracleCardId` is a `400` on `catalogPrintId`, because the browser contract accepts client identifiers.
@@ -226,10 +226,10 @@ Otherwise the facts carry the stored legalities, including when the date is unkn
 - **Fingerprint:** SHA-256 over a canonical UTF-8 text of the sorted entry tuples and the sorted commander tuples, both named in the spec.
 - **Lock order against catalog replacement.** A catalog replacement locks an Oracle card row to delete it and then cascades into `deck_entries` and `deck_commanders`; a deck mutation that deletes child rows and then inserts rows referencing Oracle cards takes the opposite order. Every construction mutation that writes a row referencing a catalog row (entry add or update, commander designation, import apply, create-with-import) therefore locks:
   1. the deck row, `FOR UPDATE`;
-  2. through the resolver's apply overload, on the mutation's own transaction, `FOR KEY SHARE` on every Oracle card and print row the mutation will reference or the deck's current entries and commanders reference, in ascending identifier order; a referenced row that no longer exists answers stale (apply) or a validation failure (manual mutation);
+  2. through the resolver's apply overload, on the mutation's own transaction, `FOR KEY SHARE` on every Oracle card and print row the mutation will reference or the deck's current entries and commanders reference, in ascending identifier order; a referenced row that no longer exists answers stale (apply) or `409` `deck-conflict` (manual mutation). A manual mutation may look its card and print up before the transaction opens, but applies that result only when it validates values, after the deck lock has confirmed ownership, so `deck-not-found` and `deck-item-not-found` still come first;
   3. then the deletes, then the inserts and updates.
 
-  This narrows the cycle but cannot remove it, because the replacement deletes Oracle cards in its own order.
+  This narrows the cycle but cannot remove it, because the replacement deletes Oracle cards in its own order. A quantity change, an entry or commander removal, a metadata update, and a deck deletion write no catalog reference column, so they take only the deck lock; PostgreSQL takes no parent-row lock for an update that leaves foreign-key columns unchanged.
 - **Deadlock retry.** A `40P01` in a construction mutation rolls back and retries the whole mutation once in a new transaction, from step 1 and, for an apply, with a full preview rebuild. A second `40P01` writes nothing and answers `409`: `deck-import-stale` for apply and create-with-import, and `deck-conflict` for a manual mutation, matching collection's `409` collection-conflict. If the replacement is the victim instead, the catalog import fails and the operator reruns it.
 
 ### 6. Import pipeline
@@ -310,6 +310,7 @@ The calculator (built in Slice 2, owner decision OD-2): allocation by Oracle car
 
 - **Display print.** The entry's exact print preference when it has one, otherwise the Oracle card's featured print; the price anchor is that print's `price_usd`.
 - **Allocation order.** Section priority, then `inserted_at` chronologically, then entry identifier (Decision 13 fixes the old field-by-field comparison).
+- **Card facts.** The report reads cards once through `ICatalogDeckCards` and passes their facts to the calculator unchanged. That read supplies the color identity the calculator documents: an empty list for a missing key, null for JSON null or a non-array, and every element otherwise, with a non-string element kept as its raw JSON text. Validation is unaffected, because it treats null as empty and keeps only known colors. An entry or commander whose Oracle card is missing from the read (a catalog replacement between the deck read and the card read) is left out of the report totals and shown without card details; an exact print missing from the read falls back to the featured print.
 - **Ownership.** Owned counts come from `ICollectionOwnedCopyCounts`. While it answers `Unavailable`, every ownership field is null on the wire and the browser shows ownership as unknown; value, curve, color, and legality still render.
 
 ### 11. Browser transport
@@ -317,7 +318,7 @@ The calculator (built in Slice 2, owner decision OD-2): allocation by Oracle car
 The routes, Problem types, and status codes are in the spec's "Deck Browser Transport". Further choices:
 
 - **Workspace shape:** `{deck, deckFingerprint, catalogState, entries, commanders, report}`. Entries and commanders carry their card presentation from `ICatalogDeckCards` and their identifiers. Every construction mutation returns it, so the TanStack Query cache is set from the response.
-- **Casing:** a browser route that mirrors a public `/api/v1` resource uses the public snake_case shape, as collection does; Decks has no public API, so every field, request member, Problem extension member, and validation key is camelCase.
+- **Casing:** a browser route that mirrors a public `/api/v1` resource uses the public snake_case shape, as collection does; Decks has no public API, so every field, request member, Problem extension member, and validation key is camelCase. Import issue detail keys are snake_case data tokens, like the enumerated values, and `oracle_card_ids` is one comma-joined string sorted in PostgreSQL uuid order.
 - **Wire tokens:** formats, sections, roles, modes, issue severities, and issue codes are lowercase snake_case values.
 - **Unavailable and conflict:** Decision 3's `503` `decks-unavailable` with `decksState`, and Decision 5's `409` `deck-conflict`.
 - **Body limits:** 512 KiB on JSON and multipart deck operations, so a 128,000-byte list survives JSON escaping and the server can answer the size issue itself.
@@ -492,7 +493,7 @@ The orchestrator wires each lane on merge: registrations in `DecksModule.cs` and
 
 | Lane | Owns | Done when |
 | --- | --- | --- |
-| S, services | `Features/Decks/Internal/Construction/**` except `DeckSection.cs`, `Internal/Import/Preview/**`, the `IDeckConstructionReader` implementation and the default `IDeckCommanderValidation` form (which loads its inputs and calls lane C's code), `tests/Grimoire.Server.IntegrationTests/Decks/{Construction,Import,Concurrency}/**` | Decision 16's preview and apply and concurrency rows, the construction reader tests, and the default-validation tests pass; its Decision 14 events fire |
+| S, services | `Features/Decks/Internal/Construction/**` except `DeckSection.cs`, `Internal/Import/Preview/**` (both except the files frozen in task 5.1, which the orchestrator owns), the `IDeckConstructionReader` implementation and the default `IDeckCommanderValidation` form (which loads its inputs and calls lane C's code), `tests/Grimoire.Server.IntegrationTests/Decks/{Construction,Import,Concurrency}/**` | Decision 16's preview and apply and concurrency rows, the construction reader tests, and the default-validation tests pass; its Decision 14 events fire |
 | R, report | the new `Features/Decks/Internal/Reporting/DeckReportService.cs` only, and the new `tests/Grimoire.Server.IntegrationTests/Decks/Reporting/DeckReportServiceTests.cs`; the calculator files and their unit tests stay lane N's and are read-only here | Decision 16's report row passes in integration |
 | T, transport | `Features/Decks/Internal/Http/**`, `tests/Grimoire.Server.IntegrationTests/Decks/Http/**` | endpoint, Problem, upload-outcome, metadata-limit, bearer-refusal, and the Decision 14 redaction tests pass against the frozen interfaces; full contract tests pass after S merges |
 | X, catalog replacement | `tests/Grimoire.Server.IntegrationTests/Decks/CatalogReplacement/**` | Decision 16's catalog replacement row passes |
