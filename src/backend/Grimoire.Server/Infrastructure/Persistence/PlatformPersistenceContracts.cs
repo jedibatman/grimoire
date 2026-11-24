@@ -70,8 +70,20 @@ public interface IMigrationStep
     /// <param name="quotedWebRole">The validated web role as a quoted identifier.</param>
     IReadOnlyList<string> GrantStatements(string quotedWebRole);
 
-    /// <summary>Facts the post-grant check asserts about the web role.</summary>
+    /// <summary>
+    /// Facts the post-grant check asserts about the web role when no other step changes them;
+    /// a step that overrides <see cref="PrivilegeFactsFor"/> returns its facts for the case
+    /// where no step it depends on is registered.
+    /// </summary>
     IReadOnlyList<PrivilegeFact> PrivilegeFacts { get; }
+
+    /// <summary>
+    /// The facts the post-grant check asserts, given the <see cref="Order"/> of every
+    /// registered step. A step whose facts depend on which other steps are registered
+    /// overrides this; every other step asserts <see cref="PrivilegeFacts"/>.
+    /// </summary>
+    /// <param name="registeredOrders">The order of every registered step, this one included.</param>
+    IReadOnlyList<PrivilegeFact> PrivilegeFactsFor(IReadOnlySet<int> registeredOrders) => PrivilegeFacts;
 }
 
 /// <summary>
@@ -115,6 +127,20 @@ public static class MigrationStepOrder
     /// because <c>cards</c> references <c>catalog_prints</c>.
     /// </summary>
     public const int CollectionShape = 750;
+
+    /// <summary>
+    /// Create or verify the deck shape (manifest v1: the deck and banlist tables) and stamp
+    /// its <c>shape_versions</c> row. It runs after the catalog and collection shape steps,
+    /// because its tables reference <c>users</c>, <c>catalog_oracle_cards</c>, and
+    /// <c>catalog_prints</c>.
+    /// </summary>
+    public const int DeckShape = 800;
+
+    /// <summary>
+    /// Create or verify the Commander rules shape (the ruleset tables). It runs after the
+    /// deck shape step, whose banlist tables it grants the web role <c>INSERT</c> on.
+    /// </summary>
+    public const int RulesShape = 900;
 }
 
 /// <summary>

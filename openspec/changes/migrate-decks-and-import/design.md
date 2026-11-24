@@ -138,7 +138,7 @@ This change modifies the umbrella-assigned `deck-management-and-import`, plus `m
 
 **Naming exemption.** This change's row in `scripts/naming/terms.json` already covers `Features/Decks/**`, `tests/**/Decks/**`, `tests/Fixtures/decks/**`, `scripts/target/deck-parity/**`, `scripts/perf/decks/**`, and `DiagnosticEvents.Decks.cs`. The orchestrator adds each new path in the commit that lands it, not at archive: `Features/Catalog/Contracts/DeckCatalog*.cs` (task 3.1), `Features/Catalog/Internal/DeckSupport/**` and `tests/Grimoire.Server.IntegrationTests/Catalog/DeckSupport/**` (lane K), and `src/frontend/src/features/decks/**`, `src/frontend/src/api/decks.ts` and its test, and `src/frontend/e2e/decks-*.e2e.ts` (lane V). The lane N commit drops `scripts/target/deck-parity/**`. The archive commit removes the row (task 9.2). Lanes still write new code in canonical terms; the row mainly covers the MTG Legacy format token until those files join `formatNames.paths`.
 
-**Archive order.** This change archives after the owner's import run of its groups (task 7.3) or the owner's explicit deferral of it, after `establish-canonical-app` (the MODIFIED "One-Time Data Import" delta of Decision 1 and, if this change is the last import owner, task 7.4's REMOVED delta both need its requirement in the main spec), and before `migrate-commander-playtesting`.
+**Archive order.** This change archives after the owner's import run of its groups (task 7.3) or the owner's explicit skip of them; no group is deferred past this change's archive (umbrella Decision 2), after `establish-canonical-app` (the MODIFIED "One-Time Data Import" delta of Decision 1 and, if this change is the last import owner, task 7.4's REMOVED delta both need its requirement in the main spec), and before `migrate-commander-playtesting`.
 
 ### 3. Deck shape manifest and create-or-verify
 
@@ -433,7 +433,7 @@ The import tool (`establish-canonical-app` Decision 4) imports one table group p
 - **Unchanged:** `group_not_empty` still refuses a group whose tables hold any row, so the import must run before the owner creates a deck in the app (`decks`) or ingests a banlist (`banlists`).
 - **Tests and docs.** `node --test tools/data-import/` gains cases for each point above and the two new groups. `table-map.test.mjs` gains the one-manifest-per-shape rule. `README.md` gains both groups in its Table Groups table, drops them from the Pending bullet, and documents the later-group run (restore the kept run again, then import, verify, spot-check, and clean up).
 
-**When the owner's run happens.** Task 7.3 runs right after persistence lands (lane P, task 4.2) and the tool changes and rehearsal pass (tasks 7.1 and 7.2), and before the deck UI reaches the owner. Task 6.1, which registers the deck routes and header link on `main`, waits for task 7.3 or the owner's explicit deferral of it. A deferral is accepted knowing that a deck created in the app first makes the `decks` group refuse.
+**When the owner's run happens.** Task 7.3 runs right after persistence lands (lane P, task 4.2) and the tool changes and rehearsal pass (tasks 7.1 and 7.2), and before the deck UI reaches the owner. Task 6.1, which registers the deck routes and header link on `main`, waits for task 7.3 or the owner's explicit skip of both groups. A group is imported or skipped before this change archives, never deferred past it; once the deck UI is on `main`, a deck created in the app first would make the `decks` group refuse.
 
 ### 16. Evidence
 
@@ -496,7 +496,7 @@ The orchestrator wires each lane on merge: registrations in `DecksModule.cs` and
 
 The orchestrator regenerates both OpenAPI documents and `schema.ts` after T merges.
 
-**Slice 6, wave C (after Slice 5 merges; the route registration also after task 7.3 or the owner's deferral).** Lanes V and F may start building once Slice 5 merges. The orchestrator's route commit puts the deck UI on `main`, so it waits for the owner's import run (Decision 15). In that commit it registers the four routes with a placeholder lazy view, the header link, and the `decks` budget group (the budget script throws on a group with no lazy entry). It also adds the Problem kinds to `problem.ts` and `index.ts`, adds `view` and `group` to the e2e search-parameter allowlist, and makes `src/frontend/e2e/support/stack.ts` load the deck supplement. It adds the `scripts/perf/decks/**` tests to `test:scripts` when F lands.
+**Slice 6, wave C (after Slice 5 merges; the route registration also after task 7.3 or the owner's skip of both groups).** Lanes V and F may start building once Slice 5 merges. The orchestrator's route commit puts the deck UI on `main`, so it waits for the owner's import run (Decision 15). In that commit it registers the four routes with a placeholder lazy view, the header link, and the `decks` budget group (the budget script throws on a group with no lazy entry). It also adds the Problem kinds to `problem.ts` and `index.ts`, adds `view` and `group` to the e2e search-parameter allowlist, and makes `src/frontend/e2e/support/stack.ts` load the deck supplement. It adds the `scripts/perf/decks/**` tests to `test:scripts` when F lands.
 
 | Lane | Owns | Done when |
 | --- | --- | --- |
@@ -541,7 +541,7 @@ Each is decided here with its reason; none needs the owner.
 | D-24 | two import groups, `decks` and `banlists`, sharing the `decks` manifest, every column copied; parents missing from the source copy refuse, and parents missing from the destination get the shape's delete actions, reported and verified on both sides | this change owns the five tables; the destination catalog was imported earlier and refreshed since, so the import must end where a refresh would have left the same rows, and `omit` filters only source-missing parents |
 | D-25 | fix the report's allocation tie-break to chronological order | the old field-by-field comparison is a bug with a user-visible effect on which entry shows as owned |
 | D-26 | lanes grouped in waves with per-lane commits | every upstream dependency has landed, so the only ordering left is interface freezes |
-| D-27 | the archive waits for the owner's import run of both groups, or the owner's explicit deferral | the tool's lifetime and the main spec's one-time import requirement depend on it |
+| D-27 | the archive waits for the owner's import run of both groups, or the owner's explicit skip; no group is deferred past archive, and the last import-owning change to archive deletes the tool | the tool's lifetime and the main spec's one-time import requirement depend on it |
 | D-28 | lane I owns all of `tools/data-import/**`; a cleaned run's kept dump can be restored again for later groups; still one backup per database | the owner's run of the first groups ends with `cleanup`, and the source must not be backed up twice |
 | D-29 | the owner's import runs right after persistence lands, before the deck routes reach `main` | `group_not_empty` refuses the group once the owner has created a deck in the app |
 | D-30 | detect the rules step through a `PrivilegeFactsFor(registeredOrders)` default member on `IMigrationStep` | a step cannot depend on the step list it belongs to, and the runner already holds it |
@@ -556,7 +556,7 @@ Each is decided here with its reason; none needs the owner.
 - **Losing old-behavior detail without a harness.** The old tests and source stay readable at the tag; the parser corpus expectation keeps the most detailed vector set; review checks each ported test against its source.
 - **Resending large text on apply.** At most 128,000 bytes per apply, which is small for a local single-user app.
 - **Shared files across active changes.** Playtesting and analytics edit some of the same shared files; the one-editor-at-a-time rule and rebasing before each edit keep them mergeable.
-- **The owner creates a deck before the import.** The `decks` group then refuses as non-empty. The deck routes reach `main` only after task 7.3 or the owner's explicit deferral (Decision 15).
+- **The owner creates a deck before the import.** The `decks` group then refuses as non-empty. The deck routes reach `main` only after task 7.3 or the owner's explicit skip (Decision 15).
 - **The destination catalog lost a parent since its import.** The import applies the shape's delete actions, reports every adjusted or dropped row, and verifies against the same adjustment. Only the print-null collision refuses and stops for the owner (Decision 15).
 
 ## Migration Plan

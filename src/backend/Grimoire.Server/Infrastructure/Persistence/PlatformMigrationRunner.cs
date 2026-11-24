@@ -366,8 +366,7 @@ public sealed partial class PlatformMigrationRunner(
         IReadOnlyList<IMigrationStep> factSteps,
         CancellationToken cancellationToken)
     {
-        var facts = PlatformFacts(_ownedTables)
-            .Concat(factSteps.SelectMany(static step => step.PrivilegeFacts));
+        var facts = PlatformFacts(_ownedTables).Concat(StepPrivilegeFacts(factSteps));
         var violations = new List<string>();
 
         foreach (var fact in facts)
@@ -387,6 +386,18 @@ public sealed partial class PlatformMigrationRunner(
         }
 
         return violations;
+    }
+
+    /// <summary>
+    /// The facts of <paramref name="factSteps"/>, each asked with the order of every
+    /// registered step, so a step can depend on which other steps are registered
+    /// without resolving them.
+    /// </summary>
+    internal IReadOnlyList<PrivilegeFact> StepPrivilegeFacts(IEnumerable<IMigrationStep> factSteps)
+    {
+        IReadOnlySet<int> registeredOrders = _steps.Select(static step => step.Order).ToHashSet();
+
+        return [.. factSteps.SelectMany(step => step.PrivilegeFactsFor(registeredOrders))];
     }
 
     internal IReadOnlyList<IMigrationStep> Steps => _steps;

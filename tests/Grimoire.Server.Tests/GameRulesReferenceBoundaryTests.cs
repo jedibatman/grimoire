@@ -14,8 +14,7 @@ namespace Grimoire.Server.Tests;
 /// <summary>
 /// Only the Decks and Playtesting features may reference the pure rules library, in signatures
 /// or in method bodies (including async and iterator state machines and top-level statements).
-/// The server has no reference yet, so the server rules pass trivially until a feature adds one;
-/// the probe namespace proves the rules report a disallowed consumer.
+/// The probe namespace proves the rules report a disallowed consumer.
 /// </summary>
 public sealed class GameRulesReferenceBoundaryTests
 {

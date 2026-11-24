@@ -30,6 +30,7 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
 COPY global.json .editorconfig ./
 COPY src/backend/Directory.Build.props src/backend/Directory.Packages.props src/backend/
 COPY src/backend/Grimoire.Server/Grimoire.Server.csproj src/backend/Grimoire.Server/
+COPY src/backend/Grimoire.GameRules/Grimoire.GameRules.csproj src/backend/Grimoire.GameRules/
 RUN --mount=type=cache,id=grimoire-nuget,target=/root/.nuget/packages \
     dotnet restore src/backend/Grimoire.Server/Grimoire.Server.csproj
 

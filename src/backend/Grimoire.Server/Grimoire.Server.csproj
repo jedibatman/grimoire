@@ -45,6 +45,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The pure MTG rules library; only Decks and Playtesting may reference its types. -->
+    <ProjectReference Include="../Grimoire.GameRules/Grimoire.GameRules.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The checked-in contract is a build artifact for the browser, not runtime content. -->
     <Content Update="openapi/**" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
     <!-- /api/openapi serves the reviewed public contract from these embedded bytes. -->

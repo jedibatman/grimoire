@@ -292,7 +292,7 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
             cancellationToken);
 
         var required = PlatformMigrationRunner.PlatformFacts([])
-            .Concat(runner.Steps.SelectMany(static step => step.PrivilegeFacts))
+            .Concat(runner.StepPrivilegeFacts(runner.Steps))
             .Where(static fact => fact.Violation.StartsWith("it lacks", StringComparison.Ordinal))
             .Select(static fact => fact.Violation)
             .Where(static violation => !violation.Contains("sequence an identity table", StringComparison.Ordinal))
