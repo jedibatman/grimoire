@@ -1,0 +1,15 @@
+{
+  "description": "Deck performance workloads (design Decision 16), run by perf.mjs against the release image in the grimoire-validate project with web and db each limited to 2 CPUs and 2 GiB. Client shape: 5 warm-ups, then 3 repetitions of 20 requests at concurrency 1, over one browser session. A workload passes when every repetition's p95 is within budgetMs and every request answers expectStatus (and, for a preview, is complete with every row resolved). The fixture is three Commander decks created through /app-api/decks from catalog names: the workspace deck (one commander and workspaceEntries mainboard entries), an identical entry-change deck, and the apply deck. Lists are Commander-shaped and exactly shortListLines or longListLines lines long, headers included. Previews run in replace_all mode against the workspace deck. Each apply is preceded by an untimed preview whose fingerprints it presents, and alternates two disjoint lists so every apply replaces the whole deck. Each entry change sets one entry's quantity, 2 then 1.",
+  "warmups": 5,
+  "repetitions": 3,
+  "requestsPerRepetition": 20,
+  "concurrency": [1],
+  "fixture": { "workspaceEntries": 100, "shortListLines": 100, "longListLines": 1000 },
+  "workloads": [
+    { "id": "workspace-read", "kind": "workspace-read", "expectStatus": 200, "budgetMs": 300 },
+    { "id": "preview-100", "kind": "preview", "list": "short", "expectStatus": 200, "budgetMs": 500 },
+    { "id": "preview-1000", "kind": "preview", "list": "long", "expectStatus": 200, "budgetMs": 2000 },
+    { "id": "apply-replace-all-100", "kind": "apply", "expectStatus": 200, "budgetMs": 750 },
+    { "id": "entry-change", "kind": "entry-quantity", "expectStatus": 200, "budgetMs": 200 }
+  ]
+}
