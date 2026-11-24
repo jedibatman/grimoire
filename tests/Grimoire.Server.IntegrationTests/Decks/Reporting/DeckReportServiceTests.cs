@@ -219,6 +219,17 @@ public sealed class DeckReportServiceTests(PostgreSqlFixture fixture)
 
         var report = (await host.BuiltAsync(await host.ReadRequestAsync(deck))).Report;
 
+        // Entries list by the card name the read supplies, not by identifier: Wear // Tear
+        // has the lowest identifier, and the probes' identifiers follow their seeding order.
+        Assert.Equal(
+            [Probe(10), Probe(11), Probe(14), Probe(12), Probe(13), Probe(15), WearTear],
+            report.Entries.Select(static entry => entry.Entry.OracleCardId));
+
+        // A stored price ending in zero keeps its scale through the read and the multiplication.
+        var emptyColors = EntryFor(report, Probe(11));
+        Assert.Equal("1.00", emptyColors.UnitPriceUsd?.ToString(CultureInfo.InvariantCulture));
+        Assert.Equal("2.00", emptyColors.MissingValueUsd?.ToString(CultureInfo.InvariantCulture));
+
         Assert.Equal(28, report.TotalRequiredQuantity);
         Assert.Equal(
             [("0", 1L), ("1", 0L), ("2", 4L), ("3", 7L), ("4", 0L), ("5", 5L), ("6+", 2L)],

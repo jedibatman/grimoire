@@ -54,6 +54,7 @@ internal sealed class DeckReportTestHost : IAsyncDisposable
     private readonly ServiceProvider _services;
     private readonly List<Guid> _users = [];
     private readonly List<Guid> _oracleCards = [];
+    private readonly List<Guid> _prints = [];
 
     private DeckReportTestHost(DeckCatalogTestHost catalog, ServiceProvider services, bool collectionUnavailable)
     {
@@ -235,11 +236,13 @@ internal sealed class DeckReportTestHost : IAsyncDisposable
     }
 
     /// <summary>
-    /// Copies <paramref name="sourcePrintId"/> as a new print of the same Oracle card, at its
-    /// own price; <see cref="DeleteCatalogRowsAsync"/> or dispose (through its card) removes it.
+    /// Copies <paramref name="sourcePrintId"/> as a new print (of another Oracle card when
+    /// given), at <paramref name="priceUsd"/>; dispose removes it.
     /// </summary>
-    public Task CopyPrintAsync(Guid sourcePrintId, Guid printId, Guid? oracleCardId = null, string? name = null, decimal? priceUsd = null) =>
-        ExecuteAsync(
+    public async Task CopyPrintAsync(Guid sourcePrintId, Guid printId, Guid? oracleCardId = null, string? name = null, decimal? priceUsd = null)
+    {
+        _prints.Add(printId);
+        await ExecuteAsync(
             """
             INSERT INTO public.catalog_prints
             SELECT (jsonb_populate_record(
@@ -259,6 +262,7 @@ internal sealed class DeckReportTestHost : IAsyncDisposable
             new NpgsqlParameter("name", NpgsqlDbType.Varchar) { Value = (object?)name ?? DBNull.Value },
             new NpgsqlParameter("price", NpgsqlDbType.Numeric) { Value = (object?)priceUsd ?? DBNull.Value },
             Uuid("source", sourcePrintId));
+    }
 
     /// <summary>
     /// Deletes Oracle cards and prints as a catalog replacement would, cascading to the deck
@@ -338,7 +342,7 @@ internal sealed class DeckReportTestHost : IAsyncDisposable
             await ExecuteAsync(
                 "DELETE FROM public.users WHERE id = ANY(@ids)",
                 new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = _users.ToArray() });
-            await DeleteCatalogRowsAsync(_oracleCards, []);
+            await DeleteCatalogRowsAsync(_oracleCards, _prints);
         }
         finally
         {
