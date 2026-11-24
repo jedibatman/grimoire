@@ -59,7 +59,7 @@ The system SHALL provide one browser access entry for first-time and returning e
 - **THEN** the system pre-fills the current account email in a read-only browser field and hides external-provider choices, without treating that presentation-only field as a server-side equality check on a crafted submission
 
 ### Requirement: Durable Browser Session Lifecycle
-The system SHALL back each authenticated browser session with an opaque persisted session record whose maximum validity is 14 days. It SHALL offer browser-session-only sign-in and an optional 14-day remembered device, SHALL integrity-protect the session cookie with a `SameSite=Lax` policy, SHALL issue a replacement session for an active session that is at least seven days old, and SHALL keep the authentication time needed for recent-authentication checks. The application keeps no live browser connections, so logout and session revocation have no connection to disconnect.
+The system SHALL back each authenticated browser session with an opaque persisted session record whose maximum validity is 14 days. It SHALL offer browser-session-only sign-in and an optional 14-day remembered device, SHALL integrity-protect the session cookie with a `SameSite=Lax` policy, SHALL issue a replacement session for an active session that is at least seven days old, and SHALL keep the authentication time needed for recent-authentication checks. The application keeps no live browser connections; if a runtime associates live browser connections with a session, logout and session revocation MUST disconnect them.
 
 #### Scenario: Set the browser session cookie
 - **WHEN** the system sets its session cookie, whether browser-session-only or for a remembered device

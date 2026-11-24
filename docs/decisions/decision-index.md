@@ -12,7 +12,7 @@ Each record is a file named `NNNN-kebab-title.md`, numbered in order and never r
 - `Superseded by`: a link to the successor record, only when superseded.
 - `Related`: links to main spec requirements and archived OpenSpec changes.
 
-The body has `## Context`, `## Decision`, and `## Consequences` sections. A record that is not current adds `## Becomes Current When`, which says what must happen first. A record may add other sections its decision needs, such as `## Reassessment Trigger`.
+The body has `## Context`, `## Decision`, and `## Consequences` sections. A record that is not current adds `## Becomes Current When`, which names the change that makes it current and what must happen first. A record may add other sections its decision needs, such as `## Reassessment Trigger`.
 
 ## Status And Current State
 

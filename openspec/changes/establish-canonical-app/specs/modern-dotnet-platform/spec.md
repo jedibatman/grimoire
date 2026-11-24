@@ -122,7 +122,7 @@ The application SHALL use five separately owned database contexts, all connected
 - **Owned catalog tables:** `CatalogDbContext` maps `catalog_imports`, `catalog_sets`, `catalog_oracle_cards`, `catalog_prints`, `catalog_pricing_refreshes`, and `catalog_refresh_signal_evaluations` in `public`, and MUST exclude them from EF Core migrations and `EnsureCreated`. Only the migration role's catalog shape step MAY create or verify them. Application code MAY read or write them only while the database marker matches the current server identity and database and the `catalog` row of `grimoire_platform.shape_versions` names the current catalog manifest version.
 - **Catalog shape manifest v1:** one checked-in exact manifest (`CatalogShape.v1.json`) MUST describe each of the six tables' columns, types, nullability, defaults, primary key, declared foreign keys, checks, and indexes, and require `pg_trgm` and `fuzzystrmatch` in `public`. It MUST include a nullable `job_id bigint` on `catalog_imports` and `catalog_pricing_refreshes` and a nullable `snapshot_job_id bigint` on `catalog_refresh_signal_evaluations`, each referencing `grimoire_operations.jobs(id) ON DELETE SET NULL` with an index of its own, and the `ix_catalog_*` read indexes that the read evidence admits. The manifest has no optional element.
 - **Create and verify:** the catalog shape step MUST run in `migrate` under the existing advisory lock and preflight, after the platform migrations (including `shape_versions`), the identity shape step, and the Operations migration step, and before grants. On a database that has none of the six tables, it MUST create the v1 shape. When all six exist, it MUST verify v1 exactly. A partial table set, or a full set that does not match v1, MUST be refused with the differing object class, and the refusal MUST change nothing.
-- **Catalog preflight:** the step's read-only preflight MUST tolerate a missing `shape_versions` table and a missing `grimoire_operations` schema on a first run. When any of the six tables exists, it MUST require the migration role to own all six, and refuse otherwise with the object class `ownership`. Every catalog refusal MUST happen in preflight, before any step of the run writes. A successful step MUST stamp the `catalog` row with the manifest version and the time. A later catalog shape change MUST ship as the next manifest version with a versioned upgrade step in `migrate`.
+- **Catalog preflight:** the step's read-only preflight MUST tolerate a missing `shape_versions` table and a missing `grimoire_operations` schema on a first run. When any of the six tables exists, it MUST require the migration role to own all six, and refuse otherwise with the object class `ownership`. Every refusal of an existing catalog shape MUST happen in preflight, before any step of the run writes. A successful step MUST stamp the `catalog` row with the manifest version and the time. A later catalog shape change MUST ship as the next manifest version with a versioned upgrade step in `migrate`.
 - **Owned collection table:** `CollectionDbContext` maps `public.cards` and MUST exclude it from EF Core migrations and `EnsureCreated`. Only the migration role's collection shape step, ordered after the catalog shape step, MAY create or verify it, as the Collection Feature And Collection Table requirement specifies, and the step SHALL stamp the `collection` row of `grimoire_platform.shape_versions`.
 - **Shape versions:** a platform migration MUST create `grimoire_platform.shape_versions` (`shape text` primary key, `manifest_version text`, `stamped_at timestamptz`). The identity shape keeps its version in the database marker.
 - **Extensions:** extensions are per database. The migration role MUST install `pg_trgm` and `fuzzystrmatch` in `public` when the database does not have them, and MUST only verify them when the database already has them. The web role MUST NOT install an extension.
@@ -272,3 +272,53 @@ The application backend SHALL implement the collection in one `Collection` featu
 
 - **WHEN** a registered mutation observer throws after a collection mutation commits
 - **THEN** the mutation stays committed and the request succeeds
+
+### Requirement: Pure Game Rules Library
+The application SHALL host its MTG rules kernel in one pure class library, `Grimoire.GameRules`, beside the single ASP.NET Core composition root. The library is the only backend project that is not the composition root, and it SHALL NOT be a feature, a feature module, or an independently deployed service.
+
+- **References:** the library MUST have no package or project references, MUST reference only assemblies of the shared .NET framework, and MUST use only allowlisted framework types and members. It therefore cannot reference ASP.NET Core, EF Core, Npgsql, `Microsoft.Extensions.*`, or `Grimoire.Server`.
+- **Ambient state:** it MUST NOT read a clock, a random source, the environment, the file system, or the network. It MUST NOT convert to or from local time. It MUST NOT hold mutable static state, and a static array counts as mutable.
+- **Culture:** it MUST NOT use the current culture. Culture-sensitive comparison, formatting, and case-mapping calls SHALL fail the build, and no library source, project setting, or applicable analyzer configuration MAY suppress or lower those rules. Numbers SHALL be formatted only with the invariant culture, and case-insensitive regular expressions SHALL NOT be used.
+- **Ordering:** no hash code SHALL decide an order or an output. The library MUST NOT use a hash-ordered collection (a hashed dictionary or set, whether immutable, frozen, concurrent, or mutable), because such collections enumerate in an order that varies by process. Every keyed collection SHALL be a sorted collection with ordinal string comparison. Ordinal comparison through the framework's ordinal comparer SHALL be the only string ordering. Every sort SHALL be stable and SHALL name its comparer; unstable sorts, and sorts or minimums or maximums that fall back to a default comparer for strings or generic keys, are forbidden.
+- **Vocabulary:** the identifiers and comments of the library's and its tests' sources SHALL NOT name an earlier implementation, its languages or runtimes, or migration-only vocabulary. String literals and test data are exempt, so card and format names stay usable.
+- **Public surface:** its public types and members SHALL be pinned by a checked-in surface list, so that every change to them is reviewed.
+- **Consumers:** only the `Decks` and `Playtesting` features MAY reference the library, through its public surface. The reference rule SHALL inspect method bodies, including asynchronous methods and top-level statements, as well as signatures.
+- **Enforcement:** architecture tests SHALL enforce each rule. The scans SHALL read every metadata table that can name a type or member, include compiler-generated code, and fall back to source scans where compiled metadata cannot show a rule. Each scan SHALL be proven against probe types or files that it must report exactly.
+
+#### Scenario: The library references a forbidden assembly
+- **WHEN** the architecture tests find a package or project reference in the library project, a referenced assembly outside the shared framework, or a referenced type or member outside the allowlist
+- **THEN** the tests fail and name the reference
+
+#### Scenario: The library calls an ambient source
+- **WHEN** the IL scan finds a member reference to a clock, local-time conversion, random source, environment, file, network, thread, current-culture, or hash-code API
+- **THEN** the tests fail and name the calling type and member
+
+#### Scenario: The library uses a hash-ordered collection or a non-ordinal string order
+- **WHEN** the scans find any of these:
+  - a reference to a hashed dictionary or set type;
+  - a sorted collection created without the library's ordinal comparer;
+  - an unstable sort;
+  - a comparer-less sort, minimum, maximum, or binary search over strings or generic keys;
+  - a string comparison other than the ordinal comparer;
+  - a case-insensitive regular expression.
+- **THEN** the tests fail and name the calling type and member or the source file
+
+#### Scenario: A build setting weakens the analyzers
+- **WHEN** the library project, a library source file, or an analyzer configuration file that applies to the library suppresses a warning, stops treating warnings as errors, overrides the analysis level or mode, lowers a diagnostic's severity, or sets a code-quality option
+- **THEN** the tests fail and name the file and setting
+
+#### Scenario: Sources use replaced-technology vocabulary
+- **WHEN** the vocabulary scan finds a banned word in an identifier or comment of a library or library-test source file
+- **THEN** the tests fail and name the file, line, and word
+
+#### Scenario: The public surface changes
+- **WHEN** a public type or member of the library is added, removed, or changed without updating the checked-in surface list
+- **THEN** the surface test fails until the list is updated in a reviewed change
+
+#### Scenario: Another feature references the library
+- **WHEN** a feature other than `Decks` or `Playtesting` references a type from `Grimoire.GameRules`, in a signature, a method body, or an asynchronous method
+- **THEN** the architecture tests fail
+
+#### Scenario: A scan misses a probe
+- **WHEN** a purity, vocabulary, or reference-boundary scan runs over its probes
+- **THEN** it reports exactly the violations the probes contain, or the tests fail

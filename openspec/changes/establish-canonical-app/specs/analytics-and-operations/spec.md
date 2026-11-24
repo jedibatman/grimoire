@@ -191,7 +191,7 @@ The system SHALL serve the operator console through these session-authenticated 
 
 Each section MUST load independently, and a failing source MUST render its own degraded state. Smart-signal evidence that does not load within 250 ms MUST render as degraded. Until the analytics capability provides them, product-access controls, usage summaries, and analytics-snapshot diagnostics MUST be absent rather than shown as empty or zero.
 
-**Stale scan.** The scan keeps the baseline's best-effort behavior. It discards `catalog.refresh` and `catalog.pricing_refresh` jobs that have been `executing` for more than two hours, appends a stale diagnostic, and fails any linked `started` audit. It does not re-check eligibility transactionally.
+**Stale scan.** The scan is best-effort. It discards `catalog.refresh` and `catalog.pricing_refresh` jobs that have been `executing` for more than two hours, appends a stale diagnostic, and fails any linked `started` audit. It does not re-check eligibility transactionally.
 
 **Recovery.** Retry and cancel MUST apply only to `catalog.refresh` and `catalog.pricing_refresh` jobs and MUST treat any other kind as missing. They MUST lock the job row before touching the scheduler, re-check eligibility, and log the actor and outcome. A missing or ineligible job MUST change nothing.
 
