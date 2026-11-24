@@ -19,6 +19,7 @@
 --   Newmoon Herald: Commander legality not_legal (a pre-release placeholder); a gameplay print
 --     released 2026-11-20, an earlier art-series print, and an undated print.
 --   Dawnward Pilgrim: first released 2019-05-03 and reprinted 2026-11-20.
+--   Éclat Warden: a name that starts with an uppercase accented letter, matched case-insensitively.
 --
 -- It sets no import source time and touches no catalog_imports row: tests that need a catalog
 -- data date set it per test. It holds no psql meta-commands, roles, or grants, and creates,
@@ -316,6 +317,19 @@ VALUES
     2,
     0,
     '{"border_color": "black", "cmc": 2.0, "collector_number": "151", "color_identity": ["G"], "colors": ["G"], "digital": false, "finishes": ["nonfoil"], "frame": "2015", "games": ["paper"], "id": "d0000000-0000-4000-8000-000000001052", "keywords": ["Reach"], "lang": "en", "layout": "normal", "legalities": {"commander": "legal", "modern": "legal", "pauper": "legal", "pioneer": "legal", "vintage": "legal"}, "mana_cost": "{1}{G}", "name": "Dawnward Pilgrim", "object": "card", "oracle_id": "d0000000-0000-4000-8000-000000000051", "oracle_text": "Reach", "power": "1", "prices": {"usd": "0.25"}, "rarity": "common", "released_at": "2026-11-20", "set": "glm", "set_name": "Gloamwood Trials", "set_type": "expansion", "toughness": "3", "type_line": "Creature — Elf Pilgrim"}'::jsonb,
+    TIMESTAMP '2026-01-15 00:00:00',
+    TIMESTAMP '2026-01-15 00:00:00'),
+(
+    'd0000000-0000-4000-8000-000000000061',
+    'mtg',
+    'scryfall',
+    'Éclat Warden',
+    '{}'::character varying(255)[],
+    'éclat warden',
+    'd0000000-0000-4000-8000-000000001061',
+    1,
+    0,
+    '{"border_color": "black", "cmc": 3.0, "collector_number": "61", "color_identity": ["W"], "colors": ["W"], "digital": false, "finishes": ["nonfoil"], "frame": "2015", "games": ["paper"], "id": "d0000000-0000-4000-8000-000000001061", "keywords": ["First strike"], "lang": "en", "layout": "normal", "legalities": {"commander": "legal", "modern": "legal", "pauper": "legal", "pioneer": "legal", "vintage": "legal"}, "mana_cost": "{2}{W}", "name": "Éclat Warden", "object": "card", "oracle_id": "d0000000-0000-4000-8000-000000000061", "oracle_text": "First strike", "power": "3", "prices": {"usd": "0.25"}, "rarity": "common", "released_at": "2024-02-02", "set": "glm", "set_name": "Gloamwood Trials", "set_type": "expansion", "toughness": "2", "type_line": "Creature — Human Knight"}'::jsonb,
     TIMESTAMP '2026-01-15 00:00:00',
     TIMESTAMP '2026-01-15 00:00:00');
 
@@ -3277,5 +3291,41 @@ VALUES
     false,
     false,
     '{"border_color": "black", "cmc": 2.0, "collector_number": "151", "color_identity": ["G"], "colors": ["G"], "digital": false, "finishes": ["nonfoil"], "frame": "2015", "games": ["paper"], "id": "d0000000-0000-4000-8000-000000001052", "keywords": ["Reach"], "lang": "en", "layout": "normal", "legalities": {"commander": "legal", "modern": "legal", "pauper": "legal", "pioneer": "legal", "vintage": "legal"}, "mana_cost": "{1}{G}", "name": "Dawnward Pilgrim", "object": "card", "oracle_id": "d0000000-0000-4000-8000-000000000051", "oracle_text": "Reach", "power": "1", "prices": {"usd": "0.25"}, "rarity": "common", "released_at": "2026-11-20", "set": "glm", "set_name": "Gloamwood Trials", "set_type": "expansion", "toughness": "3", "type_line": "Creature — Elf Pilgrim"}'::jsonb,
+    TIMESTAMP '2026-01-15 00:00:00',
+    TIMESTAMP '2026-01-15 00:00:00'),
+(
+    'd0000000-0000-4000-8000-000000001061',
+    'd0000000-0000-4000-8000-000000000061',
+    'mtg',
+    'scryfall',
+    'Éclat Warden',
+    '{}'::character varying(255)[],
+    'GLM',
+    'Gloamwood Trials',
+    '61',
+    DATE '2024-02-02',
+    'expansion',
+    'normal',
+    'common',
+    NULL,
+    NULL,
+    'éclat warden',
+    NULL,
+    NULL,
+    NULL,
+    false,
+    false,
+    NULL,
+    'd0000000-0000-4000-8000-000000001061',
+    0.25,
+    NULL,
+    NULL,
+    NULL,
+    NULL,
+    NULL,
+    true,
+    false,
+    false,
+    '{"border_color": "black", "cmc": 3.0, "collector_number": "61", "color_identity": ["W"], "colors": ["W"], "digital": false, "finishes": ["nonfoil"], "frame": "2015", "games": ["paper"], "id": "d0000000-0000-4000-8000-000000001061", "keywords": ["First strike"], "lang": "en", "layout": "normal", "legalities": {"commander": "legal", "modern": "legal", "pauper": "legal", "pioneer": "legal", "vintage": "legal"}, "mana_cost": "{2}{W}", "name": "Éclat Warden", "object": "card", "oracle_id": "d0000000-0000-4000-8000-000000000061", "oracle_text": "First strike", "power": "3", "prices": {"usd": "0.25"}, "rarity": "common", "released_at": "2024-02-02", "set": "glm", "set_name": "Gloamwood Trials", "set_type": "expansion", "toughness": "2", "type_line": "Creature — Human Knight"}'::jsonb,
     TIMESTAMP '2026-01-15 00:00:00',
     TIMESTAMP '2026-01-15 00:00:00');

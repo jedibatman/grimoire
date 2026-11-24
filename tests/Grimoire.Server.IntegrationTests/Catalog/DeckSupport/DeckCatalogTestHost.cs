@@ -181,23 +181,47 @@ internal sealed class DeckCatalogTestHost : IAsyncDisposable
         }
     }
 
-    /// <summary>Records every command text the card reader's context sends.</summary>
+    /// <summary>
+    /// Records every command text the card reader's context sends and, when asked, the
+    /// transaction isolation and read-only setting each one runs under.
+    /// </summary>
     internal sealed class StatementCapture : DbCommandInterceptor
     {
+        private const string TransactionModeSql =
+            "SELECT current_setting('transaction_isolation'), current_setting('transaction_read_only'), now()::text";
+
         private readonly ConcurrentQueue<string> _statements = new();
+        private readonly ConcurrentQueue<(string Isolation, string ReadOnly, string TransactionStart)> _transactionModes = new();
 
         public IReadOnlyList<string> All => [.. _statements];
 
-        public void Clear() => _statements.Clear();
+        /// <summary>The isolation, read-only setting, and transaction start time observed just before each recorded statement.</summary>
+        public IReadOnlyList<(string Isolation, string ReadOnly, string TransactionStart)> TransactionModes => [.. _transactionModes];
 
-        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+        public bool RecordTransactionModes { get; set; }
+
+        public void Clear()
+        {
+            _statements.Clear();
+            _transactionModes.Clear();
+        }
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command,
             CommandEventData eventData,
             InterceptionResult<DbDataReader> result,
             CancellationToken cancellationToken = default)
         {
             _statements.Enqueue(command.CommandText);
-            return ValueTask.FromResult(result);
+            if (RecordTransactionModes)
+            {
+                await using var probe = TransactionModeProbe(command);
+                await using var reader = await probe.ExecuteReaderAsync(cancellationToken);
+                Assert.True(await reader.ReadAsync(cancellationToken));
+                _transactionModes.Enqueue((reader.GetString(0), reader.GetString(1), reader.GetString(2)));
+            }
+
+            return result;
         }
 
         public override InterceptionResult<DbDataReader> ReaderExecuting(
@@ -206,7 +230,24 @@ internal sealed class DeckCatalogTestHost : IAsyncDisposable
             InterceptionResult<DbDataReader> result)
         {
             _statements.Enqueue(command.CommandText);
+            if (RecordTransactionModes)
+            {
+                using var probe = TransactionModeProbe(command);
+                using var reader = probe.ExecuteReader();
+                Assert.True(reader.Read());
+                _transactionModes.Enqueue((reader.GetString(0), reader.GetString(1), reader.GetString(2)));
+            }
+
             return result;
+        }
+
+        /// <summary>A probe on the intercepted command's own connection and transaction.</summary>
+        private static NpgsqlCommand TransactionModeProbe(DbCommand command)
+        {
+            return new NpgsqlCommand(
+                TransactionModeSql,
+                (NpgsqlConnection)command.Connection!,
+                (NpgsqlTransaction?)command.Transaction);
         }
     }
 

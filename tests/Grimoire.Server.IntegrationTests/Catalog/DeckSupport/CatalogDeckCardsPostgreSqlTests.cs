@@ -159,6 +159,34 @@ public sealed class CatalogDeckCardsPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Contains("LEFT JOIN LATERAL", statements[1], StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task EveryReadRunsInOneReadOnlyRepeatableReadTransaction()
+    {
+        await using var host = await CreateAsync(fixture);
+        await host.SetCatalogDataTimeAsync(new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc));
+        try
+        {
+            host.Statements.Clear();
+            host.Statements.RecordTransactionModes = true;
+
+            // The date, the cards, the prints, and the fallback read for Newmoon Herald.
+            await host.CardsAsync([Atraxa, NewmoonHerald], [AtraxaDoubleMasters]);
+
+            Assert.Equal(4, host.Statements.All.Count);
+            var modes = host.Statements.TransactionModes;
+            Assert.Equal(4, modes.Count);
+            Assert.All(modes, static mode => Assert.Equal(("repeatable read", "on"), (mode.Isolation, mode.ReadOnly)));
+
+            // now() is the transaction's start time, so one value means one transaction.
+            Assert.Single(modes.Select(static mode => mode.TransactionStart).Distinct());
+        }
+        finally
+        {
+            host.Statements.RecordTransactionModes = false;
+            await host.SetCatalogDataTimeAsync(null);
+        }
+    }
+
     [Theory]
     [InlineData(19, true)]
     [InlineData(20, true)]

@@ -35,6 +35,7 @@ public sealed class CatalogImportResolverPostgreSqlTests(PostgreSqlFixture fixtu
     private static readonly Guid TwinSentryBlue = Guid.Parse("d0000000-0000-4000-8000-000000000022");
     private static readonly Guid HollowLantern = Guid.Parse("d0000000-0000-4000-8000-000000000031");
     private static readonly Guid HollowLanternUpperA = Guid.Parse("d0000000-0000-4000-8000-000000001033");
+    private static readonly Guid EclatWarden = Guid.Parse("d0000000-0000-4000-8000-000000000061");
 
     [Theory]
     [InlineData("Lightning Bolt")]
@@ -50,6 +51,20 @@ public sealed class CatalogImportResolverPostgreSqlTests(PostgreSqlFixture fixtu
         AssertResolved(row, LightningBolt, "Lightning Bolt", matchedByPrintHint: false);
         Assert.Null(row.CatalogPrintId);
         Assert.Empty(row.Warnings);
+    }
+
+    [Theory]
+    [InlineData("Éclat Warden")]
+    [InlineData("éclat warden")]
+    [InlineData("ÉCLAT WARDEN")]
+    [InlineData("  éCLAT   Warden ")]
+    public async Task AnAccentedNameResolvesInAnyCase(string name)
+    {
+        await using var host = await CreateAsync(fixture);
+
+        // The stored name starts with an uppercase accented letter, so PostgreSQL lower() must
+        // lowercase it as the in-memory normalization lowercases the import name.
+        AssertResolved(Assert.Single(await host.ResolvedRowsAsync(Row(name))), EclatWarden, "Éclat Warden", matchedByPrintHint: false);
     }
 
     [Theory]

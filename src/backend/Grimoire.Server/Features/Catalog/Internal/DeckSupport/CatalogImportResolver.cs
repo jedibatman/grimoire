@@ -47,6 +47,7 @@ internal sealed class CatalogImportResolver(ICatalogReadiness readiness) : ICata
     /// runs collapsed, equals a requested key. Each card's names are normalized once and
     /// joined to the keys, so the cost does not grow with keys times cards.
     /// </summary>
+    // Matching relies on PostgreSQL lower() agreeing with TextCaseMapping.Downcase, which keys the import names.
     internal const string NameSql = """
         SELECT DISTINCT named.name_key, named.id, named.name
         FROM (
