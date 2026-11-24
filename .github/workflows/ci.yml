@@ -55,6 +55,12 @@ jobs:
       - name: Check documentation
         run: pnpm run check:docs
 
+      - name: Test naming guard
+        run: pnpm run test:naming
+
+      - name: Check naming
+        run: pnpm run check:naming
+
   # These jobs split the single local gate, `pnpm validate`, and deploy nothing.
 
   backend:
