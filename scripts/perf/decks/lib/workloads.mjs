@@ -18,8 +18,9 @@ export function redactPath(path) {
 
 /**
  * A request source for one workload. `await next()` returns the timed request
- * `{ method, path, body, check? }`; `check(response)` returns a problem or null for a response
- * whose status already matched. A source may send untimed requests through `send` first.
+ * `{ method, path, body, check?, after? }`; `check(response)` returns a problem or null for a
+ * response whose status already matched, and `after(response)` sees every response the timed
+ * request got. A source may send untimed requests through `send` first.
  *
  * `dataset` holds what the fixture made: `decks.workspace`, `decks.entries`, and `decks.apply`
  * identifiers, `entryIds` of the entry-change deck, and `lists` from buildLists.
@@ -42,15 +43,16 @@ export function requestSource(workload, dataset, send) {
       return { next: async () => ({ method: 'POST', path: `${DECKS_PREFIX}/${dataset.decks.workspace}/import/preview`, body, check }) }
     }
     case 'apply': {
-      // The apply deck starts on shortA; requests alternate shortB, shortA, ... so each apply
-      // replaces every entry and the commander. Each is preceded by an untimed preview of the
-      // same text against the deck as it is, whose fingerprints the apply then presents.
-      const lists = [dataset.lists.shortB, dataset.lists.shortA]
+      // The apply deck starts on shortA. Each apply targets the list the deck does not hold,
+      // so it replaces every entry and the commander; the held list changes only after a 200,
+      // so a failed apply is retried with the same target rather than becoming a no-op. Each
+      // is preceded by an untimed preview of the target against the deck as it is, whose
+      // fingerprints the apply then presents.
+      let held = dataset.lists.shortA
       const path = `${DECKS_PREFIX}/${dataset.decks.apply}/import`
       return {
         next: async () => {
-          const list = lists[index % lists.length]
-          index += 1
+          const list = held === dataset.lists.shortA ? dataset.lists.shortB : dataset.lists.shortA
           const preview = await send({ method: 'POST', path: `${path}/preview`, body: JSON.stringify({ mode: IMPORT_MODE, text: list.text }) })
           const problems = preview.status === 200 ? previewProblems(preview.body, list) : [`HTTP ${String(preview.status)}`]
           if (problems.length > 0) {
@@ -62,7 +64,12 @@ export function requestSource(workload, dataset, send) {
             deckFingerprint: preview.body.deckFingerprint,
             previewFingerprint: preview.body.previewFingerprint,
           })
-          return { method: 'POST', path: `${path}/apply`, body }
+          const after = (response) => {
+            if (response.status === 200) {
+              held = list
+            }
+          }
+          return { method: 'POST', path: `${path}/apply`, body, after }
         },
       }
     }
@@ -102,6 +109,7 @@ export async function timedRequest(workload, source, send, now) {
   try {
     const response = await send(request)
     const ms = now() - started
+    request.after?.(response)
     let error = null
     if (response.status !== workload.expectStatus) {
       error = `HTTP ${String(response.status)}`
@@ -114,11 +122,14 @@ export async function timedRequest(workload, source, send, now) {
   }
 }
 
-/** One repetition of `count` sequential requests: percentiles of the timed samples and errors. */
+/**
+ * One repetition of `count` sequential requests: percentiles of the timed samples, errors, and
+ * throughput. `durationSeconds` is the timed requests' total, so untimed work such as the
+ * preview before an apply stays out of `durationSeconds` and `requestsPerSecond`.
+ */
 export async function repetition(workload, source, send, count, now) {
   const samples = []
   const errors = []
-  const started = now()
   for (let issued = 0; issued < count; issued += 1) {
     const sample = await timedRequest(workload, source, send, now)
     if (sample.ms !== null) {
@@ -128,13 +139,13 @@ export async function repetition(workload, source, send, count, now) {
       errors.push({ method: sample.method, path: sample.path === null ? null : redactPath(sample.path), status: sample.status, error: sample.error })
     }
   }
-  const seconds = (now() - started) / 1000
+  const seconds = samples.reduce((sum, ms) => sum + ms, 0) / 1000
   return {
     ...summarizeLatencies(samples),
     errors: errors.length,
     errorSamples: errors.slice(0, 5),
     durationSeconds: round3(seconds),
-    requestsPerSecond: seconds > 0 ? round3(count / seconds) : null,
+    requestsPerSecond: seconds > 0 ? round3(samples.length / seconds) : null,
   }
 }
 

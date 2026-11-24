@@ -13,19 +13,22 @@
 // in grimoire-validate (the shared guard refuses the protected project, container, and volume),
 // and refuses unless each is limited to 2 CPUs and 2 GiB (--allow-unlimited records the run
 // anyway, marked unlimited). It reads card names from the catalog with a read-only
-// `docker exec … psql` (fixture.sql), signs in one fresh user, creates the fixture decks through
-// /app-api/decks, checks them and both lists' previews, runs the workloads, and deletes the
-// decks unless --keep-fixture. A miss is recorded, never tuned away; the exit code is 1.
+// `docker exec … psql` (fixture.sql), signs in one fresh user, and hands the rest to
+// lib/run.mjs: create the fixture decks through /app-api/decks, check them and both lists'
+// previews, run the workloads, and delete the decks unless --keep-fixture, also on SIGINT
+// (exit 130) or SIGTERM (exit 143). Each delete's result is in the report's `cleanup`. A miss,
+// a failed run, or a failed delete exits 1; a miss is recorded, never tuned away.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 import { limitProblems } from '../collection/lib/perf.mjs'
 import { DATABASE_NAME, findServiceContainer, psql } from '../lib/docker.mjs'
-import { buildLists, fixtureDecks, fixtureQuery, parseNames, previewProblems, workspaceProblems } from './lib/fixture.mjs'
+import { buildLists, fixtureQuery, parseNames } from './lib/fixture.mjs'
 import { parseOptions, USAGE } from './lib/plan.mjs'
+import { cleanupAfterSignal, cleanupFailed, createState, runDeckPerf } from './lib/run.mjs'
 import { send, signIn } from './lib/session.mjs'
-import { DECKS_PREFIX, IMPORT_MODE, measureWorkload, overallPass, PREVIEW_LISTS, summaryLine } from './lib/workloads.mjs'
+import { overallPass, summaryLine } from './lib/workloads.mjs'
 
 let options
 try {
@@ -67,15 +70,8 @@ const lists = buildLists(names, plan.fixture)
 
 const session = await signIn({ baseUrl, label: 'decks-perf' })
 const sendRequest = (request) => send(session, request)
+const state = createState()
 
-const listed = await sendRequest({ method: 'GET', path: DECKS_PREFIX })
-if (listed.status !== 200 || !Array.isArray(listed.body?.decks) || listed.body.decks.length !== 0) {
-  throw new Error(`GET ${DECKS_PREFIX} answered ${String(listed.status)}; expected 200 and no decks for the fresh user.`)
-}
-
-const label = `Perf ${new Date().toISOString().slice(0, 10)}`
-const decks = {}
-let entryIds = []
 const report = {
   measuredAt: new Date().toISOString(),
   utcDate: new Date().toISOString().slice(0, 10),
@@ -91,63 +87,68 @@ const report = {
   limited: problems.length === 0,
   limitProblems: problems,
   fixture: null,
+  fixtureKept: options.keepFixture,
   workloads: [],
+  cleanup: state.cleanup,
 }
 mkdirSync(dirname(out), { recursive: true })
+const writeReport = () => writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`)
 
-try {
-  for (const { role, body } of fixtureDecks(lists, label)) {
-    const created = await sendRequest({ method: 'POST', path: DECKS_PREFIX, body: JSON.stringify(body) })
-    if (created.status !== 201 || typeof created.body?.deck?.id !== 'string') {
-      throw new Error(`Creating the ${role} deck answered ${String(created.status)} ${JSON.stringify(created.body?.type ?? null)}.`)
-    }
-    decks[role] = created.body.deck.id
-    const list = role === 'apply' ? lists.shortA : lists.workspace
-    const found = workspaceProblems(created.body, list)
-    if (found.length > 0) {
-      throw new Error(`The ${role} deck does not match its list: ${found.join('; ')}.`)
-    }
-    if (role === 'entries') {
-      entryIds = created.body.entries.map((entry) => entry.id)
-    }
-  }
-  for (const [name, key] of Object.entries(PREVIEW_LISTS)) {
-    const preview = await sendRequest({
-      method: 'POST',
-      path: `${DECKS_PREFIX}/${decks.workspace}/import/preview`,
-      body: JSON.stringify({ mode: IMPORT_MODE, text: lists[key].text }),
-    })
-    const found = preview.status === 200 ? previewProblems(preview.body, lists[key]) : [`HTTP ${String(preview.status)}`]
-    if (found.length > 0) {
-      throw new Error(`The ${name} list's preview is not usable: ${found.join('; ')}.`)
-    }
-  }
-  report.fixture = {
-    workspaceDeck: { commanders: 1, entries: lists.workspace.cards.length },
-    lists: Object.fromEntries(Object.entries(lists).map(([key, list]) => [key, { lines: list.lines, cards: list.cards.length + 1 }])),
-  }
-
-  const dataset = { decks, entryIds, lists }
-  for (const workload of workloads) {
-    const record = await measureWorkload({ workload, dataset, plan, send: sendRequest })
-    report.workloads.push(record)
-    console.log(summaryLine(record))
-    writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`)
-  }
-} finally {
-  if (!options.keepFixture) {
-    for (const [role, id] of Object.entries(decks)) {
-      const deleted = await sendRequest({ method: 'DELETE', path: `${DECKS_PREFIX}/${id}` }).catch((error) => ({ status: String(error.message) }))
-      if (deleted.status !== 204) {
-        console.error(`Deleting the ${role} deck answered ${String(deleted.status)}; delete it by hand.`)
-      }
-    }
+function reportFailedDeletes() {
+  for (const result of state.cleanup.filter((candidate) => !candidate.deleted)) {
+    console.error(`Deleting the ${result.role} deck answered ${String(result.status ?? result.error)}; delete it by hand.`)
   }
 }
 
-report.pass = overallPass(report)
-writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`)
-console.log(`wrote ${out}; overall ${report.pass ? 'pass' : 'MISS'}`)
-if (!report.pass) {
+// Ctrl-C or a stop deletes the recorded fixture decks, then exits 130 (SIGINT) or 143 (SIGTERM).
+let interrupted = false
+for (const [signal, code] of [
+  ['SIGINT', 130],
+  ['SIGTERM', 143],
+]) {
+  process.on(signal, () => {
+    if (interrupted) {
+      return
+    }
+    interrupted = true
+    console.error(`${signal}: deleting the fixture decks before exiting.`)
+    const cleanup = options.keepFixture ? Promise.resolve() : cleanupAfterSignal(sendRequest, state)
+    cleanup
+      .catch((error) => console.error(`Cleanup failed: ${error.message}`))
+      .finally(() => {
+        report.interrupted = signal
+        report.pass = false
+        writeReport()
+        reportFailedDeletes()
+        process.exit(code)
+      })
+  })
+}
+
+try {
+  await runDeckPerf({
+    plan,
+    workloads,
+    lists,
+    send: sendRequest,
+    label: `Perf ${new Date().toISOString().slice(0, 10)}`,
+    keepFixture: options.keepFixture,
+    state,
+    report,
+    onRecord: (record) => {
+      console.log(summaryLine(record))
+      writeReport()
+    },
+  })
+} catch (error) {
+  report.error = error.message
+  console.error(error.message)
+}
+
+report.pass = report.error === undefined && overallPass(report)
+writeReport()
+reportFailedDeletes()
+console.log(`wrote ${out}; overall ${report.pass ? 'pass' : 'MISS'}${cleanupFailed(state) ? '; a fixture deck was not deleted' : ''}`)
+if (!report.pass || cleanupFailed(state)) {
   process.exitCode = 1
 }

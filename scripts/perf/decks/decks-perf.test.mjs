@@ -3,8 +3,9 @@
 // and the CLI refusals in a child process whose PATH holds no docker.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
 import { describe, it } from 'node:test'
 
 import { TWO_CPUS, TWO_GIB, limitProblems } from '../collection/lib/perf.mjs'
@@ -21,6 +22,7 @@ import {
   workspaceProblems,
 } from './lib/fixture.mjs'
 import { DECKS_PERF_DIRECTORY, loadJson, parseOptions, planProblems, requestCount, requirePerfProject, WORKLOAD_KINDS } from './lib/plan.mjs'
+import { cleanupAfterSignal, cleanupDecks, cleanupFailed, createState, runDeckPerf } from './lib/run.mjs'
 import { EXPECTED_USER_HEADER, requestHeaders, send, signIn } from './lib/session.mjs'
 import { judge, measureWorkload, overallPass, redactPath, requestSource, summaryLine, workloadRecord } from './lib/workloads.mjs'
 
@@ -87,17 +89,30 @@ describe('arguments and the project refusal', () => {
 
   it('exits 64 before reaching Docker when the project or origin is refused', () => {
     const script = join(DECKS_PERF_DIRECTORY, 'perf.mjs')
-    // A PATH without docker: a regressed guard fails at the container lookup, never at a stack.
-    const env = { PATH: dirname(process.execPath) }
-    for (const [args, extra, pattern] of [
-      [['--out', '.tmp/x.json', '--project', 'grimoire-app'], {}, /Refusing Compose project "grimoire-app"/u],
-      [['--out', '.tmp/x.json'], { COMPOSE_PROJECT_NAME: 'grimoire' }, /protected project/u],
-      [['--out', '.tmp/x.json', '--base-url', 'http://localhost:4100'], {}, /grimoire-validate web origin/u],
-      [[], {}, /usage: perf\.mjs/u],
-    ]) {
-      const result = spawnSync(process.execPath, [script, ...args], { env: { ...env, ...extra }, encoding: 'utf8' })
-      assert.equal(result.status, 64, result.stderr)
-      assert.match(result.stderr, pattern)
+    // A stub docker first on PATH fails loudly, so a regressed guard fails here, never at a stack.
+    const stubDirectory = mkdtempSync(join(tmpdir(), 'decks-perf-docker-'))
+    const stub = join(stubDirectory, 'docker')
+    writeFileSync(stub, '#!/bin/sh\necho "STUB DOCKER CALLED: $*" >&2\nexit 97\n')
+    chmodSync(stub, 0o755)
+    const env = { PATH: [stubDirectory, dirname(process.execPath)].join(delimiter) }
+    try {
+      for (const [args, extra, pattern] of [
+        [['--out', '.tmp/x.json', '--project', 'grimoire-app'], {}, /Refusing Compose project "grimoire-app"/u],
+        [['--out', '.tmp/x.json'], { COMPOSE_PROJECT_NAME: 'grimoire' }, /protected project/u],
+        [['--out', '.tmp/x.json', '--base-url', 'http://localhost:4100'], {}, /grimoire-validate web origin/u],
+        [[], {}, /usage: perf\.mjs/u],
+      ]) {
+        const result = spawnSync(process.execPath, [script, ...args], { env: { ...env, ...extra }, encoding: 'utf8' })
+        assert.doesNotMatch(result.stderr, /STUB DOCKER CALLED/u)
+        assert.equal(result.status, 64, result.stderr)
+        assert.match(result.stderr, pattern)
+      }
+      // The stub is reachable: without the refusal, the container lookup would hit it.
+      const reached = spawnSync('docker', ['ps'], { env, encoding: 'utf8' })
+      assert.equal(reached.status, 97)
+      assert.match(reached.stderr, /STUB DOCKER CALLED: ps/u)
+    } finally {
+      rmSync(stubDirectory, { recursive: true, force: true })
     }
   })
 })
@@ -135,6 +150,12 @@ describe('the checked-in plan', () => {
     assert.ok(problems.some((problem) => problem.includes('repeated')))
     assert.ok(problems.some((problem) => problem.includes('unknown list mid')))
     assert.ok(planProblems({ ...PLAN, workloads: [] }).includes('the plan has no workloads'))
+    const fixture = planProblems({ ...PLAN, fixture: { workspaceEntries: 0, shortListLines: 2.5, longListLines: '1000' } })
+    assert.deepEqual(
+      fixture.filter((problem) => problem.startsWith('fixture.')),
+      ['fixture.workspaceEntries must be a positive integer', 'fixture.shortListLines must be a positive integer', 'fixture.longListLines must be a positive integer'],
+    )
+    assert.ok(planProblems({ ...PLAN, fixture: undefined }).includes('fixture.longListLines must be a positive integer'))
   })
 })
 
@@ -234,6 +255,7 @@ describe('workload construction', () => {
     }
     const source = requestSource(workload('apply-replace-all-100'), dataset, fakeSend)
     const first = await source.next()
+    first.after({ status: 200, body: {} })
     const second = await source.next()
     assert.deepEqual(
       untimed.map((request) => [request.method, request.path, JSON.parse(request.body).text === lists.shortB.text ? 'B' : 'A']),
@@ -247,6 +269,29 @@ describe('workload construction', () => {
     assert.equal(JSON.parse(second.body).text, lists.shortA.text)
     const failing = requestSource(workload('apply-replace-all-100'), dataset, async () => ({ status: 409, body: null }))
     await assert.rejects(failing.next(), /untimed preview before apply failed: HTTP 409/u)
+  })
+
+  it('moves to the other list only after a 200 apply, so a failed apply is retried', async () => {
+    const applyStatuses = [409, 200, 500, 200, 200]
+    const applied = []
+    const fakeSend = async (request) => {
+      const text = JSON.parse(request.body).text
+      const list = text === lists.shortB.text ? lists.shortB : lists.shortA
+      if (request.path.endsWith('/preview')) {
+        return { status: 200, body: resolvedPreview(list) }
+      }
+      applied.push(list === lists.shortB ? 'B' : 'A')
+      return { status: applyStatuses[applied.length - 1], body: {} }
+    }
+    const record = await measureWorkload({
+      workload: workload('apply-replace-all-100'),
+      dataset,
+      plan: { ...PLAN, warmups: 0, repetitions: 1, requestsPerRepetition: 5 },
+      send: fakeSend,
+      now: () => 0,
+    })
+    assert.deepEqual(applied, ['B', 'B', 'A', 'A', 'B'])
+    assert.equal(record.errors, 2)
   })
 
   it('changes one entry per request, 2 on the first pass and 1 on the next', async () => {
@@ -353,6 +398,53 @@ describe('measurement and result shaping', () => {
     assert.equal(apply.pass, false)
   })
 
+  it('keeps the untimed preview out of apply samples and throughput', async () => {
+    let clock = 0
+    const fakeSend = async (request) => {
+      if (request.path.endsWith('/preview')) {
+        // Only the untimed preview takes time.
+        clock += 1000
+        const text = JSON.parse(request.body).text
+        return { status: 200, body: resolvedPreview(text === lists.shortB.text ? lists.shortB : lists.shortA) }
+      }
+      return { status: 200, body: {} }
+    }
+    const record = await measureWorkload({
+      workload: PLAN.workloads[3],
+      dataset,
+      plan: { ...PLAN, warmups: 1, repetitions: 1, requestsPerRepetition: 20 },
+      send: fakeSend,
+      now: () => clock,
+    })
+    const rep = record.concurrency[1].repetitions[0]
+    assert.equal(clock, 21_000)
+    assert.deepEqual([rep.count, rep.max, rep.p95, rep.errors], [20, 0, 0, 0])
+    assert.equal(rep.durationSeconds, 0)
+    assert.equal(rep.requestsPerSecond, null)
+
+    let timedClock = 0
+    const timedSend = async (request) => {
+      if (request.path.endsWith('/preview')) {
+        timedClock += 1000
+        const text = JSON.parse(request.body).text
+        return { status: 200, body: resolvedPreview(text === lists.shortB.text ? lists.shortB : lists.shortA) }
+      }
+      timedClock += 25
+      return { status: 200, body: {} }
+    }
+    const timed = await measureWorkload({
+      workload: PLAN.workloads[3],
+      dataset,
+      plan: { ...PLAN, warmups: 0, repetitions: 1, requestsPerRepetition: 20 },
+      send: timedSend,
+      now: () => timedClock,
+    })
+    const timedRep = timed.concurrency[1].repetitions[0]
+    assert.deepEqual([timedRep.p50, timedRep.p95, timedRep.max], [25, 25, 25])
+    assert.equal(timedRep.durationSeconds, 0.5)
+    assert.equal(timedRep.requestsPerSecond, 40)
+  })
+
   it('passes only when every repetition is complete, within budget, and error-free', () => {
     const rep = (p95, errors = 0, count = 20) => ({ p95, errors, count })
     const workload = { id: 'w', kind: 'preview', list: 'short', expectStatus: 200, budgetMs: 500 }
@@ -376,6 +468,160 @@ describe('measurement and result shaping', () => {
   it('requires the container limits the collection client requires', () => {
     assert.deepEqual(limitProblems([{ name: 'web', nanoCpus: TWO_CPUS, memoryBytes: TWO_GIB, memorySwapBytes: TWO_GIB }]), [])
     assert.equal(limitProblems([{ name: 'db', nanoCpus: 0, memoryBytes: 0, memorySwapBytes: 0 }]).length, 3)
+  })
+})
+
+describe('the run lifecycle', () => {
+  const lists = buildLists(fakeNames(), PLAN.fixture)
+  const smallPlan = { ...PLAN, warmups: 1, repetitions: 1, requestsPerRepetition: 2 }
+
+  /** Reads a fixture list back into `{ commander, cards }`, as the app's import would. */
+  function parseList(text) {
+    const lines = text.split('\n')
+    return { commander: lines[1].slice(2), cards: lines.slice(3).map((line) => line.slice(2)) }
+  }
+
+  /**
+   * A fake deck app. `fail(request, call)` may return a response to answer instead, where
+   * `call` counts requests of the same method and path shape.
+   */
+  function fakeDeckApp(fail = () => null) {
+    const calls = []
+    const counts = new Map()
+    let next = 1
+    const send = async (request) => {
+      calls.push(request)
+      const shape = `${request.method} ${redactPath(request.path)}`
+      counts.set(shape, (counts.get(shape) ?? 0) + 1)
+      const failure = fail(request, counts.get(shape))
+      if (failure) {
+        if (failure instanceof Error) {
+          throw failure
+        }
+        return failure
+      }
+      if (shape === 'GET /app-api/decks') {
+        return { status: 200, body: { decks: [] } }
+      }
+      if (shape === 'POST /app-api/decks') {
+        const list = parseList(JSON.parse(request.body).importText)
+        const id = uuid(next++)
+        return { status: 201, body: workspaceFor(list, { deck: { id } }) }
+      }
+      if (shape.endsWith('/import/preview')) {
+        return { status: 200, body: resolvedPreview(parseList(JSON.parse(request.body).text)) }
+      }
+      if (request.method === 'DELETE') {
+        return { status: 204, body: null }
+      }
+      return { status: 200, body: {} }
+    }
+    return { calls, send, deleted: () => calls.filter((call) => call.method === 'DELETE').map((call) => call.path) }
+  }
+
+  it('creates and checks the fixture, runs every workload, and deletes every deck', async () => {
+    const app = fakeDeckApp()
+    const state = createState()
+    const report = { limited: true, workloads: [] }
+    const seen = []
+    await runDeckPerf({ plan: smallPlan, workloads: PLAN.workloads, lists, send: app.send, now: () => 0, label: 'Perf test', state, report, onRecord: (record) => seen.push(record.id) })
+    assert.deepEqual(seen, PLAN.workloads.map((workload) => workload.id))
+    assert.deepEqual(report.fixture, {
+      workspaceDeck: { commanders: 1, entries: 100 },
+      lists: { workspace: { lines: 103, cards: 101 }, shortA: { lines: 100, cards: 98 }, shortB: { lines: 100, cards: 98 }, long: { lines: 1000, cards: 998 } },
+    })
+    assert.equal(overallPass(report), true)
+    assert.deepEqual(app.deleted(), [uuid(1), uuid(2), uuid(3)].map((id) => `/app-api/decks/${id}`))
+    assert.deepEqual(report.cleanup, [
+      { role: 'workspace', status: 204, deleted: true },
+      { role: 'entries', status: 204, deleted: true },
+      { role: 'apply', status: 204, deleted: true },
+    ])
+    assert.equal(report.fixtureKept, false)
+    assert.equal(cleanupFailed(state), false)
+    assert.deepEqual(state.decks, {})
+  })
+
+  it('still deletes every recorded deck when the second create fails', async () => {
+    const app = fakeDeckApp((request, call) => (request.method === 'POST' && request.path === '/app-api/decks' && call === 2 ? { status: 500, body: { type: 'urn:test:boom' } } : null))
+    const state = createState()
+    await assert.rejects(
+      runDeckPerf({ plan: smallPlan, workloads: PLAN.workloads, lists, send: app.send, now: () => 0, label: 'Perf test', state, report: { workloads: [] } }),
+      /Creating the entries deck answered 500 "urn:test:boom"/u,
+    )
+    assert.deepEqual(app.deleted(), [`/app-api/decks/${uuid(1)}`])
+    assert.deepEqual(state.cleanup, [{ role: 'workspace', status: 204, deleted: true }])
+  })
+
+  it('still deletes every recorded deck when a workload fails', async () => {
+    const app = fakeDeckApp()
+    const state = createState()
+    let reads = 0
+    const now = () => {
+      reads += 1
+      if (reads > 3) {
+        throw new Error('clock failed mid-workload')
+      }
+      return 0
+    }
+    const report = { workloads: [] }
+    await assert.rejects(runDeckPerf({ plan: smallPlan, workloads: PLAN.workloads, lists, send: app.send, now, label: 'Perf test', state, report }), /clock failed mid-workload/u)
+    assert.deepEqual(app.deleted(), [uuid(1), uuid(2), uuid(3)].map((id) => `/app-api/decks/${id}`))
+    assert.equal(report.cleanup.length, 3)
+  })
+
+  it('records failed deletes and keeps the fixture when asked', async () => {
+    const app = fakeDeckApp((request) => {
+      if (request.method !== 'DELETE') {
+        return null
+      }
+      return request.path.endsWith(uuid(2)) ? { status: 500, body: null } : request.path.endsWith(uuid(3)) ? new Error('socket hang up') : null
+    })
+    const state = createState()
+    const report = { workloads: [] }
+    await runDeckPerf({ plan: smallPlan, workloads: [], lists, send: app.send, now: () => 0, label: 'Perf test', state, report })
+    assert.deepEqual(report.cleanup, [
+      { role: 'workspace', status: 204, deleted: true },
+      { role: 'entries', status: 500, deleted: false },
+      { role: 'apply', status: null, deleted: false, error: 'socket hang up' },
+    ])
+    assert.equal(cleanupFailed(state), true)
+
+    const kept = fakeDeckApp()
+    const keptState = createState()
+    const keptReport = { workloads: [] }
+    await runDeckPerf({ plan: smallPlan, workloads: [], lists, send: kept.send, now: () => 0, label: 'Perf test', keepFixture: true, state: keptState, report: keptReport })
+    assert.deepEqual(kept.deleted(), [])
+    assert.equal(keptReport.fixtureKept, true)
+    assert.deepEqual(Object.keys(keptState.decks), ['workspace', 'entries', 'apply'])
+  })
+
+  it('lets a signal handler delete what is left without deleting a deck twice', async () => {
+    let release
+    const held = new Promise((resolve) => {
+      release = resolve
+    })
+    const deletes = []
+    const send = async (request) => {
+      deletes.push(request.path)
+      if (request.path.endsWith(uuid(1))) {
+        await held
+      }
+      return { status: 204, body: null }
+    }
+    const state = createState()
+    state.decks = { workspace: uuid(1), entries: uuid(2), apply: uuid(3) }
+    const runCleanup = cleanupDecks(send, state)
+    await new Promise((resolve) => setImmediate(resolve))
+    // The run's own cleanup is waiting on the first delete when the signal arrives.
+    const signalCleanup = cleanupAfterSignal(send, state)
+    await new Promise((resolve) => setImmediate(resolve))
+    release()
+    await Promise.all([runCleanup, signalCleanup])
+    assert.deepEqual([...deletes].sort(), [uuid(1), uuid(2), uuid(3)].map((id) => `/app-api/decks/${id}`).sort())
+    assert.equal(state.cleanup.length, 3)
+    assert.ok(state.cleanup.every((result) => result.deleted))
+    assert.equal(state.inFlight.size, 0)
   })
 })
 

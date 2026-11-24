@@ -60,6 +60,11 @@ export function planProblems(plan) {
   if (JSON.stringify(plan?.concurrency) !== '[1]') {
     problems.push('concurrency must be [1]: the deck workloads share decks and run one request at a time')
   }
+  for (const key of ['workspaceEntries', 'shortListLines', 'longListLines']) {
+    if (!Number.isInteger(plan?.fixture?.[key]) || plan.fixture[key] < 1) {
+      problems.push(`fixture.${key} must be a positive integer`)
+    }
+  }
   const ids = new Set()
   for (const workload of plan?.workloads ?? []) {
     if (ids.has(workload.id)) {
