@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.IntegrationTests.Persistence;
+using Npgsql;
 using static Grimoire.Server.IntegrationTests.Catalog.DeckSupport.DeckCatalogTestHost;
 
 namespace Grimoire.Server.IntegrationTests.Catalog.DeckSupport;
@@ -36,6 +37,7 @@ public sealed class CatalogImportResolverPostgreSqlTests(PostgreSqlFixture fixtu
     private static readonly Guid HollowLantern = Guid.Parse("d0000000-0000-4000-8000-000000000031");
     private static readonly Guid HollowLanternUpperA = Guid.Parse("d0000000-0000-4000-8000-000000001033");
     private static readonly Guid EclatWarden = Guid.Parse("d0000000-0000-4000-8000-000000000061");
+    private static readonly Guid Odysseus = Guid.Parse("60000000-0000-4000-8000-000000000003");
 
     [Theory]
     [InlineData("Lightning Bolt")]
@@ -457,6 +459,60 @@ public sealed class CatalogImportResolverPostgreSqlTests(PostgreSqlFixture fixtu
 
         Assert.IsType<DeckCatalogResolutionResult.CatalogNotSynced>(result);
         Assert.Equal(0, counter.Count);
+    }
+
+    /// <summary>
+    /// The stored name ends a Greek word in a capital sigma. PostgreSQL <c>lower()</c> must
+    /// lowercase it to <c>σ</c>, as <see cref="TextCaseMapping.Downcase"/> keys the import name,
+    /// so the uppercase, lowercase, and mixed spellings all resolve.
+    /// </summary>
+    [Theory]
+    [InlineData("ΟΔΥΣΣΕΥΣ, Who Wandered")]
+    [InlineData("οδυσσευσ, who wandered")]
+    [InlineData("Οδυσσευσ, WHO WANDERED")]
+    public async Task AGreekNameResolvesWithEverySigmaLowercasedAlike(string name)
+    {
+        await using var host = await CreateAsync(fixture);
+
+        AssertResolved(Assert.Single(await host.ResolvedRowsAsync(Row(name))), Odysseus, "ΟΔΥΣΣΕΥΣ, Who Wandered", matchedByPrintHint: false);
+    }
+
+    /// <summary>A typed final <c>ς</c> is another letter than the stored <c>Σ</c> lowercases to, as catalog search treats it.</summary>
+    [Fact]
+    public async Task ATypedFinalSigmaDoesNotMatchTheStoredCapitalSigma()
+    {
+        await using var host = await CreateAsync(fixture);
+
+        AssertUnresolved(Assert.Single(await host.ResolvedRowsAsync(Row("Οδυσσευς, Who Wandered"))), matchedByPrintHint: false);
+    }
+
+    /// <summary>
+    /// The resolver has no privilege-denied outcome of its own: a catalog table the web role
+    /// can no longer read fails the name and the print-hint query with PostgreSQL's
+    /// <c>42501</c>, rather than answering every row unresolved. The grant is restored after.
+    /// </summary>
+    [Fact]
+    public async Task APrivilegeDeniedReadFailsWithItsSqlStateAndAnswersNoRows()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var host = await CreateAsync(fixture);
+        Assert.IsType<DeckCatalogResolutionResult.Resolved>(await host.ResolveAsync(Row("Lightning Bolt")));
+
+        await fixture.ExecuteMigratorAsync("REVOKE SELECT ON TABLE public.catalog_oracle_cards FROM grimoire_web", cancellationToken);
+        try
+        {
+            foreach (var row in new[] { Row("Lightning Bolt"), Row("Lightning Bolt", "SLD", "1638") })
+            {
+                var denied = await Assert.ThrowsAsync<PostgresException>(() => host.ResolveAsync(row));
+                Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, denied.SqlState);
+            }
+        }
+        finally
+        {
+            await fixture.ExecuteMigratorAsync("GRANT SELECT ON TABLE public.catalog_oracle_cards TO grimoire_web", cancellationToken);
+        }
+
+        AssertResolved(Assert.Single(await host.ResolvedRowsAsync(Row("Lightning Bolt"))), LightningBolt, "Lightning Bolt", matchedByPrintHint: false);
     }
 
     private static void AssertResolved(DeckCatalogRowResolution row, Guid oracleCardId, string name, bool matchedByPrintHint)

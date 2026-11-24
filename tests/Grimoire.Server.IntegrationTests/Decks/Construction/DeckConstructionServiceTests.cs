@@ -520,29 +520,88 @@ public sealed class DeckConstructionServiceTests(PostgreSqlFixture fixture)
             host.Faults.VisitsOf(DeckMutationKind.Entry).Select(static visit => visit.Attempt));
     }
 
-    [Fact]
-    public async Task ASecondDeadlockAnswersConflictAndWritesNothing()
+    public static TheoryData<string> ManualMutations => ["entry put", "entry patch", "entry delete", "commander designation", "commander removal"];
+
+    /// <summary>
+    /// "A retried manual mutation deadlocks again": each manual entry and commander mutation
+    /// whose retry also deadlocks answers conflict, writes no entry or commander row, emits
+    /// one retry event, and makes no third attempt.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ManualMutations))]
+    public async Task ASecondDeadlockAnswersConflictAndWritesNothing(string mutation)
     {
         await using var host = await CreateAsync(fixture);
         var owner = await host.NewUserAsync();
         var deckId = await host.CreateDeckAsync(owner);
-        await host.PutEntryAsync(owner, deckId, "mainboard", Island, 5);
+        var entryId = Assert.Single((await host.PutEntryAsync(owner, deckId, "mainboard", Island, 5)).Entries).Id;
+        var commanderId = Assert.Single((await host.DesignateAsync(owner, deckId, Atraxa)).Commanders).Id;
         var before = await host.ConstructionAsync(owner, deckId);
-        host.Faults.Deadlock(DeckConstructionFaultPoint.BeforeCommit, DeckMutationKind.Commander, attempt: 1);
-        host.Faults.Deadlock(DeckConstructionFaultPoint.BeforeCommit, DeckMutationKind.Commander, attempt: 2);
+        var kind = mutation.StartsWith("entry", StringComparison.Ordinal) ? DeckMutationKind.Entry : DeckMutationKind.Commander;
+        var earlierVisits = host.Faults.VisitsOf(kind).Count;
+        host.Faults.Deadlock(DeckConstructionFaultPoint.BeforeCommit, kind, attempt: 1);
+        host.Faults.Deadlock(DeckConstructionFaultPoint.BeforeCommit, kind, attempt: 2);
         var mark = host.Mark();
 
-        Assert.IsType<DeckConstructionOutcome.Conflict>(await host.Construction.DesignateCommanderAsync(
-            owner,
-            deckId,
-            new DeckCommanderDesignation(Island, null, null),
-            Cancellation));
+        var outcome = mutation switch
+        {
+            "entry put" => await host.Construction.PutEntryAsync(owner, deckId, new DeckEntryPut("mainboard", LightningBolt, null, 4), Cancellation),
+            "entry patch" => await host.Construction.SetEntryQuantityAsync(owner, deckId, entryId, 2, Cancellation),
+            "entry delete" => await host.Construction.RemoveEntryAsync(owner, deckId, entryId, Cancellation),
+            "commander designation" => await host.Construction.DesignateCommanderAsync(owner, deckId, new DeckCommanderDesignation(Island, null, null), Cancellation),
+            "commander removal" => await host.Construction.RemoveCommanderAsync(owner, deckId, commanderId, Cancellation),
+            _ => throw new ArgumentOutOfRangeException(nameof(mutation), mutation, null)
+        };
 
-        Assert.Equal(Shape(before), Shape(await host.ConstructionAsync(owner, deckId)));
+        Assert.IsType<DeckConstructionOutcome.Conflict>(outcome);
+        var after = await host.ConstructionAsync(owner, deckId);
+        Assert.Equal(Shape(before), Shape(after));
+        Assert.Equal(before.ContentFingerprint, after.ContentFingerprint);
         Assert.Equal([1825], host.EventIds(mark));
         var retried = host.Event(1825, mark);
-        Assert.Equal(("commander", "conflict"), (retried["kind"], retried["outcome"]));
-        Assert.Equal([1, 1, 1, 2, 2, 2], host.Faults.VisitsOf(DeckMutationKind.Commander).Select(static visit => visit.Attempt));
+        Assert.Equal((DeckMutationKindTokens.ToToken(kind), "conflict"), (retried["kind"], retried["outcome"]));
+        var visits = host.Faults.VisitsOf(kind).Skip(earlierVisits).ToList();
+        Assert.Equal(
+            [1, 2],
+            visits.Where(static visit => visit.Point == DeckConstructionFaultPoint.BeforeCommit).Select(static visit => visit.Attempt));
+        Assert.All(visits, static visit => Assert.InRange(visit.Attempt, 1, 2));
+    }
+
+    /// <summary>
+    /// "Address another deck's entry": removing or changing an entry, or removing a commander,
+    /// through another deck the same owner holds answers item-not-found, and neither deck
+    /// changes.
+    /// </summary>
+    [Fact]
+    public async Task AnotherDecksEntryOrCommanderIsNotFoundAndNeitherDeckChanges()
+    {
+        await using var host = await CreateAsync(fixture);
+        var owner = await host.NewUserAsync();
+        var first = await host.CreateDeckAsync(owner, "First");
+        var second = await host.CreateDeckAsync(owner, "Second");
+        var entryId = Assert.Single((await host.PutEntryAsync(owner, first, "mainboard", Island, 3)).Entries).Id;
+        var commanderId = Assert.Single((await host.DesignateAsync(owner, first, Atraxa)).Commanders).Id;
+        await host.PutEntryAsync(owner, second, "mainboard", Island, 3);
+        await host.DesignateAsync(owner, second, Atraxa);
+        var firstBefore = await host.ConstructionAsync(owner, first);
+        var secondBefore = await host.ConstructionAsync(owner, second);
+        var mark = host.Mark();
+
+        Assert.IsType<DeckConstructionOutcome.ItemNotFound>(await host.Construction.RemoveEntryAsync(owner, second, entryId, Cancellation));
+        Assert.IsType<DeckConstructionOutcome.ItemNotFound>(await host.Construction.SetEntryQuantityAsync(owner, second, entryId, 1, Cancellation));
+        Assert.IsType<DeckConstructionOutcome.ItemNotFound>(await host.Construction.SetEntryQuantityAsync(owner, second, entryId, 0, Cancellation));
+        Assert.IsType<DeckConstructionOutcome.ItemNotFound>(await host.Construction.RemoveCommanderAsync(owner, second, commanderId, Cancellation));
+
+        foreach (var (deckId, before) in new[] { (first, firstBefore), (second, secondBefore) })
+        {
+            var after = await host.ConstructionAsync(owner, deckId);
+            Assert.Equal(Shape(before), Shape(after));
+            Assert.Equal(before.ContentFingerprint, after.ContentFingerprint);
+            Assert.Equal(before.Entries.Select(static entry => entry.Id), after.Entries.Select(static entry => entry.Id));
+            Assert.Equal(before.Commanders.Select(static commander => commander.Id), after.Commanders.Select(static commander => commander.Id));
+        }
+
+        Assert.Empty(host.EventIds(mark));
     }
 
     [Fact]

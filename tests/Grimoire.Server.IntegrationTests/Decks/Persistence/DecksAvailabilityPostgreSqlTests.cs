@@ -1,8 +1,11 @@
 using System.Net;
 using System.Text.Json;
+using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Decks.Contracts;
 using Grimoire.Server.Features.Decks.Internal.Banlists;
+using Grimoire.Server.Features.Decks.Internal.Construction;
 using Grimoire.Server.Features.Decks.Internal.Persistence;
+using Grimoire.Server.Features.Decks.Internal.Validation;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.Persistence;
@@ -94,6 +97,56 @@ public sealed class DecksAvailabilityPostgreSqlTests(PostgreSqlFixture fixture)
             AssertNoCredentials(fixture, entry);
             Assert.DoesNotContain("Emrakul", entry.SearchableText, StringComparison.Ordinal);
         });
+    }
+
+    /// <summary>
+    /// The same arrangements refuse every other published deck contract through the real
+    /// gate: the construction reader, the Commander deck list, and the default validation
+    /// form each answer the unavailable result without a deck statement, and each emits one
+    /// contract-transport <c>1804</c>.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Unavailable))]
+    public async Task EveryDeckContractRefusesOnAShapeMismatch(
+        string arrangement,
+        DecksState state,
+        string reason,
+        string objectClass)
+    {
+        await fixture.ResetAsync(Cancellation);
+        await fixture.MigrateAsync(Cancellation);
+        await LoadBanlistsAsync(fixture, Cancellation);
+        await ArrangeAsync(arrangement);
+        using var logs = new TestLogCollectorProvider();
+        await using var guarded = await ServerServices.CreateGuardedAsync(fixture.ServerSettings(), Cancellation, logs);
+        var gate = guarded.GetRequiredService<IDecksAvailabilityGate>();
+        var contexts = new RecordingDecksContextFactory(fixture.WebConnectionString);
+        var reader = new DeckConstructionReader(gate, contexts);
+        var validation = new DeckCommanderValidationService(
+            gate,
+            contexts,
+            new DeckCommanderBanlistReader(gate, contexts),
+            guarded.GetRequiredService<ICatalogReadiness>(),
+            guarded.GetRequiredService<ICatalogDeckCards>(),
+            guarded.GetRequiredService<DeckCommanderValidator>());
+        var owner = Guid.NewGuid();
+        var deck = Guid.NewGuid();
+
+        Assert.Equal(new DecksResult<DeckConstruction?>.Unavailable(state), await reader.ReadAsync(owner, deck, Cancellation));
+        Assert.Equal(
+            new DecksResult<IReadOnlyList<DeckSummary>>.Unavailable(state),
+            await reader.ListCommanderDecksAsync(owner, Cancellation));
+        Assert.Equal(
+            new DecksResult<DeckCommanderValidationReport?>.Unavailable(state),
+            await validation.ValidateAsync(owner, deck, Cancellation));
+
+        Assert.Empty(contexts.Statements);
+        Assert.Equal(new DecksAvailability(state, reason, objectClass), await gate.CheckAsync(Infrastructure.Diagnostics.DiagnosticEvents.DecksContractTransport, Cancellation));
+        var events = logs.Entries.Where(static entry => entry.EventId.Id == 1804).ToList();
+        Assert.Equal(4, events.Count);
+        Assert.All(events, entry => Assert.Equal(
+            ("contract", DecksStateTokens.ToToken(state), objectClass),
+            (entry.Properties["transport"] as string, entry.Properties["state"] as string, entry.Properties["objectClass"] as string)));
     }
 
     /// <summary>A provider whose one-shot guard has not verified the marker keeps decks unavailable.</summary>

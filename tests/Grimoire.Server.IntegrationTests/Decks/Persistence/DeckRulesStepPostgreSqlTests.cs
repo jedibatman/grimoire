@@ -73,16 +73,28 @@ public sealed class DeckRulesStepPostgreSqlTests(PostgreSqlFixture fixture)
                 status, ingested_at, inserted_at, updated_at)
             VALUES ('b9000000-0000-4000-8000-000000000001', 'commander', 'manual', 'manual', 'v', 'sha', 'completed',
                 now(), now(), now());
+            INSERT INTO public.mtg_banlist_entries (id, banlist_snapshot_id, format, source_name, normalized_name,
+                restriction_kind, oracle_card_id, resolution_status, inserted_at, updated_at)
+            VALUES ('b9000000-0000-4000-8000-000000000002', 'b9000000-0000-4000-8000-000000000001', 'commander',
+                'Probe Card', 'probe card', 'banned', NULL, 'unresolved', now(), now());
             """);
+        var digest = await DeckRowDigestAsync(fixture, Cancellation);
         foreach (var sql in new[]
                  {
                      "UPDATE public.mtg_banlist_snapshots SET status = 'failed'",
-                     "DELETE FROM public.mtg_banlist_snapshots"
+                     "DELETE FROM public.mtg_banlist_snapshots",
+                     "UPDATE public.mtg_banlist_entries SET restriction_kind = 'restricted'",
+                     "DELETE FROM public.mtg_banlist_entries"
                  })
         {
             var denied = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(connection, sql));
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, denied.SqlState);
+            Assert.Equal(digest, await DeckRowDigestAsync(fixture, Cancellation));
         }
+
+        Assert.Equal(1L, await fixture.ScalarAdminAsync<long>(
+            "SELECT count(*) FROM public.mtg_banlist_entries WHERE id = 'b9000000-0000-4000-8000-000000000002' AND restriction_kind = 'banned'",
+            Cancellation));
     }
 
     public static TheoryData<string, string> ExtraPrivileges() => new()

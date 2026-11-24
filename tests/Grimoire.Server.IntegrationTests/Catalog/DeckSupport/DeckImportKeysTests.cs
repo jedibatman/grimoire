@@ -27,6 +27,20 @@ public sealed class DeckImportKeysTests
         Assert.Equal(expected, DeckImportKeys.Name(name));
     }
 
+    /// <summary>
+    /// Every capital sigma lowercases to <c>σ</c>, with no final-sigma rule, as PostgreSQL
+    /// <c>lower()</c> lowercases a stored name; a typed final <c>ς</c> stays as it is.
+    /// </summary>
+    [Theory]
+    [InlineData("ΟΔΥΣΣΕΥΣ, Who Wandered", "οδυσσευσ, who wandered")]
+    [InlineData("ΟΔΥΣΣΕΥΣ", "οδυσσευσ")]
+    [InlineData("  ΟΔΥΣΣΕΥΣ  /  ΑΙΑΣ ", "οδυσσευσ // αιασ")]
+    [InlineData("Οδυσσευς", "οδυσσευς")]
+    public void NamesLowercaseEverySigmaWithoutTheFinalForm(string name, string expected)
+    {
+        Assert.Equal(expected, DeckImportKeys.Name(name));
+    }
+
     [Theory]
     [InlineData(" sld ", "SLD")]
     [InlineData("Glm", "GLM")]
