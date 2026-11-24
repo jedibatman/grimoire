@@ -246,7 +246,7 @@ internal sealed class CatalogDeckCards(
             Loyalty = payload.GetString("loyalty"),
             Defense = payload.GetString("defense"),
             Keywords = Strings(payload, "keywords"),
-            ColorIdentity = Strings(payload, "color_identity"),
+            ColorIdentity = ColorIdentity(payload),
             Legalities = legalitiesWithheld ? NoLegalities : Legalities(payload),
             Cmc = payload.Get("cmc") is { ValueKind: JsonValueKind.Number } cmc && cmc.TryGetDecimal(out var value)
                 ? value
@@ -277,6 +277,26 @@ internal sealed class CatalogDeckCards(
         return payload.Get(key) is { ValueKind: JsonValueKind.Array }
             ? [.. payload.GetStrings(key)]
             : null;
+    }
+
+    /// <summary>
+    /// The stored color identity: an empty list when the payload has no <c>color_identity</c>
+    /// key (colorless), null when the key holds JSON <c>null</c> or a non-array
+    /// (unavailable), otherwise every element in order, a non-string element kept as its raw
+    /// JSON text so <c>[1]</c> stays distinct from <c>[]</c>.
+    /// </summary>
+    private static ImmutableArray<string>? ColorIdentity(ProviderPayload payload)
+    {
+        return payload.Get("color_identity") switch
+        {
+            null => [],
+            { ValueKind: JsonValueKind.Array } items =>
+            [
+                .. items.EnumerateArray().Select(static item =>
+                    item.ValueKind == JsonValueKind.String ? item.GetString()! : item.GetRawText())
+            ],
+            _ => null
+        };
     }
 
     /// <summary>The string-valued legalities by format key, or null when the value is not an object.</summary>

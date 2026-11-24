@@ -72,9 +72,11 @@ internal enum DeckImportSource
 /// The storage section; <see cref="DeckSection.Commander"/> for a commander row.
 /// </param>
 /// <param name="Quantity">
-/// The unbounded parsed quantity. The transport writes it as a JSON integer with its exact
-/// decimal digits; a value beyond 2,147,483,647 already carries a <c>quantity_too_large</c>
-/// issue, and apply never trusts the wire value because it parses the source again.
+/// The unbounded parsed quantity. Lane T writes it through a converter as a JSON integer with
+/// its exact decimal digits, documented in OpenAPI as <c>type: integer</c> with no
+/// <c>format</c>. It is display-only: a value beyond 2,147,483,647 already carries a
+/// <c>quantity_too_large</c> issue, and apply never reads it back because it parses the
+/// source text again.
 /// </param>
 /// <param name="Name">The card name as written.</param>
 /// <param name="SetCode">The print hint's set code, if any.</param>
@@ -132,6 +134,11 @@ internal sealed record DeckImportMutationSummary(
 /// card identifiers as lowercase hyphenated text, sorted ordinally (PostgreSQL <c>uuid</c>
 /// order) and joined by commas, and <c>commander_import_not_supported</c>, whose
 /// <c>format</c> holds the deck's format token.
+/// </para>
+/// <para>
+/// <b>On the wire</b> detail keys are data tokens, written as-is in snake_case and never
+/// camelCased, and each value is the string above: the comma-joined, sorted
+/// <c>oracle_card_ids</c> string is the wire form, not a JSON array.
 /// </para>
 /// </summary>
 /// <param name="Mode">The previewed mode.</param>

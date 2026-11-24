@@ -46,15 +46,32 @@ internal abstract record DeckReportResult
 /// Builds the workspace report. It reads, in this order, <see cref="ICatalogDeckCards"/> once
 /// for every entry's and commander's Oracle card and every exact print among them, then
 /// <see cref="Collection.Contracts.ICollectionOwnedCopyCounts"/> once for the entries' Oracle
-/// cards and the request's owner, and runs <see cref="DeckReportCalculator.Build"/> unchanged.
-/// It maps each card's facts onto <see cref="DeckCardFacts"/> (color identity, mana value from
-/// the stored <c>cmc</c>, and legalities, an empty map when Catalog withholds them), each
-/// card's featured print and each exact print onto a <see cref="DeckPrintAnchor"/> with its
-/// USD price, and owned counts onto <see cref="DeckReportInput.OwnedCopies"/>, which is null
-/// only when the collection answers
-/// <see cref="Collection.Contracts.CollectionOwnedCopyCountsResult.Unavailable"/>. It reads no
-/// deck table and takes no lock; the caller has passed the deck availability gate and owns
-/// the deck.
+/// cards it keeps and the request's owner, and runs <see cref="DeckReportCalculator.Build"/>,
+/// which stays unchanged.
+/// <para>
+/// <b>Mapping.</b> Each card's facts pass through to <see cref="DeckCardFacts"/> unchanged:
+/// the stored name, <see cref="DeckCatalogCardFacts.ColorIdentity"/> exactly as Catalog
+/// encodes it (the encoding the calculator requires), the stored <c>cmc</c> as the mana
+/// value, and the legalities (an empty map when Catalog withholds them). Each card's featured
+/// print and each exact print become a <see cref="DeckPrintAnchor"/> with its USD price, and
+/// owned counts become <see cref="DeckReportInput.OwnedCopies"/>, which is null only when the
+/// collection answers
+/// <see cref="Collection.Contracts.CollectionOwnedCopyCountsResult.Unavailable"/>.
+/// </para>
+/// <para>
+/// <b>Rows the read no longer holds.</b> A catalog refresh can remove a card between the deck
+/// read and the card read. The service never throws for that. Before it calls the
+/// calculator, it filters out every entry whose Oracle card is missing from
+/// <see cref="DeckReportResult.Built.Cards"/>, so such an entry has no report row and counts
+/// in no report total, and the workspace shows it, or a commander whose card is missing, with
+/// no card. An exact print missing from <see cref="DeckReportResult.Built.Prints"/> is simply
+/// absent from <see cref="DeckReportInput.ExactPrints"/>, so the display print falls back to
+/// the featured print, as the calculator already does.
+/// </para>
+/// <para>
+/// It reads no deck table and takes no lock; the caller has passed the deck availability
+/// gate and owns the deck.
+/// </para>
 /// </summary>
 internal interface IDeckReportService
 {

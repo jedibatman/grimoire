@@ -48,7 +48,9 @@ internal abstract record DeckImportApplyOutcome
 
     /// <summary>
     /// The deck does not exist, belongs to another owner, or was deleted before the apply
-    /// took its lock (<c>404</c> <c>deck-not-found</c>). Nothing changed.
+    /// took its lock (<c>404</c> <c>deck-not-found</c>); nothing changed. It is also the
+    /// answer when the apply committed but the deck was deleted before the workspace read
+    /// that follows the commit.
     /// </summary>
     public sealed record NotFound : DeckImportApplyOutcome;
 
@@ -82,7 +84,12 @@ internal abstract record DeckImportApplyOutcome
 /// in one <see cref="Catalog.Contracts.ICatalogImportResolver.ResolveAsync"/> call on the
 /// operation's transaction (<c>catalog_not_synced</c> yields no row); then add the
 /// <c>quantity_too_large</c> and integrity issues and the mutation summary against the deck's
-/// current entries and commanders. Each emits the frozen import events.
+/// current entries and commanders.
+/// </para>
+/// <para>
+/// <b>Events.</b> A preview emits the frozen previewed event with its source. An apply emits
+/// only the applied, stale, or incomplete event, with operation <c>apply</c>, and never the
+/// previewed event for its rebuilt preview; a not-found apply emits none.
 /// </para>
 /// </summary>
 internal interface IDeckImportService

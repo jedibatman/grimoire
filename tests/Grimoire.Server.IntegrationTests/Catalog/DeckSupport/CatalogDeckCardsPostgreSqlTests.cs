@@ -314,6 +314,49 @@ public sealed class CatalogDeckCardsPostgreSqlTests(PostgreSqlFixture fixture)
         }
     }
 
+    [Fact]
+    public async Task ColorIdentityKeepsTheShapeTheReportDistinguishes()
+    {
+        await using var host = await CreateAsync(fixture);
+        Guid missingKey = Guid.Parse("c0000000-0000-4000-8000-000000000001"),
+            jsonNull = Guid.Parse("c0000000-0000-4000-8000-000000000002"),
+            notArray = Guid.Parse("c0000000-0000-4000-8000-000000000003"),
+            numberItem = Guid.Parse("c0000000-0000-4000-8000-000000000004");
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await fixture.ExecuteMigratorAsync(
+            $$"""
+            INSERT INTO public.catalog_oracle_cards
+                (id, game, provider, name, face_names, search_text, featured_print_id, print_count,
+                 standard_family_print_count, payload, inserted_at, updated_at)
+            VALUES
+                ('{{missingKey}}', 'mtg', 'scryfall', 'Color Probe Missing', '{}', 'color probe missing', NULL, 0, 0,
+                 '{"name": "Color Probe Missing"}', TIMESTAMP '2026-01-15 00:00:00', TIMESTAMP '2026-01-15 00:00:00'),
+                ('{{jsonNull}}', 'mtg', 'scryfall', 'Color Probe Null', '{}', 'color probe null', NULL, 0, 0,
+                 '{"name": "Color Probe Null", "color_identity": null}', TIMESTAMP '2026-01-15 00:00:00', TIMESTAMP '2026-01-15 00:00:00'),
+                ('{{notArray}}', 'mtg', 'scryfall', 'Color Probe Text', '{}', 'color probe text', NULL, 0, 0,
+                 '{"name": "Color Probe Text", "color_identity": "G"}', TIMESTAMP '2026-01-15 00:00:00', TIMESTAMP '2026-01-15 00:00:00'),
+                ('{{numberItem}}', 'mtg', 'scryfall', 'Color Probe Number', '{}', 'color probe number', NULL, 0, 0,
+                 '{"name": "Color Probe Number", "color_identity": [1]}', TIMESTAMP '2026-01-15 00:00:00', TIMESTAMP '2026-01-15 00:00:00')
+            """,
+            cancellationToken);
+        try
+        {
+            var cards = (await host.CardsAsync([missingKey, jsonNull, notArray, numberItem])).Cards;
+
+            // No key is colorless; null or a non-array is unavailable; [1] keeps its element.
+            Assert.Empty(cards[missingKey].Facts.ColorIdentity!.Value);
+            Assert.Null(cards[jsonNull].Facts.ColorIdentity);
+            Assert.Null(cards[notArray].Facts.ColorIdentity);
+            Assert.Equal(["1"], cards[numberItem].Facts.ColorIdentity!.Value);
+        }
+        finally
+        {
+            await fixture.ExecuteMigratorAsync(
+                $"DELETE FROM public.catalog_oracle_cards WHERE id IN ('{missingKey}', '{jsonNull}', '{notArray}', '{numberItem}')",
+                cancellationToken);
+        }
+    }
+
     private static void AssertPlaceholderLegalities(ImmutableSortedDictionary<string, string>? legalities)
     {
         Assert.NotNull(legalities);

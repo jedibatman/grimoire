@@ -148,7 +148,9 @@ public sealed class DeckImportKeysTests
             legalitiesWithheld: false);
 
         Assert.Null(facts.Keywords);
-        Assert.Null(facts.ColorIdentity);
+
+        // A missing color identity is colorless, not unavailable.
+        Assert.Empty(facts.ColorIdentity!.Value);
         Assert.Null(facts.Legalities);
         Assert.Null(facts.Cmc);
         Assert.Null(facts.CardFaces);

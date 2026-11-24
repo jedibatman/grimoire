@@ -7,7 +7,8 @@ namespace Grimoire.Server.Features.Catalog.Contracts;
 /// Its members mirror the rules library's card-facts record member for member, by name and
 /// type, so the consumer's mapping onto that record is total; a member added there is added
 /// here. Catalog supplies the values as stored and derives nothing except the withheld
-/// legality map described on <see cref="Legalities"/>.
+/// legality map described on <see cref="Legalities"/> and the color identity encoding
+/// described on <see cref="ColorIdentity"/>.
 /// </summary>
 public sealed record DeckCatalogCardFacts
 {
@@ -32,6 +33,13 @@ public sealed record DeckCatalogCardFacts
 
     public ImmutableArray<string>? Keywords { get; init; }
 
+    /// <summary>
+    /// The stored <c>color_identity</c>: an empty list when the payload has no such key, null
+    /// when the key holds JSON <c>null</c> or a non-array, and otherwise every element in
+    /// order, with a non-string element kept as its raw JSON text (so <c>[1]</c> is not
+    /// <c>[]</c>). The deck report reads an empty list as colorless and a null or
+    /// no-known-color list as color-unavailable; validation keeps only the known colors.
+    /// </summary>
     public ImmutableArray<string>? ColorIdentity { get; init; }
 
     /// <summary>

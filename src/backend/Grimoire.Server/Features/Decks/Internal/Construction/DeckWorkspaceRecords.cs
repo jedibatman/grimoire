@@ -29,8 +29,9 @@ namespace Grimoire.Server.Features.Decks.Internal.Construction;
 /// </param>
 /// <param name="Commanders">The commander designations, by position ascending.</param>
 /// <param name="Report">
-/// The ownership, value, and composition report over the entries (commanders excluded), or
-/// null when <paramref name="CatalogState"/> is not available.
+/// The ownership, value, and composition report over the entries (commanders excluded, and
+/// entries whose Oracle card the catalog read no longer holds left out), or null when
+/// <paramref name="CatalogState"/> is not available.
 /// </param>
 internal sealed record DeckWorkspace(
     DeckWorkspaceDeck Deck,
@@ -65,9 +66,10 @@ internal sealed record DeckWorkspaceDeck(
 /// <param name="CatalogPrintId">The exact print preference, or null for none.</param>
 /// <param name="Quantity">The quantity, at least 1.</param>
 /// <param name="Card">
-/// The card's presentation, with the entry's exact print as its display print when it has
-/// one and otherwise the Oracle card's featured print; null when the catalog cards could not
-/// be read.
+/// The card's presentation, with the entry's exact print as its display print when the
+/// catalog read holds it and otherwise the Oracle card's featured print; null when the
+/// catalog cards could not be read or the read no longer holds the Oracle card (such an
+/// entry also has no report row and counts in no report total).
 /// </param>
 internal sealed record DeckWorkspaceEntry(
     Guid Id,
@@ -85,8 +87,9 @@ internal sealed record DeckWorkspaceEntry(
 /// <param name="OracleCardId">The Oracle card.</param>
 /// <param name="CatalogPrintId">The exact print preference, or null for none.</param>
 /// <param name="Card">
-/// The card's presentation, with the designation's exact print as its display print when it
-/// has one and otherwise the featured print; null when the catalog cards could not be read.
+/// The card's presentation, with the designation's exact print as its display print when the
+/// catalog read holds it and otherwise the featured print; null when the catalog cards could
+/// not be read or the read no longer holds the Oracle card.
 /// </param>
 internal sealed record DeckWorkspaceCommander(
     Guid Id,

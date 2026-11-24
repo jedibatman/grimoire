@@ -101,7 +101,7 @@ internal interface IDeckWorkspaceReader
 {
     /// <summary>
     /// The owner's decks, by <c>updated_at</c> descending, then <c>inserted_at</c>
-    /// descending, then PostgreSQL <c>lower(name)</c> ascending, then identifier.
+    /// descending, then PostgreSQL <c>lower(name)</c> ascending, then identifier ascending.
     /// </summary>
     Task<IReadOnlyList<DeckSummary>> ListAsync(Guid ownerId, CancellationToken cancellationToken);
 
@@ -129,20 +129,32 @@ internal interface IDeckWorkspaceReader
 /// <c>SELECT … FROM decks WHERE id = @deck AND user_id = @owner FOR UPDATE</c> and answers
 /// <see cref="DeckConstructionOutcome.NotFound"/> when it returns nothing. Only then does it
 /// read children, check the item identifier, and validate values, in that order. A mutation
-/// that writes a row referencing a catalog row (an entry put, a commander designation, a
+/// that writes a catalog reference column (an entry put, a commander designation, a
 /// create-with-import) then takes
 /// <see cref="Catalog.Contracts.ICatalogImportResolver.LockReferencesAsync"/> on its own
 /// transaction for every Oracle card and print it will reference and every one the deck's
 /// current entries and commanders reference, and only then deletes, then inserts and
-/// updates. No mutation takes a table-level lock on <c>deck_entries</c> or
-/// <c>deck_commanders</c>.
+/// updates. A mutation that writes no catalog reference column (a metadata update, a deck
+/// deletion, a quantity change, an entry or commander removal) takes only the deck lock. No
+/// mutation takes a table-level lock on <c>deck_entries</c> or <c>deck_commanders</c>.
+/// </para>
+/// <para>
+/// <b>Catalog checks for a manual mutation.</b> An entry put or a commander designation looks
+/// its Oracle card and print up through <see cref="Catalog.Contracts.ICatalogDeckCards"/>
+/// before its transaction opens: an Oracle card or print the catalog does not hold, or a
+/// print of another Oracle card, is <see cref="DeckConstructionOutcome.Invalid"/>. The
+/// catalog locks inside the transaction still confirm the rows exist; a row they report
+/// missing (a catalog refresh removed it in between) rolls back and answers
+/// <see cref="DeckConstructionOutcome.Conflict"/>.
 /// </para>
 /// <para>
 /// <b>Deadlocks.</b> A <c>40P01</c> in any attempt rolls back and retries the whole mutation
-/// once in a new transaction, from the deck lock. A second one writes nothing and answers
-/// <see cref="DeckConstructionOutcome.Conflict"/> (or
-/// <see cref="DeckConstructionOutcome.ImportStale"/> for a create-with-import). The retry
-/// emits the frozen construction deadlock event with its outcome.
+/// once in a new transaction, from the deck lock (a create retries from its insert). A second
+/// one writes nothing and answers <see cref="DeckConstructionOutcome.Conflict"/> (or
+/// <see cref="DeckConstructionOutcome.ImportStale"/> for a create-with-import). The frozen
+/// construction deadlock event fires once, after the retry, and only when the retry ends
+/// <c>committed</c>, <c>stale</c>, or <c>conflict</c>; a retry that ends any other way (not
+/// found, item not found, invalid, incomplete, or an exception) emits no retry event.
 /// </para>
 /// <para>
 /// <b>Writes.</b> Every <c>inserted_at</c> and <c>updated_at</c> comes from the injected
@@ -165,8 +177,9 @@ internal interface IDeckConstructionService
     /// Creates a deck. Returns <see cref="DeckConstructionOutcome.Created"/>,
     /// <see cref="DeckConstructionOutcome.Invalid"/> (<c>name</c> blank or too long,
     /// <c>format</c> not a token, <c>notes</c> too long; checked before any write and before
-    /// the import text), <see cref="DeckConstructionOutcome.ImportIncomplete"/>, or
-    /// <see cref="DeckConstructionOutcome.ImportStale"/>.
+    /// the import text), <see cref="DeckConstructionOutcome.Conflict"/> (a create without
+    /// import text that deadlocked twice), <see cref="DeckConstructionOutcome.ImportIncomplete"/>,
+    /// or <see cref="DeckConstructionOutcome.ImportStale"/>.
     /// <para>
     /// With import text, one transaction inserts the deck, locks it, builds a
     /// <see cref="DeckImportMode.ReplaceAll"/> preview from the text's UTF-8 bytes on that
@@ -210,13 +223,12 @@ internal interface IDeckConstructionService
     /// <see cref="DeckConstructionOutcome.Succeeded"/>,
     /// <see cref="DeckConstructionOutcome.NotFound"/>,
     /// <see cref="DeckConstructionOutcome.Invalid"/>, or
-    /// <see cref="DeckConstructionOutcome.Conflict"/>. Invalid keys: <c>section</c> (not an
-    /// entry section), <c>quantity</c> (outside 1 to 2,147,483,647; a zero quantity removes an
-    /// entry only through <see cref="SetEntryQuantityAsync"/>), <c>oracleCardId</c> (the card
-    /// is designated as a commander in this deck, or no longer in the catalog), and
-    /// <c>catalogPrintId</c> (the print is no longer in the catalog, or belongs to another
-    /// Oracle card, which the service learns from
-    /// <see cref="Catalog.Contracts.ICatalogDeckCards"/>).
+    /// <see cref="DeckConstructionOutcome.Conflict"/> (a second deadlock, or a catalog lock that
+    /// found a row gone). Invalid keys: <c>section</c> (not an entry section), <c>quantity</c>
+    /// (outside 1 to 2,147,483,647; a zero quantity removes an entry only through
+    /// <see cref="SetEntryQuantityAsync"/>), <c>oracleCardId</c> (the card is designated as a
+    /// commander in this deck, or the catalog does not hold it), and <c>catalogPrintId</c> (the
+    /// catalog does not hold the print, or it belongs to another Oracle card).
     /// </summary>
     Task<DeckConstructionOutcome> PutEntryAsync(
         Guid ownerId,
@@ -231,7 +243,7 @@ internal interface IDeckConstructionService
     /// <see cref="DeckConstructionOutcome.ItemNotFound"/>,
     /// <see cref="DeckConstructionOutcome.Invalid"/> (<c>quantity</c> outside 0 to
     /// 2,147,483,647), or <see cref="DeckConstructionOutcome.Conflict"/>. It writes no
-    /// catalog reference, so it takes only the deck lock.
+    /// catalog reference column, so it takes only the deck lock.
     /// </summary>
     /// <param name="entryId">The entry identifier, or null when the route value is not a GUID.</param>
     Task<DeckConstructionOutcome> SetEntryQuantityAsync(
@@ -242,7 +254,8 @@ internal interface IDeckConstructionService
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Removes an entry. Returns <see cref="DeckConstructionOutcome.Succeeded"/>,
+    /// Removes an entry. It writes no catalog reference column, so it takes only the deck
+    /// lock. Returns <see cref="DeckConstructionOutcome.Succeeded"/>,
     /// <see cref="DeckConstructionOutcome.NotFound"/>,
     /// <see cref="DeckConstructionOutcome.ItemNotFound"/>, or
     /// <see cref="DeckConstructionOutcome.Conflict"/>.
@@ -262,9 +275,10 @@ internal interface IDeckConstructionService
     /// <see cref="DeckConstructionOutcome.Succeeded"/>,
     /// <see cref="DeckConstructionOutcome.NotFound"/>,
     /// <see cref="DeckConstructionOutcome.Invalid"/>, or
-    /// <see cref="DeckConstructionOutcome.Conflict"/>. Invalid keys: <c>role</c> (not a role
-    /// token), <c>oracleCardId</c> (already designated in this deck, or no longer in the
-    /// catalog), and <c>catalogPrintId</c> (no longer in the catalog, or another Oracle
+    /// <see cref="DeckConstructionOutcome.Conflict"/> (a second deadlock, or a catalog lock that
+    /// found a row gone). Invalid keys: <c>role</c> (not a role token), <c>oracleCardId</c>
+    /// (already designated in this deck, or the catalog does not hold it), and
+    /// <c>catalogPrintId</c> (the catalog does not hold the print, or it is another Oracle
     /// card's).
     /// </summary>
     Task<DeckConstructionOutcome> DesignateCommanderAsync(
@@ -274,8 +288,8 @@ internal interface IDeckConstructionService
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Removes a commander designation without creating an entry or renumbering positions.
-    /// Returns <see cref="DeckConstructionOutcome.Succeeded"/>,
+    /// Removes a commander designation without creating an entry or renumbering positions. It
+    /// writes no catalog reference column, so it takes only the deck lock. Returns <see cref="DeckConstructionOutcome.Succeeded"/>,
     /// <see cref="DeckConstructionOutcome.NotFound"/>,
     /// <see cref="DeckConstructionOutcome.ItemNotFound"/>, or
     /// <see cref="DeckConstructionOutcome.Conflict"/>.
