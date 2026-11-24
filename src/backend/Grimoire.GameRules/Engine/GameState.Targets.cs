@@ -7,8 +7,6 @@ namespace Grimoire.GameRules.Engine;
 /// <summary>Target requirements, the legal targets for them, and the checks a target must pass again on resolution.</summary>
 public sealed partial record GameState
 {
-    private const string UnsupportedTargetType = "unsupported_target_type";
-    private const string MultipleTargets = "multiple_targets";
     private const string TargetAny = "any_target";
     private const string TargetCreature = "creature";
     private const string TargetArtifact = "artifact";
@@ -38,10 +36,10 @@ public sealed partial record GameState
 
         if (kinds.Length > 1)
         {
-            return Unsupported(MultipleTargets);
+            return Unsupported;
         }
 
-        return RequirementType(kinds[0]) is { } type ? new TargetRequirement { Type = type } : Unsupported(UnsupportedTargetType);
+        return RequirementType(kinds[0]) is { } type ? new TargetRequirement { Type = type } : Unsupported;
     }
 
     /// <summary>The legal targets for a requirement, in a stable order; none for an unsupported requirement.</summary>
@@ -108,8 +106,8 @@ public sealed partial record GameState
             .Select(static card => new Target { Id = card.Id, Type = TargetType.GameObject }),
     ];
 
-    private static TargetRequirement Unsupported(string reason) =>
-        new() { Type = TargetRequirementType.Unsupported, Min = 0, Max = 0, Reason = reason };
+    /// <summary>A requirement the engine cannot satisfy: several target kinds, or a kind it does not model.</summary>
+    private static TargetRequirement Unsupported => new() { Type = TargetRequirementType.Unsupported, Min = 0, Max = 0 };
 
     /// <summary>The target kind an effect names, if it names one.</summary>
     private static string? TargetKindOf(CapabilityEffect effect) => effect switch

@@ -36,7 +36,7 @@ public sealed class RedactionScenarioTests
 
     private static readonly SeatCard Snarl = TestCards.Card("redaction-snarl", "Redaction Snarl", TestCards.Land("Forest", "Island") with
     {
-        EntersTappedUnless = new EntersTappedUnlessRevealsLandSubtypeEffect(["Forest", "Island"]),
+        EntersTappedUnless = [new EntersTappedUnlessRevealsLandSubtypeEffect(["Forest", "Island"])],
     });
 
     private static readonly SeatCard Cycler = TestCards.Card("redaction-cycler", "Redaction Cycler", TestCards.Artifact() with

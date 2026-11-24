@@ -21,11 +21,18 @@ public static class CapabilityClassifier
         "Improvise", "Indestructible", "Lifelink", "Menace", "Protection", "Prowess", "Reach", "Toxic", "Trample", "Vigilance", "Ward",
     ];
 
-    /// <summary>A clause with a cost before a colon, such as "Sacrifice a creature: ...".</summary>
-    private static readonly Regex ColonClause = new(@".{1,120}:\s", RegexOptions.CultureInvariant);
+    /// <summary>
+    /// A clause with a cost before a colon, such as "Sacrifice a creature: ...": 1 to 120 characters
+    /// other than a line break, a colon, then one whitespace character (ASCII whitespace, U+0085, or
+    /// a Unicode separator).
+    /// </summary>
+    private static readonly Regex ColonClause = new(
+        @"[^\n]{1,120}:[\t\n\v\f\r \u0085\p{Z}]",
+        RegexOptions.CultureInvariant,
+        Regex.InfiniteMatchTimeout);
 
     /// <summary>A line break or a sentence break.</summary>
-    private static readonly Regex ClauseBreak = new(@"\n|\. ", RegexOptions.CultureInvariant);
+    private static readonly Regex ClauseBreak = new(@"\n|\. ", RegexOptions.CultureInvariant, Regex.InfiniteMatchTimeout);
 
     /// <summary>The requirements a snapshot implies, in a fixed order.</summary>
     public static ImmutableArray<CapabilityRequirement> RequirementsFor(CatalogCardSnapshot snapshot)

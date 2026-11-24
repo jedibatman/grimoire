@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Capabilities;
 using Grimoire.GameRules.Engine;
+using Grimoire.GameRules.Snapshots;
 using Grimoire.GameRules.Tests.Support;
 
 namespace Grimoire.GameRules.Tests.Engine.Foundation;
@@ -216,6 +217,39 @@ public sealed class GameCreationTests
 
         Assert.All(malformed, invalid =>
             Assert.Equal(RulesErrorCodes.InvalidTrustedInput, RulesEngine.NewGame(TestGames.Bundle, Format.Commander, invalid, "seed").Error?.Code));
+    }
+
+    [Fact]
+    public void StringsThatAreNotValidUtf16AreInvalidTrustedInputAtEntry()
+    {
+        // A lone high surrogate, a lone low surrogate, and a reversed pair.
+        ImmutableArray<string> malformed = ["\ud800", "\udc00", "a\ud800b", "b\udc00\ud800"];
+        Assert.All(malformed, AssertInvalidAtEntry);
+    }
+
+    private static void AssertInvalidAtEntry(string malformed)
+    {
+        var seats = TestGames.Seats;
+        var bundle = TestGames.Bundle;
+        var library = seats[1].Library;
+        (SnapshotBundle Bundle, ImmutableArray<Seat> Seats, string Seed)[] inputs =
+        [
+            (bundle, seats, "seed-" + malformed),
+            (bundle, seats.SetItem(1, seats[1] with { PlayerId = "p2" + malformed }), "seed"),
+            (bundle, seats.SetItem(1, seats[1] with { Library = library.SetItem(0, library[0] with { Name = malformed }) }), "seed"),
+            (bundle, seats.SetItem(1, seats[1] with { Library = library.SetItem(0, library[0] with { CardId = malformed }) }), "seed"),
+            (bundle with { Catalog = new CatalogManifest { Version = malformed } }, seats, "seed"),
+        ];
+
+        Assert.All(inputs, input =>
+            Assert.Equal(RulesErrorCodes.InvalidTrustedInput, RulesEngine.NewGame(input.Bundle, Format.Commander, input.Seats, input.Seed).Error?.Code));
+
+        var game = TestGames.New("seed-replay-utf16");
+        var replay = RulesEngine.ReplayFromGame(game, []);
+        Assert.Equal(
+            RulesErrorCodes.InvalidTrustedInput,
+            RulesEngine.Replay(replay, bundle with { Banlist = new BanlistManifest { Version = malformed } }).Error?.Code);
+        Assert.Throws<ArgumentException>(() => (bundle with { Banlist = new BanlistManifest { Version = malformed } }).Digest());
     }
 
     [Fact]

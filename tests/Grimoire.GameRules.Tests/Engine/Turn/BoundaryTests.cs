@@ -39,6 +39,27 @@ public sealed class BoundaryTests
     }
 
     [Fact]
+    public void AStateBasedLossThatFinishesTheGameChangesTheStateHash()
+    {
+        var game = TestGames.CompleteSetup(TestGames.New("seed-finish-hash"));
+        game = game.LosePlayer("p3", "player_lost", RulesValue.EmptyMap).LosePlayer("p4", "player_lost", RulesValue.EmptyMap);
+
+        // The finishing step itself changes only the status, and that alone changes the hash.
+        var lastLoss = game.LosePlayer("p2", "player_lost", RulesValue.EmptyMap);
+        var finishedOnly = lastLoss.FinishIfDecided();
+        Assert.Equal((GameStatus.Waiting, GameStatus.Finished), (lastLoss.Status, finishedOnly.Status));
+        Assert.Equal(TestGames.Canonical(lastLoss with { Status = GameStatus.Finished }), TestGames.Canonical(finishedOnly));
+        Assert.NotEqual(lastLoss.StateHash, finishedOnly.StateHash);
+
+        // Through the untrusted path: the check before priority makes p2 lose and finishes the game.
+        var before = WithPlayer(game, "p2", static player => player with { Life = 0 });
+        var finished = AssertSuccess(ApplyLegal(before, "p1", "pass_priority"));
+        Assert.Equal(GameStatus.Finished, finished.Status);
+        Assert.NotEqual(before.StateHash, finished.StateHash);
+        AssertFails(RulesErrorCodes.StaleGameState, RulesEngine.ApplyLegalAction(finished, "p1", Viewer.Seat("p1"), "pass_priority", before.StateHash));
+    }
+
+    [Fact]
     public void CallerArgumentsCannotOverrideTheLegalActionsIdentity()
     {
         var divination = new ObjectCharacteristics

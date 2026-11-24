@@ -11,9 +11,9 @@ The library's shuffle, `sha256-rank-v1`, SHALL order a library's objects by asce
 - **WHEN** the library encodes the pinned sample values: strings that need escaping, non-ASCII text, negative and boundary integers, null, nested lists, a keyed collection whose keys sort differently by ordinal and by culture, a map of lists of maps, an instant with a non-UTC offset, and a date
 - **THEN** its canonical bytes and hashes equal the pinned vectors
 
-#### Scenario: A transition changes only the game status
-- **WHEN** advancing until a choice changes the game's status and nothing else
-- **THEN** the state hash changes, and an untrusted request that carries the earlier hash is rejected as stale
+#### Scenario: A state-based loss finishes the game
+- **WHEN** a state-based check makes the last opponent lose, and finishing the game changes only its status
+- **THEN** the state hash changes at that step, and an untrusted request that carries the earlier hash is rejected as stale
 
 #### Scenario: A caller builds a map with a duplicate nested key
 - **WHEN** a caller builds a value whose map, at any depth, has two entries with the same key
@@ -120,7 +120,7 @@ The target rules library SHALL prove its viewer redaction with properties rather
 - **THEN** the test fails and names the viewer, the checkpoint, and the path
 
 ### Requirement: Target Closed Unsupported Outcome Catalog
-The target rules library SHALL return every rules failure as a typed result that carries a snake_case code from a closed published set. The commander-replacement, unmet-condition, insufficient-mana-with-a-color, and commander-seat-count failures SHALL also carry a typed detail. Capability-schema rejections and scenario failures SHALL be separate typed results with their own closed code sets. Deferred effects SHALL carry a reason from a closed published set. The library MUST NOT throw for a rules outcome. A test SHALL fail when library code produces a code or reason outside its set, or when no test exercises a member of a set. Unimplemented behavior MUST surface as its explicit code or deferred-effect event and MUST NOT be approximated. That includes an unresolved commander zone-replacement choice, more than one blocker per attacker, an unsupported target requirement, an unsupported action type, and an unsupported cost or source. Trusted input whose shape the library cannot apply SHALL return the code `invalid_trusted_input`.
+The target rules library SHALL return every rules failure as a typed result that carries a snake_case code from a closed published set. The unmet-condition, insufficient-mana-with-a-color, and commander-seat-count failures SHALL also carry a typed detail. An unresolved commander zone replacement is a deferral, not a failure: its deferred-effect event SHALL carry the reason `commander_replacement_required` and the commander designation, plus the target for a targeted effect. Capability-schema rejections and scenario failures SHALL be separate typed results with their own closed code sets. Deferred effects SHALL carry a reason from a closed published set. The library MUST NOT throw for a rules outcome. A test SHALL fail when library code produces a code or reason outside its set, or when no test exercises a member of a set. Unimplemented behavior MUST surface as its explicit code or deferred-effect event and MUST NOT be approximated. That includes an unresolved commander zone-replacement choice, more than one blocker per attacker, an unsupported target requirement, an unsupported action type, and an unsupported cost or source. Trusted input whose shape the library cannot apply SHALL return the code `invalid_trusted_input`.
 
 #### Scenario: An unsupported rules path is reached
 - **WHEN** a test reaches a commander replacement choice, a multiple-blocker declaration, or an unsupported action, target, cost, or source

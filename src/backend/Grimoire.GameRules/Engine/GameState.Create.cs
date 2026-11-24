@@ -22,7 +22,10 @@ public sealed partial record GameState
             "Snow-Covered Mountain", "Snow-Covered Forest", "Snow-Covered Wastes",
         ]);
 
-    /// <summary>Creates a game, or returns the first seat, format, or seed problem.</summary>
+    /// <summary>
+    /// Creates a game, or returns the first seat, format, or seed problem. Every string in the seed,
+    /// the seats, and the bundle must be valid UTF-16, so nothing malformed reaches a hash.
+    /// </summary>
     internal static RulesResult<GameState> Create(SnapshotBundle bundle, Format format, ImmutableArray<Seat> seats, string seed)
     {
         if (seed.Length == 0)
@@ -30,22 +33,33 @@ public sealed partial record GameState
             return RulesResult.Failure<GameState>(RulesErrorCodes.InvalidSeed);
         }
 
-        if (Format.FromName(format.Name) is not { } commander || !IsWellFormed(seats))
+        if (Format.FromName(format.Name) is not { } commander ||
+            !CanonicalWriter.IsValidText(seed) ||
+            !IsWellFormed(seats) ||
+            bundle.TryDigest() is not { } digest)
         {
             return RulesResult.Failure<GameState>(RulesErrorCodes.InvalidTrustedInput);
         }
 
-        return ValidateSeats(seats).Then(playerIds => RulesResult.Success(Build(bundle, commander, seats, playerIds, seed)));
+        return ValidateSeats(seats).Then(playerIds => RulesResult.Success(Build(bundle, digest, commander, seats, playerIds, seed)));
     }
 
     private static bool IsWellFormed(ImmutableArray<Seat> seats) =>
         !seats.IsDefault &&
         seats.All(static seat => seat is not null &&
                                  seat.PlayerId is not "" &&
+                                 CanonicalWriter.IsValidText(seat.PlayerId) &&
                                  IsWellFormed(seat.Library) && IsWellFormed(seat.Commanders) && IsWellFormed(seat.Battlefield));
 
     private static bool IsWellFormed(ImmutableArray<SeatCard> cards) =>
-        !cards.IsDefault && cards.All(static card => card is not null && !string.IsNullOrEmpty(card.CardId));
+        !cards.IsDefault && cards.All(static card => card is not null && !string.IsNullOrEmpty(card.CardId) && HasValidText(card));
+
+    private static bool HasValidText(SeatCard card) =>
+        CanonicalWriter.IsValidText(card.CardId) &&
+        CanonicalWriter.IsValidText(card.Name) &&
+        CanonicalWriter.IsValidText(card.CommanderDesignationId) &&
+        CanonicalWriter.IsValidText(card.AttachedToId) &&
+        (card.Characteristics is not { } characteristics || CanonicalWriter.IsValidText(characteristics));
 
     /// <summary>Returns the player identifiers in seat order, or the first Commander seat problem.</summary>
     private static RulesResult<ImmutableArray<string>> ValidateSeats(ImmutableArray<Seat> seats)
@@ -83,9 +97,14 @@ public sealed partial record GameState
         return RulesResult.Success(playerIds);
     }
 
-    private static GameState Build(SnapshotBundle bundle, Format format, ImmutableArray<Seat> seats, ImmutableArray<string> playerIds, string seed)
+    private static GameState Build(
+        SnapshotBundle bundle,
+        string digest,
+        Format format,
+        ImmutableArray<Seat> seats,
+        ImmutableArray<string> playerIds,
+        string seed)
     {
-        var digest = bundle.Digest();
         var players = SortedKeyed.Builder<PlayerState>();
         for (var index = 0; index < seats.Length; index++)
         {
@@ -223,7 +242,7 @@ public sealed partial record GameState
             AttachmentHost = supplied.AttachmentHost ?? derived.AttachmentHost,
             AttachmentCleanup = supplied.AttachmentCleanup ?? derived.AttachmentCleanup,
             EntersTapped = supplied.EntersTapped || derived.EntersTapped,
-            EntersTappedUnless = supplied.EntersTappedUnless ?? derived.EntersTappedUnless,
+            EntersTappedUnless = Either(supplied.EntersTappedUnless, derived.EntersTappedUnless),
             IsIndestructible = supplied.IsIndestructible || derived.IsIndestructible,
             HasNoMaximumHandSize = supplied.HasNoMaximumHandSize || derived.HasNoMaximumHandSize,
         };
@@ -287,7 +306,7 @@ public sealed partial record GameState
             AttachmentHost = attachment?.Target,
             AttachmentCleanup = attachment is not null && isAura ? "graveyard" : null,
             EntersTapped = effects.OfType<EntersTappedEffect>().Any(),
-            EntersTappedUnless = effects.FirstOrDefault(IsEntersTappedCondition),
+            EntersTappedUnless = [.. effects.Where(IsEntersTappedCondition)],
             IsIndestructible = effects.OfType<IndestructibleEffect>().Any(),
             HasNoMaximumHandSize = effects.OfType<NoMaximumHandSizeEffect>().Any(),
         };

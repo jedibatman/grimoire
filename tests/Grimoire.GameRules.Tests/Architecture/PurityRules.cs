@@ -184,12 +184,15 @@ internal static class PurityRules
             "System.Convert::ToHexStringLower", "System.Convert::FromHexString",
         ]);
 
-    /// <summary>Types usable only through <see cref="AllowedMembers"/>, including the date types.</summary>
+    /// <summary>
+    /// Types usable only through <see cref="AllowedMembers"/>, including the date types. <c>TimeSpan</c>
+    /// appears only as the type of <c>Regex.InfiniteMatchTimeout</c>, so none of its members is allowed.
+    /// </summary>
     private static readonly ImmutableSortedSet<string> MemberRestrictedTypes = ImmutableSortedSet.Create(
         StringComparer.Ordinal,
         [
             .. AllowedMembers.Select(static member => member[..member.IndexOf("::", StringComparison.Ordinal)]),
-            "System.DateTime", "System.DateTimeOffset", "System.DateOnly",
+            "System.DateTime", "System.DateTimeOffset", "System.DateOnly", "System.TimeSpan",
         ]);
 
     private static readonly ImmutableSortedSet<string> AmbientMembers = ImmutableSortedSet.Create(

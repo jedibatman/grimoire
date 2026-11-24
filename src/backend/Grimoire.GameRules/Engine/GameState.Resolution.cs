@@ -189,8 +189,9 @@ public sealed partial record GameState
 
     /// <summary>
     /// Applies a stack item's effects in order. When an effect's target is no longer legal, or a
-    /// commander would leave the battlefield, the item applies none of its effects and one deferral
-    /// is recorded instead.
+    /// destroy or exile effect would move a commander, the item applies none of its effects and one
+    /// deferral is recorded instead. Countering a commander spell defers only the counter effect
+    /// (<see cref="ApplyCounterSpell"/>).
     /// </summary>
     private GameState ApplyStackItemEffects(StackItem item)
     {
@@ -206,9 +207,9 @@ public sealed partial record GameState
     }
 
     /// <summary>
-    /// Why a targeted effect cannot resolve: its target is gone or no longer matches, or it would
-    /// move a commander, which needs a zone replacement the engine does not model. Null when the
-    /// target is still legal or the effect has none.
+    /// Why a targeted effect cannot resolve: its target is gone or no longer matches, or a destroy or
+    /// exile effect would move a commander, which needs a zone replacement the engine does not model.
+    /// Null when the target is still legal or the effect has none.
     /// </summary>
     private (string Reason, RulesMap Details)? TargetResolutionFailure(StackItem item, CapabilityEffect effect)
     {
@@ -240,9 +241,7 @@ public sealed partial record GameState
             case DrawCardsEffect { Recipient: TargetPlayerRecipient, Target: TargetPlayer }:
                 return SelectedTargetId(item, TargetType.Player) is { } drawerId && IsLivePlayer(drawerId) ? null : missing;
             case CounterSpellEffect { Target: TargetSpell }:
-                return SelectedTargetId(item, TargetType.StackItem) is { } spellId && FindStackSpell(spellId) is { } spell
-                    ? CommanderReplacement(spell.Card?.CommanderDesignationId ?? spell.Payload.CommanderDesignationId, spellId)
-                    : missing;
+                return SelectedTargetId(item, TargetType.StackItem) is { } spellId && FindStackSpell(spellId) is not null ? null : missing;
             case UntapEffect { Target: TargetArtifact }:
                 return SelectedTargetId(item, TargetType.GameObject) is { } untapId &&
                        FindBattlefieldObject(untapId) is { } untapped && IsArtifact(untapped)

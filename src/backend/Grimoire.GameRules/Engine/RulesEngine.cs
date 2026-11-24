@@ -15,7 +15,8 @@ public static partial class RulesEngine
 
     /// <summary>
     /// Creates a game from immutable snapshots, Commander seats, and a non-empty seed. Libraries are
-    /// shuffled under the seed and opening hands drawn.
+    /// shuffled under the seed and opening hands drawn. A seed, seat, or bundle string that is not
+    /// valid UTF-16 returns <c>invalid_trusted_input</c>.
     /// </summary>
     public static RulesResult<GameState> NewGame(SnapshotBundle bundle, Format format, IEnumerable<Seat> seats, string seed)
     {
@@ -96,13 +97,19 @@ public static partial class RulesEngine
 
     /// <summary>
     /// Replays a trace against a snapshot bundle: the digest must match, then each action is applied
-    /// through the trusted path. The first failure is returned with its zero-based action index.
+    /// through the trusted path. The first failure is returned with its zero-based action index. A
+    /// bundle with a string that is not valid UTF-16 returns <c>invalid_trusted_input</c>.
     /// </summary>
     public static RulesResult<GameState> Replay(Replay replay, SnapshotBundle bundle)
     {
         ArgumentNullException.ThrowIfNull(replay);
         ArgumentNullException.ThrowIfNull(bundle);
-        if (!string.Equals(replay.SnapshotDigest, bundle.Digest(), StringComparison.Ordinal))
+        if (bundle.TryDigest() is not { } digest)
+        {
+            return RulesResult.Failure<GameState>(RulesErrorCodes.InvalidTrustedInput);
+        }
+
+        if (!string.Equals(replay.SnapshotDigest, digest, StringComparison.Ordinal))
         {
             return RulesResult.Failure<GameState>(RulesErrorCodes.SnapshotDigestMismatch);
         }

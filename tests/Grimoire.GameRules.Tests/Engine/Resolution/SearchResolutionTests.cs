@@ -15,7 +15,7 @@ public sealed class SearchResolutionTests
     public void ASearchedLandFollowsItsOwnEntersTappedRules()
     {
         var triome = TestCards.Land("Forest", "Island", "Mountain") with { EntersTapped = true };
-        var shock = TestCards.Land("Forest", "Mountain") with { EntersTappedUnless = new EntersTappedUnlessPaysLifeEffect(2) };
+        var shock = TestCards.Land("Forest", "Mountain") with { EntersTappedUnless = [new EntersTappedUnlessPaysLifeEffect(2)] };
         var plain = TestCards.Land("Forest");
 
         // Engine limit: an effect that puts a shock land onto the battlefield would offer its life

@@ -75,6 +75,26 @@ public sealed class CapabilityCoverageTests
         Assert.Equal(RulesValue.List("colon_clause"), activated.Details.Entries["matched"]);
     }
 
+    [Theory]
+    [InlineData("Pay 2 life: Draw a card.", true)]
+    [InlineData("Pay 2 life:\tDraw a card.", true)]
+    [InlineData("Pay 2 life: Draw a card.", true)]
+    [InlineData("Pay 2 life: Draw a card.", true)]
+    [InlineData("Pay 2 life:Draw a card.", false)]
+    [InlineData(": Draw a card.", false)]
+    public void ColonClausesNeedTextBeforeTheColonAndWhitespaceAfterIt(string oracleText, bool activated)
+    {
+        var snapshot = Snapshot("Colon Relic", ["capability_not_authored"]) with { OracleText = oracleText };
+
+        var requirement = CapabilityClassifier.RequirementsFor(snapshot).SingleOrDefault(static requirement => requirement.Code == "activated_ability");
+
+        Assert.Equal(activated, requirement is not null);
+        if (requirement is not null)
+        {
+            Assert.Equal(("low", RulesValue.List("colon_clause")), (requirement.Confidence, requirement.Details.Entries["matched"]));
+        }
+    }
+
     [Fact]
     public void ClassifiesAttachmentSubtypesAndVehiclesAsBlockedMechanics()
     {
@@ -146,6 +166,40 @@ public sealed class CapabilityCoverageTests
         Assert.Equal(["Creature"], grouped.CardTypes);
         Assert.Equal(SupportStatus.Unsupported, grouped.SupportStatus);
         Assert.Empty(grouped.Requirements);
+    }
+
+    [Fact]
+    public void GroupsSeveralCardsWithCountsCardOrderAndTheHighestConfidence()
+    {
+        static CapabilityRequirement Requirement(string code, string category, string confidence) =>
+            new() { Code = code, Category = category, Confidence = confidence };
+        var zebra = new CoverageCard
+        {
+            OracleCardId = "z-1",
+            Name = "zebra Relic",
+            SupportStatus = SupportStatus.Unsupported,
+            CardTypes = ["Artifact"],
+            Requirements = [Requirement("sacrifice", "zone_change", "medium"), Requirement("card_draw", "card_flow", "low")],
+        };
+        var apple = new CoverageCard
+        {
+            OracleCardId = "a-1",
+            Name = "Apple Golem",
+            SupportStatus = SupportStatus.Unsupported,
+            CardTypes = ["Artifact", "Creature"],
+            Requirements = [Requirement("sacrifice", "zone_change", "high")],
+        };
+        var unknown = new CoverageCard { OracleCardId = "u-1", Requirements = [Requirement("sacrifice", "zone_change", "low")] };
+
+        var groups = CoverageGrouping.Group([zebra, apple, unknown, apple]);
+
+        Assert.Equal(["card_draw", "sacrifice"], groups.Select(static group => group.Code));
+        Assert.Equal((1L, "low"), (groups[0].Count, groups[0].Confidence));
+        var sacrifice = groups[1];
+        Assert.Equal((3L, "high"), (sacrifice.Count, sacrifice.Confidence));
+        Assert.Equal(["u-1", "a-1", "z-1"], sacrifice.Cards.Select(static card => card.OracleCardId));
+        Assert.Equal([KeyValuePair.Create("Artifact", 2L), KeyValuePair.Create("Creature", 1L), KeyValuePair.Create("unknown", 1L)], sacrifice.CardTypeCounts);
+        Assert.Equal([KeyValuePair.Create("unknown", 1L), KeyValuePair.Create("unsupported", 2L)], sacrifice.SupportStatusCounts);
     }
 
     private const string PoliticalText =

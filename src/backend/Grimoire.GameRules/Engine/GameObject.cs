@@ -117,8 +117,8 @@ public sealed record ObjectCharacteristics : ICanonicalRecord
 
     public bool EntersTapped { get; internal init; }
 
-    /// <summary>The condition under which the permanent enters untapped, if it has one.</summary>
-    public CapabilityEffect? EntersTappedUnless { get; internal init; }
+    /// <summary>The entry conditions: the permanent enters tapped unless every one of them holds.</summary>
+    public ImmutableArray<CapabilityEffect> EntersTappedUnless { get; internal init; } = [];
 
     public bool IsIndestructible { get; internal init; }
 
@@ -148,7 +148,7 @@ public sealed record ObjectCharacteristics : ICanonicalRecord
         .Field("attachmentHost", AttachmentHost)
         .Field("attachmentCleanup", AttachmentCleanup)
         .Field("entersTapped", EntersTapped)
-        .Field("entersTappedUnless", EntersTappedUnless)
+        .FieldRecords("entersTappedUnless", EntersTappedUnless)
         .Field("isIndestructible", IsIndestructible)
         .Field("hasNoMaximumHandSize", HasNoMaximumHandSize)
         .EndObject();

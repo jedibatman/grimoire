@@ -833,6 +833,18 @@ public sealed class CapabilityProviderTests
     }
 
     [Fact]
+    public void ProvidersAreAskedInTheirDeclaredOrder()
+    {
+        Assert.Equal(
+            [
+                "InitialCapabilities", "SelectedManaSources", "BasicLandSearchers", "FetchLands", "ForestSearchSpells", "CardDraw",
+                "ChainReaction", "CostReducers", "UntapEffects", "Sweepers", "TargetedRemoval", "SimpleAuras", "EnterDrawTriggers",
+                "OrdinaryPermanents", "CombatKeywords",
+            ],
+            CapabilityRegistry.DefaultProviders.Select(static provider => provider.GetType().Name));
+    }
+
+    [Fact]
     public void BuildUsesInjectedProvidersOnlyWhenOptedIn()
     {
         var snapshot = Snapshot("registry-bolt", "Registry Bolt");

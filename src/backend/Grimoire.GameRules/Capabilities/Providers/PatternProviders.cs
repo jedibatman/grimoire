@@ -43,7 +43,7 @@ internal static class PermanentShape
 /// </summary>
 internal sealed class SimpleAuras : ICapabilityProvider
 {
-    private static readonly Regex LineBreak = new("\n", RegexOptions.CultureInvariant);
+    private static readonly Regex LineBreak = new("\n", RegexOptions.CultureInvariant, Regex.InfiniteMatchTimeout);
 
     public CardCapability? ForSnapshot(CatalogCardSnapshot snapshot)
     {
@@ -120,7 +120,8 @@ internal sealed class SimpleAuras : ICapabilityProvider
     /// <summary>"gets +N/+N.", "has keyword.", or "gets +N/+N and has keyword."</summary>
     private static readonly Regex ModifierLine = new(
         @"^Enchanted creature (?:gets (?<power>[+-][0-9]+)/(?<toughness>[+-][0-9]+)(?: and has (?<keyword>defender|flying|reach|vigilance))?|has (?<keyword>defender|flying|reach|vigilance))\.$",
-        RegexOptions.CultureInvariant);
+        RegexOptions.CultureInvariant,
+        Regex.InfiniteMatchTimeout);
 }
 
 /// <summary>Nonland permanents whose whole text is "When this enters, draw a card" (or two cards).</summary>
@@ -175,9 +176,9 @@ internal sealed class EnterDrawTriggers : ICapabilityProvider
         ? ""
         : NonWord.Replace(ReminderText.Replace(text.ToLowerInvariant(), " "), " ").Trim();
 
-    private static readonly Regex ReminderText = new(@"\([^)]*\)", RegexOptions.CultureInvariant);
+    private static readonly Regex ReminderText = new(@"\([^)]*\)", RegexOptions.CultureInvariant, Regex.InfiniteMatchTimeout);
 
-    private static readonly Regex NonWord = new("[^a-z0-9]+", RegexOptions.CultureInvariant);
+    private static readonly Regex NonWord = new("[^a-z0-9]+", RegexOptions.CultureInvariant, Regex.InfiniteMatchTimeout);
 }
 
 /// <summary>Textless nonland permanents: vanilla creatures with fixed stats and textless artifacts or enchantments.</summary>
@@ -270,7 +271,7 @@ internal sealed class CombatKeywords : ICapabilityProvider
         return normalized.Trim().Length == 0;
     }
 
-    private static readonly Regex ReminderText = new(@"\([^)]*\)", RegexOptions.CultureInvariant);
+    private static readonly Regex ReminderText = new(@"\([^)]*\)", RegexOptions.CultureInvariant, Regex.InfiniteMatchTimeout);
 
-    private static readonly Regex NonLetter = new("[^a-z]+", RegexOptions.CultureInvariant);
+    private static readonly Regex NonLetter = new("[^a-z]+", RegexOptions.CultureInvariant, Regex.InfiniteMatchTimeout);
 }

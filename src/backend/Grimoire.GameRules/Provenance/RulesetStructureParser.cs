@@ -66,12 +66,13 @@ public static class RulesetStructureParser
     }
 
     /// <summary>Any line break: CRLF, LF, VT, FF, CR, NEL, LS, or PS.</summary>
-    private static readonly Regex LineBreak = new(@"\r\n|[\n\v\f\r\u0085\u2028\u2029]", RegexOptions.CultureInvariant);
+    private static readonly Regex LineBreak = new(@"\r\n|[\n\v\f\r\u0085\u2028\u2029]", RegexOptions.CultureInvariant, Regex.InfiniteMatchTimeout);
 
     /// <summary>A rule number such as 100, 100.1, or 100.1a, an optional period, whitespace, and a body.</summary>
     private static readonly Regex RuleLine = new(
-        @"^(?<number>[0-9]+(?:\.[0-9]+)*(?:[a-z])?)\.?[ \t\n\v\f\r]+(?<body>.+)$",
-        RegexOptions.CultureInvariant);
+        @"^(?<number>[0-9]+(?:\.[0-9]+)*(?:[a-z])?)\.?[ \t\n\v\f\r]+(?<body>[^\n]+)$",
+        RegexOptions.CultureInvariant,
+        Regex.InfiniteMatchTimeout);
 
     private static bool IsTopLevel(string number) => number.All(char.IsAsciiDigit);
 

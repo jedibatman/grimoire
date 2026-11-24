@@ -331,8 +331,8 @@ public sealed class CombatTests
     [Fact]
     public void BlockedPairsTradeSimultaneouslyEvenWhenOneDiesFirstInOrder()
     {
-        // The old engine applied state-based actions after each blocked pair, so a creature killed by the first
-        // pair dealt no damage in the second. Damage is now simultaneous: both pairs trade.
+        // Combat damage is dealt at once (rule 510.2), so a creature that the first pair kills still deals its
+        // damage in the second pair: both pairs trade.
         var seats = ImmutableArray.Create(
             Seat("p1", battlefield: [Card("attacker-a", Creature(3, 3)), Card("attacker-b", Creature(3, 1))]),
             Seat("p2", battlefield: [Card("blocker-a", Creature(3, 3)), Card("blocker-b", Creature(1, 1))]),

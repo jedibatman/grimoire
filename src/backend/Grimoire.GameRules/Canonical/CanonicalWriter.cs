@@ -28,13 +28,47 @@ public sealed class CanonicalWriter
     private readonly ArrayBufferWriter<byte> buffer = new();
     private readonly ImmutableArray<string>.Builder fieldNames = ImmutableArray.CreateBuilder<string>();
     private readonly ImmutableArray<int>.Builder objectStarts = ImmutableArray.CreateBuilder<int>();
+    private readonly bool refuseInvalidText;
     private bool needsSeparator;
 
-    internal CanonicalWriter()
+    /// <param name="refuseInvalidText">
+    /// True to throw on a string that is not valid UTF-16; false to skip the bad code unit and set
+    /// <see cref="HasInvalidText"/>, so an entry point can report the input instead of throwing.
+    /// </param>
+    internal CanonicalWriter(bool refuseInvalidText = true)
     {
+        this.refuseInvalidText = refuseInvalidText;
     }
 
     internal ReadOnlySpan<byte> WrittenSpan => buffer.WrittenSpan;
+
+    /// <summary>True when a string that is not valid UTF-16 was written in the lenient mode; such bytes are never hashed.</summary>
+    internal bool HasInvalidText { get; private set; }
+
+    /// <summary>True when every string the record writes is valid UTF-16.</summary>
+    internal static bool IsValidText(ICanonicalRecord record)
+    {
+        var writer = new CanonicalWriter(refuseInvalidText: false);
+        record.WriteCanonical(writer);
+        return !writer.HasInvalidText;
+    }
+
+    /// <summary>True when the string is null or valid UTF-16: every surrogate is part of a pair.</summary>
+    internal static bool IsValidText(string? value)
+    {
+        var remaining = value.AsSpan();
+        while (!remaining.IsEmpty)
+        {
+            if (Rune.DecodeFromUtf16(remaining, out _, out var consumed) != OperationStatus.Done)
+            {
+                return false;
+            }
+
+            remaining = remaining[consumed..];
+        }
+
+        return true;
+    }
 
     /// <summary>Returns the canonical UTF-8 bytes of one value.</summary>
     /// <exception cref="ArgumentException">A string in the value is not valid UTF-16.</exception>
@@ -399,7 +433,14 @@ public sealed class CanonicalWriter
         {
             if (Rune.DecodeFromUtf16(remaining, out var rune, out var consumed) != OperationStatus.Done)
             {
-                throw new ArgumentException("A string is not valid UTF-16.", nameof(value));
+                if (refuseInvalidText)
+                {
+                    throw new ArgumentException("A string is not valid UTF-16.", nameof(value));
+                }
+
+                HasInvalidText = true;
+                remaining = remaining[Math.Max(consumed, 1)..];
+                continue;
             }
 
             remaining = remaining[consumed..];

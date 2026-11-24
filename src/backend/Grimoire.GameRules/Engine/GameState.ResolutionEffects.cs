@@ -314,6 +314,13 @@ public sealed partial record GameState
             return Deferred(item, "counter_spell", DeferredEffectReasons.TargetMissing, RulesValue.EmptyMap);
         }
 
+        // A countered commander would need the command-zone replacement the engine does not model, so
+        // only this effect defers; the spell stays on the stack and the item's other effects still apply.
+        if (CommanderReplacement(target.Card?.CommanderDesignationId ?? target.Payload.CommanderDesignationId, target.Id) is { } replacement)
+        {
+            return Deferred(item, "counter_spell", replacement.Reason, replacement.Details);
+        }
+
         var game = this with { Stack = [.. Stack.Where(candidate => !string.Equals(candidate.Id, target.Id, StringComparison.Ordinal))] };
         if (target.Card is { } card && target.OwnerId is { } ownerId && game.Players.TryGetValue(ownerId, out var owner))
         {

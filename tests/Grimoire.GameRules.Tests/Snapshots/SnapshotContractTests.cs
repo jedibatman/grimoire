@@ -1,5 +1,8 @@
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Capabilities;
 using Grimoire.GameRules.Snapshots;
 
@@ -90,6 +93,37 @@ public sealed class SnapshotContractTests
         Assert.NotEqual(bundle.Digest(), new SnapshotBundle().Digest());
         Assert.Equal("rules-engine-1", bundle.EngineVersion);
         Assert.Equal("sha256-rank-v1", bundle.ShuffleAlgorithm);
+    }
+
+    [Fact]
+    public void BundleDigestHashesTheEngineVersionAndShuffleAlgorithm()
+    {
+        var bundle = new SnapshotBundle { Ruleset = Ruleset("rules-1") };
+        var canonical = Encoding.UTF8.GetString(CanonicalWriter.BytesOf(bundle));
+        string DigestOf(string bundleJson) =>
+            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("[\"bundle\"," + bundleJson + "]")));
+
+        Assert.EndsWith(",\"engineVersion\":\"rules-engine-1\",\"shuffleAlgorithm\":\"sha256-rank-v1\"}", canonical, StringComparison.Ordinal);
+        Assert.Equal(bundle.Digest(), DigestOf(canonical));
+        Assert.NotEqual(bundle.Digest(), DigestOf(canonical.Replace("\"rules-engine-1\"", "\"rules-engine-2\"", StringComparison.Ordinal)));
+        Assert.NotEqual(bundle.Digest(), DigestOf(canonical.Replace("\"sha256-rank-v1\"", "\"sha256-rank-v2\"", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void BuildingABundleTwiceWithTheSameInputsAndBuildTimeGivesTheSameDigest()
+    {
+        ImmutableArray<CatalogCardSnapshot> snapshots =
+        [
+            CardSnapshotNormalizer.Normalize(new CatalogCardFacts { OracleCardId = "forest", Name = "Forest", PayloadTypeLine = "Basic Land — Forest" }),
+            CardSnapshotNormalizer.Normalize(new CatalogCardFacts { OracleCardId = "relic", Name = "Relic", PayloadTypeLine = "Artifact" }),
+        ];
+        var builtAt = new DateTimeOffset(2026, 11, 24, 9, 30, 0, TimeSpan.FromHours(-5));
+        string DigestOf(DateTimeOffset at) =>
+            new SnapshotBundle { Capabilities = CapabilityBundle.Build(snapshots, "capabilities-1", true, at) }.Digest();
+
+        Assert.Equal(DigestOf(builtAt), DigestOf(builtAt));
+        Assert.Equal(DigestOf(builtAt), DigestOf(builtAt.ToUniversalTime()));
+        Assert.NotEqual(DigestOf(builtAt), DigestOf(builtAt.AddSeconds(1)));
     }
 
     [Fact]

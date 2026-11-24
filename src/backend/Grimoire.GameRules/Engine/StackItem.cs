@@ -137,12 +137,9 @@ public sealed record TargetRequirement : ICanonicalRecord
 
     public long Max { get; internal init; } = 1;
 
-    public string? Reason { get; internal init; }
-
     void ICanonicalRecord.WriteCanonical(CanonicalWriter writer) => writer.BeginObject()
         .Field("type", CanonicalNames.Of(Type))
         .Field("min", Min)
         .Field("max", Max)
-        .Field("reason", Reason)
         .EndObject();
 }

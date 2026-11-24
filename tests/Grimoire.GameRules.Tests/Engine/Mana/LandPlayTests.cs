@@ -273,6 +273,33 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    public void ALandWithSeveralEntryConditionsEntersTappedUnlessEveryConditionHolds()
+    {
+        var land = TestCards.Card("double-condition", "Double Condition", TestCards.Land("Plains", "Island") with
+        {
+            EntersTappedUnless = [new EntersTappedUnlessControllerControlsBasicLandsEffect(2), new EntersTappedUnlessPaysLifeEffect(2)],
+            Abilities = [TapFor(Produce("U"))],
+        });
+
+        bool EntersTapped(int basics, bool payLife)
+        {
+            var game = TestGames.WithZone(
+                MainPhase(seed: "seed-double-condition"),
+                "p1",
+                Zone.Battlefield,
+                [.. Enumerable.Range(0, basics).Select(static index => BasicLandCard("support-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), "Plains"))]);
+            game = TestGames.WithZone(game, "p1", Zone.Hand, land);
+            Assert.Equal(["pay_life"], LegalAction(game, "p1", "play_land:p1:hand:0").InputKeys);
+            game = AssertSuccess(ApplyLegal(game, "p1", "play_land:p1:hand:0", ("pay_life", payLife)));
+            return Played(game, "double-condition").Tapped;
+        }
+
+        Assert.True(EntersTapped(basics: 2, payLife: false));
+        Assert.True(EntersTapped(basics: 1, payLife: true));
+        Assert.False(EntersTapped(basics: 2, payLife: true));
+    }
+
+    [Fact]
     public void OrdinaryLandPlayRejectsUnexpectedRevealArgs()
     {
         var game = InHand(BasicsAnd(GlacialFortress), "seed-ordinary-land-reveal-arg", "glacial-fortress");

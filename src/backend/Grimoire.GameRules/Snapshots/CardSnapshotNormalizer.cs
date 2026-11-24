@@ -18,11 +18,11 @@ public static class CardSnapshotNormalizer
     private static readonly ImmutableArray<string> ColorOrder = ["W", "U", "B", "R", "G", "C"];
 
     /// <summary>The supertype/subtype dash of a type line, with whitespace on both sides.</summary>
-    private static readonly Regex TypeLineDash = new("[ \t\n\v\f\r]+[—-][ \t\n\v\f\r]+", RegexOptions.CultureInvariant);
+    private static readonly Regex TypeLineDash = new("[ \t\n\v\f\r]+[—-][ \t\n\v\f\r]+", RegexOptions.CultureInvariant, Regex.InfiniteMatchTimeout);
 
-    private static readonly Regex LineBreak = new("\r\n|\r|\n", RegexOptions.CultureInvariant);
+    private static readonly Regex LineBreak = new("\r\n|\r|\n", RegexOptions.CultureInvariant, Regex.InfiniteMatchTimeout);
 
-    private static readonly Regex Whitespace = new("[ \t\n\v\f\r]+", RegexOptions.CultureInvariant);
+    private static readonly Regex Whitespace = new("[ \t\n\v\f\r]+", RegexOptions.CultureInvariant, Regex.InfiniteMatchTimeout);
 
     /// <summary>Builds the snapshot of one card; an absent fact and a null fact normalize the same way.</summary>
     public static CatalogCardSnapshot Normalize(CatalogCardFacts facts)
@@ -44,7 +44,7 @@ public static class CardSnapshotNormalizer
         {
             OracleCardId = facts.OracleCardId,
             Name = facts.Name,
-            FaceNames = facts.FaceNames ?? [],
+            FaceNames = OrEmpty(facts.FaceNames),
             Layout = facts.Layout,
             OracleText = NormalizeRulesText(facts.OracleText) ??
                 NormalizeRulesText(string.Join("\n\n//\n\n", faceTexts.Where(static text => !string.IsNullOrWhiteSpace(text)))),
@@ -55,8 +55,8 @@ public static class CardSnapshotNormalizer
             Supertypes = supertypes,
             CardTypes = cardTypes,
             Subtypes = subtypes,
-            Keywords = facts.Keywords ?? [],
-            ColorIdentity = ColorSorted((facts.ColorIdentity ?? []).Where(ColorOrder.Contains)),
+            Keywords = OrEmpty(facts.Keywords),
+            ColorIdentity = ColorSorted(OrEmpty(facts.ColorIdentity).Where(ColorOrder.Contains)),
             Legalities = facts.Legalities ?? SortedKeyed.Empty<string>(),
             Power = facts.Power,
             Toughness = facts.Toughness,
@@ -73,6 +73,9 @@ public static class CardSnapshotNormalizer
             UnsupportedReasons = reasons,
         };
     }
+
+    /// <summary>A present list, or empty for an absent, null, or default one.</summary>
+    private static ImmutableArray<T> OrEmpty<T>(ImmutableArray<T>? values) => values is { IsDefault: false } present ? present : [];
 
     /// <summary>
     /// Normalizes printed rules text: unified line endings, each line trimmed, blank edge lines
@@ -156,5 +159,5 @@ public static class CardSnapshotNormalizer
     };
 
     private static ImmutableArray<string> ColorSorted(IEnumerable<string> colors) =>
-        [.. colors.Distinct(StringComparer.Ordinal).OrderBy(ColorOrder.IndexOf)];
+        StableSort.By(colors.Distinct(StringComparer.Ordinal), ColorOrder.IndexOf, StableSort.Integers);
 }

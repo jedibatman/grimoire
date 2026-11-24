@@ -45,19 +45,31 @@ public static class CanonicalHash
     }
 
     /// <summary>The SHA-256 digest of the canonical array <c>[tag, ...]</c>.</summary>
-    internal static byte[] Digest(string tag, Action<CanonicalWriter> writeParts)
-    {
-        var writer = new CanonicalWriter();
-        writer.BeginArray();
-        writer.WriteString(tag);
-        writeParts(writer);
-        writer.EndArray();
-        return SHA256.HashData(writer.WrittenSpan);
-    }
+    internal static byte[] Digest(string tag, Action<CanonicalWriter> writeParts) =>
+        SHA256.HashData(Tagged(new CanonicalWriter(), tag, writeParts).WrittenSpan);
 
     /// <summary>The hash of one record under a library tag: <c>[tag, record]</c>.</summary>
     internal static string OfRecord(string tag, ICanonicalRecord record) =>
         Hex(Digest(tag, writer => writer.WriteRecord(record)));
+
+    /// <summary>
+    /// The hash of one record under a library tag, or null when a string in the record is not
+    /// valid UTF-16, so an entry point can return <c>invalid_trusted_input</c> instead of throwing.
+    /// </summary>
+    internal static string? TryOfRecord(string tag, ICanonicalRecord record)
+    {
+        var writer = Tagged(new CanonicalWriter(refuseInvalidText: false), tag, current => current.WriteRecord(record));
+        return writer.HasInvalidText ? null : Hex(SHA256.HashData(writer.WrittenSpan));
+    }
+
+    private static CanonicalWriter Tagged(CanonicalWriter writer, string tag, Action<CanonicalWriter> writeParts)
+    {
+        writer.BeginArray();
+        writer.WriteString(tag);
+        writeParts(writer);
+        writer.EndArray();
+        return writer;
+    }
 
     /// <summary>
     /// Extends the event chain: SHA-256 of the previous chain's raw 32 bytes followed by the new

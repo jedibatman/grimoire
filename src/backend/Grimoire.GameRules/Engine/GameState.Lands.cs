@@ -160,8 +160,9 @@ public sealed partial record GameState
             return true;
         }
 
+        // Any condition that does not hold taps it.
         var battlefield = controller.Zones.Battlefield;
-        return card.Characteristics.EntersTappedUnless switch
+        return card.Characteristics.EntersTappedUnless.Any(condition => condition switch
         {
             EntersTappedUnlessControllerControlsBasicLandsEffect basics =>
                 basics.MinLands > 0 && battlefield.Count(IsBasicLand) < basics.MinLands,
@@ -174,16 +175,22 @@ public sealed partial record GameState
                 !subtype.LandSubtypes.IsDefaultOrEmpty && !battlefield.Any(land => IsRevealCandidate(land, subtype.LandSubtypes)),
             EntersTappedUnlessRevealsLandSubtypeEffect reveal => !reveal.LandSubtypes.IsDefaultOrEmpty && revealedCardId is null,
             _ => false,
-        };
+        });
     }
 
+    /// <summary>The land subtypes the first reveal condition accepts; empty when there is none.</summary>
     private static ImmutableArray<string> RevealSubtypes(GameObject card) =>
-        card.Characteristics.EntersTappedUnless is EntersTappedUnlessRevealsLandSubtypeEffect { LandSubtypes: { IsDefaultOrEmpty: false } subtypes }
-            ? subtypes
+        card.Characteristics.EntersTappedUnless.OfType<EntersTappedUnlessRevealsLandSubtypeEffect>()
+            .FirstOrDefault(static reveal => !reveal.LandSubtypes.IsDefaultOrEmpty) is { } condition
+            ? condition.LandSubtypes
             : [];
 
+    /// <summary>The life the first pay-life condition asks for; 0 when there is none.</summary>
     private static long EntryLifeCost(GameObject card) =>
-        card.Characteristics.EntersTappedUnless is EntersTappedUnlessPaysLifeEffect { Life: > 0 } payment ? payment.Life : 0;
+        card.Characteristics.EntersTappedUnless.OfType<EntersTappedUnlessPaysLifeEffect>()
+            .FirstOrDefault(static payment => payment.Life > 0) is { } condition
+            ? condition.Life
+            : 0;
 
     /// <summary>A land with one of the subtypes.</summary>
     private static bool IsRevealCandidate(GameObject card, ImmutableArray<string> subtypes) =>

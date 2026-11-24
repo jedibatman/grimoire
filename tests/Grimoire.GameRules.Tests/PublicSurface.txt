@@ -193,7 +193,6 @@ sealed class Grimoire.GameRules.Capabilities.CapabilityRequirement : System.IEqu
   System.String Code { get; init; }
   System.String Confidence { get; init; }
   System.String Source { get; init; }
-  System.String Text { get; init; }
   override System.Boolean Equals(System.Object obj)
   override System.Int32 GetHashCode()
   override System.String ToString()
@@ -322,12 +321,12 @@ sealed class Grimoire.GameRules.Capabilities.CounterSpellEffect : Grimoire.GameR
 sealed class Grimoire.GameRules.Capabilities.CoverageCard : System.IEquatable<Grimoire.GameRules.Capabilities.CoverageCard>
   .ctor()
   Grimoire.GameRules.Capabilities.CoverageCard <Clone>$()
-  Grimoire.GameRules.Capabilities.SupportStatus SupportStatus { get; init; }
   System.Boolean Equals(Grimoire.GameRules.Capabilities.CoverageCard other)
   System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Capabilities.CapabilityRequirement> Requirements { get; init; }
   System.Collections.Immutable.ImmutableArray<System.String> CardTypes { get; init; }
   System.Collections.Immutable.ImmutableArray<System.String> Reasons { get; init; }
   System.Collections.Immutable.ImmutableArray<System.String> Subtypes { get; init; }
+  System.Nullable<Grimoire.GameRules.Capabilities.SupportStatus> SupportStatus { get; init; }
   System.String Name { get; init; }
   System.String OracleCardId { get; init; }
   System.String TypeLine { get; init; }
@@ -1112,7 +1111,6 @@ enum Grimoire.GameRules.Engine.MulliganDeclaration : System.IComparable, System.
   const Grimoire.GameRules.Engine.MulliganDeclaration Keep = 0
   const Grimoire.GameRules.Engine.MulliganDeclaration Mulligan = 1
 sealed class Grimoire.GameRules.Engine.ObjectCharacteristics : System.IEquatable<Grimoire.GameRules.Engine.ObjectCharacteristics>
-  Grimoire.GameRules.Capabilities.CapabilityEffect EntersTappedUnless { get; }
   Grimoire.GameRules.Capabilities.CardCapability Capability { get; }
   Grimoire.GameRules.Engine.ObjectCharacteristics <Clone>$()
   System.Boolean EntersTapped { get; }
@@ -1126,6 +1124,7 @@ sealed class Grimoire.GameRules.Engine.ObjectCharacteristics : System.IEquatable
   System.Boolean IsLand { get; }
   System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Capabilities.CapabilityAbility> Abilities { get; }
   System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Capabilities.CapabilityEffect> Effects { get; }
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Capabilities.CapabilityEffect> EntersTappedUnless { get; }
   System.Collections.Immutable.ImmutableArray<System.String> CardTypes { get; }
   System.Collections.Immutable.ImmutableArray<System.String> ColorIdentity { get; }
   System.Collections.Immutable.ImmutableArray<System.String> Keywords { get; }
@@ -1500,7 +1499,6 @@ sealed class Grimoire.GameRules.Engine.TargetRequirement : System.IEquatable<Gri
   System.Boolean Equals(Grimoire.GameRules.Engine.TargetRequirement other)
   System.Int64 Max { get; }
   System.Int64 Min { get; }
-  System.String Reason { get; }
   override System.Boolean Equals(System.Object obj)
   override System.Int32 GetHashCode()
   override System.String ToString()

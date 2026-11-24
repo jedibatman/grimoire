@@ -58,8 +58,8 @@ public sealed class TargetTests
         var multiple = GameState.TargetRequirementOf(game.Players["p1"].Zones.Hand[0])!;
         var unsupported = GameState.TargetRequirementOf(game.Players["p1"].Zones.Hand[1])!;
 
-        Assert.Equal((TargetRequirementType.Unsupported, "multiple_targets", 0L), (multiple.Type, multiple.Reason, multiple.Max));
-        Assert.Equal((TargetRequirementType.Unsupported, "unsupported_target_type"), (unsupported.Type, unsupported.Reason));
+        Assert.Equal((TargetRequirementType.Unsupported, 0L, 0L), (multiple.Type, multiple.Min, multiple.Max));
+        Assert.Equal((TargetRequirementType.Unsupported, 0L, 0L), (unsupported.Type, unsupported.Min, unsupported.Max));
         Assert.Empty(game.TargetOptions("p1", multiple));
         Assert.Null(GameState.TargetRequirementOf(game.Players["p1"].Zones.Hand[2]));
     }
@@ -239,6 +239,29 @@ public sealed class TargetTests
         Assert.Equal((RulesValue)DeferredEffectReasons.CommanderReplacementRequired, Detail(deferred, "reason"));
         Assert.Equal((RulesValue)"p1:commander:0", Detail(deferred, "commander_designation_id"));
         Assert.Equal((RulesValue)commanderItemId, Detail(deferred, "target_id"));
+    }
+
+    [Fact]
+    public void CounteringACommanderSpellDefersOnlyTheCounterAndTheItemsOtherEffectsStillResolve()
+    {
+        var denial = SpellWith("Instant", new CounterSpellEffect("spell"), new DrawCardsEffect(1, false, "controller", null));
+        var commander = Card("test-commander", Typed("Creature") with { IsCastable = true }, commanderDesignationId: "p1:commander:0", name: "Test Commander");
+        var seats = ImmutableArray.Create(Seat("p1", Copies("blank", 12), commanders: [commander]), Seat("p2"), Seat("p3"), Seat("p4"));
+        var game = WithHand(MainPhase("seed-counter-draw-commander", seats), "p1", Card("denial", denial, name: "Counter And Draw"));
+        game = Cast(game, "p1", "p1:command:0", sourceZone: Zone.Command);
+        var commanderItemId = game.Stack[0].Id;
+        var handBefore = game.Players["p1"].Zones.Hand.Length;
+
+        game = CastAndResolve(game, "p1:hand:0", StackTarget(commanderItemId));
+
+        Assert.Equal(commanderItemId, Assert.Single(game.Stack).Id);
+        Assert.Equal(["denial"], CardIds(game.Players["p1"].Zones.Graveyard));
+        var deferred = Assert.Single(Deferred(game, "counter_spell"));
+        Assert.Equal((RulesValue)DeferredEffectReasons.CommanderReplacementRequired, Detail(deferred, "reason"));
+        Assert.Equal((RulesValue)commanderItemId, Detail(deferred, "target_id"));
+        Assert.Empty(Applied(game, "counter_spell"));
+        Assert.Equal((RulesValue)1L, Detail(Assert.Single(Applied(game, "draw_cards")), "amount"));
+        Assert.Equal(handBefore, game.Players["p1"].Zones.Hand.Length);
     }
 
     [Fact]

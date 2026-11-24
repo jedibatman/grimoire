@@ -279,6 +279,18 @@ The last phase resets the `grimoire-validate` volumes. No root script runs the r
 
 While iterating, run one part of the gate: `pnpm frontend:check`, `pnpm frontend:e2e`, `pnpm test:scripts`, or `dotnet test --solution src/backend/Grimoire.slnx`. `node scripts/stack/stack.mjs validate-lane dotnet` or `validate-lane frontend` runs one lane as the gate does, after its prefix has run; like the gate, it ignores `GRIMOIRE_E2E_BASE_URL`. Running the `stack` lane on its own wipes the `grimoire-validate` volumes, as `validate` does.
 
+### Rules Library Tests
+
+`dotnet test --project tests/Grimoire.GameRules.Tests -c Release` runs the rules library's tests on their own: the rules tests, the architecture and purity guards, and the proof properties. The properties walk 32 seeded games of 400 steps each to check determinism, replay, and the boundary rejections, check viewer redaction at scenario and walk checkpoints, and check both directions of the closed code sets. A change to the public surface fails `PublicSurfaceTests` until `PublicSurface.txt` is updated on purpose.
+
+The three performance budgets (new game, decision step, and replay of 1,000 actions) are explicit tests, so the default run and the gate skip them. Run them on an otherwise idle machine:
+
+```bash
+dotnet test --project tests/Grimoire.GameRules.Tests -c Release --explicit only --parallel none --max-threads 1 --show-live-output on --output detailed --filter-namespace '*Performance*'
+```
+
+Each test prints its percentiles and its headroom against the budget.
+
 ## Contract Regeneration
 
 The app has two checked-in wire contracts in `src/backend/Grimoire.Server/openapi/`: `grimoire.json` for the application routes, from which `src/frontend/src/api/generated/schema.ts` is generated, and `grimoire-public.json` for `/api/health` and `/api/v1`, which `/api/openapi` serves. After changing an endpoint, regenerate them:

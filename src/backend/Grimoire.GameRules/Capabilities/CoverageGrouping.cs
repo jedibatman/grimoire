@@ -12,7 +12,8 @@ public sealed record CoverageCard
 
     public string? Name { get; init; }
 
-    public SupportStatus SupportStatus { get; init; }
+    /// <summary>The card's support status; null when it is not known, which counts as <c>unknown</c>.</summary>
+    public SupportStatus? SupportStatus { get; init; }
 
     public string? TypeLine { get; init; }
 
@@ -46,6 +47,8 @@ public sealed record CoverageGroup
 /// <summary>Groups unsupported cards by requirement code, counts them, and orders the groups.</summary>
 public static class CoverageGrouping
 {
+    private const string Unknown = "unknown";
+
     /// <summary>The requirement groups of a deck's unsupported cards, ordered by category and code.</summary>
     public static ImmutableArray<CoverageGroup> Group(IEnumerable<CoverageCard> unsupportedCards)
     {
@@ -71,10 +74,10 @@ public static class CoverageGrouping
         {
             Code = code,
             Category = pairs[0].Requirement.Category,
-            Confidence = pairs.Select(static pair => pair.Requirement.Confidence).MinBy(ConfidenceRank)!,
+            Confidence = pairs.Select(static pair => pair.Requirement.Confidence).MinBy(ConfidenceRank, StableSort.Integers)!,
             Count = cards.Length,
-            CardTypeCounts = Counts(cards.SelectMany(static card => OrEmpty(card.CardTypes) is { IsEmpty: false } types ? types : ["unknown"])),
-            SupportStatusCounts = Counts(cards.Select(static card => CanonicalNames.Of(card.SupportStatus))),
+            CardTypeCounts = Counts(cards.SelectMany(static card => OrEmpty(card.CardTypes) is { IsEmpty: false } types ? types : [Unknown])),
+            SupportStatusCounts = Counts(cards.Select(static card => card.SupportStatus is { } status ? CanonicalNames.Of(status) : Unknown)),
             Cards = cards,
         };
     }

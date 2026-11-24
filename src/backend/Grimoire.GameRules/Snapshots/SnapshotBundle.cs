@@ -25,7 +25,11 @@ public sealed record SnapshotBundle : ICanonicalRecord
     public string ShuffleAlgorithm { get; } = RulesContract.ShuffleAlgorithm;
 
     /// <summary>The lowercase hex digest of <c>["bundle", bundle]</c>.</summary>
+    /// <exception cref="ArgumentException">A string in the bundle is not valid UTF-16.</exception>
     public string Digest() => CanonicalHash.OfRecord(CanonicalHash.BundleTag, this);
+
+    /// <summary>The digest, or null when a string in the bundle is not valid UTF-16.</summary>
+    internal string? TryDigest() => CanonicalHash.TryOfRecord(CanonicalHash.BundleTag, this);
 
     void ICanonicalRecord.WriteCanonical(CanonicalWriter writer) => writer.BeginObject()
         .Field("ruleset", Ruleset)

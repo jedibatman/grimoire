@@ -17,8 +17,6 @@ public sealed record CapabilityRequirement
 
     public string? Source { get; init; }
 
-    public string? Text { get; init; }
-
     /// <summary>Diagnostic evidence, such as the matched text.</summary>
     public RulesMap Details { get; init; } = RulesValue.EmptyMap;
 }

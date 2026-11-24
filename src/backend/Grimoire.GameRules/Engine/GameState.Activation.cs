@@ -303,8 +303,7 @@ public sealed partial record GameState
         {
             [] => null,
             ["artifact"] => new TargetRequirement { Type = TargetRequirementType.Artifact },
-            [_] => new TargetRequirement { Type = TargetRequirementType.Unsupported, Reason = "unsupported_target_type" },
-            _ => new TargetRequirement { Type = TargetRequirementType.Unsupported, Reason = "multiple_targets" },
+            _ => new TargetRequirement { Type = TargetRequirementType.Unsupported },
         };
     }
 

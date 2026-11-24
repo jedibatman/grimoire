@@ -134,19 +134,21 @@ Tasks 1.1 to 1.3 are the completed history of the plan approved on 2026-11-20. T
 - [x] 5.3 Code-set lane (`CodeSets/`): both directions of the closed-set check for rules errors, capability-schema errors, deferred-effect reasons, and capability unsupported reasons, plus one test per named baseline boundary that lacks one.
   - **Evidence (2026-11-24):** `CodeSets/` passes for five closed sets (rules errors, capability-schema errors, deferred-effect reasons, capability unsupported reasons, scenario errors), both directions; test helpers assert set membership; dead `empty_library` and `target_missing` rules errors removed (Behavior Change 69); missing baseline-boundary tests added.
 - [x] 5.4 Performance lane (`Performance/`): the three explicit budgets (design Decision 13) and the documented command, over performance walks with their own 2,500-step cap. Seeds are drawn in a fixed sequence until walks reach both 1,000 actions and 2,000 events, and the run fails after 50 seeds without one. Record the results in Implementation Evidence; fix any miss.
-  - **Evidence (2026-11-24):** `Performance/` budgets pass with the documented command: on the expanded fixtures, NewGame p95 0.962 ms (25 ms), decision step p95 2.688 ms (5 ms), replay of 1,000 actions max 11.3 ms (2 s, asserted on every repetition).
+  - **Evidence (2026-11-24):** `Performance/` budgets pass with the documented command: on the expanded fixtures, NewGame p95 2.296 ms (25 ms), decision step p95 2.901 ms (5 ms), replay of 1,000 actions max 12.174 ms (2 s, asserted on every repetition). These are the single rerun after the broad-review fixes, on a machine that was not idle; design Implementation Evidence holds the same table.
 - [x] 5.5 Orchestrator: complete the Test Mapping (all 252 source tests) and the Behavior Changes table. Obtain an independent evidence review of Slice 5; fix and rereview material findings. Commit the slice.
   - **Evidence (2026-11-24):** Test Mapping covers all 252 source tests (enumerated from the deleted sources at `f007ac9^`), Behavior Changes runs to row 69. Independent evidence review found 1 material item (thin walk fixtures: 13 casts across 32 walks, 3 of 9 input kinds) and 10 minors; fixtures were expanded (cheap removal, counter, Aura, triggers, search, scry, activated artifacts, X spells, shock lands, four commanders) with coverage guards, and every minor was fixed. Rereview found nothing material. Build 0 warnings; format clean; GameRules 757 passed, 3 explicit performance tests skipped; `check:openspec` and strict validation pass.
 
 ## 6. Documentation And Full Gate
 
-- [ ] 6.1 Update `docs/architecture.md` (the library, its boundary, and its consumers) and the backend development guide under `docs/development/` (the library's tests and the performance command).
-- [ ] 6.2 Run the full gate:
+- [x] 6.1 Update `docs/architecture.md` (the library, its boundary, and its consumers) and the backend development guide under `docs/development/` (the library's tests and the performance command).
+  - **Evidence (2026-11-24):** `docs/architecture.md` describes the rules library, its purity boundary, hashing, redaction, public surface, and its consumers (decks first, then the playtester); `docs/development/development.md` has a Rules Library Tests section with the explicit performance command; `README.md` states the library is built with no consumer yet. Corrected after the broad review; `check:docs` and `check:naming` pass.
+- [x] 6.2 Run the full gate:
   - the repository validation gate;
   - strict validation of every change and main spec, `pnpm run check:openspec`, `pnpm run check:docs`, and `git diff --check`;
   - the secret and local-path scans.
 
   Obtain broad implementation and evidence review; fix and rereview material findings. Update Implementation Evidence, and commit the slice.
+  - **Evidence (2026-11-24):** broad review found 4 material items (an impossible status scenario, the colon-clause pattern, UTF-16 checked only in the writer, and a commander check that deferred a whole countering item) and a set of minors; all were fixed with tests, Behavior Changes rows 1, 25, 34, 36, and 38 were corrected, 54 and 57 withdrawn, and 70 added, as recorded in Implementation Evidence. Rereview found nothing material; its two optional minors were applied. `pnpm validate` passed in 5m14s: GameRules 771 of 774 (3 explicit performance tests not run by default), 2,565 integration, 383 unit, 547 browser, scripts, image, and the validate stack. Strict validation of all 6 changes and 13 main specs, `check:openspec`, `check:docs`, `check:naming`, and `git diff --check` pass. The local-path scan finds only intentional guard assertions and route vectors, and the secret pattern scan of the change's diff finds nothing.
 
 ## 7. Archive
 
