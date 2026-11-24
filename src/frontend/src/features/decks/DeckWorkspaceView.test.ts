@@ -138,6 +138,14 @@ describe('deck workspace view state', () => {
     expect(router.options.history.state['back']).toBeNull()
   })
 
+  it('drops an invalid group and keeps a valid view', async () => {
+    await openWorkspace(`${deckPath}?view=grid&group=rarity`)
+
+    await waitFor(() => expect(currentUrl()).toBe(`${deckPath}?view=grid`))
+    expect((screen.getByRole('radio', { name: 'Grid' }) as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByLabelText('Group by') as HTMLSelectElement).value).toBe('role')
+  })
+
   it('writes a chosen view and group to the URL and regroups the canvas', async () => {
     await openWorkspace()
     const groups = () => within(canvas()).getAllByRole('heading', { level: 3 }).map((heading) => heading.firstChild?.textContent?.trim())
@@ -195,7 +203,7 @@ describe('deck card menu', () => {
     const menu = await screen.findByRole('menu', { name: 'Actions for Sol Ring' })
     expect(button.getAttribute('aria-expanded')).toBe('true')
     const items = within(menu).getAllByRole('menuitem')
-    expect(items.map((item) => item.firstChild?.textContent?.trim())).toEqual([
+    expect(items.map((item) => item.textContent?.trim())).toEqual([
       'Add one copy',
       'Remove one copy',
       'Set as commander',
@@ -203,7 +211,8 @@ describe('deck card menu', () => {
     ])
     await waitFor(() => expect(document.activeElement).toBe(items[0]))
     expect(items[1]?.getAttribute('aria-disabled')).toBe('true')
-    expect(items[1]?.textContent).toContain('Only one copy is in the deck.')
+    const reason = document.getElementById(items[1]?.getAttribute('aria-describedby') ?? '')
+    expect(reason?.textContent).toBe('Only one copy is in the deck. Use Remove from deck.')
 
     await fireEvent.keyDown(menu, { key: 'ArrowDown' })
     expect(document.activeElement).toBe(items[1])
@@ -236,8 +245,8 @@ describe('deck card menu', () => {
     await openWorkspace(`/decks/${burnDeckId}`)
     await fireEvent.click(screen.getByRole('button', { name: 'Actions for Sol Ring' }))
     const menu = screen.getByRole('menu')
-    expect(within(menu).queryByRole('menuitem', { name: /Set as commander/u })).toBeNull()
-    await fireEvent.click(within(menu).getByRole('menuitem', { name: /Remove one copy/u }))
+    expect(within(menu).queryByRole('menuitem', { name: 'Set as commander' })).toBeNull()
+    await fireEvent.click(within(menu).getByRole('menuitem', { name: 'Remove one copy' }))
     expect(writes()).toEqual([])
   })
 
@@ -346,7 +355,82 @@ describe('deck card menu', () => {
   })
 })
 
+describe('deck workspace busy and late answers', () => {
+  it('refuses a card action while another change is saving, and says so', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let patches = 0
+    server.use(
+      http.patch(
+        '/app-api/decks/:id/entries/:entryId',
+        async () => {
+          patches += 1
+          await gate
+          return problem(409, { type: 'urn:grimoire:problem:deck-conflict' })
+        },
+      ),
+    )
+    await openWorkspace()
+    await chooseFromMenu('Sol Ring', 'Add one copy')
+    await chooseFromMenu('Forest', 'Add one copy')
+
+    await waitFor(() => expect(announcement.value).toBe('Another change is still saving. Try again in a moment.'))
+    expect(patches).toBe(1)
+    release()
+    await waitFor(() => expect(announcement.value).toBe('The deck changed while saving. Try again.'))
+  })
+
+  it('announces a removal failure that returns after the dialog was cancelled', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.delete('/app-api/decks/:id/entries/:entryId', async () => {
+        await gate
+        return problem(409, { type: 'urn:grimoire:problem:deck-conflict' })
+      }),
+    )
+    await openWorkspace()
+    await chooseFromMenu('Sol Ring', 'Remove from deck')
+    const dialog = screen.getByRole('dialog')
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Remove' }))
+    expect(within(dialog).getByRole('button', { name: /Confirm Remove/u }).textContent).toContain('(working)')
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    release()
+
+    await waitFor(() => expect(announcement.value).toBe('The deck changed while saving. Try again.'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('starts a fresh workspace when the route moves to another deck', async () => {
+    const { router } = await openWorkspace()
+    await fireEvent.update(screen.getByLabelText('Deck list'), '1 Sol Ring')
+    await fireEvent.click(screen.getByRole('button', { name: 'Preview Import' }))
+    await screen.findByRole('heading', { name: 'Pending Import Ready' })
+
+    await router.push(`/decks/${burnDeckId}`)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Mono Red Burn' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Pending Import Ready' })).toBeNull()
+    expect((screen.getByLabelText('Deck list') as HTMLTextAreaElement).value).toBe('')
+  })
+})
+
 describe('deck command zone', () => {
+  it('moves focus to the Cards heading when the last commander of a non-Commander deck leaves', async () => {
+    const deck = populatedWorkspace()
+    deck.deck = { ...deck.deck, format: 'modern' }
+    resetStore([deck])
+    await openWorkspace()
+    await fireEvent.click(screen.getByRole('button', { name: "Remove Atraxa, Praetors' Voice as commander" }))
+    await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm Remove' }))
+
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Cards' })))
+    expect(screen.queryByRole('heading', { level: 2, name: 'Command Zone' })).toBeNull()
+  })
+
   it('removes a commander after confirmation and moves focus to the next, then the heading', async () => {
     const deck = populatedWorkspace()
     deck.commanders.push(
@@ -440,23 +524,42 @@ describe('deck catalog search', () => {
     expect(await screen.findByText('is already a commander')).toBeTruthy()
   })
 
-  it('shows the catalog as unavailable from the workspace or the search', async () => {
+  it('shows the catalog as unavailable from the workspace and checks again with the deck', async () => {
     resetStore([{ ...populatedWorkspace(), catalogState: 'absent', report: null }])
     await openWorkspace()
-    expect(screen.getByTestId('catalog-unavailable')).toBeTruthy()
-    cleanup()
-    destroyHistories()
+    const notice = screen.getByTestId('catalog-unavailable')
+    expect(screen.queryByRole('search')).toBeNull()
 
-    resetStore([populatedWorkspace()])
+    await fireEvent.click(within(notice).getByRole('button', { name: 'Check Again' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('catalog-unavailable')))
+
+    const deck = store.decks.get(atraxaDeckId)
+    if (deck) {
+      deck.catalogState = 'available'
+    }
+    await fireEvent.click(within(screen.getByTestId('catalog-unavailable')).getByRole('button', { name: 'Check Again' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Card name')))
+    expect(screen.queryByTestId('catalog-unavailable')).toBeNull()
+  })
+
+  it('shows an unavailable search answer, moves focus to it, and lets the owner search again', async () => {
     server.use(
-      http.get('/app-api/catalog/mtg/cards', () =>
-        problem(503, { type: 'urn:grimoire:problem:catalog-unavailable', catalogState: 'not_ready' }),
+      http.get(
+        '/app-api/catalog/mtg/cards',
+        () => problem(503, { type: 'urn:grimoire:problem:catalog-unavailable', catalogState: 'not_ready' }),
+        { once: true },
       ),
     )
     await openWorkspace()
     expect(screen.queryByTestId('catalog-unavailable')).toBeNull()
     await searchFor('bolt')
-    expect(await screen.findByTestId('catalog-unavailable')).toBeTruthy()
+
+    const notice = await screen.findByTestId('catalog-unavailable')
+    await waitFor(() => expect(document.activeElement).toBe(notice))
+    await fireEvent.click(within(notice).getByRole('button', { name: 'Check Again' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Card name')))
+    await searchFor('bolt')
+    expect(await screen.findByText('1 card found. Choose one to add to Mainboard.')).toBeTruthy()
   })
 })
 

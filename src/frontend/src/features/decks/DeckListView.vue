@@ -85,7 +85,12 @@ async function confirmDelete(): Promise<void> {
       : deleted.problem.kind === 'decks-unavailable'
         ? 'Decks are unavailable right now. Try again later.'
         : 'The deck could not be deleted. Try again.'
-  deleteDialog.value?.focusConfirm()
+  if (deleteDialog.value?.isOpen()) {
+    deleteDialog.value.focusConfirm()
+  } else {
+    // Cancel or Escape closed the dialog while the request was in flight.
+    void announce(deleteMessage.value)
+  }
 }
 
 const listRegion = useTemplateRef<HTMLElement>('list-region')

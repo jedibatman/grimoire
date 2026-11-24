@@ -15,6 +15,7 @@ import {
   plural,
   resolvesToRegisteredRoute,
   rowStatusLabel,
+  rowWarningLabel,
   workspaceQueryFor,
   workspaceViewState,
 } from './presentation'
@@ -194,6 +195,8 @@ describe('presentation helpers', () => {
     expect(rowStatusLabel('resolved', 'Sol Ring')).toBe('Matched Sol Ring')
     expect(rowStatusLabel('ambiguous', null)).toBe('More than one card matches')
     expect(rowStatusLabel('unresolved', null)).toBe('No card matched')
+    expect(rowWarningLabel('set_without_collector')).toBe('Set code ignored without a collector number.')
+    expect(rowWarningLabel('companion_as_sideboard')).toBe('Companion imported as sideboard.')
     expect(normalizeDeckId(atraxaDeckId.toUpperCase())).toBe(atraxaDeckId)
     expect(normalizeDeckId('not-a-deck')).toBeNull()
     expect(normalizeDeckId(['x'])).toBeNull()

@@ -111,6 +111,52 @@ describe('deck list', () => {
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Confirm Delete' }))
   })
 
+  it('keeps the dialog open with a message when decks become unavailable during a delete', async () => {
+    server.use(
+      http.delete('/app-api/decks/:id', () =>
+        problem(503, { type: 'urn:grimoire:problem:decks-unavailable', decksState: 'absent' }),
+      ),
+    )
+    await renderDeckRoute('/decks')
+    await fireEvent.click(await screen.findByRole('button', { name: 'Delete Elves' }))
+    const dialog = screen.getByRole('dialog')
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Delete' }))
+
+    expect((await within(dialog).findByRole('alert')).textContent).toContain('Decks are unavailable right now. Try again later.')
+  })
+
+  it('announces a delete failure that returns after the dialog was dismissed', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.delete('/app-api/decks/:id', async () => {
+        await gate
+        return problem(409, { type: 'urn:grimoire:problem:deck-conflict' })
+      }),
+    )
+    await renderDeckRoute('/decks')
+    await fireEvent.click(await screen.findByRole('button', { name: 'Delete Elves' }))
+    const dialog = screen.getByRole('dialog')
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Delete' }))
+    await fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    release()
+
+    await waitFor(() => expect(announcement.value).toBe('The deck changed while saving. Try again.'))
+    expect(screen.getByRole('link', { name: 'Elves' })).toBeTruthy()
+  })
+
+  it('shows not-found when the list read answers a deck-not-found Problem', async () => {
+    server.use(http.get('/app-api/decks', () => problem(404, { type: 'urn:grimoire:problem:deck-not-found' })))
+    await renderDeckRoute('/decks')
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Deck Not Found' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Back To Decks' }).getAttribute('href')).toBe('/decks')
+    expect(status()).toBe('The decks could not be shown.')
+  })
+
   it.each([
     ['absent', 'Decks Not Set Up'],
     ['incompatible', 'Decks Not Readable'],

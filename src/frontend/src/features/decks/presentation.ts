@@ -363,6 +363,7 @@ export function importModeLabel(mode: string): string {
 export const modeChangedMessage = 'Import the selected save mode again.'
 export const staleImportMessage = 'The deck or catalog changed since the preview. Import the deck list again.'
 export const conflictMessage = 'The deck changed while saving. Try again.'
+export const busyMessage = 'Another change is still saving. Try again in a moment.'
 export const itemGoneMessage = 'That card is no longer in the deck. The deck was refreshed.'
 export const payloadTooLargeMessage = 'This deck list is too large to send. Use a list under 128,000 bytes.'
 export const acceptedImportFiles = '.txt,.dec,.deck,.list'
@@ -383,6 +384,17 @@ export function mutationSummaryText(summary: DeckImportIncompletePreview['mutati
 export function issueLabel(issue: DeckImportIncompletePreview['issues'][number]): string {
   const severity = issue.severity === 'error' ? 'Error' : 'Warning'
   return issue.lineNumber === null ? severity : `Line ${String(issue.lineNumber)} ${severity.toLowerCase()}`
+}
+
+const rowWarnings: Readonly<Record<string, string>> = {
+  set_without_collector: 'Set code ignored without a collector number.',
+  companion_as_sideboard: 'Companion imported as sideboard.',
+  multiple_prints_same_oracle: 'More than one print matched; the card was imported without a print.',
+}
+
+/** A preview row's warning token in words. */
+export function rowWarningLabel(warning: string): string {
+  return rowWarnings[warning] ?? 'Accepted with a warning.'
 }
 
 export function rowStatusLabel(status: string, oracleName: string | null): string {

@@ -79,7 +79,12 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
-defineExpose({ open, close, focusConfirm })
+/** False once Cancel or Escape closed the dialog, so a late failure must be announced instead. */
+function isOpen(): boolean {
+  return dialog.value?.open ?? false
+}
+
+defineExpose({ open, close, focusConfirm, isOpen })
 
 const ids = {
   title: `${props.idPrefix}-title`,
@@ -127,6 +132,10 @@ const ids = {
         @click="busy ? undefined : emit('confirm')"
       >
         {{ confirmLabel }}
+        <span
+          v-if="busy"
+          class="visually-hidden"
+        >(working)</span>
       </button>
       <button
         type="button"

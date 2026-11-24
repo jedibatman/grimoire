@@ -155,12 +155,12 @@ defineExpose({ focusButton: () => button.value?.focus({ focusVisible: true }) })
           @click="choose(item)"
         >
           {{ item.label }}
-          <span
-            v-if="item.disabledReason"
-            :id="`${props.id}-${item.key}-reason`"
-            class="visually-hidden"
-          >{{ item.disabledReason }}</span>
         </button>
+        <span
+          v-if="item.disabledReason"
+          :id="`${props.id}-${item.key}-reason`"
+          class="visually-hidden"
+        >{{ item.disabledReason }}</span>
       </li>
     </ul>
   </div>

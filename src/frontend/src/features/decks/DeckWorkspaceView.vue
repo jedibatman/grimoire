@@ -118,7 +118,14 @@ function retry(): void {
 
 const pageRoot = useTemplateRef<HTMLElement>('page-root')
 const heading = useTemplateRef<HTMLElement>('heading')
-useFocusRecovery(() => [problem.value, workspace.value === null], pageRoot, heading)
+
+/** The page heading for a swapped state; inside a shown deck, the Cards heading. */
+function pageFallback(): HTMLElement | null {
+  const cards = problem.value === null && workspace.value !== null ? document.getElementById('deck-canvas-title') : null
+  return cards ?? heading.value
+}
+
+useFocusRecovery(() => [problem.value, workspace.value], pageRoot, pageFallback)
 </script>
 
 <template>
@@ -194,7 +201,12 @@ useFocusRecovery(() => [problem.value, workspace.value === null], pageRoot, head
       @retry="retry"
     />
 
-    <template v-else-if="workspace">
+    <!-- Keyed by deck, so moving to another deck never carries a held preview or search over. -->
+    <div
+      v-else-if="workspace"
+      :key="workspace.deck.id"
+      class="deck-workspace-body"
+    >
       <DeckCommanderSlot v-if="showCommanderSlot" />
       <DeckCanvas
         :view="viewState.view"
@@ -205,7 +217,7 @@ useFocusRecovery(() => [problem.value, workspace.value === null], pageRoot, head
       <DeckSearchPanel />
       <DeckImportPanel />
       <DeckReportPanel :report="workspace.report" />
-    </template>
+    </div>
   </section>
 </template>
 

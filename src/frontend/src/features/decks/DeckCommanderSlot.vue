@@ -2,6 +2,7 @@
 import { computed, ref, shallowRef, useTemplateRef } from 'vue'
 
 import { removeDeckCommander, type DeckCommander } from '@/api'
+import { announce } from '@/shared/announcer'
 import ManaSymbols from '@/shared/cards/ManaSymbols.vue'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
@@ -62,14 +63,21 @@ async function confirmRemove(): Promise<void> {
   }
   removeMessage.value =
     outcome.problem.kind === 'deck-conflict' ? conflictMessage : 'The commander could not be removed. Try again.'
-  removeDialog.value?.focusConfirm()
+  if (removeDialog.value?.isOpen()) {
+    removeDialog.value.focusConfirm()
+  } else {
+    // Cancel or Escape closed the dialog while the request was in flight.
+    void announce(removeMessage.value)
+  }
 }
 
 const slot = useTemplateRef<HTMLElement>('slot')
 const heading = useTemplateRef<HTMLElement>('heading')
 
 function fallbackFocus(): HTMLElement | null {
-  return (focusFallback === null ? null : document.getElementById(focusFallback)) ?? heading.value
+  const neighbor = focusFallback === null ? null : document.getElementById(focusFallback)
+  // The slot leaves a non-Commander deck with its last commander; the Cards heading follows it.
+  return neighbor ?? (heading.value?.isConnected ? heading.value : document.getElementById('deck-canvas-title'))
 }
 
 useFocusRecovery(() => context.workspace.value, slot, fallbackFocus)

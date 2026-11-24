@@ -13,6 +13,7 @@ import DeckConfirmDialog from './DeckConfirmDialog.vue'
 import {
   canvasCards,
   canvasGroups,
+  busyMessage,
   conflictMessage,
   deckGroups,
   deckViews,
@@ -83,6 +84,8 @@ function firstMessage(problem: ApiProblem | null, fallback: string): string {
 }
 
 async function changeQuantity(card: CanvasCard, quantity: number): Promise<void> {
+  // A refresh after the change may remove the card, such as when it was already gone.
+  recordFallback(card)
   busy.value = true
   const outcome = await updateDeckEntry(context.deckId.value, card.entry.id, quantity)
   busy.value = false
@@ -115,6 +118,7 @@ const removeMessage = ref<string | null>(null)
 
 function onSelect(card: CanvasCard, key: string, opener: HTMLElement | null): void {
   if (busy.value) {
+    void announce(busyMessage)
     return
   }
   switch (key) {
@@ -160,7 +164,12 @@ async function confirmRemove(): Promise<void> {
   }
   removeMessage.value =
     outcome.problem.kind === 'deck-conflict' ? conflictMessage : 'The card could not be removed. Try again.'
-  removeDialog.value?.focusConfirm()
+  if (removeDialog.value?.isOpen()) {
+    removeDialog.value.focusConfirm()
+  } else {
+    // Cancel or Escape closed the dialog while the request was in flight.
+    void announce(removeMessage.value)
+  }
 }
 
 const canvas = useTemplateRef<HTMLElement>('canvas')

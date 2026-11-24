@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
 
 import {
   designateDeckCommander,
@@ -76,7 +76,34 @@ async function search(): Promise<void> {
       : { kind: 'failed', query: text, problem: outcome.problem }
   } catch {
     // Aborted by a newer search or by leaving the page.
+    return
   }
+  if (catalogUnavailable.value) {
+    // The form that held focus is replaced by the notice.
+    await nextTick()
+    unavailableNotice.value?.focus({ focusVisible: true })
+  }
+}
+
+const unavailableNotice = useTemplateRef<HTMLElement>('unavailable-notice')
+const checking = ref(false)
+
+/** Clears a failed search and rereads the deck when it reported the catalog unreadable. */
+async function checkAgain(): Promise<void> {
+  if (checking.value) {
+    return
+  }
+  checking.value = true
+  state.value = { kind: 'idle' }
+  if (context.workspace.value !== null && context.workspace.value.catalogState !== 'available') {
+    await context.refetch()
+  }
+  checking.value = false
+  await nextTick()
+  // Back to the search when the catalog answers; otherwise the notice stays and keeps focus.
+  ;(catalogUnavailable.value ? unavailableNotice.value : document.getElementById('deck-search-query'))?.focus({
+    focusVisible: true,
+  })
 }
 
 function fieldError(field: string): string | null {
@@ -156,12 +183,28 @@ const cardErrors = computed(() =>
 
     <div
       v-if="catalogUnavailable"
+      ref="unavailable-notice"
       class="notice"
+      tabindex="-1"
       data-testid="catalog-unavailable"
     >
-      <strong>Catalog unavailable.</strong>
-      The card catalog cannot be read right now, so cards cannot be searched or added. The deck
-      itself is unchanged.
+      <p>
+        <strong>Catalog unavailable.</strong>
+        The card catalog cannot be read right now, so cards cannot be searched or added. The deck
+        itself is unchanged.
+      </p>
+      <button
+        type="button"
+        class="button button-secondary"
+        :aria-disabled="checking ? 'true' : undefined"
+        @click="checkAgain"
+      >
+        Check Again
+        <span
+          v-if="checking"
+          class="visually-hidden"
+        >(checking)</span>
+      </button>
     </div>
 
     <form

@@ -3,7 +3,7 @@ import { computed, nextTick, useTemplateRef } from 'vue'
 
 import type { DeckImportIncompletePreview } from '@/api'
 
-import { importModeLabel, issueLabel, mutationSummaryText, rowStatusLabel, sectionLabel } from './presentation'
+import { importModeLabel, issueLabel, mutationSummaryText, rowStatusLabel, rowWarningLabel, sectionLabel } from './presentation'
 
 const props = withDefaults(
   defineProps<{
@@ -165,6 +165,17 @@ defineExpose({ focusHeading })
               <template v-if="row.candidates.length > 0">
                 : {{ row.candidates.map((candidate) => candidate.name).join(', ') }}
               </template>
+              <ul
+                v-if="row.warnings.length > 0"
+                class="row-warnings"
+              >
+                <li
+                  v-for="warning in row.warnings"
+                  :key="warning"
+                >
+                  {{ rowWarningLabel(warning) }}
+                </li>
+              </ul>
             </td>
           </tr>
         </tbody>
@@ -174,6 +185,13 @@ defineExpose({ focusHeading })
 </template>
 
 <style scoped>
+.row-warnings {
+  margin: 0.25rem 0 0;
+  padding-left: 1rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
 .import-preview {
   margin-top: 1.25rem;
   padding: 1rem 1.25rem;

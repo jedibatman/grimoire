@@ -45,7 +45,10 @@ export function useStoreWorkspace() {
   const owner = useOwner()
   return {
     store(workspace: DeckWorkspace): void {
-      queryClient.setQueryData(deckQueryKeys.workspace(owner.value, workspace.deck.id), { ok: true, data: workspace })
+      const queryKey = deckQueryKeys.workspace(owner.value, workspace.deck.id)
+      // A read already in flight would otherwise land after this answer and overwrite it.
+      void queryClient.cancelQueries({ queryKey })
+      queryClient.setQueryData(queryKey, { ok: true, data: workspace })
     },
     /** Drops the deck list, refetching it if it is on screen; metadata, create, and delete change it. */
     invalidateList(): Promise<void> {
@@ -87,12 +90,15 @@ export function provideDeckWorkspace(deckId: Readonly<Ref<string>>, workspace: R
     deckId,
     workspace,
     store(answered) {
+      // A read already in flight would otherwise land after this answer and overwrite it.
+      void queryClient.cancelQueries({ queryKey: key() })
       queryClient.setQueryData(key(), { ok: true, data: answered })
     },
     refetch() {
       return queryClient.invalidateQueries({ queryKey: key() })
     },
     replace(problem) {
+      void queryClient.cancelQueries({ queryKey: key() })
       queryClient.setQueryData(key(), { ok: false, problem })
     },
     async settle(outcome, success, failure) {
