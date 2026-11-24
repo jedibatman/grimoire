@@ -118,15 +118,17 @@
     { "pattern": "(?<![A-Za-z0-9])legacy-planning-manifest(?![A-Za-z0-9])", "reason": "frozen retired-planning manifest the governance and docs checks must spell" }
   ],
   "formatNames": {
-    "description": "The MTG Legacy format, allowed only as the standalone word Legacy or the quoted \"legacy\" in these files. Owning changes add their format files.",
-    "patterns": ["(?<![A-Za-z0-9_])Legacy(?![A-Za-z0-9_])", "\"legacy\""],
+    "description": "The MTG Legacy format, allowed only as the standalone word Legacy or the quoted \"legacy\" or 'legacy' token in these files. Owning changes add their format files.",
+    "patterns": ["(?<![A-Za-z0-9_])Legacy(?![A-Za-z0-9_])", "\"legacy\"", "'legacy'"],
     "paths": [
       "src/backend/Grimoire.Server/Features/Catalog/Internal/Rules/LegalityProductRule.cs",
       "tests/Grimoire.Server.IntegrationTests/Catalog/CatalogReadPresentationRuleTests.cs",
       "tests/Grimoire.Server.IntegrationTests/Decks/Reporting/DeckReportCalculatorTests.cs",
       "openspec/specs/catalog-management/spec.md",
       "openspec/specs/deck-management-and-import/spec.md",
-      "openspec/specs/delivery-and-operability/spec.md"
+      "openspec/specs/delivery-and-operability/spec.md",
+      "src/backend/Grimoire.Server/Features/Decks/Internal/Construction/DeckConstructionTokens.cs",
+      "src/frontend/src/features/decks/presentation.ts"
     ]
   },
   "rulesPaths": {
@@ -139,20 +141,6 @@
     ]
   },
   "exemptions": [
-    {
-      "change": "migrate-decks-and-import",
-      "paths": [
-        "src/backend/Grimoire.Server/Features/Decks/**",
-        "tests/**/Decks/**",
-        "tests/Fixtures/decks/**",
-        "src/backend/Grimoire.Server/Features/Catalog/Internal/DeckSupport/**",
-        "tests/**/Catalog/DeckSupport/**",
-        "scripts/perf/decks/**",
-        "src/frontend/src/features/decks/**",
-        "src/backend/Grimoire.Server/Infrastructure/Diagnostics/*DiagnosticEvents.Decks.cs"
-      ],
-      "reason": "In-flight deck paths."
-    },
     {
       "change": "migrate-analytics",
       "paths": [

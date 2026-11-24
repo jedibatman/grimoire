@@ -46,7 +46,7 @@ export function requestSource(workload, dataset, send) {
       // The apply deck starts on shortA. Each apply targets the list the deck does not hold,
       // so it replaces every entry and the commander; the held list changes only after a 200,
       // so a failed apply is retried with the same target rather than becoming a no-op. Each
-      // is preceded by an untimed preview of the target against the deck as it is, whose
+      // is preceded by an untimed preview of the list it applies against the deck as it is, whose
       // fingerprints the apply then presents.
       let held = dataset.lists.shortA
       const path = `${DECKS_PREFIX}/${dataset.decks.apply}/import`

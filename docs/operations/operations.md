@@ -144,7 +144,7 @@ The `worker` service runs the `worker` mode from the same image as web, as the w
 
 ## Diagnostics
 
-Logs are single-line JSON on the console with UTC timestamps and fixed event IDs. Specs: [Structured Redacted Local Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-structured-redacted-local-diagnostics) and, for the collection events (`1700`–`1799`), [Collection Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-collection-diagnostics). The deck events (`1800`–`1899`) follow the Deck Diagnostics requirement of the [`migrate-decks-and-import` delta](../../openspec/changes/migrate-decks-and-import/specs/delivery-and-operability/spec.md) until that change archives.
+Logs are single-line JSON on the console with UTC timestamps and fixed event IDs. Specs: [Structured Redacted Local Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-structured-redacted-local-diagnostics) and, for the collection events (`1700`–`1799`), [Collection Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-collection-diagnostics). The deck events (`1800`–`1899`) follow [Deck Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-deck-diagnostics).
 
 | Event ID | Event |
 | --- | --- |

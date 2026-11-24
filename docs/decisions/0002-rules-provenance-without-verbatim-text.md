@@ -29,4 +29,4 @@ Grimoire keeps provenance and structure, never the rules text itself:
 
 ## Becomes Current When
 
-The application ingests and persists rules and banlist provenance as the linked requirement defines. The active changes migrate-decks-and-import and migrate-commander-playtesting own that work.
+The application ingests and persists rules and banlist provenance as the linked requirement defines. The active change migrate-commander-playtesting owns that work; migrate-decks-and-import, archived on 2026-11-24, added the banlist tables and their reader.

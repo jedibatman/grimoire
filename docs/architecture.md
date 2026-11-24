@@ -83,7 +83,7 @@ Specs: [`modern-dotnet-platform`](../openspec/specs/modern-dotnet-platform/spec.
 
 ## Persistence And Database Roles
 
-The application creates and owns its database; it never takes over or upgrades tables it did not create. Six EF Core contexts (the synced main spec's Explicit Persistence Ownership requirement still says five; the [`migrate-decks-and-import`](../openspec/changes/migrate-decks-and-import/) change corrects it before it archives) make data ownership explicit, all on the one `grimoire` database:
+The application creates and owns its database; it never takes over or upgrades tables it did not create. Six EF Core contexts ([Explicit Persistence Ownership](../openspec/specs/modern-dotnet-platform/spec.md#requirement-explicit-persistence-ownership)) make data ownership explicit, all on the one `grimoire` database:
 
 - `PlatformDbContext` uses `ConnectionStrings:Platform` and owns only the `grimoire_platform` schema: its migration history (`__ef_migrations_history`), `data_protection_keys`, `database_marker`, and `shape_versions` (one row per migrate-owned table shape, such as `catalog`, naming its manifest version).
 - `AccountsDbContext`, in the Accounts feature, uses the same connection and owns the `grimoire_identity` schema (its own migration history, browser sessions, one-time tokens, credentials, and the OpenIddict stores). It also maps `public.users` and `public.external_identities`, which EF Core migrations exclude: `migrate` creates them from the identity manifest (`IdentityShape.v1.json`) in the same transaction that stamps the database marker, and verifies them on every later run.
@@ -203,7 +203,7 @@ Specs: the serialized group mutation requirement and [Catalog Replacement Keeps 
 
 ## Deck Routes
 
-The Decks feature serves the signed-in user's decks to the browser only: deck editing, deck-list import, and the workspace report. There is no bearer `/api/v1` deck, deck import, or banlist API, and the public document lists none of these operations; adding one needs its own versioned product and API change. The [`migrate-decks-and-import`](../openspec/changes/migrate-decks-and-import/) change has the design, and the application document has the wire shapes.
+The Decks feature serves the signed-in user's decks to the browser only: deck editing, deck-list import, and the workspace report. There is no bearer `/api/v1` deck, deck import, or banlist API, and the public document lists none of these operations; adding one needs its own versioned product and API change. The archived [`migrate-decks-and-import`](../openspec/changes/archive/2026-11-24-migrate-decks-and-import/) change has the design, and the application document has the wire shapes.
 
 | Routes | Pipeline And Authentication Boundary | Failures |
 | --- | --- | --- |
@@ -219,7 +219,7 @@ The Decks feature serves the signed-in user's decks to the browser only: deck ed
 - **Contracts.** The playtester will consume three published contracts with no browser route: the construction reader, Commander validation, and the banlist reader.
 - **Browser app.** The lazy `decks` route group serves `/decks`, `/decks/new`, `/decks/:id`, and `/decks/:id/edit`, and each sends an anonymous visitor to sign-in. The header shows a **Decks** link to signed-in users. The workspace keeps `view` and `group` in the URL and drops an invalid value. Lint keeps `src/frontend/src/features/decks/index.ts` to route records, and card search reuses `/app-api/catalog/mtg/cards`.
 
-Specs: the deck requirements of [`deck-management-and-import`](../openspec/specs/deck-management-and-import/spec.md), and the [`migrate-decks-and-import` deltas](../openspec/changes/migrate-decks-and-import/specs/) until that change archives.
+Specs: the deck requirements of [`deck-management-and-import`](../openspec/specs/deck-management-and-import/spec.md), and [Decks Feature Owns Deck Persistence](../openspec/specs/modern-dotnet-platform/spec.md#requirement-decks-feature-owns-deck-persistence).
 
 ## Operations And Jobs
 
