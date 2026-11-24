@@ -18,7 +18,11 @@ internal static class DeckContentFingerprint
 {
     private const string Version = "grimoire-deck-content-v1";
 
-    public static string Compute(IEnumerable<DeckEntryRow> entries, IEnumerable<DeckCommanderRow> commanders)
+    public static string Compute(IEnumerable<DeckEntryRow> entries, IEnumerable<DeckCommanderRow> commanders) =>
+        Convert.ToHexStringLower(SHA256.HashData(CanonicalBytes(entries, commanders)));
+
+    /// <summary>The canonical UTF-8 JSON text that <see cref="Compute"/> hashes.</summary>
+    public static byte[] CanonicalBytes(IEnumerable<DeckEntryRow> entries, IEnumerable<DeckCommanderRow> commanders)
     {
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentNullException.ThrowIfNull(commanders);
@@ -81,7 +85,7 @@ internal static class DeckContentFingerprint
             writer.WriteEndArray();
         }
 
-        return Convert.ToHexStringLower(SHA256.HashData(buffer.ToArray()));
+        return buffer.ToArray();
     }
 
     /// <summary>A GUID as PostgreSQL writes a <c>uuid</c>: lowercase, hyphenated.</summary>

@@ -1,8 +1,10 @@
 using Grimoire.Server.Features.Decks.Internal.Construction;
 using Grimoire.Server.Features.Decks.Internal.Import.Preview;
+using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.IntegrationTests.Decks.Construction;
 using Grimoire.Server.IntegrationTests.Decks.Import;
 using Grimoire.Server.IntegrationTests.Persistence;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using NpgsqlTypes;
 using static Grimoire.Server.IntegrationTests.Decks.Construction.DeckCards;
@@ -105,7 +107,7 @@ public sealed class DeckConstructionConcurrencyTests(PostgreSqlFixture fixture)
         Assert.IsType<DeckImportApplyOutcome.Stale>(await secondApply);
         var after = await host.ConstructionAsync(owner, deckId);
         Assert.Equal(2, after.Entries.Single(static entry => entry.OracleCardId == Island).Quantity);
-        Assert.Equal([1851, 1852], host.EventIds(mark));
+        Assert.Equal([1851, 1852], host.EventIds(mark).Order());
         Assert.Equal("deck_fingerprint", host.Event(1852, mark)["reason"]);
     }
 
@@ -313,13 +315,16 @@ public sealed class DeckConstructionConcurrencyTests(PostgreSqlFixture fixture)
     /// A replacement-shaped catalog transaction deletes Oracle card B, the apply locks A and
     /// waits on B, and the replacement then deletes A: PostgreSQL aborts the apply, which
     /// retries from the deck lock. The retry commits when the replacement rolls back, answers
-    /// stale when it commits, and answers stale when the retry deadlocks again.
+    /// stale when it commits, and answers stale when the retry deadlocks again. The web role's
+    /// <c>deadlock_timeout</c> is 3 seconds and the replacement's 30, so the apply, which waits
+    /// first and checks first, is always the victim.
     /// </summary>
     [Theory]
     [MemberData(nameof(ReplacementEndings))]
     public async Task AnApplyDeadlockedByACatalogReplacementRetriesOnce(string ending)
     {
         await using var host = await CreateAsync(fixture);
+        await using var webDeadlockTimeout = await WebDeadlockTimeout.SetAsync(host, "3s");
         var owner = await host.NewUserAsync();
         var deckId = await host.CreateDeckAsync(owner);
         await host.PutEntryAsync(owner, deckId, "mainboard", Island, 1);
@@ -435,5 +440,49 @@ public sealed class DeckConstructionConcurrencyTests(PostgreSqlFixture fixture)
         await using var command = new NpgsqlCommand("DELETE FROM public.catalog_oracle_cards WHERE id = @id", connection, transaction);
         command.Parameters.AddWithValue("id", NpgsqlDbType.Uuid, id);
         Assert.Equal(1, await command.ExecuteNonQueryAsync(Cancellation));
+    }
+
+    /// <summary>
+    /// Sets the web role's <c>deadlock_timeout</c> in the test database and clears the app's
+    /// pool so its next sessions use it; disposing resets the setting and clears the pool again.
+    /// </summary>
+    private sealed class WebDeadlockTimeout : IAsyncDisposable
+    {
+        private readonly DeckServicesTestHost _host;
+        private readonly string _web;
+
+        private WebDeadlockTimeout(DeckServicesTestHost host, string web)
+        {
+            _host = host;
+            _web = web;
+        }
+
+        public static async Task<WebDeadlockTimeout> SetAsync(DeckServicesTestHost host, string timeout)
+        {
+            var web = host.Services.GetRequiredService<PlatformConnection>().ConnectionString;
+            await AlterAsync(host, $"SET deadlock_timeout = ''{timeout}''");
+            NpgsqlConnection.ClearPool(new NpgsqlConnection(web));
+            await using var connection = new NpgsqlConnection(web);
+            await connection.OpenAsync(Cancellation);
+            await using var command = new NpgsqlCommand("SHOW deadlock_timeout", connection);
+            Assert.Equal(timeout, (string?)await command.ExecuteScalarAsync(Cancellation));
+            return new WebDeadlockTimeout(host, web);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await AlterAsync(_host, "RESET deadlock_timeout");
+            NpgsqlConnection.ClearPool(new NpgsqlConnection(_web));
+        }
+
+        private static async Task AlterAsync(DeckServicesTestHost host, string setting)
+        {
+            await using var connection = new NpgsqlConnection(host.Fixture.AdminConnectionString);
+            await connection.OpenAsync(Cancellation);
+            await using var command = new NpgsqlCommand(
+                $"DO $$ BEGIN EXECUTE format('ALTER ROLE grimoire_web IN DATABASE %I {setting}', current_database()); END $$",
+                connection);
+            await command.ExecuteNonQueryAsync(Cancellation);
+        }
     }
 }

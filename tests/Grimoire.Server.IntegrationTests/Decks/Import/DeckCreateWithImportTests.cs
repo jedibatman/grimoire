@@ -62,6 +62,25 @@ public sealed class DeckCreateWithImportTests(PostgreSqlFixture fixture)
         Assert.Equal(false, host.Event(1820, mark)["withImport"]);
     }
 
+    [Fact]
+    public async Task ThePreviewedEventTimesOnlyThePreviewBuild()
+    {
+        await using var host = await CreateAsync(fixture);
+        var owner = await host.NewUserAsync();
+        var hold = TimeSpan.FromMilliseconds(1500);
+        host.Faults.Run(
+            DeckConstructionFaultPoint.BeforeCommit,
+            DeckMutationKind.CreateWithImport,
+            1,
+            async token => await Task.Delay(hold, token));
+        var mark = host.Mark();
+
+        await host.CreateDeckAsync(owner, importText: "1 Island");
+
+        Assert.True((double)host.Event(1850, mark)["elapsedMs"]! < hold.TotalMilliseconds);
+        Assert.True((double)host.Event(1851, mark)["elapsedMs"]! >= hold.TotalMilliseconds);
+    }
+
     public static TheoryData<string, string, string[]> IncompleteCases => new()
     {
         { "commander", "1 Nonexistent Relic of Nowhere\n1 Island", ["unresolved_card"] },

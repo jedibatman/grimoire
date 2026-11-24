@@ -155,6 +155,9 @@ internal sealed class DeckServicesTestHost : IAsyncDisposable
 
     public static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
+    /// <summary>The app's own service container, for resolving the registered services.</summary>
+    public IServiceProvider Services => _services;
+
     public PostgreSqlFixture Fixture { get; }
 
     public ManualTimeProvider Clock { get; }

@@ -63,7 +63,7 @@ internal sealed class DeckImportService(
             await transaction.CommitAsync(cancellationToken);
         }
 
-        Previewed(logger, plan.Preview, sourceKind == DeckImportSource.File ? "file" : "text", started);
+        Previewed(logger, plan.Preview, sourceKind == DeckImportSource.File ? "file" : "text", Elapsed(started));
         return new DeckImportPreviewOutcome.Previewed(plan.Preview);
     }
 
@@ -204,8 +204,11 @@ internal sealed class DeckImportService(
         return locks.AllPresent;
     }
 
-    /// <summary>Emits the previewed event for a preview built from <paramref name="source"/>.</summary>
-    public static void Previewed(ILogger logger, DeckImportPreview preview, string source, long started)
+    /// <summary>
+    /// Emits the previewed event for a preview built from <paramref name="source"/>, with the
+    /// milliseconds the preview took to build.
+    /// </summary>
+    public static void Previewed(ILogger logger, DeckImportPreview preview, string source, double elapsedMs)
     {
         ArgumentNullException.ThrowIfNull(preview);
         var (errors, warnings) = DeckImportPreviewBuilder.Counts(preview);
@@ -217,7 +220,7 @@ internal sealed class DeckImportService(
             preview.Rows.Count,
             errors,
             warnings,
-            Elapsed(started));
+            elapsedMs);
     }
 
     public static double Elapsed(long started) => Stopwatch.GetElapsedTime(started).TotalMilliseconds;

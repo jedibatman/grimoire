@@ -459,7 +459,7 @@ internal sealed class DeckConstructionService(
         var started = Stopwatch.GetTimestamp();
         var source = Encoding.UTF8.GetBytes(importText);
         DeckImportPreview? lastPreview = null;
-        long previewStarted = 0;
+        double previewElapsed = 0;
 
         var run = await runner.RunAsync<CreateAnswer>(
             DeckMutationKind.CreateWithImport,
@@ -473,7 +473,7 @@ internal sealed class DeckConstructionService(
                 }
 
                 await attempt.FaultAsync(DeckConstructionFaultPoint.AfterDeckLock, token);
-                previewStarted = Stopwatch.GetTimestamp();
+                var previewStarted = Stopwatch.GetTimestamp();
                 var plan = await builder.BuildAsync(
                     DeckImportMode.ReplaceAll,
                     source,
@@ -481,6 +481,7 @@ internal sealed class DeckConstructionService(
                     DeckContent.Empty,
                     attempt.Transaction,
                     token);
+                previewElapsed = DeckImportService.Elapsed(previewStarted);
                 lastPreview = plan.Preview;
                 if (!plan.Preview.Complete)
                 {
@@ -507,7 +508,7 @@ internal sealed class DeckConstructionService(
 
         if (lastPreview is not null)
         {
-            DeckImportService.Previewed(logger, lastPreview, "create", previewStarted);
+            DeckImportService.Previewed(logger, lastPreview, "create", previewElapsed);
         }
 
         var answer = run.End switch

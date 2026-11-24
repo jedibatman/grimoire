@@ -1,10 +1,13 @@
 using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Features.Decks.Contracts;
 using Grimoire.Server.Features.Decks.Internal.Banlists;
+using Grimoire.Server.Features.Decks.Internal.Construction;
+using Grimoire.Server.Features.Decks.Internal.Import.Preview;
 using Grimoire.Server.Features.Decks.Internal.Persistence;
 using Grimoire.Server.Features.Decks.Internal.Reporting;
 using Grimoire.Server.Features.Decks.Internal.Validation;
 using Grimoire.Server.Infrastructure.Persistence;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Grimoire.Server.Features.Decks.Internal;
 
@@ -35,6 +38,14 @@ internal sealed class DecksModule : IFeatureModule
         services.AddSingleton<IDeckCommanderBanlistReader, DeckCommanderBanlistReader>();
         services.AddSingleton<DeckCommanderValidator>();
         services.AddSingleton<IDeckReportService, DeckReportService>();
+        services.TryAddSingleton<IDeckConstructionFaults>(NoDeckConstructionFaults.Instance);
+        services.AddSingleton<DeckMutationRunner>();
+        services.AddSingleton<DeckImportPreviewBuilder>();
+        services.AddSingleton<IDeckWorkspaceReader, DeckWorkspaceReader>();
+        services.AddSingleton<IDeckConstructionService, DeckConstructionService>();
+        services.AddSingleton<IDeckImportService, DeckImportService>();
+        services.AddSingleton<IDeckConstructionReader, DeckConstructionReader>();
+        services.AddSingleton<IDeckCommanderValidation, DeckCommanderValidationService>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
