@@ -247,8 +247,10 @@ internal sealed class OperationsHarness : IAsyncDisposable
         CancellationToken cancellationToken)
     {
         var row = await WaitForJobAsync(jobId, candidate => candidate.State == state, cancellationToken);
+        // Quartz removes a fired recovery trigger after its job finishes, so wait for that too.
         await PumpUntilAsync(
-            async () => (await OperationsTestDatabase.AttemptTriggersAsync(Fixture, jobId, cancellationToken)).Count == 0,
+            async () => (await OperationsTestDatabase.AttemptTriggersAsync(Fixture, jobId, cancellationToken)).Count == 0 &&
+                await OperationsTestDatabase.RecoveryTriggerCountAsync(Fixture, cancellationToken) == 0,
             cancellationToken,
             fakeLimit: TimeSpan.FromMinutes(2));
         Assert.Equal(state, row.State);

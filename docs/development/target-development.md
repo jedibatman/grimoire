@@ -8,53 +8,53 @@ The target's web process is one ASP.NET Core process that serves the Vue build, 
 
 - Docker with Compose.
 - Node 24.11 or later and pnpm 10.17.1 (`corepack enable pnpm`). Run `pnpm install` once at the repository root.
-- For the native loop and `pnpm target:validate` only: the .NET SDK pinned in `global.json` (11.0.100, latest patch), then `dotnet tool restore`.
+- For the native loop and `pnpm validate` only: the .NET SDK pinned in `global.json` (11.0.100, latest patch), then `dotnet tool restore`.
 
 The Compose loop needs only the first two; the SDK and Node build tools run inside the image build.
 
 ## Compose Loop
 
-`compose.target.yml` defines four services: `target-db` (PostgreSQL 16, published on `127.0.0.1:55433`), a one-shot `target-migrate`, `target-web` (published on `127.0.0.1:4100`), and `target-worker`. The three app services run the same image, built from `Dockerfile.target`, with the commands `migrate`, `web`, and `worker`. Drive the stack through `scripts/target/stack.mjs`, using the `pnpm target:*` scripts, rather than raw Compose.
+`compose.yml` defines four services: `target-db` (PostgreSQL 16, published on `127.0.0.1:55433`), a one-shot `target-migrate`, `target-web` (published on `127.0.0.1:4100`), and `target-worker`. The three app services run the same image, built from `Dockerfile`, with the commands `migrate`, `web`, and `worker`. Drive the stack through `scripts/stack/stack.mjs`, using the root `pnpm` stack scripts (`pnpm start`, `pnpm stop`, and the rest), rather than raw Compose.
 
 - `target-worker` runs the `worker` mode: the job runner for queued and scheduled jobs. It uses the web role's database login, serves no HTTP, and its health check only checks that the process is alive. Web never runs jobs, and its readiness does not depend on the worker. Its stop grace period is 30 seconds.
 - The worker keeps downloaded catalog files in the `grimoire-target-catalog-cache` volume, mounted at `Catalog:CacheDirectory`. Only the worker mounts it.
-- Web and worker both mount the repository's `.tmp/catalog-imports` directory read-only at `/imports`, their `Catalog:ImportDirectory`, for server-local import files. `pnpm target:start` creates the directory if it is missing, and no target command deletes or changes anything in it. `.tmp` is excluded from the image build context.
+- Web and worker both mount the repository's `.tmp/catalog-imports` directory read-only at `/imports`, their `Catalog:ImportDirectory`, for server-local import files. `pnpm start` creates the directory if it is missing, and no target command deletes or changes anything in it. `.tmp` is excluded from the image build context.
 
 | Command | What It Does |
 | --- | --- |
-| `pnpm target:start` | Builds `grimoire-target:local`, creates `.tmp/catalog-imports` if missing, starts `target-db`, runs `target-migrate`, then waits for `target-web` to be ready and `target-worker` to be healthy. Add `--no-build` to reuse the existing image. |
-| `pnpm target:stop` | Stops and removes the target containers, the worker included. Keeps both target volumes. |
-| `pnpm target:status` | Shows the target containers, the worker's state, and the current `/health/ready` response. |
-| `pnpm target:reset` | Deletes both disposable target volumes, `grimoire-target-pgdata` and `grimoire-target-catalog-cache`, then starts clean. Leaves `.tmp/catalog-imports` alone. Accepts `--no-build`. |
-| `pnpm target:verify` | Checks a running stack: non-root image, no SDK or Node in it, the committed seed manifest in the image, same-origin shell and assets, cache, framing, and image-host headers, an anonymous `401` on every browser and public catalog route, `/api/health`, `/api/openapi`, the `/api/docs` page, callback, and guard, `404`s for unknown `/api` and `/app-api` paths, readiness with catalog `not_ready`, a running and healthy `target-worker` whose scheduler has a current check-in in `qrtz_scheduler_state`, read-only `/imports` mounts on web and worker with the cache volume on the worker only, no `inspect-legacy` command, one image digest for `migrate`, `web`, and `worker`, idempotent migration, and an untouched Phoenix volume. |
-| `pnpm target:validate` | The full target gate. See [Validation](#validation). |
-| `pnpm target:catalog-bootstrap` | Imports the committed seed bundle into the target catalog in a one-shot `target-web` container, after starting `target-db` and `target-migrate`. Builds the image first unless `--no-build` is given; `--force` reimports. See [Catalog Bootstrap](../operations/target-operations.md#catalog-bootstrap). |
-| `pnpm target:catalog-sync` | Queues one snapshot catalog refresh, from Scryfall or from files under `/imports`, in a one-shot `target-web` container; the worker runs it. See [Catalog Sync](../operations/target-operations.md#catalog-sync). |
-| `pnpm target:jobs` | Lists, retries, or cancels jobs, or runs a registered schedule now, in a one-shot `target-web` container. See [Job Commands](../operations/target-operations.md#job-commands). |
+| `pnpm start` | Builds `grimoire-target:local`, creates `.tmp/catalog-imports` if missing, starts `target-db`, runs `target-migrate`, then waits for `target-web` to be ready and `target-worker` to be healthy. Add `--no-build` to reuse the existing image. |
+| `pnpm stop` | Stops and removes the target containers, the worker included. Keeps both target volumes. |
+| `pnpm status` | Shows the target containers, the worker's state, and the current `/health/ready` response. |
+| `pnpm reset` | Deletes both disposable target volumes, `grimoire-target-pgdata` and `grimoire-target-catalog-cache`, then starts clean. Leaves `.tmp/catalog-imports` alone. Accepts `--no-build`. |
+| `pnpm verify` | Checks a running stack: non-root image, no SDK or Node in it, the committed seed manifest in the image, same-origin shell and assets, cache, framing, and image-host headers, an anonymous `401` on every browser and public catalog route, `/api/health`, `/api/openapi`, the `/api/docs` page, callback, and guard, `404`s for unknown `/api` and `/app-api` paths, readiness with catalog `not_ready`, a running and healthy `target-worker` whose scheduler has a current check-in in `qrtz_scheduler_state`, read-only `/imports` mounts on web and worker with the cache volume on the worker only, no `inspect-legacy` command, one image digest for `migrate`, `web`, and `worker`, idempotent migration, and an untouched Phoenix volume. |
+| `pnpm validate` | The full target gate. See [Validation](#validation). |
+| `pnpm catalog:bootstrap` | Imports the committed seed bundle into the target catalog in a one-shot `target-web` container, after starting `target-db` and `target-migrate`. Builds the image first unless `--no-build` is given; `--force` reimports. See [Catalog Bootstrap](../operations/target-operations.md#catalog-bootstrap). |
+| `pnpm catalog:sync` | Queues one snapshot catalog refresh, from Scryfall or from files under `/imports`, in a one-shot `target-web` container; the worker runs it. See [Catalog Sync](../operations/target-operations.md#catalog-sync). |
+| `pnpm jobs` | Lists, retries, or cancels jobs, or runs a registered schedule now, in a one-shot `target-web` container. See [Job Commands](../operations/target-operations.md#job-commands). |
 
 ### Stack Guards
 
 The guards exist so a target command can only ever touch the target:
 
-- Every Compose call pins the project (`grimoire-target`), the file, and an empty env file (`scripts/target/compose.env`). `COMPOSE_*` variables are stripped, and the repository `.env` is never read. Configure the target with `GRIMOIRE_TARGET_*` shell variables instead.
+- Every Compose call pins the project (`grimoire-target`), the file, and an empty env file (`scripts/stack/compose.env`). `COMPOSE_*` variables are stripped, and the repository `.env` is never read. Configure the target with `GRIMOIRE_TARGET_*` shell variables instead.
 - Every start checks the resolved Compose config: exactly the volumes `grimoire-target-pgdata` and `grimoire-target-catalog-cache`, each service mounting only what it is allowed (the database volume and init scripts on `target-db`, the cache volume on `target-worker`, and the read-only import directory on web and worker), platform and migration connections that point at `target-db` with the expected users, no migration credential on `target-web` or `target-worker`, and no legacy catalog connection on any service. Password variables may not contain `;`, `=`, quotes, braces, or whitespace, so they cannot rewrite a connection string.
 - `reset`, `validate`, and `restart-gates` also refuse when any `COMPOSE_*` variable is set, when `DOCKER_HOST` is set, or when the Docker context (or `DOCKER_CONTEXT`) is not `default` or `desktop-linux`. Before deleting, they confirm that each volume carries the target project labels and `grimoire.target=disposable`, that no other container uses it, and that it did not change while the stack stopped.
 - Nothing deletes or mounts the Phoenix volume `grimoire_postgres-data` (the name Compose gives it in a checkout directory named `grimoire`). `start` records its metadata, and `verify` confirms it did not change.
 
 ### Overrides
 
-`GRIMOIRE_TARGET_DB_PORT` and `GRIMOIRE_TARGET_IMAGE` override the database port and the image tag. The three password variables, `GRIMOIRE_TARGET_DB_ADMIN_PASSWORD`, `GRIMOIRE_TARGET_MIGRATOR_PASSWORD`, and `GRIMOIRE_TARGET_WEB_PASSWORD`, override the local-only defaults defined in `compose.target.yml`. Every port binds to `127.0.0.1`.
+`GRIMOIRE_TARGET_DB_PORT` and `GRIMOIRE_TARGET_IMAGE` override the database port and the image tag. The three password variables, `GRIMOIRE_TARGET_DB_ADMIN_PASSWORD`, `GRIMOIRE_TARGET_MIGRATOR_PASSWORD`, and `GRIMOIRE_TARGET_WEB_PASSWORD`, override the local-only defaults defined in `compose.yml`. Every port binds to `127.0.0.1`.
 
-The database init script, `scripts/target/postgres-init/10-target-roles.sh`, creates the roles only when the volume is empty, so a password change needs `pnpm target:reset`. The native launch profiles hard-code the default port and passwords, so keep the defaults when you use the native loop.
+The database init script, `scripts/postgres-init/10-roles.sh`, creates the roles only when the volume is empty, so a password change needs `pnpm reset`. The native launch profiles hard-code the default port and passwords, so keep the defaults when you use the native loop.
 
 ## Native Loop
 
 The native loop is faster for backend and frontend changes. It still uses Compose for the database. Run these from the repository root. The raw Compose call skips the stack script's guards, so keep it to `target-db`:
 
 ```bash
-pnpm target:stop   # if the Compose stack is up; target-web holds port 4100
-docker compose --project-name grimoire-target --file compose.target.yml \
-  --env-file scripts/target/compose.env up --detach --wait target-db
+pnpm stop   # if the Compose stack is up; target-web holds port 4100
+docker compose --project-name grimoire-target --file compose.yml \
+  --env-file scripts/stack/compose.env up --detach --wait target-db
 
 dotnet run --project src/backend/Grimoire.Server --launch-profile migrate
 dotnet run --project src/backend/Grimoire.Server --launch-profile http
@@ -71,12 +71,12 @@ pnpm frontend:dev
 
 A clean target has empty catalog tables and reports catalog state `not_ready`. To load the catalog:
 
-- **Seed bootstrap.** `pnpm target:catalog-bootstrap` imports the committed seed bundle inline, with no worker needed, and the state becomes `available`. In the native loop, run `dotnet run --project src/backend/Grimoire.Server --launch-profile http -- catalog-bootstrap`, which reads `src/catalog-seed/mtg` directly. [Catalog Bootstrap](../operations/target-operations.md#catalog-bootstrap) has the no-op rules, `--force`, and exit codes.
-- **Snapshot from Scryfall.** `pnpm target:catalog-sync` queues a refresh of the full `default_cards` dataset, which the running worker downloads into its cache volume and imports. It needs network access to Scryfall.
-- **Snapshot from a local file.** Put a card file, and optionally a sets file, under `.tmp/catalog-imports` on the host, then name them by their container paths: `pnpm target:catalog-sync --from-file /imports/cards.json.gz --sets-from-file /imports/sets.json`. A card file is a JSON array unless its name ends in `.jsonl` or `.jsonl.gz`, which is read as JSON Lines, the format Scryfall now publishes. Without `--sets-from-file`, the import pairs the cards with the committed set seed. The native loop sets no `Catalog:ImportDirectory`, so it refuses every server-local path.
+- **Seed bootstrap.** `pnpm catalog:bootstrap` imports the committed seed bundle inline, with no worker needed, and the state becomes `available`. In the native loop, run `dotnet run --project src/backend/Grimoire.Server --launch-profile http -- catalog-bootstrap`, which reads `src/catalog-seed/mtg` directly. [Catalog Bootstrap](../operations/target-operations.md#catalog-bootstrap) has the no-op rules, `--force`, and exit codes.
+- **Snapshot from Scryfall.** `pnpm catalog:sync` queues a refresh of the full `default_cards` dataset, which the running worker downloads into its cache volume and imports. It needs network access to Scryfall.
+- **Snapshot from a local file.** Put a card file, and optionally a sets file, under `.tmp/catalog-imports` on the host, then name them by their container paths: `pnpm catalog:sync --from-file /imports/cards.json.gz --sets-from-file /imports/sets.json`. A card file is a JSON array unless its name ends in `.jsonl` or `.jsonl.gz`, which is read as JSON Lines, the format Scryfall now publishes. Without `--sets-from-file`, the import pairs the cards with the committed set seed. The native loop sets no `Catalog:ImportDirectory`, so it refuses every server-local path.
 - **From the browser.** After `promote-admin` ([Target Identity Administration](../operations/target-operations.md#target-identity-administration)), sign in and open `/admin`. The console queues the same snapshot, seed, local-file, and pricing jobs, and its job pages offer retry and cancel.
 
-`pnpm target:jobs list` shows what the worker has queued, run, or failed, and [Job And Import Recovery](../operations/target-operations.md#job-and-import-recovery) covers what to do when a job fails or stalls.
+`pnpm jobs list` shows what the worker has queued, run, or failed, and [Job And Import Recovery](../operations/target-operations.md#job-and-import-recovery) covers what to do when a job fails or stalls.
 
 ### Regenerating The Seed Bundle
 
@@ -97,11 +97,11 @@ dotnet run --project src/backend/Grimoire.Server --no-launch-profile -- \
 
 Three harnesses compare the target with Phoenix and exercise the running stack. Each README has its prerequisites, commands, and pass conditions:
 
-- `scripts/target/catalog-parity/README.md`: import equivalence on the committed seed, the differential read comparison with Phoenix, read performance and plans, and index admission. Phoenix reads its own seeded import; the target reads the same seed imported into its own database.
-- `scripts/target/operations-evidence/README.md`: worker fault injection, the limited live Scryfall import and signal check, and the recovery rehearsal, against a started stack.
-- `scripts/target/collection-parity/README.md`: the collection differential and performance budgets. `reference.sh` runs the corpus through Phoenix's endpoint on a disposable labelled container; `run-target.mjs` runs it against a fresh target seeded with the same catalog; `compare-results.mjs` exits 1 on any difference that no Decision 11 or Decision 7 row sanctions; `perf.mjs` times the seven workloads on containers limited to 2 CPUs and 2 GiB. Run both sides on the same UTC day.
+- `scripts/perf/README.md`: import equivalence on the committed seed, the differential read comparison with Phoenix, read performance and plans, and index admission. Phoenix reads its own seeded import; the target reads the same seed imported into its own database.
+- `scripts/operations-evidence/README.md`: worker fault injection, the limited live Scryfall import and signal check, and the recovery rehearsal, against a started stack.
+- `scripts/perf/README.md`: the collection differential and performance budgets. `reference.sh` runs the corpus through Phoenix's endpoint on a disposable labelled container; `run-target.mjs` runs it against a fresh target seeded with the same catalog; `compare-results.mjs` exits 1 on any difference that no Decision 11 or Decision 7 row sanctions; `perf.mjs` times the seven workloads on containers limited to 2 CPUs and 2 GiB. Run both sides on the same UTC day.
 
-`pnpm test:target-scripts` runs the harnesses' own tests along with the stack-script tests.
+`pnpm test:scripts` runs the harnesses' own tests along with the stack-script tests.
 
 ## Target Identity In Development
 
@@ -197,8 +197,8 @@ No external provider is configured by default, and none ships with the repositor
 ## Validation
 
 ```bash
-pnpm target:stop
-pnpm target:validate
+pnpm stop
+pnpm validate
 ```
 
 This is the single target gate ([Compact Target Validation Gate](../../openspec/specs/delivery-and-operability/spec.md#requirement-compact-target-validation-gate)). It first runs a serial prefix that builds everything the later steps read:
@@ -213,7 +213,7 @@ Then three lanes run at the same time, each in its own process, each stopping at
 | --- | --- |
 | `dotnet` | unit, architecture, and PostgreSQL integration tests, then the EF Core pending-model check for each context |
 | `frontend` | release-mode Playwright and axe at 390 px and 1440 px against the staged release, on its own disposable database container, on four workers (two when `CI` is set). Tests that share a known account or a singleton job take a cross-worker lock (`withLock` in `src/frontend/e2e/support/fixtures.ts`) |
-| `stack` | the stack-script, catalog-parity, operations-evidence, and collection-parity harness tests (`pnpm test:target-scripts`), the image build, then a clean-volume start, `verify`, the Compose restart gates (`stack.mjs restart-gates`), and stop |
+| `stack` | the stack-script, catalog-parity, operations-evidence, and collection-parity harness tests (`pnpm test:scripts`), the image build, then a clean-volume start, `verify`, the Compose restart gates (`stack.mjs restart-gates`), and stop |
 
 Each lane writes its output to `.tmp/validate/<lane>.log`, and the gate prints a line when each lane starts and finishes. The gate fails if any lane fails. It names the failed lane and prints the last 60 lines of its log, and the full log stays in that file. At the end, the gate prints:
 
@@ -231,13 +231,13 @@ The restart gates drive the running stack with the documentation client, plain H
 - with every host client sharing one address under Compose, a magic link still signs the owner in after the password limit for that email is used up;
 - after a reset, the target has new credentials, and the old session, refresh token, and access token no longer work.
 
-The last phase resets the target volume. No root script runs the restart gates on their own; `pnpm target:validate` and the CI `target-image` job run them, and a direct `node scripts/target/stack.mjs restart-gates` run also deletes the volume.
+The last phase resets the target volume. No root script runs the restart gates on their own; `pnpm validate` and the CI `target-image` job run them, and a direct `node scripts/stack/stack.mjs restart-gates` run also deletes the volume.
 
 `validate` refuses to run while any target container exists, because it wipes the target volumes.
 
 ### Narrower Checks
 
-While iterating, run one part of the gate: `pnpm frontend:check`, `pnpm frontend:e2e`, `pnpm test:target-scripts`, or `dotnet test --solution src/backend/Grimoire.slnx`. `node scripts/target/stack.mjs validate-lane dotnet` or `validate-lane frontend` runs one lane as the gate does, after its prefix has run; like the gate, it ignores `GRIMOIRE_E2E_BASE_URL`. Running the `stack` lane on its own wipes the target volumes, as `validate` does.
+While iterating, run one part of the gate: `pnpm frontend:check`, `pnpm frontend:e2e`, `pnpm test:scripts`, or `dotnet test --solution src/backend/Grimoire.slnx`. `node scripts/stack/stack.mjs validate-lane dotnet` or `validate-lane frontend` runs one lane as the gate does, after its prefix has run; like the gate, it ignores `GRIMOIRE_E2E_BASE_URL`. Running the `stack` lane on its own wipes the target volumes, as `validate` does.
 
 ## Contract Regeneration
 

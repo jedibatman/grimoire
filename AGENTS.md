@@ -4,7 +4,7 @@ This repository contains the current Phoenix 1.8 implementation of a personal tr
 
 ## Working Rules
 
-- Use `pnpm target:validate` for .NET/Vue changes and before repository-wide handoff. Fix failures instead of bypassing them.
+- Use `pnpm validate` for .NET/Vue changes and before repository-wide handoff. Fix failures instead of bypassing them.
 - Prefer `Req` for HTTP requests; avoid `httpoison`, `tesla`, and raw `httpc`.
 - Keep documentation and infra in sync with the app shape.
 - Do not revert unrelated changes made by the user or another agent.
@@ -57,7 +57,7 @@ These rules apply only when an active change explicitly edits the frozen Phoenix
 
 ## Docker and CI
 
-- `compose.target.yml` is the stack entry point.
+- `compose.yml` is the stack entry point.
 - Keep each Dockerfile and Compose topology aligned with the stack it runs; do not make the target image depend on a running Phoenix application.
 - CI runs the target format/build/test, generated-contract, frontend, browser/accessibility, and image checks owned by active changes, and deploys nothing.
 

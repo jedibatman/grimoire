@@ -55,11 +55,10 @@ jobs:
       - name: Check documentation
         run: pnpm run check:docs
 
-  # --- .NET/Vue target (bootstrap-dotnet-platform). These jobs split the single
-  # local gate, `pnpm target:validate`, and deploy nothing.
+  # These jobs split the single local gate, `pnpm validate`, and deploy nothing.
 
-  target-backend:
-    name: Target backend
+  backend:
+    name: Backend
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -108,8 +107,8 @@ jobs:
               --no-build
           done
 
-  target-frontend:
-    name: Target frontend
+  frontend:
+    name: Frontend
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -123,7 +122,7 @@ jobs:
           node-version: "24"
           package-manager-cache: false
 
-      # The target-script tests run the MSBuild OpenAPI drift target on scratch copies.
+      # The stack script tests run the MSBuild OpenAPI drift target on scratch copies.
       - name: Set up .NET SDK from global.json
         uses: actions/setup-dotnet@v6.1.0
         with:
@@ -140,11 +139,11 @@ jobs:
       - name: Contract drift, lint, boundaries, types, tests, and build
         run: pnpm run frontend:check
 
-      - name: Test target stack scripts
-        run: pnpm run test:target-scripts
+      - name: Test stack scripts
+        run: pnpm run test:scripts
 
-  target-browser:
-    name: Target release browser tests
+  browser:
+    name: Release browser tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -188,21 +187,19 @@ jobs:
       - name: Run release-mode Playwright and axe checks
         run: pnpm run frontend:e2e
 
-      - name: Upload target browser artifacts
+      - name: Upload browser artifacts
         if: failure()
         uses: actions/upload-artifact@v7.0.0
         with:
-          name: target-e2e
+          name: browser-e2e
           if-no-files-found: ignore
           include-hidden-files: true
-          path: .tmp/target-e2e
+          path: .tmp/e2e
 
-  target-image:
-    name: Target image and Compose
+  image:
+    name: Image and Compose
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      GRIMOIRE_TARGET_IMAGE: grimoire-target:ci
 
     steps:
       - name: Check out repository
@@ -211,17 +208,18 @@ jobs:
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v4.0.0
 
-      - name: Build target image
+      # stack.mjs runs the validate profile's own image tag, so the build tags exactly that.
+      - name: Build image
         uses: docker/build-push-action@v7.0.0
         with:
           context: .
-          file: ./Dockerfile.target
-          tags: ${{ env.GRIMOIRE_TARGET_IMAGE }}
+          file: ./Dockerfile
+          tags: grimoire-validate:local
           load: true
           provenance: false
           sbom: false
-          cache-from: type=gha,scope=grimoire-target
-          cache-to: type=gha,mode=max,scope=grimoire-target
+          cache-from: type=gha,scope=grimoire-image
+          cache-to: type=gha,mode=max,scope=grimoire-image
 
       - name: Set up Node.js
         uses: actions/setup-node@v6.4.0
@@ -229,23 +227,19 @@ jobs:
           node-version: "24"
           package-manager-cache: false
 
-      - name: Start target stack
-        run: node scripts/target/stack.mjs start --no-build
+      - name: Start stack
+        run: node scripts/stack/stack.mjs start --no-build --profile validate
 
       - name: Verify runtime image and same-origin serving
-        run: node scripts/target/stack.mjs verify
+        run: node scripts/stack/stack.mjs verify --profile validate
 
       - name: Run restart, rate-limit, and reset gates
-        run: node scripts/target/stack.mjs restart-gates
+        run: node scripts/stack/stack.mjs restart-gates
 
-      - name: Dump target logs
+      - name: Dump stack logs
         if: failure()
-        run: >-
-          docker compose --project-name grimoire-target --file compose.target.yml
-          --env-file scripts/target/compose.env logs --no-color --timestamps
+        run: node scripts/stack/stack.mjs logs --profile validate
 
-      - name: Stop target stack
+      - name: Stop stack
         if: always()
-        run: >-
-          docker compose --project-name grimoire-target --file compose.target.yml
-          --env-file scripts/target/compose.env down --volumes --remove-orphans
+        run: node scripts/stack/stack.mjs stop --profile validate

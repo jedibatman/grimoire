@@ -51,7 +51,7 @@ flowchart LR
 
 ### Repository Layout
 
-- Target: the ASP.NET Core server in `src/backend`, its .NET tests in `tests/`, the Vue app and its Playwright suite in `src/frontend`, the committed catalog seed bundle in `src/catalog-seed/mtg`, and the stack script, database init, catalog parity harness (`scripts/target/catalog-parity`), collection parity harness (`scripts/target/collection-parity`), and operations evidence harness (`scripts/target/operations-evidence`) in `scripts/target`.
+- Target: the ASP.NET Core server in `src/backend`, its .NET tests in `tests/`, the Vue app and its Playwright suite in `src/frontend`, the committed catalog seed bundle in `src/catalog-seed/mtg`, and the stack script, database init, catalog parity harness (`scripts/perf/catalog`), collection parity harness (`scripts/perf/collection`), and operations evidence harness (`scripts/operations-evidence`) in `scripts/target`.
 - Repository tooling: the OpenSpec governance and documentation checkers in `scripts/`, OpenSpec specs and changes in `openspec/`, and current documentation in `docs/`.
 
 ### Delivery Gates
@@ -63,10 +63,10 @@ GitHub Actions runs `.github/workflows/ci.yml` on pushes to `main` and on pull r
 | `target-backend` | Target | .NET format, Release build with the OpenAPI drift gate, unit, architecture, and PostgreSQL integration tests, and the EF Core pending-model check |
 | `target-frontend` | Target | `pnpm frontend:check` (contract drift, lint, import boundaries, strict types, unit and component tests, build, and gzip budgets of 250 KiB for the initial load, 150 KiB for the lazy catalog routes, and 60 KiB each for the lazy account, admin, and collection routes) and the stack-script, catalog-parity, operations-evidence, and collection-parity harness tests |
 | `target-browser` | Target | Release-mode Playwright at 390 px and 1440 px with keyboard and axe checks, against absent, incompatible, not-ready, and available catalogs, each set up in its own target database |
-| `target-image` | Target | Builds `Dockerfile.target`, starts the Compose stack, and runs `verify` and the restart gates |
+| `target-image` | Target | Builds `Dockerfile`, starts the Compose stack, and runs `verify` and the restart gates |
 | `openspec-governance` | Shared | OpenSpec governance tests and checks, and the documentation checker's tests and checks |
 
-The local gate is `pnpm target:validate`; [Target Development](development/target-development.md) describes it.
+The local gate is `pnpm validate`; [Target Development](development/target-development.md) describes it.
 
 ## Phoenix Reference
 
@@ -154,7 +154,7 @@ Five EF Core contexts make data ownership explicit. All of them use the target d
 | `grimoire_migrator` | `ConnectionStrings:PlatformMigrations`, supplied only to `migrate` mode (the `migrate` launch profile and Compose `target-migrate`); `migrate` fails with `migration_connection_missing` without it | Owns the `grimoire` database and the `grimoire_platform` schema, and applies migrations. |
 | `grimoire_web` | `ConnectionStrings:Platform` | Holds exactly the privileges the grant step below gives it. `worker` uses it too, and `promote-admin` uses it to grant administrator status. |
 
-In Compose, `scripts/target/postgres-init/10-target-roles.sh` creates the two target roles, the database, and the schema once, on an empty volume, and revokes `PUBLIC` access. It grants no table privileges.
+In Compose, `scripts/postgres-init/10-roles.sh` creates the two target roles, the database, and the schema once, on an empty volume, and revokes `PUBLIC` access. It grants no table privileges.
 
 `migrate` requires `Platform:WebRole`. Without it, `migrate` fails before any step with `migration_web_role_missing`; a missing migration connection is still reported first, as `migration_connection_missing`. The grant step runs after the migrations, the adopted identity shape, credential provisioning, and client reconciliation ([Target Identity Provider](#target-identity-provider)), in one transaction on the migration lock connection. It first revokes everything the web role holds in `grimoire_platform`, `grimoire_identity`, and the `public` schema's adopted `users` and `external_identities` tables, then grants:
 
@@ -411,11 +411,11 @@ Any other path under `/oauth`, `/openid`, or `/.well-known` gets the redacted `4
 
 ### Target Local Topology
 
-- `compose.target.yml` is a separate Compose project (`grimoire-target`) with four services: `target-db` (PostgreSQL 16 on `127.0.0.1:55433`, volume `grimoire-target-pgdata`), a one-shot `target-migrate`, `target-web` on `127.0.0.1:4100`, and `target-worker`, which publishes no port. Web and worker start only after the database is healthy and migration has succeeded. Web's health check is `/health/ready`; the worker's checks only that its process is alive, and its stop grace period is 30 seconds.
+- `compose.yml` is a separate Compose project (`grimoire-target`) with four services: `target-db` (PostgreSQL 16 on `127.0.0.1:55433`, volume `grimoire-target-pgdata`), a one-shot `target-migrate`, `target-web` on `127.0.0.1:4100`, and `target-worker`, which publishes no port. Web and worker start only after the database is healthy and migration has succeeded. Web's health check is `/health/ready`; the worker's checks only that its process is alive, and its stop grace period is 30 seconds.
 - The worker alone mounts the `grimoire-target-catalog-cache` volume at `Catalog:CacheDirectory`. Web and worker both mount the repository's `.tmp/catalog-imports` read-only at `/imports`, their `Catalog:ImportDirectory`. Both volumes are labelled `grimoire.target=disposable`, and `.dockerignore` keeps `.tmp` out of the image build context.
-- `Dockerfile.target` builds Vue in a Node stage, publishes .NET in an SDK stage, and copies only the published output and staged `wwwroot` into an ASP.NET Core runtime image that runs as non-root UID 1654. `migrate`, `web`, and `worker` run the same image with different commands.
+- `Dockerfile` builds Vue in a Node stage, publishes .NET in an SDK stage, and copies only the published output and staged `wwwroot` into an ASP.NET Core runtime image that runs as non-root UID 1654. `migrate`, `web`, and `worker` run the same image with different commands.
 - Compose runs the target in the Development environment for the `/dev/mailbox` mail preview, and sets `Identity__Issuer` to `http://localhost:4100` and `Identity__MailPreview__Enabled` to `true` on `target-web`.
-- `scripts/target/stack.mjs`, run through the `pnpm target:*` scripts, is the supported way to start, stop, reset, verify, and validate, and to run `catalog-bootstrap`, `catalog-sync`, and `jobs` as one-shot `target-web` containers. It pins the Compose project, file, and an empty env file, and refuses configuration that points the platform or migration connections, or any volume or bind mount, outside the target ([Stack Guards](development/target-development.md#stack-guards)). Reset deletes only the two labelled target volumes and never touches the host import directory.
+- `scripts/stack/stack.mjs`, run through the root `pnpm` stack scripts (`pnpm start`, `pnpm stop`, and the rest), is the supported way to start, stop, reset, verify, and validate, and to run `catalog-bootstrap`, `catalog-sync`, and `jobs` as one-shot `target-web` containers. It pins the Compose project, file, and an empty env file, and refuses configuration that points the platform or migration connections, or any volume or bind mount, outside the target ([Stack Guards](development/target-development.md#stack-guards)). Reset deletes only the two labelled target volumes and never touches the host import directory.
 - The native loop runs `target-db` from Compose, the backend with `dotnet run` (`migrate` and `http` launch profiles), and Vite on `127.0.0.1:5173`, which proxies `/app-api`, `/health`, `/dev/mailbox`, and the `/api/`, `/auth/`, `/openid/`, `/oauth/`, and `/.well-known/` prefixes to `localhost:4100`. The native backend and Compose `target-web` share port 4100, so only one runs at a time.
 - The target volumes are disposable and the Phoenix volume is never touched, so removing the target leaves nothing in Phoenix data to reverse.
 

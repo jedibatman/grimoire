@@ -5,10 +5,11 @@
       "commandName": "Project",
       "dotnetRunMessages": true,
       "launchBrowser": false,
-      "applicationUrl": "http://localhost:4100",
+      "applicationUrl": "http://localhost:4110",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "ConnectionStrings__Platform": "Host=127.0.0.1;Port=55433;Database=grimoire;Username=grimoire_web;Password=grimoire_web_local_only"
+        "ConnectionStrings__Platform": "Host=127.0.0.1;Port=55434;Database=grimoire;Username=grimoire_web;Password=grimoire_web_local_only",
+        "Identity__Issuer": "http://localhost:4110"
       }
     },
     "migrate": {
@@ -18,9 +19,10 @@
       "launchBrowser": false,
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "ConnectionStrings__Platform": "Host=127.0.0.1;Port=55433;Database=grimoire;Username=grimoire_web;Password=grimoire_web_local_only",
-        "ConnectionStrings__PlatformMigrations": "Host=127.0.0.1;Port=55433;Database=grimoire;Username=grimoire_migrator;Password=grimoire_migrator_local_only",
-        "Platform__WebRole": "grimoire_web"
+        "ConnectionStrings__Platform": "Host=127.0.0.1;Port=55434;Database=grimoire;Username=grimoire_web;Password=grimoire_web_local_only",
+        "ConnectionStrings__PlatformMigrations": "Host=127.0.0.1;Port=55434;Database=grimoire;Username=grimoire_migrator;Password=grimoire_migrator_local_only",
+        "Platform__WebRole": "grimoire_web",
+        "Identity__Issuer": "http://localhost:4110"
       }
     }
   }

@@ -293,7 +293,7 @@ In-flight types (`ElixirDecimal` in Analytics, `DeckImportElixirText` in Decks, 
 | `scripts/target/operations-evidence/**` (`lib/target.mjs`) | `scripts/operations-evidence/**` (`lib/app.mjs`) |
 | `compose.target.yml`, project `grimoire-target` | `compose.yml`, project `grimoire-app` |
 | services `target-db`, `target-migrate`, `target-web`, `target-worker`; anchors `x-target-*` | `db`, `migrate`, `web`, `worker`; `x-app-*` |
-| volumes `grimoire-target-pgdata`, `grimoire-target-catalog-cache` (keys `target-pgdata`, `target-catalog-cache`); label `grimoire.target=disposable` | `grimoire-app-pgdata`, `grimoire-app-catalog-cache` (keys `pgdata`, `catalog-cache`); label `grimoire.disposable=true` |
+| volumes `grimoire-target-pgdata`, `grimoire-target-catalog-cache` (keys `target-pgdata`, `target-catalog-cache`); label `grimoire.target=disposable` | `grimoire-app-pgdata`, `grimoire-app-catalog-cache` (keys `pgdata`, `catalog-cache`); label `grimoire.disposable=false` (`true` on the `grimoire-validate-*` volumes) |
 | image `grimoire-target:local`, `GRIMOIRE_TARGET_IMAGE` | `grimoire-app:local`, `GRIMOIRE_IMAGE` |
 | `GRIMOIRE_TARGET_*` variables (passwords, port) | `GRIMOIRE_*`; the admin default `grimoire_target_admin_local_only` → `grimoire_admin_local_only` |
 | `Target__Platform__WebRole` | `Platform__WebRole` |
@@ -564,7 +564,7 @@ Running containers and volumes that hold the owner's data are never touched, sto
 | Application OpenAPI document title "Grimoire Application API" in `openapi/grimoire.json`. | The public document is already titled "Grimoire API"; two documents with one title are indistinguishable in tooling. |
 | Problem-instance URN `urn:grimoire:problem:app-api`. | It marks `/app-api` failures; `app-api` names the route family. |
 | Compose project `grimoire-app`, services `db`, `migrate`, `web`, `worker`. | The hyphenated name cannot collide with the owner's `grimoire` project or its `grimoire_` volumes. |
-| Disposable-volume label `grimoire.disposable=true`. | The old label key carried `target`; the new one says what the label means. |
+| Volume label `grimoire.disposable`, `true` on `grimoire-validate-*` and `false` on `grimoire-app-*` (from the required `GRIMOIRE_DISPOSABLE`). | The old label key carried `target`; the new one says what the label means. Review of lane B4 found that labelling the owner's only real data disposable invites a future cleanup by label to delete it, so the `app` profile says `false` and both the config check and the pre-delete volume check require the profile's value. |
 | Import tool under `tools/data-import/`, with no package script and no CI job. | Deleting one directory removes it; it runs once. |
 | The import reads only from a restored copy of the backup. | It proves the backup restores, and the source sees at most `docker inspect`, a read-only mount, or `pg_dump` and counts. |
 | Import per table group, each group once, with parents verified first; the last owning change deletes the tool. | Deck and analytics data has no app tables yet; a single one-time import would lose it or hold this change open. |

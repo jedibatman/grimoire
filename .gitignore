@@ -35,8 +35,6 @@ __pycache__/
 *.pyc
 .venv/
 venv/
-target/
-!scripts/target/
 vendor/
 *.log
 coverage/

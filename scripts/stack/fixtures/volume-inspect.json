@@ -1,0 +1,17 @@
+[
+  {
+    "CreatedAt": "2026-11-13T18:00:00Z",
+    "Driver": "local",
+    "Labels": {
+      "com.docker.compose.config-hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "com.docker.compose.project": "grimoire-app",
+      "com.docker.compose.version": "5.7.0",
+      "com.docker.compose.volume": "pgdata",
+      "grimoire.disposable": "false"
+    },
+    "Mountpoint": "/var/lib/docker/volumes/grimoire-app-pgdata/_data",
+    "Name": "grimoire-app-pgdata",
+    "Options": null,
+    "Scope": "local"
+  }
+]

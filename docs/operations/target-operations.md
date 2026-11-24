@@ -14,9 +14,9 @@ This guide covers only the .NET 11 and Vue 3 target on `http://localhost:4100`. 
 | `readiness_probe_failed` | The readiness probe failed for another reason. |
 | `database_refused` | The target-database guard, the adopted identity shape, or the credential audit refused a reachable database. The `1205` event names the reason. |
 
-The readiness body also carries `status`, `platform` (database and migration state), `catalog.state`, and `traceId`. `pnpm target:status` prints it.
+The readiness body also carries `status`, `platform` (database and migration state), `catalog.state`, and `traceId`. `pnpm status` prints it.
 
-Catalog state never makes readiness fail, so a clean target is ready with catalog `not_ready`. Readiness waits at most 2 seconds for the catalog check and reports `incompatible` if it has not answered, so a slow catalog query cannot hold up the health check. Readiness never depends on `target-worker`: a stopped or unhealthy worker leaves web ready with the same catalog state. Worker liveness is its Compose process check, which `pnpm target:status` shows.
+Catalog state never makes readiness fail, so a clean target is ready with catalog `not_ready`. Readiness waits at most 2 seconds for the catalog check and reports `incompatible` if it has not answered, so a slow catalog query cannot hold up the health check. Readiness never depends on `target-worker`: a stopped or unhealthy worker leaves web ready with the same catalog state. Worker liveness is its Compose process check, which `pnpm status` shows.
 
 `/api/health` is the public lightweight check for API clients: anonymous, always `200` `{"status":"ok","service":"grimoire"}`, and it reports nothing about the database or the catalog. Use `/health/ready` to diagnose the target.
 
@@ -30,10 +30,10 @@ The catalog state comes from the target database alone. Catalog reads reuse one 
 | State | Reason | Meaning | Remedy |
 | --- | --- | --- | --- |
 | `available` | `catalog_available` | The catalog shape is current and the latest completed `mtg`/`scryfall`/`default_cards` import recorded sets. | None. Once you sign in, the catalog page shows results. |
-| `not_ready` | `catalog_import_not_ready` | The shape is current, but no completed import with sets is recorded. This is the normal clean-start state. | Run `pnpm target:catalog-bootstrap` to import the committed seed ([Catalog Bootstrap](#catalog-bootstrap)), or `pnpm target:catalog-sync` to queue a snapshot that the worker imports ([Catalog Sync](#catalog-sync)). A failed or stalled import leaves the state unchanged ([Job And Import Recovery](#job-and-import-recovery)). |
-| `absent` | `catalog_shape_absent` | `grimoire_platform.shape_versions` has no `catalog` row: `migrate` has not run its catalog shape step on this database. | Run `migrate` (`pnpm target:start` runs it), or `pnpm target:reset` to start over with a clean database. |
-| `incompatible` | `catalog_shape_incompatible` | The `catalog` row names a manifest version other than the one this build expects (`CatalogShape.v3.json`). | Run `migrate` to upgrade the shape, or `pnpm target:reset`. |
-| `incompatible` | `catalog_marker_unverified`, `catalog_privilege_denied`, `catalog_probe_failed` | The target-database marker has not been verified for this server, the web role was refused a catalog read (`42501`), or the observation failed. | Run `migrate`, which reapplies the web-role grants, then check `/health/ready`. `pnpm target:reset` starts over. |
+| `not_ready` | `catalog_import_not_ready` | The shape is current, but no completed import with sets is recorded. This is the normal clean-start state. | Run `pnpm catalog:bootstrap` to import the committed seed ([Catalog Bootstrap](#catalog-bootstrap)), or `pnpm catalog:sync` to queue a snapshot that the worker imports ([Catalog Sync](#catalog-sync)). A failed or stalled import leaves the state unchanged ([Job And Import Recovery](#job-and-import-recovery)). |
+| `absent` | `catalog_shape_absent` | `grimoire_platform.shape_versions` has no `catalog` row: `migrate` has not run its catalog shape step on this database. | Run `migrate` (`pnpm start` runs it), or `pnpm reset` to start over with a clean database. |
+| `incompatible` | `catalog_shape_incompatible` | The `catalog` row names a manifest version other than the one this build expects (`CatalogShape.v3.json`). | Run `migrate` to upgrade the shape, or `pnpm reset`. |
+| `incompatible` | `catalog_marker_unverified`, `catalog_privilege_denied`, `catalog_probe_failed` | The target-database marker has not been verified for this server, the web role was refused a catalog read (`42501`), or the observation failed. | Run `migrate`, which reapplies the web-role grants, then check `/health/ready`. `pnpm reset` starts over. |
 
 `migrate` creates the six catalog tables in `public` on a clean database, upgrades a Phoenix-shaped set on an adopted database, or verifies the current shape, then stamps the `catalog` row. A partial or mismatched table set makes `migrate` fail rather than fit the tables; the refusal names the differing object class. A grant lost after readiness passed turns catalog reads into the catalog-unavailable outcome with reason `catalog_privilege_denied`, never a `500`, until the grant is restored.
 
@@ -49,12 +49,12 @@ The reason is in the log: event `1720` (`absent`) or `1721` (`incompatible`) car
 | State | Reason | Meaning | Remedy |
 | --- | --- | --- | --- |
 | `available` | `collection_available` | The target-database marker matches, the `collection` row names `v1`, and the `catalog` row names the catalog manifest this build expects. | None. |
-| `absent` | `collection_shape_absent` | `grimoire_platform.shape_versions` has no `collection` row: `migrate` has not run the collection shape step on this database. | Run `migrate` (`pnpm target:start` runs it), or `pnpm target:reset` to start over with a clean database. |
-| `incompatible` | `collection_shape_incompatible` | The `collection` row names a version other than `v1`. | Run `migrate`. It restamps the row when `cards` matches v1 and refuses otherwise ([Collection Shape Refusals](#collection-shape-refusals)). `pnpm target:reset` starts over. |
+| `absent` | `collection_shape_absent` | `grimoire_platform.shape_versions` has no `collection` row: `migrate` has not run the collection shape step on this database. | Run `migrate` (`pnpm start` runs it), or `pnpm reset` to start over with a clean database. |
+| `incompatible` | `collection_shape_incompatible` | The `collection` row names a version other than `v1`. | Run `migrate`. It restamps the row when `cards` matches v1 and refuses otherwise ([Collection Shape Refusals](#collection-shape-refusals)). `pnpm reset` starts over. |
 | `incompatible` | `collection_catalog_shape_incompatible` | The `catalog` row is missing or names a manifest other than `CatalogShape.v3.json`, so the catalog state is `absent` or `incompatible` as well. | Recover the catalog as [Catalog States](#catalog-states) describes; the collection recovers with it. |
-| `incompatible` | `collection_marker_unverified`, `collection_probe_failed` | The target-database marker has not been verified for this server and database, or the shape rows could not be read. | Run `migrate`, then check `/health/ready`. `pnpm target:reset` starts over. |
+| `incompatible` | `collection_marker_unverified`, `collection_probe_failed` | The target-database marker has not been verified for this server and database, or the shape rows could not be read. | Run `migrate`, then check `/health/ready`. `pnpm reset` starts over. |
 
-A write that finds the readiness gate shut partway through logs reason `collection_unavailable` and answers the same `503`. Catalog readiness does not matter here: with the catalog `not_ready`, the collection still lists, values unlinked or unpriced groups `missing_price`, and refuses an MTG create with a `catalog_print_id` field error because no print resolves. `pnpm target:verify` checks that every collection route answers an anonymous caller with `401` and no state, and that the `catalog` and `collection` rows name `v3` and `v1`.
+A write that finds the readiness gate shut partway through logs reason `collection_unavailable` and answers the same `503`. Catalog readiness does not matter here: with the catalog `not_ready`, the collection still lists, values unlinked or unpriced groups `missing_price`, and refuses an MTG create with a `catalog_print_id` field error because no print resolves. `pnpm verify` checks that every collection route answers an anonymous caller with `401` and no state, and that the `catalog` and `collection` rows name `v3` and `v1`.
 
 ## Collection Shape Refusals
 
@@ -68,7 +68,7 @@ A write that finds the readiness gate shut partway through logs reason `collecti
 
 To recover:
 
-- **The target's own database.** `migrate` created `cards` there, so a refusal means it was changed by hand. `pnpm target:reset` rebuilds it; there is no product data to keep.
+- **The target's own database.** `migrate` created `cards` there, so a refusal means it was changed by hand. `pnpm reset` rebuilds it; there is no product data to keep.
 - **A mismatch on an adopted database.** Find the differing object with `\d public.cards` in `psql` as the database administrator and compare it with the manifest. The only expected difference on a Phoenix database is the `items_*` constraint names, which the database owner renames to `cards_pkey` and `cards_user_id_fkey` before `migrate`; that rename belongs to the `cut-over-and-retire-phoenix` change.
 - **Ownership.** Transfer `cards` to the migration role (`grimoire_migrator`), or before a create, give that role ownership of or `REFERENCES` on `users` and `catalog_prints`, then rerun `migrate`.
 - **A name collision.** Rename or drop the colliding relation or type, then rerun `migrate`.
@@ -85,15 +85,15 @@ An import that drops a print that collection copies reference completes as usual
 
 `target-worker` runs the `worker` mode from the same image as web, as the web role, and serves no HTTP. It waits for the readiness gate, registers the four schedules, and starts the job scheduler; it is the only process that runs jobs ([Target Operations And Jobs](../architecture.md#target-operations-and-jobs)). Web, `catalog-sync`, and `jobs` only queue work for it.
 
-- **Health.** Its Compose health check only checks that the process is alive. `pnpm target:status` shows its state, and `pnpm target:verify` also checks that its scheduler has a current check-in. Web readiness never depends on it ([Health Endpoints](#health-endpoints)).
+- **Health.** Its Compose health check only checks that the process is alive. `pnpm status` shows its state, and `pnpm verify` also checks that its scheduler has a current check-in. Web readiness never depends on it ([Health Endpoints](#health-endpoints)).
 - **Logs.** Job events (`1600`–`1699`) and import, pricing, and signal events come from the worker. Read them with:
 
   ```bash
-  docker compose --project-name grimoire-target --file compose.target.yml \
-    --env-file scripts/target/compose.env logs target-worker
+  docker compose --project-name grimoire-target --file compose.yml \
+    --env-file scripts/stack/compose.env logs target-worker
   ```
 
-- **Stop and start.** `pnpm target:stop` stops it with web. A stop interrupts a running attempt. After the next start, the job records `worker stopped during attempt N` and retries, or is discarded if that was its fifth attempt. While the worker is down, queued jobs wait as `available`, and a schedule whose time passes creates no job; the next occurrence fires normally.
+- **Stop and start.** `pnpm stop` stops it with web. A stop interrupts a running attempt. After the next start, the job records `worker stopped during attempt N` and retries, or is discarded if that was its fifth attempt. While the worker is down, queued jobs wait as `available`, and a schedule whose time passes creates no job; the next occurrence fires normally.
 - **Start failure.** The worker retries a transient database error at start (event `1619`), then exits. Like web, it exits when the target-database guard refuses the database (`1205`, then `1900`).
 
 ## Diagnostics
@@ -167,14 +167,14 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 
 Spec: [Local Reset and Recovery Boundaries](../../openspec/specs/delivery-and-operability/spec.md#requirement-local-reset-and-recovery-boundaries).
 
-- The target volumes `grimoire-target-pgdata` (the database) and `grimoire-target-catalog-cache` (the worker's download cache) are disposable. `pnpm target:reset` and `pnpm target:validate` delete both, and so do a direct `node scripts/target/stack.mjs restart-gates` run, whose last phase resets them, and a direct `node scripts/target/stack.mjs validate-lane stack` run, which is `validate`'s Compose lane; no other target command does.
-- `pnpm target:stop` stops web and the worker and never deletes a volume.
+- The target volumes `grimoire-target-pgdata` (the database) and `grimoire-target-catalog-cache` (the worker's download cache) are disposable. `pnpm reset` and `pnpm validate` delete both, and so do a direct `node scripts/stack/stack.mjs restart-gates` run, whose last phase resets them, and a direct `node scripts/stack/stack.mjs validate-lane stack` run, which is `validate`'s Compose lane; no other target command does.
+- `pnpm stop` stops web and the worker and never deletes a volume.
 - No target command deletes or changes the host import directory `.tmp/catalog-imports`; web and worker mount it read-only.
 - If a re-stamp (`--restamp-database-marker`) fails its post-grant fact check, the marker stays re-stamped and web stays pending until you fix the offending grant and rerun `migrate`.
 - Dropping and recreating the target database while web runs with its readiness gate open needs a web restart; web checks the database again only while the gate is closed.
-- No target command touches the Phoenix volume. The catalog and the jobs live in the target database, so a reset discards them with everything else; run `pnpm target:catalog-bootstrap` afterward to load the seed again.
-- To roll back a target change, check out the previous revision and run `pnpm target:reset`. Every target write lands in the disposable target database, so no product data needs reversing.
-- To leave no local trace of the target, run `pnpm target:stop`, then `docker volume rm grimoire-target-pgdata grimoire-target-catalog-cache` and `docker image rm grimoire-target:local`. No Phoenix or product data needs reversing.
+- No target command touches the Phoenix volume. The catalog and the jobs live in the target database, so a reset discards them with everything else; run `pnpm catalog:bootstrap` afterward to load the seed again.
+- To roll back a target change, check out the previous revision and run `pnpm reset`. Every target write lands in the disposable target database, so no product data needs reversing.
+- To leave no local trace of the target, run `pnpm stop`, then `docker volume rm grimoire-target-pgdata grimoire-target-catalog-cache` and `docker image rm grimoire-target:local`. No Phoenix or product data needs reversing.
 
 ## Target Identity Credentials
 
@@ -182,24 +182,24 @@ The provider ([Target Identity Provider](../architecture.md#target-identity-prov
 
 No rotation command ships. To replace both keys, which rejects every access and refresh token issued before, run these from the repository root:
 
-1. Stop web: `pnpm target:stop`, or stop the `http` profile in the native loop. Deleting the rows under a running web is not enough, because it keeps the keys it read.
+1. Stop web: `pnpm stop`, or stop the `http` profile in the native loop. Deleting the rows under a running web is not enough, because it keeps the keys it read.
 2. With only `target-db` up, delete the rows as the database administrator:
 
    ```bash
-   docker compose --project-name grimoire-target --file compose.target.yml \
-     --env-file scripts/target/compose.env up --detach --wait target-db
-   docker compose --project-name grimoire-target --file compose.target.yml \
-     --env-file scripts/target/compose.env exec target-db \
+   docker compose --project-name grimoire-target --file compose.yml \
+     --env-file scripts/stack/compose.env up --detach --wait target-db
+   docker compose --project-name grimoire-target --file compose.yml \
+     --env-file scripts/stack/compose.env exec target-db \
      psql -U postgres -d grimoire -c 'DELETE FROM grimoire_identity.credentials;'
    ```
 
-3. Run `migrate`, then start web: `pnpm target:start` does both (add `--no-build` to reuse the existing image), or run the `migrate` and then the `http` launch profile.
+3. Run `migrate`, then start web: `pnpm start` does both (add `--no-build` to reuse the existing image), or run the `migrate` and then the `http` launch profile.
 
-Browser sessions survive the reset. `pnpm target:reset` also produces new keys, along with everything else in the volume.
+Browser sessions survive the reset. `pnpm reset` also produces new keys, along with everything else in the volume.
 
 - **Client secrets.** A confidential client names the environment variable that holds its secret ([Configuring Local Clients](../development/target-development.md#configuring-local-clients)), and the client store keeps only a hash. To rotate it, stop web, change the variable, rerun `migrate`, and start web again. A web left running can issue a token under the old secret while `migrate`'s transaction is open, and that token survives. In one transaction, `migrate` revokes that client's authorizations and tokens first and replaces the hash last, so the old secret and everything issued under it stop working at once; a failed rotation leaves that client unchanged, and the next run repeats it. `migrate` fails with `client_manifest_invalid` while the variable is unset, and Compose passes no such variable to `target-migrate`.
 - **Issuer.** Registered redirect URIs resolve against the `Identity:Issuer` that `migrate` reads, so after changing the issuer, rerun `migrate` with the value web uses. Compose sets `Identity__Issuer` to `http://localhost:4100` on both `target-migrate` and `target-web`.
-- **Expired key ring.** Web reads the credentials before its readiness gate opens, while nothing may write. If Data Protection wants a new key at that moment (there is no usable default key, or the default key has about 72 hours or less left with no successor), the write is refused, and web refuses the database with `1205` `credential_audit_failed` (object class `signing_unprotect` or `encryption_unprotect`) and exits. A web that uses Data Protection in that period adds the successor itself, so this follows a long stop or an idle web, about 87 days after the newest key was created. To recover, stop web, run `migrate`, which loads the key ring with write access so Data Protection adds the key it wants, then start web soon after. `pnpm target:start` runs `migrate` before web; in the native loop, run the `migrate` and then the `http` launch profile. Nothing is deleted, and the credentials and their key identifiers stay the same.
+- **Expired key ring.** Web reads the credentials before its readiness gate opens, while nothing may write. If Data Protection wants a new key at that moment (there is no usable default key, or the default key has about 72 hours or less left with no successor), the write is refused, and web refuses the database with `1205` `credential_audit_failed` (object class `signing_unprotect` or `encryption_unprotect`) and exits. A web that uses Data Protection in that period adds the successor itself, so this follows a long stop or an idle web, about 87 days after the newest key was created. To recover, stop web, run `migrate`, which loads the key ring with write access so Data Protection adds the key it wants, then start web soon after. `pnpm start` runs `migrate` before web; in the native loop, run the `migrate` and then the `http` launch profile. Nothing is deleted, and the credentials and their key identifiers stay the same.
 
 ### Target Database Identity
 
@@ -222,32 +222,32 @@ A target database restored from a dump onto another server, or under another dat
 1. Stop web and start only the database:
 
    ```bash
-   pnpm target:stop
-   docker compose --project-name grimoire-target --file compose.target.yml \
-     --env-file scripts/target/compose.env up --detach --wait target-db
+   pnpm stop
+   docker compose --project-name grimoire-target --file compose.yml \
+     --env-file scripts/stack/compose.env up --detach --wait target-db
    ```
 
 2. Print its identity, then re-stamp with exactly that value:
 
    ```bash
-   docker compose --project-name grimoire-target --file compose.target.yml \
-     --env-file scripts/target/compose.env run --rm --no-deps target-migrate migrate --print-database-identity
-   docker compose --project-name grimoire-target --file compose.target.yml \
-     --env-file scripts/target/compose.env run --rm --no-deps target-migrate \
+   docker compose --project-name grimoire-target --file compose.yml \
+     --env-file scripts/stack/compose.env run --rm --no-deps target-migrate migrate --print-database-identity
+   docker compose --project-name grimoire-target --file compose.yml \
+     --env-file scripts/stack/compose.env run --rm --no-deps target-migrate \
      migrate --restamp-database-marker <server-identity>:<database>
    ```
 
-3. Start web: `pnpm target:start --no-build`.
+3. Start web: `pnpm start --no-build`.
 
 The re-stamp records the previous identity, verifies the identity shape, and logs `1208` `restamped`. It then runs the remaining `migrate` steps, including the grants and the post-grant fact check, which a restore onto another server needs. It refuses with `restamp_marker_missing` when there is no marker, `restamp_identity_mismatch` when the value differs from the printed identity, and `identity_shape_mismatch` when the identity tables differ from the manifest. [Reset And Rollback](#reset-and-rollback) covers a re-stamp whose fact check fails. If you started the stack with `GRIMOIRE_TARGET_*_PASSWORD` or `GRIMOIRE_TARGET_IMAGE` overrides, set the same values for these commands.
 
 ## Target Identity Administration
 
-`promote-admin` grants internal-administrator status to an existing confirmed user; it is how a clean target gets its first administrator. It runs as the web role behind the target-database guard, then checks the marker's manifest version and the adopted identity shape before it writes. With the stack running (`pnpm target:start`):
+`promote-admin` grants internal-administrator status to an existing confirmed user; it is how a clean target gets its first administrator. It runs as the web role behind the target-database guard, then checks the marker's manifest version and the adopted identity shape before it writes. With the stack running (`pnpm start`):
 
 ```bash
-docker compose --project-name grimoire-target --file compose.target.yml \
-  --env-file scripts/target/compose.env run --rm --no-deps target-web promote-admin --email <address>
+docker compose --project-name grimoire-target --file compose.yml \
+  --env-file scripts/stack/compose.env run --rm --no-deps target-web promote-admin --email <address>
 ```
 
 If you started the stack with `GRIMOIRE_TARGET_*_PASSWORD` or `GRIMOIRE_TARGET_IMAGE` overrides, set the same values for this command. In the native loop, with `target-db` up and `migrate` run, use the `http` launch profile instead:
@@ -271,10 +271,10 @@ Logs never include the email. There is no demotion command.
 With Compose:
 
 ```bash
-pnpm target:catalog-bootstrap [--force] [--no-build]
+pnpm catalog:bootstrap [--force] [--no-build]
 ```
 
-It builds `grimoire-target:local` unless `--no-build` is given, then runs a one-shot, removed `target-web` container in `catalog-bootstrap` mode. Compose starts `target-db` and runs `target-migrate` first, so it works whether or not the stack is up. The container reads the image's copy of the bundle at `/app/catalog-seed/mtg`, publishes no port, and mounts no cache. The script exits with the container's code. `pnpm target:verify` checks that the image's seed manifest matches the committed one.
+It builds `grimoire-target:local` unless `--no-build` is given, then runs a one-shot, removed `target-web` container in `catalog-bootstrap` mode. Compose starts `target-db` and runs `target-migrate` first, so it works whether or not the stack is up. The container reads the image's copy of the bundle at `/app/catalog-seed/mtg`, publishes no port, and mounts no cache. The script exits with the container's code. `pnpm verify` checks that the image's seed manifest matches the committed one.
 
 In the native loop, with `target-db` up and `migrate` run:
 
@@ -286,14 +286,14 @@ dotnet run --project src/backend/Grimoire.Server --launch-profile http -- catalo
 | --- | --- |
 | `0` | The seed was imported (event `1560`), or the run was a no-op (`1559`). |
 | `1` | The import failed (`1561`, then `1565`), including a catalog write-lock wait that expired (`1562`), or a process failure (`1900`), such as `database_refused` when the guard refuses the database. |
-| `2` | An argument other than `--force`; nothing ran. `pnpm target:catalog-bootstrap` also exits `2`, without calling Docker, for an argument other than `--force` or `--no-build`. |
+| `2` | An argument other than `--force`; nothing ran. `pnpm catalog:bootstrap` also exits `2`, without calling Docker, for an argument other than `--force` or `--no-build`. |
 
 ## Catalog Sync
 
 `catalog-sync` checks its arguments with the same rules as the administrator import routes, then queues one snapshot `catalog.refresh` job as the web role, behind the target-database guard. It never runs the import; the worker does. While an incomplete snapshot refresh already holds the partition, it reports that job instead of adding one.
 
 ```bash
-pnpm target:catalog-sync [--force] [--from-file <path>] [--sets-from-file <path>] [--no-build]
+pnpm catalog:sync [--force] [--from-file <path>] [--sets-from-file <path>] [--no-build]
 ```
 
 - Like `catalog-bootstrap`, it builds the image unless `--no-build` is given, then runs a one-shot, removed `target-web` container. Compose starts `target-db` and runs `target-migrate` first, but does not start the worker, so the job waits until one runs.
@@ -312,10 +312,10 @@ In the native loop, run `dotnet run --project src/backend/Grimoire.Server --laun
 ## Job Commands
 
 ```bash
-pnpm target:jobs list [--queue <queue>] [--state <state>]
-pnpm target:jobs retry <id>
-pnpm target:jobs cancel <id>
-pnpm target:jobs run-schedule <name>
+pnpm jobs list [--queue <queue>] [--state <state>]
+pnpm jobs retry <id>
+pnpm jobs cancel <id>
+pnpm jobs run-schedule <name>
 ```
 
 Each runs like `catalog-sync`, in a one-shot `target-web` container behind the target-database guard, as the web role, and accepts `--no-build`. Results go to standard output and logs to standard error. None of them runs a job.
@@ -328,22 +328,22 @@ Each runs like `catalog-sync`, in a one-shot `target-web` container behind the t
 | --- | --- |
 | `0` | `list` printed its table, or `No jobs found.`; `retry` or `cancel` changed the job; `run-schedule` queued a job, or reused the incomplete job that held the partition before the fire. |
 | `2` | Nothing changed: `retry` or `cancel` named a missing job, a job of another kind, or a job in an ineligible state; `run-schedule` named an unknown schedule and fired nothing; or the command was malformed, such as a missing subcommand, an unknown option, an unknown `--state`, or an id that is not a positive integer. |
-| `1` | `run-schedule` got no result. Either no worker ran the fire within 60 seconds, so the fire was withdrawn and never runs later: start the worker (`pnpm target:start --no-build`) and rerun. Or the fire ran but queued no job, because the worker's enqueue failed: check the [worker log](#worker). Any command also exits `1` on a process failure (`1900`). |
+| `1` | `run-schedule` got no result. Either no worker ran the fire within 60 seconds, so the fire was withdrawn and never runs later: start the worker (`pnpm start --no-build`) and rerun. Or the fire ran but queued no job, because the worker's enqueue failed: check the [worker log](#worker). Any command also exits `1` on a process failure (`1900`). |
 
 ## Job And Import Recovery
 
-Retry and cancel work the same from a console job page (`/admin/jobs/:id`) and from `pnpm target:jobs`, and apply only to catalog and pricing refresh jobs. `pnpm target:jobs list --queue catalog_refresh` finds a job's id. [Target Operations And Jobs](../architecture.md#target-operations-and-jobs) has the retry, timeout, and recovery rules.
+Retry and cancel work the same from a console job page (`/admin/jobs/:id`) and from `pnpm jobs`, and apply only to catalog and pricing refresh jobs. `pnpm jobs list --queue catalog_refresh` finds a job's id. [Target Operations And Jobs](../architecture.md#target-operations-and-jobs) has the retry, timeout, and recovery rules.
 
-- **A failed import.** A failed attempt leaves the previous catalog in place and retries after a backoff. A failure while streaming or finalizing marks its audit `failed`. A failure while preparing the source, such as a Scryfall fetch, a download, or a file refused before streaming, leaves its audit `started` and unfinished, as Phoenix does; the job's error says why. After the fifth failure the job is `discarded`. Fix the cause, such as a bad file under `.tmp/catalog-imports`, then run `pnpm target:jobs retry <id>`.
-- **An unwanted queued job.** Run `pnpm target:jobs cancel <id>` while it is `available` or `scheduled`. A job in any other state, running included, cannot be cancelled.
+- **A failed import.** A failed attempt leaves the previous catalog in place and retries after a backoff. A failure while streaming or finalizing marks its audit `failed`. A failure while preparing the source, such as a Scryfall fetch, a download, or a file refused before streaming, leaves its audit `started` and unfinished, as Phoenix does; the job's error says why. After the fifth failure the job is `discarded`. Fix the cause, such as a bad file under `.tmp/catalog-imports`, then run `pnpm jobs retry <id>`.
+- **An unwanted queued job.** Run `pnpm jobs cancel <id>` while it is `available` or `scheduled`. A job in any other state, running included, cannot be cancelled.
 - **A stuck import.** A job stays `executing` while its attempt runs, for at most the one-hour attempt timeout. If the worker died mid-attempt, Quartz recovery on the next start, or the worker's reconciler five minutes after it sees the attempt lost, records `worker stopped during attempt N` (event `1607` names the path) and retries the job. The previous catalog stays in place, and the lost attempt's `started` audit stays unfinished. Opening the console also discards any catalog or pricing job that has been `executing` for more than two hours and fails its `started` audit (events `1617` and `1585`); retry it afterward.
-- **The worker is down.** Queued jobs wait as `available`. `pnpm target:start --no-build` starts it again, and the backlog drains one job at a time per queue. A schedule missed while it was down is not made up; `pnpm target:jobs run-schedule <name>` runs one now.
-- **Bootstrap gave up on the write lock.** `catalog-bootstrap` exits `1` after waiting 15 minutes for the catalog write lock (event `1562`) while a worker import or pricing refresh holds it. Wait for that job to finish (`pnpm target:jobs list --state executing`), then rerun.
-- **Start over.** `pnpm target:reset` deletes the target database, with every job, audit, and account, and the catalog cache, then starts clean. Run `pnpm target:catalog-bootstrap` afterward ([Reset And Rollback](#reset-and-rollback)).
+- **The worker is down.** Queued jobs wait as `available`. `pnpm start --no-build` starts it again, and the backlog drains one job at a time per queue. A schedule missed while it was down is not made up; `pnpm jobs run-schedule <name>` runs one now.
+- **Bootstrap gave up on the write lock.** `catalog-bootstrap` exits `1` after waiting 15 minutes for the catalog write lock (event `1562`) while a worker import or pricing refresh holds it. Wait for that job to finish (`pnpm jobs list --state executing`), then rerun.
+- **Start over.** `pnpm reset` deletes the target database, with every job, audit, and account, and the catalog cache, then starts clean. Run `pnpm catalog:bootstrap` afterward ([Reset And Rollback](#reset-and-rollback)).
 
 ## Local Security Boundary
 
 - Every target port binds to loopback: Compose publishes `target-db` on `127.0.0.1:55433` and `target-web` on `127.0.0.1:4100`. The native `http` profile listens on `localhost:4100`, and Vite on `127.0.0.1:5173`.
-- The default database passwords in `compose.target.yml` are local-only and protect nothing beyond this machine. Override them with the `GRIMOIRE_TARGET_*_PASSWORD` variables; the stack script never reads the repository `.env`.
+- The default database passwords in `compose.yml` are local-only and protect nothing beyond this machine. Override them with the `GRIMOIRE_TARGET_*_PASSWORD` variables; the stack script never reads the repository `.env`.
 - Compose runs the target in the Development environment, which turns on the `/dev/mailbox` mail preview. The preview shows every sign-in link, so anyone who can reach port 4100 can sign in as any account; that is why the ports stay on loopback. Host filtering accepts only `localhost`, `127.0.0.1`, and the `Identity:Issuer` host, so a DNS-rebinding page in your browser gets `400` instead of reaching `/dev/mailbox` or `/app-api/**`. Startup refuses the preview in any other environment.
 - The target has no legacy catalog connection. Any `ConnectionStrings:LegacyCatalog` setting, even an empty one, stops every runtime mode at startup with `configuration_invalid`, and the stack script refuses a Compose service that sets it. The only legacy connection left is the optional `ConnectionStrings:LegacyIdentityInspection` of the one-shot `inspect-legacy-identity` mode, which opens read-only sessions. A read-only session is a default, not a permission: for a database-enforced guarantee, connect with a role that can only read.

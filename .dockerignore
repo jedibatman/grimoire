@@ -1,0 +1,29 @@
+# Allowlist for Dockerfile. Everything is excluded unless re-included below, so
+# secrets (.env) and local build output never enter the build context.
+*
+
+!global.json
+!.editorconfig
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!src/backend
+!src/frontend
+# The committed catalog seed bundle: catalog-bootstrap and the
+# seed refresh job read the image's copy.
+!src/catalog-seed/mtg
+
+# Re-exclude generated, local, and test-only content inside the allowlist.
+**/.env
+**/.env.*
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/.tmp
+**/.DS_Store
+**/*.tsbuildinfo
+**/coverage
+**/playwright-report
+**/test-results
+src/frontend/e2e

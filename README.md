@@ -6,7 +6,7 @@ Grimoire is a personal trading-card collection manager, with Magic: The Gatherin
 
 | Stack | Source | Origin | Database | Role | Implemented scope |
 | --- | --- | --- | --- | --- | --- |
-| .NET and Vue target | `src/backend`, `src/frontend`, `compose.target.yml` | `http://localhost:4100` | Its own PostgreSQL 16 (volume `grimoire-target-pgdata`), which also holds its catalog | Noncanonical rewrite | Shell, health, magic-link, password, and external OIDC sign-in, account settings, its own OAuth2/OIDC provider, catalog search and detail in the browser and over `/api/v1`, the collection in the browser at `/cards` (including the add, pack, and re-identification controls on the catalog pages) and over `/api/v1/cards`, catalog import from the committed seed, Scryfall, or a server-local file, weekly snapshot and daily pricing and refresh-signal jobs run by `target-worker`, the administrator import API, the catalog and pricing operator console at `/admin`, and the API docs page |
+| .NET and Vue target | `src/backend`, `src/frontend`, `compose.yml` | `http://localhost:4100` | Its own PostgreSQL 16 (volume `grimoire-target-pgdata`), which also holds its catalog | Noncanonical rewrite | Shell, health, magic-link, password, and external OIDC sign-in, account settings, its own OAuth2/OIDC provider, catalog search and detail in the browser and over `/api/v1`, the collection in the browser at `/cards` (including the add, pack, and re-identification controls on the catalog pages) and over `/api/v1/cards`, catalog import from the committed seed, Scryfall, or a server-local file, weekly snapshot and daily pricing and refresh-signal jobs run by `target-worker`, the administrator import API, the catalog and pricing operator console at `/admin`, and the API docs page |
 
 Grimoire is local-only: there is no hosted environment, deployment pipeline, or external user, and CI validates without deploying anything.
 
@@ -23,11 +23,11 @@ The apps never call each other. The target does not proxy Phoenix or accept Phoe
 
 ```bash
 pnpm install
-pnpm target:start
-pnpm target:catalog-bootstrap
+pnpm start
+pnpm catalog:bootstrap
 ```
 
-`pnpm target:start` builds the target image, starts `target-web` and `target-worker`, the job runner, and serves the target on `http://localhost:4100`, ready with catalog state `not_ready` (empty catalog tables), with interactive API docs at `/api/docs`. `pnpm target:catalog-bootstrap` then imports the committed seed bundle, and the catalog becomes `available`. The collection at `/cards` is ready as soon as `migrate` has run, before any import, though adding an MTG card needs the imported catalog to pick its print. After that, `pnpm target:catalog-sync` queues a Scryfall snapshot refresh for the worker, and `pnpm target:jobs` lists, retries, and cancels jobs or runs a schedule now. It needs Docker with Compose, Node 24.11 or later, and pnpm 10.17.1. [Target Development](docs/development/target-development.md) covers the native loop, the worker and import mounts, catalog data, and validation. [Target Operations](docs/operations/target-operations.md) covers health, catalog, and collection states, collection shape refusals, the worker, the catalog and job commands, diagnostics, job and import recovery, reset, identity credentials and their recovery, and administrator promotion.
+`pnpm start` builds the target image, starts `target-web` and `target-worker`, the job runner, and serves the target on `http://localhost:4100`, ready with catalog state `not_ready` (empty catalog tables), with interactive API docs at `/api/docs`. `pnpm catalog:bootstrap` then imports the committed seed bundle, and the catalog becomes `available`. The collection at `/cards` is ready as soon as `migrate` has run, before any import, though adding an MTG card needs the imported catalog to pick its print. After that, `pnpm catalog:sync` queues a Scryfall snapshot refresh for the worker, and `pnpm jobs` lists, retries, and cancels jobs or runs a schedule now. It needs Docker with Compose, Node 24.11 or later, and pnpm 10.17.1. [Target Development](docs/development/target-development.md) covers the native loop, the worker and import mounts, catalog data, and validation. [Target Operations](docs/operations/target-operations.md) covers health, catalog, and collection states, collection shape refusals, the worker, the catalog and job commands, diagnostics, job and import recovery, reset, identity credentials and their recovery, and administrator promotion.
 
 ## Identity
 

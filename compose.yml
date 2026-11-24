@@ -1,0 +1,152 @@
+# Local Grimoire stack. Drive it through scripts/stack/stack.mjs (the `pnpm start`,
+# `stop`, `status`, `reset`, and related scripts), never with raw `docker compose`.
+#
+#   pnpm start     build the image, migrate, and serve web with the worker beside it
+#   pnpm stop      stop containers; keep the volumes
+#   pnpm reset     delete the project's database and catalog cache volumes, then start
+#                  clean; refuses a database with users unless run with --discard-data
+#
+# stack.mjs runs this file for exactly two profiles and sets every ${VAR:?} below itself,
+# only for the `docker compose` calls it makes:
+#   app       project grimoire-app (the day-to-day data), web 4100, database 55433
+#   validate  project grimoire-validate (validation, perf, evidence), web 4110, database 55434
+# An unset variable fails instead of falling back to any default, so this file cannot
+# start a project nobody chose. Only the validate volumes are labelled grimoire.disposable=true;
+# the app volumes are labelled false, because they hold the owner's only real data.
+#
+# The catalog lives in the app database. Web and worker read server-local import files from
+# the host's ./.tmp/catalog-imports, mounted read-only at /imports (stack.mjs creates it).
+# The default passwords below are local-only and protect nothing; every port binds to
+# 127.0.0.1. Override them with the GRIMOIRE_*_PASSWORD shell variables.
+name: ${GRIMOIRE_PROJECT:?set by scripts/stack/stack.mjs}
+
+x-app-image: &app-image ${GRIMOIRE_IMAGE:?set by scripts/stack/stack.mjs}
+
+# Read-only, and the host directory must already exist so Docker never creates it
+# as root. Both web and worker resolve Catalog:ImportDirectory to /imports.
+x-app-imports: &app-imports
+  type: bind
+  source: ./.tmp/catalog-imports
+  target: /imports
+  read_only: true
+  bind:
+    create_host_path: false
+
+x-app-connections:
+  platform: &platform-connection "Host=db;Port=5432;Database=grimoire;Username=grimoire_web;Password=${GRIMOIRE_WEB_PASSWORD:-grimoire_web_local_only}"
+  migrations: &migrations-connection "Host=db;Port=5432;Database=grimoire;Username=grimoire_migrator;Password=${GRIMOIRE_MIGRATOR_PASSWORD:-grimoire_migrator_local_only}"
+
+services:
+  db:
+    image: postgres:16.14-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${GRIMOIRE_DB_ADMIN_PASSWORD:-grimoire_admin_local_only}
+      POSTGRES_DB: postgres
+      GRIMOIRE_MIGRATOR_PASSWORD: ${GRIMOIRE_MIGRATOR_PASSWORD:-grimoire_migrator_local_only}
+      GRIMOIRE_WEB_PASSWORD: ${GRIMOIRE_WEB_PASSWORD:-grimoire_web_local_only}
+    ports:
+      - "127.0.0.1:${GRIMOIRE_DB_PORT:?set by scripts/stack/stack.mjs}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -h 127.0.0.1: the image's first-boot init server listens only on the
+      # Unix socket, so TCP readiness means init scripts have finished.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "grimoire"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  migrate:
+    image: *app-image
+    pull_policy: never
+    command: ["migrate"]
+    restart: "no"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Platform: *platform-connection
+      ConnectionStrings__PlatformMigrations: *migrations-connection
+      Platform__WebRole: grimoire_web
+      # Client redirect URIs resolve against this issuer, so it must match web's.
+      Identity__Issuer: ${GRIMOIRE_ISSUER:?set by scripts/stack/stack.mjs}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: *app-image
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["web"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Platform: *platform-connection
+      # Mailed links and the accepted Host use the published origin. The /dev/mailbox
+      # sign-in link preview is Development-only; startup refuses it in any other
+      # environment.
+      Identity__Issuer: ${GRIMOIRE_ISSUER:?set by scripts/stack/stack.mjs}
+      Identity__MailPreview__Enabled: "true"
+      Catalog__ImportDirectory: /imports
+    volumes:
+      - *app-imports
+    ports:
+      - "127.0.0.1:${GRIMOIRE_WEB_PORT:?set by scripts/stack/stack.mjs}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health/ready"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+
+  # Runs scheduled and queued jobs. Web never executes jobs, and its readiness does
+  # not depend on this service. No restart policy, like web: a crash or a startup
+  # refusal stays visible to `pnpm status` and verify instead of looping, and recovery
+  # after a stop is an explicit `pnpm start`.
+  worker:
+    image: *app-image
+    pull_policy: never
+    command: ["worker"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      # The web role's identity only; the migrator credential stays on migrate.
+      ConnectionStrings__Platform: *platform-connection
+      # Shared Identity options are validated at startup; keep it equal to web's.
+      Identity__Issuer: ${GRIMOIRE_ISSUER:?set by scripts/stack/stack.mjs}
+      Catalog__CacheDirectory: /var/cache/grimoire/catalog
+      Catalog__ImportDirectory: /imports
+    volumes:
+      - type: volume
+        source: catalog-cache
+        target: /var/cache/grimoire/catalog
+      - *app-imports
+    stop_grace_period: 30s
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # Process check only: no HTTP listener runs in worker mode.
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  pgdata:
+    name: ${GRIMOIRE_DATA_VOLUME:?set by scripts/stack/stack.mjs}
+    labels:
+      grimoire.disposable: ${GRIMOIRE_DISPOSABLE:?set by scripts/stack/stack.mjs}
+  catalog-cache:
+    name: ${GRIMOIRE_CACHE_VOLUME:?set by scripts/stack/stack.mjs}
+    labels:
+      grimoire.disposable: ${GRIMOIRE_DISPOSABLE:?set by scripts/stack/stack.mjs}

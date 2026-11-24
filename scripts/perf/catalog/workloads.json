@@ -1,0 +1,23 @@
+{
+  "description": "Catalog read performance workloads. Each names corpus.json entries; a workload with several entries cycles through them. Every workload has a fixed concurrency-1 p95 budget in milliseconds: browse and search budgets are frozen at the values recorded on 2026-11-21, and detail, prints, and print use 300 ms.",
+  "corpus": "corpus.json",
+  "locale": "en-US",
+  "warmups": 10,
+  "repetitions": 3,
+  "requestsPerRepetition": 50,
+  "concurrency": [1, 5],
+  "workloads": [
+    { "id": "browse-p1", "budgetMs": 2896, "entries": ["browse-p1"] },
+    { "id": "browse-deep", "budgetMs": 2815, "entries": ["browse-deep"] },
+    { "id": "search-exact", "budgetMs": 2878, "entries": ["search-exact"] },
+    { "id": "search-typo", "budgetMs": 2789, "entries": ["search-typo"] },
+    { "id": "search-substring", "budgetMs": 2616, "entries": ["search-substring"] },
+    { "id": "search-prefix", "budgetMs": 3060, "entries": ["search-prefix"] },
+    { "id": "search-weak-overlap", "budgetMs": 2907, "entries": ["search-weak-overlap"] },
+    { "id": "search-filtered", "budgetMs": 1154, "entries": ["filter-search-combo"] },
+    { "id": "filter-browse", "budgetMs": 3913, "entries": ["filter-types-any"] },
+    { "id": "detail", "budgetMs": 300, "entries": ["show-*"] },
+    { "id": "prints", "budgetMs": 300, "entries": ["prints-*"] },
+    { "id": "print", "budgetMs": 300, "entries": ["print-*"] }
+  ]
+}

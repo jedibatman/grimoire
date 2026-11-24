@@ -1,0 +1,143 @@
+# Performance Tools
+
+TL;DR: two clients time the application's catalog reads and collection operations against the `grimoire-validate` Compose project, on containers limited to 2 CPUs and 2 GiB, and judge each workload's concurrency-1 p95 against a fixed budget. Two more catalog tools capture query plans and decide whether a candidate index earns its place. The last recorded runs passed every budget.
+
+- **Catalog reads, 2026-11-21:** every workload passed at every concurrency-1 repetition with zero errors. The tightest margin was filter-browse at 3,212 ms against 3,913 ms.
+- **Collection, 2026-11-23:** every workload passed at every concurrency-1 repetition with zero errors. The worst concurrency-1 p95 was 32.3 ms against a 500 ms list budget.
+
+The tools never touch the day-to-day `grimoire-app` project. They find their containers by Compose labels in `grimoire-validate`, refuse any other project, and always refuse the protected `grimoire` project, its `grimoire-db-1` container, and anything that mounts `grimoire_postgres-data`. The collection client inserts and deletes rows, and the plan capture changes the web role's settings, so they must only ever reach disposable data. All output goes under the ignored `.tmp/` directory.
+
+## Files
+
+| File | Description |
+| --- | --- |
+| `catalog/perf.mjs` | Catalog read client: 10 warm-ups, then 3 repetitions of 50 requests at concurrency 1 and 5, with per-repetition p50, p95, and p99 and errors, checked against each workload's budget. `--only id,id` limits the workloads, `--concurrency 1` replaces the concurrency list, and `--containers db,web` records those services' limits in the report. |
+| `catalog/explain.mjs` | Captures the plans PostgreSQL ran for every catalog workload through `auto_explain` on the `grimoire_web` role, and reports each sequential scan on a catalog table and each sort above one. Restores the role settings and checks them against a snapshot. |
+| `catalog/index-trial.mjs` | Applies the three index admission rules to a candidate index, from two `explain.mjs` reports, two `perf.mjs` reports, and two lists of three bootstrap durations. Writes an `admit` or `reject` verdict with each rule's numbers. |
+| `catalog/workloads.json` | The twelve catalog workloads, their budgets, and the client shape. |
+| `catalog/corpus.json` | The catalog requests the workloads name, against the committed MTG seed in `src/catalog-seed/mtg`. |
+| `collection/perf.mjs` | Collection client. It refuses unlimited containers, seeds `fixture.sql` for a fresh user, checks the fixture through both lists, runs the workloads, and deletes the fixture afterwards. |
+| `collection/workloads.json` | The seven collection workloads, their budgets, and the client shape. |
+| `collection/fixture.sql` | The synthetic owner: 1,000 groups of 5 copies (5,000 rows), 333 of them catalog-backed. |
+| `collection/lib/` | `perf.mjs` (request sources, limits, verdicts), `session.mjs` (PKCE sign-in that keeps the session cookies for `/app-api`), and `corpus.mjs` (file helpers). |
+| `lib/` | Shared helpers: `docker` (the container guard, the label lookup, and the `docker exec … psql` runner), `http-client` (the bearer-token flow), `request`, `corpus`, `stats`, `cli`, `explain`, and `admission`. |
+| `lib/*.test.mjs`, `collection/collection-perf.test.mjs` | `node:test` coverage of the pure helpers and the checked-in workloads, run by `pnpm test:scripts`. None of them calls Docker. |
+
+## Prerequisites
+
+Docker, Node 24, and `pnpm install`. Run every command from the repository root, and never source the repository `.env`.
+
+1. Start a clean `grimoire-validate` stack and import the committed seed:
+
+   ```sh
+   pnpm reset --profile validate
+   pnpm catalog:bootstrap --profile validate
+   ```
+
+   The stack serves `http://localhost:4110`, the issuer origin the token flow needs, so the tools default to it. Wait until `pnpm status --profile validate` reports catalog `available`.
+
+2. Limit `web` and `db` to 2 CPUs and 2 GiB without extra swap, then restart `web`, because .NET sizes its garbage collector from the cgroup limits at start:
+
+   ```sh
+   db=$(docker ps -q --filter label=com.docker.compose.project=grimoire-validate --filter label=com.docker.compose.service=db)
+   web=$(docker ps -q --filter label=com.docker.compose.project=grimoire-validate --filter label=com.docker.compose.service=web)
+   docker update --cpus 2 --memory 2g --memory-swap 2g "$db"
+   docker update --cpus 2 --memory 2g --memory-swap 2g --pids-limit 256 "$web"
+   docker restart "$web"
+   ```
+
+3. Clean up with `pnpm stop --profile validate`. A later start recreates the containers, which drops the limits. `pnpm reset --profile validate` discards the imported catalog.
+
+## Catalog Reads
+
+After the prerequisites:
+
+```sh
+node scripts/perf/catalog/perf.mjs --out .tmp/perf/catalog/perf.json --containers db,web
+```
+
+Each workload names entries in `corpus.json`; a workload with several entries cycles through them. A workload passes when every concurrency-1 repetition's p95 is at or below its `budgetMs` and no request at either concurrency failed or answered other than 200. Detail, prints, and print have a 300 ms budget. The browse and search budgets are frozen at the values recorded on 2026-11-21. A miss is recorded, never tuned away, and the exit code is 1.
+
+**Last result (2026-11-21).** Worst concurrency-1 p95 in ms, with zero errors everywhere:
+
+| Workload | Budget | Worst p95 | Verdict |
+| --- | --- | --- | --- |
+| `browse-p1` | 2,896 | 2,585 | Pass |
+| `browse-deep` | 2,815 | 2,366 | Pass |
+| `search-exact` | 2,878 | 2,391 | Pass |
+| `search-typo` | 2,789 | 2,416 | Pass |
+| `search-substring` | 2,616 | 2,314 | Pass |
+| `search-prefix` | 3,060 | 2,323 | Pass |
+| `search-weak-overlap` | 2,907 | 2,598 | Pass |
+| `search-filtered` | 1,154 | 867 | Pass |
+| `filter-browse` | 3,913 | 3,212 | Pass |
+| `detail` | 300 | 3 | Pass |
+| `prints` | 300 | 16 | Pass |
+| `print` | 300 | 4 | Pass |
+
+## Catalog Plans And Index Admission
+
+**Plans.** After the prerequisites (a restart keeps the limits):
+
+```sh
+node scripts/perf/catalog/explain.mjs --out .tmp/perf/catalog/explain.json [--only search-exact,detail] [--runs 1]
+```
+
+The tool:
+
+1. snapshots `pg_db_role_setting` and runs `LOAD 'auto_explain'`;
+2. sets `session_preload_libraries=auto_explain`, `auto_explain.log_min_duration=0`, `log_analyze`, `log_buffers`, and `log_format=json` with `ALTER ROLE grimoire_web IN DATABASE grimoire SET`;
+3. restarts `web`, so every new connection loads them;
+4. signs a fresh user in and records an idle window (`--idle-ms`, default 7000);
+5. requests every entry of each workload `--runs` times inside the workload's own time window, `--gap-ms` (default 1500) apart;
+6. reads `docker logs --timestamps` from the `db` container and assigns each plan to the window it was logged in;
+7. resets the five settings, restarts `web` again, and requires `pg_db_role_setting` to equal the snapshot, or exits 1.
+
+The reset also runs on Ctrl-C. After any other interruption, run `explain.mjs --reset-only`. A capture refuses to start while any of the five settings is still present.
+
+Per workload, the report lists the plans captured, the indexes they used, and each finding. A finding is a `Seq Scan` on a `catalog_*` relation or a `Sort` above one, with its relation, filter or sort key, rows, loops, statement text, and occurrences. The worker shares the web role, and the health check reads the catalog state, so a finding also seen in the idle window is marked `background` and does not count for admission. The 2026-11-21 capture showed sequential scans and sorts on the browse, filter, and search workloads and none on detail, prints, and print; every budget passed without an index, so no candidate has been trialled.
+
+**Index admission.** For each candidate, gather the evidence without and with the index on the same host. The with-index side runs on an image whose catalog shape manifest and its DDL include the candidate (`pnpm start --profile validate` rebuilds it). Do not create the index by hand, because the exact shape check covers indexes. On each side:
+
+1. Three times: `pnpm reset --profile validate`, then `pnpm catalog:bootstrap --profile validate`, timing each bootstrap in milliseconds.
+2. Apply the prerequisite limits, then run `explain.mjs` and `perf.mjs`. Both may use `--only` for the workloads the index is for, and `perf.mjs --concurrency 1` is enough, because the rule reads concurrency 1.
+
+Then:
+
+```sh
+node scripts/perf/catalog/index-trial.mjs --index ix_catalog_example \
+  --explain-without .tmp/perf/trial/without/explain.json --explain-with .tmp/perf/trial/with/explain.json \
+  --perf-without .tmp/perf/trial/without/perf.json --perf-with .tmp/perf/trial/with/perf.json \
+  --bootstrap-without 41200,40800,41900 --bootstrap-with 43000,42600,43900 \
+  [--for search-exact] --out .tmp/perf/trial/index-trial.json
+```
+
+`--spec trials.json` judges several candidates at once; the script's header gives the format. The rules:
+
+1. A non-background finding on a budgeted workload is gone with the index, and that workload's with-index plans use the candidate.
+2. For each workload the index is for (`--for`, or else each workload rule 1 qualified), the median of the concurrency-1 per-repetition p95s is lower with the index. Each side needs three repetitions and no errors.
+3. The median of the three bootstrap durations grows by at most 10%.
+
+The verdict is `admit` only when all three pass. Once the indexes are decided, rerun `perf.mjs` with no overrides. A remaining budget miss stops for the Repository Owner's decision.
+
+## Collection
+
+After the prerequisites:
+
+```sh
+node scripts/perf/collection/perf.mjs --out .tmp/perf/collection/perf.json
+```
+
+It refuses unless `web` and `db` are each limited to 2 CPUs and 2 GiB (`--allow-unlimited` records the run anyway, marked unlimited). It signs in one fresh user (a browser session for the browser list, a bearer token for the rest), inserts `fixture.sql` for that user through `docker exec … psql`, runs `ANALYZE`, and checks that the API lists 1,000 groups and 5,000 copies. Afterwards it deletes the user's cards unless `--keep-fixture`. A workload passes when every concurrency-1 repetition's p95 is within its `budgetMs` and every request at either concurrency answers the workload's expected status. The mutations run last, and `delete` removes the one-copy groups `create-one` made, so the synthetic groups stay intact.
+
+**Last result (2026-11-23).** Release image, `web` and `db` each limited to 2 CPUs and 2 GiB (no extra swap), 1,000 groups and 5,000 copies. Each cell is p50/p95/p99 in ms for repetitions 1, 2, and 3, with 50 requests each after 10 warm-ups. Errors were 0 everywhere.
+
+| Workload | Budget | Concurrency 1 | Concurrency 5 | Verdict |
+| --- | --- | --- | --- | --- |
+| `api-list` | 500 | 19.1/32.3/36.1 · 16.6/19.5/23.5 · 17.1/20.6/24.8 | 25.8/69.0/70.5 · 30.5/65.9/71.1 · 31.4/38.0/41.3 | Pass |
+| `browser-list-name` | 500 | 17.1/19.4/21.0 · 15.6/19.5/27.9 · 14.8/17.6/19.1 | 17.0/47.0/47.4 · 20.6/26.2/27.3 · 21.3/30.9/35.7 | Pass |
+| `browser-list-value` | 500 | 22.1/25.0/27.3 · 21.5/22.9/23.5 · 20.5/25.3/27.8 | 14.8/26.4/29.9 · 17.0/20.6/21.4 · 16.0/19.2/19.7 | Pass |
+| `item-read` | 250 | 2.5/2.9/3.1 · 2.5/3.1/3.3 · 2.6/3.6/3.7 | 4.0/6.3/6.3 · 3.5/5.0/5.5 · 2.6/4.5/5.2 | Pass |
+| `update-quantity` | 250 | 4.0/4.9/5.0 · 4.1/5.5/5.6 · 4.2/6.6/7.0 | 8.7/11.7/15.6 · 9.5/12.7/12.8 · 10.9/13.8/14.3 | Pass |
+| `create-one` | 250 | 2.8/3.6/4.3 · 3.0/4.0/7.6 · 3.0/3.8/3.9 | 5.0/7.4/10.1 · 5.7/27.5/31.9 · 4.9/19.1/19.5 | Pass |
+| `delete` | 250 | 2.2/2.8/3.2 · 2.3/3.0/3.2 · 2.6/5.0/5.6 | 4.4/8.8/8.9 · 4.2/5.7/6.5 · 4.9/12.7/13.9 | Pass |
