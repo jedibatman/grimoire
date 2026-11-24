@@ -145,6 +145,8 @@
         "src/backend/Grimoire.Server/Features/Decks/**",
         "tests/**/Decks/**",
         "tests/Fixtures/decks/**",
+        "src/backend/Grimoire.Server/Features/Catalog/Internal/DeckSupport/**",
+        "tests/**/Catalog/DeckSupport/**",
         "scripts/perf/decks/**",
         "src/backend/Grimoire.Server/Infrastructure/Diagnostics/*DiagnosticEvents.Decks.cs"
       ],

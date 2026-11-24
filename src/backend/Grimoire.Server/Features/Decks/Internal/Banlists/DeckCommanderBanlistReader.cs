@@ -37,13 +37,14 @@ internal sealed class DeckCommanderBanlistReader(
             cancellationToken);
 
         // Latest effective date first with undated snapshots last, then the latest ingestion
-        // time. ingested_at holds whole seconds, so snapshots ingested within one second
-        // tie, and which of them is chosen is not specified.
+        // time. ingested_at holds whole seconds, so snapshots ingested within one second tie;
+        // the spec leaves the choice open, and the identifier makes it the same on every read.
         var snapshot = await context.BanlistSnapshots
             .Where(row => row.Format == format && row.Status == CompletedStatus)
             .OrderByDescending(static row => row.EffectiveDate.HasValue)
             .ThenByDescending(static row => row.EffectiveDate)
             .ThenByDescending(static row => row.IngestedAt)
+            .ThenByDescending(static row => row.Id)
             .FirstOrDefaultAsync(cancellationToken);
         if (snapshot is null)
         {

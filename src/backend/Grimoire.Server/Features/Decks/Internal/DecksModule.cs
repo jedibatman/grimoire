@@ -1,5 +1,9 @@
 using Grimoire.Server.Features.Contracts;
+using Grimoire.Server.Features.Decks.Contracts;
+using Grimoire.Server.Features.Decks.Internal.Banlists;
+using Grimoire.Server.Features.Decks.Internal.Persistence;
 using Grimoire.Server.Features.Decks.Internal.Validation;
+using Grimoire.Server.Infrastructure.Persistence;
 
 namespace Grimoire.Server.Features.Decks.Internal;
 
@@ -13,6 +17,21 @@ internal sealed class DecksModule : IFeatureModule
     {
         ArgumentNullException.ThrowIfNull(services);
 
+        services.AddDbContextFactory<DecksDbContext>((serviceProvider, options) =>
+        {
+            DecksDbContextOptions.Configure(
+                options,
+                serviceProvider.GetRequiredService<PlatformConnection>().ConnectionString);
+            options.AddInterceptors(serviceProvider.GetRequiredService<ReadOnlyCommandInterceptor>());
+        });
+        services.AddSingleton<IMigrationStep, DeckShapeStep>();
+        services.AddSingleton(new OwnedTable("public", "decks"));
+        services.AddSingleton(new OwnedTable("public", "deck_entries"));
+        services.AddSingleton(new OwnedTable("public", "deck_commanders"));
+        services.AddSingleton(new OwnedTable("public", "mtg_banlist_snapshots"));
+        services.AddSingleton(new OwnedTable("public", "mtg_banlist_entries"));
+        services.AddSingleton<IDecksAvailabilityGate, DecksAvailabilityGate>();
+        services.AddSingleton<IDeckCommanderBanlistReader, DeckCommanderBanlistReader>();
         services.AddSingleton<DeckCommanderValidator>();
     }
 

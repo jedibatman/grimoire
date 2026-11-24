@@ -1,5 +1,6 @@
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Admin;
+using Grimoire.Server.Features.Catalog.Internal.DeckSupport;
 using Grimoire.Server.Features.Catalog.Internal.Http;
 using Grimoire.Server.Features.Catalog.Internal.Ingestion;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
@@ -51,6 +52,10 @@ internal sealed class CatalogModule : IFeatureModule
         services.AddSingleton<ICatalogPrintLookup, CatalogPrintLookup>();
         services.AddSingleton<ICatalogDisplayFormatting, CatalogDisplayFormatting>();
         services.AddSingleton<ICatalogPricingFreshness, CatalogPricingFreshnessReader>();
+
+        // The contracts decks consume: import resolution and deck card facts.
+        services.AddSingleton<ICatalogImportResolver, CatalogImportResolver>();
+        services.AddSingleton<ICatalogDeckCards, CatalogDeckCards>();
 
         // Catalog operations: ingestion and recurring work each compose their own services,
         // job kinds, and schedules behind one call.

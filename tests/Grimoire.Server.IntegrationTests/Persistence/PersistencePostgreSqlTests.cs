@@ -6,6 +6,7 @@ using Grimoire.Server.Features.Catalog.Internal.Http;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.Reading;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
+using Grimoire.Server.Features.Decks.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.Database;
 using Microsoft.Extensions.DependencyInjection;
@@ -77,7 +78,8 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
             table.StartsWith("grimoire_operations.", StringComparison.Ordinal) ||
             table is "public.users" or "public.external_identities" ||
             table == CollectionShape.QualifiedTableName ||
-            CatalogShape.QualifiedTableNames.Contains(table),
+            CatalogShape.QualifiedTableNames.Contains(table) ||
+            DeckShape.QualifiedTableNames.Contains(table),
             table));
         Assert.Contains("grimoire_platform.shape_versions", ownedTables);
         Assert.Contains("grimoire_platform.database_marker", ownedTables);

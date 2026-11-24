@@ -212,7 +212,7 @@ internal sealed class RecordingDecksContextFactory(string connectionString) : ID
     {
         var builder = new DbContextOptionsBuilder<DecksDbContext>();
         DecksDbContextOptions.Configure(builder, connectionString);
-        builder.AddInterceptors(new RecordingInterceptor(_statements));
+        builder.AddInterceptors(ReadOnlyCommandInterceptor.Instance, new RecordingInterceptor(_statements));
         return new DecksDbContext(builder.Options);
     }
 

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
+using Grimoire.Server.Features.Decks.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.Infrastructure.Persistence.Schema;
@@ -535,8 +536,8 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     private Task DropCatalogAsync()
     {
         return fixture.ExecuteMigratorAsync(
-            $"DROP TABLE public.cards, {string.Join(", ", CatalogShape.QualifiedTableNames)} CASCADE; " +
-            "DELETE FROM grimoire_platform.shape_versions WHERE shape IN ('catalog', 'collection');",
+            $"DROP TABLE public.cards, {string.Join(", ", DeckShape.QualifiedTableNames)}, {string.Join(", ", CatalogShape.QualifiedTableNames)} CASCADE; " +
+            "DELETE FROM grimoire_platform.shape_versions WHERE shape IN ('catalog', 'collection', 'decks');",
             Cancellation);
     }
 
@@ -579,7 +580,7 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     /// <summary>Every platform and catalog fact the web role violates, in evaluation order.</summary>
     private async Task<IReadOnlyList<string>> ViolationsAsync(string role)
     {
-        var facts = PlatformMigrationRunner.PlatformFacts([.. CatalogShape.QualifiedTableNames, "public.cards", "public.users", "public.external_identities"])
+        var facts = PlatformMigrationRunner.PlatformFacts([.. CatalogShape.QualifiedTableNames, .. DeckShape.QualifiedTableNames, "public.cards", "public.users", "public.external_identities"])
             .Concat(new CatalogShapeStep(NullLogger<CatalogShapeStep>.Instance).PrivilegeFacts);
         await using var connection = new NpgsqlConnection(fixture.MigratorConnectionString);
         await connection.OpenAsync(Cancellation);

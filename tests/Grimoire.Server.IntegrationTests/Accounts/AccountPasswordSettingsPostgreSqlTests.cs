@@ -200,10 +200,9 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
             "INSERT INTO public.external_identities (id, provider, issuer, subject, email, email_verified, claims, last_used_at, user_id, inserted_at, updated_at) " +
             "VALUES ('a0000000-0000-0000-0000-000000000001', 'fixture-provider', 'https://issuer.example.invalid', 'fixture-subject', " +
             $"'{email}', true, '{{}}', '2026-01-02 00:00:00', '{userId}', '2026-01-02 00:00:00', '2026-01-02 00:00:00');" +
-            // A product table that references users.id and cascades on delete.
-            "CREATE TABLE public.decks (id uuid PRIMARY KEY, name varchar(255) NOT NULL, " +
-            "user_id uuid NOT NULL CONSTRAINT decks_user_id_fkey REFERENCES public.users(id) ON DELETE CASCADE);" +
-            $"INSERT INTO public.decks (id, name, user_id) VALUES ('d0000000-0000-0000-0000-000000000001', 'Fixture deck', '{userId}');",
+            // The deck table references users.id and cascades on delete.
+            "INSERT INTO public.decks (id, name, user_id, inserted_at, updated_at) " +
+            $"VALUES ('d0000000-0000-0000-0000-000000000001', 'Fixture deck', '{userId}', '2026-01-01 00:00:00', '2026-01-01 00:00:00');",
             cancellationToken);
 
         var byPassword = host.Browser();
