@@ -49,12 +49,12 @@ internal sealed class FakeDecksAvailabilityGate(DecksState state) : IDecksAvaila
 internal sealed record DeckServiceCall(string Operation, Guid OwnerId, Guid? DeckId, Guid? ItemId, object? Request);
 
 /// <summary>
-/// An in-memory stand-in for lane S's services: owner-scoped decks, a tiny catalog, the
+/// An in-memory stand-in for the deck services: owner-scoped decks, a tiny catalog, the
 /// frozen outcomes in their documented order (owner, then item, then values), the real
 /// parser for import previews, the real report calculator, and the frozen construction and
 /// import events with tokens and counts only. It records every call so a test can prove the
-/// transport answered without calling it. It is not the services' contract test: lane S
-/// proves those behaviors against PostgreSQL.
+/// transport answered without calling it. It is not the services' contract test: their own tests
+/// prove those behaviors against PostgreSQL.
 /// </summary>
 internal sealed class InMemoryDeckServices : IDeckWorkspaceReader, IDeckConstructionService, IDeckImportService
 {

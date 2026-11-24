@@ -31,6 +31,12 @@ internal static class DeckRequestBodies
     private const string MultipartFormData = "multipart/form-data";
     private const string FormDataDisposition = "form-data";
 
+    /// <summary>The longest multipart boundary RFC 2046 allows, as the framework's form reader enforces.</summary>
+    private const int MaxBoundaryLength = 70;
+
+    /// <summary>The first buffer for a body of undeclared length; it doubles up to the limit.</summary>
+    private const int InitialBufferBytes = 16 * 1024;
+
     /// <summary>
     /// The whole body, or <see cref="BoundedBody.TooLarge"/> when its declared length or what
     /// is read exceeds <see cref="MaxBodyBytes"/>, or the server's own limit refuses it.
@@ -44,14 +50,30 @@ internal static class DeckRequestBodies
             return BoundedBody.Refused;
         }
 
-        var buffer = new byte[MaxBodyBytes + 1];
+        // A declared length sizes the buffer exactly, with one byte to spare so the end of the
+        // body is seen; an undeclared one starts small and doubles to one byte past the limit.
+        var buffer = new byte[request.ContentLength is { } declared ? (int)declared + 1 : InitialBufferBytes];
         var length = 0;
         try
         {
-            int read;
-            while (length < buffer.Length &&
-                   (read = await request.Body.ReadAsync(buffer.AsMemory(length), cancellationToken)) > 0)
+            while (true)
             {
+                if (length == buffer.Length)
+                {
+                    if (length > MaxBodyBytes)
+                    {
+                        break;
+                    }
+
+                    Array.Resize(ref buffer, Math.Min(buffer.Length * 2, MaxBodyBytes + 1));
+                }
+
+                var read = await request.Body.ReadAsync(buffer.AsMemory(length), cancellationToken);
+                if (read == 0)
+                {
+                    break;
+                }
+
                 length += read;
             }
         }
@@ -94,9 +116,19 @@ internal static class DeckRequestBodies
     /// <summary>
     /// The <c>mode</c> fields and <c>file</c> parts of a <c>multipart/form-data</c> body. A
     /// file part is one whose disposition names a file name; a part with an empty file name,
-    /// as a browser sends for no chosen file, is a field. Any other media type, or a body that
-    /// is not well-formed multipart, has no fields and no files. When request protection has
-    /// already read the form (an antiforgery token sent as a form field), that form is used.
+    /// as a browser sends for no chosen file, is a field. Part names and the
+    /// <c>form-data</c> disposition match ordinally and case-sensitively, as browsers send
+    /// them. Any other media type, a boundary longer than RFC 2046 allows, or a body that is
+    /// not well-formed multipart, has no fields and no files.
+    /// <para>
+    /// When request protection has already read the form (an antiforgery token sent as a form
+    /// field instead of the header), that form is used, and its files are held to the same
+    /// limit: <see cref="DeckUploadForm.TooLarge"/> when the declared length or the files'
+    /// total length exceeds <see cref="MaxBodyBytes"/>. Under Kestrel the endpoint's request
+    /// size limit already stops that form read, and request protection answers its own
+    /// antiforgery <c>400</c> instead of <c>413</c>; the SPA sends the header, so this is an
+    /// accepted edge.
+    /// </para>
     /// </summary>
     public static async Task<DeckUploadForm> ParseUploadAsync(
         HttpRequest request,
@@ -107,12 +139,15 @@ internal static class DeckRequestBodies
 
         if (request.HttpContext.Features.Get<IFormFeature>()?.Form is { } form)
         {
-            return await FromFormAsync(form, cancellationToken);
+            return request.ContentLength > MaxBodyBytes ||
+                   form.Files.Sum(static file => file.Length) > MaxBodyBytes
+                ? DeckUploadForm.Refused
+                : await FromFormAsync(form, cancellationToken);
         }
 
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType) ||
             !mediaType.MediaType.Equals(MultipartFormData, StringComparison.OrdinalIgnoreCase) ||
-            HeaderUtilities.RemoveQuotes(mediaType.Boundary).Value is not { Length: > 0 } boundary)
+            HeaderUtilities.RemoveQuotes(mediaType.Boundary).Value is not { Length: > 0 and <= MaxBoundaryLength } boundary)
         {
             return DeckUploadForm.Empty;
         }
@@ -126,9 +161,10 @@ internal static class DeckRequestBodies
             while (await reader.ReadNextSectionAsync(cancellationToken) is { } section)
             {
                 // IsFormDisposition is true only for a part without a file name, so the
-                // disposition type is checked directly: both fields and files are form-data.
+                // disposition type is checked directly, ordinally as IsFileDisposition checks
+                // it: both fields and files are form-data.
                 if (!ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var disposition) ||
-                    !disposition.DispositionType.Equals(FormDataDisposition, StringComparison.OrdinalIgnoreCase))
+                    !disposition.DispositionType.Equals(FormDataDisposition, StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -138,12 +174,12 @@ internal static class DeckRequestBodies
                 await section.Body.CopyToAsync(content, cancellationToken);
                 if (disposition.IsFileDisposition())
                 {
-                    if (name == FileField)
+                    if (string.Equals(name, FileField, StringComparison.Ordinal))
                     {
                         files.Add(new DeckUploadFile(FileName(disposition), content.ToArray()));
                     }
                 }
-                else if (name == ModeField)
+                else if (string.Equals(name, ModeField, StringComparison.Ordinal))
                 {
                     modes.Add(System.Text.Encoding.UTF8.GetString(content.ToArray()));
                 }
@@ -157,10 +193,16 @@ internal static class DeckRequestBodies
         return new DeckUploadForm(modes, files);
     }
 
+    /// <summary>
+    /// The upload from a form the framework already read. File part names match ordinally,
+    /// as in the hand-read path. The framework merges field names that differ only in case
+    /// under the first one's spelling, so a <c>mode</c> field matches when that spelling is
+    /// exactly <c>mode</c>.
+    /// </summary>
     private static async Task<DeckUploadForm> FromFormAsync(IFormCollection form, CancellationToken cancellationToken)
     {
         var files = new List<DeckUploadFile>();
-        foreach (var file in form.Files.GetFiles(FileField))
+        foreach (var file in form.Files.Where(static file => string.Equals(file.Name, FileField, StringComparison.Ordinal)))
         {
             using var content = new MemoryStream();
             await using (var stream = file.OpenReadStream())
@@ -171,7 +213,13 @@ internal static class DeckRequestBodies
             files.Add(new DeckUploadFile(file.FileName, content.ToArray()));
         }
 
-        return new DeckUploadForm([.. form[ModeField].OfType<string>()], files);
+        string[] modes =
+        [
+            .. form
+                .Where(static field => string.Equals(field.Key, ModeField, StringComparison.Ordinal))
+                .SelectMany(static field => field.Value.OfType<string>())
+        ];
+        return new DeckUploadForm(modes, files);
     }
 
     private static string? FileName(ContentDispositionHeaderValue disposition) =>
@@ -193,6 +241,12 @@ internal sealed record DeckUploadFile(string? FileName, byte[] Content);
 internal sealed record DeckUploadForm(IReadOnlyList<string> Modes, IReadOnlyList<DeckUploadFile> Files)
 {
     public static DeckUploadForm Empty { get; } = new([], []);
+
+    /// <summary>An already-read form whose declared or file length exceeds the deck body limit.</summary>
+    public static DeckUploadForm Refused { get; } = new([], []) { TooLarge = true };
+
+    /// <summary>Whether the upload is refused with <c>413</c> before any syntax check.</summary>
+    public bool TooLarge { get; private init; }
 
     /// <summary>
     /// The request-syntax checks of an upload, collected together: exactly one mode field
@@ -300,6 +354,22 @@ internal sealed class DeckJsonMembers
 
         Errors.Add(member, DeckFailureText.Invalid);
         return null;
+    }
+
+    /// <summary>
+    /// Free text a deck stores, such as a name or notes: an optional string without U+0000,
+    /// which PostgreSQL text cannot hold, so it is invalid here like a lone surrogate.
+    /// </summary>
+    public string? OptionalText(string member)
+    {
+        var text = OptionalString(member);
+        if (text is not null && text.Contains('\0', StringComparison.Ordinal))
+        {
+            Errors.Add(member, DeckFailureText.Invalid);
+            return null;
+        }
+
+        return text;
     }
 
     public string? RequiredString(string member)

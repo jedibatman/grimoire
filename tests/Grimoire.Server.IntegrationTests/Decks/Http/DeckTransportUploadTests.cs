@@ -26,6 +26,7 @@ public sealed class DeckTransportUploadTests
     [InlineData("my elves.list")]
     [InlineData("export.v2.LiSt")]
     [InlineData("Élfes.txt")]
+    [InlineData("dir/deck.txt")]
     public async Task AnAcceptedExtensionInAnyCaseIsPreviewed(string fileName)
     {
         using var host = DeckTransportTestHost.Create();
@@ -48,7 +49,7 @@ public sealed class DeckTransportUploadTests
         Assert.Equal(DeckList, preview.Source);
     }
 
-    /// <summary>A wrong extension, no extension, a dot-file named <c>.txt</c>, or an extension after a path separator.</summary>
+    /// <summary>A wrong extension, no extension, or a dot-file named <c>.txt</c>, alone or after a path separator.</summary>
     [Theory]
     [InlineData("deck.csv")]
     [InlineData("deck.txt.exe")]
@@ -57,6 +58,7 @@ public sealed class DeckTransportUploadTests
     [InlineData(".txt")]
     [InlineData("deck.")]
     [InlineData("deck.text")]
+    [InlineData("dir/.txt")]
     public async Task AnUnsupportedFileNameIsTheFileValidationProblem(string fileName)
     {
         using var host = DeckTransportTestHost.Create();
@@ -272,5 +274,123 @@ public sealed class DeckTransportUploadTests
         Assert.Equal(DeckList, ((InMemoryDeckServices.PreviewCall)Assert.Single(host.Services.Calls).Request!).Source);
     }
 
+    /// <summary>
+    /// A boundary over the RFC 2046 limit of 70 characters makes the body no form at all,
+    /// rather than an error from the multipart reader; 70 characters is still read.
+    /// </summary>
+    [Theory]
+    [InlineData(70, HttpStatusCode.OK)]
+    [InlineData(71, HttpStatusCode.BadRequest)]
+    [InlineData(4_096, HttpStatusCode.BadRequest)]
+    public async Task ABoundaryOverTheRfcLimitIsNoForm(int boundaryLength, HttpStatusCode expected)
+    {
+        using var host = DeckTransportTestHost.Create();
+        var seed = Seed(host);
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, TestContext.Current.CancellationToken);
+        var boundary = new string('b', boundaryLength);
+
+        using var response = await SendAsync(
+            browser,
+            HttpMethod.Post,
+            PathOf(seed),
+            RawMultipart(boundary, ("form-data; name=\"mode\"", "merge_add"), ("form-data; name=\"file\"; filename=\"deck.txt\"", "4 Forest")));
+
+        if (expected == HttpStatusCode.OK)
+        {
+            using var _ = await OkAsync(response);
+            Assert.Single(host.Services.Calls);
+            return;
+        }
+
+        var errors = await ValidationAsync(response, "file", "mode");
+        Assert.Equal([DeckFailureText.NoFile], Messages(errors, "file"));
+        Assert.Empty(host.Services.Calls);
+    }
+
+    /// <summary>
+    /// Part names and the <c>form-data</c> disposition match ordinally and case-sensitively, the
+    /// same when the transport reads the body and when request protection read the form first.
+    /// </summary>
+    [Theory]
+    [InlineData("form-data; name=\"File\"; filename=\"deck.txt\"", "form-data; name=\"mode\"", "file", false)]
+    [InlineData("form-data; name=\"file\"; filename=\"deck.txt\"", "form-data; name=\"Mode\"", "mode", false)]
+    [InlineData("Form-Data; name=\"file\"; filename=\"deck.txt\"", "form-data; name=\"mode\"", "file", false)]
+    [InlineData("form-data; name=\"File\"; filename=\"deck.txt\"", "form-data; name=\"mode\"", "file", true)]
+    [InlineData("form-data; name=\"file\"; filename=\"deck.txt\"", "form-data; name=\"Mode\"", "mode", true)]
+    [InlineData("Form-Data; name=\"file\"; filename=\"deck.txt\"", "form-data; name=\"mode\"", "file", true)]
+    public async Task PartNamesAndTheDispositionMatchCaseSensitively(
+        string fileDisposition,
+        string modeDisposition,
+        string missing,
+        bool tokenInForm)
+    {
+        using var host = DeckTransportTestHost.Create();
+        var seed = Seed(host);
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, TestContext.Current.CancellationToken);
+        List<(string, string)> parts = [(modeDisposition, "merge_add"), (fileDisposition, "4 Forest")];
+        if (tokenInForm)
+        {
+            parts.Add(($"form-data; name=\"{AppApiRequestProtection.AntiforgeryFormField}\"", browser.AntiforgeryToken!));
+        }
+
+        using var response = await DeckRequests.SendAsync(
+            browser,
+            HttpMethod.Post,
+            PathOf(seed),
+            RawMultipart("deck-boundary", [.. parts]),
+            antiforgery: !tokenInForm);
+
+        var errors = await ValidationAsync(response, missing);
+        Assert.Equal([missing == "file" ? DeckFailureText.NoFile : DeckFailureText.InvalidMode], Messages(errors, missing));
+        Assert.Empty(host.Services.Calls);
+    }
+
+    /// <summary>
+    /// When request protection reads the form first (the token sent as a form field), the
+    /// form's files are held to 512 KiB too, declared or chunked.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AFormReadFirstIsHeldToTheBodyLimit(bool chunked)
+    {
+        using var host = DeckTransportTestHost.Create();
+        var seed = Seed(host);
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, TestContext.Current.CancellationToken);
+        using var form = Upload("merge_add", ("big.txt", new byte[MaxBodyBytes + 1]));
+        form.Add(new StringContent(browser.AntiforgeryToken!), AppApiRequestProtection.AntiforgeryFormField);
+        HttpContent content = form;
+        if (chunked)
+        {
+            var bytes = await form.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
+            content = new ChunkedContent(bytes, form.Headers.ContentType!.ToString());
+        }
+
+        using var response = await DeckRequests.SendAsync(browser, HttpMethod.Post, PathOf(seed), content, antiforgery: false);
+
+        using var _ = await ProblemAsync(response, HttpStatusCode.RequestEntityTooLarge, ProblemTypes.PayloadTooLarge);
+        Assert.Empty(host.Services.Calls);
+    }
+
     private static string PathOf(DeckSeed seed) => $"{Prefix}/{seed.DeckId:D}/import/preview-file";
+
+    /// <summary>A multipart body written by hand, so a test controls every disposition and the boundary.</summary>
+    private static ByteArrayContent RawMultipart(string boundary, params (string Disposition, string Value)[] parts)
+    {
+        var body = new StringBuilder();
+        foreach (var (disposition, value) in parts)
+        {
+            body.Append("--").Append(boundary).Append("\r\n")
+                .Append("Content-Disposition: ").Append(disposition).Append("\r\n\r\n")
+                .Append(value).Append("\r\n");
+        }
+
+        body.Append("--").Append(boundary).Append("--\r\n");
+        var content = new ByteArrayContent(Encoding.UTF8.GetBytes(body.ToString()));
+        content.Headers.ContentType = MediaTypeHeaderValue.Parse($"multipart/form-data; boundary={boundary}");
+        return content;
+    }
 }

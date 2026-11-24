@@ -9,7 +9,7 @@ namespace Grimoire.Server.IntegrationTests.Decks.Http;
 
 /// <summary>
 /// How each service outcome reaches the wire: status, Problem type, and body shape, with the
-/// session user as the only owner. The services are in-memory doubles; lane S's PostgreSQL
+/// session user as the only owner. The services are in-memory doubles; the services' PostgreSQL
 /// contract tests own the rules behind each outcome.
 /// </summary>
 public sealed class DeckTransportOutcomeTests

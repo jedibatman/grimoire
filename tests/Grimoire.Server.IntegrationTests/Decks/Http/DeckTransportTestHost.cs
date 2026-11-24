@@ -27,7 +27,7 @@ namespace Grimoire.Server.IntegrationTests.Decks.Http;
 /// A host for <c>/app-api/decks/**</c> with no database: the real pipeline (identity gate,
 /// authentication, the session policy, request protection, Problem Details, request
 /// diagnostics) over a deck-gate double and <see cref="InMemoryDeckServices"/> standing in for
-/// lane S's services. Two signed-in users share it, so ownership is exercised through their
+/// the deck services. Two signed-in users share it, so ownership is exercised through their
 /// sessions; the catalog transport tests' bearer stand-in authenticates
 /// <c>Bearer test-scopes:&lt;scopes&gt;</c>.
 /// <para>
@@ -115,7 +115,7 @@ internal sealed class DeckTransportTestHost : IDisposable
         });
 
         // Building the host runs the service configuration, which mints the cookies; the
-        // doubles then log through the host's own logger factory, as lane S's services will.
+        // doubles then log through the host's own logger factory, as the real services do.
         var loggers = factory.Services.GetRequiredService<ILoggerFactory>();
         gate.Logger = loggers.CreateLogger(DoublesCategory);
         services.Logger = loggers.CreateLogger(DoublesCategory);

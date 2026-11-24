@@ -236,9 +236,9 @@ internal static class DeckEndpoints
         }
 
         var request = new DeckCreateRequest(
-            members.OptionalString(DeckRequestFields.Name),
+            members.OptionalText(DeckRequestFields.Name),
             members.OptionalString(DeckRequestFields.Format),
-            members.OptionalString(DeckRequestFields.Notes),
+            members.OptionalText(DeckRequestFields.Notes),
             members.OptionalString(DeckRequestFields.ImportText));
         if (!members.Errors.IsEmpty)
         {
@@ -279,9 +279,9 @@ internal static class DeckEndpoints
         }
 
         var change = new DeckMetadataChange(
-            members.OptionalString(DeckRequestFields.Name),
+            members.OptionalText(DeckRequestFields.Name),
             members.OptionalString(DeckRequestFields.Format),
-            members.OptionalString(DeckRequestFields.Notes));
+            members.OptionalText(DeckRequestFields.Notes));
         if (!members.Errors.IsEmpty)
         {
             return DeckAnswers.Invalid(members.Errors.ToDictionary());
@@ -503,6 +503,11 @@ internal static class DeckEndpoints
         }
 
         var form = await DeckRequestBodies.ParseUploadAsync(context.Request, body.Bytes, cancellationToken);
+        if (form.TooLarge)
+        {
+            return DeckAnswers.PayloadTooLarge();
+        }
+
         var errors = new DeckValidationErrors();
         if (form.Validate(errors) is not { } upload)
         {
@@ -666,8 +671,10 @@ internal static class DeckEndpoints
 
         return builder
             .ProducesProblem(StatusCodes.Status400BadRequest, ProblemContentType)
+            .ProducesProblem(StatusCodes.Status409Conflict, ProblemContentType)
             .ProducesSafeFailures()
-            .WithProblemTypes(StatusCodes.Status400BadRequest, badRequestTypes);
+            .WithProblemTypes(StatusCodes.Status400BadRequest, badRequestTypes)
+            .WithProblemTypes(StatusCodes.Status409Conflict, ProblemTypes.PrincipalChanged);
     }
 
     private static RouteHandlerBuilder ProducesNotFound(this RouteHandlerBuilder builder, params string[] types) =>
@@ -675,11 +682,12 @@ internal static class DeckEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound, ProblemContentType)
             .WithProblemTypes(StatusCodes.Status404NotFound, types);
 
-    /// <summary>The operation's own <c>409</c> types, plus principal-changed from request protection.</summary>
+    /// <summary>
+    /// The operation's own <c>409</c> types, beside the principal-changed <c>409</c> that
+    /// <see cref="ProducesUnsafeFailures"/> declares.
+    /// </summary>
     private static RouteHandlerBuilder ProducesConflicts(this RouteHandlerBuilder builder, params string[] types) =>
-        builder
-            .ProducesProblem(StatusCodes.Status409Conflict, ProblemContentType)
-            .WithProblemTypes(StatusCodes.Status409Conflict, [.. types, ProblemTypes.PrincipalChanged]);
+        builder.WithProblemTypes(StatusCodes.Status409Conflict, types);
 
     private static RouteHandlerBuilder ProducesImportIncomplete(this RouteHandlerBuilder builder) =>
         builder

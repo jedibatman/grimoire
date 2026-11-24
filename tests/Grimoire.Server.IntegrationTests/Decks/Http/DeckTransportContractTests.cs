@@ -9,6 +9,7 @@ using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.IntegrationTests.Catalog;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using static Grimoire.Server.IntegrationTests.Decks.Http.DeckRequests;
@@ -218,6 +219,9 @@ public sealed class DeckTransportContractTests
         { "CreateDeck", "text/plain", """{"name":"Elves"}""", [DeckAnswers.BodyMember] },
         { "CreateDeck", "application/json", """{"name":1,"notes":false,"importText":[]}""", ["name", "notes", "importText"] },
         { "CreateDeck", "application/json", """{"name":"\ud800"}""", ["name"] },
+        { "CreateDeck", "application/json", """{"name":"Elves\u0000","notes":"a\u0000b"}""", ["name", "notes"] },
+        { "UpdateDeck", "application/json", """{"name":"\u0000"}""", ["name"] },
+        { "UpdateDeck", "application/json", """{"notes":"Go wide\u0000"}""", ["notes"] },
         { "UpdateDeck", "application/json", """{"format":true}""", ["format"] },
         { "PutDeckEntry", "application/json", "{}", ["oracleCardId", "quantity"] },
         { "PutDeckEntry", "application/json", """{"section":1,"oracleCardId":"60000000-0000-4000-8000-000000000003","quantity":4}""", ["section"] },
@@ -367,9 +371,26 @@ public sealed class DeckTransportContractTests
             Assert.Null(endpoint.Metadata.GetMetadata<IEndpointGroupNameMetadata>()?.EndpointGroupName);
             Assert.Contains(DeckEndpoints.DecksTag, endpoint.Metadata.GetMetadata<ITagsMetadata>()!.Tags);
             Assert.Null(endpoint.Metadata.GetMetadata<IAllowAnonymous>());
+            Assert.Contains(ProblemTypes.Unauthenticated, ProblemTypesOf(endpoint, StatusCodes.Status401Unauthorized));
             Assert.Equal(
                 BodyOperationNames.Contains(name) ? MaxBodyBytes : null,
                 endpoint.Metadata.GetMetadata<IRequestSizeLimitMetadata>()?.MaxRequestBodySize);
+
+            // Every unsafe operation documents request protection's principal-changed 409.
+            var conflictTypes = ProblemTypesOf(endpoint, StatusCodes.Status409Conflict);
+            Assert.Equal(operation.IsUnsafe, conflictTypes.Contains(ProblemTypes.PrincipalChanged));
+            Assert.Equal(
+                operation.IsUnsafe,
+                endpoint.Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>().Any(static produces => produces.StatusCode == StatusCodes.Status409Conflict));
         }
     }
+
+    /// <summary>The Problem types an endpoint names for <paramref name="status"/>, read from its documentation metadata.</summary>
+    private static string[] ProblemTypesOf(RouteEndpoint endpoint, int status) =>
+    [
+        .. endpoint.Metadata
+            .Where(static item => item.GetType().Name == "ProblemTypesMetadata")
+            .Where(item => (int)item.GetType().GetProperty("StatusCode")!.GetValue(item)! == status)
+            .SelectMany(static item => (IReadOnlyList<string>)item.GetType().GetProperty("Types")!.GetValue(item)!)
+    ];
 }
