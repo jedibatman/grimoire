@@ -125,6 +125,8 @@ public sealed class DeckTransportUploadTests
     [InlineData("MERGE_ADD")]
     [InlineData("merge_add ")]
     [InlineData("merge_add|merge_add")]
+    [InlineData("merge")]
+    [InlineData("replace-all")]
     public async Task AnAbsentRepeatedOrUnknownModeIsTheModeProblem(string modes)
     {
         using var host = DeckTransportTestHost.Create();

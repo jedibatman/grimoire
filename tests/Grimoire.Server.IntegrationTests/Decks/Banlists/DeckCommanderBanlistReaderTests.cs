@@ -136,6 +136,24 @@ public sealed class DeckCommanderBanlistReaderTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
+    /// The reader's own tie-break (design Decision 7): among undated snapshots sharing an
+    /// ingestion second, the highest identifier wins, whatever order they were written in.
+    /// </summary>
+    [Fact]
+    public async Task UndatedSnapshotsSharingASecondPreferTheHighestIdentifier()
+    {
+        await using var world = await ReaderWorld.CreateAsync(fixture);
+        var lower = Guid.Parse("b1000000-0000-4000-8000-0000000000d1");
+        var higher = Guid.Parse("b1000000-0000-4000-8000-0000000000d2");
+        await world.InsertSnapshotAsync(lower, "oathbreaker", effectiveDate: null, ingestedAt: "2026-05-01 12:00:00");
+        await world.InsertSnapshotAsync(higher, "oathbreaker", effectiveDate: null, ingestedAt: "2026-05-01 12:00:00");
+
+        var read = await world.ReadAsync("oathbreaker");
+
+        Assert.Equal(higher, read!.Id);
+    }
+
+    /// <summary>
     /// With no completed snapshot for the format the reader answers an available null, the
     /// input that makes Commander validation record the banlist-snapshot warning, and writes
     /// nothing.

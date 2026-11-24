@@ -236,6 +236,8 @@ public sealed class DeckTransportContractTests
         { "DesignateDeckCommander", "application/json", """{"oracleCardId":null}""", ["oracleCardId"] },
         { "DesignateDeckCommander", "application/json", """{"oracleCardId":"60000000-0000-4000-8000-000000000003","role":7}""", ["role"] },
         { "PreviewDeckImport", "application/json", """{"mode":"Merge_Add","text":"1 Forest"}""", ["mode"] },
+        { "PreviewDeckImport", "application/json", """{"mode":"merge","text":"1 Forest"}""", ["mode"] },
+        { "PreviewDeckImport", "application/json", """{"mode":"replace-all","text":"1 Forest"}""", ["mode"] },
         { "PreviewDeckImport", "application/json", """{"mode":"merge_add"}""", ["text"] },
         { "PreviewDeckImport", "application/json", "{}", ["mode", "text"] },
         { "ApplyDeckImport", "application/json", """{"mode":"replace_all","text":"1 Forest"}""", ["deckFingerprint", "previewFingerprint"] },
