@@ -10,6 +10,7 @@ import { h } from 'vue'
 import { createRouter, createWebHistory, RouterView, type RouteRecordRaw, type RouterHistory } from 'vue-router'
 
 import type { DeckCommander, DeckEntry, DeckWorkspace } from '@/api'
+import { announce } from '@/shared/announcer'
 import { ensureSession, installSession } from '@/shared/session'
 
 import { deckRoutes } from '../index'
@@ -30,7 +31,9 @@ export const store = {
   nextId: 1,
 }
 
+/** Resets the deck store, the call log, and the app-wide announcement, so no test reads another's. */
 export function resetStore(decks: DeckWorkspace[]): void {
+  void announce('')
   store.decks = new Map(decks.map((deck) => [deck.deck.id, structuredClone(deck)]))
   store.calls = []
   store.nextId = 1

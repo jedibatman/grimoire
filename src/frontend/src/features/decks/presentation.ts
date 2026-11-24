@@ -361,6 +361,7 @@ export function importModeLabel(mode: string): string {
 }
 
 export const modeChangedMessage = 'Import the selected save mode again.'
+export const listChangedMessage = 'The deck list changed during the preview. Preview it again.'
 export const staleImportMessage = 'The deck or catalog changed since the preview. Import the deck list again.'
 export const conflictMessage = 'The deck changed while saving. Try again.'
 export const busyMessage = 'Another change is still saving. Try again in a moment.'

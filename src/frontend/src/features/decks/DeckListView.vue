@@ -9,7 +9,7 @@ import { useFocusRecovery } from '@/shared/focusRecovery'
 
 import DeckConfirmDialog from './DeckConfirmDialog.vue'
 import DeckProblem from './DeckProblem.vue'
-import { conflictMessage, dateLabel, formatLabel, plural } from './presentation'
+import { busyMessage, conflictMessage, dateLabel, formatLabel, plural } from './presentation'
 import { deckListQuery, useOwner, useStoreWorkspace } from './queries'
 
 const owner = useOwner()
@@ -48,6 +48,11 @@ const deleteMessage = ref<string | null>(null)
 let focusFallback: string | null = null
 
 function askDelete(deck: DeckSummary, event: MouseEvent): void {
+  // An answer still in flight would close or relabel a dialog opened for another deck.
+  if (deleteBusy.value) {
+    void announce(busyMessage)
+    return
+  }
   deleting.value = deck
   deleteMessage.value = null
   deleteDialog.value?.open(event.currentTarget instanceof HTMLElement ? event.currentTarget : null)

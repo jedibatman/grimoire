@@ -148,6 +148,29 @@ describe('deck list', () => {
     expect(screen.getByRole('link', { name: 'Elves' })).toBeTruthy()
   })
 
+  it('refuses to open another delete while one is saving', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.delete('/app-api/decks/:id', async () => {
+        await gate
+        return HttpResponse.json({ title: 'Boom' }, { status: 500 })
+      }),
+    )
+    await renderDeckRoute('/decks')
+    await fireEvent.click(await screen.findByRole('button', { name: 'Delete Elves' }))
+    await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm Delete' }))
+    await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete Mono Red Burn' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(announcement.value).toBe('Another change is still saving. Try again in a moment.')
+    release()
+    await waitFor(() => expect(announcement.value).toBe('The deck could not be deleted. Try again.'))
+  })
+
   it('shows not-found when the list read answers a deck-not-found Problem', async () => {
     server.use(http.get('/app-api/decks', () => problem(404, { type: 'urn:grimoire:problem:deck-not-found' })))
     await renderDeckRoute('/decks')

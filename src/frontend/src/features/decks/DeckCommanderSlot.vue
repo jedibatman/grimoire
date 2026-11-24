@@ -7,7 +7,7 @@ import ManaSymbols from '@/shared/cards/ManaSymbols.vue'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
 import DeckConfirmDialog from './DeckConfirmDialog.vue'
-import { conflictMessage, formatLabel, itemGoneMessage, manaTokens } from './presentation'
+import { busyMessage, conflictMessage, formatLabel, itemGoneMessage, manaTokens } from './presentation'
 import { useDeckWorkspace } from './queries'
 
 const context = useDeckWorkspace()
@@ -31,6 +31,11 @@ const removeMessage = ref<string | null>(null)
 let focusFallback: string | null = null
 
 function askRemove(commander: DeckCommander, event: MouseEvent): void {
+  // An answer still in flight would close or relabel a dialog opened for another commander.
+  if (busy.value) {
+    void announce(busyMessage)
+    return
+  }
   removing.value = commander
   removeMessage.value = null
   removeDialog.value?.open(event.currentTarget instanceof HTMLElement ? event.currentTarget : null)

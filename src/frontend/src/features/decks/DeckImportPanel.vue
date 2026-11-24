@@ -17,6 +17,7 @@ import {
   acceptedImportFiles,
   conflictMessage,
   importModes,
+  listChangedMessage,
   modeChangedMessage,
   mutationSummaryText,
   payloadTooLargeMessage,
@@ -153,6 +154,11 @@ async function preview(): Promise<void> {
       : await previewDeckImportFile(context.deckId.value, sent.mode, sent.file, sent.file.name)
   previewing.value = false
 
+  // A deck that is gone or unreadable is true whatever the inputs now say.
+  if (!outcome.ok && (outcome.problem.kind === 'not-found' || outcome.problem.kind === 'decks-unavailable')) {
+    context.replace(outcome.problem)
+    return
+  }
   if (sent.mode !== mode.value) {
     notice.value = { text: modeChangedMessage, tone: 'info' }
     void announce(modeChangedMessage)
@@ -160,6 +166,7 @@ async function preview(): Promise<void> {
   }
   if (sent.source !== source.value || sent.text !== text.value || sent.file !== file.value) {
     // The list changed after the request; its answer describes a list no longer on screen.
+    void announce(listChangedMessage)
     return
   }
   if (!outcome.ok) {

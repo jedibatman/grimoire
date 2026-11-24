@@ -203,9 +203,29 @@ describe('deck import panel', () => {
 
     // The answer has arrived once the button is no longer busy.
     await waitFor(() => expect(button.textContent).not.toContain('(building the preview)'))
+    await waitFor(() => expect(announcement.value).toBe('The deck list changed during the preview. Preview it again.'))
     expect(within(panel()).queryByRole('heading', { name: 'Pending Import Ready' })).toBeNull()
     expect(notice()).toBeNull()
     expect(writes().filter((call) => call.path.endsWith('/apply'))).toEqual([])
+  })
+
+  it('still shows a deck that is gone when its late preview answers after a mode change', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.post(`${importPath}/preview`, async () => {
+        await gate
+        return problem(404, { type: 'urn:grimoire:problem:deck-not-found' })
+      }),
+    )
+    await openPanel()
+    await previewText('1 Sol Ring')
+    await fireEvent.click(within(panel()).getByRole('radio', { name: /Replace all/u }))
+    release()
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Deck Not Found' })).toBeTruthy()
   })
 
   it('forgets a chosen file when the source changes', async () => {

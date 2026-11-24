@@ -119,13 +119,22 @@ function retry(): void {
 const pageRoot = useTemplateRef<HTMLElement>('page-root')
 const heading = useTemplateRef<HTMLElement>('heading')
 
-/** The page heading for a swapped state; inside a shown deck, the Cards heading. */
-function pageFallback(): HTMLElement | null {
-  const cards = problem.value === null && workspace.value !== null ? document.getElementById('deck-canvas-title') : null
-  return cards ?? heading.value
-}
+/**
+ * Which page the view shows. Focus recovery here acts only when this changes; a removal inside a
+ * shown deck is the canvas's or command zone's to recover, so focus never detours through here.
+ */
+const pageState = computed(() => {
+  if (problem.value) {
+    return `problem:${problem.value.problem?.kind ?? 'unexpected'}`
+  }
+  return workspace.value === null ? 'loading' : `deck:${workspace.value.deck.id}`
+})
 
-useFocusRecovery(() => [problem.value, workspace.value], pageRoot, pageFallback)
+useFocusRecovery(pageState, pageRoot, heading)
+
+// The command zone leaves a non-Commander deck with its last commander, taking its own focus
+// recovery with it; the Cards heading follows it.
+useFocusRecovery(showCommanderSlot, pageRoot, () => document.getElementById('deck-canvas-title'))
 </script>
 
 <template>

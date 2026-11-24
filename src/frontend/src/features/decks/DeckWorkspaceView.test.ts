@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/vue'
 import { http, HttpResponse } from 'msw'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 
 import { announcement } from '@/shared/announcer'
 
@@ -285,9 +285,12 @@ describe('deck card menu', () => {
     expect(writes()).toEqual([])
 
     await chooseFromMenu('Sol Ring', 'Remove from deck')
+    const visited = trackFocus()
     await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm Remove' }))
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for Forest' })))
     expect(screen.queryByRole('button', { name: 'Actions for Sol Ring' })).toBeNull()
+    // Focus goes from the card's menu button to its neighbor without a detour through a heading.
+    expect(visited.filter((element) => /^H[1-6]$/u.test(element.tagName))).toEqual([])
     await waitFor(() => expect(announcement.value).toBe('Removed Sol Ring from the deck.'))
 
     await chooseFromMenu('Forest', 'Remove from deck')
@@ -355,6 +358,34 @@ describe('deck card menu', () => {
   })
 })
 
+/** Holds every DELETE to `path` until `release`, then answers an unexpected failure. */
+function holdFailure(path: string): () => void {
+  let release: () => void = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  server.use(
+    http.delete(path, async () => {
+      await gate
+      return HttpResponse.json({ title: 'Boom' }, { status: 500 })
+    }),
+  )
+  return release
+}
+
+/** Records every element that takes focus from now on. */
+function trackFocus(): HTMLElement[] {
+  const visited: HTMLElement[] = []
+  const listener = (event: FocusEvent) => {
+    if (event.target instanceof HTMLElement) {
+      visited.push(event.target)
+    }
+  }
+  document.addEventListener('focusin', listener)
+  onTestFinished(() => document.removeEventListener('focusin', listener))
+  return visited
+}
+
 describe('deck workspace busy and late answers', () => {
   it('refuses a card action while another change is saving, and says so', async () => {
     let release: () => void = () => {}
@@ -383,26 +414,56 @@ describe('deck workspace busy and late answers', () => {
   })
 
   it('announces a removal failure that returns after the dialog was cancelled', async () => {
-    let release: () => void = () => {}
-    const gate = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    server.use(
-      http.delete('/app-api/decks/:id/entries/:entryId', async () => {
-        await gate
-        return problem(409, { type: 'urn:grimoire:problem:deck-conflict' })
-      }),
-    )
+    const release = holdFailure('/app-api/decks/:id/entries/:entryId')
     await openWorkspace()
     await chooseFromMenu('Sol Ring', 'Remove from deck')
     const dialog = screen.getByRole('dialog')
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Remove' }))
     expect(within(dialog).getByRole('button', { name: /Confirm Remove/u }).textContent).toContain('(working)')
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(announcement.value).toBe('')
     release()
 
-    await waitFor(() => expect(announcement.value).toBe('The deck changed while saving. Try again.'))
+    await waitFor(() => expect(announcement.value).toBe('The card could not be removed. Try again.'))
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('announces a commander removal failure that returns after the dialog was cancelled', async () => {
+    const release = holdFailure('/app-api/decks/:id/commanders/:commanderId')
+    await openWorkspace()
+    await fireEvent.click(screen.getByRole('button', { name: "Remove Atraxa, Praetors' Voice as commander" }))
+    const dialog = screen.getByRole('dialog', { name: "Remove Atraxa, Praetors' Voice as commander?" })
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Remove' }))
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(announcement.value).toBe('')
+    release()
+
+    await waitFor(() => expect(announcement.value).toBe('The commander could not be removed. Try again.'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('refuses to open a commander removal while another is saving', async () => {
+    const deck = populatedWorkspace()
+    deck.commanders.push(
+      commander({
+        id: '82000000-0000-4000-8000-000000000002',
+        position: 1,
+        oracleCardId: oracle.thrasios,
+        card: card({ name: 'Thrasios, Triton Hero', displayPrint: null }),
+      }),
+    )
+    resetStore([deck])
+    const release = holdFailure('/app-api/decks/:id/commanders/:commanderId')
+    await openWorkspace()
+    await fireEvent.click(screen.getByRole('button', { name: "Remove Atraxa, Praetors' Voice as commander" }))
+    await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm Remove' }))
+    await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove Thrasios, Triton Hero as commander' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(announcement.value).toBe('Another change is still saving. Try again in a moment.')
+    release()
+    await waitFor(() => expect(announcement.value).toBe('The commander could not be removed. Try again.'))
   })
 
   it('starts a fresh workspace when the route moves to another deck', async () => {
@@ -449,10 +510,12 @@ describe('deck command zone', () => {
 
     await fireEvent.click(within(zone).getByRole('button', { name: "Remove Atraxa, Praetors' Voice as commander" }))
     const dialog = screen.getByRole('dialog', { name: "Remove Atraxa, Praetors' Voice as commander?" })
+    const visited = trackFocus()
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Remove' }))
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove Thrasios, Triton Hero as commander' })),
     )
+    expect(visited.filter((element) => /^H[1-6]$/u.test(element.tagName))).toEqual([])
     await waitFor(() => expect(announcement.value).toBe("Atraxa, Praetors' Voice is no longer a commander."))
 
     await fireEvent.click(screen.getByRole('button', { name: 'Remove Thrasios, Triton Hero as commander' }))
