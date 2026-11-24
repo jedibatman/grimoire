@@ -538,7 +538,7 @@ describe('deck catalog search', () => {
     await searchFor('bolt')
 
     expect(await screen.findByText('1 card found. Choose one to add to Sideboard.')).toBeTruthy()
-    await fireEvent.click(screen.getByRole('button', { name: 'Add Lightning Bolt to Sideboard' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Add to Sideboard: Lightning Bolt' }))
 
     await waitFor(() => expect(announcement.value).toBe('Added 3 copies of Lightning Bolt to Sideboard.'))
     expect(writes()).toEqual([
@@ -561,7 +561,7 @@ describe('deck catalog search', () => {
     await openWorkspace()
     await searchFor('bolt')
     await fireEvent.update(screen.getByLabelText('Quantity'), '0')
-    await fireEvent.click(await screen.findByRole('button', { name: 'Add Lightning Bolt to Mainboard' }))
+    await fireEvent.click(await screen.findByRole('button', { name: 'Add to Mainboard: Lightning Bolt' }))
 
     expect(screen.getByText('Enter a whole number of copies, at least 1.')).toBeTruthy()
     expect(document.activeElement).toBe(screen.getByLabelText('Quantity'))
@@ -573,17 +573,17 @@ describe('deck catalog search', () => {
       ),
     )
     await fireEvent.update(screen.getByLabelText('Quantity'), '4')
-    await fireEvent.click(screen.getByRole('button', { name: 'Add Lightning Bolt to Mainboard' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Add to Mainboard: Lightning Bolt' }))
     expect(await screen.findByText('must be at most 1 in Commander')).toBeTruthy()
   })
 
   it('sets a found card as commander and shows a commander refusal', async () => {
     await openWorkspace()
     await searchFor('bolt')
-    await fireEvent.click(await screen.findByRole('button', { name: 'Set Lightning Bolt as commander' }))
+    await fireEvent.click(await screen.findByRole('button', { name: 'Set as commander: Lightning Bolt' }))
     await waitFor(() => expect(announcement.value).toBe('Lightning Bolt is now a commander.'))
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Set Lightning Bolt as commander' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Set as commander: Lightning Bolt' }))
     expect(await screen.findByText('is already a commander')).toBeTruthy()
   })
 

@@ -209,7 +209,10 @@ describe('deck import panel', () => {
     expect(writes().filter((call) => call.path.endsWith('/apply'))).toEqual([])
   })
 
-  it('still shows a deck that is gone when its late preview answers after a mode change', async () => {
+  it.each([
+    ['gone', 404, { type: 'urn:grimoire:problem:deck-not-found' }, 'Deck Not Found'],
+    ['unavailable', 503, { type: 'urn:grimoire:problem:decks-unavailable', decksState: 'absent' }, 'Decks Not Set Up'],
+  ] as const)('still shows a deck that is %s when its late preview answers after a mode change', async (_, status, body, heading) => {
     let release: () => void = () => {}
     const gate = new Promise<void>((resolve) => {
       release = resolve
@@ -217,7 +220,7 @@ describe('deck import panel', () => {
     server.use(
       http.post(`${importPath}/preview`, async () => {
         await gate
-        return problem(404, { type: 'urn:grimoire:problem:deck-not-found' })
+        return problem(status, body)
       }),
     )
     await openPanel()
@@ -225,7 +228,8 @@ describe('deck import panel', () => {
     await fireEvent.click(within(panel()).getByRole('radio', { name: /Replace all/u }))
     release()
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Deck Not Found' })).toBeTruthy()
+    const shown = await screen.findByTestId('deck-problem')
+    expect(within(shown).getByRole('heading', { level: 2, name: heading })).toBeTruthy()
   })
 
   it('forgets a chosen file when the source changes', async () => {
@@ -305,14 +309,14 @@ describe('deck import panel', () => {
     expect(within(panel()).queryByRole('button', { name: 'Save Changes' })).toBeNull()
   })
 
-  it('keeps the preview and refreshes on a conflict', async () => {
+  it('treats a conflict on apply, which the contract never sends, as an unexpected failure', async () => {
     server.use(http.post(`${importPath}/apply`, () => problem(409, { type: 'urn:grimoire:problem:deck-conflict' })))
     await openPanel()
     await previewText('1 Sol Ring')
     await within(panel()).findByRole('heading', { name: 'Pending Import Ready' })
     await fireEvent.click(within(panel()).getByRole('button', { name: 'Save Changes' }))
 
-    await waitFor(() => expect(notice()).toBe('The deck changed while saving. Try again.'))
+    await waitFor(() => expect(notice()).toBe('The import could not be saved. Try again.'))
     expect(within(panel()).getByRole('heading', { name: 'Pending Import Ready' })).toBeTruthy()
   })
 

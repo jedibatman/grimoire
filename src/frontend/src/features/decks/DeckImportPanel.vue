@@ -15,7 +15,6 @@ import { useUnsavedWork } from '@/shared/unsavedWork'
 import DeckImportPreview from './DeckImportPreview.vue'
 import {
   acceptedImportFiles,
-  conflictMessage,
   importModes,
   listChangedMessage,
   modeChangedMessage,
@@ -229,11 +228,6 @@ async function save(): Promise<void> {
       // The preview mounts on the next render; its heading takes focus after that.
       await nextTick()
       await previewPanel.value?.focusHeading()
-      return
-    case 'deck-conflict':
-      notice.value = { text: conflictMessage, tone: 'error' }
-      void announce(conflictMessage)
-      await context.refetch()
       return
     default:
       await showProblem(problem, 'The import could not be saved. Try again.')

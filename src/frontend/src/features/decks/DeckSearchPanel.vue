@@ -328,8 +328,8 @@ const cardErrors = computed(() =>
             :aria-disabled="busy ? 'true' : undefined"
             @click="add(card)"
           >
-            <!-- The card name is read out but hidden, so the visible label stays inside the name. -->
-            Add <span class="visually-hidden">{{ card.name }}</span> to {{ sectionLabel(section) }}
+            <!-- The visible label starts the accessible name; the card name follows, read out only. -->
+            Add to {{ sectionLabel(section) }}<span class="visually-hidden">: {{ card.name }}</span>
           </button>
           <button
             v-if="isCommanderDeck"
@@ -338,7 +338,7 @@ const cardErrors = computed(() =>
             :aria-disabled="busy ? 'true' : undefined"
             @click="setCommander(card)"
           >
-            Set <span class="visually-hidden">{{ card.name }}</span> as commander
+            Set as commander<span class="visually-hidden">: {{ card.name }}</span>
           </button>
         </div>
       </li>
