@@ -82,6 +82,30 @@ An import that drops a print that collection copies reference completes as usual
 - **Repair.** Editing the group in the browser sends the owner to the catalog search with the re-identification banner, to pick the matching print. Over `/api/v1`, an update of the group without a valid `catalog_print_id` gets `422` on that field and changes nothing. A later import that brings the print back does not relink the copies.
 - **Concurrent saves.** A collection save in flight holds its print with a key-share lock, so finalize waits for that save to commit. If a save is aborted as a deadlock victim twice, it answers `409` (event `1714`) and the owner retries. If the import is ever the one aborted, it fails like any other failed import and retries ([Job And Import Recovery](#job-and-import-recovery)).
 
+## Catalog Replacement And Deck Entries
+
+An import that drops an Oracle card or print that decks reference normally completes. In its finalize transaction, entries and commanders naming a dropped Oracle card are deleted, a dropped exact print is cleared on entries and commanders, which keep their card, section, and quantity, and a banlist entry whose Oracle card is dropped keeps its row with no Oracle card ([Deck Routes](../architecture.md#deck-routes)). No deck event is logged.
+
+**The one collision.** A deck can hold two entries for the same card in the same section: one with exact print X and one with no print. If an import drops X, clearing it would leave two print-less entries, which the unique index `deck_entries_deck_id_section_oracle_card_id_index` forbids. The whole import then rolls back: the previous catalog and every deck row stay as they were, the import's audit is `failed` with an error naming that index, and event `1561` is logged. A `catalog.refresh` job fails the same way on every retry until the deck changes. To recover:
+
+1. Find the pair. This read-only query, run as the database administrator, lists every entry that has a print-less twin:
+
+   ```bash
+   docker exec grimoire-app-db-1 psql -U postgres -d grimoire -c "
+     SELECT d.name AS deck, e.section, o.name AS card, p.set_code, p.collector_number
+     FROM deck_entries e
+     JOIN deck_entries n ON n.deck_id = e.deck_id AND n.section = e.section
+       AND n.oracle_card_id = e.oracle_card_id AND n.catalog_print_id IS NULL
+     JOIN decks d ON d.id = e.deck_id
+     JOIN catalog_oracle_cards o ON o.id = e.oracle_card_id
+     JOIN catalog_prints p ON p.id = e.catalog_print_id
+     ORDER BY deck, card;"
+   ```
+
+   The colliding pair is the one whose print the new catalog data drops.
+2. In that deck's workspace, remove one of the two entries, or merge them: add the exact-print entry's quantity to the print-less entry, then remove the exact-print entry.
+3. Rerun the import: `pnpm jobs retry <id>` for the failed refresh job ([Job And Import Recovery](#job-and-import-recovery)), or rerun the command that started it.
+
 ## Worker
 
 The `worker` service runs the `worker` mode from the same image as web, as the web role, and serves no HTTP. It waits for the readiness gate, registers the four schedules, and starts the job scheduler; it is the only process that runs jobs ([Operations And Jobs](../architecture.md#operations-and-jobs)). Web, `catalog-sync`, and `jobs` only queue work for it.
@@ -93,7 +117,7 @@ The `worker` service runs the `worker` mode from the same image as web, as the w
 
 ## Diagnostics
 
-Logs are single-line JSON on the console with UTC timestamps and fixed event IDs. Specs: [Structured Redacted Local Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-structured-redacted-local-diagnostics) and, for the collection events (`1700`–`1799`), [Collection Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-collection-diagnostics).
+Logs are single-line JSON on the console with UTC timestamps and fixed event IDs. Specs: [Structured Redacted Local Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-structured-redacted-local-diagnostics) and, for the collection events (`1700`–`1799`), [Collection Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-collection-diagnostics). The deck events (`1800`–`1899`) follow the Deck Diagnostics requirement of the [`migrate-decks-and-import` delta](../../openspec/changes/migrate-decks-and-import/specs/delivery-and-operability/spec.md) until that change archives.
 
 | Event ID | Event |
 | --- | --- |
@@ -143,12 +167,17 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1700`–`1703` | Collection shape step, with the expected `manifestVersion`: created (`1700`), verified (`1701`), refused with a fixed `reason` and the differing `objectClass` (`1702`), and refused for `ownership` (`1703`). A refusal precedes the `1205` for the same refusal ([Collection Shape Refusals](#collection-shape-refusals)) |
 | `1710`–`1716` | Collection mutations, with the transport (`api_v1` or `app_api`) and kind (`create`, `update`, or `delete`): committed, with copies added and removed, the resulting group size, and elapsed time (`1710`); refused by validation, with the field keys only (`1711`); a mutation observer that threw after the commit, with the exception type (`1712`, warning); a retry after a deadlock or a failed re-verification, with the attempt and reason `deadlock` or `reverify` (`1713`); retries exhausted and answered with the `409` collection conflict (`1714`, warning); the addressed copy not found (`1715`); and the print-lock backstop, a print foreign-key failure answered as the `catalog_print_id` field error (`1716`, warning) |
 | `1720`, `1721` | Collection unavailable on either transport, as warnings, with the transport and a fixed `reason`: state `absent` (`1720`) or `incompatible` (`1721`) ([Collection States](#collection-states)) |
+| `1800`–`1803` | Deck shape step, with the expected `manifestVersion`: created (`1800`), verified (`1801`), refused with a fixed `reason` (`deck_shape_mismatch` or `deck_name_collision`) and the differing `objectClass` (`1802`), and refused for `deck_ownership` (`1803`). A refusal precedes the `1205` for the same refusal |
+| `1804` | Deck feature unavailable (warning), with the transport (`app_api` or `contract`, a published Decks contract), the state (`absent` or `incompatible`), and the object class that failed: `decks_shape`, `catalog_shape`, `database_marker`, or `probe`. The browser gets `503` `decks-unavailable` with the same state |
+| `1820`–`1825` | Deck editing: a deck created, with whether it imported a list (`1820`), updated (`1821`), or deleted (`1822`); an entry added, updated, or removed, with its section (`1823`); a commander designated or removed, with the commander count (`1824`); and a deadlock retried once, with the mutation kind and the retry's outcome, `committed`, `stale`, or `conflict` (`1825`, warning) |
+| `1850`–`1853` | Deck import: a preview, with the mode, the source (`text`, `file`, or `create`), completeness, row count, and error and warning counts (`1850`); an apply or create-with-import committed, with the mode and the inserted, updated, and deleted counts (`1851`); an apply or create-with-import rejected as stale, with the reason `deck_fingerprint`, `preview_fingerprint`, `catalog_reference`, or `deadlock` (`1852`); and one rejected as incomplete, with the error count (`1853`). `1854`–`1899` are unused |
 | `1900` | Process failure, written to standard error |
 
 - Identity events (`1400`–`1420` and `1430`–`1434`) log under the `Grimoire.Server.Identity` category at information level unless marked as warnings; `1419` is written by `migrate` under its client step's own category. They never carry an email, token, code, cookie, key material, or request parameter apart from the validated client ID. The OpenID Connect handler's own log category is silenced, because its errors carry upstream exception text, and the `OpenIddict` and `Microsoft.IdentityModel` categories log only warnings and errors.
 - Catalog and job events carry, where they apply, the job id, kind, queue, attempt, audit id, counts, and elapsed time. They never carry job arguments or other payloads, file contents, a server-local path beyond its base name, set codes beyond the bounded signal summary, or connection details. Job events log under the `Grimoire.Server.Jobs` category.
 - Request events carry `traceId`, the route template, an outcome (`success`, `client_error`, `server_error`, or `cancelled`), `elapsedMs`, `catalogState`, and `collectionState`. A catalog read on either transport, refused or not, logs only this one event, with the catalog state it saw; nothing logs the search text, filter values, identifiers, or catalog payloads. A collection request records the collection state once its gate has been consulted, so a request refused for its credentials carries none.
 - Collection events never carry a card name, set code, collector number, note, card, print, or owner identifier, a submitted value, or a request body.
+- Deck events (in `src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.Decks.cs`) carry the trace identifier, a fixed outcome, the elapsed time, and otherwise only counts, flags, and tokens from closed sets. They never carry import text, a file name or its contents, a card, deck, or note text, an Oracle card, print, deck, or owner identifier, or a fingerprint.
 - Every `/api/v1/**` and `/api/health` response carries an `X-Trace-Id` header holding the request event's `traceId`, so a public client can quote it while the `errors` envelope stays free of diagnostics.
 - A process failure (`1900`) carries a fixed reason: `migration_connection_missing`, `migration_web_role_missing` (`migrate` without `Platform:WebRole`), `database_refused` (the database guard, the identity shape, or the credential audit refused the database, at startup or after it), `migration_failed`, `promotion_failed` (any other `promote-admin` failure, such as an unreachable database), `configuration_invalid` (including a `migrate` flag such as `--restamp-database-marker` passed to another mode, and any `migrate` argument that is neither one of its flags nor a configuration key, such as a retired flag), `client_manifest_invalid` (`migrate` found no usable `Identity:Issuer`, a malformed client, or an unset secret variable, before any change, or a stored confidential client declared public, before writing any client), or `startup_failed`.
 - A credential-audit refusal (`1205` with reason `credential_audit_failed`) names the failed check as its object class, for example `signing_unprotect`, `encryption_key_size`, or `jwks_key_id`, never key material.
@@ -336,6 +365,17 @@ In the native loop, run `dotnet run --project src/backend/Grimoire.Server --laun
 | `2` | Nothing was queued: an argument other than the three options, an option without its value, or a value that failed validation, such as a path outside `/imports`. The field errors go to standard error. |
 | `1` | A process failure (`1900`), such as `database_refused` when the guard refuses the database. |
 
+## Deck Legality For New Cards
+
+Decks follow the same rule as the card page's notice above. Catalog withholds a card's legality from decks while it may still be Scryfall's pre-release placeholder: when none of the card's gameplay prints is released yet, or when the earliest stored release date of its released gameplay prints falls on or after the UTC day of the catalog data date. Otherwise decks get the stored legality, including when the data date is unknown.
+
+While a card's legality is withheld:
+
+- the deck workspace and its report show the card's legality as **Unavailable**, and the report counts its copies as unavailable rather than not legal;
+- Commander validation gives the `commander_legality_unavailable` warning instead of a legality error, so that card alone does not make a Commander deck invalid.
+
+Nothing in the deck needs fixing. A completed snapshot whose Scryfall data is dated after the release day brings the legality back: the weekly snapshot job does that on its own, and `pnpm catalog:sync` does it now.
+
 ## Job Commands
 
 ```bash
@@ -367,6 +407,19 @@ Retry and cancel work the same from a console job page (`/admin/jobs/:id`) and f
 - **The worker is down.** Queued jobs wait as `available`. `pnpm start --no-build` starts it again, and the backlog drains one job at a time per queue. A schedule missed while it was down is not made up; `pnpm jobs run-schedule <name>` runs one now.
 - **Bootstrap gave up on the write lock.** `catalog-bootstrap` exits `1` after waiting 15 minutes for the catalog write lock (event `1562`) while a worker import or pricing refresh holds it. Wait for that job to finish (`pnpm jobs list --state executing`), then rerun.
 - **Start over.** A reset deletes the database, with every job, audit, and account, and the catalog cache, then starts clean ([Reset And Recovery](#reset-and-recovery)). Run `pnpm catalog:bootstrap` afterward.
+
+## Deck And Banlist Import
+
+The owner's decks and banlists were imported into `grimoire-app` once, on 2026-11-24, with the one-time import tool in [`tools/data-import/`](../../tools/data-import/README.md). Two table groups carried them, each mapped in `tools/data-import/tables.json` against the deck manifest (`DeckShape.v1.json`):
+
+| Group | Tables | Parent Groups |
+| --- | --- | --- |
+| `decks` | `decks`, `deck_entries`, `deck_commanders` | `identity`, `catalog` |
+| `banlists` | `mtg_banlist_snapshots`, `mtg_banlist_entries` | `catalog` |
+
+Both came from the same backup run as the owner's `identity`, `catalog`, and `collection` groups, restored again from that run's kept dump. Both passed `verify` with matching row counts and digests, and no row was dropped or cleared for a catalog row the app no longer had.
+
+There is nothing left to run. The tool refuses a group whose tables already hold rows (`group_not_empty`), so it cannot import these groups again over the app's decks. It stays in the repository only for the groups other active changes still own, and the last of them to finish deletes it. Its README has the commands and refusals.
 
 ## Local Security Boundary
 

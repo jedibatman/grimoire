@@ -10,6 +10,7 @@ TL;DR: Grimoire is a personal trading-card collection manager, with Magic: The G
 | API access | Grimoire's own OAuth2/OIDC provider, the versioned `/api/v1` catalog reads and collection operations, and the interactive API docs at `/api/docs` |
 | Catalog | Search and detail in the browser and over `/api/v1`, with the catalog data date on card detail and a notice when legality may predate a card's release; import from the committed seed, Scryfall, or a server-local file; weekly snapshot, daily pricing, and daily refresh-signal jobs run by the worker |
 | Collection | The collection in the browser at `/cards`, including the add, pack, and re-identification controls on the catalog pages, and over `/api/v1/cards` |
+| Decks | Decks in the browser at `/decks`: sections and commanders, a pasted or uploaded deck list previewed before it is saved in one of three modes, and a report of owned copies, value, mana curve, colors, and legality. Browser routes only; there is no `/api/v1` deck API |
 | Operations | The administrator import API and the catalog and pricing operator console at `/admin` |
 
 Grimoire is local-only: there is no hosted environment, deployment pipeline, or external user, and CI validates without deploying anything. Work in progress is scoped by the [`modernize-grimoire-platform`](openspec/changes/modernize-grimoire-platform/) umbrella change and its child changes under [`openspec/changes/`](openspec/changes/).
@@ -64,7 +65,7 @@ When a current document conflicts with a synced main spec or a generated OpenAPI
 
 ## Known Gaps
 
-- Decks and deck import, analytics (including the collection page's analytics panel and product events), the Commander playtester, and the console's product-access and usage sections are not built. The rules library that decks and the playtester will use, `src/backend/Grimoire.GameRules`, is built but has no consumer yet. Active changes cover them: [`migrate-decks-and-import`](openspec/changes/migrate-decks-and-import/), [`migrate-analytics`](openspec/changes/migrate-analytics/), and [`migrate-commander-playtesting`](openspec/changes/migrate-commander-playtesting/).
+- Analytics (including the collection page's analytics panel and product events), the Commander playtester, and the console's product-access and usage sections are not built. The rules library, `src/backend/Grimoire.GameRules`, has one consumer so far, deck Commander validation; the playtester will be the second. Active changes cover them: [`migrate-analytics`](openspec/changes/migrate-analytics/) and [`migrate-commander-playtesting`](openspec/changes/migrate-commander-playtesting/).
 - There is no mail delivery outside the Development preview ([OD-7](openspec/changes/archive/2026-11-17-establish-dotnet-identity/design.md#open-decisions) in the archived identity design).
 - Scryfall is the only catalog source for metadata, prices, and images; there are no provider-specific boundaries ([decision record 0001](docs/decisions/0001-scryfall-current-catalog-source.md)). Pricing covers the daily refresh and freshness reporting only, with no wider market intelligence and no public pricing API.
 - There is no billing-backed plan catalog, self-serve plan change, checkout, or subscription synchronization.

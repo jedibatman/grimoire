@@ -139,7 +139,7 @@ dotnet run --project src/backend/Grimoire.Server --no-launch-profile -- \
 
 Two tool sets exercise a started `grimoire-validate` stack and never touch `grimoire-app`. Each README has its prerequisites, commands, and pass conditions:
 
-- [`scripts/perf/README.md`](../../scripts/perf/README.md): catalog read and collection timing against fixed budgets, query plan capture, and index admission.
+- [`scripts/perf/README.md`](../../scripts/perf/README.md): catalog read, collection, and deck timing against fixed budgets, query plan capture, and index admission.
 - [`scripts/operations-evidence/README.md`](../../scripts/operations-evidence/README.md): worker fault injection, the limited live Scryfall import and signal check, and the recovery rehearsal.
 
 `pnpm test:scripts` runs their own tests along with the stack-script tests.
@@ -290,6 +290,31 @@ dotnet test --project tests/Grimoire.GameRules.Tests -c Release --explicit only 
 ```
 
 Each test prints its percentiles and its headroom against the budget.
+
+### Deck Tests
+
+`pnpm validate` runs every deck test. To run only them while iterating:
+
+| Tests | Where | Command |
+| --- | --- | --- |
+| Backend | `tests/Grimoire.Server.IntegrationTests/Decks/**`: the parser and its corpus, the report calculator, and Commander validation, plus the PostgreSQL tests of persistence, the banlist reader, editing, import, concurrency, the report service, the browser routes, and catalog replacement | `dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --filter-namespace '*Decks*'` |
+| Catalog support | `tests/Grimoire.Server.IntegrationTests/Catalog/DeckSupport/**`: import resolution and the deck card facts, including withheld legality | `dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --filter-namespace '*DeckSupport*'` |
+| Vitest | `src/frontend/src/features/decks/**` and `src/frontend/src/api/decks.test.ts` | `pnpm --filter @grimoire/frontend exec vitest run src/features/decks src/api/decks.test.ts` |
+| Browser | `src/frontend/e2e/decks-journeys.e2e.ts` and `decks-accessibility.e2e.ts` | `pnpm --filter @grimoire/frontend run release:prepare`, then `pnpm --filter @grimoire/frontend exec playwright test decks-` |
+
+The PostgreSQL tests start their own database containers, so Docker must be running. The browser run starts its own disposable stack, as `pnpm frontend:e2e` does.
+
+Deck fixtures live in `tests/Fixtures/decks/`:
+
+- **`import-corpus/`** holds raw-byte deck lists, grouped by what they exercise (`encoding`, `formats`, `grammar`, `limits`, `quantities`, `scenarios`, `unit-tests`, and `whitespace`). The `.bin` files are invalid UTF-8 on purpose.
+- **`import-corpus.expected.json`** is the parser's expected result for every corpus file. `DeckImportCorpusTests` parses each file and fails on any difference. The file changes only with a reviewed parser or corpus change: regenerate it with the command below, review its diff, and commit it with that change.
+
+  ```bash
+  GRIMOIRE_DECK_CORPUS_WRITE=1 dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release \
+    --filter-class Grimoire.Server.IntegrationTests.Decks.DeckImportCorpusTests
+  ```
+
+- **`deck-catalog.supplement.sql`** adds the cards deck tests need on top of the catalog fixture; the browser suite loads it after the catalog fixture. **`banlists.sql`** holds banlist rows the tests load as the migration role.
 
 ## Contract Regeneration
 
