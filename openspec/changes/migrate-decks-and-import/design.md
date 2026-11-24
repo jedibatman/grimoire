@@ -289,7 +289,7 @@ A `23503` (a catalog row removed after resolution) rolls back and answers stale;
 
 - **This change keeps the read side.** The deck shape creates and verifies the two banlist tables with the `mtg_banlist_entries.oracle_card_id` foreign key, the web role gets `SELECT` only until the rules shape step registers (Decision 3), and the reader is published as `IDeckCommanderBanlistReader`. Playtesting's design agrees: it leaves the banlist shape here, maps the tables in its own context for an insert-only writer, and depends on the `decks` shape row.
 - **Playtesting owns everything else**, including the banlist `INSERT` grant on its step at 900, and may take the banlist shape over through its own change.
-- **Reader:** latest completed snapshot for a format, ordered by effective date descending with nulls last, then `ingested_at` descending; same-second ties stay unordered, as the baseline records. No snapshot yields the baseline banlist-snapshot warning.
+- **Reader:** latest completed snapshot for a format, ordered by effective date descending with nulls last, then `ingested_at` descending, then the snapshot identifier descending, so same-second ties have a stable order (the baseline left them unordered). No snapshot yields the baseline banlist-snapshot warning.
 - **Rows.** Tests and e2e load banlist rows through fixture SQL run by the migration role (`tests/Fixtures/decks/banlists.sql`). The owner's rows arrive through the `banlists` import group (Decision 15). The ingestion scenarios of `mtg-rules-capabilities` belong to playtesting; this change proves the two undated-snapshot reader scenarios.
 
 ### 8. Deck rows across catalog replacement
@@ -738,3 +738,32 @@ The rereview confirmed R9-1 to R9-8 closed and the bounded candidate read equiva
 - **R10-4:** this round is recorded.
 
 Closeout: no material feedback remains.
+
+## Implementation Evidence
+
+Task 8.3 records here each known gap's closing test and every accepted limitation. Per-task evidence stays in `tasks.md`; the scenario map is added by task 9.3.
+
+### Baseline Known Gaps
+
+| Gap | Closing test |
+| --- | --- |
+| `deck-unenforced-apply-token` | `DeckImportApplyTests.AForgedOrMismatchedApplyIsStaleAndChangesNothing` and `ACatalogChangeBetweenPreviewAndApplyIsStale` |
+| `deck-unknown-mode-fallback` | `DeckTransportUploadTests.AnAbsentRepeatedOrUnknownModeIsTheModeProblem` |
+| `deck-cross-table-concurrency` | `DeckConstructionConcurrencyTests` |
+| `deck-cross-store-move` | `DeckImportPreviewTests.IntegrityIssuesComeFirstAndTheUnionKeepsCrossStoreReplacementUnsupported` |
+
+### Accepted Limitations
+
+- **Import performance (Decision 16 exception).** `preview-100` (worst p95 1,471.8 ms against 500 ms) and `apply-replace-all-100` (1,479.1 ms against 750 ms) miss their budgets; the other three workloads pass. The owner accepted the miss on 2026-11-24 ("Record the miss") and kept the budgets and the resolver unchanged. Name resolution normalizes every Oracle card name and face name per request, which explains the cost only in part: the 100-line preview is about twice as slow as the 1,000-line one, likely from a different query plan, unconfirmed. Results and the fixes not taken are in `scripts/perf/README.md`.
+- **Perf signal paths.** A signal during a create or an in-flight delete, and a delete with no timeout, are untested in the deck client (task 6.4).
+- **Kestrel's own body limit.** Tests cover the routing-applied 512 KiB limit through the route table; Kestrel's own enforcement is not covered, and a form read first by antiforgery answers its `400` there rather than `413` (task 5.4).
+- **The 413 in a browser.** Covered by Vitest and the transport tests, not Playwright (task 6.3).
+- **Mocked browser states.** Deck-unavailable, loading, and unexpected states are mocked in the browser from real Problem bodies; the Vitest state tests and the transport `503` tests prove them (task 6.3).
+- **Journeys that cannot fail today.** Commander color validation is never shown in the browser, and lane C's server tests prove the rule; the Playtest link is checked by `href` and the lint import boundary, and its navigation belongs to `migrate-commander-playtesting` (task 6.3).
+- **Stacks view.** Per-card price and legality show only in the grid and list views. The report panel carries the deck value and the legality table in every view, and the deck value needs no ownership (task 8.3).
+- **Banlist Oracle-card null adjustment.** The import tool's adjustment is proven on fakes only; the owner's data had no banlist entries (task 7.2).
+- **Catalog resolver cases.** The privilege-denied (`42501`) path and a Greek final-sigma normalization case are untested (task 4.3).
+- **Indic grapheme counting.** `StringInfo` splits an Indic conjunct (Unicode rule GB9c) in two, so the DEK window and the name and notes limits count such text slightly higher (Decision 13).
+- **Ruleset ownership.** Handed to `migrate-commander-playtesting` task 3.2.
+- **Catalog-replacement collision (OD-3).** The set-null collision stays a whole-import failure, and the one-time import refuses on it; the recovery is in `docs/operations/operations.md`.
+- **Debug-only boundary test.** `GameRulesReferenceBoundaryTests.SignatureRuleReportsExactlyTheProbeViolation` fails in a Debug build and passes in the Release build that `pnpm validate` uses.

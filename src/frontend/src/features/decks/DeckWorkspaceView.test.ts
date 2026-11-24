@@ -631,6 +631,7 @@ describe('deck report', () => {
     await openWorkspace()
     const panel = screen.getByRole('region', { name: 'Ownership And Value' })
     expect(within(panel).getByText('34 of 34')).toBeTruthy()
+    expect(within(panel).getByTestId('deck-value').textContent?.trim()).toBe('$24.50 (partial)')
     expect(within(panel).getByRole('table', { name: 'Mana curve' })).toBeTruthy()
     expect(within(panel).getByRole('table', { name: 'Colors' })).toBeTruthy()
     expect(within(panel).getByRole('table', { name: 'Commander legality' })).toBeTruthy()
@@ -653,7 +654,11 @@ describe('deck report', () => {
 
     expect(within(panel).getByTestId('ownership-unknown').textContent).toContain('Ownership unknown.')
     expect(within(panel).getAllByText('Unknown')).toHaveLength(4)
+    // Value needs no ownership: 1 × $1.50 + 30 × $0.10 + 1 × $20.00, with 2 unpriced copies.
+    expect(within(panel).getByTestId('deck-value').textContent?.trim()).toBe('$24.50 (partial)')
     expect(within(panel).getByRole('table', { name: 'Mana curve' })).toBeTruthy()
+    expect(within(panel).getByRole('table', { name: 'Colors' })).toBeTruthy()
+    expect(within(panel).getByRole('table', { name: 'Commander legality' })).toBeTruthy()
   })
 
   it('says the report is unavailable without one', async () => {

@@ -243,7 +243,7 @@ test.describe('deck workspace', () => {
 
     await panel.getByLabel('Quantity').fill('4')
     await panel.getByRole('button', { name: 'Add to Mainboard: Lightning Bolt', exact: true }).click()
-    await expect(appAnnouncer(page)).toHaveText('Added 4 copies of Lightning Bolt to Mainboard.')
+    await expect(appAnnouncer(page)).toHaveText('Lightning Bolt in Mainboard set to 4 copies.')
     await expect(canvasCounts(page)).toHaveText('1 card · 4 copies')
 
     await panel.getByLabel('Section').selectOption('sideboard')
@@ -420,7 +420,7 @@ test.describe('deck workspace', () => {
     await expect(appAnnouncer(page)).toHaveText('Added 1 copy of Lightning Bolt to Mainboard.')
     await panel.getByLabel('Quantity').fill('3')
     await add.click()
-    await expect(appAnnouncer(page)).toHaveText('Added 3 copies of Lightning Bolt to Mainboard.')
+    await expect(appAnnouncer(page)).toHaveText('Lightning Bolt in Mainboard set to 3 copies.')
     await expect(canvasCounts(page)).toHaveText('1 card · 3 copies')
     expect((await readDeck(page, id)).entries).toMatchObject([{ section: 'mainboard', quantity: 3 }])
 

@@ -325,9 +325,14 @@ public sealed class WebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Contains(lines, static line =>
             line.Contains("\"EventId\":1205", StringComparison.Ordinal) &&
             line.Contains(DatabaseRefusalReasons.UnmarkedPublicSchema, StringComparison.Ordinal));
-        Assert.Contains(lines, static line =>
-            line.Contains("\"EventId\":1900", StringComparison.Ordinal) &&
-            line.Contains("\"reason\":\"database_refused\"", StringComparison.Ordinal));
+        // Another reason here means the host's own stop threw after the refusal, so the
+        // failure message carries every process-failure line in full.
+        var processFailures = lines
+            .Where(static line => line.Contains("\"EventId\":1900", StringComparison.Ordinal))
+            .ToArray();
+        Assert.True(
+            processFailures.Any(static line => line.Contains("\"reason\":\"database_refused\"", StringComparison.Ordinal)),
+            $"Expected a database_refused process failure; got: {string.Join(" | ", processFailures)}");
         Assert.DoesNotContain(lines, static line =>
             line.Contains("test-password", StringComparison.Ordinal) ||
             line.Contains("Password=", StringComparison.OrdinalIgnoreCase));

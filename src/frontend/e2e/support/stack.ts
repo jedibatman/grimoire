@@ -24,11 +24,11 @@ const serverAssembly = 'Grimoire.Server.dll'
 const fixturesRoot = resolve(import.meta.dirname, '..', 'fixtures')
 /** The data-only catalog read fixture shared with the .NET PostgreSQL fixture, loaded after `migrate`. */
 const catalogDataFixture = join(repositoryRoot, 'tests', 'Fixtures', 'catalog', 'catalog.v1.data.sql')
+const deckCatalogSupplement = join(repositoryRoot, 'tests', 'Fixtures', 'decks', 'deck-catalog.supplement.sql')
 /**
  * The data-only collection fixture (its harness users and their groups), loaded after `migrate`
  * and the catalog fixture, whose prints its catalog-backed rows reference.
  */
-const deckCatalogSupplement = join(repositoryRoot, 'tests', 'Fixtures', 'decks', 'deck-catalog.supplement.sql')
 const collectionDataFixture = join(repositoryRoot, 'tests', 'Fixtures', 'collection', 'collection.v1.data.sql')
 const logsRoot = join(outputRoot, 'logs')
 const stateFile = join(outputRoot, 'stack.json')

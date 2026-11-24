@@ -186,9 +186,11 @@ async function preview(): Promise<void> {
 
 async function save(): Promise<void> {
   const current = held.value
-  if (current === null || !current.preview.complete || current.text === null || saving.value) {
+  if (current === null || !current.preview.complete || current.text === null || saving.value || previewing.value) {
     return
   }
+  // Inputs typed while the save is in flight are kept; only what was on screen is cleared.
+  const typed = { text: text.value, file: file.value }
   saving.value = true
   notice.value = null
   const outcome = await applyDeckImport(context.deckId.value, {
@@ -201,8 +203,12 @@ async function save(): Promise<void> {
 
   if (outcome.ok) {
     held.value = null
-    text.value = ''
-    clearFile()
+    if (text.value === typed.text) {
+      text.value = ''
+    }
+    if (file.value === typed.file) {
+      clearFile()
+    }
     const message = `Import saved: ${mutationSummaryText(outcome.data.mutationSummary)}.`
     notice.value = { text: message, tone: 'info' }
     void announce(message)

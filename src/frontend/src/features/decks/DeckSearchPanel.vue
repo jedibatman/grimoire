@@ -132,6 +132,10 @@ async function add(card: CatalogOracleCardSummary): Promise<void> {
     return
   }
   errors.value = {}
+  // The PUT sets the section's quantity, so a card already there is replaced, not added to.
+  const replaces = (context.workspace.value?.entries ?? []).some(
+    (entry) => entry.oracleCardId === card.id && entry.section === section.value,
+  )
   busy.value = true
   const outcome = await putDeckEntry(context.deckId.value, {
     section: section.value,
@@ -142,7 +146,9 @@ async function add(card: CatalogOracleCardSummary): Promise<void> {
   busy.value = false
   const problem = await context.settle(
     outcome,
-    `Added ${plural(copies, 'copy', 'copies')} of ${card.name} to ${sectionLabel(section.value)}.`,
+    replaces
+      ? `${card.name} in ${sectionLabel(section.value)} set to ${plural(copies, 'copy', 'copies')}.`
+      : `Added ${plural(copies, 'copy', 'copies')} of ${card.name} to ${sectionLabel(section.value)}.`,
     `${card.name} could not be added. Try again.`,
   )
   if (problem?.kind === 'validation') {

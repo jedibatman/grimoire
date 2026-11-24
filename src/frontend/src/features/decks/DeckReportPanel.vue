@@ -10,6 +10,25 @@ const props = defineProps<{ report: DeckReport | null }>()
 /** The collection's owned-copy counts were unavailable, so owned and missing are unknown, not zero. */
 const ownershipUnknown = computed(() => props.report !== null && props.report.totalOwnedQuantity === null)
 
+/**
+ * The priced total of every required copy, from the per-card USD anchors. It needs no
+ * ownership, so it still shows when the collection could not be read. Sums in cents.
+ */
+const deckValue = computed(() => {
+  const entries = props.report?.entries ?? []
+  let cents = 0
+  let unpriced = 0
+  for (const entry of entries) {
+    const unit = entry.unitPriceUsd === null ? Number.NaN : Number(entry.unitPriceUsd)
+    if (Number.isFinite(unit)) {
+      cents += Math.round(unit * 100) * entry.requiredQuantity
+    } else {
+      unpriced += entry.requiredQuantity
+    }
+  }
+  return valueText((cents / 100).toFixed(2), unpriced)
+})
+
 function valueText(value: string | null, unpriced: number | null): string {
   if (value === null) {
     return 'Unknown'
@@ -42,8 +61,8 @@ function valueText(value: string | null, unpriced: number | null): string {
         data-testid="ownership-unknown"
       >
         <strong>Ownership unknown.</strong>
-        Your collection could not be read, so owned and missing copies are unknown. Prices, the
-        mana curve, colors, and legality are still shown.
+        Your collection could not be read, so owned and missing copies and their values are
+        unknown. The deck value, mana curve, colors, and legality are still shown.
       </p>
 
       <dl class="report-metrics">
@@ -58,6 +77,12 @@ function valueText(value: string | null, unpriced: number | null): string {
         <div>
           <dt>Missing copies</dt>
           <dd>{{ report.totalMissingQuantity === null ? 'Unknown' : report.totalMissingQuantity }}</dd>
+        </div>
+        <div>
+          <dt>Deck value</dt>
+          <dd data-testid="deck-value">
+            {{ deckValue }}
+          </dd>
         </div>
         <div>
           <dt>Owned value</dt>
