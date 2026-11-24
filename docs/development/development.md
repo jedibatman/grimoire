@@ -297,7 +297,7 @@ Each test prints its percentiles and its headroom against the budget.
 
 | Tests | Where | Command |
 | --- | --- | --- |
-| Backend | `tests/Grimoire.Server.IntegrationTests/Decks/**`: the parser and its corpus, the report calculator, and Commander validation, plus the PostgreSQL tests of persistence, the banlist reader, editing, import, concurrency, the report service, the browser routes, and catalog replacement | `dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --filter-namespace '*Decks*'` |
+| Backend | `tests/Grimoire.Server.IntegrationTests/Decks/**`: the parser and its corpus, the report calculator, and Commander validation, plus the PostgreSQL tests of persistence, the banlist reader, editing, import, concurrency, the report service, the browser routes, and catalog replacement | `dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --filter-namespace 'Grimoire.Server.IntegrationTests.Decks*'` |
 | Catalog support | `tests/Grimoire.Server.IntegrationTests/Catalog/DeckSupport/**`: import resolution and the deck card facts, including withheld legality | `dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --filter-namespace '*DeckSupport*'` |
 | Vitest | `src/frontend/src/features/decks/**` and `src/frontend/src/api/decks.test.ts` | `pnpm --filter @grimoire/frontend exec vitest run src/features/decks src/api/decks.test.ts` |
 | Browser | `src/frontend/e2e/decks-journeys.e2e.ts` and `decks-accessibility.e2e.ts` | `pnpm --filter @grimoire/frontend run release:prepare`, then `pnpm --filter @grimoire/frontend exec playwright test decks-` |

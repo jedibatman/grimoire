@@ -1,6 +1,6 @@
 # Operations
 
-TL;DR: `/health/ready` tells you whether the app can serve, and the catalog and collection states tell you what to run next. The `grimoire-app` stack on `http://localhost:4100` holds your real data: `pnpm reset` refuses to delete a database with users unless you pass `--discard-data`, which writes a backup to `.tmp/backups` first. The `grimoire-validate` stack on `http://localhost:4110` is always disposable. Start, stop, and validation commands are in [Development](../development/development.md). The normative behavior is in the `delivery-and-operability` main spec, especially [Separate Liveness, Readiness, and Catalog Compatibility](../../openspec/specs/delivery-and-operability/spec.md#requirement-separate-liveness-readiness-and-catalog-compatibility).
+TL;DR: `/health/ready` tells you whether the app can serve, and the catalog, collection, and deck states tell you what to run next. The `grimoire-app` stack on `http://localhost:4100` holds your real data: `pnpm reset` refuses to delete a database with users unless you pass `--discard-data`, which writes a backup to `.tmp/backups` first. The `grimoire-validate` stack on `http://localhost:4110` is always disposable. Start, stop, and validation commands are in [Development](../development/development.md). The normative behavior is in the `delivery-and-operability` main spec, especially [Separate Liveness, Readiness, and Catalog Compatibility](../../openspec/specs/delivery-and-operability/spec.md#requirement-separate-liveness-readiness-and-catalog-compatibility).
 
 Commands below use the default `app` profile. Add `--profile validate` to any `pnpm` stack command to act on `grimoire-validate` instead, and replace `grimoire-app` with `grimoire-validate` in container, image, and network names (`grimoire-validate_default`) and port 4100 with 4110, including in `Identity__Issuer`.
 
@@ -74,6 +74,31 @@ A write that finds the readiness gate shut partway through logs reason `collecti
 - **Ownership.** Transfer `cards` to the migration role (`grimoire_migrator`), or before a create, give that role ownership of or `REFERENCES` on `users` and `catalog_prints`, then rerun `migrate`.
 - **A name collision.** Rename or drop the colliding relation or type, then rerun `migrate`.
 
+## Deck States
+
+The deck state comes from `grimoire_platform.shape_versions` on every deck request, with no cache, and is never a readiness input ([Deck Routes](../architecture.md#deck-routes)). The session and request protection are checked first, so an anonymous request gets `401` without the state. Past that, while decks are unavailable, every `/app-api/decks/**` route answers `503` Problem Details (`urn:grimoire:problem:decks-unavailable`) with a `decksState` member, `absent` or `incompatible`, and every deck page shows an in-place unavailable state. Event `1804` logs the object class that failed.
+
+| State | Object Class | Meaning | Remedy |
+| --- | --- | --- | --- |
+| `available` | | The `decks` row names `v1`, the `catalog` row names the catalog manifest this build expects (`v1`), and the database marker has been verified. | None. |
+| `absent` | `decks_shape` | `shape_versions` has no `decks` row: `migrate` has not run the deck shape step on this database. | Run `migrate` (`pnpm start` runs it). |
+| `incompatible` | `decks_shape` | The `decks` row names a version other than `v1`. | Run `migrate`. It stamps `v1` when the five tables match it and refuses otherwise (below). |
+| `incompatible` | `catalog_shape` | The `catalog` row is missing or names a manifest other than `v1`. | Recover the catalog as [Catalog States](#catalog-states) describes; decks recover with it. |
+| `incompatible` | `database_marker` | The database marker has not been verified for this server and database, so the readiness gate is shut. | Check `/health/ready` and follow its `reasonCode` ([Health Endpoints](#health-endpoints)). |
+| `incompatible` | `probe` | The shape rows could not be read, for example after a lost grant. | Check `/health/ready`; once it is ready, run `migrate`, which reapplies the web-role grants. |
+
+Catalog readiness does not matter here: with the catalog `not_ready`, decks still list and render, and an import preview reports `catalog_not_synced`.
+
+**Deck shape refusals.** `migrate`'s deck shape step creates the five deck and banlist tables on a database with none of them, or verifies all five exactly against `DeckShape.v1.json`, then stamps the `decks` row. It never alters a table it finds, and its checks also run in the read-only preflight, so a refusal comes before any step writes. Each refusal logs `1802` or `1803`, then `1205` with the same `reason` and `objectClass`, then `1900` `database_refused`, and `migrate` exits `1`.
+
+| Event | Reason | Object Class | Cause |
+| --- | --- | --- | --- |
+| `1802` | `deck_shape_mismatch` | The differing object class, or `table` for a partial set | Some but not all five tables exist, or an existing table differs from v1. |
+| `1802` | `deck_name_collision` | `index` or `type` | Before a create, another relation in `public` holds the name of an index the create would add, or a standalone type holds a table's name. |
+| `1803` | `deck_ownership` | `ownership` | The migration role does not own an existing deck or banlist table, or it neither owns nor holds `REFERENCES` on `users`, `catalog_oracle_cards`, or `catalog_prints`. |
+
+The recovery matches [Collection Shape Refusals](#collection-shape-refusals): undo the hand change (`\d public.decks` and the other four tables in `psql`), transfer ownership to `grimoire_migrator` or grant it `REFERENCES`, or rename or drop the colliding relation or type, then rerun `migrate`. On the `validate` profile, `pnpm reset --profile validate` is quicker.
+
 ## Catalog Replacement And Collection Copies
 
 An import that drops a print that collection copies reference completes as usual; collection rows never make it refuse or warn. In its finalize transaction, `ON DELETE SET NULL` clears `catalog_print_id` on every affected copy of every owner ([Collection Mutations And Concurrency](../architecture.md#collection-mutations-and-concurrency)). No collection event is logged; the logs show only the import's own events, such as `1560` for a completed import.
@@ -86,24 +111,26 @@ An import that drops a print that collection copies reference completes as usual
 
 An import that drops an Oracle card or print that decks reference normally completes. In its finalize transaction, entries and commanders naming a dropped Oracle card are deleted, a dropped exact print is cleared on entries and commanders, which keep their card, section, and quantity, and a banlist entry whose Oracle card is dropped keeps its row with no Oracle card ([Deck Routes](../architecture.md#deck-routes)). No deck event is logged.
 
-**The one collision.** A deck can hold two entries for the same card in the same section: one with exact print X and one with no print. If an import drops X, clearing it would leave two print-less entries, which the unique index `deck_entries_deck_id_section_oracle_card_id_index` forbids. The whole import then rolls back: the previous catalog and every deck row stay as they were, the import's audit is `failed` with an error naming that index, and event `1561` is logged. A `catalog.refresh` job fails the same way on every retry until the deck changes. To recover:
+**The collision.** A deck can hold several entries for the same card in the same section, one per exact print plus at most one with no print. If an import clears prints so that two of them end up with no print, the unique index `deck_entries_deck_id_section_oracle_card_id_index` forbids it. That happens when an entry with no print has a twin whose print the import drops, or when the import drops the prints of two twins at once. The whole import then rolls back: the previous catalog and every deck row stay as they were, the import's audit is `failed` with an error naming that index, and event `1561` is logged. A `catalog.refresh` job fails the same way on every retry until the deck changes. To recover:
 
-1. Find the pair. This read-only query, run as the database administrator, lists every entry that has a print-less twin:
+1. Find the entries. The audit's error names only the index, not the deck. This read-only query, run as the database administrator, lists every deck, section, and card with more than one entry, with how many have no print and the prints the others name:
 
    ```bash
    docker exec grimoire-app-db-1 psql -U postgres -d grimoire -c "
-     SELECT d.name AS deck, e.section, o.name AS card, p.set_code, p.collector_number
+     SELECT d.name AS deck, e.section, o.name AS card, count(*) AS entries,
+       count(*) FILTER (WHERE e.catalog_print_id IS NULL) AS without_print,
+       string_agg(p.set_code || ' ' || p.collector_number, ', ') AS prints
      FROM deck_entries e
-     JOIN deck_entries n ON n.deck_id = e.deck_id AND n.section = e.section
-       AND n.oracle_card_id = e.oracle_card_id AND n.catalog_print_id IS NULL
      JOIN decks d ON d.id = e.deck_id
      JOIN catalog_oracle_cards o ON o.id = e.oracle_card_id
-     JOIN catalog_prints p ON p.id = e.catalog_print_id
+     LEFT JOIN catalog_prints p ON p.id = e.catalog_print_id
+     GROUP BY e.deck_id, d.name, e.section, e.oracle_card_id, o.name
+     HAVING count(*) > 1
      ORDER BY deck, card;"
    ```
 
-   The colliding pair is the one whose print the new catalog data drops.
-2. In that deck's workspace, remove one of the two entries, or merge them: add the exact-print entry's quantity to the print-less entry, then remove the exact-print entry.
+   The colliding group is the one where the new catalog data drops one or more of the listed prints and would leave more than one entry with no print.
+2. In that deck's workspace, keep at most one entry of the group that has no print or whose print is dropped: add the others' quantities to it, then remove them.
 3. Rerun the import: `pnpm jobs retry <id>` for the failed refresh job ([Job And Import Recovery](#job-and-import-recovery)), or rerun the command that started it.
 
 ## Worker

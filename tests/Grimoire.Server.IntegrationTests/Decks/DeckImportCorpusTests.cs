@@ -18,7 +18,7 @@ namespace Grimoire.Server.IntegrationTests.Decks;
 /// run this class with <c>GRIMOIRE_DECK_CORPUS_WRITE=1</c>, review the diff of the
 /// expectation file, and commit it with the change:
 /// <code>
-/// GRIMOIRE_DECK_CORPUS_WRITE=1 dotnet test tests/Grimoire.Server.IntegrationTests -c Release -- --filter-class Grimoire.Server.IntegrationTests.Decks.DeckImportCorpusTests
+/// GRIMOIRE_DECK_CORPUS_WRITE=1 dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --filter-class Grimoire.Server.IntegrationTests.Decks.DeckImportCorpusTests
 /// </code>
 /// </para>
 /// </summary>
