@@ -1,35 +1,43 @@
+## Status
+
+**Active; re-scoped 2026-11-24.** The program began on 2026-07-20 as a migration from the Elixir/Phoenix app to a .NET 11 and Vue 3 app. Since 2026-11-24 the repository is one app: `establish-canonical-app` deleted the old app (readable at the Git tag `phoenix-final`), made the app create and own its database, and imported the owner's identity, catalog, and collection data into the `grimoire-app` project. What remains is three feature children, the retirement of the import tool, and an owner decision on the old data stores. Design section "Re-scope (2026-11-24)" has the details; `tasks.md` holds the current state.
+
 ## Why
 
-Grimoire's current Phoenix system has grown into a capable but tightly coupled application whose browser UI, public API, identity provider, background work, and a large deterministic MTG rules engine all migrate together. Its 7,500-line bespoke planning corpus also mixes active intent, stale status, implementation evidence, and history, so the repository needs an OpenSpec-governed modernization program before a safe stack replacement can begin.
+Grimoire's old Phoenix app coupled its browser UI, public API, identity provider, background work, and a large rules engine, and its bespoke planning corpus mixed intent, stale status, and history. The program put OpenSpec in charge of change tracking, baselined current behavior, and rebuilt the app on .NET 11 and Vue 3 through bounded child changes. The umbrella keeps the child boundaries, the program-wide rules, and the owner decisions in one place until the last child archives.
 
 ## What Changes
 
-- Establish OpenSpec as the sole structured change-lifecycle and active-work authority before any implementation child merges; Git remains raw implementation history, and only authentic OpenSpec changes enter the OpenSpec archive.
-- Baseline the current product behavior from code, schemas, tests, and generated contracts before using it as the migration parity oracle.
-- **BREAKING** Replace the Elixir/Phoenix/LiveView runtime with a .NET 11 modular-monolith backend and a Vue 3 + Vite TypeScript application, delivered from one same-origin Docker artifact run by local Compose and shaped for a future release.
-- Preserve PostgreSQL 16 and stable data identifiers while the bootstrap inspects required legacy shapes read-only, target features evolve against isolated data, and reviewed EF Core migrations touch the canonical database only at final cutover.
-- Preserve the canonical user, ownership, entitlement, OAuth scope, and no-email-auto-merge invariants while replacing the browser session and first-party OAuth/OIDC implementation.
-- Expand explicit target browser/API contracts for behavior that currently exists only inside LiveView, while retaining the versioned bearer-token `/api/v1` boundary for parity, local automation, and future clients; no external compatibility population is currently known.
-- Build independently archivable target-stack vertical slices on an isolated local target database, compare them with the normative capabilities and Phoenix reference offline, and perform one deliberate owner-operated local cutover with forced reauthentication after the target is complete.
-- Replace roadmap/owner-plan documentation with current-state architecture, development, operations, security, API, and accepted-decision documentation; retain raw implementation history in Git and OpenSpec archives.
-- **BREAKING** Remove the bespoke `docs/planning/**` owner-plan corpus and the standalone future-work roadmap only after verified requirements, durable decisions, active work, and explicit dispositions have OpenSpec homes.
+Done (history):
+
+- OpenSpec governs all active work; the bespoke planning corpus is deleted and frozen out.
+- Current behavior was baselined into eight stack-neutral capabilities before rebuilding.
+- The app runs as one .NET 11 modular monolith with a Vue 3 + Vite frontend, served from one image by local Compose, with its own identity provider, catalog, ingestion and jobs, collection, and rules library.
+- The app creates and verifies its own database schema, and the owner's identity, catalog, and collection data arrived once through the import tool (2026-11-24). Old sessions, tokens, and OAuth clients were never carried over; the owner signed in again.
+- The Phoenix app and its tooling are deleted; current docs describe one app.
+
+Remaining:
+
+- Archive `migrate-analytics`, `migrate-decks-and-import`, and `migrate-commander-playtesting`, each importing its own table groups once, or recording the owner's skip, before it archives.
+- The last import-owning child to archive deletes `tools/data-import/`, removes the "One-Time Data Import" requirement, and removes the tool's other references, after the owner confirms every group.
+- Record the owner's decision on the retained old data stores (design Open Decisions, P-OD-1), and carry it out only if the owner approves.
+- Final validation, broad review, and archive with `--skip-specs`.
+
+Retired on 2026-11-24, with reasons in the design: the in-place cutover (`cut-over-and-retire-phoenix`, tasks 6.1–6.4), replaced by `establish-canonical-app`; and the old-secret purge (`purge-legacy-auth-secrets`, tasks 7.1–7.2), because the app never received those secrets and the remaining copies sit in stores the owner keeps and in backups the owner made outside Git.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `modernization-program-contract`: A transient, active-change-only contract for characterization, child ownership, one-writer migration, review, rollback, identity point-of-no-return, legacy disposition, and archive gates. This delta is intentionally archived with `--skip-specs`; each child owns and syncs the enduring capabilities it makes true.
+- `modernization-program-contract`: a transient contract for child ownership, the old-behavior reference rule, the import tool's lifetime, retained owner stores, review and commits, and the archive mode. It never syncs: the umbrella archives with `--skip-specs`, and each child syncs the enduring capabilities it makes true.
 
 ### Modified Capabilities
 
-<!-- No main OpenSpec capabilities exist yet. Current product behavior will first be
-     baselined from executable evidence, then later slice changes will modify those
-     capabilities rather than treating the bespoke plans as requirements. -->
+None. Every enduring capability belongs to a child.
 
 ## Impact
 
-- Affected runtime surfaces: `src/lib/**`, `src/config/**`, `src/priv/**`, `src/assets/**`, Mix tasks, Phoenix routes/LiveViews/controllers, Oban workers, and the deterministic MTG rules engine.
-- Affected contracts: browser routes, browser-only LiveView behavior, `/api/v1`, OpenAPI 3.1, OAuth 2.0/OpenID Connect endpoints, session behavior, job semantics, and PostgreSQL schema ownership.
-- Affected delivery surfaces: `Dockerfile*`, `docker-compose.yml`, `.github/workflows/**`, Playwright, local setup, a CI-built release-shape image, health checks, and local diagnostics with optional telemetry export.
-- Affected documentation: `README.md`, `AGENTS.md`, `docs/architecture.md`, `docs/catalog-source-roadmap.md`, and `docs/planning/**`.
-- Repository-owner approval to execute this task graph was recorded on 2026-07-20. Remote hosting, deployment infrastructure, and production operations remain out of scope and require a later OpenSpec proposal if they become relevant.
+- Remaining code and data scope lives in the three active children and their own write sets.
+- The umbrella itself edits only `openspec/changes/modernize-grimoire-platform/**`, plus, in its archive commit, the current-document links that point at it (`README.md`).
+- Owner data: nothing here starts, stops, writes, or deletes `grimoire-db-1`, `grimoire_postgres-data`, `grimoire-oidc-1`, the kept dumps under `.tmp/data-import/`, `tmp/backups/`, `.env`, or the backups made outside Git during the program, and nothing deletes or overwrites the existing `.tmp/` folders listed in P-OD-1, without the owner's explicit decision (P-OD-1). New output from import-tool runs (`.tmp/data-import/`) and validation runs (for example `.tmp/validate`, `.tmp/e2e`) is allowed.
+- Repository-owner approval to run the program was recorded on 2026-07-20. Remote hosting, deployment, and production operations stay out of scope.

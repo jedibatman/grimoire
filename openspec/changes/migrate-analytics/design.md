@@ -1,177 +1,187 @@
+## TL;DR
+
+This change adds analytics to the app: daily collection value snapshots captured after every collection change, the premium dashboard at `/analytics`, product events from the collection and catalog pages, the console's product-access and usage sections, and the `grant-analytics` recovery command. The pure rules already landed (Slice 2). Every upstream dependency has archived, so nothing waits except the order of lanes.
+
+- **Own the tables.** A version 1 manifest for three tables; a `migrate` step at 850 creates or verifies them. No adoption, no upgrade.
+- **No identity work.** Identity v1 already omits `users.analytics_access`, and the import tool drops the column (both from `establish-canonical-app`), so identity persistence is untouched; the only identity delta adds `grant-analytics` to one scenario's mode list.
+- **Port behavior, not bytes.** The old app (tag `phoenix-final`) describes what analytics does. Its tests become ordinary .NET and Vue tests; the committed vector files become app-owned expectations; nothing compares against the old app. Bugs are fixed, and each difference is in Decision 16, Behavior Changes.
+- **Import the owner's analytics rows once** through an `analytics` table group (3 snapshots, 631 positions, and 607 product events in the owner's backup). The owner's run comes before the capture subscriber and the Vue dashboard reach `main`, because any snapshot or event written in the app first makes the group refuse (Decision 21).
+- **Work in parallel lanes** with disjoint files (Decision 20): a freeze, then wave A (cleanup, persistence, entitlement), then wave B (capture, events and usage, dashboard) beside the import lane, then the Vue lanes, each committed as soon as it passes review.
+
+## Re-scope (2026-11-24)
+
+**Why.** The owner's direction of 2026-11-23 and 2026-11-24 changed the ground this plan stood on:
+
+- the old app is deleted and readable only at the `phoenix-final` tag; it is a behavior reference, not an oracle, so the plan ports behavior, fixes bugs, and records each difference;
+- the code, docs, specs, and plans describe one app in its own terms; `pnpm check:naming` enforces that outside `openspec/changes/**`, with a temporary exemption for this change's in-flight paths;
+- the app creates and owns its database; nothing adopts existing tables, and the owner's data comes in once per table group through `tools/data-import/`;
+- integrate early and often.
+
+At the same time, every dependency this plan waited on has landed: `migrate-catalog-ingestion-operations` and `migrate-collection` archived on 2026-11-23 (the console, the Operations job seam, `ICollectionReader`, `ICollectionMutationObserver`, and the Vue `collection` and `admin` features), and `establish-canonical-app` archived on 2026-11-24 (canonical names, identity v1 without `analytics_access`, the database guard, and the import tool, with the owner's `identity`, `catalog`, and `collection` groups imported).
+
+**What changed in this plan:**
+
+| Area | Before | Now |
+| --- | --- | --- |
+| Identity | lane I: identity manifest v2 dropping `users.analytics_access`, a v1 upgrade in the identity step, a lock timeout, readiness and command version checks, and an `identity-and-access` MODIFIED delta | nothing in identity persistence: identity v1 already omits the column and the import tool drops it (OD-1 is satisfied); lane I and events 2001–2004 are gone, and the identity delta only names `grant-analytics` among the writing one-shot modes (Decisions 1 and 15) |
+| Data | create, or verify and stamp `adopted` on a database built by the old migrations; cutover adopts canonical rows | create or verify the app's own v1 shape only; the owner's rows arrive through the `analytics` import group (Decisions 3 and 21) |
+| Evidence | a differential harness (`scripts/target/analytics-parity/`, `reference.exs` through `mix`, two parity databases) and golden vectors regenerated from the old functions | behavior tests ported from the old app's tests (read with `git show phoenix-final:<path>`), the three committed vector files kept as app-owned expectations, and the Behavior Changes table (Decisions 16 and 18) |
+| Names | `ITargetMigrationStep`, `TargetMigrationStepOrder`, `TargetAdoptedTable`, `target_shape_versions`, `TargetDiagnosticEvents*`, `pnpm target:*`, `docs/*/target-*.md`, `ElixirDecimal` | `IMigrationStep`, `MigrationStepOrder`, `OwnedTable`, `grimoire_platform.shape_versions`, `DiagnosticEvents*`, `pnpm validate`, `docs/development/development.md` and `docs/operations/operations.md`, `ContextDecimal` |
+| Spec deltas | requirements titled "Target …" and scoped "on the target application", a MODIFIED identity requirement that no longer exists | canonical titles and wording; a MODIFIED "Operator Console And Recovery" replaces its "until the analytics capability provides them" sentence (Decision 1) |
+| Recovery command | `grant-analytics <email>` through `pnpm target:grant-analytics`, exit `1` for an unknown email and `2` for usage | `grant-analytics --email <address>`, run like `promote-admin` in the web container, with `promote-admin`'s exit codes: `2` for no such user, `1` for a process failure (Decision 11) |
+| Sequencing | slices gated on ingestion's Slice 5, ingestion's archive, collection's task 3.4, and collection's archive | all unblocked; lanes regrouped into waves with disjoint files, and the capture subscriber and Vue dashboard wait only for the owner's import (Decision 20) |
+| Existing code | `reference.exs`, `ElixirDecimal`, comments citing the old app and this design, a reservation comment naming the identity upgrade | lane N deletes the script, renames the type, and rewrites the comments; the freeze rewrites the reservation (Decisions 17 and 20) |
+
+**What stays.** Capture inline after commit with the per-owner lock and read after the lock, the same-day retry job with payload redaction, the position key, the dashboard read model and decimal semantics, valuation freshness, the event vocabulary and browser submission, entitlement and product access through `IAccountAccessDirectory`, the usage projection, the browser transport, the Vue design, diagnostics block 2000–2099, step order 850, budgets, and the owner's fix-forward decision.
+
+**Tasks.** Slices 1 and 2 stay done. Task 1.6 runs an independent plan review of this re-scope before any new apply work; the remaining tasks are re-sliced in Decision 20.
+
 ## Context
 
-`migrate-analytics` is umbrella child 5.4 (`openspec/changes/modernize-grimoire-platform/`, Decision 2, the "persisted `analytics_access`" and "admin/analytics recovery Mix tasks" compatibility rows, and task 5.4). It builds on the archived `bootstrap-dotnet-platform`, `establish-dotnet-identity`, and `migrate-catalog-read-api` children, and on two active children: `migrate-catalog-ingestion-operations` (the Operations job seam and the `/admin` console) and `migrate-collection` (the `cards` table and its published contracts). This is a draft. Its apply is gated as Decision 2 describes.
+`migrate-analytics` is umbrella child 5.4 (`openspec/changes/modernize-grimoire-platform/`, Decision 2 and task 5.4).
 
-**What exists today (2026-11-21):**
+**What exists today** (checked against the code on 2026-11-24):
 
-- **Target features:** `Accounts`, `Catalog`, and `Operations`, with `Collection` and `Decks` planned. There is no `Analytics` feature, no analytics table mapping, and no `/analytics` or `/app-api/analytics/**` route.
-- **Accounts:**
-  - `ICurrentUserAccessor.GetRequired()` returns `CurrentUser(UserId, IsAdministrator, ProductTier, Locale)`, read from the persisted user on every request.
-  - `AccountsPolicies.AnalyticsCapability` (`ProductCapability:analytics`) is registered and requires the `premium` tier of the persisted user. `AccountsPolicies.InternalAdministrator` reads administrator status the same way.
-  - `IAccountAccessService.UpdateAsync(userId, AccountAccessChange(IsAdministrator?, ProductTier?))` takes the administrators advisory lock, refuses a change that would remove the final administrator (`FinalAdministrator`), refuses an unknown tier (`UnknownProductTier`), and reports `Updated`, `Unchanged`, or `UserNotFound`. It has no browser caller yet. There is no published lookup by email.
-  - `public.users` is adopted through `LegacyIdentityShape.v1.json`. `analytics_access` stays in that shape, unmapped, "and `migrate-analytics` owns its removal" (archived identity design). `LegacyIdentityShapeDdl.CreateSql` creates it, so every developer, test, and e2e target database today is at identity v1 with a `created` marker.
-  - Four places compare the identity manifest version: `IdentityShapeStep` (`RequireSupportedMarkerVersion`, then `run.StampMarkerAsync`, which writes nothing on a `Verify` run), `AccountsReadinessCheck` (refuses a marker naming another version), `AdministratorPromotionCommand` (refuses the same), and `LegacyIdentityInspectionRunner`, which compares the preserved Phoenix database with the current manifest.
-- **Operations** (ingestion Slices 2–3, landed): `grimoire_operations.jobs`, Quartz, `IJobEnqueuer` (enqueue on the caller's `READ COMMITTED` transaction, schedule as its last statement), `IJobHandler<TArgs>` with `JobExecution.CompleteAsync` on the handler's final transaction, `IJobReader` (including `CountAsync(kind, state)`), and `OperationsRegistration.AddJobKind`, where a feature declares its kind, queue, attempts, and whether administrator recovery applies. `jobs.kind` has no check constraint.
-- **Ingestion, not yet landed:** Slice 5 adds the `/admin` console (`POST /app-api/admin/operations/console`), the Vue `admin` feature, and the `isAdministrator` session-status flag. Its synced console requirement says product access, usage, and analytics-snapshot diagnostics stay absent "until the analytics capability provides them on the target".
-- **Collection, planned** (approved plan, apply after ingestion archives):
-  - `ICollectionReader` serves an owner's grouped summaries and aggregates;
-  - `ICollectionMutationObserver` is called after commit with the owner id and the mutation kind (`create`, `update`, `delete`), and an observer exception is logged (event 1712) and never undoes the mutation;
-  - `ICatalogPricingFreshness` and `ICatalogDisplayFormatting` become published Catalog contracts;
-  - the browser JSON casing convention: a browser-only resource with no public counterpart uses camelCase.
-- **Persistence and diagnostics:** step orders 300–650 are in use, plus catalog 700, collection 750, and decks 800. Event blocks 1000–1499 and 1900 are in use, 1500–1699 belong to ingestion, 1700–1799 to collection, and 1800–1899 to decks. This child takes step order 850 and block 2000–2099; `migrate-commander-playtesting` takes order 900 and block 2100–2199 (Decision 2's reservation table).
-- **Operations:** a queue exists for every queue a declared kind names (`OperationsScheduler` builds one queue job per `kinds.Queues` entry), and each queue runs one job at a time. The worker composes every feature module; only hosted services are gated by mode. `JobSummary` carries `Args` and `UniqueKey`, which ingestion's planned `jobs list` and console job views would print.
-- **Frontend:** features may not import one another and compose in `src/app`. API adapters are reached only through `src/api/index.ts`. Lazy groups have gzip budgets in `scripts/check-bundle-budgets.mjs`, and the script fails on JavaScript outside every group.
-- **Phoenix reference** (frozen, read only):
-  - **Snapshots and dashboard queries:** `src/lib/grimoire/analytics.ex` and `analytics/{snapshot,snapshot_position}.ex`. Capture reads the grouped collection outside any transaction, then upserts the header (`FOR UPDATE`, then insert with `ON CONFLICT`), deletes the old positions, and inserts all new positions in one `insert_all`.
-  - **Post-mutation capture:** `Grimoire.Collection.capture_snapshot_after_write/2`, called synchronously after create, update, and delete, ignoring the result.
-  - **Product events:** `src/lib/grimoire/instrumentation.ex` and `instrumentation/product_event.ex`, called server-side from `card_live/{index,show,form}.ex` and `catalog_live/{index,show}.ex`. The device class comes from a browser-computed connect parameter (`classifyDevice` in `src/assets/js/app.js`).
-  - **Entitlement:** `Grimoire.Accounts` product-tier capabilities (`premium` grants `:analytics`), `GrimoireWeb.UserAuth.require_product_capability/2` and its LiveView hook, and the layout and collection-index links shown only to entitled users.
-  - **Dashboard:** `src/lib/grimoire_web/live/analytics_live/index.ex` (route `/analytics` in `live_session :require_authenticated_user`).
-  - **Console:** the product-access and usage sections of `src/lib/grimoire_web/live/admin_live/index.ex`.
-  - **Recovery:** `src/lib/mix/tasks/users.grant_analytics.ex`.
-  - **Schema:** migrations `20260331193000_create_product_events`, `20260401000000_create_collection_value_snapshots`, `20260401001000_add_analytics_access_to_users`, and `20260402083500_add_product_tier_to_users`.
-  - **No analytics Oban worker exists.** Snapshot capture is always synchronous.
+- **Features:** `Accounts`, `Analytics`, `Catalog`, `Collection`, `Decks` (in flight), and `Operations`.
+- **Analytics:** `Features/Analytics/Internal/AnalyticsModule.cs` (empty registrations), eleven rule files under `Internal/Rules/**` (`ElixirDecimal`, `AnalyticsText`, and the position key, capture assembly, history, usage merge, movement, concentration, division, display, and product-event rules), their tests under `tests/Grimoire.Server.IntegrationTests/Analytics/**`, the vector files `tests/Fixtures/analytics/{position-keys,dashboard-vectors,event-vectors}.json`, the generator `scripts/target/analytics-parity/reference.exs`, architecture-test registrations, and the reserved block in `Infrastructure/Diagnostics/DiagnosticEvents.Analytics.cs` (sub-blocks 2000–2079, 2080–2099 reserved; its comment still names the identity upgrade and this design).
+- **Accounts:** `ICurrentUserAccessor.GetRequired()` returns `CurrentUser(UserId, IsAdministrator, ProductTier, Locale)` from the persisted user. `AccountsPolicies.AnalyticsCapability` (`ProductCapability:analytics`) requires the `premium` tier. `IAccountAccessService.UpdateAsync` takes the administrators lock and reports `Updated`, `Unchanged`, `UserNotFound`, `FinalAdministrator`, or `UnknownProductTier`; it has no browser caller. There is no lookup by email. The session status (`Internal/Http/AccountTransportModels.cs`, `AccountEndpoints.cs`) carries `isAdministrator`.
+- **Identity:** `IdentityShape.v1.json` has no `analytics_access` (`ShapeManifestTests` asserts it), and `tools/data-import/tables.json` drops the column from `users`. The main spec "Identity Persistence And Database Guard" states both.
+- **Collection** (archived 2026-11-23): `ICollectionReader.ReadAsync(ownerId)` returns `CollectionReadResult.Available(Groups, Aggregates)` or `Unavailable(State)`; `CollectionGroup` carries the representative id, print, game, name, set code, collector number, finish, condition, notes, copy count, unit price, estimated value, and valuation status. `ICollectionMutationObserver.OnCommittedAsync(ownerId, kind)` is called after commit by `CollectionMutationNotifier`, which logs an observer failure as event `1712` and never undoes the mutation; no subscriber is registered. `CollectionModule` registers everything without a mode gate. The collection's write path trims names, collector numbers, and notes.
+- **Catalog:** `ICatalogPricingFreshness`, `IDisplayLocaleResolver`, and `ICatalogDisplayFormatting` (`FormatCurrency`, `FormatDateTime`; no date-only member).
+- **Console** (archived with ingestion): Catalog-owned routes under `/app-api/admin/**` in `Features/Catalog/Internal/Admin/CatalogAdminEndpoints.cs`, the Vue `admin` feature, and the session flag `isAdministrator`. The main spec "Operator Console And Recovery" says product access, usage, and analytics-snapshot diagnostics stay absent "until the analytics capability provides them".
+- **Operations:** `JobKind(Kind, Queue, ArgsVersion, AdministratorRecovery, MaxAttempts)` with no redaction member; `JobSummary` carries `Args` and `UniqueKey`; `IJobReader` has `GetAsync`, `ListAsync`, and `CountAsync(kind, state)`; `OperationsRegistration.AddJobKind`; one queue job per declared queue.
+- **Persistence:** `MigrationStepOrder` has identity shape 300, identity migrations 400, credentials 500, clients 600, Operations 650, catalog shape 700, and collection shape 750; decks takes 800 (its task 3.1) and playtesting 900. Shape steps create or verify and record `grimoire_platform.shape_versions` rows; tables are `OwnedTable` registrations.
+- **Diagnostics:** blocks in use 1000–1721 and 1900; 1800–1899 is reserved for decks, 2000–2099 for this change, and 2100–2199 is planned by playtesting.
+- **Runtime modes:** `Web`, `Migrate`, `PromoteAdmin`, `Worker`, `CatalogBootstrap`, `CatalogSeedRefresh`, `CatalogSync`, and `Jobs`. `promote-admin --email <address>` runs in the web container (`docker exec grimoire-app-web-1 dotnet Grimoire.Server.dll …`) with exit codes `0`, `2` (no such user), and `1` (process failure); it has no package script.
+- **Frontend:** features `accounts`, `admin`, `catalog`, `collection`, and `home`; budgets `initial`, `catalog`, `accounts`, `admin`, and `collection` in `src/frontend/scripts/check-bundle-budgets.mjs`; `src/shared/collectionUrlContext.ts` normalizes `acquisition_context`.
+- **Stack and import:** `compose.yml` through `scripts/stack/stack.mjs`; `pnpm validate` is the gate; the owner's data is in `grimoire-app`, disposable work in `grimoire-validate`. `tools/data-import/tables.json` lists the three analytics tables as `pending` for this change. The owner's backup runs under `.tmp/data-import/` count 3 `collection_value_snapshots`, 631 `collection_value_snapshot_positions`, and 607 `product_events` rows.
+
+**Old behavior sources** (read with `git show phoenix-final:<path>`; never run):
+
+| Area | Source |
+| --- | --- |
+| Snapshots, dashboard queries, usage | `src/lib/grimoire/analytics.ex` (including `position_key/1` and `operator_usage_summary/1`), `src/lib/grimoire/analytics/{snapshot,snapshot_position}.ex` |
+| Post-mutation capture | `capture_snapshot_after_write/2` in `src/lib/grimoire/collection.ex` |
+| Product events | `src/lib/grimoire/instrumentation.ex`, `src/lib/grimoire/instrumentation/product_event.ex`; callers in `src/lib/grimoire_web/live/card_live/{index,show,form}.ex` and `catalog_live/{index,show}.ex`; `classifyDevice` in `src/assets/js/app.js` |
+| Entitlement | `src/lib/grimoire/accounts.ex`, `require_product_capability/2` in `src/lib/grimoire_web/user_auth.ex` |
+| Dashboard and console | `src/lib/grimoire_web/live/analytics_live/index.ex`; the product-access and usage sections of `src/lib/grimoire_web/live/admin_live/index.ex` |
+| Recovery | `src/lib/mix/tasks/users.grant_analytics.ex` |
+| Table shape | migrations `20260331193000_create_product_events` and `20260401000000_create_collection_value_snapshots` under `src/priv/repo/migrations/` |
+| Tests to port | `src/test/grimoire/analytics_test.exs` (7), `src/test/grimoire/instrumentation/product_events_test.exs` (4), `src/test/grimoire_web/live/analytics_live_test.exs` (5), and the product-access and usage tests of `src/test/grimoire_web/live/admin_live_test.exs` (6 of 29) |
 
 **Handed-over obligations** (umbrella task 5.4):
 
-- **From `migrate-catalog-read-api`:** own the Phoenix catalog instrumentation events.
-- **From `migrate-catalog-ingestion-operations`:**
-  - add the product-access controls, usage summaries, and analytics-snapshot diagnostic section to the target `/admin` console;
-  - register analytics-snapshot jobs as Operations job kinds;
-  - own valuation freshness;
-  - prove the product-access and usage parts of the baseline scenario "Internal administrator opens the operator console", and the product-event and analytics-snapshot sources of "Diagnostic source fails".
-- **From `migrate-collection`:**
-  - capture snapshots through a subscriber on `ICollectionMutationObserver` and read grouped positions through `ICollectionReader`, proving "Collection mutation refreshes today's snapshot" and "Post-mutation snapshot capture fails";
-  - add the collection and catalog product events, with their surfaces and attributes as Phoenix records them, where `collection_card_created` `quantity` is the whole group's count;
-  - add the collection-index analytics panel behind `AnalyticsCapability`.
-- **From the umbrella compatibility table:**
-  - the `analytics_access` disposition (Decision 15; the Repository Owner decided OD-1 on 2026-11-21);
-  - a tested .NET replacement for `mix users.grant_analytics` before the Mix task is removed.
-
-**Discovery.** One read-only pass on 2026-11-21 covered the umbrella, the four sibling drafts, the main specs, the Phoenix analytics, instrumentation, entitlement, console, and recovery code and migrations, and the current target Accounts and Operations code. Its findings drive the decisions below and were not committed. No database was read.
+- **From `migrate-catalog-read-api`:** own the catalog instrumentation events.
+- **From `migrate-catalog-ingestion-operations`:** add product access, usage, and the analytics-snapshot diagnostics to the console; register analytics-snapshot jobs as Operations job kinds; own valuation freshness; prove the product-access and usage parts of "Internal administrator opens the operator console" and the product-event and analytics-snapshot sources of "Diagnostic source fails".
+- **From `migrate-collection`:** capture through an `ICollectionMutationObserver` subscriber, read through `ICollectionReader`, prove "Collection mutation refreshes today's snapshot" and "Post-mutation snapshot capture fails", add the collection and catalog product events (`collection_card_created` `quantity` is the whole group's count), and add the collection-index panel behind `AnalyticsCapability`.
+- **From the umbrella compatibility table:** a tested replacement for `mix users.grant_analytics`. The `analytics_access` row is already met (Decision 15).
+- **From `establish-canonical-app` Decision 4:** add the `analytics` group's map entries to `tools/data-import/tables.json` and import the group once.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- Move snapshot capture, the dashboard, the entitlement, product events, the console's product-access and usage sections, and the grant command onto the target, matching the normative specs and Phoenix's observed behavior, with every intentional difference named.
-- Make the three analytics tables target-owned through a creation path and an adoption path.
-- Close every handoff above, and settle the `analytics_access` disposition.
-- Prove capture ordering and failure isolation, dashboard parity, entitlement and IDOR handling, accessibility, and performance on isolated target data.
+- Snapshot capture, the dashboard, the entitlement, product events, the console's product-access and usage sections, and the grant command, built to the specs, with every deliberate difference from the old app named.
+- Three app-owned tables created by `migrate`.
+- The owner's analytics rows imported once.
+- Capture ordering and failure isolation, entitlement and IDOR handling, accessibility, and performance proven on app data.
+- No migration-era names left in this change's paths, so its naming exemption can go at archive.
 
 **Non-Goals:**
 
-- **A bearer `/api/v1` analytics, event, or product-access API.** Phoenix has none, and adding one needs a separately approved versioned product and API change.
-- **A scheduled all-user capture, backfill, or catch-up of missed days.** Phoenix captures only after a mutation or on a dashboard load, and history density is part of the baseline.
-- **Billing, plans, self-service upgrades, or new capabilities beyond `analytics`.**
+- **A bearer `/api/v1` analytics, event, or product-access API.** That needs a separately approved versioned product and API change.
+- **A scheduled all-user capture, backfill, or catch-up of missed days.** History density stays as the old app made it: captures happen after a mutation or on a dashboard load.
+- **Billing, plans, self-service upgrades, or capabilities beyond `analytics`.**
 - **New dashboard features:** charts, longer windows, filters, or exports.
-- **Push updates** on the dashboard or console. The baseline promises none.
-- **The preserved canonical database:** adopting the analytics tables there, and the identity upgrade that its first adoption run performs, belong to `cut-over-and-retire-phoenix`.
-- **Rollback windows and interim compatibility.** The Repository Owner prefers fix-forward (2026-11-21). Nothing here keeps an older target revision working against an upgraded database; transactions stay atomic only where correctness needs it.
-- **Collection, catalog, or operations behavior.** This child consumes their published contracts unchanged.
+- **Push updates** on the dashboard or console.
+- **Identity changes.** `analytics_access` is already gone (Decision 15).
+- **Collection, catalog, or Operations behavior** beyond the two additions this change owns (Decision 1).
+- **Byte-exact reproduction of the old app:** no harness runs it, and no test compares against it.
 
 ## Decisions
 
-### 1. Capabilities, handoffs, and runtime scope
+### 1. Capabilities and spec deltas
 
-This child modifies the umbrella-assigned `analytics-and-operations`, and also `modern-dotnet-platform`, `vue-frontend-application`, `delivery-and-operability`, and `identity-and-access`:
+This change modifies the umbrella-assigned `analytics-and-operations`, plus `modern-dotnet-platform`, `vue-frontend-application`, and `delivery-and-operability`:
 
-- **Why `modern-dotnet-platform`:** a new feature owns three adopted tables, a migration step, a shape row, grants, a gate, and cross-feature contracts. That is platform persistence ownership, as it was for Catalog, Operations, Collection, and Decks.
-- **Why `vue-frontend-application`:** a new route group and budget, plus experiences added to the collection, catalog, and admin features.
-- **Why `delivery-and-operability`:** analytics adds a diagnostic block with its own redaction rules. It goes in one ADDED requirement, as collection and decks did.
-- **Why `identity-and-access`:** "Target Adopted Identity Persistence" says an existing adopted shape is verified "and MUST NOT change". Dropping `analytics_access` (OD-1, decided 2026-11-21) needs a versioned upgrade exception there, and the readiness, writer-mode, and adoption rules must say what a version 1 shape means. The delta is drafted against the text `migrate-catalog-ingestion-operations` leaves behind, because that child modifies the same requirement.
-- **Why no `public-api` delta:** the bounded public surface stays exactly as it is. A contract test proves "Enumerate the public REST operations" still holds and the public document is byte-identical.
-- **Why no `collection-management` or `catalog-management` delta:** the observer, reader, freshness, and formatting contracts are platform contracts that those children publish, and the instrumentation is analytics behavior.
-- **The ingestion console requirement stays unmodified.** Its scenario "An administrator opens the target console" describes the console *response*, which still carries no product-access or usage section; this child adds those sections as separate analytics routes that the Vue console renders (Decision 12). Its "until the analytics capability provides them" clause is then satisfied, not contradicted. Task 7.1 rechecks this against the synced text.
-- **Closed lists rebase at archive.** Some synced requirements enumerate closed lists that this child extends: the persistence contexts, runtime modes, and web-role privileges of `modern-dotnet-platform` "Explicit Target Persistence and Identity Inspection Ownership", and the budget groups of `vue-frontend-application` "Bounded Frontend Payload And Browser Storage". Collection, decks, and playtesting modify the same requirements, and their archive order relative to this child is not fixed. So:
-  - the budget delta is drafted now against the union of every active child's route groups (`admin`, `collection`, `decks`, `playtest`, and `analytics`) and carries playtesting's storage sentences and storage scenario word for word, including the Session Storage entry `grimoire:playtest` (the settled owner decision that playtests survive a reload). Whichever of this child and `migrate-commander-playtesting` (or `migrate-decks-and-import`) archives later rebases its budget delta onto the union of what has synced by then plus its own. At task 7.1 this child keeps exactly the groups already synced plus `analytics`, and keeps the storage sentences and storage scenario exactly as synced; it drops any group, and playtesting's storage wording, whose child has not archived, because that child adds `analytics` when it rebases;
-  - the persistence delta is added at task 7.1 from the then-current text, as decks does at its task 8.1;
-  - task 7.1 also checks every other synced closed list (modes, shapes, diagnostic blocks, commands) and adds a MODIFIED delta, with a targeted review, wherever one omits Analytics.
-- **Scoped to the target:** every target-only requirement is written "on the target application", so the frozen Phoenix reference stays conformant. Baseline analytics requirements stay as written, and the target proves them.
+- **Why `modern-dotnet-platform`:** a new feature owns three tables, a migration step, a shape-version row, grants, a feature-local gate, and a runtime mode, and it uses two new Accounts contracts, which widens the closed contract list of "Accounts Feature Owns Identity".
+- **Why `vue-frontend-application`:** a new route group and budget, plus experiences in the collection, catalog, and admin features.
+- **Why `delivery-and-operability`:** analytics adds a diagnostic block with redaction rules.
+- **Why `identity-and-access`:** only to add `grant-analytics` to the writing one-shot modes named in the "Run a writing one-shot mode against an unmarked database" scenario of "Identity Persistence And Database Guard". Identity v1 already has no `analytics_access` column, so nothing else in identity changes.
+- **Why no `public-api` delta:** the public surface stays as it is; a contract test proves "Enumerate the public REST operations" still holds and the public document is byte-identical.
+- **Why no `collection-management` or `catalog-management` delta:** the reader, observer, freshness, and formatting contracts are platform contracts those features publish, and instrumentation is analytics behavior.
 
-**Umbrella edits (proposed for the orchestrator to apply in the planning commit):**
+**Delta shape:**
 
-| Umbrella location | Edit |
+- **ADDED** `analytics-and-operations`: "Snapshot Capture After Collection Changes", "Snapshot Capture Retry Job", "Analytics Dashboard Contract", "Valuation Freshness", "Product Event Recording", "Product Access Administration", and "Usage And Analytics-Snapshot Diagnostics". The baseline analytics requirements are stack-neutral and stay as written; this change proves them.
+- **MODIFIED** `analytics-and-operations` "Operator Console And Recovery": its sentence "Until the analytics capability provides them, product-access controls, usage summaries, and analytics-snapshot diagnostics MUST be absent rather than shown as empty or zero" becomes a statement that the console response carries none of them and that their own routes serve them. Everything else is today's main text word for word. No other active change modifies it.
+- **ADDED** `modern-dotnet-platform` "Analytics Feature And Analytics Tables"; `vue-frontend-application` "Analytics Dashboard Experience", "Analytics Entry And Product Instrumentation Experience", and "Administrator Product Access And Usage Experience"; `delivery-and-operability` "Analytics Diagnostics".
+- **MODIFIED** `vue-frontend-application` "Bounded Frontend Payload And Browser Storage", drafted on today's main text plus `analytics`.
+- **MODIFIED** `analytics-and-operations` "Durable Job Record And Execution", drafted now on today's main text, because no other active change modifies it: the job population gains analytics-snapshot jobs, the kind-and-queue list gains `analytics.snapshot_capture` on `analytics`, the partition-key list gains `{user_id}:{snapshot_date}` on `analytics`, the handlers that complete inside their final business transaction gain snapshot capture, and one scenario covers the snapshot partition.
+- **MODIFIED** `modern-dotnet-platform` "Accounts Feature Owns Identity", drafted now on today's main text: its closed list of contracts other features may use gains the account access service, the access directory, and the product-tier grant command (Decision 4).
+- **MODIFIED** `identity-and-access` "Identity Persistence And Database Guard", drafted now on today's main text, with `grant-analytics` added to the one-shot scenario's mode list and nothing else changed. No other active change modifies it.
+- **Archive-time MODIFIED deltas** (task 9.1), added from the then-current text because other active changes also edit them (decks adds its context, privileges, and step to the same lists): "Explicit Persistence Ownership" (the context count plus `AnalyticsDbContext`, `grant-analytics` in both mode lists, the analytics tables in the web-role privileges, and the clean-boot scenario), and any other synced requirement that enumerates a closed list (contexts, shapes, step orders, modes, diagnostic blocks, budget groups) and omits Analytics. Task 9.1 also rechecks the four MODIFIED requirements drafted now ("Operator Console And Recovery", "Durable Job Record And Execution", "Accounts Feature Owns Identity", and "Identity Persistence And Database Guard") against their then-current text. If this change is the last import owner, task 9.2 removes "One-Time Data Import" (Decision 21).
+- **Budget groups across siblings.** `migrate-decks-and-import` and `migrate-commander-playtesting` also modify the budget requirement. Whichever archives later rebases its delta onto the union of every group then synced, with each sibling's group, budget, and storage wording unchanged. Decks is expected to archive first, so task 9.1 keeps `decks` (and playtesting's storage wording if it has archived).
+
+**Cross-change notes.** The orchestrator applies them in task 1.7:
+
+| Change | Note |
 | --- | --- |
-| Decision 2 child row | capabilities add `modern-dotnet-platform`, `vue-frontend-application`, `delivery-and-operability`, and `identity-and-access`; prerequisites add `migrate-catalog-ingestion-operations` (the Operations job seam and the console) and name the collection task 3.4 commit for capture and the collection archive for the dashboard and this archive |
-| Decision 2 dependency DAG | add an edge from ingestion/operations to analytics (job kinds and console) |
-| Enduring requirement handoff table | add an `analytics-and-operations` row naming the baseline, ingestion, and this child |
-| Compatibility Surface Disposition | the `analytics_access` row records the decided OD-1 text below; the admin/analytics recovery Mix task row records `pnpm target:grant-analytics` |
-| Task 5.4 | append the capability list, sequencing, the step-order and block reservations, and the decided OD-1 as a dated note |
-| Task 6.2 | append the cutover handoff below |
-
-**Decided OD-1 text for the umbrella** (compatibility row and task 5.4 note): "OD-1 (Repository Owner, 2026-11-21): drop `users.analytics_access`. Identity manifest v2 omits it. The identity shape step upgrades any version 1 shape it meets in the same transaction that verifies or stamps the marker: developer and test databases at their next `migrate`, and the canonical database once, during its first adoption run at cutover, after the fresh restore-tested backup. No rollback window or interim compatibility is kept."
-
-**Handoff out** (the orchestrator mirrors it in umbrella task 6.2 in the planning commit):
-
-| To | Handoff |
-| --- | --- |
-| `cut-over-and-retire-phoenix` (6.2) | adopt the canonical `collection_value_snapshots`, `collection_value_snapshot_positions`, and `product_events` through this child's analytics shape step, which requires the migration role to own the three tables, or to own or hold `REFERENCES` on `users` when it creates them; expect the first `migrate --adopt-existing-identity` run to upgrade the identity shape from version 1 to 2 inside its adoption transaction, dropping `users.analytics_access` once, which requires the migration role to own `users`, and take the fresh restore-tested backup before that run, because the backup is the only copy of the column afterwards; replace `mix users.grant_analytics` with `pnpm target:grant-analytics` in current docs |
-
-**Additions this child owns in other features' files.** No other plan carries them. Each lands in an analytics lane only after the file's owning child archives, under this child's plan review and implementation review (Decisions 2 and 20):
-
-| File owner until its archive | Addition | Lands in |
-| --- | --- | --- |
-| `migrate-catalog-ingestion-operations` (Operations) | `bool RedactPayload = false` on the Operations `JobKind` contract; Operations maps `args` and `unique_key` to `[redacted]` where it builds `JobSummary` behind `IJobReader` and in its own job diagnostics, for a kind that sets it, so the `jobs list` output and the console's job views (both Catalog readers of `JobSummary`) show `[redacted]` with no Catalog file change | lane C (task 4.1). Ingestion archives before collection's apply starts (collection task 2.1), so it has archived before Slice 4 |
-| `migrate-collection` (the `ICatalogDisplayFormatting` contract it publishes at its task 2.3) | a date-only member, implemented inside Catalog on the existing `DateDisplayProductRule` (Phoenix `Localization.format_date`), with unit tests on that rule's vectors and no other Catalog behavior change | lane T (task 4.3), after the collection archive |
-| `migrate-collection` (Collection and Catalog service registrations) | `ICollectionReader` and the Catalog valuation and pricing services it depends on stay registered in every runtime mode that composes feature modules, including `worker`. The worker composition test (Decision 18, capture item 11) proves it; a registration gated to `web` is fixed in its owning module | task 4.4, after the collection archive |
-
-Collection's own performance evidence measures its mutation budgets with no subscriber, as its plan already says. This child reruns them with the subscriber attached (Decision 18), so that needs no collection edit either.
-
-**Sibling fixtures (no sibling plan edit).** No sibling plan names identity v1 or compares `users` after a successful adoption (checked 2026-11-21). Their Phoenix-migrated fixtures model Phoenix, so `users` keeps `analytics_access` there. Once lane I lands, a successful adoption drops that column, so a success-path assertion compares only its own child's tables, as catalog's `DumpCatalogAsync` already does, and reads the marker at version 2. Refusal-path byte-identical dumps are unaffected, because a refused run writes nothing. A sibling suite already in the tree when lane I rebases is an existing suite that lane I must keep passing; if that needs an edit to the sibling's file, lane I's commit waits for that sibling's archive (Decision 2, file ownership).
+| `modernize-grimoire-platform` | task 5.4: append a dated note that the child was re-scoped on 2026-11-24 (no parity runs, no adoption, no identity v2 and no identity persistence change because canonical identity v1 already omits `analytics_access`; one `identity-and-access` scenario names `grant-analytics`; an `analytics` import group, `grant-analytics --email <address>` as a one-shot mode with no package script, all upstream prerequisites archived). Compatibility rows: `analytics_access` is met by `establish-canonical-app` (identity v1 and the import tool's dropped column); the admin/analytics recovery row names `grant-analytics --email <address>`. Drop the analytics handoff from task 6.2: nothing is adopted. |
+| `migrate-decks-and-import` | Decision 15 and task 7.1 (lane I): build the cleaned-run restore and the destination delete actions as group-agnostic tool behavior driven by each cross-group reference's declared action in `tables.json`, not deck-specific code, because the `analytics` group uses both (its `user_id` references declare `cascade`). This change's lane I waits for that commit and edits only the analytics entries, README rows, and analytics tests. |
+| `migrate-commander-playtesting` | "Identity Persistence And Database Guard": this change's MODIFIED delta adds `grant-analytics` to the writing one-shot modes of the "Run a writing one-shot mode against an unmarked database" scenario. Whichever of the two changes archives later rebases on the synced text and adds its own writing one-shot modes to that scenario, keeping the other's. |
+| `migrate-commander-playtesting` | Decision 10 and task 2.4 say the rules manifest is captured from a database built by the old migrations "as the collection and analytics drafts do". Analytics now writes its manifest from the old migrations and relies on the import tool's completeness rule and rehearsal to catch drift; playtesting may keep or drop its capture step, but the cross-reference to analytics is stale. |
 
 ### 2. Dependencies and sequencing
 
-| Dependency | What analytics needs | How the plan avoids blocking |
+| Dependency | State | Effect |
 | --- | --- | --- |
-| Plan approval | an approved plan (OD-1 is already decided) | Slice 2 (pure rules) starts right after approval |
-| `migrate-catalog-ingestion-operations` Slice 3 (landed) | `grimoire_platform.target_shape_versions`, the Operations seam, and the step-order mechanism | already satisfied |
-| `migrate-catalog-ingestion-operations` Slice 5 commit | the console conventions and the `InternalAdministrator` console routes | Slice 3 lanes P and E start after it; neither edits a file ingestion owns |
-| `migrate-catalog-ingestion-operations` archive | ingestion's hand-back of the Accounts session-status transport, the Vue `admin` feature, the Operations `JobKind` contract and job views, and its synced `identity-and-access` text | lane I, the session-status flag (Slice 5 foundations), lane M, and lane C's `RedactPayload` edit start after it. Collection's apply starts only after this archive (collection task 2.1), so this gate costs nothing for Slices 4 and 5 |
-| `migrate-collection` Slice 2 commit (its task 2.5 commit, which lands the task 2.3 contracts) | the frozen `ICollectionReader` and `ICollectionMutationObserver` contracts, and the collection representation records with stubs | lane C can compile against them |
-| `migrate-collection` task 3.4 commit (Slice 3 integration) | the real reader and observer, the Vue `collection` feature, and the catalog-embedded controls | lane C (capture), the Slice 5 foundations, and lanes A and M start after it |
-| `migrate-collection` archive | collection's hand-back of `src/features/collection/**` and the collection-owned parts of `src/features/catalog/**`, the `ICatalogDisplayFormatting` contract and the Collection and Catalog registrations, synced main specs, and its tables on clean and adopted databases | lane T (the dashboard and the date-only member), task 4.4 (the worker composition test), lane N, task 7.1, and the archive wait for it. Task 7.1 waits for this archive anyway, so the later dashboard gate does not move the archive |
-| `migrate-decks-and-import` | nothing at run time | shares only closed-list requirements and shared generated files, serialized by the umbrella rule; decks owns step order 800 |
-| `migrate-commander-playtesting` | nothing at run time | playtesting takes step order 900 and block 2100–2199; whichever of the two archives later rebases its budget delta onto the union of the synced route groups (Decision 1) |
+| `migrate-catalog-ingestion-operations` | archived 2026-11-23 | console, Operations seam, `JobKind`, and job views exist; nothing waits |
+| `migrate-collection` | archived 2026-11-23 | reader, observer, Vue `collection` feature, and `ICatalogDisplayFormatting` exist; nothing waits |
+| `establish-canonical-app` | archived 2026-11-24 | identity v1 without `analytics_access`, canonical names, and the import tool; the owner's `identity` group is imported, so the `analytics` group's parent is verified |
+| `migrate-decks-and-import` task 7.1 (lane I) | not started | this change's lane I (task 6.1) waits for its commit, because both edit `tools/data-import/**` and analytics uses its cleaned-run restore and destination delete actions |
+| `migrate-decks-and-import` task 3.1 | committed (6684d40) | added `DeckShape = 800`, `RulesShape = 900`, `PrivilegeFactsFor`, and the deck events with their registry-test additions; this freeze rebases `PlatformPersistenceContracts.cs`, `DiagnosticEvents*.cs`, and `DiagnosticEventRegistryTests.cs` on it and adds only `AnalyticsShape = 850` and the analytics events |
+| `migrate-commander-playtesting` | active | nothing at run time; it takes order 900 and block 2100–2199 |
 
-**Reservations** (orchestrator decision, 2026-11-21):
+**Reservations** (unchanged from 2026-11-21, checked against the code on 2026-11-24):
 
-| Child | Step order | Diagnostic block |
+| Change | Step order | Diagnostic block |
 | --- | --- | --- |
-| `migrate-collection` | 750 | 1700–1799 |
+| `migrate-collection` (archived) | 750 | 1700–1799 |
 | `migrate-decks-and-import` | 800 | 1800–1899 |
 | `migrate-analytics` | 850 (`AnalyticsShape`) | 2000–2099 |
 | `migrate-commander-playtesting` | 900 (`RulesShape`) | 2100–2199 |
 
-**File ownership.** This child gates each lane that edits a file another active child owns on that owner's archive, rather than sharing files mid-flight. After the owner archives, the file belongs to whichever active child next needs it, serialized by the shared-generated-files rule. No giving plan carries text for these edits; Decision 1 lists the additions this child owns.
+**Shared files (umbrella rule).** Edited by one active change at a time, each edit rebased on the branch head first, and within this change only by the orchestrator: both OpenAPI documents (`src/backend/Grimoire.Server/openapi/grimoire.json` and `grimoire-public.json`), `src/frontend/src/api/generated/schema.ts`, `src/frontend/scripts/check-bundle-budgets.mjs`, `Infrastructure/Diagnostics/DiagnosticEvents*.cs`, `Infrastructure/Persistence/PlatformPersistenceContracts.cs`, `tests/Grimoire.Server.IntegrationTests/Diagnostics/DiagnosticEventRegistryTests.cs`, `Infrastructure/Persistence/RuntimeMode.cs`, `Program.cs`, `Infrastructure/Persistence/Database/DatabaseGuard.cs`, `Infrastructure/Diagnostics/ProcessFailureReporter.cs`, the Accounts module registrations, `src/frontend/e2e/accessibility-matrix.e2e.ts`, `Features/Analytics/Internal/AnalyticsModule.cs`, `src/frontend/e2e/support/**` and `src/frontend/e2e/fixtures/**`, `src/frontend/src/api/problem.ts` and `index.ts`, `src/frontend/src/app/**`, `src/frontend/src/shared/session.ts`, `scripts/stack/stack.mjs`, `package.json`, `scripts/naming/terms.json`, and `tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs`. `tools/data-import/**` belongs to `migrate-decks-and-import`'s lane I until its commit, then to this change's lane I.
 
-**Archive order (orchestrator decision, 2026-11-21).** This change archives after `migrate-catalog-ingestion-operations` and `migrate-collection`. Its order relative to `migrate-decks-and-import` does not matter, because task 7.1 rebases every closed list on whatever has synced.
+**Naming exemption.** This change's row in `scripts/naming/terms.json` covers `Features/Analytics/**`, `tests/**/Analytics/**`, `tests/Fixtures/analytics/**`, `scripts/target/analytics-parity/**`, `scripts/perf/analytics/**`, and `DiagnosticEvents.Analytics.cs`. Lanes write new code in canonical terms, so no new path is added. The lane N commit drops `scripts/target/analytics-parity/**`; the archive commit removes the row (task 9.2).
 
-**Shared generated files (umbrella rule).** Both OpenAPI documents, `schema.ts`, `check-bundle-budgets.mjs`, `TargetDiagnosticEvents*.cs`, `PlatformPersistenceContracts.cs`, `TargetRuntimeMode.cs` and the guard policies, the e2e harness and its allowlists, `src/api/problem.ts`, `src/api/index.ts`, `scripts/target/stack.mjs`, `package.json`, and `LegacyIdentityShape*.json` are edited by one active child at a time, and each slice that touches one rebases it first. Within this child the orchestrator alone edits them (Decision 20).
+**Archive order.** This change archives after the owner has imported the `analytics` group (task 6.3) or explicitly skipped it (OD-2); no group is left pending past this change's archive (umbrella Decision 2). It also archives after `migrate-decks-and-import`, because its import relies on the tool behavior that change adds and on its MODIFIED "One-Time Data Import" delta. Its order relative to playtesting does not matter, because task 9.1 rebases every closed list on whatever has synced.
 
-### 3. Analytics shape manifest and adopt-or-create
+### 3. Analytics shape manifest and create-or-verify
 
-**Manifest v1.** One exact manifest, `AnalyticsShape.v1.json`, under `Features/Analytics/Internal/Persistence/`, in the identity manifest's format. It describes the three tables exactly as Phoenix's migrations leave them. Task 3.1 captures the exact file from a Phoenix-migrated database:
+**Manifest v1.** `Features/Analytics/Internal/Persistence/AnalyticsShape.v1.json`, in the format of `CollectionShape.v1.json`. Lane P writes it from the two old migrations (Context); the tables keep the old column names, types, and constraint and index names, so the import map copies every column unchanged (Decision 21):
 
 | Table | Shape |
 | --- | --- |
-| `collection_value_snapshots` | `id uuid` primary key; `snapshot_date date` not null; `capture_source varchar(255)` not null default `'system'`; `total_value_usd numeric` not null default `0`; `total_copies`, `unique_cards`, `priced_groups`, `missing_finish_groups`, `missing_price_groups` `integer` not null default `0`; `user_id uuid` not null to `users(id)` `ON DELETE CASCADE`; `inserted_at`, `updated_at` `timestamp(0)` not null; unique index on `(user_id, snapshot_date)`, index on `snapshot_date` |
-| `collection_value_snapshot_positions` | `id uuid` primary key; `position_key`, `game`, `name`, `finish`, `condition`, `valuation_status` `varchar(255)` not null; `set_code`, `collector_number`, `notes` `varchar(255)` null; `catalog_print_id uuid` null with no foreign key; `copy_count integer` not null; `unit_price_usd`, `estimated_value_usd` `numeric` null; `snapshot_id uuid` not null to `collection_value_snapshots(id)` `ON DELETE CASCADE`; `inserted_at timestamp(0)` not null; index on `snapshot_id`, unique index on `(snapshot_id, position_key)` |
+| `collection_value_snapshots` | `id uuid` primary key; `snapshot_date date` not null; `capture_source varchar(255)` not null default `'system'`; `total_value_usd numeric` not null default `0`; `total_copies`, `unique_cards`, `priced_groups`, `missing_finish_groups`, `missing_price_groups` `integer` not null default `0`; `user_id uuid` not null to `users(id)` `ON DELETE CASCADE`; `inserted_at`, `updated_at` `timestamp(0)` not null; unique index `collection_value_snapshots_user_id_snapshot_date_index`, index `collection_value_snapshots_snapshot_date_index` |
+| `collection_value_snapshot_positions` | `id uuid` primary key; `position_key`, `game`, `name`, `finish`, `condition`, `valuation_status` `varchar(255)` not null; `set_code`, `collector_number`, `notes` `varchar(255)` null; `catalog_print_id uuid` null with no foreign key; `copy_count integer` not null; `unit_price_usd`, `estimated_value_usd` `numeric` null; `snapshot_id uuid` not null to `collection_value_snapshots(id)` `ON DELETE CASCADE`; `inserted_at timestamp(0)` not null; index `…_snapshot_id_index`, unique index `…_snapshot_id_position_key_index` |
 | `product_events` | `id uuid` primary key; `event_name`, `surface` `varchar(255)` not null; `device_class varchar(255)` not null default `'unknown'`; `acquisition_context`, `value_intent` `varchar(255)` null; `metadata jsonb` not null default `'{}'`; `user_id uuid` not null to `users(id)` `ON DELETE CASCADE`; `inserted_at timestamp(0)` not null; indexes on `user_id`, `event_name`, `surface`, `inserted_at`, and `(user_id, inserted_at)` |
 
-The target adds nothing, so the created and adopted shapes are identical and there is no upgrade path. Positions keep no catalog foreign key, as in Phoenix, so a catalog replacement never touches snapshot history. A later shape change ships as manifest v2 with a versioned upgrade step.
+Primary keys and foreign keys use PostgreSQL's default names (`<table>_pkey`, `<table>_<column>_fkey`). The app adds nothing. Positions keep no catalog foreign key, so a catalog replacement never touches snapshot history.
 
-**Create or verify.** An `AnalyticsShapeStep` (`ITargetMigrationStep`, order `TargetMigrationStepOrder.AnalyticsShape = 850`, after decks at 800 and before playtesting at 900) runs under the existing advisory lock:
+**Step.** `AnalyticsShapeStep` (`IMigrationStep`, order `MigrationStepOrder.AnalyticsShape = 850`) runs under the existing advisory lock, after the collection (750) and deck (800) steps and before grants:
 
-- **Create:** when none of the three tables exists, it creates the v1 shape exactly, whether the database is created or adopted, and stamps the `analytics` row with origin `created`.
-- **Verify:** when all three exist, it verifies v1 exactly and stamps origin `adopted`, or keeps the existing row when it already names v1.
-- **Refuse:** a partial set refuses with object class `table`. A mismatch refuses with the differing object class (`table`, `column`, `index`, `constraint`, `trigger`, `rule`, `policy`). Either refusal changes nothing.
+- **Create:** with none of the three tables, it creates v1.
+- **Verify:** with all three, it verifies v1 exactly and changes nothing.
+- Either way it records the `analytics` row (version 1) in `shape_versions`.
+- A partial set refuses with object class `table`; a mismatch refuses with the differing object class. Either refusal changes nothing. There is no upgrade path; a later shape change needs its own change and a reset or import plan.
 
-**Preflight.** When any of the three tables exists, the read-only preflight requires the migration role to own all three. When the step will create them, it requires the migration role to own, or hold `REFERENCES` on, `users`. Either failure refuses with `ownership`. On an Adopt run, every analytics refusal happens in preflight, before identity stamps the marker. Creation is proven against a clean database; verification against a database built by Phoenix's own migrations, run by `mix ecto.migrate` as the non-superuser migration role on a disposable cluster, as ingestion and collection do.
+**Preflight.** Read-only, run with the other preflights before any step writes. When any of the three tables exists, the migration role must own all three; when the step will create them, it must own, or hold `REFERENCES` on, `users`. Either failure refuses with `ownership`.
 
-**Gating.** Analytics reads and writes require the target-database marker to match the current server and database, as `AGENTS.md` requires, and the `analytics` row to name v1. Otherwise the three routes that touch analytics tables (dashboard, events, and usage) answer with the analytics-unavailable outcome (Decision 13), the observer subscriber skips capture, and the retry handler fails the attempt so it retries (Decision 6). The product-access routes and `grant-analytics` read and write only `users` through Accounts, so the analytics gate does not apply to them. The gate never holds application readiness. Capture also needs `ICollectionReader` to answer available; when it does not, the capture fails as `collection-unavailable` and writes nothing (Decision 5).
+**Gating.** Like Catalog, Collection, and Decks, Analytics gates itself and leaves `/health/ready` alone. Analytics reads and writes require the database marker to match and the `analytics` row to name v1. Otherwise the three routes that touch analytics tables (dashboard, events, and usage) answer the analytics-unavailable outcome (Decision 13), the subscriber skips capture, and the retry handler fails the attempt so it retries (Decision 6). The product-access routes and `grant-analytics` touch only `users` through Accounts and are not gated. Capture also needs `ICollectionReader` to answer available; otherwise it fails as `collection-unavailable` and writes nothing (Decision 5).
 
-**Grants and facts.** The three tables become `TargetAdoptedTable` registrations. Least privilege follows what the feature writes:
+**Grants and facts.** The three tables become `OwnedTable` registrations, with least privilege:
 
 | Table | Web-role privileges |
 | --- | --- |
@@ -183,138 +193,136 @@ The fact check also forbids, on all three, `TRUNCATE`, `REFERENCES`, `TRIGGER`, 
 
 ### 4. Feature structure and contracts
 
-`Features/Analytics` has one module, `AnalyticsModule.cs`, and these internal areas:
+`Features/Analytics` has one module, `Internal/AnalyticsModule.cs`, and these internal areas:
 
-- **`Internal/Persistence`:** `AnalyticsDbContext` (maps the three tables, excluded from migrations, gate-aware interceptor), the manifest, `AnalyticsShapeStep`, and `AnalyticsLocks`.
-- **`Internal/Rules`**, pure and named `*ProductRule`: the position key, capture assembly (header aggregates from summaries), history, movement and concentration selection, Elixir-compatible decimal division and rounding, the event vocabulary and normalization, and the usage merge.
+- **`Internal/Persistence`:** `AnalyticsDbContext` (maps the three tables, excluded from migrations, read-only interceptor as Collection's context has), the manifest and its DDL, `AnalyticsShapeStep`, the state probe behind the gate, and `AnalyticsLocks`.
+- **`Internal/Rules`**, pure and named `*ProductRule`: the position key, capture assembly, history, movement and concentration selection, `ContextDecimal` division and rounding, display formatting, the event vocabulary and normalization, and the usage merge. Already built (Slice 2).
 - **`Internal/Capture`:** the capture service and the observer subscriber.
 - **`Internal/Jobs`:** the `analytics.snapshot_capture` kind and handler.
-- **`Internal/Dashboard`**, **`Internal/Events`**, **`Internal/Usage`**, and **`Internal/Entitlement`:** the read and write services behind each transport, including the `grant-analytics` command.
+- **`Internal/Dashboard`**, **`Internal/Events`**, **`Internal/Usage`**, and **`Internal/Entitlement`:** the services behind each transport, including the `grant-analytics` command.
 - **`Internal/Http`:** one endpoint group per area (`Dashboard`, `Events`, `Usage`, `Admin`).
 
-Analytics publishes no contract. Nothing else needs to read analytics data.
+Analytics publishes no contract. Nothing else reads analytics data.
 
-**Contracts consumed.** Analytics uses only published contracts:
+**Contracts consumed:**
 
 | Owner | Contract | Use |
 | --- | --- | --- |
 | Collection | `ICollectionReader` | the owner's grouped summaries and aggregates, read inside the capture lock |
 | Collection | `ICollectionMutationObserver` | the post-commit capture subscriber |
 | Catalog | `ICatalogPricingFreshness` | valuation freshness on the dashboard |
-| Catalog | `ICatalogDisplayFormatting` and `IDisplayLocaleResolver` | currency, date, and date-time display in the resolved locale; the date-only member matching Phoenix's `Localization.format_date` is added by this child's lane T after the collection archive (Decision 1) |
+| Catalog | `ICatalogDisplayFormatting` and `IDisplayLocaleResolver` | currency, date, and date-time display in the resolved locale; lane T adds the date-only member (Decision 20) |
 | Accounts | `ICurrentUserAccessor`, `AccountsPolicies`, `IAccountAccessService` | the caller, the policies, and tier and administrator updates |
 | Accounts | `IAccountAccessDirectory` (new) | read-only lookup of an account's access |
+| Accounts | `IProductTierGrantCommand` (new) | the `grant-analytics` mode's identity-shape check and tier write |
 | Operations | `IJobEnqueuer`, `IJobHandler<TArgs>`, `OperationsRegistration`, `IJobReader` | the retry job and its diagnostic counts |
 
-**New Accounts contract.** `IAccountAccessDirectory` lives in `Features/Accounts/Contracts/AccountAccessDirectory.cs`, implemented inside Accounts over `AccountsDbContext`, no-tracking:
+**New Accounts contracts.** `IAccountAccessDirectory` in `Features/Accounts/Contracts/AccountAccessDirectory.cs`, implemented in `Features/Accounts/Internal/Access/AccountAccessDirectory.cs` over `AccountsDbContext`, no-tracking:
 
-- `FindByEmailAsync(email, ct)` normalizes the email with Accounts' own rules and returns `AccountAccessSubject(UserId, Email, IsAdministrator, ProductTier)` or `null`. It ignores confirmation state, as Phoenix's lookup and grant task do.
+- `FindByEmailAsync(email, ct)` normalizes the email with Accounts' own rules and returns `AccountAccessSubject(UserId, Email, IsAdministrator, ProductTier)` or `null`, whatever the confirmation state.
 - `GetAsync(userId, ct)` returns the same record or `null`.
 
-It never writes and is never exposed on a transport by Accounts. It is a platform contract, not an identity rule, so it lives in this child's `modern-dotnet-platform` requirement.
+It never writes and is never exposed on a transport by Accounts.
 
-**Session flag.** Accounts' browser session status gains `hasAnalyticsCapability`, a boolean that is always present, computed from the persisted tier with the same rule the policy uses. It is an additive Accounts transport change, like ingestion's `isAdministrator`. The Vue guard and header use it only to route the user; the server still authorizes every call. Ingestion owns the session-status transport until it archives, so the orchestrator adds the flag, backend and `src/shared/session.ts` together, in the Slice 5 foundations commit (Decision 20).
+`IProductTierGrantCommand` in the same contract file, beside `IAdministratorPromotionCommand`, implemented in `Features/Accounts/Internal/Access/ProductTierGrantCommand.cs`:
+
+- `RunAsync(email, productTier, ct)` first verifies the identity marker version and the identity shape read-only, exactly as `AdministratorPromotionCommand` does (refusing with `DatabaseRefusedException`), then finds the account by normalized email in any confirmation state and sets the tier through the access service's rules. It returns `ProductTierGrantResult` with `Granted`, `Unchanged`, or `UserNotFound` and the internal identifier when one exists.
+- It never creates users or changes administrator status. The identity-shape check is Accounts-internal (`IdentityShape` is internal), which is why the command lives in Accounts: lane E moves the check out of `AdministratorPromotionCommand.cs` into an Accounts-internal helper both commands call, with no behavior change to promotion.
+
+**Session flag.** Accounts' session status gains `hasAnalyticsCapability`, always present, computed from the persisted tier with the same rule the policy uses. The Vue guard and header use it only to route; the server authorizes every call. Lane E adds the backend member; the orchestrator adds `src/shared/session.ts` in the Vue foundations.
 
 ### 5. Snapshot capture
 
-**Inline after commit, as Phoenix does.** Analytics registers one `ICollectionMutationObserver` subscriber. After a collection create, update, or delete commits, the subscriber captures the owner's current-day snapshot with source `collection_create`, `collection_update`, or `collection_delete`. It runs whatever the owner's tier, and synchronously, so the collection response follows the capture as it does in Phoenix. The dashboard capture (Decision 8) uses source `analytics_page`. `system` stays in the vocabulary for stored rows; the target writes it from no path.
+**Inline after commit.** Analytics registers one `ICollectionMutationObserver` subscriber. After a collection create, update, or delete commits, it captures the owner's current-day snapshot with source `collection_create`, `collection_update`, or `collection_delete`, whatever the owner's tier, synchronously, so the collection response follows the capture as it did in the old app. The dashboard capture (Decision 8) uses `analytics_page`. `system` stays in the vocabulary for stored rows; the app writes it from no path.
 
 **Capture algorithm:**
 
 1. Resolve the snapshot date as the UTC calendar date of the injected `TimeProvider`.
-2. Open one `READ COMMITTED` transaction on `AnalyticsDbContext` and take `pg_advisory_xact_lock(AnalyticsLocks.Namespace, hashtext(@owner::text))`, a two-integer key whose fixed namespace constant differs from the collection owner lock's. Every capture of one owner serializes here, whatever the source.
+2. Open one `READ COMMITTED` transaction on `AnalyticsDbContext` and take `pg_advisory_xact_lock(AnalyticsLocks.Namespace, hashtext(@owner::text))`, a two-integer key whose namespace differs from the collection owner lock's.
 3. Only after the lock is held, read the owner's grouped summaries through `ICollectionReader`. The reader runs on its own connection and sees committed state, so a capture that acquires the lock later never reads an older collection than one that acquired it earlier.
-4. If the reader answers unavailable, roll back, write nothing, and fail as `collection-unavailable`. An unavailable collection is never captured as an empty collection.
-5. Compute the header aggregates from those same summaries (Phoenix's `collection_stats_from_summaries`), so the header and positions always describe one read.
-6. Upsert the header with `INSERT … ON CONFLICT (user_id, snapshot_date) DO UPDATE SET capture_source, the six aggregates, updated_at … RETURNING id, (xmax = 0) AS inserted`. A new row is `captured`; an existing row is `deduplicated`. The row's `id` and `inserted_at` never change. Every capture sets `updated_at` to the capture time, even when no value changed (a deliberate fix, Decision 16).
-7. Delete the snapshot's positions and insert the new set with binary `COPY`, one row per summary, so any collection size fits. A collection with no groups stores a header and no positions.
+4. If the reader answers unavailable, roll back, write nothing, and fail as `collection-unavailable`.
+5. Compute the header aggregates from those same summaries, so header and positions describe one read.
+6. Upsert the header with `INSERT … ON CONFLICT (user_id, snapshot_date) DO UPDATE SET capture_source, the six aggregates, updated_at … RETURNING id, (xmax = 0) AS inserted`. A new row is `captured`; an existing row is `deduplicated`. `id` and `inserted_at` never change. Every capture sets `updated_at` to the capture time.
+7. Build one position per key (Decision 7): when two groups yield the same key, merge them into one position whose copy count and estimated value are the sums, and whose other fields are the first group's in reader order. Delete the snapshot's positions and insert the new set with binary `COPY`, so any collection size fits. An empty collection stores a header and no positions.
 8. When the capture runs inside a retry job, mark the job completed on this transaction as its last write (Decision 6).
 9. Commit.
 
-**Update time and outcome (deliberate fixes).** Phoenix updates an existing header through an Ecto changeset, which issues no `UPDATE` and keeps `updated_at` when nothing changed, and its insert path reports `captured` even when `ON CONFLICT` hit a row another capture inserted first. The target's single upsert is simpler and states what happened:
+**Position rows.** Each row copies the group's `game`, `name`, `set_code`, `collector_number`, `catalog_print_id`, `finish`, `condition`, `notes`, `copy_count`, `valuation_status` (`missing_price` when absent), `unit_price_usd`, and `estimated_value_usd`, plus the key and a new UUIDv4 `id`. Decimals keep the scale the collection valuation produced. Timestamps are truncated to whole seconds before writing.
 
-- `updated_at` always means "the last time a capture applied prices", so `valuation.capturedAt` and `pricesChangedSinceCapture` (Decision 9) are correct even when a recapture after a pricing refresh produced the same values. In Phoenix that case would keep the old time and keep claiming the prices changed.
-- The usage window (Decision 12) counts a snapshot whenever a capture ran in the window, and an unchanged recapture moves the snapshot to the top of the activity feed. In Phoenix only a changed recapture does.
-- `inserted` from `xmax = 0` reports `captured` only for a new row. With the per-owner lock the race cannot happen between target captures, but the outcome stays truthful if it ever does.
-
-**Position rows.** Each row copies the summary's `game`, `name`, `set_code`, `collector_number`, `catalog_print_id`, `finish`, `condition`, `notes`, `copy_count`, `valuation_status` (`missing_price` when absent, as Phoenix does), `unit_price_usd`, and `estimated_value_usd`, plus the position key (Decision 7) and a new UUIDv4 `id`. Decimals keep the scale the collection valuation produced. Timestamps are truncated to whole seconds in .NET before writing.
-
-**Failure isolation.** Any failure rolls back the whole capture, so a header never exists without its complete position set. The subscriber catches every exception (the collection's 1712 wrapper is the outer backstop), logs the failure with its stage, never claims a refresh, and then enqueues one retry job (Decision 6). The capture runs on the request's cancellation token, bounded to 30 seconds; a cancelled capture is a failure like any other. The enqueue uses its own short-lived transaction, independent of the request token, bounded to five seconds, and its own failure is only logged.
+**Failure isolation.** Any failure rolls back the whole capture. The subscriber catches every exception (the collection's `1712` wrapper is the outer backstop), logs the failure with its stage, never claims a refresh, and enqueues one retry job (Decision 6). The capture runs on the request's cancellation token, bounded to 30 seconds. The enqueue uses its own short transaction, independent of the request token, bounded to five seconds; its own failure is only logged.
 
 ### 6. Snapshot retry job kind
 
-This is how the target meets the ingestion handoff "register analytics-snapshot jobs as Operations job kinds". Phoenix has no analytics job, so the kind adds durability, not a new capture trigger:
-
 | Property | Value |
 | --- | --- |
-| Kind and queue | `analytics.snapshot_capture` on a new queue `analytics`, which exists because the kind declares it; it runs one retry at a time across all owners, and never waits behind catalog or pricing jobs |
+| Kind and queue | `analytics.snapshot_capture` on queue `analytics`, which exists because the kind declares it; one retry at a time across owners, never behind catalog or pricing jobs |
 | Arguments (version 1) | `{user_id, snapshot_date, source}` |
-| Partition | `unique_key` `{user_id}:{snapshot_date}`, so repeated failures for one owner and day share one incomplete job |
+| Partition | `unique_key` `{user_id}:{snapshot_date}` |
 | Attempts | 5, with the Operations backoff |
-| Administrator recovery | off: browser and CLI retry and cancel stay limited to catalog and pricing jobs, as the baseline requires |
-| Payload redaction | on (`RedactPayload`, which lane C adds to the Operations `JobKind` contract, Decision 1): Operations redacts its `args` and `unique_key` where it maps job rows to `JobSummary` behind `IJobReader` and in its own job diagnostics, so `jobs list` and the console's job views show `[redacted]` with no Catalog file change, so no owner identifier leaves the database through them. Errors the handler records are fixed stage tokens (`lock`, `read`, `collection-unavailable`, `write`, `cancelled`, `analytics-unavailable`), never exception text |
+| Administrator recovery | off: browser and CLI retry and cancel stay limited to catalog and pricing jobs |
+| Payload redaction | on: lane C adds `bool RedactPayload = false` to `JobKind`, and Operations maps `args` and `unique_key` to `[redacted]` where it builds `JobSummary` behind `IJobReader` and in its own job diagnostics, so `jobs list` and the console's job views show `[redacted]` with no Catalog file change. Handler errors are fixed stage tokens (`lock`, `read`, `collection-unavailable`, `write`, `cancelled`, `analytics-unavailable`) |
 | Producer | only the capture subscriber, after an inline capture fails |
 
-**Worker composition.** The handler runs in the `worker` mode, which composes every feature module. It needs `AnalyticsDbContext`, the capture service, `ICollectionReader` and the Catalog valuation and pricing services behind it, and `TimeProvider`. Analytics registers its own services in every mode. Collection's and Catalog's registrations must not be gated to `web`; task 4.4 fixes any that is, in its owning module, after the collection archive (Decision 1). A worker-host composition test resolves the handler and a capture graph from a host built in `worker` mode, so a web-only registration fails the build, not a retry.
+**Worker composition.** The handler runs in `worker`, which composes every feature module. Collection and Catalog register without a mode gate today (Context); a worker-host composition test resolves the handler and its capture graph from a host built in `worker` mode, so a later web-only registration fails the build.
 
 **Handler:**
 
-- If `snapshot_date` is no longer the current UTC date, it completes without capturing and logs `expired`. A retry never rewrites a past day with a later collection.
+- If `snapshot_date` is no longer the current UTC date, it completes without capturing and logs `expired`.
 - If the user no longer exists, it completes without capturing and logs `user-missing`.
-- If the analytics gate fails, the attempt fails and retries, because the gate is expected to reopen once `migrate` runs.
+- If the analytics gate fails, the attempt fails and retries.
 - Otherwise it runs the Decision 5 capture with the original source, completing the job on the capture's final transaction.
 
-Pruning removes final job rows after seven days; snapshots are business rows and are never pruned.
+Pruning removes final job rows after seven days; snapshots are never pruned.
 
 ### 7. Stable position key
 
-The key is ported exactly from `Grimoire.Analytics.position_key/1`:
+The key is the old app's `position_key/1`:
 
-1. Build the fields `v1`, the print id (or `manual`), `game`, `name`, `set_code`, `collector_number`, `notes`, `finish`, and `condition`, in that order. An absent value becomes the empty string, and every string value is trimmed with Elixir's `String.trim/1` semantics (Unicode whitespace).
+1. Build the fields `v1`, the print id (or `manual`), `game`, `name`, `set_code`, `collector_number`, `notes`, `finish`, and `condition`, in that order. An absent value becomes the empty string, and each value is trimmed of the 25 Unicode whitespace code points `AnalyticsText` lists.
 2. Join them with U+0000.
 3. Hash the UTF-8 bytes with SHA-256 and write lowercase hex.
 
-Phoenix trims each value twice; trimming is idempotent, so the port trims once. Golden vectors from the Phoenix reference (`tests/Fixtures/analytics/position-keys.json`) cover manual and catalog groups, absent fields, Unicode whitespace, NUL-free text, and non-ASCII names. Because the key ignores the representative copy, "Position identity survives representative-copy changes" holds by construction.
+The key must stay exactly this, because imported positions carry keys made this way and movement matches across snapshots by key. The committed `position-keys.json` covers manual and catalog groups, absent fields, Unicode whitespace, and non-ASCII names. Because the key ignores the representative copy, "Position identity survives representative-copy changes" holds by construction. The collection trims names, collector numbers, and notes on write, so a key collision needs whitespace the two trims treat differently or an imported row; Decision 5 merges such groups.
 
 ### 8. Dashboard read model
 
-**Load sequence** (`POST /app-api/analytics/dashboard`, Decision 13):
+**Load sequence** (`POST /app-api/analytics/dashboard`):
 
-1. If the owner's latest snapshot is not dated today (UTC), capture with source `analytics_page` (Decision 5). A failure answers analytics-unavailable with state `capture-failed` or `collection-unavailable`, and the browser returns to the collection with Phoenix's message.
-2. Otherwise the snapshot status is `present`, and nothing is written. There is no second reconciliation capture.
-3. Read the history: the owner's 30 most recent snapshots, ordered by `snapshot_date` descending, then `updated_at` and `id` descending, then reversed to chronological order.
+1. If the owner's latest snapshot is not dated today (UTC), capture with source `analytics_page`. A failure answers analytics-unavailable with state `capture-failed` or `collection-unavailable`, and the browser returns to the collection with the load-failure message.
+2. Otherwise the status is `present` and nothing is written.
+3. Read the 30 most recent snapshots by `snapshot_date` descending, then `updated_at` and `id` descending, then reverse to chronological order.
 
-**Movers and losers.** These run only when the history holds at least two snapshots; otherwise both lists are empty and the response sets `comparisonWindowReady` to false.
+**Movers and losers** (only with at least two snapshots; otherwise both empty and `comparisonWindowReady` false):
 
-1. `latest` is the newest snapshot. `prior` is the newest snapshot dated before `latest`.
-2. Read `latest`'s positions ordered by `estimated_value_usd` descending (nulls first, as PostgreSQL orders them), then `position_key`, and keep only priced positions (`valuation_status` `priced` with an estimate).
-3. For each, `previous` is the prior position with the same key when that one is priced, otherwise none; the delta is `current − previous`, or `current` when there is no previous value.
-4. Sort stably by delta, then current value, descending for movers and ascending for losers, take 15, keep rows with a prior snapshot and a positive (movers) or negative (losers) delta, and take 5.
+1. `latest` is the newest snapshot; `prior` is the newest snapshot dated before it.
+2. Read `latest`'s positions by `estimated_value_usd` descending (nulls first, as PostgreSQL orders them), then `position_key`, and keep the priced ones (`priced` with an estimate).
+3. `previous` is the prior position with the same key when it is priced; the delta is `current − previous`, or `current` with no previous.
+4. Sort stably by delta, then current value, descending for movers and ascending for losers; take 15; keep rows with a prior snapshot and a positive (movers) or negative (losers) delta; take 5.
 
-As in Phoenix, a position new since the prior snapshot moves by its whole value, and a position that disappeared appears in neither list.
+A position new since the prior snapshot moves by its whole value; a vanished position appears in neither list.
 
-**Concentration.** When `latest` has a positive total, take its priced positions in the same order, compute `share = estimate ÷ latest.total`, sort stably by estimate descending, and take 5. Otherwise the list is empty.
+**Concentration.** With a positive `latest` total, take its priced positions in the same order, compute `share = estimate ÷ total`, sort stably by estimate descending, and take 5; otherwise empty.
 
-**Decimal semantics.** Division reproduces Elixir `Decimal`'s default context: 28 significant digits, rounding half up. .NET `decimal` division rounds half to even, so a pinned `ElixirDecimal.Divide` rule does it instead. Shares display exactly as Phoenix's `format_percent` does, independent of the display locale: multiply by 100, round half up to one decimal place, write the decimal in normal notation with a `.` separator and one fractional digit, and append `%` (`12.5%`, `10.0%`); an absent share is `0%`. Deltas display with a leading `+` or `-` before the formatted absolute value, and zero shows no sign. Golden vectors from the reference pin all three, including an `en-GB` case that proves the percent ignores the locale.
+**Decimal semantics.** Division uses a 28-significant-digit context rounding half up, which .NET `decimal` cannot hold (`0.01 ÷ 7000` has scale 33), so `ContextDecimal` does it. Shares display independent of the locale: multiply by 100, round half up to one decimal place, write with a `.` and one fractional digit, append `%` (`12.5%`, `10.0%`); an absent share is `0%`. Deltas display with a leading `+` or `-` and zero shows no sign. The committed `dashboard-vectors.json` pins all three, including an `en-GB` case.
 
-**Snapshot status.** `snapshotStatus` reports what this one request did: `captured` or `deduplicated` when step 1 captured, otherwise `present`. Phoenix mounts the LiveView twice; the dead render captures and the connected mount then finds today's snapshot, so a Phoenix user nearly always sees "Already current" even on the load that captured. The target sends one request and shows the real outcome, so a first load of the day shows "Captured now" (a deliberate fix, Decision 16).
+**Snapshot status.** `snapshotStatus` reports this request's own outcome: `captured` or `deduplicated` when step 1 captured, otherwise `present`.
 
-**Response** (camelCase, Decision 13): `snapshotStatus` (`captured`, `deduplicated`, or `present`), `history`, `latestSnapshot`, `comparisonWindowReady`, `movers`, `losers`, `concentration`, and `valuation` (Decision 9). Rows carry Phoenix's fields with raw decimal strings and `*Display` strings formatted in the resolved display locale. Positions carry no copy identifier.
+**Response** (camelCase): `snapshotStatus`, `history`, `latestSnapshot`, `comparisonWindowReady`, `movers`, `losers`, `concentration`, and `valuation` (Decision 9). Rows carry raw decimal strings and `*Display` strings in the resolved locale. Positions carry no copy identifier.
 
 ### 9. Valuation freshness
 
-The ingestion child owns catalog and pricing freshness; this child owns how fresh a *valuation* is. Like the baseline catalog and pricing freshness, it is computed at read time from persisted rows, never from job history:
+Computed at read time from persisted rows, never from job history:
 
-- `valuation.capturedAt`: the latest snapshot's `updated_at`, the time its prices were last applied.
+- `valuation.capturedAt`: the latest snapshot's `updated_at`.
 - `valuation.snapshotDate` and `valuation.isCurrentDay`.
-- `valuation.pricing`: the `ICatalogPricingFreshness` answer at read time (`fresh`, `stale`, or `missing`, with `refreshedAt`). It drives Phoenix's pricing caption verbatim.
+- `valuation.pricing`: the `ICatalogPricingFreshness` answer (`fresh`, `stale`, or `missing`, with `refreshedAt`), which drives the pricing caption.
 - `valuation.pricesChangedSinceCapture`: true when a pricing refresh completed after `capturedAt`.
 
-When `pricesChangedSinceCapture` is true, the dashboard adds one line to the latest-value tile: "Prices were refreshed after this snapshot was captured." This is a sanctioned addition (Decision 16). It does not recapture, because the baseline forbids promising a second reconciliation capture. The owner's next collection change refreshes the snapshot.
+When it is true, the latest-value tile adds "Prices were refreshed after this snapshot was captured." It does not recapture; the owner's next collection change refreshes the snapshot.
 
 ### 10. Product events
 
-**Who records.** Phoenix records events server-side inside LiveView handlers. On the target, the Vue pages submit them to `POST /app-api/analytics/events` at the same moments (Decision 14). The owner always comes from the current user, never from the body. Because the browser now submits the events, the target validates more strictly than Phoenix; Phoenix's helpers produce exactly these shapes, so every event Phoenix records stays accepted.
+**Who records.** The Vue pages submit events to `POST /app-api/analytics/events` at the moments the old app recorded them server-side (Decision 14). The owner always comes from the current user. Because the browser submits them, validation is stricter than the old app's; every shape the old helpers produced stays accepted.
 
 **Vocabulary** (wire values are the stored snake_case strings):
 
@@ -326,39 +334,32 @@ When `pricesChangedSinceCapture` is true, the dashboard adds one line to the lat
 | `repeat_maintenance_saved` | `card_form` | `acquisitionContext` optional | `cardId`, `catalogPrintId`, `quantity`, as above |
 | `value_surface_engaged` | `collection_index`, `card_show` | `valueIntent` required; `acquisitionContext` optional | `sort` → `sort` (`value_desc`) with `highest_value_sort`; `cardId` → `card_id` with `card_detail` |
 
-The optional contexts match Phoenix, whose `track_collection_card_created`, `track_repeat_maintenance_saved`, and `track_value_surface_engaged` all accept an `acquisition_context` option: the card form passes the normalized `acquisition_context` URL parameter on create and edit (`card_live/form.ex`), and the catalog add-print dialog passes the catalog query state's context (`catalog_live/show.ex`). Phoenix's value-surface callers pass none, but the route accepts one, as Phoenix's function does.
-
 **Normalization and validation:**
 
-- `deviceClass` normalizes to `mobile`, `tablet`, `desktop`, or `unknown`; any other value becomes `unknown`.
-- `acquisitionContext` normalizes to `single_card`, `pack`, `manual`, or none, and `valueIntent` to `collection_overview`, `highest_value_sort`, `card_detail`, or none. Any other value becomes none, as in Phoenix.
-- These fail with `400` validation, naming the field and persisting nothing: an unknown `eventName`, a surface not allowed for the event, a missing required context, or a known metadata member with an invalid value (identifiers must be 36-character hyphenated UUIDs).
-- Unknown metadata members are dropped.
-- A body over 4 KiB answers `413`.
+- `deviceClass` normalizes to `mobile`, `tablet`, `desktop`, or `unknown`.
+- `acquisitionContext` normalizes to `single_card`, `pack`, `manual`, or none; `valueIntent` to `collection_overview`, `highest_value_sort`, `card_detail`, or none.
+- `400` validation, naming the field and storing nothing: an unknown `eventName`, a surface not allowed for the event, a missing required context, or an invalid known metadata value (identifiers must be 8-4-4-4-12 hex UUIDs).
+- Unknown metadata members are dropped. A body over 4 KiB answers `413`.
 
-**After persistence**, one diagnostic event records the event name, surface, device class, acquisition context, and value intent, and nothing else (Decision 17). That event is the target's "non-payload telemetry notification". A rejected event logs its failing field keys only.
+**After persistence**, one diagnostic event records the event name, surface, device class, acquisition context, and value intent, and nothing else. A rejected event logs its failing field keys only.
 
-**Client delivery** is fire and forget: a failure never blocks or changes the page, and nothing is retried or queued in browser storage.
+**Client delivery** is fire and forget: nothing is retried or queued in browser storage.
 
 ### 11. Entitlement and product access
 
-**Policy.** The policy per surface, stated once:
-
 | Surface | Policy |
 | --- | --- |
-| `POST /app-api/analytics/dashboard`, the only route that serves the owner's analytics data | `AnalyticsCapability` |
-| `POST /app-api/analytics/events` | `AuthenticatedUser`, because events are recorded for every signed-in user |
-| the two product-access routes and `GET /app-api/admin/analytics/usage` | `InternalAdministrator`, never `AnalyticsCapability` |
-| `grant-analytics` | no HTTP policy: a one-shot mode behind its writer guard |
+| `POST /app-api/analytics/dashboard` | `AnalyticsCapability` |
+| `POST /app-api/analytics/events` | `AuthenticatedUser` |
+| the two product-access routes and `GET /app-api/admin/analytics/usage` | `InternalAdministrator` |
+| `grant-analytics` | none: a one-shot mode behind the database guard |
 
-`AnalyticsCapability` reads the persisted tier on each request, so a tier change takes effect on the next request. Administrator status never implies the capability, and the capability never implies administrator status.
+`AnalyticsCapability` reads the persisted tier on each request. Administrator status never implies the capability, and the reverse.
 
 **Console product access** (session, `InternalAdministrator`, request protection on unsafe methods; camelCase):
 
-- `POST /app-api/admin/product-access/lookup` with `{email}`. It is a POST so the email never appears in a URL. The email is trimmed and lowercased, then must be present, match Phoenix's lookup format (`^[^@,;\s]+@[^@,;\s]+$`, "must have the @ sign and no spaces"), and be at most 160 characters. Otherwise the answer is `400` validation under `email`.
-  - A match returns `{userId, email, productTier, capabilities, isAdministrator}`, where `capabilities` is `["analytics"]` for premium and `[]` for free.
-  - No match returns `404` Problem Details `urn:grimoire:problem:account-not-found` with no extension member echoing the email.
-- `PATCH /app-api/admin/product-access/users/{userId}` with `{productTier, isAdministrator}`, both required, as Phoenix's form submits both. It calls `IAccountAccessService.UpdateAsync`:
+- `POST /app-api/admin/product-access/lookup` with `{email}`, trimmed and lowercased, present, matching `^[^@,;\s]+@[^@,;\s]+$`, at most 160 characters; otherwise `400` validation under `email`. A match returns `{userId, email, productTier, capabilities, isAdministrator}` (`capabilities` is `["analytics"]` for premium, `[]` for free). No match returns `404` `urn:grimoire:problem:account-not-found` with no member echoing the email.
+- `PATCH /app-api/admin/product-access/users/{userId}` with `{productTier, isAdministrator}`, both required, through `IAccountAccessService.UpdateAsync`:
 
   | Outcome | Answer |
   | --- | --- |
@@ -367,74 +368,54 @@ The optional contexts match Phoenix, whose `track_collection_card_created`, `tra
   | `FinalAdministrator` | `400` validation, `isAdministrator: ["must leave at least one internal admin in the system"]` |
   | `UserNotFound`, or a malformed id | `404` `account-not-found` |
 
-  When the actor removed their own administrator status, the `200` body also sets `actorAdministratorRemoved: true`.
-- Each update logs the actor's and the target's internal identifiers, the resulting tier and administrator status, and the outcome, as Phoenix's log line does, and never an email.
+  When the actor removed their own administrator status, the `200` body sets `actorAdministratorRemoved: true`.
+- Each update logs the actor's and the affected user's internal identifiers, the resulting tier and administrator status, and the outcome, never an email.
 
-**Recovery command.** `grant-analytics <email>` is a one-shot runtime mode (`pnpm target:grant-analytics <email>`), with a writer guard policy:
+**Recovery command.** `grant-analytics --email <address>` is a one-shot runtime mode shaped like `promote-admin`: it runs as the web role behind the database guard, and calls `IProductTierGrantCommand.RunAsync(email, "premium")`, which verifies the identity shape read-only, finds the user in any confirmation state, and sets the tier (Decision 4). Analytics maps the result to the exit code and its diagnostics. It never creates users or changes administrator status, and reports by internal identifier only.
 
-- It finds the user through `IAccountAccessDirectory.FindByEmailAsync` and sets `premium` through `IAccountAccessService`.
-- It exits `0` on a grant, and also on an already-premium user, which is idempotent and writes nothing. It exits `1` for a blank, malformed, or unknown email, changing nothing, and `2` for a usage error (no email, or more than one argument). Phoenix's `Mix.raise` exits `1` for every failure, including usage; the separate usage code is a named difference (Decision 16).
-- It refuses with `marker` before writing when the target-database marker does not name the current identity manifest version, as `promote-admin` does (Decision 15).
-- It reports by internal identifier only. It never creates users or changes administrator status.
+| Exit code | Meaning |
+| --- | --- |
+| `0` | granted, or already premium (nothing written) |
+| `2` | no user has that email; nothing changed |
+| `1` | a process failure (`1900`): `configuration_invalid` for a missing or repeated `--email`, `database_refused` when the guard or the identity shape refuses, or `grant_failed` otherwise; nothing changed |
 
-It replaces `mix users.grant_analytics` (the umbrella's "admin/analytics recovery Mix tasks" row).
+It is run like `promote-admin`: `docker exec grimoire-app-web-1 dotnet Grimoire.Server.dll grant-analytics --email <address>`, or through the `http` launch profile in the native loop. No package script is added.
 
 ### 12. Usage and analytics-snapshot diagnostics
 
-`GET /app-api/admin/analytics/usage` (session, `InternalAdministrator`) returns two independently loaded sources and one merged feed:
+`GET /app-api/admin/analytics/usage` (session, `InternalAdministrator`) returns two independently loaded sources and one merged feed. The seven-day window applies to the counts only; each source's eight recent rows are its newest of all time.
 
-As in Phoenix's `operator_usage_summary`, the seven-day window applies to the counts only; each source's eight recent rows are its newest of all time.
+- **`productEvents`:** in the window, the count, distinct users, and latest `inserted_at`; the eight newest events by `inserted_at` then `id` descending (`eventName`, `surface`, `deviceClass`, `acquisitionContext`, `valueIntent`, `occurredAt`; no metadata values, no user identity).
+- **`analyticsSnapshots`:** the same window over `updated_at`; the eight newest refreshes by `updated_at` then `id` descending (`captureSource`, `snapshotDate`, `uniqueCards`, `pricedGroups`, `missingPriceGroups`, `totalValueUsd`, `occurredAt`); and `captureRetries`: `waiting` (jobs in `available`, `scheduled`, or `retryable`) and `abandoned` (`discarded`), read through `IJobReader.CountAsync`.
+- **`recentActivity`:** both lists merged newest first, taking 8.
 
-- **`productEvents`:** over a seven-day window measured back from now, the event count, distinct users, and the latest `inserted_at`; plus the eight newest events of all time, ordered by `inserted_at` then `id` descending (`eventName`, `surface`, `deviceClass`, `acquisitionContext`, `valueIntent`, and `occurredAt`; no metadata values and no user identity).
-- **`analyticsSnapshots`:**
-  - the same window over `updated_at`, with the count, distinct users, and latest time, and the eight newest refreshes of all time by `updated_at` then `id` descending (`captureSource`, `snapshotDate`, `uniqueCards`, `pricedGroups`, `missingPriceGroups`, `totalValueUsd`, and `occurredAt`);
-  - `captureRetries`, the analytics-snapshot diagnostic section: `waiting` is the count of `analytics.snapshot_capture` jobs in `available`, `scheduled`, or `retryable`, and `abandoned` the count in `discarded`, both read through `IJobReader.CountAsync`.
-- **`recentActivity`:** both lists merged newest first, taking 8, as Phoenix's console does.
-
-Each source carries `status` (`ok` or `error`). A source that throws, or does not answer within 250 ms (the console's signal-evidence bound), is `error` with zeroed fields that the view must not show as zero activity, and the other source still returns. When the analytics gate fails, the route answers `503` analytics-unavailable and the console section renders degraded. The Vue console renders these sections and product access beside ingestion's sections, each with its own loading and degraded states (Decision 14).
+Each source carries `status` (`ok` or `error`). A source that throws, or does not answer within 250 ms (the console's signal-evidence bound), is `error` with zeroed fields the view must not show as zero activity. When the analytics gate fails, the route answers `503` analytics-unavailable and the section renders degraded.
 
 ### 13. Browser transport
 
 | Route | Policy | Success | Failure |
 | --- | --- | --- | --- |
-| `POST /app-api/analytics/dashboard` | `AnalyticsCapability` + request protection | `200` dashboard (Decision 8) | `403` (no capability); `503` `analytics-unavailable` with `analyticsState` (`absent`, `incompatible`, `collection-unavailable`, `capture-failed`) |
+| `POST /app-api/analytics/dashboard` | `AnalyticsCapability` + request protection | `200` dashboard | `403`; `503` `analytics-unavailable` with `analyticsState` (`absent`, `incompatible`, `collection-unavailable`, `capture-failed`) |
 | `POST /app-api/analytics/events` | `AuthenticatedUser` + request protection | `204` | `400` validation; `413`; `503` `analytics-unavailable` |
 | `POST /app-api/admin/product-access/lookup` | `InternalAdministrator` + request protection | `200` subject | `400` validation; `404` `account-not-found` |
 | `PATCH /app-api/admin/product-access/users/{userId}` | `InternalAdministrator` + request protection | `200` subject | `400` validation; `404` `account-not-found` |
 | `GET /app-api/admin/analytics/usage` | `InternalAdministrator` | `200` usage | `503` `analytics-unavailable` |
 
-**Conventions:**
+**Conventions:** camelCase members (no public resource mirrors these routes); decimals as strings; request protection means the expected-user `409 principal-changed`, then antiforgery `400`; literal routes outrank the `/app-api/{**path}` fallback; bearer tokens answer `401`; the orchestrator regenerates the application OpenAPI document and `schema.ts`, and the public document stays byte-identical.
 
-- Every member is camelCase, because no public resource mirrors these routes (the collection child's casing convention). Decimals are strings through the existing converter.
-- Request protection means the expected-user `409 principal-changed`, then antiforgery `400`.
-- Routes are literal and outrank the `/app-api/{**path}` fallback.
-- Bearer tokens are refused on all of them (`401`), through the shared policies.
-- The orchestrator regenerates the application OpenAPI document and `schema.ts`. The public document must stay byte-identical.
-
-**Why the dashboard is a POST.** A load may capture a snapshot, and a GET must not write. The admin console uses POST for its stale scan for the same reason.
+**Why the dashboard is a POST:** a load may capture a snapshot, and a GET must not write.
 
 ### 14. Vue application
 
-**`analytics` feature** (lazy, 60 KiB budget): the `/analytics` route with `requiresSession` and `requiresAnalytics` meta.
+**`analytics` feature** (lazy, 60 KiB budget): `/analytics` with `requiresSession` and `requiresAnalytics` meta.
 
-- **Denial:**
-  - An anonymous visitor goes to sign-in with the return path preserved.
-  - A signed-in user whose session reports `hasAnalyticsCapability` false is redirected to `/cards` with the announced message "Premium analytics are not enabled for your account yet. Ask an operator to grant analytics access.", and no dashboard request is sent.
-  - A `403` from the dashboard invalidates the cached session status and then applies the same redirect.
-  - A `503` or an unexpected error redirects to `/cards` with "Premium analytics could not be loaded right now. Please try again from your collection page."
-- **Views**, ported with Phoenix's copy verbatim:
-  - the four overview tiles: latest value with the pricing caption and the Decision 9 line, snapshot window, pricing coverage, and today's snapshot with its three status labels;
-  - the history table, newest first;
-  - movers and losers tables, with Phoenix's two empty messages;
-  - the concentration table;
-  - a "Back to collection" link.
-
-  Tables have captions and header cells, and a delta badge conveys its sign in text, not color alone.
+- **Denial:** anonymous goes to sign-in with the return path kept; a session without `hasAnalyticsCapability` is redirected to `/cards` with "Premium analytics are not enabled for your account yet. Ask an operator to grant analytics access." and no dashboard request; a `403` invalidates the session status and applies the same redirect; a `503` or unexpected error redirects to `/cards` with "Premium analytics could not be loaded right now. Please try again from your collection page."
+- **Views**, with the old app's copy (`analytics_live/index.ex`): the four overview tiles (latest value with the pricing caption and the Decision 9 line, snapshot window, pricing coverage, today's snapshot with its three status labels), the history table newest first, movers and losers with their two empty messages, the concentration table, and a "Back to collection" link. Tables have captions and header cells; a delta badge conveys its sign in text.
 - **Header:** an "Analytics" link only while `hasAnalyticsCapability` is true.
 
-**Collection-index panel** (in the `collection` feature): the "Premium analytics" panel with Phoenix's entitled and locked copy, an "Open analytics" link for entitled users, and a non-interactive "Locked for this account" label otherwise. The panel reads only the session flag.
+**Collection-index panel** (in `collection`): "Premium analytics" with the old app's entitled and locked copy, "Open analytics" for entitled users and a non-interactive "Locked for this account" otherwise. It reads only the session flag.
 
-**Product-event emitters** (Decision 10's vocabulary). `src/shared/deviceClass.ts` ports `classifyDevice`: below 640 CSS pixels is mobile, below 1024 tablet, otherwise desktop, and unknown when no width is available. `src/api/productEvents.ts` posts events and swallows every failure. Emission points mirror Phoenix:
+**Product-event emitters.** `src/shared/deviceClass.ts` follows `classifyDevice`: below 640 CSS pixels mobile, below 1024 tablet, otherwise desktop, unknown with no width. `src/api/productEvents.ts` posts and swallows every failure.
 
 | Page | Moment | Event |
 | --- | --- | --- |
@@ -442,261 +423,234 @@ Each source carries `status` (`ok` or `error`). A source that throws, or does no
 | `/cards` | the sort control selects highest value | `value_surface_engaged` `highest_value_sort`, `sort: value_desc` |
 | `/cards` | an add-context tile is chosen | `collection_add_context_selected` on `collection_index` |
 | `/cards/:id` | each navigation into the route | `value_surface_engaged` `card_detail` with `cardId` |
-| `/cards/new` | a create succeeds | `collection_card_created` on `card_form`, with the response's group copy count as `quantity`, the submitted save mode, and the route's normalized `acquisition_context` when present |
+| `/cards/new` | a create succeeds | `collection_card_created` on `card_form`, the response's group copy count as `quantity`, the submitted save mode, and the route's normalized `acquisition_context` when present |
 | `/cards/:id/edit` | an update succeeds | `repeat_maintenance_saved` on `card_form`, with the route's normalized `acquisition_context` when present |
 | `/catalog/mtg/cards` | the add context changes to a known value | `collection_add_context_selected` on `catalog_index`, `from: catalog_index` |
 | `/catalog/mtg/cards` | a pack set is selected | `pack_set_selected` with `setCode` |
 | catalog detail add-print dialog | a create succeeds | `collection_card_created` on `catalog_show`, with the catalog URL's normalized `acquisition_context` when present |
 
-The collection add flow already carries `acquisition_context` in the URL (collection's URL-state rules normalize it on `/cards/new` and the catalog routes), so the emitters read the normalized value from the route; no new state is added.
+The add flow already carries `acquisition_context` in the URL (`src/shared/collectionUrlContext.ts`), so no new state is added.
 
-**Admin sections** (in the `admin` feature, inside its 60 KiB budget):
+**Admin sections** (in `admin`, inside its 60 KiB budget):
 
-- **Product access:** lookup form, empty state, subject card (tier, capabilities, administrator), and update form with "Product tier" and "Internal admin" selects, with Phoenix's labels and copy. Field errors appear beside their fields and are announced.
-  - A self-demotion announces "Updated product access for {email}. Your admin access was removed, so the admin console is closing.", invalidates the session status, and redirects to `/`, ingestion's admin denial destination.
-- **Usage:** both source cards with status badges, the degraded copy naming the failed sources, the activity feed with Phoenix's labels, and the capture-retry counts.
+- **Product access:** lookup form, empty state, subject card, and update form with "Product tier" and "Internal admin" selects, with the old app's labels and copy; field errors beside their fields and announced. A self-demotion announces "Updated product access for {email}. Your admin access was removed, so the admin console is closing.", invalidates the session status, and redirects to `/`.
+- **Usage:** both source cards with status badges, degraded copy naming the failed sources, the activity feed, and the retry counts.
 
-Each section loads with its own request and renders its own loading and degraded states. The views receive no push updates.
+Each section loads through its own request with its own loading and degraded states; no push updates.
 
-### 15. `analytics_access` drop (OD-1, decided 2026-11-21)
+### 15. `analytics_access` (settled, no work here)
 
-Phoenix maps `analytics_access` only as a virtual field. The column's last meaningful use was the one-time migration of `true` values to `premium` in `20260402083500_add_product_tier_to_users`. The baseline says no superseded flag overrides the tier. The Repository Owner decided on 2026-11-21 to drop it at cutover, with no rollback window.
+The owner decided on 2026-11-21 (OD-1) to drop `users.analytics_access`. `establish-canonical-app` carried it out: identity v1 omits the column, and the import tool lists it under `dropped` for `users`, so the owner's imported users never had it. The old migration `20260402083500_add_product_tier_to_users` had already moved every `true` value to `premium`, and the baseline says no superseded flag overrides the tier. Nothing in this change upgrades identity; its only identity writes are product-tier and administrator updates through Accounts contracts.
 
-**Manifest v2.** `LegacyIdentityShape.v2.json` omits `analytics_access`. `LegacyIdentityShapeDdl.CreateSql` loses its `analytics_access` line, so a created database is born at v2. `LegacyIdentityShape` loads both manifests; `ManifestVersion` names v2, and v1 is kept only as an upgrade source.
+### 16. Behavior Changes
 
-**One rule: the identity shape step upgrades every v1 shape it meets,** whatever the run's intent or the marker's origin:
-
-| Intent | Marker | Tables | The step |
-| --- | --- | --- | --- |
-| Create | none | none | creates v2 and stamps `created` v2 |
-| Verify | v2 | match v2 | writes nothing, as today |
-| Verify | v1, `created` or `adopted` | match v1 | upgrades, then records v2 in the marker |
-| Adopt | none | match v2 | stamps `adopted` v2 |
-| Adopt | none | match v1 | upgrades, then stamps `adopted` v2 |
-| Restamp | v1 or v2 | match the marker's version | upgrades a v1 shape, then re-stamps with v2 |
-| any | any | match neither version, or a version other than the marker's | refuses before any write (object class, or `marker`) |
-
-**Upgrade.** Inside the step's existing transaction on the lock connection:
-
-1. run `SET LOCAL lock_timeout = '5s'`, so the rest of the step transaction waits at most 5 seconds for any lock;
-2. log the count of rows where `analytics_access` is true and `product_tier` is `free` (a count only, event 2002);
-3. run `ALTER TABLE public.users DROP COLUMN analytics_access`;
-4. verify v2 exactly;
-5. stamp or update the marker with v2. `TargetMigrationRun.StampMarkerAsync` gains one behavior: on a `Verify` run it updates `manifest_version` when it differs, and still writes nothing otherwise. `Adopt` and `Restamp` already write the version they are given;
-6. commit.
-
-**Lock bound.** The drop takes `ACCESS EXCLUSIVE` on `users`. The adoption opt-in already refuses while another session is connected, but a verify or re-stamp run may overlap a web process or worker that is reading `users`, and a queued `ACCESS EXCLUSIVE` request would stall every later reader behind it. When the 5-second bound expires (SQLSTATE `55P03`, `lock_not_available`), the step rolls back and `migrate` refuses with `identity-upgrade-lock-timeout` (event 2004), exits non-zero, and leaves the tables and the marker at v1. The remedy is to stop the target web process and worker and rerun `pnpm target:migrate`; readiness keeps reporting the upgrade as pending until then.
-
-A failure rolls the whole step back, so the tables and the marker stay as they were and migration stops before later steps. The upgrade is not reversible and needs no reverse path: the fresh backup is the only copy of the column (fix-forward).
-
-**Preflight.** When the tables match v1, the read-only preflight requires the migration role to own `users` and refuses with `ownership` before any write, including before an adoption stamp.
-
-**Why upgrade `created` databases instead of requiring `pnpm target:reset`.** The upgrade must exist anyway, for the first adoption of a Phoenix-migrated database, and nothing in it depends on the marker's origin. Applying it to every v1 shape removes an origin branch and a refusal path, keeps developer data, and needs no reset instruction. `pnpm target:reset` stays the generic recovery for any disposable database.
-
-**Other readers of the version** (all in lane I's write scope, Decision 20):
-
-- **`AccountsReadinessCheck`:** a marker naming v1 reads as pending (`identity-upgrade-pending`): the web process and worker start, fail readiness, keep rechecking, and open without a restart once `migrate` upgrades. That is the baseline's "target migrations not applied". Any other unknown version still refuses.
-- **`AdministratorPromotionCommand` and `grant-analytics`:** refuse with `marker` before writing while the marker names v1. The remedy is `pnpm target:migrate`.
-- **`LegacyIdentityInspectionRunner`:** compares the preserved database with v1 and with v2 and reports the one that matches as `manifestVersion`, so the preserved Phoenix database keeps reporting `matched` at `v1` until cutover. The inventory is counted only when one version matches.
-
-**When the drop happens:**
-
-- **Developer and test target databases:** at their next `migrate`. Testcontainers and e2e databases are created fresh, so they start at v2.
-- **The canonical database:** once, during its first `migrate --adopt-existing-identity` run at cutover, after the fresh restore-tested backup (Decision 1 handoff).
-
-**Fixtures.**
-
-- `PostgreSqlFixture.ApplyTargetMigrationsDirectlyAsync` runs `CreateSql`, so it builds v2 with no edit.
-- `PhoenixIdentityDatabase.cs` and `tests/Fixtures/catalog/phoenix-migrated.schema.sql` model Phoenix and keep the column. Adoption tests that use them now exercise the upgrade.
-- Assertions that pin `v1` on a target-built database (for example `TargetDatabaseGuardPostgreSqlTests`) change to `v2`. The inspection tests against the Phoenix-shaped `LegacyIdentityFixture` keep `v1`.
-- Catalog's success-path comparisons already dump only catalog tables, and refusal-path byte-identical dumps are unaffected because a refused run writes nothing.
-- No e2e or data fixture inserts `users` rows positionally, so none changes.
-- Sibling children's fixtures: Decision 1, "Sibling fixtures".
-
-### 16. Deliberate fixes and sanctioned differences
-
-| Item | Phoenix | Target |
+| Item | Old app | App |
 | --- | --- | --- |
-| Concurrent captures of one owner | reads the collection outside the transaction, so a slower capture can overwrite a newer one | a per-owner advisory lock, with the collection read after the lock, so the last capture to commit holds the latest state (Decision 5) |
+| Concurrent captures of one owner | read the collection outside the transaction, so a slower capture could overwrite a newer one | per-owner advisory lock with the read after the lock (Decision 5) |
 | Large collections | one `insert_all` of every position, which exceeds PostgreSQL's 65,535 bind parameters above 4,095 groups | binary `COPY`, any size |
-| Collection unavailable | n/a (one runtime) | capture fails as `collection-unavailable`; an empty snapshot is never written |
+| Two groups with one position key | the capture failed on the unique index | the groups merge into one position with summed copies and value (Decision 5) |
+| Collection unavailable | n/a | capture fails as `collection-unavailable`; no empty snapshot |
 | Failed post-mutation capture | logged and dropped | logged, then one retry job for the same UTC day (Decision 6) |
-| Snapshot update time | an unchanged recapture issues no `UPDATE`, so `updated_at` keeps the earlier time | every capture sets `updated_at`, so `valuation.capturedAt` is the last time prices were applied, the usage window counts any captured snapshot, and an unchanged recapture moves to the top of the feed (Decision 5) |
-| Capture outcome on an insert race | reports `captured` when `ON CONFLICT` updated another capture's row | `captured` only when the row was inserted (`xmax = 0`) |
-| Dashboard snapshot status | the dead render captures and the connected mount reports "Already current" | the single request reports its own outcome, so the capturing load shows "Captured now" (Decision 8) |
-| Absent print on an event | a `nil` `catalog_print_id` passes through `normalize_metadata_value/1`, which turns the atom into the text `"nil"` | stored as JSON `null`, as the vocabulary table says; the event vectors map Phoenix's `"nil"` to `null` for that member only |
-| Event source | server-side LiveView calls | browser submission with a closed per-event vocabulary, required context, and typed metadata; unknown metadata members dropped |
-| Load failure | redirect to `/cards` with a flash | the same redirect and message, from a `503` or unexpected error |
-| Dashboard capture transport | LiveView mount | `POST`, because a load may write |
-| Product-access lookup | LiveView form event | `POST` body, so the email never appears in a URL |
-| Self-demotion destination | `/cards` | `/`, ingestion's admin denial destination |
-| Valuation freshness | none | `valuation` response member and one caption line (Decision 9) |
-| `analytics_access` | stale unmapped column | dropped through identity manifest v2 by the identity step's v1 upgrade (OD-1, decided 2026-11-21; Decision 15) |
-| `grant-analytics` usage error | `Mix.raise`, exit `1` | exit `2`, keeping `1` for a blank, malformed, or unknown email |
-| Usage source timeout | none; a slow query blocks the console | 250 ms per source, then degraded |
-| Diagnostic content | logs include user identifiers and inspected failure reasons | no owner identifiers, emails, card content, amounts, or metadata values, except actor and target identifiers on product-access updates (Decision 17) |
+| Snapshot update time | an unchanged recapture issued no `UPDATE`, so `updated_at` kept the earlier time | every capture sets `updated_at`; `capturedAt` is the last time prices were applied, the usage window counts any capture, and an unchanged recapture moves to the top of the feed |
+| Capture outcome on an insert race | reported `captured` when `ON CONFLICT` updated another capture's row | `captured` only when the row was inserted (`xmax = 0`) |
+| Dashboard snapshot status | the first render captured and the second mount reported "Already current" | the one request reports its own outcome, so the capturing load shows "Captured now" |
+| Absent print on an event | a `nil` `catalog_print_id` was stored as the text `"nil"` | stored as JSON `null`; imported rows keep their stored value |
+| Event source | server-side page handlers | browser submission against a closed per-event vocabulary, required context, and typed metadata |
+| Dashboard transport | page mount | `POST`, because a load may write |
+| Product-access lookup | page form event | `POST` body, so the email never appears in a URL |
+| Self-demotion destination | `/cards` | `/`, the console's denial destination |
+| Valuation freshness | none | the `valuation` member and one caption line (Decision 9) |
+| Recovery command | `mix users.grant_analytics EMAIL`, exit `1` for every failure | `grant-analytics --email <address>` with `promote-admin`'s exit codes: `2` for no such user, `1` for a process failure |
+| Usage source timeout | none; a slow query blocked the console | 250 ms per source, then degraded |
+| Diagnostic content | logs included user identifiers and inspected failure reasons | no owner identifiers, emails, card content, amounts, or metadata values, except the actor and affected user on product-access updates (Decision 17) |
 
-Everything else matches Phoenix, including:
-
-- capture regardless of tier;
-- no catch-up of missed days;
-- whole-value movement for new positions;
-- vanished positions in neither list;
-- the 15-row movement query before filtering;
-- the `missing_price` default;
-- Elixir decimal division;
-- the eight-row usage feed, with each source's recent rows the newest of all time and only the counts windowed;
-- the locale-independent percent display (`12.5%`, half up, one fractional digit);
-- the denial redirect to `/cards` (Phoenix's `signed_in_path` for a signed-in user), with Phoenix's message;
-- retry and cancel limited to catalog and pricing jobs.
+Everything else matches the old app, including capture regardless of tier, no catch-up of missed days, whole-value movement for new positions, vanished positions in neither list, the 15-row movement query before filtering, the `missing_price` default, the 28-digit half-up division, the eight-row usage feed with only the counts windowed, the locale-independent percent display, the denial redirect to `/cards` with its message, and retry and cancel limited to catalog and pricing jobs.
 
 ### 17. Diagnostics
 
-Block 2000–2099, which the orchestrator reserves in `TargetDiagnosticEvents*.cs` in Slice 2:
+Block 2000–2099; the freeze (task 3.1) rewrites the reservation in `DiagnosticEvents.Analytics.cs` and fixes every ID and signature:
 
 | Range | Events |
 | --- | --- |
-| 2000–2009 | shape step: created (2000), verified (2005), refused by object class (2006), ownership refused (2007); identity v1 to v2 upgrade (2001) and its divergent-row count (2002); identity upgrade pending at readiness (2003); identity upgrade refused by `identity-upgrade-lock-timeout` (2004) |
-| 2010–2029 | capture: captured, deduplicated, failed (with stage `lock`, `read`, `collection-unavailable`, `write`, or `cancelled`), skipped (analytics unavailable), retry enqueued, retry enqueue failed, retry expired, retry user missing; each with source, outcome, snapshot date, group count, and elapsed time |
-| 2030–2039 | dashboard: loaded (with snapshot status and history length), load failed (with stage), capability denied |
-| 2040–2049 | product events: recorded (with the categorical fields only), rejected (with field keys), unavailable |
-| 2050–2059 | product access: lookup outcome, update outcome (with actor and target internal identifiers, tier, administrator status), denied |
+| 2000–2009 | shape step: created (2000), verified (2001), refused by object class (2002), ownership refused (2003) |
+| 2010–2029 | capture: captured, deduplicated, failed (stage `lock`, `read`, `collection-unavailable`, `write`, or `cancelled`), skipped (analytics unavailable), retry enqueued, retry enqueue failed, retry expired, retry user missing; each with source, outcome, snapshot date, group count, and elapsed time |
+| 2030–2039 | dashboard: loaded (snapshot status, history length), load failed (stage), capability denied |
+| 2040–2049 | product events: recorded (categorical fields only), rejected (field keys), unavailable |
+| 2050–2059 | product access: lookup outcome, update outcome (actor and affected user's internal identifiers, tier, administrator status), denied |
 | 2060–2069 | usage: source failed or timed out, with the source name |
 | 2070–2079 | `grant-analytics`: granted, unchanged, not found, with the internal identifier when one exists |
 | 2080–2099 | reserved |
 
-**Never logged:** emails, card names, set codes, collector numbers, notes, print, card, or owner identifiers (outside the product-access rows above), monetary amounts, event metadata values, request bodies, or connection details.
+**Never logged:** emails, card names, set codes, collector numbers, notes, print, card, or owner identifiers (outside the product-access rows), monetary amounts, event metadata values, request bodies, or connection details.
 
 ### 18. Evidence
 
 | Evidence | Pass condition |
 | --- | --- |
-| Pure rules | the position-key, movement, concentration, division, and formatting golden vectors from `scripts/target/analytics-parity/reference.exs` match exactly |
-| Differential parity | `scripts/target/analytics-parity/` runs Phoenix's `Analytics` functions (`reference.exs` through `mix run --no-start`, starting only `Grimoire.Repo`) and the target services on two disposable databases loaded with the same `tests/Fixtures/analytics/parity-fixture.sql`: users, a catalog, collection groups covering every valuation status, and a dated snapshot history. It captures for fixed dates, then compares headers, positions, history, both movement directions at limit 15, and concentration. Identifiers, `inserted_at`, and `updated_at` are normalized. Zero differences outside Decision 16 |
-| Capture concurrency and failure injection | Testcontainers PostgreSQL 16 with `FakeTimeProvider` and a test-only fault-point seam: (1) two concurrent captures of one owner after two mutations leave the later state; (2) a fault after the header upsert leaves no header change and no partial positions; (3) a reader answering unavailable writes nothing; (4) a failing capture after a committed mutation keeps the mutation and enqueues one retry job, and a second failure the same day reuses it; (5) a retry on the next UTC day completes as `expired` with no write; (6) a retry for a deleted user completes as `user-missing`; (7) a successful retry completes its job on the capture transaction; (8) 5,000 groups capture through `COPY`; (9) captures of two owners do not block each other; (10) an unchanged recapture reports `deduplicated` and moves `updated_at` forward; (11) a host built in `worker` mode resolves the retry handler and its capture graph, and runs one retry end to end; (12) `jobs list` and the console's job views show `[redacted]` for the retry's `args` and `unique_key`, and no Operations or analytics event carries the owner identifier |
-| Entitlement and IDOR | every route's policy matrix (anonymous, free, premium, administrator, free administrator, premium non-administrator, bearer); a tier change takes effect on the next request; dashboard data, history, and positions contain only the caller's rows while another owner has snapshots; events are stored under the caller whatever the body says |
-| Product events | every vocabulary row accepted with Phoenix's normalized shape, and every rejection rule refused with its field key and nothing stored |
-| Product access and grant command | lookup, update, final-administrator refusal (including two concurrent demotions), self-demotion, unknown tier, missing user, and the command's three exit codes |
-| Usage | both sources, one source failing or timing out, the merged feed, the retry counts, and recent rows older than the window still listed while the counts exclude them |
-| Shape | create, adopt from a Phoenix-migrated database, partial-set and mismatch refusals, both ownership refusals before the identity stamp, grants and facts with a violation test per forbidden privilege, and gating (dashboard, events, and usage gated; product access and `grant-analytics` not) |
-| Identity v2 | every Decision 15 table row: create at v2; upgrade of a `created` v1 database and of an `adopted` v1 database on a verify run; first adoption of a Phoenix-migrated v1 database upgrading inside the adoption transaction; re-stamp of a restored v1 dump; refusal of a v2 marker beside v1 tables and of a v1 marker beside v2 tables; the ownership refusal before any write; rollback when v2 verification fails; `identity-upgrade-lock-timeout` when another session holds a lock on `users` past the 5-second bound, with the tables and marker left at v1; readiness pending on a v1 marker and opening after `migrate` without a restart; `promote-admin` and `grant-analytics` refusing a v1 marker; inspection of the Phoenix-shaped fixture reporting `matched` at `v1`; and every existing identity, guard, and adoption suite passing |
-| Performance | at 2 CPUs and 2 GiB: a capture of 5,000 groups at p95 ≤ 1.5 s; a dashboard load with 30 snapshots of 5,000 positions and a present snapshot at p95 ≤ 750 ms; an event post at p95 ≤ 50 ms; and collection's mutation runs rerun with the analytics subscriber attached (below). Phoenix is measured on 4,000 groups, below its parameter limit, for reference. A miss stops for the Repository Owner |
-| Browser | accessibility matrix rows in all three color schemes for the dashboard (results, empty history, single snapshot, unpriced only), the denial redirects, the collection panel in both states, and both admin sections (results, empty, degraded, validation); journeys for premium access, free denial, tier change from the console followed by access, event emission (through a request spy), and self-demotion |
-| Recovery rehearsal | a scripted run of `grant-analytics`, a forced capture failure followed by its retry draining on the worker, worker downtime leaving retries `available` until restart, and `migrate` refusing an ownership mismatch, each with its documented command |
-
-**Collection mutation latency with inline capture.** Collection's budget (`migrate-collection` design, Decision 13) is p95 ≤ 250 ms at concurrency 1 for a create of one copy, a quantity update on a five-copy group, and a delete, for a synthetic owner with 5,000 copies in 1,000 groups. That run has no subscriber. With the analytics subscriber attached, the capture adds a grouped read of the same 1,000 groups, a header upsert, and a 1,000-row `COPY` to every response. This child reruns the same three mutations on the same owner, client shape, and limits:
-
-- **Combined budget:** p95 ≤ 600 ms for each mutation, with the capture included and committed before the response; every repetition meets it, with zero errors at concurrency 1 and 5.
-- **Recorded alongside:** the capture's own elapsed time from event 2010–2029, so a miss shows whether the mutation or the capture grew.
-- **A miss** stops for the Repository Owner. The recorded fallback is to have the subscriber always enqueue the retry job instead of capturing inline, which takes the capture off the response path.
+| Pure rules | the existing rule tests pass against the three committed vector files, which are app-owned expectations from now on: they change only in a reviewed commit, and nothing regenerates them |
+| Ported behavior tests | every case of the old `analytics_test.exs` (7), `product_events_test.exs` (4), `analytics_live_test.exs` (5), and the six product-access and usage cases of `admin_live_test.exs` becomes a .NET integration or Vue/Playwright test, each citing its source case in the review notes, not in code |
+| Capture concurrency and failure injection | Testcontainers PostgreSQL 16 with `FakeTimeProvider` and a test-only fault-point seam: (1) two concurrent captures of one owner after two mutations leave the later state; (2) a fault after the header upsert leaves no header change and no partial positions; (3) a reader answering unavailable writes nothing; (4) a failing capture after a committed mutation keeps the mutation and enqueues one retry, and a second failure the same day reuses it; (5) a retry on the next UTC day completes as `expired`; (6) a retry for a deleted user completes as `user-missing`; (7) a successful retry completes its job on the capture transaction; (8) 5,000 groups capture through `COPY`; (9) captures of two owners do not block each other; (10) an unchanged recapture reports `deduplicated` and moves `updated_at`; (11) a host built in `worker` mode resolves the retry handler and runs one retry end to end; (12) `jobs list` and the console's job views show `[redacted]` for the retry's `args` and `unique_key`, and no event carries the owner identifier; (13) two groups with one key merge into one position |
+| Entitlement and IDOR | every route's policy matrix (anonymous, free, premium, administrator, free administrator, premium non-administrator, bearer); a tier change takes effect on the next request; dashboard data contains only the caller's rows while another owner has snapshots; events are stored under the caller whatever the body says |
+| Product events | every vocabulary row accepted with its normalized shape, and every rejection rule refused with its field key and nothing stored |
+| Product access and grant command | lookup, update, final-administrator refusal (including two concurrent demotions), self-demotion, unknown tier, missing user, and the command's three exit codes, including a guard refusal |
+| Usage | both sources, one failing or timing out, the merged feed, the retry counts, and recent rows older than the window still listed |
+| Shape | create on a clean database, verify on a second run with rows, partial-set and mismatch refusals, both ownership refusals, order after 750 and 800, grants and facts with a violation test per forbidden privilege, and gating (dashboard, events, and usage gated; product access and `grant-analytics` not) |
+| Import | Decision 21's rows: the tool's tests with the group mapped, the rehearsal into `grimoire-validate` with matching counts and digests, and a destination user deleted before the import dropping that user's rows, reported and verified |
+| Performance | `scripts/perf/analytics/` at 2 CPUs and 2 GiB against `grimoire-validate`: a capture of 5,000 groups at p95 ≤ 1.5 s; a dashboard load over 30 snapshots of 5,000 positions with a present snapshot at p95 ≤ 750 ms; an event post at p95 ≤ 50 ms; and collection's create, quantity update, and delete at 1,000 groups (5,000 copies) with the subscriber attached at p95 ≤ 600 ms each, with zero errors at concurrency 1 and 5, recording the capture's own elapsed time alongside. A miss stops for the owner; the recorded fallback is to always enqueue the retry job instead of capturing inline |
+| Browser | accessibility matrix rows in all three color schemes for the dashboard (results, empty history, single snapshot, unpriced only), the denial redirects, the collection panel in both states, and both admin sections (results, empty, degraded, validation); journeys for premium access, free denial, a tier change from the console followed by access, event emission (through a request spy), and self-demotion |
+| Recovery rehearsal | a scripted run of `grant-analytics` (granted, unchanged, not found), a forced capture failure whose retry drains on the worker, worker downtime leaving retries `available` until restart, and `migrate` refusing an analytics ownership mismatch, each with its documented command |
 
 ### 19. Validation and acceptance gates
 
 | Gate | Pass condition |
 | --- | --- |
-| Spec | strict validation of this change, every active change, and every main spec; `pnpm run check:openspec`; `--deltas-only` inspection; an archive rehearsal in a throwaway worktree |
-| Scenario map | every added or modified requirement and scenario of the capabilities this child changes; every baseline `analytics-and-operations` scenario of "Tier-Derived Analytics Entitlement", "Durable Daily Collection Value Snapshots", "Owner-Scoped Snapshot Analytics", and "Durable Product-Usage Evidence"; the product-access and usage parts of "Internal administrator opens the operator console"; the product-event and analytics-snapshot sources of "Diagnostic source fails"; the `identity-and-access` scenarios "Remove the final administrator", "Deny an administrator or premium feature", and "Demote two administrators concurrently" on the console route; and "Enumerate the public REST operations", each naming a passing test |
+| Spec | strict validation of every active change and main spec, `pnpm run check:openspec`, `--deltas-only` inspection, the task 9.1 rebase, and an archive rehearsal in a throwaway worktree |
+| Scenario map | every added and modified requirement and scenario; every baseline scenario of "Tier-Derived Analytics Entitlement", "Durable Daily Collection Value Snapshots", "Owner-Scoped Snapshot Analytics", and "Durable Product-Usage Evidence"; the product-access and usage parts of "Internal administrator opens the operator console"; the product-event and analytics-snapshot sources of "Diagnostic source fails"; the `identity-and-access` scenarios "Remove the final administrator", "Deny an administrator or premium feature", and "Demote two administrators concurrently" on the console route; and "Enumerate the public REST operations", each naming a passing test |
 | Contract | every route field by field, the Problem types, the casing, the regenerated application document and `schema.ts` without drift, and the public document byte-identical |
-| Evidence | Decision 18 |
-| Full | `pnpm target:validate` with `stack.mjs verify` updated (the `analytics` shape row on a clean stack, the dashboard route answering `401` anonymously) and external-mode e2e. `mix precommit` is not required, because no Phoenix file may change |
-| Review | independent plan review (data and concurrency; contract, entitlement, and security; Vue, browser, and accessibility) and implementation and evidence review per slice, until no material feedback remains |
+| Evidence | every Decision 18 row passes |
+| Naming | `pnpm check:naming` passes with this change's exemption removed (task 9.2) |
+| Full | `pnpm validate`, with `stack.mjs verify` checking the `analytics` shape row and the dashboard route answering `401` anonymously |
+| Review | independent plan review of the re-scope (task 1.6), implementation review per lane, and a broad review before archive, each until no material feedback remains |
 
-### 20. Slices, ownership, and concurrency
+### 20. Slices, lanes, and ownership
 
-- **Slice 1, plan approval:** OD-1 is decided (2026-11-21) and recorded in Decision 15; strict validation, the three plan-review lanes, the umbrella edits in Decision 1, and one commit. It may run now.
-- **Slice 2, pure rules** (after approval). The orchestrator creates the `Features/Analytics` skeleton (`AnalyticsModule.cs`, the `Contracts` and `Internal` namespaces, and architecture-test registrations), reserves block 2000–2099, freezes the rule input and output records in the lane brief, and spikes `reference.exs`.
-  - **Lane R:** `Features/Analytics/Internal/Rules/**`, `tests/Fixtures/analytics/{position-keys,dashboard-vectors,event-vectors}.json`, and their unit tests.
-- **Slice 3, persistence, events, and entitlement backend** (lanes P and E after the ingestion Slice 5 commit; lane I after the ingestion archive), in worktrees reset to the Slice 2 commit:
+The orchestrator owns this change's artifacts, the task ledger, every shared file (Decision 2), integration, and every commit. Each lane works in its own worktree, writes only its listed paths, and is committed on its own as soon as it passes review and its checks. Only the orchestrator runs `pnpm validate`, the stack, or the import tool; nothing touches `grimoire-app` data except the owner's import run.
 
-  | Lane | Owns | Lane-local done criteria |
-  | --- | --- | --- |
-  | P, persistence and events | `Features/Analytics/Internal/{Persistence,Events,Usage}/**`, `Internal/Http/{Events,Usage}/**`, and their tests | shape create, adopt, refusal, and gating tests pass; event and usage tests pass; registers nothing in `AnalyticsModule.cs` |
-  | E, entitlement | `Features/Accounts/Contracts/AccountAccessDirectory.cs` and `Features/Accounts/Internal/Access/AccountAccessDirectory.cs` (both new), `Features/Analytics/Internal/Entitlement/**`, `Internal/Http/Admin/**`, and their tests. Not the session-status transport (Slice 5 foundations) and none of lane I's Accounts files | lookup, update, and command tests pass |
-  | I, identity v2 | `Infrastructure/Persistence/LegacyIdentity/**` other than registrations, including `LegacyIdentityShape.v2.json`, `LegacyIdentityShapeDdl.cs`, and `LegacyIdentityInspectionRunner.cs`; the Accounts files that compare marker versions: `Features/Accounts/Internal/Persistence/IdentityShapeStep.cs` (`RequireSupportedMarkerVersion` and the `StampMarkerAsync` call), `Features/Accounts/Internal/AccountsReadinessCheck.cs` (the version check at line 57), and `Features/Accounts/Internal/Access/AdministratorPromotionCommand.cs` (`ManifestVersionSql` and its check, lines 24–73); `Infrastructure/Persistence/TargetMigrationRun.cs` (`StampMarkerAsync` on `Verify`) and the marker store in `Infrastructure/Persistence/TargetDatabase/TargetDatabaseMarker.cs`; `tests/Grimoire.Server.IntegrationTests/LegacyIdentity/**`; and the identity-version assertions in `tests/Grimoire.Server.IntegrationTests/Persistence/TargetDatabaseGuardPostgreSqlTests.cs` | every Decision 18 identity v2 case passes, and every existing identity, guard, and adoption suite passes |
+**Activation gate.** Three things make the app write analytics rows in normal use: the capture subscriber, the Vue `/analytics` route (a dashboard load captures), and the product-event emitters. All three wait for the owner's `analytics` import (task 6.3) or the owner's explicit skip of the group (OD-2), because any row in the three tables makes the group refuse (Decision 21). Everything else integrates early:
 
-  The orchestrator owns `AnalyticsModule.cs`, `PlatformPersistenceContracts.cs` (`AnalyticsShape = 850`), the adopted-table registrations, grants, and facts, `TargetRuntimeMode.cs` and the `grant-analytics` guard policy, `package.json` (`target:grant-analytics`), `TargetDiagnosticEvents*.cs`, both OpenAPI documents and `schema.ts`, and `tests/Fixtures/analytics/analytics.v1.data.sql` and its loader in `e2e/support/stack.ts`.
-- **Slice 4, capture and dashboard** (lane C after the collection task 3.4 commit; lane T and the worker composition test after the collection archive):
+- Backend routes land with their lanes; no page calls them yet. Lanes test the subscriber by registering it in their own test hosts.
+- `src/frontend/src/api/productEvents.ts` is inert until activation: its submit function returns without a request while the module-level variable `productEventsEnabled` is `false`. The module exports a setter used only by tests, and `src/frontend/src/api/index.ts` does not re-export it. Lane H commits the emitter calls in the collection and catalog pages behind it, with unit tests that flip the variable through that setter. The collection panel's "Open analytics" link is added in task 7.7 with the route; until then lane H's panel shows only the locked state's markup and the entitled message without a link.
+- Lane A commits the dashboard feature without a route registration, with component tests.
+- Lanes A and H write their journeys and hand their accessibility-matrix rows to the orchestrator; both are run in the lane's worktree with the switch on and the route registered locally, and are committed in the Vue activation commit (task 7.7), which registers the route, header link, and budget group, sets `productEventsEnabled` to `true`, adds the panel's "Open analytics" link, and adds the journeys and matrix rows.
+- The capture subscriber registration is task 6.4.
 
-  | Lane | Owns | Lane-local done criteria |
-  | --- | --- | --- |
-  | C, capture | `Features/Analytics/Internal/{Capture,Jobs}/**`, the `JobKind.RedactPayload` member, the `JobSummary` mapping behind `IJobReader`, and Operations job diagnostics in `Features/Operations/**` (ingestion has archived; no Catalog file changes), and their tests, including one that the Catalog console's job views and `jobs list` show `[redacted]` | the Decision 18 capture suite passes, items (1) to (10) and (12) |
-  | T, dashboard | `Features/Analytics/Internal/Dashboard/**`, `Internal/Http/Dashboard/**`, the date-only member on `ICatalogDisplayFormatting` and its Catalog implementation (collection has archived), and their tests | the date-only member matches `DateDisplayProductRule`'s vectors; dashboard contract and IDOR tests pass against a seeded history |
+**Slice 3, freeze (orchestrator, one commit, after task 1.7).** It compiles and changes no behavior:
 
-  The orchestrator integrates lane C first (task 4.2). After the collection archive it runs capture item (11), the worker composition test, fixing any Collection or Catalog registration gated to `web` in its owning module, and integrates lane T (task 4.4).
+- `MigrationStepOrder.AnalyticsShape = 850` in `PlatformPersistenceContracts.cs`, rebased on decks task 3.1 (6684d40), which already added `DeckShape = 800` and `RulesShape = 900`;
+- `DiagnosticEvents.Analytics.cs`: the Decision 17 reservation without the identity upgrade or design references, and every event's ID and `LoggerMessage` signature;
+- `Features/Accounts/Contracts/AccountAccessDirectory.cs` (`IAccountAccessDirectory`, `AccountAccessSubject`, `IProductTierGrantCommand`, and `ProductTierGrantResult`);
+- the internal interfaces lanes build against: the capture service (`IAnalyticsSnapshotCapture`, with its outcome record), the state probe (`IAnalyticsStateProbe` and `AnalyticsState`), and the route request and response records under `Internal/Http/**`;
+- `AnalyticsModule.cs` comments rewritten without design references.
 
-- **Slice 5, Vue** (the foundations and lanes A and M after the collection task 3.4 commit, by which time ingestion has archived; lane N after the collection archive):
+**Slice 4, wave A (three lanes in parallel, after Slice 3):**
 
-  | Lane | Owns |
-  | --- | --- |
-  | A, analytics feature | `src/features/analytics/**`, `src/api/analytics.ts`, their Vitest tests, the dashboard journeys, and matrix rows |
-  | N, instrumentation and panel | `src/shared/deviceClass.ts`, `src/api/productEvents.ts`, the emitter calls and the panel in `src/features/collection/**`, the emitter calls in `src/features/catalog/**`, and their tests and journeys |
-  | M, admin sections | the product-access and usage sections in `src/features/admin/**`, `src/api/productAccess.ts`, `src/api/usage.ts`, their tests, journeys, and matrix rows |
-
-  The orchestrator owns the foundations commit, made before any lane starts: the `hasAnalyticsCapability` member in the Accounts session-status transport and its test, `src/app/**` (the `requiresAnalytics` guard, the header link, and route registration), `src/shared/session.ts`, `src/api/index.ts`, `src/api/problem.ts` (the `analytics-unavailable` kind; `account-not-found` classifies as `not-found`), `check-bundle-budgets.mjs` (the `analytics` group, added with its placeholder lazy route in one commit), and the e2e allowlists and fixtures.
-- **Slice 6, evidence and documentation:** the differential, the performance run, the recovery rehearsal, `README.md`, `docs/architecture.md`, `docs/development/target-development.md`, `docs/operations/target-operations.md`, full validation, broad review, and a commit. The orchestrator owns the documentation.
-- **Slice 7, archive:** the closed-list rebase (task 7.1), verification against every scenario, the umbrella 5.4 tick, archive with normal sync, and a commit.
-
-The orchestrator integrates each slice's lanes, compares copied files byte for byte, and commits after review. Only the orchestrator runs `pnpm target:*`, Compose, or the parity databases. Never touch the `grimoire` Compose project, `grimoire-db-1`, or `grimoire_postgres-data`. No step in this change reads or writes the preserved database.
-
-## Risks / Trade-offs
-
-- **Collection write latency.** Inline capture reads and rewrites the owner's whole position set after every mutation, as Phoenix does. The performance run measures the capture at 5,000 groups and the combined mutation budget at 1,000 groups (Decision 18). A miss stops for the Repository Owner, whose fallback is moving the subscriber to always enqueue the retry job instead.
-- **Dependence on unfinished children.** Capture and the Vue work wait for collection's integration; the dashboard, the worker composition test, lane N, task 7.1, and the archive wait for collection's archive; lane I, the session flag, and lane M wait for ingestion's archive, which comes before collection's apply. Slices 2 and 3 (lanes P and E) do not wait, and the archive-time rebase absorbs any late text change.
-- **Browser-submitted events can be forged by their own owner.** They are business evidence about that owner only, carry no other user's data, and are validated against a closed vocabulary.
-- **Decimal drift.** .NET `decimal` division rounds differently from Elixir `Decimal`. The pinned division rule and golden vectors catch drift, and the differential compares exact strings.
-- **Identity manifest churn.** Every successful adoption across children now drops one column, and every developer database upgrades at its next `migrate`. Lane I proves the existing suites pass, Decision 1 states what sibling assertions expect without editing their plans, and the shared-generated-files rule serializes the manifest edit. An older target revision refuses a v2 marker; with fix-forward, the remedy is the current revision or `pnpm target:reset`.
-- **Admin bundle growth.** The two admin sections join the 60 KiB `admin` group. A budget miss is a material finding that the orchestrator resolves by trimming, or by a reviewed budget change in task 7.1.
-
-## Migration Plan
-
-Target-only and fix-forward. `migrate` on an existing developer target database upgrades its identity shape from v1 to v2 (dropping `users.analytics_access` and recording v2 in the marker), creates the three analytics tables (step 850), and grants the web role. No data is backfilled. No rollback path is planned: a broken disposable database is fixed forward or rebuilt with `pnpm target:reset`. The preserved database is never written. At cutover, `cut-over-and-retire-phoenix` takes the fresh restore-tested backup, then runs the first adoption, which upgrades the identity shape inside its adoption transaction and adopts the canonical analytics tables through the verify path.
-
-## Open Decisions
-
-None. OD-1 is decided (Repository Owner Decisions).
-
-## Repository Owner Decisions
-
-| Date | Decision | Effect |
+| Lane | Owns | Done when |
 | --- | --- | --- |
-| 2026-11-21 | **OD-1: drop `users.analytics_access` at cutover.** | Identity manifest v2 omits the column. The identity step upgrades every v1 shape it meets (Decision 15); on the canonical database that happens once, in the first adoption run at cutover, after the fresh restore-tested backup |
-| 2026-11-21 | **Fix forward.** Prefer fix-forward choices over rollback ability or interim compatibility, unless correctness needs them | no rollback windows, no compatibility with older target revisions, no `purge-legacy-auth-secrets` handoff; step transactions stay atomic for correctness |
+| N, cleanup | `Features/Analytics/Internal/Rules/**`, the existing `tests/Grimoire.Server.IntegrationTests/Analytics/*RuleTests.cs` and `AnalyticsVectors.cs`, `tests/Fixtures/analytics/{position-keys,dashboard-vectors,event-vectors}.json` (read-only content), and deletion of `scripts/target/analytics-parity/**` | `ElixirDecimal` is `ContextDecimal`; no comment or test cites the old app, its language, or this design; `AnalyticsVectors` no longer names a generator; every rule test passes on the unchanged vector files; no banned term in its paths |
+| P, persistence | `Features/Analytics/Internal/Persistence/**` and `tests/Grimoire.Server.IntegrationTests/Analytics/Persistence/**` | Decision 18's shape row passes; its Decision 17 events fire |
+| E, entitlement | `Features/Accounts/Internal/Access/AccountAccessDirectory.cs` and `ProductTierGrantCommand.cs` (new), the extracted identity-shape check in `Features/Accounts/Internal/Access/` and its call in `AdministratorPromotionCommand.cs` (no other change to that file), the `hasAnalyticsCapability` member in `Features/Accounts/Internal/Http/AccountTransportModels.cs` and `AccountEndpoints.cs`, `Features/Analytics/Internal/Entitlement/**`, `Internal/Http/Admin/**`, and `tests/Grimoire.Server.IntegrationTests/Analytics/Entitlement/**` | the policy matrix, lookup, update, final-administrator (including two concurrent demotions), self-demotion, session-flag, grant-command (granted, unchanged, not found, identity-shape refusal before any write), and exit-code tests pass, and the existing promotion tests still pass |
+
+The orchestrator wires each lane on merge: registrations in `AnalyticsModule.cs` (the shape step, `OwnedTable` entries, context, probe, routes) and in the Accounts module (directory and grant command), architecture-test updates, and both OpenAPI documents and `schema.ts` after lane E. With lane E it wires the `grant-analytics` mode end to end: `RuntimeMode.cs` (the mode and its `--email` parsing), `Program.cs` (the one-shot dispatch beside `promote-admin`), `Infrastructure/Persistence/Database/DatabaseGuard.cs` (the mode's guard policy), `Infrastructure/Diagnostics/ProcessFailureReporter.cs` (its `1900` failure reasons), and the `RouteFor` map in `Infrastructure/Diagnostics/DiagnosticEvents.cs` (`grant_analytics`), each with its existing tests extended.
+
+**Slice 5, wave B (after wave A is committed):**
+
+| Lane | Owns | Done when |
+| --- | --- | --- |
+| C, capture | `Features/Analytics/Internal/{Capture,Jobs}/**`; in `Features/Operations/**`, the `JobKind.RedactPayload` member, the `JobSummary` mapping behind `IJobReader`, and Operations job diagnostics; `tests/Grimoire.Server.IntegrationTests/Analytics/Capture/**` and an Operations redaction test | Decision 18's capture items (1) to (13) pass, item (11) on a test host that registers the subscriber |
+| V, events and usage | `Features/Analytics/Internal/{Events,Usage}/**`, `Internal/Http/{Events,Usage}/**`, `tests/Grimoire.Server.IntegrationTests/Analytics/{Events,Usage}/**` | the product-event and usage rows of Decision 18 pass |
+| T, dashboard | `Features/Analytics/Internal/Dashboard/**`, `Internal/Http/Dashboard/**`, the date-only member on `Features/Catalog/Contracts/ICatalogDisplayFormatting.cs` and its Catalog implementation, `tests/Grimoire.Server.IntegrationTests/Analytics/Dashboard/**`, and the Catalog formatting test for the new member | the date-only member matches `DateDisplayProductRule`'s vectors; dashboard contract, IDOR, and freshness tests pass against a seeded history, with the load capture through the frozen interface and, after C merges, the real one |
+
+The orchestrator registers the job kind, events, usage, and dashboard on merge, regenerates the documents and `schema.ts`, and runs the database-backed suites. The capture subscriber registration is the activation commit of task 6.4.
+
+**Slice 6, import (lane I, after lane P is committed and `migrate-decks-and-import` task 7.1 is committed; beside wave B).** Lane I owns the analytics entries of `tools/data-import/tables.json`, the analytics rows of `tools/data-import/README.md`, and the analytics cases in the tool's tests. The orchestrator rehearses (task 6.2) the way `migrate-decks-and-import` task 7.2 does, or inside that rehearsal's session: a fresh `--rehearsal` backup through the tool's source module, `identity` imported and verified into a clean `grimoire-validate`, `cleanup`, the cleaned run restored again with `--destination validate`, then `analytics` imported and verified. A cleaned run can be restored again only into a destination that already holds that run's other groups, so the rehearsal cannot reuse the owner's run. The owner runs the import (task 6.3), and the orchestrator lands the activation commit (task 6.4).
+
+**Slice 7, Vue (after Slice 5's backend lanes are committed).** The orchestrator's foundations commit comes first: `src/shared/session.ts`, the `requiresAnalytics` guard, the `analytics-unavailable` Problem kind and the `account-not-found` classification in `problem.ts`, `src/api/index.ts` exports, and the e2e allowlists and fixtures (`tests/Fixtures/analytics/analytics.data.sql` and its loader in `src/frontend/e2e/support/stack.ts`). The route registration, header link, and `analytics` budget group (one commit, because the budget script refuses a group with no lazy entry), the `productEventsEnabled` switch, the lanes' journeys, and the accessibility-matrix rows land together in the Vue activation commit after task 6.4 (task 7.7). `src/frontend/e2e/accessibility-matrix.e2e.ts` is orchestrator-owned: lanes hand over their rows, and no lane edits it.
+
+| Lane | Owns |
+| --- | --- |
+| A, dashboard UI | `src/frontend/src/features/analytics/**`, `src/frontend/src/api/analytics.ts` and its test, `src/frontend/e2e/analytics-*.e2e.ts` (committed in task 7.7), and the dashboard's matrix rows handed to the orchestrator |
+| H, instrumentation and panel | `src/frontend/src/shared/deviceClass.ts`, `src/frontend/src/api/productEvents.ts`, the emitter calls and the panel in `src/frontend/src/features/collection/**`, the emitter calls in `src/frontend/src/features/catalog/**`, their unit tests; journeys and the panel's matrix rows handed over for task 7.7 |
+| M, admin sections | the product-access and usage sections in `src/frontend/src/features/admin/**`, `src/frontend/src/api/productAccess.ts`, `src/frontend/src/api/usage.ts`, their tests and journeys (in its own `src/frontend/e2e/admin-analytics.e2e.ts`), and matrix rows handed to the orchestrator |
+| F, performance client | `scripts/perf/analytics/**` |
+
+**Slice 8, evidence and documentation (orchestrator).** The performance run, the recovery rehearsal, `README.md`, `docs/architecture.md`, `docs/development/development.md`, `docs/operations/operations.md`, `stack.mjs verify`, the full gate, and the broad review.
+
+**Slice 9, archive (orchestrator).** The rebase, the naming exemption, the tool deletion if this change is the last import owner (otherwise a record of which change still owns it), the scenario map, and archive with normal sync.
+
+### 21. One-time data import
+
+The owner's backup holds 3 snapshots, 631 positions, and 607 product events. This change owns one group and its map entries in `tools/data-import/tables.json`:
+
+| Group | App tables (foreign-key order) | Parents | Source tables | Missing-parent rows |
+| --- | --- | --- | --- | --- |
+| `analytics` | `collection_value_snapshots`, `collection_value_snapshot_positions`, `product_events` | `identity` | same names | missing from the source copy: refuse; a user missing from the destination: the shape's `cascade`, dropping that user's snapshots (with their positions) and events, reported |
+
+- **Columns.** Every source column is copied unchanged under its own name; none is dropped. A column the map does not list refuses the run and is fixed forward in the map or the manifest.
+- **References.** `collection_value_snapshots.user_id` and `product_events.user_id` reference `identity`'s `users` and declare `cascade`. `collection_value_snapshot_positions.snapshot_id` references a table in the same group. `catalog_print_id` has no foreign key, so a print removed by a catalog refresh since the owner's import needs no adjustment.
+- **Shape check.** The `analytics` shape row at version 1 and the identity marker at version 1.
+- **Digests.** The tool's standard per-table row count and content digest over the copied columns, in primary-key order. `jsonb` and `numeric` render identically on both sides, because both are the same types.
+- **Keys.** UUID primary keys; no sequence to advance.
+- **Run.** Every group in one database comes from one backup run, so the owner's analytics rows come from the same instant as their identity, catalog, and collection rows: the cleaned run is restored again (`--destination app`) through `migrate-decks-and-import`'s tool change, which accepts it because `grimoire-app` already holds that run's other groups. The import can share one session with the decks groups. The rehearsal cannot use the owner's run and takes its own (Decision 20, Slice 6).
+- **Before activation.** `group_not_empty` refuses a group whose tables hold any row. A collection change after the subscriber is registered, a dashboard load, or an event post writes one, so the activation gate (Decision 20) holds the subscriber, the dashboard route, and the event switch until the import or the owner's explicit skip.
+- **Imported or skipped, never pending.** Every group is imported or explicitly skipped by the owner before this change archives. A skip (OD-2) marks the three tables `skipped` in `tables.json`, and tasks 6.4 and 9 then wait on that commit instead of the import.
+- **Tool lifetime.** The last import-owning change to archive (of `migrate-decks-and-import`, this change, and `migrate-commander-playtesting`), once the owner has imported or skipped every group, deletes `tools/data-import/`, removes "One-Time Data Import" through a REMOVED delta, and removes or rewrites the tool's other references: the `delivery-and-operability` naming-guard bullet that lists the tool as not scanned and the stack sentence that names it, the tool's scan entry in `scripts/naming/terms.json`, and its case in `scripts/naming/cases.json`. When this change is not last, task 9.2 records that the `analytics` group was imported or skipped and which change still owns the deletion.
 
 ## Orchestrator Decisions
 
-Each was decided on 2026-11-21 because the migration implies it.
+Each is decided here with its reason; none needs the owner.
 
-| Decision | Reason |
-| --- | --- |
-| Capture inline in the observer subscriber, after commit | Phoenix captures synchronously, and the baseline keeps the mutation committed when capture fails |
-| `analytics.snapshot_capture` exists only as a same-day retry | the ingestion handoff asks for analytics-snapshot job kinds, and Phoenix has no other capture trigger; a scheduled or backfill capture would change history density |
-| Per-owner advisory lock, with the collection read after the lock | the simplest way to make the last committed capture hold the latest state |
-| Never capture an unavailable collection | an empty snapshot would invent a zero-value day |
-| Binary `COPY` for positions | removes Phoenix's 4,095-group ceiling |
-| Manifest v1 equals the Phoenix shape, at step 850 | nothing the target needs requires a new column or index; the tables reference only `users` |
-| Least-privilege grants per table | events are insert-only, and headers are never deleted by the web role |
-| Analytics publishes no contract | no other feature reads analytics data |
-| New `IAccountAccessDirectory` in Accounts | product access and the grant command need a lookup by email, and features may use only published contracts |
-| `hasAnalyticsCapability` on the session status | the router and header need it, as ingestion's `isAdministrator` |
-| Product-access routes in Analytics, calling Accounts | the baseline places entitlement in `analytics-and-operations`, while the access rules stay in `IAccountAccessService` |
-| Console sections through their own routes | sections load independently, and the ingestion console response stays unmodified |
-| Browser-submitted events with a closed per-event vocabulary | the SPA has no server-side handler moment, and a browser-facing endpoint must refuse invented shapes |
-| camelCase on every analytics route, including event metadata members | no public resource mirrors them (collection's casing convention) |
-| `POST` for the dashboard and the product-access lookup | a load may write; an email never goes in a URL |
-| Valuation freshness as read-time fields and one caption line, without recapture | owns the handoff without breaking the baseline's no-second-capture rule |
-| `grant-analytics` as a one-shot runtime mode | the identity child's `promote-admin` sets the pattern, and the umbrella requires a tested replacement before the Mix task goes |
-| 250 ms bound per usage source | matches ingestion's signal-evidence bound |
-| Event block 2000–2099 and step order 850 | the next free block and order after the collection and decks reservations; `migrate-commander-playtesting` takes order 900 and block 2100–2199 (Decision 2's reservation table) |
-| 60 KiB `analytics` budget; admin sections stay in the `admin` group | the size of the accounts and admin groups; the sections belong to the admin route |
-| No push updates | the umbrella excludes SignalR, and the baseline promises none |
-| Upgrade every identity v1 shape, whatever the marker's origin | the upgrade must exist for first adoption, and an origin branch plus a reset instruction would be more code for the same result |
-| Every capture sets `updated_at` | one upsert statement, and `capturedAt` then means the last time prices were applied |
-| Report the dashboard request's own snapshot outcome | one request has one outcome; Phoenix's "Already current" after capturing is an artifact of its double mount |
-| Usage counts windowed, recent rows all-time | matches Phoenix's `operator_usage_summary` |
-| Gate each lane that edits another active child's files on that child's archive | no mid-flight file sharing; the gates cost little because collection's apply already waits for ingestion's archive |
-| Redact the retry job's payload in Operations views | its arguments and unique key carry the owner identifier, which analytics diagnostics never expose |
+| ID | Decision | Reason |
+| --- | --- | --- |
+| D-1 | ADDED canonical requirements; MODIFIED console, budget, job-record, Accounts-contract, and database-guard requirements drafted now; archive-time deltas only for closed lists other changes also edit | the synced main spec must hold one rule per behavior, and a closed list that omits Analytics is a defect |
+| D-2 | capture inline in the observer subscriber, after commit | the old app captured synchronously, and the baseline keeps the mutation committed when capture fails |
+| D-3 | `analytics.snapshot_capture` exists only as a same-day retry | the ingestion handoff asks for analytics-snapshot job kinds; a scheduled or backfill capture would change history density |
+| D-4 | per-owner advisory lock with the collection read after the lock | the simplest way to make the last committed capture hold the latest state |
+| D-5 | never capture an unavailable collection | an empty snapshot would invent a zero-value day |
+| D-6 | binary `COPY` for positions | removes the 4,095-group ceiling |
+| D-7 | merge groups that share a key | the key must stay compatible with imported positions, and failing every capture for that owner is worse |
+| D-8 | manifest v1 equals the old tables' shape, at step 850; written from the old migrations | nothing needs a new column or index, the import copies every column unchanged, and the import's completeness rule and rehearsal catch drift |
+| D-9 | least-privilege grants per table | events are insert-only, and headers are never deleted by the web role |
+| D-10 | analytics publishes no contract | no other feature reads analytics data |
+| D-11 | new `IAccountAccessDirectory` and `IProductTierGrantCommand` in Accounts | product access needs a lookup by email, the grant must check the Accounts-internal identity shape before writing, and features use only published contracts |
+| D-12 | `hasAnalyticsCapability` on the session status | the router and header need it, as `isAdministrator` |
+| D-13 | product-access routes in Analytics, calling Accounts | the baseline places entitlement in `analytics-and-operations`, while the access rules stay in `IAccountAccessService` |
+| D-14 | console sections through their own routes | sections load independently, and the console response stays as specified |
+| D-15 | browser-submitted events with a closed per-event vocabulary | the SPA has no server-side handler moment, and a browser endpoint must refuse invented shapes |
+| D-16 | camelCase on every analytics route | no public resource mirrors them |
+| D-17 | `POST` for the dashboard and the product-access lookup | a load may write; an email never goes in a URL |
+| D-18 | valuation freshness as read-time fields and one caption line, without recapture | owns the handoff without breaking the no-second-capture rule |
+| D-19 | `grant-analytics --email <address>` as a one-shot mode with `promote-admin`'s shape and exit codes | one convention for the app's recovery commands; no package script, as `promote-admin` has none |
+| D-20 | 250 ms bound per usage source | matches the console's signal-evidence bound |
+| D-21 | step order 850 and block 2000–2099 | already reserved and free in the code |
+| D-22 | 60 KiB `analytics` budget; admin sections stay in `admin` | the size of the accounts and admin groups; the sections belong to the admin route |
+| D-23 | every capture sets `updated_at` | one upsert statement, and `capturedAt` then means the last time prices were applied |
+| D-24 | report the dashboard request's own snapshot outcome | one request has one outcome |
+| D-25 | usage counts windowed, recent rows all-time | matches the old `operator_usage_summary` |
+| D-26 | redact the retry job's payload in Operations views | its arguments and key carry the owner identifier |
+| D-27 | behavior tests ported from the old tests, the vector files kept as app-owned expectations, no comparison harness | owner direction 2026-11-23: a behavior reference, not an oracle |
+| D-28 | one `analytics` group, parent `identity`, every column copied, destination-missing users cascaded | this change owns the three tables, and the only cross-group reference is to `users` |
+| D-29 | the capture subscriber, the Vue route, and the event switch wait for the owner's import or skip; everything else lands early, with `productEventsEnabled` keeping the emitters inert | `group_not_empty` refuses the group once any analytics row exists, and integrating early keeps lanes small |
+| D-30 | lanes grouped in waves with per-lane commits | every upstream dependency has landed, so the only ordering left is interface freezes and the activation gate |
+
+## Risks / Trade-offs
+
+- **Collection write latency.** Inline capture reads and rewrites the owner's whole position set after every mutation. The performance run measures it (Decision 18); a miss stops for the owner, whose fallback is to always enqueue the retry job.
+- **Waiting on decks' tool change.** Lane I and the owner's import wait for `migrate-decks-and-import` task 7.1. Wave B and the Vue lanes do not; only the activation commits wait. If decks stalls, the owner can skip the `analytics` group explicitly, or this change takes over the tool change with decks' agreement.
+- **Browser-submitted events can be forged by their own owner.** They are business evidence about that owner only, and are validated against a closed vocabulary.
+- **Decimal drift.** `ContextDecimal` and the committed vectors pin division and rounding.
+- **Manifest drift from the owner's data.** The manifest is written from the old migrations, not captured from a database; the tool's completeness rule and the rehearsal catch any column difference before the owner's run.
+- **Losing old-behavior detail without a harness.** The old tests and source stay readable at the tag; the vector files keep the most detailed expectations; review checks each ported test against its source.
+- **Admin bundle growth.** The two sections join the 60 KiB `admin` group. A miss is a material finding, resolved by trimming or a reviewed budget change in task 9.1.
+
+## Migration Plan
+
+`migrate` creates the three tables (step 850) and grants the web role; no data moves. The owner's rows arrive through the `analytics` import group with the stack down (task 6.3), from the same backup run as the owner's other groups, restored again from its kept dump, before the capture subscriber is registered. Rollback is fix-forward: a disposable database is recreated with `pnpm reset --profile validate`, and `grimoire-app` is never reset without the owner's approval.
+
+## Open Decisions
+
+- **OD-2: import or skip the owner's analytics rows.** The backup holds 3 snapshots, 631 positions, and 607 product events. Skipping loses the dashboard's history before the first capture in the app and the old usage evidence; importing costs one more group in the owner's import session. **Recommended default: import all three tables** (Decision 21). The plan runs on that default; a skip marks the three tables `skipped` in `tables.json` in task 6.1 instead, and tasks 6.2 and 6.3 drop out.
+
+## Repository Owner Decisions
+
+| Date | ID | Decision | Where applied |
+| --- | --- | --- | --- |
+| 2026-11-21 | OD-1 | drop `users.analytics_access` | carried out by `establish-canonical-app` (identity v1 and the import map); Decision 15 |
+| 2026-11-21 | — | fix forward: prefer fix-forward choices over rollback ability or interim compatibility, unless correctness needs them | no rollback windows; step transactions stay atomic for correctness |
+| 2026-11-23/24 | — | the old app is deleted and readable at `phoenix-final`; port behavior, fix bugs, list differences; no parity, no adoption, no migration-era naming; one-time import per table group; integrate early and often | Re-scope; Decisions 3, 16, 18, 20, 21 |
 
 ## Plan Review Evidence
+
+Rounds 1 to 3 reviewed the plan before the re-scope and keep their original wording. The re-scope review is task 1.6, recorded as Round 4 below them.
 
 ### Round 1 (2026-11-21, one independent plan reviewer)
 
@@ -735,5 +689,28 @@ Findings and dispositions, all incorporated in this revision:
 ### Round 3 (2026-11-21, independent rereview)
 
 The same lane rechecked the Round 2 fixes and closed all seven. It found two P3s, both incorporated: the 2000–2009 event row now numbers every event (shape step 2000 and 2005–2007, identity 2001–2004), and the `RedactPayload` readers are the Operations `JobSummary` mapping behind `IJobReader` and Operations' own diagnostics, so lane C changes no Catalog file and one test proves the Catalog console's job views and `jobs list` show `[redacted]`.
+
+Closeout: no further material feedback.
+
+### Round 4 (2026-11-24, independent review of the re-scope)
+
+Findings and dispositions, all incorporated in this revision:
+
+| Finding | Severity | Disposition |
+| --- | --- | --- |
+| `grant-analytics` must check the identity shape before writing, but that check is Accounts-internal (`IdentityShape`, used inside `AdministratorPromotionCommand`) | material | fixed: a published `IProductTierGrantCommand` in the freeze; lane E implements it in Accounts and moves the shape check into a shared Accounts-internal helper (Decisions 4, 11, and 20) |
+| Holding the route and emitters until the import contradicted lanes A and H's finish conditions, and committing them earlier would write `product_events` into `grimoire-app` | material | fixed: `productEventsEnabled` keeps emitters inert; lanes commit components and unit tests; journeys, matrix rows, route registration, and the switch land in the Vue activation commit (Decision 20, task 7.7) |
+| The rehearsal could not restore the owner's cleaned run into `grimoire-validate` | material | fixed: the rehearsal takes its own `--rehearsal` backup, imports `identity`, cleans up, restores again, and imports `analytics`, or runs inside decks task 7.2's session (Decision 20, Slice 6; task 6.2) |
+| "Deferral" contradicted the program rule that every group is imported or skipped before archive, and the tool-deletion duties were incomplete | material | fixed: deferral removed; OD-2 skip marks the tables `skipped`; the last import owner deletes the tool, removes "One-Time Data Import", and rewrites the naming-guard bullet, the stack sentence, the `terms.json` scan entry, and the `cases.json` case; task 9.2 records the remaining owner otherwise (Decision 21) |
+| "Accounts Feature Owns Identity" limits other features to three Accounts contracts | material | fixed: MODIFIED delta drafted now from today's text, adding the access service, the directory, and the grant command |
+| Lanes A, H, and M all edited `accessibility-matrix.e2e.ts` | material | fixed: the matrix is orchestrator-owned; lanes hand over rows (Decision 20) |
+| "Durable Job Record And Execution" has three closed lists and no other change modifies it; the archive-time reason was wrong | minor | fixed: MODIFIED delta drafted now covering the job population, kind and queue, partition key, and completion inside the business transaction; Decision 1's reason corrected |
+| The orchestrator's mode wiring omitted `Program.cs`, `DatabaseGuard.cs`, `ProcessFailureReporter.cs`, and the `RouteFor` map | minor | fixed (Decision 20, Slice 4) |
+| "Submit events at their moments" undercounted: a save returns to `/cards` and fires a third entry event | minor | fixed: three `value_surface_engaged` events, each named |
+| The identity one-shot scenario omits `grant-analytics` | minor | fixed: MODIFIED "Identity Persistence And Database Guard" adds it to that scenario only |
+
+### Round 5 (2026-11-24, independent rereview)
+
+The same reviewer closed all ten Round 4 findings. It found six minor items, all incorporated: decks task 3.1 has landed (6684d40), so the freeze rebases on it and `DiagnosticEventRegistryTests.cs` joins the shared files; the umbrella note says identity persistence is unchanged and one scenario names `grant-analytics`; Decision 1 names all four MODIFIED requirements drafted now, and the proposal's status names the decks-archive dependency; the panel's "Open analytics" link waits for task 7.7; `productEventsEnabled` is a module-level variable whose test-only setter `src/api/index.ts` does not re-export; and a playtesting cross-change row covers the shared one-shot scenario.
 
 Closeout: no further material feedback.

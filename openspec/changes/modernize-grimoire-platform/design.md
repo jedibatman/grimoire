@@ -1,353 +1,361 @@
+## TL;DR
+
+This umbrella keeps the program's child boundaries, program-wide rules, and owner decisions until the last child archives. It never syncs: it archives with `--skip-specs`.
+
+- **Where it stands.** One app exists: .NET 11 and Vue 3, one image, its own database. The Phoenix app is deleted (readable at the Git tag `phoenix-final`), and the owner's identity, catalog, and collection data was imported into `grimoire-app` on 2026-11-24. Eleven children are archived.
+- **What "done" means now.** `migrate-analytics`, `migrate-decks-and-import`, and `migrate-commander-playtesting` are archived with normal sync, each after its table groups are imported or skipped by the owner; the last of them to archive deletes `tools/data-import/` after the owner confirms every group; the owner's decision on the old data stores is recorded (P-OD-1); final checks and a broad review pass; the umbrella archives.
+- **What is retired.** The in-place cutover (tasks 6.1–6.4) and the old-secret purge (tasks 7.1–7.2). `establish-canonical-app` replaced the cutover, and the app never received the old secrets.
+- **Owner decision (P-OD-1).** Deleting the old database container and volume, the old identity-provider container, the kept dumps, the collection export, `.env`, backups made outside Git during the program, and scratch output that may hold the owner's data is the owner's call. Recommended default: delete them together after the last import group is handled and the owner confirms (Open Decisions).
+
+## Re-scope (2026-11-24)
+
+**Why.** Tasks 5.4, 5.5, 5.7, and sections 6 to 8 were written for a cutover: build a separate app beside Phoenix, then stop Phoenix, adopt its database in place, force reauthentication, keep a rollback window, and finally purge the old auth secrets. The owner's direction of 2026-11-23 and 2026-11-24 replaced that plan:
+
+- the Phoenix app is deleted and readable only at `phoenix-final`; it is a behavior reference, not an oracle;
+- code, docs, specs, and plans describe one app in its own terms (`pnpm check:naming` enforces it outside `openspec/changes/**`);
+- the app creates and owns its database; nothing adopts existing tables;
+- the owner's data comes in once per table group through `tools/data-import/`, and the tool is deleted by the last change that imports a group;
+- integrate early and often; prefer fix-forward over rollback machinery.
+
+`establish-canonical-app` (archived 2026-11-24) carried that out: it deleted the old app, made `migrate` create or verify the app's own schema, added the database guard and the naming guard, built the import tool, and ran the owner's import of `identity`, `catalog`, and `collection` (its task 6.3).
+
+**What changed in this plan:**
+
+| Area | Before | Now |
+| --- | --- | --- |
+| End state | the target replaces Phoenix at one owner-run cutover | the app already is the only app; the program ends when the last three children archive |
+| Database | the target adopts Phoenix's tables in place at cutover, behind a fresh restore-tested backup | each feature creates or verifies its own tables; the owner's rows arrive once per table group (Decision 5) |
+| Evidence | offline comparisons against Phoenix and the canonical database | the main specs are the authority; old tests become ordinary app tests; differences are listed (Decision 6) |
+| Identity | forced reauthentication proven at cutover; old artifacts shown to fail | done: sessions, tokens, and OAuth clients were never imported, and the owner signed in again (Decision 7) |
+| Rollback | a bounded window in which the backup and Phoenix revision can restore the old state | fix-forward; the old stores stay untouched until the owner decides (Decision 12) |
+| Secret purge | a `purge-legacy-auth-secrets` child after the rollback window | retired: the app holds no old secrets; the copies left are in owner-retained stores and backups the owner made outside Git (P-OD-1) |
+| Children | `cut-over-and-retire-phoenix`, `purge-legacy-auth-secrets` | retired; `establish-canonical-app` added as archived (Decision 2) |
+| Names | `Target*`, `target:*` scripts, `scripts/target/**`, `Dockerfile.target` | canonical names (`MigrationStepOrder`, `DiagnosticEvents*`, `scripts/stack/stack.mjs`, `Dockerfile`, `pnpm validate`) |
+
+**What stays.** The thin-umbrella rule and one task authority per child (Decision 1), the shared generated files rule, the enduring-capability handoff table (Decision 2), the feature-first monolith (Decision 3), Vue (Decision 4), ephemeral single-process playtests (Decision 8), atomic job intent (Decision 9), the documentation authorities (Decision 10), and the decision register's closed rows.
+
+**Tasks.** Tasks 1.1–1.6, sections 2 to 4, and tasks 5.1–5.3 and 5.6 stay done. Task 1.7 runs an independent plan review of this re-scope before anything else. Tasks 5.4, 5.5, and 5.7 stay open as child archive checkpoints, with dated re-scope notes. Tasks 6.1–6.4 and 7.1–7.2 are retired with reasons, and task 6.5 records `establish-canonical-app`. Section 8 is the new closeout.
+
 ## Context
 
-Grimoire is one Phoenix application with five coupled roles: LiveView browser application, versioned REST API, first-party OAuth/OIDC provider, external OIDC relying party, and Oban-backed catalog/pricing operations. PostgreSQL is authoritative, and a large deterministic Commander rules engine is already a valuable pure subsystem.
+**What exists today (2026-11-24):**
 
-Repository discovery established this observed implementation baseline:
+- One ASP.NET Core 11 app (`src/backend/Grimoire.Server`, features `Accounts`, `Analytics` (in progress), `Catalog`, `Collection`, `Decks` (in progress), `Operations`), the pure rules library `Grimoire.GameRules`, and the Vue 3 frontend (`src/frontend`), built into one image by `Dockerfile` and run by `compose.yml` through `scripts/stack/stack.mjs`.
+- Two Compose projects: `grimoire-app` on `http://localhost:4100` holds the owner's data; `grimoire-validate` on `http://localhost:4110` is disposable and is where tests, tools, and experiments run. `pnpm validate` is the gate.
+- `migrate` creates a shape or verifies it exactly against a checked-in manifest, records it in `grimoire_platform.shape_versions`, and never alters a shape it finds. The database guard refuses a database whose marker names another server or database, or an unmarked database whose `public` schema is not empty.
+- `tools/data-import/` imported `identity`, `catalog`, and `collection` (run `20261124T153545Z`). Its `tables.json` lists the deck, banlist, analytics, and ruleset tables as pending for their owning changes. The run's `source.dump` is kept under `.tmp/data-import/20261124T153545Z/`; later groups restore it again.
+- Main specs are canonical: thirteen capabilities under `openspec/specs/**`.
+- The Phoenix source is at the annotated tag `phoenix-final` (commit `84e170d`), checked out read-only at `.claude/worktrees/phoenix-reference` for agents to read.
 
-- about 49,500 production and 36,000 test lines of Elixir;
-- 13,375 LiveView lines and only 179 lines of custom browser JavaScript;
-- roughly 14,400 production lines in the MTG engine/support area and 18,400 related test lines;
-- 777 named ExUnit tests, 41 database migrations, and 18 Playwright tests;
-- `/api/v1` for health, catalog, grouped collection, and one admin import operation, while accounts, analytics, decks/import, playtesting, and most admin behavior are LiveView-only;
-- PostgreSQL-specific `citext`, `pg_trgm`, `fuzzystrmatch`, `pgcrypto`, UUID, array, JSONB, locking, fuzzy-search, and bulk-import behavior;
-- a roughly 51 MB compressed committed catalog seed with tens of thousands of concepts and more than one hundred thousand prints;
-- 7,527 lines under `docs/planning/**`, including contradictory completed statuses and one 4,871-line active Commander capability plan paused before an unstarted task;
-- one local Docker Compose topology, useful validation-only CI, no hosted/deployed runtime or image-promotion path, and a process-only health endpoint;
-- a clean `mix precommit` baseline on 2026-07-17, with observed warnings confined to dependencies.
+**Retained owner stores.** The owner keeps, and nothing in the program touches: `grimoire-db-1` (exited) and its volume `grimoire_postgres-data`; `grimoire-oidc-1` (exited, the old development identity provider); the import runs' `source.dump` files under `.tmp/data-import/` (the owner's run and two rehearsal runs); `tmp/backups/collection-export-20260404T112706Z.json`; and `.env`. The old database and the dumps hold the owner's data plus the old sign-in material: password hashes, session token hashes, the OAuth client rows, and signing keys. `.env` holds one third-party API key variable that nothing reads; the stack passes Compose an empty env file.
 
-The Repository Owner confirmed the operational scope on 2026-07-20: Grimoire is a local-only hobby project. There are no staging or production environments, managed databases, known hosted users or external compatibility clients, public traffic, registry promotion, cloud secret manager, telemetry backend, on-call operation, or multi-replica topology. GitHub Actions validates but does not deploy. The current Compose stack is PostgreSQL 16, one Phoenix web process that also runs Oban, one-shot initialization, optional local tasks/tests, and a development-only Keycloak sidecar. Local client and personal-automation inventory remains a G6 evidence item.
+Copies also exist outside these stores:
 
-Sanitized local inspection found meaningful state in the Compose database: about 1.6 GB, two user rows, one seeded public PKCE OAuth client, no OAuth access-token rows, 37,539 catalog concepts, 114,370 prints, 298 collection cards, four decks, eight historical Oban jobs, and 42 applied migration entries. Its current client key is RSA-1024, confirming the known signing defect without exposing key material. The ignored repository configuration targets the Compose `db` service; native host Mix commands would require an explicit override. The Compose named volume, and any separately configured local database discovered later, are non-disposable until inventoried and backed up; no data, schema, writer, or identity child may mutate them before a custom-format local dump is restored successfully into a scratch database. PITR and hosted-backup policy do not apply.
+- **Backups made outside Git during the program** (the owner knows where): the Gate-0 snapshot dump (106,790,056 bytes, secret-bearing), the Gate-0 mode-`0600` copies of `.env` and the collection export, and the signing rotation's mode-`0600` offline successor backup (`rotate-oidc-signing-credentials` design, 2026-07-21). Gate 0 left their disposal to G11, which this re-scope retires into P-OD-1.
+- **Ignored scratch output likely holding owner data:** `.tmp/owner-baseline`, `.tmp/collection-parity`, `.tmp/deck-parity`, `.tmp/deck-parity-review`, and `.tmp/data-import` (its run folders, including the kept dumps). Task 8.3 inventories `.tmp/` before asking, in case other folders hold copies too.
 
-Authority changes across the lifecycle:
-
-1. Before current-capability baselining, code, schema, tests, generated OpenAPI, and reproducible runtime behavior are **observed implementation evidence**. Legacy plans are only claims to verify.
-2. After a capability is verified and synced, its main OpenSpec spec is normative. Code, tests, generated contracts, and runtime behavior become implementation evidence; a mismatch is a defect, incomplete change, or explicitly proposed behavior change.
-3. Current-state docs explain what is implemented and the current local topology without overriding specs or generated wire syntax. Git remains raw implementation history; authentic OpenSpec archives are structured change history.
-
-Repository-owner approval to execute the program was recorded on 2026-07-20. This approval covers local characterization and bounded child application; every runtime, data, routing, documentation-removal, and credential action still requires its child gates. It does not authorize or introduce remote deployment infrastructure.
+**Scope** is unchanged from 2026-07-20: a local-only hobby project with no hosted environment, deployment pipeline, or external users. CI validates and deploys nothing.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- Replace bespoke change tracking with an enforceable OpenSpec lifecycle.
-- Establish verified stack-neutral current capabilities before rewriting behavior.
-- Define a right-sized .NET 11 and Vue 3 target.
-- Preserve user, data, API, identity, rules-engine, job, and browser behavior intentionally.
-- Build target-stack vertical slices independently from Phoenix, preserve the canonical database until the target is ready, and perform one owner-operated local cutover with forced reauthentication.
-- Make the target locally operable, diagnosable, secure, testable, recoverable, and shaped for a future release without pretending a hosted service exists.
-- Replace duplicated roadmap/plan prose with current-state docs and concise accepted decisions.
-- Keep implementation status exclusively in bounded child OpenSpec changes and commit coherent progress periodically.
+- Finish analytics, decks and import, and Commander playtesting as bounded children, each archived with normal sync.
+- Bring the owner's remaining data in once per table group, then delete the import tool.
+- Leave the owner's retained stores to the owner's decision, and carry out deletion only on approval.
+- Keep implementation status in the children; keep only checkpoints, program rules, and owner decisions here.
 
 **Non-Goals:**
 
-- Implementing the .NET/Vue replacement in this planning turn.
-- Translating Elixir modules or Ecto migrations file-for-file.
-- Reconstructing completed bespoke plans as retroactive OpenSpec archives.
-- Completing all remaining Magic capability backlog before replatforming.
-- Redesigning the product while parity is established.
-- Introducing microservices, Redis, a distributed event bus, runtime SSR, SignalR, Native AOT, or a separate production frontend server without later evidence.
-- Upgrading PostgreSQL during the application-language migration.
-- Copying Phoenix cookies, opaque Boruta tokens, authorization codes, refresh tokens, private keys, or plaintext client secrets into target security stores.
-- Building a production strangler, live traffic migration, cross-runtime session/token bridge, or per-feature route switching for a project with no hosted users.
-- Creating or selecting remote hosting, public ingress, registry promotion, managed databases/secrets/telemetry, high availability, traffic management, on-call alerting, formal uptime SLOs, production RUM, or a deployment pipeline. Any future hosting work requires a separate OpenSpec proposal.
+- Running, comparing against, or reproducing the deleted app byte for byte.
+- Adopting existing tables, a cutover, a rollback window, or a cross-version session or token bridge.
+- Any purge inside the app's database: it never received the old secrets.
+- New product scope beyond the three children. Deferred intent (Decision 6, Deferred Intent) needs its own proposal.
+- Remote hosting, deployment, production operations, multi-instance topology.
 
 ## Decisions
 
-### 1. Thin, long-lived umbrella with one task authority per child
+### 1. Thin umbrella with one task authority per child
 
-`modernize-grimoire-platform` remains active as a bounded program contract until the end-state is verified. It owns shared decisions, transition gates, child boundaries, legacy disposition, approval state, and one archive checkpoint per child. Its sole delta, `modernization-program-contract`, is deliberately transitional and archives with `--skip-specs`; it SHALL NOT enter main current-state specs, mirror child implementation steps, or accumulate work/evidence ledgers.
+The umbrella owns the child boundaries, program-wide rules, owner decisions, and one archive checkpoint per child. Its sole delta, `modernization-program-contract`, is transient and archives with `--skip-specs`; it does not enter main specs, mirror child steps, or keep work or evidence ledgers.
 
-Each child owns its proposal, exact capability deltas, design, tasks, validation, periodic commits, plan review, implementation review, and archive mode. A completed child is reflected here only by checking its archive gate. Enduring deltas sync with the child that makes them true. Design-declared disposable research/code spikes may use `--skip-specs`; they may not invent overlapping capability names or leave temporary requirements in main specs.
+Each child owns its proposal, capability deltas, design, tasks, validation, commits, plan review, implementation review, and archive mode. A finished child is reflected here only by checking its archive checkpoint. Every nontrivial child:
 
-Every nontrivial child must:
+- gets independent plan review before apply;
+- runs concurrent contributors only on disjoint files, features, or aggregates with explicit ownership;
+- commits at independently valid slice boundaries with tests and checkbox updates in the same commit;
+- gets independent implementation and evidence review;
+- fixes and rereviews material findings until none remain.
 
-- receive independent plan review before apply;
-- use subagents/contributors concurrently for disjoint scopes with explicit file/feature/aggregate ownership;
-- commit at independently valid task/slice boundaries with tests and checkbox updates in the same commit;
-- receive independent implementation/evidence review;
-- incorporate material findings and rereview until no further material feedback remains.
+**Shared generated files (orchestrator, 2026-11-20; names updated 2026-11-24).** Some files are regenerated or extended by several children and cannot be merged safely: both OpenAPI documents (`src/backend/Grimoire.Server/openapi/grimoire.json` and `grimoire-public.json`), `src/frontend/src/api/generated/schema.ts`, `src/frontend/scripts/check-bundle-budgets.mjs`, `Infrastructure/Diagnostics/DiagnosticEvents*.cs`, `Infrastructure/Persistence/PlatformPersistenceContracts.cs`, the e2e harness (`src/frontend/e2e/support/**`, `src/frontend/e2e/fixtures/**`, and the URL and storage allowlists), `src/frontend/src/api/problem.ts` and `index.ts`, `scripts/stack/stack.mjs`, `tools/data-import/**`, `scripts/naming/terms.json`, and files of the same kind, such as feature module registrations other children extend (`CatalogModule.cs`), `Grimoire.slnx`, and shared test project files. One active child edits such a file at a time, rebased on the current branch head first. Within a child, the orchestrator alone edits them.
 
-**Shared generated files (decided by the orchestrator, 2026-11-20, at the `migrate-collection` planning commit).** Some files are regenerated or extended by several children, and concurrent edits to them cannot be merged safely. They are: both OpenAPI documents, `schema.ts`, `check-bundle-budgets.mjs`, `TargetDiagnosticEvents*.cs`, `PlatformPersistenceContracts.cs`, the e2e harness (`e2e/support/stack.ts`, `e2e/support/fixtures.ts`, `e2e/fixtures/**`, and the URL and storage allowlists), the shared Problem classifier and API barrel (`src/api/problem.ts` and `src/api/index.ts`), `scripts/target/stack.mjs`, and files of the same kind, such as feature module registrations other children extend (`CatalogModule.cs`), `Grimoire.slnx`, and shared test project files. Only one active child edits such a file at a time, and each slice rebases the file on the current branch head before editing it. Within a child, the orchestrator alone edits them.
+### 2. Children, capabilities, and ownership
 
-This avoids both an early umbrella sync that would assert an unimplemented target and a duplicate parent ledger that would compete with child tasks.
-
-### 2. Child contract, dependencies, and write ownership
-
-| Child change | Scope and exact capability ownership | Prerequisites | Write/concurrency boundary | Archive mode and required exit evidence |
+| Child | Capability ownership | Remaining prerequisites | Archive mode and exit | State |
 | --- | --- | --- | --- | --- |
-| `establish-openspec-governance` | OpenSpec pin/CI/AGENTS/review/task/commit rules plus frozen legacy allowlist; **ADD** `openspec-change-governance` | G1 approval and completed umbrella Task 1.6 rereview | tooling/docs only; sole child allowed while Gate-0 characterization remains open; must merge before any implementation child | **sync**; strict active/main validation rejects new/modified bespoke artifacts while allowing only the hashed non-authoritative legacy corpus; archive |
-| `baseline-grimoire-current-capabilities` | verified stack-neutral behavior; **ADD** `identity-and-access`, `catalog-management`, `collection-management`, `analytics-and-operations`, `deck-management-and-import`, `mtg-rules-capabilities`, `commander-playtesting`, and `public-api` | governance, approved traceability map, completed Task 1.2 characterization | specs/fixtures only; creation and apply wait for Task 1.2 | **sync**; every retained fact mapped or explicitly non-normative; archive |
-| `rotate-oidc-signing-credentials` | current generator removal/key audit/rotation/S256; **MODIFY** `identity-and-access` | governance, baseline identity spec, retained local key/client inventory | current Phoenix identity implementation only | **sync complete**; canonical RSA-3,072/RS512 state retained, four local-only legacy P2s owner-accepted, further Phoenix/Boruta hardening frozen; archived 2026-07-21 |
-| `curate-current-state-documentation` | current docs/ADRs/legacy deletion and allowlist removal; **ADD** `current-state-documentation` | governance, baseline, completed section-level disposition | docs only; may run alongside disjoint target implementation | **sync**; corpus and temporary allowlist removed atomically, no bespoke references, current Phoenix/target status stated honestly; archive |
-| `validate-vue-platform-spike` (**waived**) | research spike and 3-0 neutral vote already selected Vue; no standalone code child | baseline contracts and Repository Owner decision | no files or route/data ownership | waived 2026-07-21; representative validation moved into `bootstrap-dotnet-platform` |
-| `bootstrap-dotnet-platform` | direct .NET/Vue substrate, separate target platform database, target-only OpenAPI, local image/Compose roles, CI, health, diagnostics, and representative catalog proof; **ADD** `modern-dotnet-platform`, `vue-frontend-application`, `delivery-and-operability` | accepted Vue decision and baseline | no canonical writes; required legacy shape is inspected through a separate read-only connection; target port is noncanonical | **sync**; clean target boot, explicit read-only legacy connection, clean image, browser/a11y/bundle/diagnostic evidence; archive |
-| `establish-dotnet-identity` | direct ASP.NET cookie login/account flows, upstream OIDC linking, OpenIddict provider, clients/keys, authorization policies, forced local reauthentication, and removal of the Development bootstrap principal; **MODIFY** `identity-and-access`, `public-api`, `modern-dotnet-platform` | bootstrap and baseline identity contracts | implemented and tested on isolated target state; no Phoenix session, token, client, or ceremony bridge | **sync**; stable user IDs, legacy password compatibility/rehash, no-email-auto-merge, local client reset, cookie/provider conformance, forced-reauth evidence, and no bootstrap principal; archive |
-| `migrate-catalog-read-api` | target catalog UI and `/api/v1` reads plus removal of bootstrap catalog API/UI seams; **MODIFY** `catalog-management`, `public-api`, `modern-dotnet-platform`, `vue-frontend-application`, `delivery-and-operability` | bootstrap, target identity, baseline catalog contract | offline fixtures and target database; canonical database remains product-read-only | **sync**; complete read contract/query/UI/a11y evidence against normative scenarios and no bootstrap catalog route; archive |
-| `migrate-catalog-ingestion-operations` | target import/pricing/signals/admin API/UI/durable jobs; **MODIFY** `catalog-management`, `analytics-and-operations`, `modern-dotnet-platform`, `delivery-and-operability`, `public-api`, `vue-frontend-application`, `identity-and-access` | catalog reads; scheduler evaluation is this child's entry task | writes only isolated target/test data until final cutover | **sync**; engine selection, atomic intent, retry/reconciliation, failure injection, full import, audit and recovery commands; archive |
-| `migrate-collection` | target collection UI and `/api/v1` reads/writes; **MODIFY** `collection-management`, `public-api`, `modern-dotnet-platform`, `vue-frontend-application`, `delivery-and-operability` | target identity, catalog read, `migrate-catalog-ingestion-operations` (apply begins after it archives) | writes only isolated target/test data until final cutover | **sync**; grouped/data/API/UI/IDOR/transaction evidence; archive |
-| `migrate-analytics` | target snapshots/entitlement/usage/product projections/admin UI; **MODIFY** `analytics-and-operations`, `modern-dotnet-platform`, `vue-frontend-application`, `delivery-and-operability`, `identity-and-access` | target identity; `migrate-catalog-ingestion-operations` (the Operations job seam and the console); collection: the `migrate-collection` task 3.4 commit for capture, and its archive for the dashboard and this child's archive | isolated target/test data | **sync**; result/entitlement/diagnostics/recovery evidence; archive |
-| `migrate-decks-and-import` | target deck domain/import/Vue workspace; **MODIFY** `deck-management-and-import`, `modern-dotnet-platform`, `vue-frontend-application`, `delivery-and-operability` | target identity, catalog read, the catalog shape step of `migrate-catalog-ingestion-operations`, the `migrate-collection` owned-copy contract (report ownership only), and the rules kernel's `CatalogCardFacts` record and capability layer | isolated target/test data | **sync**; transaction/fingerprint/UI/readiness evidence; archive |
-| `port-mtg-rules-kernel` | pure C# rules/capability library `Grimoire.GameRules`; **MODIFY** `mtg-rules-capabilities`, `modern-dotnet-platform` (pure library requirement) | baseline and bootstrap | pure fixtures; safe parallel lane | **sync**; ported behavior tests, seeded determinism and redaction properties, and pinned format vectors as action/replay/redaction/hash/version/unsupported proof, plus a performance budget; archive |
-| `migrate-commander-playtesting` | target ephemeral sessions/Vue playtester; **MODIFY** `commander-playtesting`, `mtg-rules-capabilities`, `modern-dotnet-platform`, `deck-management-and-import`, `vue-frontend-application`, `delivery-and-operability` | target identity; the `migrate-decks-and-import` construction reader with Commander deck summaries, Commander validation contract with its explicit-input form, banlist reader, deck shape step, and banlist fact-check exception; the rules kernel's task 2.5, 3.4, and 4.3 commits; the catalog shape step of `migrate-catalog-ingestion-operations`; and the approved single-process topology | exactly one local target web process; the `target-web` Compose service runs exactly one instance, checked by the Compose topology test; restart loses ephemeral sessions by design | **sync**; deterministic/security/a11y/resource/restart-loss evidence; archive |
-| `cut-over-and-retire-phoenix` | stop Phoenix, take one fresh canonical backup, adopt/migrate the canonical database, start the exact target image on the default local port, force reauthentication, remove Phoenix runtime, and update current topology; **MODIFY** `modern-dotnet-platform`, `vue-frontend-application`, `delivery-and-operability`, `current-state-documentation` | all target feature and identity children plus current-state-documentation child archived | one owner-operated local switch; no live traffic, cross-runtime compatibility, or rolling cutover | **sync**; backup/restore check, canonical migration, full local smoke, target login/token proof, legacy token rejection, Phoenix removal, and current docs; archive |
-| `purge-legacy-auth-secrets` | raw Boruta secrets/tokens/codes/private keys, local dump/volume/key-file disposition, rollback-snapshot retirement, and approved contract schema cleanup; **MODIFY** `identity-and-access` | Phoenix retirement archived and owner-approved rollback deadline reached | exclusive migration role only | **sync**; restore-tested target successor, old-snapshot retirement, purge/revocation queries, restore-tested post-purge backup, sanitized audit retention; archive |
+| `establish-openspec-governance` | **ADD** `openspec-change-governance` | none | sync | archived 2026-07-20 |
+| `baseline-grimoire-current-capabilities` | **ADD** `identity-and-access`, `catalog-management`, `collection-management`, `analytics-and-operations`, `deck-management-and-import`, `mtg-rules-capabilities`, `commander-playtesting`, `public-api` | none | sync | archived 2026-07-20 |
+| `rotate-oidc-signing-credentials` | **MODIFY** `identity-and-access` | none | sync | archived 2026-07-21 |
+| `validate-vue-platform-spike` | none | none | none | waived 2026-07-21; validation folded into bootstrap |
+| `curate-current-state-documentation` | **ADD** `current-state-documentation` | none | sync | archived 2026-11-13 |
+| `bootstrap-dotnet-platform` | **ADD** `modern-dotnet-platform`, `vue-frontend-application`, `delivery-and-operability` | none | sync | archived 2026-11-13 |
+| `establish-dotnet-identity` | **MODIFY** `identity-and-access`, `public-api`, `modern-dotnet-platform` | none | sync | archived 2026-11-17 |
+| `migrate-catalog-read-api` | **MODIFY** `catalog-management`, `public-api`, `modern-dotnet-platform`, `vue-frontend-application`, `delivery-and-operability` | none | sync | archived 2026-11-18 |
+| `migrate-catalog-ingestion-operations` | **MODIFY** `catalog-management`, `analytics-and-operations`, `modern-dotnet-platform`, `delivery-and-operability`, `public-api`, `vue-frontend-application`, `identity-and-access` | none | sync | archived 2026-11-23 |
+| `migrate-collection` | **MODIFY** `collection-management`, `public-api`, `modern-dotnet-platform`, `vue-frontend-application`, `delivery-and-operability` | none | sync | archived 2026-11-23 |
+| `port-mtg-rules-kernel` | **MODIFY** `mtg-rules-capabilities`, `modern-dotnet-platform` (pure library) | none | sync | archived 2026-11-24 |
+| `establish-canonical-app` | renames and canonical wording across ten main specs; adds the naming guard and "One-Time Data Import" | none | sync | archived 2026-11-24; replaces `cut-over-and-retire-phoenix` |
+| `migrate-analytics` | **MODIFY** `analytics-and-operations`, `modern-dotnet-platform`, `vue-frontend-application`, `delivery-and-operability`, and `identity-and-access` only if its re-scope still needs it | its own re-scope | sync; result, entitlement, diagnostics, and recovery evidence on app data; `analytics` group imported, or skipped by the owner, before archive | active; re-scope pending |
+| `migrate-decks-and-import` | **MODIFY** `deck-management-and-import`, `modern-dotnet-platform`, `vue-frontend-application`, `delivery-and-operability` | none upstream; archives before playtesting | sync; transaction, fingerprint, UI, and readiness evidence; `decks` and `banlists` groups imported, or skipped by the owner, before archive | active; re-scoped 2026-11-24 |
+| `migrate-commander-playtesting` | **MODIFY** `commander-playtesting`, `mtg-rules-capabilities`, `modern-dotnet-platform`, `deck-management-and-import`, `vue-frontend-application`, `delivery-and-operability` | its own re-scope; the decks contracts and banlist shape; archives after decks | sync; deterministic, security, accessibility, resource, and restart-loss evidence; `rules` group imported, or skipped by the owner, before archive | active; re-scope pending |
+| `cut-over-and-retire-phoenix` | none | none | none | **retired 2026-11-24**: `establish-canonical-app` deleted the old app and imported the owner's data, so no in-place cutover remains |
+| `purge-legacy-auth-secrets` | none | none | none | **retired 2026-11-24**: the app never received the old secrets; the copies left are in owner-retained stores and outside-Git backups (P-OD-1) |
 
-Dependency DAG:
+**Import groups at archive (orchestrator decision, 2026-11-24).** Every import group is imported, or explicitly skipped by the owner, before its owning change archives; no group is deferred past archive.
+
+`accelerate-target-validation` (archived 2026-11-23) and `flag-stale-catalog-legality` (archived 2026-11-24) ran outside this graph; they need no checkpoint here.
+
+**Remaining dependency graph:**
 
 ```text
-G1 approval
-    |
-    v
-establish OpenSpec governance
-    |
-    +--> traceability + characterization --> baseline current capabilities --> current-doc curation
+archived: governance, baseline, signing, docs, bootstrap, identity, catalog read,
+          ingestion, collection, rules kernel, canonical app
+                         |
+     +-------------------+--------------------+
+     v                                        v
+migrate-analytics               migrate-decks-and-import
+     |                                        | contracts, banlist shape
+     |                                        v
+     |                          migrate-commander-playtesting
+     |                                        |
+     +--------------> last import group handled: tool deleted, owner confirms
                                               |
-                                              +--> signing remediation (archived; Phoenix frozen)
-                                              +--> Vue decision --> bootstrap .NET/Vue
-                                                                      |
-                                                                      +--> direct .NET identity
-                                                                      |       |
-                                                                      |       +--> catalog read/API --> ingestion/operations
-                                                                      |                                   |
-                                                                      |                                   +-------------------+ job kinds and console
-                                                                      |                                   |                   v
-                                                                      |                                   +--> collection --> analytics
-                                                                      |                                   |      |
-                                                                      |                                   |      | owned counts (report only)
-                                                                      |                                   |      v
-                                                                      |                                   +--> decks/import --------+
-                                                                      |                                                ^            |
-                                                                      |                               capability layer |            v
-                                                                      +--> rules kernel -------------------------------+-------> playtesting
-
-all target feature and identity children + archived current-state docs
-        |
-        v
-one local canonical-database/app cutover with forced reauthentication --> retire Phoenix --> purge legacy auth secrets after rollback window --> verify/archive umbrella
+                                              v
+               owner decision P-OD-1 recorded --> final checks and review --> archive --skip-specs
 ```
 
-Enduring requirement handoff is fixed before child creation; a child may refine wording with review but may not silently drop or duplicate the assigned outcome:
+**Enduring requirement handoff.** A child may refine wording with review but may not silently drop or duplicate an outcome:
 
-| Main capability | Initial owning child | Required enduring outcomes |
+| Main capability | Owning children | Required enduring outcomes |
 | --- | --- | --- |
-| `openspec-change-governance` | `establish-openspec-governance` | OpenSpec-only active authority; exact path/hash freeze of non-authoritative legacy inputs with deletion-only allowance; bounded child changes; explicit strict validation; concise co-located task evidence; independent review to closure; explicit parallel ownership; periodic coherent commits; sync/archive rules including design-declared `--skip-specs`; permanent zero-exception enforcement after curation |
-| baseline product capabilities | `baseline-grimoire-current-capabilities` | verified stack-neutral identity/access, catalog, collection, analytics/operations, decks/import, rules, playtesting, public API, authorization, ownership, deterministic behavior, and recovery contracts with exact scenario evidence |
-| `current-state-documentation` | `curate-current-state-documentation` | explicit authorities; honest implemented-state and local-topology truth; relevance-based history; accepted-but-not-current ADR semantics; continuous path/link/secret/staleness checks; post-baseline normative conflict rule |
-| `modern-dotnet-platform` | `bootstrap-dotnet-platform`, then operations modifier, `port-mtg-rules-kernel` (pure library requirement), and `migrate-commander-playtesting` | right-sized .NET 11 feature-first monolith; enforced feature boundaries; target-only OpenAPI; deliberate bounded PostgreSQL mappings; EF ownership only where adopted; explicit transport failures; later pure game kernel and durable-job seam; evidence-gated infrastructure |
-| `vue-frontend-application` | `bootstrap-dotnet-platform` | Vue 3/Vite single-runtime delivery; URL and Query server-state ownership; generated insulated browser contracts; same-origin target delivery; accessible responsive migrated workflows; dependencies added only when a feature needs them |
-| `delivery-and-operability` | `bootstrap-dotnet-platform`, then operations/retirement modifiers and `migrate-commander-playtesting` | immutable least-privilege local image; controlled target schema roles; compact CI; separate health semantics; structured local diagnostics; later scheduler/recovery commands; local browser/accessibility/security/bundle gates |
-| `identity-and-access` and `public-api` | baseline, then signing/target-identity/feature/purge modifiers named above | stable PostgreSQL identities/semantics; exact issuer/subject and no email auto-merge; safe legacy bcrypt/null-hash migration; direct ASP.NET/OpenIddict ownership; forced local reauthentication instead of session/token bridging; characterized `/api/v1` compatibility |
-| `analytics-and-operations` | baseline, then `migrate-catalog-ingestion-operations` and `migrate-analytics` | durable jobs, scheduler, recovery, and the operator console (ingestion); value snapshots, valuation freshness, entitlement, product events, the console's product-access and usage sections, and a tested grant command (analytics) |
-| `mtg-rules-capabilities` | baseline, then `port-mtg-rules-kernel` (kernel) and `migrate-commander-playtesting` (ruleset persistence, banlist writers, and coverage commands) | pure deterministic rules and capability library proven by ported behavior tests, determinism properties, and pinned format vectors (kernel); ruleset persistence, banlist ingestion, rules ingestion, and both coverage command modes on the target (playtesting) |
+| `openspec-change-governance` | `establish-openspec-governance` | OpenSpec-only active authority; retired planning freeze; bounded changes; strict validation; independent review to closure; explicit parallel ownership; coherent commits; sync and `--skip-specs` archive rules |
+| baseline product capabilities | `baseline-grimoire-current-capabilities` | stack-neutral identity, catalog, collection, analytics and operations, decks and import, rules, playtesting, public API, authorization, ownership, determinism, and recovery contracts |
+| `current-state-documentation` | `curate-current-state-documentation`, then `establish-canonical-app` | explicit authorities; honest implemented state and local topology; decision records with a current state; continuous link, path, secret, and staleness checks |
+| `modern-dotnet-platform` | bootstrap, then ingestion, collection, rules kernel, canonical app, decks, analytics, playtesting | .NET 11 feature-first monolith; enforced feature boundaries; app-owned OpenAPI; owned schema created or verified per feature; explicit transport failures; pure game library; durable-job seam |
+| `vue-frontend-application` | bootstrap, then each feature child | Vue 3 and Vite single runtime; URL and Query state ownership; generated browser contracts; same-origin delivery; accessible responsive workflows; dependencies only when needed |
+| `delivery-and-operability` | bootstrap, then ingestion, collection, canonical app, decks, analytics, playtesting | least-privilege local image; controlled schema roles; compact CI; separate health semantics; structured local diagnostics; scheduler and recovery commands; naming guard; one-time import until the last importer removes it |
+| `identity-and-access` and `public-api` | baseline, then signing, identity, ingestion, collection, canonical app | stable identities; exact issuer and subject, no email auto-merge; bcrypt verification with rehash; ASP.NET and OpenIddict ownership; old sessions and tokens never carried over; the versioned `/api/v1` contract |
+| `analytics-and-operations` | baseline, then ingestion and `migrate-analytics` | durable jobs, scheduler, recovery, and the operator console (ingestion); value snapshots, valuation freshness, entitlement, product events, the console's product-access and usage sections, and a tested grant command (analytics) |
+| `mtg-rules-capabilities` | baseline, then rules kernel and `migrate-commander-playtesting` | pure deterministic rules and capability library (kernel); ruleset persistence, banlist ingestion, rules ingestion, and both coverage command modes (playtesting) |
 
-The umbrella's transient delta is not an alternative home for these outcomes. Child plan review must compare its proposed delta against this handoff before apply.
+The umbrella's transient delta is not a home for these outcomes. Child plan review compares each delta against this table before apply.
 
 ### 3. .NET 11 feature-first modular monolith
 
-The target uses the .NET 11 line, ASP.NET Core 11, EF Core with Npgsql, and PostgreSQL 16. EF Core and Npgsql stay on the 10.x line until a stable Npgsql EF Core 11 provider ships (G12). It is one backend build/image. Local Compose may run web, worker, and one-shot migration roles from that image; the migration role alone receives the DDL credential, while web/worker credentials are denied DDL. This seam is future-ready architecture, not a claim that remote roles are deployed.
+The app uses .NET 11, ASP.NET Core 11, EF Core with Npgsql, and PostgreSQL 16. EF Core and Npgsql stay on the 10.x line until a stable Npgsql EF Core 11 provider ships (G12; decision record 0004). One backend build and image; Compose runs web, worker, and the one-shot `migrate` role from it, and only the migration role holds the DDL credential.
 
 ```text
-src/
-  backend/
-    Grimoire.Server/
-      Features/{Accounts,Catalog,Collection,Decks,Analytics,Playtesting,Operations,Instrumentation}/
-      Infrastructure/{Persistence,Authentication,Jobs,Email,Observability}/
-    Grimoire.GameRules/
-  frontend/
+src/backend/
+  Grimoire.Server/
+    Features/{Accounts,Analytics,Catalog,Collection,Decks,Operations,Playtesting}/
+    Infrastructure/{Diagnostics,Persistence}/
+  Grimoire.GameRules/
+src/frontend/
 tests/
-  Grimoire.UnitTests/
+  Grimoire.Server.Tests/
+  Grimoire.Server.IntegrationTests/
   Grimoire.GameRules.Tests/
-  Grimoire.IntegrationTests/
-  Grimoire.ContractTests/
 ```
 
-Feature-local endpoints, services, validators, EF configurations, and tests are preferred over textbook four-layer Clean Architecture, MediatR-by-default, generic repositories, or a project per feature. Lightweight architecture tests prevent a feature from using another feature's internal endpoint, handler, or persistence namespace; cross-feature behavior uses explicit contracts or read projections. `Playtesting` may depend on `Decks` contracts and the pure `Grimoire.GameRules` library, never their persistence internals. `Decks` may also depend on `Grimoire.GameRules`, because Commander construction warnings use its capability layer (decided at the `port-mtg-rules-kernel` planning commit, 2026-11-20). `Catalog` owns catalog ingestion, pricing, and source-specific product behavior; `Operations` owns only durable execution coordination, audit, and operator infrastructure. Infrastructure holds adapters, not product rules. `Grimoire.GameRules` accepts only approved pure/BCL dependencies.
+Feature-local endpoints, services, validators, EF configurations, and tests; no MediatR by default, generic repositories, AutoMapper, or project per feature. Architecture tests stop a feature from using another feature's internals; cross-feature behavior uses published contracts or read projections. `Playtesting` may depend on `Decks` contracts and `Grimoire.GameRules`, never their persistence internals; `Decks` may depend on `Grimoire.GameRules` for Commander construction warnings (2026-11-20). `Catalog` owns ingestion, pricing, and source-specific behavior; `Operations` owns durable execution, audit, and operator infrastructure. `Grimoire.GameRules` takes only pure BCL dependencies.
 
-The Repository Owner moved the target from .NET 10 LTS to the latest .NET 11 release on 2026-11-13 (G12). .NET 11 is a standard-term release supported through 2028-11-14, the same end date as .NET 10 LTS under the [Microsoft support policy](https://dotnet.microsoft.com/en-us/platform/support/policy), so the move costs no support window. EF Core 10 remains supported through the same date. A later move to the next LTS line requires its own change.
+The owner moved the runtime from .NET 10 LTS to .NET 11 on 2026-11-13 (G12). .NET 11 is supported through 2028-11-14, the same end date as .NET 10 LTS under the [Microsoft support policy](https://dotnet.microsoft.com/en-us/platform/support/policy). A later move to the next LTS line needs its own change.
 
-### 4. Vue 3 + Vite selected by research spike and 3-0 neutral vote
+### 4. Vue 3 + Vite
 
-Three independent repository/primary-source research spikes used identical criteria.
+Three independent research spikes scored React 19.2 (43/50), Vue 3 (42/50), and Angular 22 (42/50) on identical criteria, and three neutral voters (current product, delivery, .NET architecture) each ranked Vue first, giving a 3-0 Vue decision. On 2026-07-21 the owner accepted Vue and waived a separate code-spike child; the first bootstrap slice carried the validation instead.
 
-| Candidate | Advocate score | Product/UX fit | Structure/tooling | Migration/maintenance conclusion |
-| --- | ---: | --- | --- | --- |
-| React 19.2 + Router/Vite/Query/RHF/Zod/React Aria | 43/50 | strongest ecosystem and primitives | flexible, convention-dependent | close second; more state/tool decisions for one maintainer |
-| Vue 3 + Vite/Router/Query/limited Pinia/vee-validate/Zod/Reka | 42/50 | direct HEEx-adjacent component model | explicit SFCs; discipline must be configured | best balance for 13,375 LiveView lines and server-owned state |
-| Angular 22 standalone/signals/CDK | 42/50 | capable for every route | strongest integrated structure | framework/cadence/cognitive weight exceeds current team need |
+**Keep verdict (2026-11-13): keep Vue.** Bootstrap passed every criterion: strict TypeScript with generated OpenAPI types, same-origin routing with direct refresh and API-before-SPA precedence, read-only catalog browse, search, and detail on real data, Playwright at 390 and 1440 pixels with keyboard, focus, and axe checks, 43,272 B gzip initial and 11,737 B catalog JavaScript against 250 KiB and 150 KiB budgets, and no token in browser storage. Decision record 0003 records it; Vue is the current frontend.
 
-Neutral current-product, delivery, and .NET-architecture voters independently ranked **Vue, React, Angular**, producing a 3-0 Vue decision. Common rationale: Vue minimizes translation/maintenance weight while ASP.NET and typed APIs own hard state; React remains the staffing/ecosystem fallback; Angular becomes attractive for a much larger frontend team.
+The frontend uses SFCs with the Composition API, Vite, Vue Router, TanStack Query, generated OpenAPI types behind an app-owned fetch adapter, app-owned CSS tokens, Vitest, Testing Library, MSW, and Playwright with axe. Pinia, form libraries, Tailwind, and headless component libraries are added only when a workflow shows the need. Server validation stays authoritative.
 
-Vue is the approved direction. On 2026-07-21 the Repository Owner waived a separate seven-working-day disposable code-spike child because the project is local-only and should spend that effort on replacement code. The first `bootstrap-dotnet-platform` slice carries the same validation escape hatch and must prove before deeper feature work:
+### 5. One app, one owned database, one-time import
 
-- strict TypeScript and generated browser OpenAPI types;
-- one-image same-origin target routing, direct refresh, and API-before-SPA route precedence;
-- a bounded read-only catalog browse/search/detail path against real local data without claiming catalog parity;
-- semantic Playwright at 390px and 1440px, keyboard/focus, and automated accessibility;
-- initial JavaScript at or below 250 KiB gzip and the representative lazy catalog route at or below 150 KiB gzip, excluding images;
-- zero unexpected correctness errors and no token in browser storage.
+The app is the only runtime. It serves the Vue build under `/app-assets/` from ASP.NET Core, maps API and health routes before the SPA fallback, and publishes its own OpenAPI documents.
 
-Failure pauses broad frontend work and revises the proposal/spec through OpenSpec. On pass, an accepted Vue ADR records rationale but does not claim Vue is the current runtime until cutover.
+Each feature owns its tables through a shape step: `migrate` creates the tables on a database without them, or verifies them exactly against the checked-in manifest, refuses a partial set or a mismatch, and never alters a shape it finds. Step orders are reserved: collection 750, decks 800, analytics 850, rules 900. Nothing adopts, upgrades, or stamps existing tables.
 
-**Keep verdict (2026-11-13): keep Vue.** `bootstrap-dotnet-platform` passed every criterion; its archived design holds the evidence. Strict TypeScript and generated OpenAPI types: `pnpm frontend:check` runs contract drift and strict typechecking. Same-origin routing, direct refresh, and API-before-SPA precedence: `SpaHostingTests` and the 14/14 `verify` checks on the release image. Read-only catalog browse/search/detail against real local data: the preserved-database cycle matched direct SQL with an unchanged snapshot. Playwright at 390 px and 1440 px with keyboard/focus and axe: 36 release tests plus 14 against the Compose image. Budgets: 43,272 B gzip initial and 11,737 B catalog JavaScript. Zero unexpected correctness errors and no token in browser storage: every browser test fails on an uncaught exception or console error and asserts empty Web Storage, IndexedDB, and cookies. Vue remains the target, not the current runtime, until `cut-over-and-retire-phoenix`.
+The owner's data arrives once per table group through `tools/data-import/` (main spec `delivery-and-operability`, "One-Time Data Import"; `establish-canonical-app` Decision 4). `identity`, `catalog`, and `collection` are done. The remaining groups belong to their children:
 
-The bootstrap uses Vue SFCs/Composition API, Vite, Router, TanStack Query, generated OpenAPI types with a small fetch adapter, app-owned CSS tokens, Vitest/Testing Library/MSW, and Playwright/axe. Pinia, form libraries, Tailwind, and headless component libraries are added only when an implemented workflow demonstrates a need. Server/domain validation remains authoritative.
+| Group | Owning child | Notes |
+| --- | --- | --- |
+| `decks`, `banlists` | `migrate-decks-and-import` | restores the kept run `20261124T153545Z` again; applies the shape's delete actions to parents missing from the destination (its Decision 15) |
+| `analytics` | `migrate-analytics` | to be set by its re-scope |
+| `rules` | `migrate-commander-playtesting` | `mtg_rulesets` and `mtg_rule_entries` once the banlist tables move to `banlists`; may be skipped and regenerated by the owner's decision |
 
-### 5. Direct target runtime with one final local cutover
+Every group in one database comes from the one backup run that imported its first group, so the kept `source.dump` of run `20261124T153545Z` must stay until the last group is handled. **Tool lifetime:** the last import-owning child to archive, once every group is handled (imported, or skipped by the owner) and the owner confirms every group, deletes `tools/data-import/` and removes the "One-Time Data Import" requirement. In the same change it removes or rewrites the tool's other references: the `delivery-and-operability` main spec's naming-guard "Not scanned" bullet ("the one-time data import tool") and any other mention of the tool there, the `tools/data-import/**` exclude in `scripts/naming/terms.json`, and the "import tool is not scanned" case in `scripts/naming/cases.json`. That checkpoint is task 8.2.
 
-```text
-Phoenix reference on localhost:4000 ----> preserved canonical PostgreSQL
+Rollback is fix-forward: revert the commit, or restore a `pnpm reset --discard-data` backup under the matching revision. The `grimoire-app` data is never reset without the owner's approval.
 
-.NET/Vue target on localhost:4100 -----> disposable target PostgreSQL
-       |
-       +-- optional read-only bootstrap connection to canonical PostgreSQL
-```
+### 6. Evidence without comparison runs
 
-The runtimes do not share an HTTP origin during implementation. The target does not proxy Phoenix routes, assets, WebSockets, forms, cookies, or authorization endpoints. It does not introspect or translate Boruta tokens. There is no composed cross-runtime OpenAPI document, BFF bridge, migration client, traffic split, or per-feature route switch.
+The main specs are the acceptance authority. A child reads old behavior with `git show phoenix-final:<path>` or from the read-only reference worktree, never runs it, turns its tests into ordinary .NET and Vue tests, fixes defects it finds, and lists each deliberate difference in a Behavior Changes table in its design. No parity harness, golden export, `mix` run, or byte-exact goal.
 
-Bootstrap owns only `/app-api/bootstrap/**`, target health endpoints, and its generated target document. Later feature children implement complete target routes and `/api/v1` operations on port 4100, but those routes remain noncanonical until final cutover. Vue builds with `/app-assets/` and ASP.NET maps API/health routes before the SPA fallback.
-
-The temporary bootstrap principal exists only in explicit Development/E2E configuration. `establish-dotnet-identity` replaces it directly with ASP.NET cookie authentication, the target account flows, and OpenIddict. Because no hosted or external client population exists, target identity uses forced local reauthentication and explicit local client re-registration instead of a Phoenix compatibility bridge.
-
-At final cutover the owner stops Phoenix, verifies the fresh canonical backup, applies the reviewed target adoption/migrations once, starts the exact target image on the default local port, reauthenticates, and runs the complete local smoke suite. Until then Phoenix is reference behavior, not a component inside the target architecture.
-
-### 6. PostgreSQL adoption without a dual-writer migration
-
-The preserved canonical PostgreSQL 16 product schema and data remain Phoenix-owned until final cutover. Bootstrap keeps `grimoire_platform` and its verification metadata in the separate target database; its legacy connection inspects required objects and renders the representative catalog path in read-only transactions. Product-write feature children use disposable target/test databases or a deliberate local clone; they do not switch canonical writers one feature at a time.
-
-Bootstrap fingerprints only the tables, columns, types, constraints, and indexes needed by the current slice. It does not gate the three-table read probe on Ecto migration history or unrelated legacy objects. Each later feature expands the semantic manifest only for the objects it adopts. Raw `pg_dump` text, planner statistics, row counts, migration ledgers, and extension patch versions are not schema fingerprints.
-
-The bootstrap migration role creates only target-owned `grimoire_platform` objects in the target database. The separate legacy connection requests read-only transactions, and application save guards plus database-negative tests make the boundary executable. A required-shape mismatch disables catalog access without changing either database beyond ordinary target diagnostic state.
-
-Target feature migrations are developed against disposable state and remain additive until the final cutover plan proves otherwise. One fresh canonical `pg_dump -Fc` plus scratch restore is required before the first canonical product write or destructive target migration at final cutover, not before every implementation slice. The recent verified signing backup remains sufficient for this platform-only marker/read change. Sanitized before/after counts and sorted-key digests cover only tables a child can affect.
-
-Catalog import later uses streaming, binary COPY/staging, set-based upserts, bounded memory, and explicit transactions rather than tracked per-row EF insertion.
-
-### 7. Target-only vertical slices and local recovery
-
-Each feature child implements the complete target behavior on the target origin and isolated target/test data. Phoenix remains the behavioral reference and canonical-data owner; there is no coexistence routing matrix or target feature switch. Differential tests compare normalized outputs and invariant behavior offline where useful, but the normative main OpenSpec specs remain the acceptance authority.
-
-| Boundary | Required implementation evidence before final cutover |
+| Boundary | Required evidence |
 | --- | --- |
-| Read-only feature | fixtures plus representative read-only comparison against canonical data |
-| Write feature | isolated PostgreSQL integration and browser/API proof with before/after invariant checks |
-| Catalog ingestion or scheduler | isolated full operation, failure injection, idempotency, retry/recovery, and one active target scheduler |
-| Pure rules kernel | ported behavior tests, seeded determinism and redaction properties, pinned format vectors, and explicit unsupported behavior |
-| Playtest session | exactly one local target web process; restart loss accepted for ephemeral sessions; the Compose topology test fails on more than one `target-web` instance; restart loss is proven in process and against the container; a browser reload resumes a live session from a Session Storage handle (Repository Owner, 2026-11-21) |
+| Read feature | fixtures and integration tests on app data |
+| Write feature | PostgreSQL integration and browser or API proof with before-and-after invariant checks |
+| Catalog ingestion or scheduler | full operation, failure injection, idempotency, retry and recovery, one active scheduler |
+| Pure rules | ported behavior tests, seeded determinism and redaction properties, pinned format vectors, explicit unsupported behavior |
+| Playtest session | one web process; restart loss accepted and proven in process and against the container; the Compose topology test fails on more than one `web` instance; a reload resumes a live session from a Session Storage handle (owner, 2026-11-21) |
+| Import group | the tool's tests, a rehearsal into `grimoire-validate`, then the owner's run with `verify` counts and digests |
 
-During implementation, rollback means reverting the target commit or resetting the disposable target database. The canonical database is not rewritten for each child. Final cutover has one reviewed command sequence and one fresh restore-tested backup; before secret purge that backup can restore the local Phoenix state if the owner abandons the target. This is local recovery, not production traffic management.
+Performance-sensitive children record a reproducible dataset, resource shape, workload, repetitions, outcome, and critical plans, against `grimoire-validate`. These are local development results, not production targets. Correctness runs allow zero unexpected errors.
 
-### 8. Direct target identity and forced local reauthentication
+**Deferred intent** (no active work; each needs a future proposal): further deck import formats (CSV, MTGO `.dek`, URL fetch), exact-print editing, and tags; playtester follow-ups (saved sessions, a replay browser, a public simulation API, remote players, stronger AI, variable seats); and further Commander capability coverage after the rules kernel.
 
-`establish-dotnet-identity` implements ASP.NET cookie authentication, account flows, upstream OIDC relying-party behavior, authorization policies, and OpenIddict directly on target state. It preserves stable user identifiers, ownership, issuer/subject linking, and the rule that identities are never auto-merged by email alone. Existing bcrypt hashes are verified safely and rehashed to the target policy on successful login; passwordless/null-hash users remain non-password-authenticatable.
+### 7. Identity
 
-Phoenix cookies, session rows, magic/email/link tokens, Boruta access/refresh tokens, authorization codes, client secrets, and signing keys are not copied, introspected, or honored by the target. Local clients are explicitly re-registered, and the owner accepts forced reauthentication. The target child proves its own login, logout, recovery, linking, authorization, discovery, JWKS, authorization-code/S256, refresh rotation, revocation, introspection, and UserInfo requirements without making Phoenix a dependency.
+`establish-dotnet-identity` built ASP.NET cookie authentication, account flows, upstream OIDC linking, authorization policies, and OpenIddict on the app's own state. Stable user identifiers, ownership, and issuer and subject links hold; identities are never merged by email alone. Copied bcrypt hashes verify and are rehashed on sign-in; an account without a password signs in by emailed link.
 
-Target Data Protection and OpenIddict credentials need only survive normal local container restarts. They use a target-owned PostgreSQL table or Git-ignored mounted local material with least-privilege access; no cloud secret system or cross-runtime key ring is introduced. The archived signing remediation remains valid history and current Phoenix state, but its four accepted local-only P2 gaps are not target requirements.
+The import copied `users` and `external_identities` only. Sessions and one-time links (`users_tokens`), every OAuth table, and the old signing keys were skipped by design: the app declares its clients from configuration and issues its own tokens. On 2026-11-24 the owner signed in to `grimoire-app` by emailed link (`establish-canonical-app` task 6.3 spot-check). Nothing in the app's database needs purging.
 
-At final cutover Phoenix is stopped first, legacy artifacts become invalid because only target endpoints remain, and the owner signs in again. Evidence needs one representative old Phoenix browser artifact and bearer token to fail plus new target login/token success; exhaustive negative testing of every obsolete local token family is unnecessary. `purge-legacy-auth-secrets` later removes approved legacy tables/copies after the local rollback window.
+### 8. Server-authoritative ephemeral playtests
 
-### 9. Server-authoritative ephemeral playtests
+Playtests stay server-authoritative and ephemeral. An opaque owner-scoped session returns only the viewer's projection and legal actions; commands carry action, input, and target identifiers, the state hash and version, and an idempotency key. Hidden zones and AI-only state never serialize. The app supports exactly one web process and accepts losing playtests on restart (G8). Multi-instance use needs a separate state-store change.
 
-Playtests remain server-authoritative and ephemeral. An opaque owner-scoped session returns only the viewer projection/legal-action set. Commands include action/input/target IDs, state hash/version, and idempotency key. Hidden zones and AI-only state never serialize.
+### 9. Durable jobs preserve atomic intent
 
-This program supports exactly one local web process and accepts loss of ephemeral playtests on restart. Any future multi-instance deployment requires a separate state-store/topology OpenSpec change. Redis/database persistence/SignalR is not assumed.
+Quartz.NET 4.7 with its PostgreSQL ADO.NET store, beside an app-owned job record (G7, owner, 2026-11-18). Business state and durable work intent commit in one PostgreSQL transaction; failure injection between commit and enqueue recovers without loss or duplication. Payloads are small and versioned, handlers idempotent, delivery at least once.
 
-### 10. Durable jobs preserve atomic intent
+### 10. Documentation and OpenSpec sync
 
-The Repository Owner chose Quartz.NET 4.7 with its PostgreSQL ADO.NET store on 2026-11-18, after the `migrate-catalog-ingestion-operations` entry evaluation compared Hangfire PostgreSQL, Quartz, and an app-owned job table. Hangfire PostgreSQL, the earlier leading candidate, was rejected: atomic intent would need an ambient transaction scope over a shared data source, and its storage package is LGPL, compiled against Npgsql 6, and carries an open concurrency regression. Quartz's entry spike passed on 2026-11-18 (.NET 11/PostgreSQL 16 support, transaction enlistment, web-only enqueue, worker-only execution, kill and shutdown recovery, and UTC misfire behavior); Retries, timeouts, cancellation, uniqueness, stale recovery, and logical single schedule ownership were then proven by that child's in-process failure-injection suite on 2026-11-20, which closed G7. An app-owned job record carries the operator-visible job state beside Quartz, so the app-owned job table alone is the fallback.
-
-Business state and durable work intent commit in one PostgreSQL transaction. Either the scheduler enlistment uses that transaction or an app-owned pending-operation row plus idempotent dispatcher/reconciler closes the crash gap. Failure injection between commit and enqueue must recover without loss/duplication. Payloads are small/versioned, handlers idempotent, and delivery is at least once.
-
-### 11. Current-state documentation and OpenSpec sync
-
-| Information | Canonical owner |
+| Information | Owner |
 | --- | --- |
 | Normative current behavior | `openspec/specs/**` |
-| Active scope/design/tasks | `openspec/changes/**` |
-| Public wire syntax | generated OpenAPI within main behavioral requirements |
-| Implemented architecture/current local topology | current architecture docs and explicit Phoenix-reference/target/current status |
-| Local development/testing | `docs/development/**` |
-| Operations/recovery | `docs/operations/**` |
+| Active scope, design, tasks | `openspec/changes/**` |
+| Public wire syntax | generated OpenAPI within main requirements |
+| Implemented architecture and local topology | `docs/architecture.md` |
+| Development and testing | `docs/development/**` |
+| Operations and recovery | `docs/operations/**` |
 | Accepted costly rationale | `docs/decisions/**` |
-| Raw/structured history | Git / authentic OpenSpec archives |
+| History | Git and authentic OpenSpec archives |
 
-README becomes a concise product/quick-start/index. No `docs/archive` is created. An ADR records accepted direction, not deployment. Active deltas and current docs update in the implementation slice; main specs update only through normal `openspec archive` sync or an explicit correction change. A design-declared transient/spike change uses `openspec archive <change> --skip-specs`; in both modes the archive move and any generated main-spec mutation are committed together after task completion, validation, and review.
+`docs/README.md` lists every current guide (`pnpm check:docs`). A child updates current docs in the slice that changes behavior; main specs change only through archive sync or an explicit correction change. The umbrella archives with `pnpm exec openspec archive modernize-grimoire-platform --skip-specs`, and that commit also updates `README.md`, which links this change.
 
-The final legacy deletion is isolated and requires section-level disposition, synced baseline specs, approved child homes for retained pending intent, accepted durable decisions, no inbound references, replacement links, strict OpenSpec/docs validation, and applicable current-runtime tests.
+### 11. What done means
 
-## Legacy Artifact Traceability and Disposition
+The program is done when all of these hold, each with evidence in `tasks.md`:
 
-Observed legacy source state is commit `a59e649` (2026-06-05) unless stated otherwise. Exact baseline requirement titles are contracts for `baseline-grimoire-current-capabilities`.
+1. `migrate-analytics`, `migrate-decks-and-import`, and `migrate-commander-playtesting` are archived with normal sync, each after its groups were imported or skipped by the owner (tasks 5.4, 5.5, 5.7), and every child checkpoint points at a real archive with its enduring outcomes synced (task 8.1).
+2. Every pending table in `tools/data-import/tables.json` was imported or skipped by the owner's decision, the owner confirmed every group, and the last import-owning child to archive deleted `tools/data-import/`, removed "One-Time Data Import", and removed the tool's other references (task 8.2).
+3. `scripts/naming/terms.json` has no exemption row for a program child, and `pnpm check:naming` reports no hits (task 8.2).
+4. The owner's answer to P-OD-1 is recorded for each listed item, and any approved deletion is done and read back (task 8.3).
+5. The read-only reference worktree is removed once no active change reads old behavior; the tag stays (task 8.4).
+6. Strict validation of every main spec and this change, `pnpm run check:openspec`, `pnpm run check:docs`, and `pnpm validate` pass, and an independent broad review has no material feedback (tasks 8.5 and 8.6).
 
-| Legacy source/section | Fact or intent state | Exact baseline requirement / later owner | Current evidence and acceptance proof | Final disposition and removal gate |
-| --- | --- | --- | --- | --- |
-| Full catalog `Summary`, `Scope`, selection Decision Log, M1/M1.S1 | implemented fact plus durable `default_cards` decision | `catalog-management / Full Default-Cards Dataset Selection` → ingestion child | dataset/seed/import code and all-valid-row, supplemental-only, ranking-only fixtures | retain verified selection; no historical count; delete after baseline sync |
-| Full catalog M1.S1 provenance/readiness task and `catalog_imports.selection` decision | implemented fact | `catalog-management / Selection-Provenance And Commander Catalog Readiness` → ingestion and playtest children | migration/schema, readiness function, old/missing-selection and Commander blocker tests | retain cross-capability readiness; delete after baseline sync |
-| Full catalog M2/M2.S1 and smart-signal decision | implemented fact | `analytics-and-operations / Full-Catalog Refresh Across Every Operator Seam` → ingestion child | worker, signals, admin/API/LiveView/CLI code and operation tests | require CLI/worker/admin and released-set/bulk-metadata parity; delete after sync |
-| Full catalog M3/M3.S1 | implemented fact; counts/timestamps are historical | `catalog-management / Reproducible Local Catalog Seed` → bootstrap and ingestion children | seed/sets/symbology/manifest, bootstrap commands, digest tests | retain reproducibility, not 2026 counts; delete after sync |
-| Deck import `Format Compatibility Matrix`, `Scope`, M1, text-first/CSV/DEK decisions | implemented fact plus bounded first-slice decision | `deck-management-and-import / Bounded Text Decklist Grammar And Explicit Unsupported Formats` → deck child | parser/tests for headers/adornments, UTF-8/BOM/CRLF, size limits, CSV/DEK rejection | retain supported grammar and explicit current rejection; delete after sync |
-| Deck import M1 exact/batch resolver and exact-hint decision | implemented fact | `deck-management-and-import / Exact Local Catalog Resolution Without Fuzzy Guessing` → deck child | resolver/tests for set+collector, face/name, ambiguity, duplicate prints, special-card exclusion, unavailable catalog | retain exact cardinality and warning/error outcomes; delete after fixtures sync |
-| Deck import M2 preview task | implemented fact | `deck-management-and-import / Non-Mutating Complete Import Preview` → deck child | `Decks.preview_import/3`, source/content fingerprints, issue/mutation summaries, ownership/non-mutation tests | retain complete blocking preview; delete after sync |
-| Deck import `Apply Mode Deletion Matrix`, M2 apply task, fingerprint/mode decisions | implemented data-loss safety invariant with a bounded concurrency limitation | `deck-management-and-import / Transactional Stale-Safe Bulk Apply Modes` → deck child | `merge_add`, `replace_touched_sections`, `replace_all`, commander separation, abort/transaction tests, and sequential stale-fingerprint coverage | retain verified zone deletion/count, transaction, and sequential-fingerprint behavior; assign cross-table concurrency hardening to `migrate-decks-and-import`; plan matrix ceases authority after sync |
-| Deck import M3/M3.S1 and Public/Interface Changes | implemented browser fact | `deck-management-and-import / Authenticated Paste And File Bulk-Edit Workflow` → deck child | LiveView/panel and paste/upload/preview/apply/reset/error tests | retain stack-neutral journey; current lack of public API is not a permanent prohibition |
-| Deck import Out of Scope/Open Questions/M4 future CSV/DEK/URL/exact-print/tag work | intent only | no active requirement or child | implementation absence plus explicit unsupported-format tests | **intentionally deferred; no active work**; future proposal required |
-| Deck playtester V1 Scope, Resolved Questions, same-rules/no-approximation decisions, M2 readiness | implemented fact | `commander-playtesting / Four-Seat Same-Rules Readiness-Gated Table` → playtest child | readiness modules/tests for one human, three distinct accessible decks, construction/catalog/rules/banlist/capability blockers | retain exact blocker semantics without claiming universal card support |
-| Deck playtester M1 and conformance-ledger gameplay rows | implemented partial foundation | `mtg-rules-capabilities / Safe Current-Legal-Action Application And Deterministic Gameplay Foundation` → rules child | legal-action, phase/priority, payment, stack, tax, targets, combat, replay tests | retain exact supported semantics and blockers; no full-rules claim |
-| Deck playtester M2.S1-M2.S3 | implemented fact | `commander-playtesting / Deterministic Four-Deck Snapshot Adapter And Readiness Report` → playtest child | pure adapter/coverage/readiness modules and deterministic fingerprint/blocker tests | retain pure snapshot and all-deck readiness contract; delete after sync |
-| Deck playtester M3.S1-M3.S4 and render-safe read-model decision | implemented fact | `commander-playtesting / Ephemeral Viewer-Scoped Session With Deterministic Legal-Action AI` → playtest child | session/state/log/AI tests for stale state, redaction, tie-breaking, budget stops, replay | retain server authority and hidden-state boundary; delete after sync |
-| Deck playtester M4.S1-M4.S4 | implemented fact with bounded evidence | `commander-playtesting / Authenticated Browser Playtester And Mutation Invalidation` → playtest child | panel and server-rendered integration tests for selection, blockers, actions/targets, public opponents, reload/invalidation; no independent real-browser proof | retain only stack-neutral authenticated journey and secrecy behavior supported by deterministic evidence; responsive viewport behavior awaits the UI migration child's browser evidence |
-| Deck playtester Deferred Follow-Up Scope/M6 | intent only | no active requirement or child | absence of saved sessions, replay browser, public simulation API, remote humans, advanced AI, approximation, variable seats | **intentionally deferred; no active work**; future proposal required |
-| MTG rules `Source Policy` | implemented fact plus durable legal/provenance decision | `mtg-rules-capabilities / Versioned Rules And Banlist Provenance Without Verbatim Redistribution` → rules child keeps the pure structure parser; the banlist read side (table shape, `SELECT` grant, and reader) → `migrate-decks-and-import`; the banlist `INSERT` grant (on the rules-shape step, order 900), writers, ingestion, and operator commands and the whole ruleset persistence half → `migrate-commander-playtesting` (Repository Owner decision, 2026-11-20) | parser/schema/snapshots and digest/source/failure/local/URL tests | retain provenance/no-verbatim policy and concise ADR; dated source URL is historical |
-| MTG rules `Public Interfaces And Data Contracts`, M2/M4-M9, engine/scenario validation rows | implemented fact | `mtg-rules-capabilities / Pure Snapshot-Bound Deterministic Kernel Contracts` → rules child | current rules modules/tests for immutable snapshots, viewer projections, action/state hashes, replay provenance | retain stack-neutral contract and purity; verify names against code before sync |
-| MTG rules commander storage/construction interface and M3 | implemented fact | `deck-management-and-import / Commander Construction, Command-Zone Separation, And Banlist Readiness` → deck child | commander storage, validation/report/context, deck/LiveView tests | retain ownership/count/partner/banlist semantics; delete after sync |
-| MTG rules Out of Scope, Validation Matrix, Conformance Ledger, explicit-unsupported assumption | implemented partial-conformance boundary; ledger statuses are not authority | `mtg-rules-capabilities / Explicit Partial Conformance And Unsupported Behavior` → rules child | capability/readiness/unsupported tests and regenerated vectors | retain supported/unsupported behavior without importing stale pending rows or claiming completeness |
-| Commander coverage M1 and selected-deck baseline Scope/Summary/groups/order | implemented inventory; committed counts/IDs are stale | `mtg-rules-capabilities / Regeneratable Deterministic Capability Coverage Inventory` → rules child keeps the classifier, requirement records, and grouping; both coverage command modes → `migrate-commander-playtesting` (2026-11-20) | classifier/requirement/coverage task/tests and regenerated manifest | retain generator/digest; no local UUID or 338/243 count is normative |
-| Commander coverage M2.S1-M2.S2 and reusable-provider decision | implemented fact | `mtg-rules-capabilities / Validated Composable Capability Providers` → rules child | provider/registry/bundle and positive/negative/conflict/partial-text tests | retain deterministic order/conflicts/unsupported reasons; delete after sync |
-| Commander completed M3.S0-M3.S4, M4.S1-M4.S2, landed parts of M4.S3, and M4.S4.T1-T29 | fact only where code/tests exist; status/checkpoints are not proof | `mtg-rules-capabilities / Verified Typed Primitives And Authored Provider Coverage` → rules child | current registry/providers plus fresh rules/capability/playtest/UI tests and generated coverage | retain verified behaviors, not card-by-card chronology; do not claim selected decks unblocked |
-| Commander pending M3.S5-M3.S7, unfinished M4.S3, M4.S4.T30, M4.S5, M5, M6 | intent only; T30 implementation explicitly not started | no migration-parity requirement; possible future `expand-commander-capability-coverage` after C# port | absent `sacrifice_outlets.ex`, pending status, current unsupported coverage | **intentionally deferred; no active work**; do not auto-create tasks/specs |
-| Catalog roadmap Current Stance, Phase 1, Implementation Principles | partly implemented current behavior plus durable direction | `catalog-management / Scryfall-Current Normalized Source Boundary` → catalog children; source ADR → docs child | adapters/provenance/normalized model and source-agnostic API/browser/missing-image tests | retain Scryfall-current, neutrality, and licensing rationale; delete roadmap after sync/ADR |
-| Catalog roadmap Phase 2 | mixed implemented provenance/normalization and directional provider-role split | `catalog-management / Provider Provenance And Image-Independent Product Readiness` only where verified → catalog children | provider fields, pricing/image absence tests, dependency inspection | split fact from intent; unimplemented role split is ADR consequence, not active work |
-| Catalog roadmap Phases 3-5 and `Why this roadmap` | conditional strategy only | ADR `Catalog Source Reassessment Trigger`; no active MTGJSON/Gatherer requirement | current licensing/source review and owner decision | retain commercialization/legal/written-permission trigger; future source change needs new proposal |
-| `.artifacts/browser/2026-04-02T14-27-26-618Z-session/t03-browser-timeline.json` | unreferenced raw evidence | none | inbound-reference scan | delete in isolated cleanup commit; Git retains history |
-| `.gitignore:44-51` `.planning`/`.gsd`/`.bg-shell` entries | vestigial absent-tool configuration | governance child | path/forbidden-pattern scan | remove with governance cutover |
-| deleted `.planning/**` and recognition planning at historical commits | deliberately removed history | none | commits `c5fbafa` and `8f4e243` | do not resurrect or fabricate archives |
+### 12. Retained owner stores
 
-README, `docs/architecture.md`, and `AGENTS.md` remain and are rewritten under their target authority rather than deleted.
+No child and no program task starts, stops, writes, or deletes the retained stores listed in Context, and none deletes or overwrites the existing scratch folders listed there. New output from import-tool runs (new run folders and state under `.tmp/data-import/`) and validation runs (for example `.tmp/validate`, `.tmp/e2e`) is allowed. The stack and tool guards already refuse them: `scripts/stack/stack.mjs` refuses the owner's `grimoire` project and `grimoire_postgres-data`, and the import tool only inspects and copies its source read-only.
+
+Deleting them is the owner's decision (P-OD-1). It is also how the old sign-in material is retired: it remains in the old database, its volume, the dumps, and the backups the owner made outside Git during the program (Context), and the owner decides each. If the owner approves, the owner runs the deletion (or approves exact commands) and the orchestrator reads back that each item is gone. The stack guards keep refusing those names afterwards, which is harmless; retiring them is optional cleanup for a later trivial change, not part of this program.
+
+### 13. Lanes and ownership
+
+| Lane | Owner | Write set |
+| --- | --- | --- |
+| Analytics | `migrate-analytics` (its own lanes) | its design's paths plus shared files one child at a time |
+| Decks | `migrate-decks-and-import` (its own lanes) | its design's paths plus shared files one child at a time |
+| Playtesting | `migrate-commander-playtesting` (its own lanes) | its design's paths; consumes decks contracts after their freeze commits |
+| Umbrella | the orchestrator alone | `openspec/changes/modernize-grimoire-platform/**`; in the archive commit, `README.md` |
+
+Analytics and decks run in parallel now. Playtesting runs beside them once its re-scope is reviewed, waiting on the decks freeze commits its design names. The umbrella edits nothing while children run, except to check a checkpoint and record owner decisions. Only the orchestrator runs `pnpm validate`, the stack, or the import tool, and nothing touches `grimoire-app` data except runs the owner approves.
 
 ## Compatibility Surface Disposition
 
-| Surface | Current evidence/meaning | Target requirement and owner | Compatibility window / removal gate |
+Current state of the surfaces the program tracked:
+
+| Surface | Disposition |
+| --- | --- |
+| `/users/register` redirect | kept: the route redirects to the unified sign-in entry (`identity-and-access`) |
+| old app static and live-connection routes, its `/api/openapi` document, its authorization continuation and login cookie | gone with the old app; the app publishes its own OpenAPI documents and runs its own ceremonies |
+| persisted `analytics_access` | dropped: the app's identity shape omits it and the import's table map drops the column (`migrate-analytics` OD-1 of 2026-11-21 is satisfied); `migrate-analytics` needs no identity upgrade |
+| `Action.input_keys` key form | string keys only, in an ordered pair list (`port-mtg-rules-kernel` Decision 6) |
+| grouped collection `quantity` alias | kept for `/api/v1` until a separately versioned deprecation |
+| unknown-finish and print-less collection rows | carried unchanged by the `collection` import; removal needs zero applicable rows and an approved behavior change |
+| admin and analytics recovery commands | app commands under `pnpm` and the admin console replace the old task-runner commands; `migrate-analytics` names its grant command in canonical terms |
+| full catalog selection and readiness | kept by the catalog children |
+| bcrypt verification | kept; the composite verifier stays until a later sunset change |
+| sessions, one-time links, OAuth tokens, clients, signing keys | never imported; copies remain in retained owner stores and outside-Git backups (P-OD-1) |
+| job-queue identifiers in audit rows | dropped by the import's table map; the app's own `job_id` columns start empty |
+
+## Risks / Trade-offs
+
+- **A kept dump is deleted before the last group imports** → later groups lose their source. Decision 5 keeps run `20261124T153545Z`'s dump until task 8.2, and P-OD-1's default waits for it.
+- **A child creates rows in its tables before importing** → the tool refuses the group as non-empty. Each child imports right after its persistence lands and before its UI reaches the owner (decks Decision 15).
+- **Old behavior read as an oracle** → Decision 6 and the program contract keep the main specs as the authority and require listed differences.
+- **Sibling re-scopes disagree on shared files or import groups** → the shared files rule (Decision 1) and cross-change notes applied by the orchestrator to both sides at once.
+- **Single-maintainer fatigue** → thin umbrella, bounded children, parallel lanes, commit as soon as reviewed.
+
+## Open Decisions
+
+| ID | Decision | Recommended default | Why the owner |
 | --- | --- | --- | --- |
-| `/users/register` redirect | browser compatibility route | identity/access baseline; target identity child | implement directly in the target or explicitly deprecate through a later versioned requirement change |
-| Phoenix `/assets`, `/fonts`, `/images`, `/favicon.ico`, `/robots.txt`, `/live/websocket`, `/live/longpoll` | Phoenix-only runtime surfaces | platform baseline; retirement child | remain on the Phoenix reference origin only; no target proxy; remove with Phoenix after target workflow evidence |
-| public `/api/openapi` document | current generated external contract | public API baseline; feature children | Phoenix and target publish their own documents during development; the target document becomes canonical only at final cutover |
-| Phoenix authorization continuation and login cookie | current Phoenix ceremony artifacts | identity/access baseline; target identity child | do not copy or bridge; target implements its own ceremonies and final cutover forces local reauthentication |
-| persisted `analytics_access` | superseded by authoritative `product_tier` | analytics baseline; `migrate-analytics` | preserve canonical data until final cutover; contract target cleanup explicitly rather than inheriting the stale column. OD-1 (Repository Owner, 2026-11-21): drop `users.analytics_access`. Identity manifest v2 omits it. The identity shape step upgrades any version 1 shape it meets in the same transaction that verifies or stamps the marker: developer and test databases at their next `migrate`, and the canonical database once, during its first adoption run at cutover, after the fresh restore-tested backup. No rollback window or interim compatibility is kept. |
-| `Action.input_keys` atom/string behavior | legacy internal/serialized action compatibility | rules baseline; `port-mtg-rules-kernel` | preserve string JSON/replay contract. Disposition (`port-mtg-rules-kernel` design Decision 6, revised 2026-11-23): caller arguments are string keys only, in an ordered pair list, and no internal atom form exists |
-| grouped collection `quantity` alias | documented `/api/v1` compatibility | public API/collection baseline; `migrate-collection` | preserve for v1 until separately versioned deprecation |
-| unknown-finish/manual collection repair | protects legacy physical-copy data | collection baseline; `migrate-collection` | preserve/migrate with data reconciliation; remove only after zero applicable rows and approved behavior change |
-| admin/analytics recovery Mix tasks | current recovery/operator seams | operations/analytics baseline; relevant child | replace with tested .NET CLI/admin diagnostics and recovery commands before Mix removal; `pnpm target:grant-analytics` replaces `mix users.grant_analytics` (`migrate-analytics`, 2026-11-21) |
-| full/default catalog selection/readiness | current catalog startup and playtest gate | catalog and playtest baseline | preserve until equivalent target evidence exists |
-| bcrypt/password controller surface | potentially latent login compatibility | enduring legacy credential requirement; `establish-dotnet-identity` | inventory hash usage; keep the target composite verifier until a later sunset change and recovery proof |
-| browser sessions/login/email-change/link tokens | distinct TTL/replay contexts | identity/access baseline; `establish-dotnet-identity` | do not bridge; target implements required current ceremonies and final cutover forces reauthentication/reissue |
-| Boruta raw token/client/key tables | active Phoenix provider and rollback material, also secrets | identity/security requirement; target identity and purge children | target does not import them; restrict until the local rollback window closes, then revoke/purge with retained-copy disposition |
-| Oban IDs/audit links | business audit history | operations baseline; ingestion/operations child | retain historical IDs; introduce neutral target job ID without rewriting history |
+| P-OD-1 | Delete, item by item: `grimoire-db-1` and `grimoire_postgres-data`; `grimoire-oidc-1`; the `source.dump` files under `.tmp/data-import/` (including the owner's run `20261124T153545Z`); `tmp/backups/collection-export-20260404T112706Z.json`; `.env`; the backups made outside Git during the program (the Gate-0 snapshot dump, the Gate-0 mode-`0600` copies of `.env` and the collection export, the signing rotation's successor backup; the owner knows where); and ignored scratch output holding owner data (`.tmp/owner-baseline`, `.tmp/collection-parity`, `.tmp/deck-parity`, `.tmp/deck-parity-review`, `.tmp/data-import`, and anything else task 8.3's `.tmp/` inventory finds) | Keep everything until the last import group is handled (task 8.2). Then, with the owner's confirmation that `grimoire-app` looks right, delete them together, owner-run or by exact commands the owner approves, and read back each item's absence. Before deleting `.env`, the owner may want to revoke its third-party API key with the provider, since deleting the file does not revoke the key. | It is the owner's data and the last copy of the old state; deletion cannot be undone |
 
-Any newly discovered compatibility seam blocks legacy deletion until it is added here or handled through an explicit correction change. A symbol named “legacy” is not presumed removable.
+## Decision and Approval Register
 
-## Transition Plan and Program Gates
+| ID | Decision or gate | State |
+| --- | --- | --- |
+| G1 | Run the local-only program | approved 2026-07-20 |
+| G2 | Local state-store preservation | closed 2026-07-20 (History, Gate 0) |
+| G3 | Signing remediation | closed 2026-07-21; RSA-3,072/RS512, four local-only P2s owner-accepted |
+| G4 | Frontend selection | closed 2026-07-21 (Vue); keep verdict 2026-11-13 |
+| G5 | `/api/v1` card update verbs | decision 2026-07-20; implementation accepted 2026-11-23 from `migrate-collection` evidence (its task 5.2): distinct PATCH and PUT over one update schema, omitted fields kept, create defaults and conditional identity, and the status envelopes proven by its tests |
+| G6 | First-party clients | approved 2026-07-20; the app declares its clients from configuration |
+| G7 | Scheduler | closed 2026-11-20 (Quartz.NET 4.7) |
+| G8 | Playtest topology | approved 2026-07-20; one web process |
+| G9 | Cutover recovery | **closed 2026-11-24, replaced**: the import tool's backup and restore test (run `20261124T153545Z`, 27 tables, matching counts) and per-group `verify` took its place |
+| G10 | Identity readiness | **closed 2026-11-24**: identity proof archived 2026-11-17; old sessions, tokens, and clients never imported; the owner signed in by emailed link |
+| G11 | Old auth purge | **retired 2026-11-24**: nothing to purge in the app; replaced by P-OD-1 |
+| G12 | Runtime line | approved and implemented 2026-11-13; EF Core and Npgsql 11 wait for a stable provider |
 
-### Gate 0: Approval, local characterization, and thresholds
+## Plan Review Evidence
 
-Order is fixed: approved G1 and completed umbrella rereview → OpenSpec governance plus non-mutating local characterization → only the decisions required by the next dependent child → dependent child approval. Governance is the sole child allowed to create/apply while Task 1.2 remains open; every baseline, runtime, data, or credential child waits for its stated characterization gates. Characterization covers local data, clients, keys, tokens, mail, routes, schema, jobs, OIDC, browser flows, synthetic performance, and compatibility surfaces. The Compose database and any separately configured local database are compared before selecting canonical state.
+### Round 1 (2026-11-24): Re-scope Review
 
-Recovery evidence is store-specific: every data-bearing PostgreSQL database uses `pg_dump -Fc`, scratch restoration, sanitized count/digest comparison, and deterministic role/grant bootstrap because logical dumps omit cluster globals; catalog caches and deps/build volumes are disposable only after clean rebuild proof; file/key stores require checksum plus copy/restore proof. Later evidence-dependent G7/G9/G10/G11 rows remain open with named owners, defaults, and triggers until their stated child gate. G8 is already fixed to one local web process.
+Independent review of the re-scope (task 1.7) found 2 material and 9 minor items. All were incorporated:
 
-#### Gate-0 characterization closeout (2026-07-20)
+| # | Finding | Incorporated change |
+| --- | --- | --- |
+| 1 (material) | Retiring task 7.1 dropped the owner of old secret copies outside the repo; the design claimed the old database, volume, and dumps were the only places the old sign-in material exists, but the signing rotation kept a mode-`0600` successor backup outside Git, and Gate 0 made a snapshot dump and `0600` copies of `.env` and the collection export whose disposal it left to G11 | "only places" removed; the outside-Git backups are listed in Context, P-OD-1, Decision 12, the spec requirement, and task 8.3, which asks the owner to list and decide each |
+| 2 (material) | An "owner's deferral" of an import group contradicted the definition of done | orchestrator rule: every group is imported, or skipped by the owner, before its owning change archives; applied in Decision 2, tasks 5.4, 5.5, 5.7, and 8.2, Decision 11, and the spec delta |
+| 3 | The tool deleter was "the last to import or skip" | now the last import-owning child to archive, once every group is handled (Decision 5, spec delta) |
+| 4 | Deleting the tool leaves references elsewhere | Decision 5 and task 8.2 name the main-spec naming-guard bullet, the `terms.json` exclude, and the `cases.json` case |
+| 5 | "OD-1" was ambiguous with the children's decisions | the umbrella's is P-OD-1; children's are qualified (`migrate-analytics` OD-1) |
+| 6 | Ignored scratch output may hold owner data | listed in Context and P-OD-1; task 8.3 inventories `.tmp/` first |
+| 7 | Archive command lacked the repository pin | `pnpm exec openspec archive …` in Decision 10, task 8.7, and the spec delta |
+| 8 | "except an owner-approved import run" was too narrow | "except runs the owner approves" (Decision 13, task 5.7 note) |
+| 9 | The tasks preamble called sections 1 to 4 history while task 1.7 is open; Decision 11 omitted tasks 8.1 and 8.4 | preamble and Decision 11 fixed |
+| 10 | The task 5.4 note did not retire the analytics comparison script | the note now deletes `scripts/target/analytics-parity/**` |
+| 11 | Deleting `.env` does not revoke its key | P-OD-1 notes revoking the third-party API key with its provider first |
 
-Gate-0 evidence was gathered without mutating the canonical database. Mutating API and browser probes ran only against scratch restores. Temporary dumps, databases, containers, credentials, file copies, and cache-rebuild volumes are destroyed after independent review; no secret-bearing evidence enters Git.
+Rereview closed 10 of the 11 items.
+
+### Round 2 (2026-11-24): Re-scope Rereview
+
+| # | Finding | Incorporated change |
+| --- | --- | --- |
+| A (material) | The children still used the old deferral and tool-deleter rules | tasks 5.4, 5.5, and 5.7 carry a cross-change note: each child adopts "every group imported or owner-skipped before archive" and "the last import-owning child to archive deletes the tool and the Decision 5 references"; the orchestrator applies both to the decks, analytics, and playtesting changes |
+| B | The protected-stores wording forbade writing any ignored scratch output, which would block `pnpm validate` (`.tmp/validate`, `.tmp/e2e`) and new import-tool runs under `.tmp/data-import` | only the existing listed folders are protected against deletion or overwrite; new output from import-tool and validation runs is explicitly allowed (spec delta, proposal Impact, Decision 12) |
+
+Rereview (2026-11-24): Round 1 items 1 to 11 and Round 2 items A and B are closed, and the rule is consistent across the umbrella and all three children. One minor stale sentence in the `migrate-decks-and-import` design (its tool-lifetime bullet and archive-order parenthetical) was fixed. Closeout: no material feedback remains.
+
+## History
+
+Recorded in the terms used at the time. The framing of a separate target, a cutover, adoption, and comparison runs is history, not current plan.
+
+**Gate 0 (closed 2026-07-20).** Characterization ran without mutating the then-canonical database; mutating probes ran only against scratch restores, and no secret-bearing evidence entered Git. The equal-resource performance replay metadata is in `fixtures/gate0-performance-manifest.json`.
 
 | Dimension | Reproducible evidence | Disposition |
 | --- | --- | --- |
@@ -365,84 +373,9 @@ Gate-0 evidence was gathered without mutating the canonical database. Mutating A
 
 The current Compose configuration publishes web, PostgreSQL, and development Keycloak ports beyond loopback while using local default credentials and an unauthenticated dev mailbox. The approved program therefore relies on a trusted-machine/firewall boundary today; target local Compose must bind sensitive development services deliberately and must not represent this as hosted security.
 
-### Gate 1: Baseline, security, governance, and docs
+**Original program shape (2026-07-20 to 2026-11-23).** The plan built a separate .NET and Vue app on port 4100 beside the Phoenix reference on port 4000, against disposable databases, with an optional read-only connection to the canonical database. Feature children were to compare outputs offline, and one owner-run cutover was to stop Phoenix, take a fresh restore-tested backup, adopt the canonical tables in place, start the new image on the default port, force reauthentication, keep a bounded rollback window, and then purge the old auth secrets. The section-level traceability of the retired planning corpus was closed by `baseline-grimoire-current-capabilities` and `curate-current-state-documentation`; its deferred-intent rows are kept in Decision 6. The full pre-re-scope design is in Git history before the re-scope commit.
 
-- Establish and archive OpenSpec governance before any runtime implementation child merges.
-- Finish section-level legacy mapping before baseline sync.
-- Create/verify/sync/archive current product specs.
-- Audit and eliminate current insecure key generation before further provider-dependent local use.
-- Curate current docs, accepted decisions, honest Phoenix-reference/target/current status, and isolated legacy deletion after baseline.
-
-### Gate 2: Vue decision and target substrate
-
-- Treat the completed 3-0 Vue research vote and 2026-07-21 owner decision as the frontend selection gate.
-- Bootstrap the direct .NET/EF/Vue target, target-only OpenAPI, local image/Compose roles, CI, health, diagnostics, and the bounded real-data catalog proof on port 4100.
-- Prove clean target boot, explicit read-only canonical adoption, same-origin target delivery, direct refresh, accessibility, and bundle budgets without Phoenix proxy/session/token integration.
-
-### Gate 3: Target identity and feature slices
-
-- Establish direct target identity after bootstrap; use forced local reauthentication and no Phoenix compatibility adapter.
-- Implement each domain's target UI and `/api/v1` resources against isolated target/test data while canonical data remains Phoenix-owned.
-- Use normative specs, deterministic fixtures, representative read-only canonical comparisons, and focused local performance checks; do not switch routes per feature.
-- Port rules independently; playtesting waits for both deck and rules children.
-
-### Gate 4: One local cutover and Phoenix retirement
-
-- Complete and archive target identity plus every application feature before changing the canonical runtime.
-- Stop Phoenix, create and scratch-restore one fresh canonical backup, apply reviewed target adoption/migrations, start the exact target image on the default local port, and force owner reauthentication.
-- Run full browser/API/data/OIDC smoke, prove one representative old Phoenix artifact fails and new target login/token succeeds, update current docs, and remove Phoenix runtime/tooling in the same bounded retirement child.
-- Before the later secret purge, rollback may restore the fresh local backup and matching Phoenix revision if the owner abandons the target; no cross-runtime compatibility is promised.
-
-### Gate 5: Legacy secret purge and closeout
-
-- After the owner-approved local rollback window, create and restore-test a target-state successor backup, retire approved Phoenix/Boruta secret copies, purge obsolete auth secrets/tables, and verify the current target still authenticates and restores.
-- Complete current-state documentation, strict OpenSpec validation, broad review, and umbrella archive without retaining a bespoke roadmap.
-
-## Validation and Performance Evidence
-
-Every child records exact validation commands and selects evidence proportionate to its risks. Available evidence classes are strict OpenSpec, current Phoenix reference behavior, PostgreSQL adoption, backend/unit/rules/integration, frontend/type/component/build, API/OIDC contracts, local image, browser/a11y, jobs/diagnostics, data invariants, local recovery, and focused synthetic performance. A child does not run an evidence class unrelated to its scope.
-
-Performance-sensitive catalog search, import, rules, and playtesting children record a reproducible local dataset, resource shape, request/workload, repetitions, outcome, and critical query plans or memory where relevant. Bootstrap needs only bundle budgets and a release-mode browser smoke. All results are local development evidence, not RUM or production SLOs. Correctness runs allow zero unexpected errors.
-
-Diagnostic gates follow the dependency they measure: readiness/schema mismatch and structured HTTP error/latency logs precede the first target route; target authentication diagnostics precede authenticated target features; queue age/failure visibility, retry/reconcile commands, and stale-operation coverage precede target operations acceptance. Health checks, local troubleshooting/recovery commands, and failure-visible UI/log evidence are required; an alerting/paging backend is not.
-
-Each performance-sensitive child proposes a small acceptance budget tied to the workflow it implements. Phoenix measurements are diagnostic context, not a requirement to preserve framework-specific latency within a fixed percentage. The Vue bootstrap budgets are in Decision 4.
-
-## Risks / Trade-offs
-
-- **Divergent or accidentally deleted local databases/volumes** → keep target volumes distinctly named, require explicit canonical adoption, and prove a fresh custom-format restore before the final product-data cutover.
-- **A local dump becomes stale during a long rewrite** → keep canonical data Phoenix-owned and take one fresh scratch-restored backup immediately before the only canonical cutover.
-- **Unknown retained local state** → newly discovered canonical product state blocks only the final cutover until disposition; isolated target implementation continues.
-- **Legacy identity work consumes rewrite time** → Phoenix is frozen after the archived signing remediation; target identity is implemented directly and old sessions/tokens are not bridged.
-- **Shared-database drift or mixed writes** → bootstrap canonical access is read-only; feature writes use isolated target data; one reviewed final cutover changes the canonical writer.
-- **Final cutover regresses locally** → use the exact validated image, one fresh restore-tested backup, a short owner-run smoke, and retain the matching Phoenix revision only until the local rollback window closes.
-- **Rules compile but differ** → isolated child, ported behavior tests, and seeded determinism properties, not translation confidence.
-- **Catalog import overwhelms EF** → COPY/staging/set operations and full-seed benchmark.
-- **Durable job crash gap** → atomic intent plus failure-injected reconciler proof.
-- **Vue simplicity becomes state sprawl** → strict state ownership, bundle budgets, executable bootstrap proof, and feature-level review.
-- **Single-maintainer fatigue** → thin umbrella, bounded children, parallel disjoint lanes, and periodic coherent commits.
-- **Docs lie or duplicate** → explicit Phoenix-reference/target/current status, sync-only main specs, and accepted-but-not-current ADR policy.
-
-## Decision and Approval Register
-
-This register is the only umbrella approval ledger; child changes link to the applicable row.
-
-| ID | Decision/gate | Default | Accountable approver / reviewer | Required evidence | Blocks | State / approval date |
-| --- | --- | --- | --- | --- | --- | --- |
-| G1 | Move beyond planning in the local-only program | local characterization and bounded child apply; no remote deployment authority | Repository Owner; broad review | strict artifacts, no-material-feedback closeout, and recorded scope | child apply; runtime/data/credential changes still require their own gates | **approved 2026-07-20** |
-| G2 | Local state-store and preservation scope | every discovered data-bearing PostgreSQL store is non-disposable; caches/build stores require rebuild classification | Repository Owner; data reviewer | selected canonical target, inventory/counts/digests/anomalies, `pg_dump -Fc` scratch restore, deterministic role/grant bootstrap, file/key copy-restore, disposable-cache rebuild | baseline data assertions/bootstrap mutation | **closed 2026-07-20**; canonical source, one-snapshot fresh-cluster recovery, metadata/sequence fidelity, file copies, and cache classifications recorded above |
-| G3 | Signing remediation | RSA target 3,072; min 2,048; insecure generator removed; only bounded localhost characterization before exit | Repository Owner; security reviewer | persisted-local/seed/registration modulus and conformance proof | target identity planning and ordinary Phoenix provider use | **closed 2026-07-21**; canonical RSA-3,072/RS512 state retained and further legacy hardening frozen with four owner-accepted local-only P2s |
-| G4 | Frontend selection | Vue selected 3-0 | Repository Owner; frontend/architecture review | research record plus representative executable bootstrap validation | bootstrap/frontend slices | **closed 2026-07-21**; standalone code-spike child waived and validation folded into bootstrap; bootstrap keep verdict recorded 2026-11-13 (Decision 4) |
-| G5 | `/api/v1` ambiguities/support | preserve characterized behavior; retain both generated PUT and documented PATCH card updates as partial merges | Repository Owner; API reviewer | normalized target OpenAPI parity; unique documented PUT/PATCH operations; minimal partial bodies preserving omitted fields; create defaults and conditional identity; matching `200`/`401`/`403`/`404`/`422` fixtures | collection target acceptance | **decision approved 2026-07-20**; **implementation accepted 2026-11-23** from `migrate-collection` evidence (its task 5.2): the public document has distinct `updateCardPatch` and `updateCardPut` over one update schema and a separate create schema (`PublicOpenApiDocumentTests.CollectionOperationsDeclareScopeBodyAndStatuses`); PATCH and PUT with only `notes` or an empty `card` keep every omitted field (`CollectionRoundTripSuite`); create defaults and the conditional MTG identity match Phoenix's casting (`CollectionRuleTests`, 77 oracle inputs); the `200`/`201`/`204`/`400`/`404`/`422` outcomes match Phoenix across a 423-step differential with 0 unsanctioned differences, the stricter outcomes being sanctioned (the Decision 11 rows the differential exercised; `409` and `503`, which it cannot reach, are proved by the transport tests); the `401` and `403` envelopes, which the differential does not exercise because every step carries a valid token, are proved on all six card routes with stub and real tokens (`CollectionIdorSuite.TheCardRoutesAnswerTheBearerPolicyEnvelopes`, `CollectionPublicBearerPostgreSqlTests`, `BearerPolicyTests`); the child design's Task 5.1 Verification Evidence has the scenario counts |
-| G6 | First-party provider and client set | retain the documented local provider capability; current client set is only seeded Swagger; target re-registers local clients instead of bridging them | Repository Owner; security/product review | target grants/redirects/scopes and credential lifecycle plus forced-reauth/client-reset evidence | target identity child | **approved 2026-07-20 for the current set**; one seeded public client, zero access tokens, and no other local/tracked/hosted consumer found |
-| G7 | Scheduler | Quartz.NET 4.7 PostgreSQL ADO.NET store with an app-owned job record; app-owned job table fallback | Repository Owner; operations reviewer | ingestion-child entry evaluation, acceptance matrix, and failure injection | operations child apply | **closed 2026-11-20**: chosen 2026-11-18 after the entry spike; the `migrate-catalog-ingestion-operations` in-process failure-injection suite (Decision 14 cases 1–21) passed on the integrated Slice 3 tree (that child's task 3.7) |
-| G8 | Local playtest topology | exactly one local web process; ephemeral sessions are lost on restart | Repository Owner; operations/security review | confirmed local-only topology and explicit ephemeral-state contract | playtest child approval | **approved 2026-07-20**; future multi-instance use requires a new change |
-| G9 | Final local cutover recovery | one fresh restore-tested canonical dump immediately before the only canonical writer/runtime switch | Repository Owner; data/operations reviewer | scratch restore, target migration rehearsal, exact-image restart, full browser/API/data smoke, zero unexpected errors | final cutover child | pending |
-| G10 | Target identity readiness | direct target identity, forced local reauthentication, explicit client reset, no Phoenix artifact bridge | Repository Owner; security/data review | stable-user/password/linking proof, target cookie/OIDC conformance, representative old-artifact rejection, new login/token success | final cutover child | identity-side evidence recorded 2026-11-17 in the archived `establish-dotnet-identity` design (Slice 7 and Task 8.1 evidence: stable-user and password proof, cookie and provider conformance, Task 7.1 artifact rejection, Task 7.2 canonical inspection); pending the final cutover child's representative rejection against real artifacts and new login and token success |
-| G11 | Local legacy-auth purge | purge child owns legacy snapshot disposition after rollback deadline and successor-backup proof | Repository Owner; security/data review | table/column/dump/volume/key-file/deadline/revocation queries, restore-tested target successor, post-purge restore test, retained-copy disposition | umbrella archive | pending |
-| G12 | Target runtime line | .NET 11 SDK/runtime and ASP.NET Core 11; EF Core and Npgsql stay on 10.x until a stable Npgsql EF Core 11 provider ships | Repository Owner; .NET/data review | zero-warning build with NuGet audit, full target test suite including PostgreSQL integration, and EF model-drift check on the new line | further bootstrap slices | **decision approved 2026-11-13**; implementation accepted 2026-11-13 through bootstrap Task 3.8 (plan and implementation review recorded in that child's design); EF Core/Npgsql 11 follow-up is a separate bounded change opened when Npgsql EF Core 11.0.0 is stable |
-
-## Review Closeout Summary
+### Review Closeout (2026-07-20 and 2026-07-21)
 
 Independent discovery covered the current runtime, legacy plans, .NET, React/Vue/Angular, data/API/auth, delivery, and documentation. Material findings were incorporated across lifecycle/task authority, transient versus enduring specs, API and account ownership, identity rollback, weak-key recurrence, DDL/digest ownership, job atomicity, proxy/static/OpenAPI coexistence, traceability, compatibility surfaces, reproducible local performance/diagnostics, and documentation authority. After the owner clarified the local-only hobby scope, four independent lanes audited topology, Gate-0 evidence, production-only assumptions, and the first governance child. Four exact-diff reviewer lanes then completed fix-and-rereview loops covering broad OpenSpec semantics, data/recovery, identity/security, and execution sequencing.
 
