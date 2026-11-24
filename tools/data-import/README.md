@@ -6,7 +6,7 @@
 
 **Issuer warning.** `verify --group identity` reports, and never fails on, a stored external-identity issuer that differs from `--upstream-issuer`. Such an identity cannot link on external sign-in until a provider whose `Authority` equals that issuer is configured, so read that warning before starting the stack.
 
-The design is Decision 4 of `openspec/changes/establish-canonical-app/design.md`. The source schema is the one at the `phoenix-final` tag (its `src/priv/repo/migrations`).
+The design is Decision 4 of `openspec/changes/archive/2026-11-24-establish-canonical-app/design.md`. The source schema is the one at the `phoenix-final` tag (its `src/priv/repo/migrations`).
 
 ## Table Groups
 

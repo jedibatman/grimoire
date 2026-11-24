@@ -139,11 +139,6 @@
   },
   "exemptions": [
     {
-      "change": "establish-canonical-app",
-      "paths": ["openspec/specs/**"],
-      "reason": "Main specs lose the old terms only when this change archives with normal sync; task 7.3 removes this row in the archive commit."
-    },
-    {
       "change": "migrate-decks-and-import",
       "paths": [
         "src/backend/Grimoire.Server/Features/Decks/**",

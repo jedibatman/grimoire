@@ -4,7 +4,7 @@
 TBD - created by archiving change bootstrap-dotnet-platform. Update Purpose after archive.
 ## Requirements
 ### Requirement: Vue 3 Strict-TypeScript Application
-The target browser application SHALL use Vue 3 single-file components, Composition API, Vite, and strict TypeScript. Vue Router SHALL own navigation and shareable URL state, TanStack Query SHALL own server state, and transient presentation state SHALL remain component-local unless a later change establishes a cross-route need. The application SHALL NOT introduce a general global store.
+The browser application SHALL use Vue 3 single-file components, Composition API, Vite, and strict TypeScript. Vue Router SHALL own navigation and shareable URL state, TanStack Query SHALL own server state, and transient presentation state SHALL remain component-local unless a later change establishes a cross-route need. The application SHALL NOT introduce a general global store.
 
 #### Scenario: Reject an unsafe frontend build
 - **WHEN** the frontend contains a TypeScript error, lint violation, or unsupported cross-feature import
@@ -23,10 +23,10 @@ The target browser application SHALL use Vue 3 single-file components, Compositi
 - **THEN** the list route shows the same search text, filters, and page
 
 ### Requirement: Generated Browser API Boundary
-Browser transport types SHALL be generated from the target OpenAPI document and consumed through an app-owned API adapter. Feature components MUST NOT handwrite server DTOs, construct target API URLs directly, or import generated schema outside the frontend API boundary.
+Browser transport types SHALL be generated from the application OpenAPI document and consumed through an app-owned API adapter. Feature components MUST NOT handwrite server DTOs, construct API URLs directly, or import generated schema outside the frontend API boundary.
 
 #### Scenario: Detect backend contract drift
-- **WHEN** a target response schema changes without regenerating the browser contract
+- **WHEN** a server response schema changes without regenerating the browser contract
 - **THEN** the contract-drift check fails
 
 #### Scenario: Call through the adapter
@@ -34,7 +34,7 @@ Browser transport types SHALL be generated from the target OpenAPI document and 
 - **THEN** it uses the app-owned generated-client adapter and exposes a typed success or Problem Details outcome to the component
 
 ### Requirement: Same-Origin Release and Fast Development Loop
-The release Vue build SHALL emit fingerprinted assets beneath `/app-assets/` and be served by ASP.NET Core on the target origin. API, documentation, and health routes MUST take precedence over the SPA fallback. The development server SHALL proxy `/app-api`, `/api`, health, protocol, and preview routes to ASP.NET Core and preserve direct route refresh. Fingerprinted assets MUST use immutable caching, while the HTML shell MUST permit revalidation.
+The release Vue build SHALL emit fingerprinted assets beneath `/app-assets/` and be served by ASP.NET Core on the application origin. API, documentation, and health routes MUST take precedence over the SPA fallback. The development server SHALL proxy `/app-api`, `/api`, health, protocol, and preview routes to ASP.NET Core and keep direct route refresh working. Fingerprinted assets MUST use immutable caching, while the HTML shell MUST permit revalidation.
 
 #### Scenario: Refresh a client route in release mode
 - **WHEN** a browser directly requests or refreshes a catalog list, Oracle detail, or print detail route on the ASP.NET Core origin
@@ -50,7 +50,7 @@ The release Vue build SHALL emit fingerprinted assets beneath `/app-assets/` and
 
 #### Scenario: Open the documentation page through the development server
 - **WHEN** a developer opens `/api/docs` on the Vite development server
-- **THEN** the request is proxied to ASP.NET Core and the documentation page loads instead of the Vue shell, while authorizing from it requires the target origin
+- **THEN** the request is proxied to ASP.NET Core and the documentation page loads instead of the Vue shell, while authorizing from it requires the application origin
 
 ### Requirement: Accessible Responsive Baseline
 Every application route, meaning every Vue Router route including the shell, home, catalog, and account routes, MUST be usable at 390-pixel and 1440-pixel viewports in both light and dark color schemes. Each route MUST have semantic landmarks, a logical heading hierarchy, keyboard operation, visible focus, labelled controls, and announced loading or error status. Automated browser checks MUST report no serious or critical axe findings on any tested state of any application route. The theme control MUST be keyboard operable, expose its current choice, and apply a stored light or dark choice before the first application render.
@@ -71,7 +71,7 @@ The Vue application SHALL provide signed-in catalog routes at `/catalog/mtg/card
 - **Oracle detail route:** the featured print with an enlargeable image, face selection, mana symbols, the printed-as name, type line, symbolized Oracle text, keywords, colors, localized prices, and release status. It shows the thirteen-format legality list when a released gameplay print exists, and otherwise a release-pending explanation. Print families nest variations beneath their base print, and special prints sit in a separate collapsed group.
 - **Print detail route:** the same view with the requested print selected.
 - **Back to search:** detail and print routes carry the list's search text, page, and filters, pass them along print-family links, and offer a back-to-search control that restores the list exactly.
-- **States:** every route renders loading, results, empty, not-found, and unexpected-error states, plus distinct `absent`, `incompatible`, and `not_ready` catalog states. Each catalog state explains the local action required: the `absent` and `incompatible` states name `migrate`, and the `not_ready` state names `pnpm target:catalog-bootstrap`. A malformed identifier renders as not found. The search field limits input to 200 characters, and longer search text from a URL shows a validation message instead of results.
+- **States:** every route renders loading, results, empty, not-found, and unexpected-error states, plus distinct `absent`, `incompatible`, and `not_ready` catalog states. Each catalog state explains the local action required: the `absent` and `incompatible` states name `migrate`, and the `not_ready` state names `pnpm catalog:bootstrap`. A malformed identifier renders as not found. The search field limits input to 200 characters, and longer search text from a URL shows a validation message instead of results.
 - **Navigation and wording:** results navigate by stable identifiers, direct refresh works on every route, and no route presents the catalog as a bootstrap probe.
 
 #### Scenario: Render available catalog results
@@ -91,8 +91,8 @@ The Vue application SHALL provide signed-in catalog routes at `/catalog/mtg/card
 - **THEN** the print detail route opens with that print as the featured presentation
 
 #### Scenario: Render a clean-database state
-- **WHEN** the generated client returns the catalog-unavailable Problem Details for a `not_ready` catalog on a clean target
-- **THEN** the route renders an actionable message naming `pnpm target:catalog-bootstrap` rather than an empty successful catalog
+- **WHEN** the generated client returns the catalog-unavailable Problem Details for a `not_ready` catalog on a clean database
+- **THEN** the route renders an actionable message naming `pnpm catalog:bootstrap` rather than an empty successful catalog
 
 #### Scenario: Render a catalog that needs migration
 - **WHEN** the generated client returns the catalog-unavailable Problem Details for an `absent` or `incompatible` catalog
@@ -116,7 +116,7 @@ The production frontend build SHALL keep initial JavaScript at or below 250 KiB 
 ### Requirement: Administrator Operations Console Experience
 The Vue application SHALL provide a lazily loaded `admin` feature with the operations console at `/admin` and job detail at `/admin/jobs/:id`. Both routes MUST carry `requiresSession` and `requiresAdministrator` route meta. The route guard MUST read administrator status only from the session status `isAdministrator` boolean, which is always present, and MUST use it only to route the user; the server MUST still authorize every console request.
 
-- **Denial:** an anonymous visitor MUST be sent to sign-in with the return path preserved. A signed-in non-administrator MUST be redirected to `/` with the announced message "You do not have access to that page.", and no console request is sent. A `403` from any console request MUST invalidate the cached session status, so the "Admin" link disappears, and then produce the same redirect and message, and no console data stays on screen.
+- **Denial:** an anonymous visitor MUST be sent to sign-in with the return path kept. A signed-in non-administrator MUST be redirected to `/` with the announced message "You do not have access to that page.", and no console request is sent. A `403` from any console request MUST invalidate the cached session status, so the "Admin" link disappears, and then produce the same redirect and message, and no console data stays on screen.
 - **Navigation:** the application header MUST show an "Admin" link only while the session status reports `isAdministrator` as true.
 - **States:** both views MUST render loading, results, degraded-section, not-found, and unexpected-error states. Each console section MUST render its own degraded state when its source fails, while the other sections still render. An unknown or malformed job identifier, or a job the server answers as not found, renders the not-found state in place.
 - **Actions:** the console's import, pricing, retry, and cancel controls MUST send only policy-protected requests through the generated-client adapter. Retry and cancel MUST each ask for confirmation before any request is sent. Every action MUST announce its outcome, show validation field errors beside the fields they name (`sourceKind`, `fromFile`, `setsFromFile`), and re-read the console (or the job detail) after the server answers. The views MUST branch on the Problem Details `type` (`job-ineligible`, `job-not-found`, `catalog-not-ready`, `validation`), never on the status alone, because `409` also answers a changed principal.
@@ -132,7 +132,7 @@ The Vue application SHALL provide a lazily loaded `admin` feature with the opera
 
 #### Scenario: Open an administrator route anonymously
 - **WHEN** a visitor without a session opens `/admin/jobs/42`
-- **THEN** the router sends the visitor to sign-in with `/admin/jobs/42` preserved as the return path
+- **THEN** the router sends the visitor to sign-in with `/admin/jobs/42` kept as the return path
 
 #### Scenario: Hide the Admin link from non-administrators
 - **WHEN** an anonymous visitor or a signed-in non-administrator views any application route
@@ -184,7 +184,7 @@ The Vue application SHALL provide a lazily loaded `collection` feature at `/card
 #### Scenario: Open the collection signed out
 
 - **WHEN** an anonymous visitor opens `/cards`
-- **THEN** the application sends the visitor to sign-in with the return path preserved
+- **THEN** the application sends the visitor to sign-in with the return path kept
 
 #### Scenario: Open an empty collection
 
@@ -215,4 +215,3 @@ The Vue application SHALL provide a lazily loaded `collection` feature at `/card
 
 - **WHEN** an owner presses Escape in the add-print dialog
 - **THEN** the dialog closes, the `add_print` and `catalog_print_id` parameters leave the URL, and focus returns to the print action
-

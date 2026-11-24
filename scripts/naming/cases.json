@@ -10,7 +10,7 @@
     { "name": "workflow step", "path": ".github/workflows/ci.yml", "text": "      - run: mix ecto.migrate", "hits": ["Ecto"] },
     { "name": "current doc", "path": "docs/development/development.md", "text": "Runs on Elixir and Erlang.", "hits": ["Elixir", "Erlang"] },
     { "name": "main spec once its exemption is gone", "path": "openspec/specs/public-api/spec.md", "text": "The system SHALL keep Oban queues.", "hits": ["Oban"], "activeChanges": [] },
-    { "name": "main spec under the active exemption", "path": "openspec/specs/public-api/spec.md", "text": "The system SHALL keep Oban queues.", "hits": [] },
+    { "name": "path under an active exemption", "path": "src/backend/Grimoire.Server/Features/Decks/DeckJobs.cs", "text": "// Oban queues.", "hits": [] },
     { "name": "compose file", "path": "compose.yml", "text": "      BORUTA_ISSUER: http://localhost:4000", "hits": ["Boruta"] },
     { "name": "Dockerfile", "path": "Dockerfile", "text": "FROM hexpm/elixir:1.18", "hits": ["Elixir"] },
     { "name": "dockerignore", "path": ".dockerignore", "text": "_build/phoenix", "hits": ["Phoenix"] },
