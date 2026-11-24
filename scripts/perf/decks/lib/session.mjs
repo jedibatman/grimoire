@@ -25,7 +25,7 @@ function fail(step, response) {
 async function readSignInToken(origin, email, deadline, fetchImpl, pollMs) {
   const pattern = /\/users\/log-in\/([A-Za-z0-9_-]{43})/u
   while (Date.now() < deadline) {
-    const response = await fetchImpl(new URL('/dev/mailbox', origin), { headers: { Accept: 'application/json' } })
+    const response = await fetchImpl(new URL('/dev/mailbox', origin), { headers: { Accept: 'application/json' }, redirect: 'manual' })
     if (response.status !== 200) {
       throw fail('GET /dev/mailbox (is Identity:MailPreview:Enabled set?)', response)
     }
@@ -43,6 +43,7 @@ async function readSignInToken(origin, email, deadline, fetchImpl, pollMs) {
 export async function fetchAntiforgery(origin, jar, fetchImpl = fetch) {
   const response = await fetchImpl(new URL('/app-api/account/antiforgery', origin), {
     headers: { Accept: 'application/json', Cookie: jar.header() },
+    redirect: 'manual',
   })
   if (response.status !== 200) {
     throw fail('GET /app-api/account/antiforgery', response)
@@ -76,6 +77,7 @@ export async function signIn({ baseUrl, label = 'decks-perf', fetchImpl = fetch,
     method: 'POST',
     headers: anonymousHeaders(),
     body: JSON.stringify({ email }),
+    redirect: 'manual',
   })
   if (response.status !== 202) {
     throw fail('POST /app-api/account/access-requests', response)
@@ -87,6 +89,7 @@ export async function signIn({ baseUrl, label = 'decks-perf', fetchImpl = fetch,
     method: 'POST',
     headers: anonymousHeaders(),
     body: JSON.stringify({ token: signInToken, remember: false }),
+    redirect: 'manual',
   })
   if (response.status !== 200) {
     throw fail('POST /app-api/account/magic-links/consume', response)
