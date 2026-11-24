@@ -13,11 +13,13 @@ import {
   discardScript,
   guardPrelude,
   importParts,
+  insertStagedSql,
   keyText,
   missingParentsSql,
   parseAdjustments,
   parseDigest,
   parseRefusal,
+  stagingSql,
   parseTableList,
   quoteIdent,
   quoteLiteral,
@@ -89,7 +91,7 @@ test('the import session stages tables in foreign-key order, inserts them, advan
   assert.match(parts[0], /^\\set ON_ERROR_STOP on\nBEGIN;/)
   assert.match(parts[0], /data_import_refused:group_not_empty/)
   assert.ok(parts[0].indexOf('group_not_empty') < parts[0].indexOf('CREATE TEMP TABLE'))
-  assert.match(parts[0], /CREATE TEMP TABLE "import_stage_catalog_prints" \(LIKE public\."catalog_prints"\) ON COMMIT DROP;/)
+  assert.match(parts[0], /CREATE TEMP TABLE "import_stage_catalog_prints" ON COMMIT DROP AS SELECT "id", .* FROM public\."catalog_prints" WITH NO DATA;/)
   const copies = parts.filter((part) => typeof part === 'string' && part.startsWith('COPY '))
   assert.deepEqual(
     copies.map((part) => /COPY pg_temp\."import_stage_([^"]+)"/.exec(part)[1]),
@@ -138,6 +140,37 @@ test('the decks session applies each declared delete action to the staged rows, 
   const banlists = importParts({ markerId: MARKER, entries: tablesOf(map, 'banlists'), map }).at(-1)
   assert.match(banlists, /DELETE FROM pg_temp\."import_stage_mtg_banlist_entries" AS t WHERE t\."banlist_snapshot_id" IS NOT NULL AND NOT EXISTS \(SELECT 1 FROM pg_temp\."import_stage_mtg_banlist_snapshots"/)
   assert.match(banlists, /UPDATE pg_temp\."import_stage_mtg_banlist_entries" AS t SET "oracle_card_id" = NULL WHERE t\."oracle_card_id" IS NOT NULL AND NOT EXISTS \(SELECT 1 FROM public\."catalog_oracle_cards"/)
+})
+
+test('staging tables hold only the mapped columns, so an app-only column takes its default at the insert', () => {
+  for (const group of Object.keys(map.groups)) {
+    for (const entry of tablesOf(map, group)) {
+      const staged = new RegExp(`CREATE TEMP TABLE "import_stage_${entry.app}" ON COMMIT DROP AS SELECT (.*) FROM public\\."${entry.app}" WITH NO DATA;`).exec(stagingSql([entry]))
+      assert.ok(staged, entry.app)
+      assert.deepEqual(staged[1].split(', '), entry.columns.map(([, app]) => `"${app}"`), entry.app)
+    }
+  }
+  const entry = { app: 'events', columns: [['id', 'id'], ['name', 'label']], appOnly: ['recorded_at'] }
+  const sql = stagingSql([entry])
+  assert.match(sql, /CREATE TEMP TABLE "import_stage_events" ON COMMIT DROP AS SELECT "id", "label" FROM public\."events" WITH NO DATA;/)
+  assert.doesNotMatch(sql, /recorded_at|LIKE/)
+  assert.match(insertStagedSql([entry]), /INSERT INTO public\."events" \("id", "label"\) OVERRIDING SYSTEM VALUE SELECT "id", "label" FROM pg_temp\."import_stage_events";/)
+})
+
+test('a unique violation is an adjustment collision only when the adjustment nulled a column in that table', () => {
+  const sql = insertStagedSql(tablesOf(map, 'identity'))
+  const handler = sql.slice(sql.indexOf('EXCEPTION WHEN unique_violation THEN'))
+  assert.match(
+    handler,
+    /IF EXISTS \(SELECT 1 FROM pg_temp\."import_adjustments" AS a WHERE a\."table" = v_table AND a\."action" = 'nulled'\) THEN\n\s+RAISE EXCEPTION 'data_import_refused:adjustment_collision: after the adjustments for missing parents, % violates % \(%\); nothing was imported'/,
+  )
+  const neutral = /END IF;\n\s+RAISE EXCEPTION 'data_import_refused:unique_violation: % violates % \(%\); nothing was imported', v_table, v_constraint, v_detail;\nEND\n\$insert\$;$/.exec(handler)
+  assert.ok(neutral, 'any other unique violation refuses with a neutral reason')
+  assert.doesNotMatch(neutral[0], /adjustment/)
+  assert.deepEqual(
+    parseRefusal('ERROR:  data_import_refused:unique_violation: users violates users_email_index (Key (email)=(a)); nothing was imported'),
+    { reason: 'unique_violation', message: 'users violates users_email_index (Key (email)=(a)); nothing was imported' },
+  )
 })
 
 test('the adjustment report line is parsed, and a missing or broken line reads as null', () => {

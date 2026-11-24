@@ -234,6 +234,16 @@ export async function restoreTest(options, deps) {
   if (!run) {
     throw new Refusal('step_order', ['no backup run exists; run `backup` first'])
   }
+  // Checked before any destination session opens, so a rehearsal aimed at grimoire-app never reads it.
+  if (options.rehearsal) {
+    const profile = destinationProfile(options.destination ?? '')
+    if (profile.name !== 'validate') {
+      throw new Refusal('rehearsal_destination', ['--rehearsal is accepted only with --destination validate (grimoire-validate)'])
+    }
+    if (!options.rehearsalUser) {
+      throw new Refusal('rehearsal_user', ['--rehearsal needs --rehearsal-user <email>, the account whose password the rehearsal replaces'])
+    }
+  }
   let destination = null
   let records
   if (run.cleaned && options.destination) {
@@ -251,15 +261,6 @@ export async function restoreTest(options, deps) {
     }),
     ...(destination ? checkRoleAndMarker(destination.facts) : []),
   ])
-  if (options.rehearsal) {
-    const profile = destinationProfile(options.destination ?? '')
-    if (profile.name !== 'validate') {
-      throw new Refusal('rehearsal_destination', ['--rehearsal is accepted only with --destination validate (grimoire-validate)'])
-    }
-    if (!options.rehearsalUser) {
-      throw new Refusal('rehearsal_user', ['--rehearsal needs --rehearsal-user <email>, the account whose password the rehearsal replaces'])
-    }
-  }
   const dumpFile = deps.store.runFile(run.stamp, 'source.dump')
   const sha256 = await deps.sha256File(dumpFile)
   if (sha256 !== run.steps.backup.sha256) {

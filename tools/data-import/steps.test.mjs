@@ -826,7 +826,12 @@ test('a cleaned rehearsal run is restored again only as the same rehearsal, with
     /rehearses with owner@example\.test, not someone@example\.test/,
   )
   context.world.project = 'grimoire-app'
-  await refusal(restoreTest({ ...REHEARSAL, destination: 'app' }, context.next()), 'rehearsal_destination')
+  const aimedAtApp = session(context.world, context.handler, context.root)
+  await refusal(restoreTest({ ...REHEARSAL, destination: 'app' }, aimedAtApp.deps), 'rehearsal_destination')
+  assert.deepEqual(aimedAtApp.raw.calls, [], 'a rehearsal aimed at grimoire-app refuses before opening any destination session')
+  const noUser = session(context.world, context.handler, context.root)
+  await refusal(restoreTest({ rehearsal: true, destination: 'validate' }, noUser.deps), 'rehearsal_user')
+  assert.deepEqual(noUser.raw.calls, [], 'a rehearsal without --rehearsal-user refuses before opening any destination session')
   context.world.project = 'grimoire-validate'
   assert.ok(store.readRun(STAMP).cleaned, 'the refusals changed nothing')
 

@@ -133,12 +133,17 @@ function textArray(values) {
 export const ADJUSTMENTS_PREFIX = 'data_import_adjustments:'
 
 /**
- * The staging tables (one per app table, shaped like it, dropped at commit) and the table that
- * collects the adjustments, created at the start of the import transaction.
+ * The staging tables (one per app table, holding only its mapped columns with their types, and
+ * dropped at commit) and the table that collects the adjustments, created at the start of the
+ * import transaction. Staging only the mapped columns leaves app-only columns to their defaults
+ * at the insert, and leaves NOT NULL and the other constraints to the app table.
  */
 export function stagingSql(entries) {
   return [
-    ...entries.map((entry) => `CREATE TEMP TABLE ${quoteIdent(`import_stage_${entry.app}`)} (LIKE ${publicTable(entry.app)}) ON COMMIT DROP;`),
+    ...entries.map((entry) => {
+      const columns = entry.columns.map(([, app]) => quoteIdent(app)).join(', ')
+      return `CREATE TEMP TABLE ${quoteIdent(`import_stage_${entry.app}`)} ON COMMIT DROP AS SELECT ${columns} FROM ${publicTable(entry.app)} WITH NO DATA;`
+    }),
     'CREATE TEMP TABLE "import_adjustments" ("table" text NOT NULL, "column" text NOT NULL, "action" text NOT NULL, "key" text NOT NULL) ON COMMIT DROP;',
   ].join('\n')
 }
@@ -176,9 +181,10 @@ export function adjustmentSql(map, entries) {
 
 /**
  * Inserts the staged rows into the app tables in foreign-key order, with foreign keys
- * enforced. A unique violation can come only from an adjustment (the source satisfied the
- * same constraints), such as a nulled print colliding with a no-print entry: it refuses with
- * the constraint and the key PostgreSQL names, and the transaction rolls back.
+ * enforced. A unique violation refuses with the constraint and the key PostgreSQL names, and
+ * the transaction rolls back. It is reported as `adjustment_collision` only when the adjustment
+ * nulled a column in that table (a nulled print colliding with a no-print entry), and as
+ * `unique_violation` otherwise.
  */
 export function insertStagedSql(entries) {
   return [
@@ -194,7 +200,10 @@ export function insertStagedSql(entries) {
     }),
     'EXCEPTION WHEN unique_violation THEN',
     '  GET STACKED DIAGNOSTICS v_constraint = CONSTRAINT_NAME, v_table = TABLE_NAME, v_detail = PG_EXCEPTION_DETAIL;',
-    `  RAISE EXCEPTION '${REFUSAL_PREFIX}:adjustment_collision: after the adjustments for missing parents, % violates % (%); nothing was imported', v_table, v_constraint, v_detail;`,
+    `  IF EXISTS (SELECT 1 FROM pg_temp."import_adjustments" AS a WHERE a."table" = v_table AND a."action" = 'nulled') THEN`,
+    `    RAISE EXCEPTION '${REFUSAL_PREFIX}:adjustment_collision: after the adjustments for missing parents, % violates % (%); nothing was imported', v_table, v_constraint, v_detail;`,
+    '  END IF;',
+    `  RAISE EXCEPTION '${REFUSAL_PREFIX}:unique_violation: % violates % (%); nothing was imported', v_table, v_constraint, v_detail;`,
     'END',
     '$insert$;',
   ].join('\n')
