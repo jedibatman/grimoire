@@ -102,7 +102,24 @@ Lanes V and F start after task 5.6 has committed lanes S and T. Task 6.1 puts th
     - no busy check before reopening the commander or list dialog;
     - late preview answers dropped without an announcement.
   - Judgment call: per-card legality and price show outside the compact stacks view only; the report panel carries the same figures.
-- [ ] 6.3 Lane V, reading lane K's deck supplement (additions go through the orchestrator): add the design Decision 16 accessibility rows in all three color schemes, and the journeys, including the 19 non-playtest cases of the old `deck_live_test.exs`, two-user cross-ownership not-found, create-time import (complete, and incomplete corrected in place), mode change after preview, and the keyboard-only journey.
+- [x] 6.3 Lane V, reading lane K's deck supplement (additions go through the orchestrator): add the design Decision 16 accessibility rows in all three color schemes, and the journeys, including the 19 non-playtest cases of the old `deck_live_test.exs`, two-user cross-ownership not-found, create-time import (complete, and incomplete corrected in place), mode change after preview, and the keyboard-only journey.
+  - Evidence: `e5e5b48` adds `src/frontend/e2e/decks-journeys.e2e.ts` (22 journeys), `decks-accessibility.e2e.ts` (the Decision 16 rows in all three color schemes at both viewports) and `support/decks.ts`.
+  - Journeys cover:
+    - the 19 non-playtest cases of the old `deck_live_test.exs`, each mapped in an "Old:" comment; two are marked as unable to fail today (validation is never shown in the browser, and no playtest route exists);
+    - two-user cross-ownership not-found;
+    - create-time import, complete and incomplete then corrected in place;
+    - mode change after a preview, and a stale save;
+    - an invalid `view` or `group` dropped, with `expectNoClientSecrets`;
+    - the keyboard-only journey asserting focus after each step.
+  - The new rows found two defects, fixed in `b148a8c`: an import preview table overflowing at 390 px, and the search result buttons' label-in-name.
+  - Review (task 6.5, browser and accessibility): two material findings.
+    - The conflict row faked `deck-conflict` on import apply, which declares only stale. It now fakes it on the entry quantity PATCH and proves the refetch, and the dead apply branch now goes to the unexpected path (`c96a0c7`).
+    - The search buttons' accessible names did not start with their visible label.
+  - Seven minors were fixed in `244cd1f`. The rereview found no material findings.
+  - The first browser run showed Chromium computes "Add to Mainboard : Lightning Bolt" from a visually hidden span, so the buttons now carry an `aria-label` that starts with the visible text.
+  - Covered elsewhere: the 512 KiB 413 is covered by Vitest and the transport contract tests, not the browser. Deck-unavailable, loading and unexpected states are mocked from real problem bodies, as the matrix does.
+  - `pnpm validate` exited 0, with `grimoire-app` unchanged: 633 browser tests passed (1 skipped, outside the deck files) and 1,015 Vitest tests passed.
+  - Budget: decks 26,715 / 122,880 bytes gzip.
 - [x] 6.4 Lane F: build `scripts/perf/decks/perf.mjs`, its workloads and fixture, and `node:test` cases, on `scripts/perf/lib/**` and the collection client's pattern, refusing any project but `grimoire-validate`.
   - Evidence: `scripts/perf/decks/**` holds the client (`perf.mjs`), the lifecycle in `lib/run.mjs` (`runDeckPerf`, which takes `send` and a clock), the plan, session, fixture and workload modules, the read-only `fixture.sql`, and `workloads.json`. The workloads, budgets and fixture shape follow design Decision 16.
   - Tests: `node --test scripts/perf/decks/decks-perf.test.mjs` passes 26 of 26 in 8 suites, and the file is now in `test:scripts`, after the collection test. `node --test` takes file paths, not a directory, on Node 24.
@@ -112,7 +129,14 @@ Lanes V and F start after task 5.6 has committed lanes S and T. Task 6.1 puts th
   - Review (task 6.5, tooling safety): the independent review of `8d3f15b` found no material findings, and eight minors. Lane F fixed six of them in `d4a6c25`. That fix also removed a double-delete race.
   - Rereview: no material findings. Three minor signal-path gaps remain accepted, because they can only leave a fixture deck for the disposable user in `grimoire-validate`: a signal during a create or an in-flight delete, and no timeout on a hung delete.
   - Deferred: moving the shared `limitProblems`/`containerLimits` into `scripts/perf/lib/` and restricting `--out` are deferred to task 8.1. `pnpm validate` exited 0 on the second run; the first failed only on the known mobile focus-return flake in `collection-journeys.e2e.ts:70`, which this lane does not touch.
-- [ ] 6.5 Orchestrator, per lane: obtain an independent implementation review (V: browser and accessibility; F: tooling safety), fix and rereview material findings, add the F tests to `test:scripts` in `package.json`, add lane V's paths (`src/frontend/src/features/decks/**`, `src/frontend/src/api/decks.ts` and its test, `src/frontend/e2e/decks-*.e2e.ts`) to this change's `scripts/naming/terms.json` exemption row in V's commit, run `pnpm validate`, `pnpm run check:openspec`, `pnpm check:naming`, and `git diff --check`, update the lane's tasks with evidence, and commit.
+- [x] 6.5 Orchestrator, per lane: obtain an independent implementation review (V: browser and accessibility; F: tooling safety), fix and rereview material findings, add the F tests to `test:scripts` in `package.json`, add lane V's paths (`src/frontend/src/features/decks/**`, `src/frontend/src/api/decks.ts` and its test, `src/frontend/e2e/decks-*.e2e.ts`) to this change's `scripts/naming/terms.json` exemption row in V's commit, run `pnpm validate`, `pnpm run check:openspec`, `pnpm check:naming`, and `git diff --check`, update the lane's tasks with evidence, and commit.
+  - Evidence: lane F's tooling-safety review and rereview are recorded under task 6.4, and its tests are in `test:scripts`.
+  - Lane V's browser and accessibility reviews and rereviews are recorded under tasks 6.2 and 6.3, closed with no material findings remaining.
+  - `src/frontend/src/features/decks/**` is in this change's terms.json row. `src/frontend/src/api/decks.ts` and the `decks-*.e2e.ts` files have no naming hits, so they were not added.
+  - Each lane's commit followed `pnpm validate`, `pnpm run check:openspec`, `pnpm check:naming` and `git diff --check`.
+  - Two unrelated fixes landed along the way, each reviewed:
+    - `25f8be7` keeps focus on a list row a refresh reorders, which caused the recurring mobile collection flake;
+    - `4138411` tolerates a readiness monitor disposed during stop, which caused a one-off host-disposal failure in a deck transport test.
 
 ## 7. One-Time Import
 
