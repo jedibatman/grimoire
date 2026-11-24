@@ -56,7 +56,7 @@ import {
   signInStateSql,
   SOURCE_COLUMNS_SQL,
 } from './sql.mjs'
-import { checkStepOrder, DATA_DIRECTORY, runStamp } from './state.mjs'
+import { checkRestoreRun, checkStepOrder, DATA_DIRECTORY, runStamp } from './state.mjs'
 import {
   appTypes,
   checkCompleteness,
@@ -244,27 +244,24 @@ export async function restoreTest(options, deps) {
       throw new Refusal('rehearsal_user', ['--rehearsal needs --rehearsal-user <email>, the account whose password the rehearsal replaces'])
     }
   }
-  let destination = null
-  let records
-  if (run.cleaned && options.destination) {
-    destination = await openDestination(deps, options.destination, [], { stack: 'any' })
-    records = readRecords(deps, destination.facts.marker?.markerId)
+  // Every check that needs only the run's own files runs before any destination session opens.
+  const stepOrder = {
+    run,
+    destination: options.destination,
+    rehearsal: options.rehearsal,
+    rehearsalUser: options.rehearsalUser,
   }
-  refuseIf('step_order', [
-    ...checkStepOrder('restore-test', {
-      run,
-      destination: options.destination,
-      rehearsal: options.rehearsal,
-      rehearsalUser: options.rehearsalUser,
-      records,
-      map: deps.map,
-    }),
-    ...(destination ? checkRoleAndMarker(destination.facts) : []),
-  ])
+  refuseIf('step_order', checkRestoreRun(stepOrder))
   const dumpFile = deps.store.runFile(run.stamp, 'source.dump')
   const sha256 = await deps.sha256File(dumpFile)
   if (sha256 !== run.steps.backup.sha256) {
     throw new Refusal('dump_changed', [`source.dump hashes to ${sha256}, not the recorded ${run.steps.backup.sha256}`])
+  }
+  let destination = null
+  if (run.cleaned && options.destination) {
+    destination = await openDestination(deps, options.destination, [], { stack: 'any' })
+    const records = readRecords(deps, destination.facts.marker?.markerId)
+    refuseIf('step_order', [...checkStepOrder('restore-test', { ...stepOrder, records, map: deps.map }), ...checkRoleAndMarker(destination.facts)])
   }
 
   const name = scratchName('source', run.stamp)

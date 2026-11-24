@@ -54,7 +54,7 @@ test('the row-hash digest hashes each row with md5 and aggregates in byte order 
   assert.equal(
     sql,
     "SELECT count(*)::text || ' ' || md5(coalesce(string_agg(r.h, '' ORDER BY r.k COLLATE \"C\"), '')) " +
-      'FROM (SELECT md5(ROW(t."code"::character varying(255), t."name"::text)::text) AS h, ROW(t."code")::text AS k ' +
+      'FROM (SELECT md5(ROW(t."code"::character varying(255), t."name"::text)::text) AS h, ROW(t."code"::character varying(255))::text AS k ' +
       'FROM public."catalog_sets" AS t) AS r',
   )
   assert.deepEqual(parseDigest(`12 ${'a'.repeat(32)}\n`), { rows: 12, digest: 'a'.repeat(32) })
@@ -191,15 +191,21 @@ test('a digest replays a recorded adjustment: dropped keys are left out and null
     dropped: ['e3', "e'4"],
     nulled: { catalog_print_id: ['e2'] },
   })
-  assert.match(sql, /md5\(ROW\(t\."id"::uuid, \(CASE WHEN t\."id"::text = ANY\(ARRAY\['e2'\]::text\[\]\) THEN NULL ELSE t\."catalog_print_id" END\)::uuid\)::text\)/)
-  assert.match(sql, /FROM public\."deck_entries" AS t WHERE NOT \(t\."id"::text = ANY\(ARRAY\['e3', 'e''4'\]::text\[\]\)\)\) AS r$/)
+  assert.match(sql, /md5\(ROW\(t\."id"::uuid, \(CASE WHEN t\."id"::uuid::text = ANY\(ARRAY\['e2'\]::text\[\]\) THEN NULL ELSE t\."catalog_print_id" END\)::uuid\)::text\)/)
+  assert.match(sql, /FROM public\."deck_entries" AS t WHERE NOT \(t\."id"::uuid::text = ANY\(ARRAY\['e3', 'e''4'\]::text\[\]\)\)\) AS r$/)
   const filtered = digestSql({ table: 'cards', columns: ['id'], types: ['uuid'], key: ['id'], filter: '(x)', dropped: ['c1'] })
-  assert.match(filtered, / WHERE \(x\) AND NOT \(t\."id"::text = ANY\(ARRAY\['c1'\]::text\[\]\)\)\) AS r$/)
+  assert.match(filtered, / WHERE \(x\) AND NOT \(t\."id"::uuid::text = ANY\(ARRAY\['c1'\]::text\[\]\)\)\) AS r$/)
   assert.equal(
     digestSql({ table: 't', columns: ['a'], types: ['text'], key: ['a'], dropped: [], nulled: { a: [] } }),
     digestSql({ table: 't', columns: ['a'], types: ['text'], key: ['a'] }),
   )
   assert.equal(keyText('t', ['a', 'b']), 'ROW(t."a", t."b")::text')
+  // A source key of another type is cast to the app type before it is matched as text.
+  assert.equal(keyText('t', ['a', 'b'], ['uuid', 'integer']), 'ROW(t."a"::uuid, t."b"::integer)::text')
+  const composite = digestSql({ table: 't', columns: ['b', 'a'], types: ['integer', 'uuid'], key: ['a', 'b'], dropped: ['(x,1)'] })
+  assert.match(composite, /WHERE NOT \(ROW\(t\."a"::uuid, t\."b"::integer\)::text = ANY\(ARRAY\['\(x,1\)'\]::text\[\]\)\)/)
+  assert.match(composite, /ROW\(t\."a"::uuid, t\."b"::integer\)::text AS k/)
+  assert.throws(() => digestSql({ table: 't', columns: ['a'], types: ['uuid'], key: ['b'] }), /key column b among the columns/)
 })
 
 test('discard deletes children before parents inside the guarded transaction', () => {

@@ -832,6 +832,16 @@ test('a cleaned rehearsal run is restored again only as the same rehearsal, with
   const noUser = session(context.world, context.handler, context.root)
   await refusal(restoreTest({ rehearsal: true, destination: 'validate' }, noUser.deps), 'rehearsal_user')
   assert.deepEqual(noUser.raw.calls, [], 'a rehearsal without --rehearsal-user refuses before opening any destination session')
+  const withoutRehearsal = session(context.world, context.handler, context.root)
+  await assert.rejects(restoreTest({ destination: 'app' }, withoutRehearsal.deps), (error) => {
+    assert.equal(error.reason, 'step_order')
+    assert.match(error.message, /is a rehearsal; restore it again with --rehearsal --rehearsal-user owner@example\.test --destination validate/)
+    return true
+  })
+  assert.deepEqual(withoutRehearsal.raw.calls, [], 'a cleaned rehearsal run aimed at grimoire-app without --rehearsal refuses before opening any destination session')
+  const wrongUser = session(context.world, context.handler, context.root)
+  await assert.rejects(restoreTest({ ...REHEARSAL, rehearsalUser: 'someone@example.test' }, wrongUser.deps), /rehearses with owner@example\.test/)
+  assert.deepEqual(wrongUser.raw.calls, [], 'a rehearsal with another account refuses before opening any destination session')
   context.world.project = 'grimoire-validate'
   assert.ok(store.readRun(STAMP).cleaned, 'the refusals changed nothing')
 
@@ -891,8 +901,8 @@ test('import drops and nulls rows whose parents are missing from the destination
   const digest = (container, table) =>
     checked.raw.calls.find((call) => call.args.includes(container) && call.input?.includes('md5(ROW(') && call.input.includes(`FROM public."${table}" AS t`)).input
   const sourceEntries = digest('grimoire-import-source-20261124T100000Z', 'deck_entries')
-  assert.match(sourceEntries, /WHERE NOT \(t\."id"::text = ANY\(ARRAY\['e4', 'e3'\]::text\[\]\)\)/)
-  assert.match(sourceEntries, /\(CASE WHEN t\."id"::text = ANY\(ARRAY\['e2'\]::text\[\]\) THEN NULL ELSE t\."catalog_print_id" END\)::text/)
+  assert.match(sourceEntries, /WHERE NOT \(t\."id"::text::text = ANY\(ARRAY\['e4', 'e3'\]::text\[\]\)\)/)
+  assert.match(sourceEntries, /\(CASE WHEN t\."id"::text::text = ANY\(ARRAY\['e2'\]::text\[\]\) THEN NULL ELSE t\."catalog_print_id" END\)::text/)
   assert.doesNotMatch(digest(DB_CONTAINER, 'deck_entries'), /CASE WHEN|ANY\(ARRAY/, 'the destination side digests its rows as they are')
   assert.ok(!JSON.stringify(report).includes('e3'), 'the verification report records counts and digests, not keys')
 
@@ -905,7 +915,7 @@ test('import drops and nulls rows whose parents are missing from the destination
   assert.equal((await verify({ group: 'banlists', destination: 'validate' }, banlistCheck.deps)).passed, true)
   assert.match(
     banlistCheck.raw.calls.find((call) => call.args.includes('grimoire-import-source-20261124T100000Z') && call.input?.includes('FROM public."mtg_banlist_entries" AS t')).input,
-    /CASE WHEN t\."id"::text = ANY\(ARRAY\['b2'\]::text\[\]\) THEN NULL ELSE t\."oracle_card_id" END/,
+    /CASE WHEN t\."id"::text::text = ANY\(ARRAY\['b2'\]::text\[\]\) THEN NULL ELSE t\."oracle_card_id" END/,
   )
 })
 

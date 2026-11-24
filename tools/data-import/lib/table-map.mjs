@@ -84,7 +84,8 @@ export function referenceTarget(map, entry, reference) {
 /**
  * The import's adjustment report from the session's rows (`[{ table, column, action, key }]`,
  * where action is `dropped` or `nulled`): per app table, the dropped and nulled counts and
- * primary keys, never other row data. Every table of the group is listed.
+ * primary keys, never other row data. Every table of the group is listed. `dropped` counts
+ * rows; `nulled` counts column values, so a row nulled in two columns counts twice.
  */
 export function summarizeAdjustments(entries, rows) {
   return entries.map((entry) => {
@@ -186,6 +187,12 @@ export function validateTableMap(map) {
     }
   }
 
+  // A group that declares any delete action can drop rows, so each of its same-group references
+  // must say what happens to a dropped row's children; without one their foreign key fails the copy.
+  const adjustingGroups = new Set(
+    map.tables.filter((entry) => entry.references.some((reference) => reference.deleteAction !== undefined)).map((entry) => entry.group),
+  )
+
   // References point at a table of the same group listed earlier, or of a parent group.
   map.tables.forEach((entry, index) => {
     const allowedGroups = new Set([entry.group, ...ancestorGroups(map, entry.group)])
@@ -195,6 +202,11 @@ export function validateTableMap(map) {
         problems.push(`${entry.group}/${entry.source}: references ${reference.table}, which is not in this group or a parent group`)
       } else if (parent.group === entry.group && map.tables.indexOf(parent) > index) {
         problems.push(`${entry.group}/${entry.source}: must come after ${reference.table} in foreign-key order`)
+      }
+      if (parent?.group === entry.group && adjustingGroups.has(entry.group) && reference.deleteAction === undefined) {
+        problems.push(
+          `${entry.group}/${entry.source}: same-group reference ${reference.column} needs a deleteAction, because group ${entry.group} declares delete actions`,
+        )
       }
     }
   })

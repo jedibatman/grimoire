@@ -176,7 +176,7 @@ export function fakeWorld(overrides = {}) {
     if (text.includes('md5(ROW(')) {
       const table = /FROM public\."([^"]+)" AS t/.exec(text)[1]
       // A digest that replays dropped keys counts that many fewer rows.
-      const dropped = /WHERE .*NOT \(t\."[^"]+"::text = ANY\(ARRAY\[([^\]]*)\]::text\[\]\)\)/.exec(text)
+      const dropped = /WHERE .*NOT \(t\."[^"]+"[^=]*= ANY\(ARRAY\[([^\]]*)\]::text\[\]\)\)/.exec(text)
       const left = world.counts[`public.${table}`] - (dropped ? dropped[1].split(', ').length : 0)
       return world.sourceDigests[table] ?? `${left} ${'0'.repeat(32)}`
     }

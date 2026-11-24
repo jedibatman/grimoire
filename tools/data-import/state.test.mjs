@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { checkStepOrder, createStore, runStamp } from './lib/state.mjs'
+import { checkRestoreRun, checkStepOrder, createStore, runStamp } from './lib/state.mjs'
 import { loadTableMap } from './lib/table-map.mjs'
 
 const map = loadTableMap()
@@ -60,6 +60,10 @@ test('a cleaned run is restored again only with --destination, for a database ho
     [],
   )
   assert.match(checkStepOrder('restore-test', { run: cleaned, destination: 'app', rehearsal: true, records: { imported: first }, map })[0], /is not a rehearsal/)
+  // The run-only rules, which restore-test checks before opening the destination: no records needed.
+  assert.match(checkRestoreRun({ run: rehearsal, destination: 'app' })[0], /is a rehearsal; restore it again with --rehearsal/)
+  assert.match(checkRestoreRun({ run: rehearsal, destination: 'validate', rehearsal: true, rehearsalUser: 'x@example.test' })[0], /rehearses with owner@example\.test/)
+  assert.deepEqual(checkRestoreRun({ run: cleaned, destination: 'app' }), [], 'the destination rules wait for the records')
 
   const fresh = run({ backup: {} })
   assert.deepEqual(checkStepOrder('restore-test', { run: fresh, map }), [])

@@ -181,6 +181,26 @@ test('validateTableMap refuses an unknown delete action and a set-null key colum
   assert.ok(problems.includes('decks/deck_entries: reference id is part of the key and cannot be set null'))
 })
 
+test('validateTableMap refuses a same-group reference without a delete action in a group that declares delete actions', () => {
+  const broken = structuredClone(map)
+  delete broken.tables.find((entry) => entry.source === 'deck_commanders').references.find((reference) => reference.column === 'deck_id').deleteAction
+  assert.deepEqual(validateTableMap(broken), [
+    'decks/deck_commanders: same-group reference deck_id needs a deleteAction, because group decks declares delete actions',
+  ])
+  // A group that declares no delete action drops nothing, so its same-group references need none.
+  assert.ok(tablesOf(map, 'catalog').some((entry) => entry.references.some((reference) => reference.table === 'catalog_imports' && reference.deleteAction === undefined)))
+})
+
+test('the adjustment report counts nulled column values, so a row nulled in two columns counts twice', () => {
+  const rows = [
+    { table: 'deck_entries', column: 'catalog_print_id', action: 'nulled', key: 'e2' },
+    { table: 'deck_entries', column: 'oracle_card_id', action: 'nulled', key: 'e2' },
+  ]
+  const [, entries] = summarizeAdjustments(tablesOf(map, 'decks'), rows)
+  assert.equal(entries.nulled, 2)
+  assert.deepEqual(entries.nulledKeys, { catalog_print_id: ['e2'], oracle_card_id: ['e2'] })
+})
+
 test('the adjustment report lists every table of the group with its dropped and nulled counts and keys', () => {
   const rows = [
     { table: 'decks', column: 'user_id', action: 'dropped', key: 'd2' },

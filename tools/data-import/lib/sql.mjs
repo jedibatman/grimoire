@@ -120,9 +120,14 @@ export function copyInSql(entry) {
   return `COPY ${stageTable(entry.app)} (${columns}) FROM STDIN;`
 }
 
-/** One text value per row for its key: the key column's text, or the row of key columns as text. */
-export function keyText(alias, key) {
-  return key.length === 1 ? `${alias}.${quoteIdent(key[0])}::text` : `ROW(${key.map((column) => `${alias}.${quoteIdent(column)}`).join(', ')})::text`
+/**
+ * One text value per row for its key: the key column's text, or the row of key columns as text.
+ * With `types` (one app column type per key column), each key column is cast to its app type
+ * first, so a side whose columns have other types renders its keys as the app does.
+ */
+export function keyText(alias, key, types = []) {
+  const columns = key.map((column, index) => `${alias}.${quoteIdent(column)}${types[index] ? `::${types[index]}` : ''}`)
+  return columns.length === 1 ? `${columns[0]}::text` : `ROW(${columns.join(', ')})::text`
 }
 
 function textArray(values) {
@@ -256,18 +261,29 @@ export function missingParentsSql(entries) {
 /**
  * The content digest of one table: `<count> <md5>`, where each row's columns, cast to the
  * app column types, are hashed with md5 and the row hashes are joined in key order (byte
- * order of the key's text) and hashed again. `columns` are the names on this side; `types`
- * are the app types in the same order; `key` are this side's key columns.
+ * order of the key's text, the key columns cast to their app types) and hashed again.
+ * `columns` are the names on this side; `types` are the app types in the same order; `key`
+ * are this side's key columns, each one of `columns`.
  *
  * `dropped` and `nulled` replay an import's recorded adjustment on this side: rows whose key
  * text is in `dropped` are left out, and `nulled` maps a column (this side's name) to the key
- * texts whose value in that column is digested as null.
+ * texts whose value in that column is digested as null. The import recorded those keys from
+ * app-typed staging rows, so this side's keys are cast to the app types before they are
+ * matched as text.
  */
 export function digestSql({ table, columns, types, key, filter = null, dropped = [], nulled = {} }) {
   if (columns.length !== types.length || columns.length === 0) {
     throw new Error(`digest of ${table} needs one type per column`)
   }
-  const rowKey = keyText('t', key)
+  const keyTypes = key.map((column) => {
+    const index = columns.indexOf(column)
+    if (index < 0) {
+      throw new Error(`digest of ${table} needs its key column ${column} among the columns`)
+    }
+    return types[index]
+  })
+  // Keys are matched and ordered as app-typed text, the text the import recorded them as.
+  const rowKey = keyText('t', key, keyTypes)
   const row = columns
     .map((column, index) => {
       const value = `t.${quoteIdent(column)}`
@@ -275,7 +291,7 @@ export function digestSql({ table, columns, types, key, filter = null, dropped =
       return keys.length > 0 ? `(CASE WHEN ${rowKey} = ANY(${textArray(keys)}) THEN NULL ELSE ${value} END)::${types[index]}` : `${value}::${types[index]}`
     })
     .join(', ')
-  const order = key.map((column) => `t.${quoteIdent(column)}`).join(', ')
+  const order = key.map((column, index) => `t.${quoteIdent(column)}::${keyTypes[index]}`).join(', ')
   const where = [filter, dropped.length > 0 ? `NOT (${rowKey} = ANY(${textArray(dropped)}))` : null].filter(Boolean).join(' AND ')
   return (
     "SELECT count(*)::text || ' ' || md5(coalesce(string_agg(r.h, '' ORDER BY r.k COLLATE \"C\"), '')) " +

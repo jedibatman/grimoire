@@ -97,22 +97,30 @@ export function createStore(root) {
 }
 
 /**
- * The rules for restoring a cleaned run again from its kept dump. `imported` holds the
- * destination's import records by group. The database must hold groups from this run and no
- * other, a mapped group must still be missing from it, and a rehearsal run stays a rehearsal
- * with the same account.
+ * The rehearsal rule for restoring a cleaned run again: a rehearsal run stays a rehearsal with
+ * the same account, and a normal run stays normal. Needs only the run's own state.
  */
-function checkRestoreAgain({ run, imported, map, rehearsal, rehearsalUser }) {
-  const problems = []
+function checkRestoreAgainRehearsal({ run, rehearsal, rehearsalUser }) {
   if (Boolean(rehearsal) !== Boolean(run.rehearsal)) {
-    problems.push(
+    return [
       run.rehearsal
         ? `run ${run.stamp} is a rehearsal; restore it again with --rehearsal --rehearsal-user ${run.rehearsal.email} --destination validate`
         : `run ${run.stamp} is not a rehearsal; restore it again without --rehearsal`,
-    )
-  } else if (run.rehearsal && rehearsalUser !== run.rehearsal.email) {
-    problems.push(`run ${run.stamp} rehearses with ${run.rehearsal.email}, not ${rehearsalUser}`)
+    ]
   }
+  if (run.rehearsal && rehearsalUser !== run.rehearsal.email) {
+    return [`run ${run.stamp} rehearses with ${run.rehearsal.email}, not ${rehearsalUser}`]
+  }
+  return []
+}
+
+/**
+ * The destination rules for restoring a cleaned run again. `imported` holds the destination's
+ * import records by group. The database must hold groups from this run and no other, and a
+ * mapped group must still be missing from it.
+ */
+function checkRestoreAgainDestination({ run, imported, map }) {
+  const problems = []
   const held = Object.entries(imported).filter(([, record]) => record)
   if (!held.some(([, record]) => record.run === run.stamp)) {
     problems.push(`the destination holds no group from run ${run.stamp}; a cleaned run is restored again only for the database its first groups went to`)
@@ -122,6 +130,32 @@ function checkRestoreAgain({ run, imported, map, rehearsal, rehearsalUser }) {
   }
   if (Object.keys(map.groups).every((name) => imported[name])) {
     problems.push(`every mapped group is already imported into the destination; nothing is left to import from run ${run.stamp}`)
+  }
+  return problems
+}
+
+/**
+ * The restore-test rules that need only the run's own state and the options, so restore-test
+ * checks them before it opens any destination session. checkStepOrder('restore-test') adds the
+ * destination's records on top.
+ */
+export function checkRestoreRun({ run, destination, rehearsal, rehearsalUser }) {
+  const problems = []
+  if (!run?.steps?.backup) {
+    problems.push('run `backup` first')
+  } else if (!run.cleaned) {
+    if (run.steps.restoreTest) {
+      problems.push(`run ${run.stamp} has already been restore-tested`)
+    }
+    if (destination && !rehearsal) {
+      problems.push(`--destination without --rehearsal restores a cleaned run again, and run ${run.stamp} has not been cleaned up`)
+    }
+  } else if (!destination) {
+    problems.push(
+      `run ${run.stamp} was cleaned up; restore it again with --destination <app|validate> to import a group not yet imported there, or take a new backup`,
+    )
+  } else {
+    problems.push(...checkRestoreAgainRehearsal({ run, rehearsal, rehearsalUser }))
   }
   return problems
 }
@@ -137,21 +171,9 @@ export function checkStepOrder(step, { run, group, records = {}, map, destinatio
   const verified = records.verified ?? {}
   switch (step) {
     case 'restore-test':
-      if (!run?.steps?.backup) {
-        problems.push('run `backup` first')
-      } else if (!run.cleaned) {
-        if (run.steps.restoreTest) {
-          problems.push(`run ${run.stamp} has already been restore-tested`)
-        }
-        if (destination && !rehearsal) {
-          problems.push(`--destination without --rehearsal restores a cleaned run again, and run ${run.stamp} has not been cleaned up`)
-        }
-      } else if (!destination) {
-        problems.push(
-          `run ${run.stamp} was cleaned up; restore it again with --destination <app|validate> to import a group not yet imported there, or take a new backup`,
-        )
-      } else {
-        problems.push(...checkRestoreAgain({ run, imported, map, rehearsal, rehearsalUser }))
+      problems.push(...checkRestoreRun({ run, destination, rehearsal, rehearsalUser }))
+      if (run?.steps?.backup && run.cleaned && destination) {
+        problems.push(...checkRestoreAgainDestination({ run, imported, map }))
       }
       break
     case 'import':
