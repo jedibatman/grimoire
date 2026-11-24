@@ -146,14 +146,22 @@ public interface IDeckCommanderValidation
     /// <param name="construction">A construction from <see cref="IDeckConstructionReader"/>.</param>
     /// <param name="cardFacts">
     /// The card facts of the construction's Oracle cards, matched to construction rows by
-    /// parsing each fact's Oracle card identifier as a <see cref="Guid"/>. A card with no
-    /// facts here counts as missing catalog data.
+    /// parsing each fact's Oracle card identifier as a <see cref="Guid"/>. A playable card
+    /// with no facts here counts as missing catalog data; sideboard and maybeboard cards
+    /// without facts produce no issue.
     /// </param>
     /// <param name="banlistSnapshot">
     /// A snapshot from <see cref="IDeckCommanderBanlistReader"/>, or null to check no
     /// card-specific ban and record the banlist-snapshot warning instead.
     /// </param>
     /// <param name="commanderReady">Whether the catalog is Commander-ready.</param>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="construction"/> or <paramref name="cardFacts"/> is null.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="cardFacts"/> holds a null record, or more than one record for one
+    /// construction card.
+    /// </exception>
     DeckCommanderValidationReport Validate(
         DeckConstruction construction,
         IReadOnlyCollection<CatalogCardFacts> cardFacts,

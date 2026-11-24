@@ -47,20 +47,24 @@ public sealed class CommanderConstructionValidationTests
             .Validate(TestBanlists.Snapshot(TestBanlists.Banned(Flash)));
 
         Assert.Equal(DeckCommanderValidationStatus.Invalid, report.Status);
-        var codes = CodesOf(report.Errors);
-        Assert.Equal([Codes.InvalidDeckSize, Codes.SideboardNotAllowed, Codes.SingletonViolation], codes[..3]);
-        Assert.Equal([Codes.BasicLandColorViolation, Codes.ColorIdentityViolation], codes[3..5].Order(StringComparer.Ordinal));
-        Assert.Equal(Codes.BanlistViolation, codes[5]);
-        Assert.Equal(6, codes.Length);
+        // Island's Oracle identifier sorts before Flash's, so Island's issue comes first.
+        Assert.Equal(
+            [
+                Codes.InvalidDeckSize,
+                Codes.SideboardNotAllowed,
+                Codes.SingletonViolation,
+                Codes.BasicLandColorViolation,
+                Codes.ColorIdentityViolation,
+                Codes.BanlistViolation,
+            ],
+            CodesOf(report.Errors));
         Assert.Equal(101, report.Errors[0].TotalPlayableQuantity);
         Assert.Equal(1, report.Errors[1].SideboardQuantity);
         Assert.Equal(("Flash", 2L), (report.Errors[2].Name, report.Errors[2].Quantity));
-        var basicLand = Assert.Single(report.Errors, static issue => issue.Code == Codes.BasicLandColorViolation);
-        Assert.Equal(IdOf(Island), basicLand.OracleCardId);
-        Assert.Equal(["U"], basicLand.Colors!);
-        var colorIdentity = Assert.Single(report.Errors, static issue => issue.Code == Codes.ColorIdentityViolation);
-        Assert.Equal(IdOf(Flash), colorIdentity.OracleCardId);
-        Assert.Equal(["U"], colorIdentity.Colors!);
+        Assert.Equal(IdOf(Island), report.Errors[3].OracleCardId);
+        Assert.Equal(["U"], report.Errors[3].Colors!);
+        Assert.Equal(IdOf(Flash), report.Errors[4].OracleCardId);
+        Assert.Equal(["U"], report.Errors[4].Colors!);
         Assert.Equal((IdOf(Flash), TestBanlists.SnapshotId), (report.Errors[5].OracleCardId!.Value, report.Errors[5].BanlistSnapshotId!.Value));
     }
 
@@ -119,6 +123,7 @@ public sealed class CommanderConstructionValidationTests
         var issue = Assert.Single(report.Errors);
         Assert.Equal(Codes.CommanderPairNotSupported, issue.Code);
         Assert.Equal(["commander", "commander"], issue.Roles!);
+        Assert.Equal("Two commanders are supported only when both have the partner role and the generic Partner ability.", issue.Message);
     }
 
     [Fact]
@@ -236,6 +241,22 @@ public sealed class CommanderConstructionValidationTests
         Assert.Equal(section, issue.Section);
         Assert.Equal(1, issue.Quantity);
         Assert.Equal(DeckCommanderValidationStatus.Invalid, report.Status);
+    }
+
+    [Fact]
+    public void CommandZoneErrorsFollowTheDeckSectionOrder()
+    {
+        var report = new CommanderDeckDraft()
+            .Commander(NivMizzet)
+            .Entry(Island, 99)
+            .Entry(NivMizzet, 1, "maybeboard")
+            .Entry(NivMizzet, 1, "sideboard")
+            .Entry(NivMizzet, 1)
+            .Validate();
+
+        Assert.Equal(
+            ["mainboard", "sideboard", "maybeboard"],
+            report.Errors.Where(static issue => issue.Code == Codes.CommanderInDeckEntries).Select(static issue => issue.Section!));
     }
 
     [Theory]

@@ -133,9 +133,10 @@ public sealed class CommanderReadinessValidationTests
                 Codes.UnsupportedCardCapabilities,
             ],
             CodesOf(report.Warnings));
+        // The bundle orders cards by Oracle identifier text; Kefnet's sorts before New Card's.
         Assert.Equal(
-            new HashSet<Guid> { IdOf(Kefnet), IdOf(withheld) },
-            report.Warnings.Skip(3).Select(static issue => issue.OracleCardId!.Value).ToHashSet());
+            [IdOf(Kefnet), IdOf(withheld)],
+            report.Warnings.Skip(3).Select(static issue => issue.OracleCardId!.Value));
     }
 
     [Fact]
@@ -200,6 +201,16 @@ public sealed class CommanderReadinessValidationTests
         var issue = Assert.Single(report.Warnings, static issue => issue.Code == Codes.BanlistUnresolvedEntries);
         Assert.Equal(2, issue.Count);
         Assert.Equal("The Commander banlist has unresolved entries.", issue.Message);
+        Assert.Equal(DeckCommanderValidationStatus.Valid, report.Status);
+    }
+
+    [Fact]
+    public void CategoryOnlyEntryNeitherBansNorCountsAsUnresolved()
+    {
+        var report = KefnetDeck().Validate(Snapshot(Entry(SolRing, "banned", "category")));
+
+        Assert.Empty(report.Errors);
+        Assert.DoesNotContain(Codes.BanlistUnresolvedEntries, CodesOf(report.Warnings));
         Assert.Equal(DeckCommanderValidationStatus.Valid, report.Status);
     }
 

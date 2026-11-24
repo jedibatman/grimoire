@@ -70,7 +70,8 @@ internal sealed partial class DeckCommanderValidator
             entries =
             [
                 .. construction.Entries
-                    .OrderBy(static entry => entry.Section, StringComparer.Ordinal)
+                    .OrderBy(static entry => SectionRank(entry.Section))
+                    .ThenBy(static entry => entry.Section, StringComparer.Ordinal)
                     .ThenBy(static entry => entry.OracleCardId)
                     .ThenBy(static entry => entry.CatalogPrintId)
                     .ThenBy(static entry => entry.Id),
@@ -405,6 +406,15 @@ internal sealed partial class DeckCommanderValidator
         private List<string> OutsideIdentity(IEnumerable<string> colors) =>
             [.. colors.Where(color => Wubrg.Contains(color) && !combinedColorIdentity.Contains(color))];
     }
+
+    /// <summary>The deck's section order: mainboard, sideboard, maybeboard, then any other token.</summary>
+    private static int SectionRank(string section) => section switch
+    {
+        MainboardSection => 0,
+        SideboardSection => 1,
+        MaybeboardSection => 2,
+        _ => 3,
+    };
 
     private static DeckCommanderValidationIssue Issue(string code, string message) => new() { Code = code, Message = message };
 
