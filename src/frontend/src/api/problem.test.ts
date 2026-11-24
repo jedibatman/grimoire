@@ -73,3 +73,124 @@ describe('collection problem classification', () => {
     })
   })
 })
+
+describe('deck problem classification', () => {
+  const preview = {
+    mode: 'merge_add',
+    sourceText: '1 Nowhere Card',
+    sourceHash: 'source-hash',
+    deckFingerprint: 'deck-fingerprint',
+    previewFingerprint: 'preview-fingerprint',
+    rows: [],
+    issues: [
+      {
+        severity: 'error',
+        code: 'unresolved_card',
+        message: 'No catalog card matched.',
+        lineNumber: 1,
+        rawLine: '1 Nowhere Card',
+        details: {},
+      },
+    ],
+    mutationSummary: {
+      entriesToInsert: 0,
+      entriesToUpdate: 0,
+      entriesToDelete: 0,
+      commandersToInsert: 0,
+      commandersToDelete: 0,
+      touchedSections: [],
+    },
+    complete: false,
+  }
+
+  it('classifies decks-unavailable with its decks state', () => {
+    for (const decksState of ['absent', 'incompatible'] as const) {
+      expect(
+        classifyProblem(503, {
+          type: 'urn:grimoire:problem:decks-unavailable',
+          title: 'Decks are unavailable.',
+          traceId,
+          decksState,
+        }),
+      ).toEqual({ kind: 'decks-unavailable', status: 503, title: 'Decks are unavailable.', traceId, decksState })
+    }
+    // An untyped 503 with a decks state is the same Problem; an unknown state is not trusted.
+    expect(classifyProblem(503, { decksState: 'absent' })).toMatchObject({ kind: 'decks-unavailable', decksState: 'absent' })
+    expect(classifyProblem(503, { type: 'urn:grimoire:problem:decks-unavailable', decksState: 'bogus' }).kind).toBe(
+      'unexpected',
+    )
+    expect(classifyProblem(503, { type: 'urn:grimoire:problem:decks-unavailable' }).kind).toBe('unexpected')
+    // The identity gate's 503 stays its own kind.
+    expect(classifyProblem(503, { type: 'urn:grimoire:problem:identity-unavailable' }).kind).toBe('identity-unavailable')
+  })
+
+  it('classifies deck-import-stale as its own kind', () => {
+    expect(classifyProblem(409, { type: 'urn:grimoire:problem:deck-import-stale', title: 'Stale', traceId })).toEqual({
+      kind: 'deck-import-stale',
+      status: 409,
+      title: 'Stale',
+      traceId,
+    })
+  })
+
+  it('classifies deck-conflict as its own kind, by type only', () => {
+    expect(classifyProblem(409, { type: 'urn:grimoire:problem:deck-conflict', title: 'Conflict', traceId })).toEqual({
+      kind: 'deck-conflict',
+      status: 409,
+      title: 'Conflict',
+      traceId,
+    })
+    expect(classifyProblem(409, {}).kind).toBe('unexpected')
+  })
+
+  it('classifies deck-import-incomplete with its preview', () => {
+    expect(
+      classifyProblem(422, { type: 'urn:grimoire:problem:deck-import-incomplete', title: 'Incomplete', traceId, preview }),
+    ).toEqual({ kind: 'deck-import-incomplete', status: 422, title: 'Incomplete', traceId, preview })
+  })
+
+  it('leaves deck-import-incomplete without a readable preview unexpected', () => {
+    expect(classifyProblem(422, { type: 'urn:grimoire:problem:deck-import-incomplete' }).kind).toBe('unexpected')
+    expect(
+      classifyProblem(422, { type: 'urn:grimoire:problem:deck-import-incomplete', preview: { ...preview, issues: null } })
+        .kind,
+    ).toBe('unexpected')
+  })
+
+  it('classifies deck-item-not-found apart from not-found', () => {
+    expect(classifyProblem(404, { type: 'urn:grimoire:problem:deck-item-not-found', title: 'Gone', traceId })).toEqual({
+      kind: 'deck-item-not-found',
+      status: 404,
+      title: 'Gone',
+      traceId,
+    })
+  })
+
+  it('classifies payload-too-large by type, and a bare 413 the same way', () => {
+    expect(classifyProblem(413, { type: 'urn:grimoire:problem:payload-too-large', title: 'Too large', traceId })).toEqual({
+      kind: 'payload-too-large',
+      status: 413,
+      title: 'Too large',
+      traceId,
+    })
+    expect(classifyProblem(413, null).kind).toBe('payload-too-large')
+  })
+
+  it('maps deck-not-found to the existing not-found kind', () => {
+    expect(classifyProblem(404, { type: 'urn:grimoire:problem:deck-not-found', title: 'Not found', traceId })).toEqual({
+      kind: 'not-found',
+      status: 404,
+      title: 'Not found',
+      traceId,
+    })
+  })
+
+  it('keeps deck field validation as validation with camelCase keys', () => {
+    expect(
+      classifyProblem(400, {
+        type: 'urn:grimoire:problem:validation',
+        errors: { importText: ['is invalid'], mode: ['must be merge_add'] },
+      }),
+    ).toMatchObject({ kind: 'validation', errors: { importText: ['is invalid'], mode: ['must be merge_add'] } })
+  })
+})

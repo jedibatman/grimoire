@@ -5,6 +5,19 @@ export type CatalogState = components['schemas']['CatalogUnavailableStateToken']
 /** Why the collection is unavailable: its shape row is missing, or names another version. */
 export type CollectionState = 'absent' | 'incompatible'
 
+/** Why the deck feature is unavailable: its shape row is missing, or names another version. */
+export type DecksState = components['schemas']['DecksUnavailableStateToken']
+
+/** `T` with every member and array read-only at every depth, so a `readonly()` session ref still fits. */
+type Immutable<T> = T extends readonly (infer U)[]
+  ? readonly Immutable<U>[]
+  : T extends object
+    ? { readonly [K in keyof T]: Immutable<T[K]> }
+    : T
+
+/** The preview a `deck-import-incomplete` Problem carries, as the import preview answers it. */
+export type DeckImportIncompletePreview = Immutable<components['schemas']['DeckImportPreviewResponse']>
+
 interface ProblemBase {
   /** HTTP status, or `null` when no HTTP response was received. */
   status: number | null
@@ -23,6 +36,18 @@ export type ApiProblem =
   | (ProblemBase & { kind: 'collection-unavailable'; collectionState: CollectionState })
   /** A collection write met a concurrent change and was not applied (`409`); it can be retried. */
   | (ProblemBase & { kind: 'collection-conflict' })
+  /** The deck feature cannot be used (`503`); `decksState` says why. */
+  | (ProblemBase & { kind: 'decks-unavailable'; decksState: DecksState })
+  /** An import apply or create-with-import found the deck or catalog changed since the preview (`409`). */
+  | (ProblemBase & { kind: 'deck-import-stale' })
+  /** A manual deck change met a concurrent change and was not applied (`409`); it can be retried. */
+  | (ProblemBase & { kind: 'deck-conflict' })
+  /** The rebuilt or create-time import preview is incomplete (`422`); `preview` says why. */
+  | (ProblemBase & { kind: 'deck-import-incomplete'; preview: DeckImportIncompletePreview })
+  /** An entry or commander that is no longer in the addressed deck (`404`). */
+  | (ProblemBase & { kind: 'deck-item-not-found' })
+  /** The request body was over the server's limit (`413`). */
+  | (ProblemBase & { kind: 'payload-too-large' })
   | (ProblemBase & { kind: 'not-found' })
   | (ProblemBase & { kind: 'validation'; errors: Readonly<Record<string, readonly string[]>> })
   | (ProblemBase & { kind: 'unauthenticated' })
@@ -68,6 +93,13 @@ export const problemTypes = {
   lastSignInMethod: 'urn:grimoire:problem:last-sign-in-method',
   externalIdentityUnavailable: 'urn:grimoire:problem:external-identity-unavailable',
   externalIdentityNotFound: 'urn:grimoire:problem:external-identity-not-found',
+  decksUnavailable: 'urn:grimoire:problem:decks-unavailable',
+  deckNotFound: 'urn:grimoire:problem:deck-not-found',
+  deckItemNotFound: 'urn:grimoire:problem:deck-item-not-found',
+  deckImportStale: 'urn:grimoire:problem:deck-import-stale',
+  deckImportIncomplete: 'urn:grimoire:problem:deck-import-incomplete',
+  deckConflict: 'urn:grimoire:problem:deck-conflict',
+  payloadTooLarge: 'urn:grimoire:problem:payload-too-large',
 } as const
 
 /** Whole seconds from a `Retry-After` header; an HTTP-date or garbage reads as unknown. */
@@ -96,6 +128,31 @@ function isCollectionState(value: string | null): value is CollectionState {
   return value !== null && Object.hasOwn(collectionStates, value)
 }
 
+const decksStates: Readonly<Record<DecksState, true>> = {
+  absent: true,
+  incompatible: true,
+}
+
+function isDecksState(value: string | null): value is DecksState {
+  return value !== null && Object.hasOwn(decksStates, value)
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Enough of a preview to render it: its rows, issues, summary, and completeness. The server owns the rest. */
+function isIncompletePreview(value: unknown): value is DeckImportIncompletePreview {
+  return (
+    isRecord(value) &&
+    Array.isArray(value['rows']) &&
+    Array.isArray(value['issues']) &&
+    isRecord(value['mutationSummary']) &&
+    typeof value['complete'] === 'boolean' &&
+    typeof value['mode'] === 'string'
+  )
+}
+
 function stringMember(body: Record<string, unknown>, key: string): string | null {
   const value = body[key]
   return typeof value === 'string' && value.length > 0 ? value : null
@@ -121,10 +178,7 @@ function validationErrors(value: unknown): Record<string, readonly string[]> {
  * Bodies that are not Problem Details JSON classify as `unexpected` without leaking their content.
  */
 export function classifyProblem(status: number, payload: unknown, headers?: Headers): ApiProblem {
-  const body: Record<string, unknown> =
-    typeof payload === 'object' && payload !== null && !Array.isArray(payload)
-      ? (payload as Record<string, unknown>)
-      : {}
+  const body: Record<string, unknown> = isRecord(payload) ? payload : {}
   const base: ProblemBase = {
     status,
     title: stringMember(body, 'title'),
@@ -133,6 +187,7 @@ export function classifyProblem(status: number, payload: unknown, headers?: Head
   const type = stringMember(body, 'type')
   const catalogState = stringMember(body, 'catalogState')
   const collectionState = stringMember(body, 'collectionState')
+  const decksState = stringMember(body, 'decksState')
 
   // Account problem types come first: the identity gate's 503 is not a catalog state, the
   // antiforgery and invalid-link 400s must not read as validation failures, and the
@@ -175,15 +230,43 @@ export function classifyProblem(status: number, payload: unknown, headers?: Head
   ) {
     return { ...base, kind: 'collection-unavailable', collectionState }
   }
-  // Only the typed Problem: a bare 409 has no agreed meaning, so it stays unexpected.
+  if (
+    (type === problemTypes.decksUnavailable || (type === null && status === 503)) &&
+    isDecksState(decksState)
+  ) {
+    return { ...base, kind: 'decks-unavailable', decksState }
+  }
+  // Only the typed Problems: a bare 409 has no agreed meaning, so it stays unexpected.
   if (type === problemTypes.collectionConflict) {
     return { ...base, kind: 'collection-conflict' }
+  }
+  if (type === problemTypes.deckConflict) {
+    return { ...base, kind: 'deck-conflict' }
+  }
+  if (type === problemTypes.deckImportStale) {
+    return { ...base, kind: 'deck-import-stale' }
+  }
+  // An incomplete Problem without a readable preview cannot be shown in place, so it is unexpected.
+  if (type === problemTypes.deckImportIncomplete) {
+    const preview = body['preview']
+    return isIncompletePreview(preview) ? { ...base, kind: 'deck-import-incomplete', preview } : { ...base, kind: 'unexpected' }
+  }
+  if (type === problemTypes.deckItemNotFound) {
+    return { ...base, kind: 'deck-item-not-found' }
+  }
+  // The body limit can answer before any endpoint runs, so a bare 413 is the same Problem.
+  if (type === problemTypes.payloadTooLarge || (type === null && status === 413)) {
+    return { ...base, kind: 'payload-too-large' }
   }
   if (
     type === problemTypes.notFound ||
     type === problemTypes.printNotFound ||
     type === problemTypes.collectionCardNotFound ||
-    (status === 404 && type !== problemTypes.unavailable && type !== problemTypes.collectionUnavailable)
+    type === problemTypes.deckNotFound ||
+    (status === 404 &&
+      type !== problemTypes.unavailable &&
+      type !== problemTypes.collectionUnavailable &&
+      type !== problemTypes.decksUnavailable)
   ) {
     return { ...base, kind: 'not-found' }
   }
