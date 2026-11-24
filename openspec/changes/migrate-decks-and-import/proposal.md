@@ -1,50 +1,52 @@
 ## Why
 
-Phoenix still owns every deck: the deck list and metadata forms, the `/decks/:id` workspace, entry and commander editing, the text import with its preview and three apply modes, Commander construction validation, and the Commander banlist tables it reads. The target has no deck tables, no deck feature, and no deck routes. Umbrella task 5.5 moves all of that to the target on isolated target data, browser-only, with no bearer `/api/v1` deck API. It also inherits the `migrate-catalog-ingestion-operations` foreign-key handoff and four baseline known gaps (`deck-unenforced-apply-token`, `deck-unknown-mode-fallback`, `deck-cross-table-concurrency`, and `deck-cross-store-move`).
+The app has no decks: no deck tables, no `Decks` feature beyond the pure parser and report calculator, and no deck routes. Umbrella task 5.5 adds deck management and text import to the app, browser-only, with no bearer `/api/v1` deck API. The old app's deck behavior, readable at the `phoenix-final` tag, describes what to build; it is a behavior reference, not an oracle, so bugs are fixed and every deliberate difference is listed in the design's Behavior Changes table. This change also closes four baseline known gaps (`deck-unenforced-apply-token`, `deck-unknown-mode-fallback`, `deck-cross-table-concurrency`, and `deck-cross-store-move`) and gives the owner's deck data its one way in, through the one-time import tool.
+
+The plan was re-scoped on 2026-11-24 to the owner's current direction (design "Re-scope (2026-11-24)"): no parity harness, no adoption of existing tables, no migration-era naming, and an import table group instead.
 
 ## What Changes
 
-- Make the deck tables target-owned and the Commander banlist tables target-readable:
-  - an exact deck shape manifest (v1) covering `decks`, `deck_entries`, `deck_commanders`, `mtg_banlist_snapshots`, and `mtg_banlist_entries`, including the handed-off catalog foreign keys with Phoenix's delete actions;
-  - a `migrate` step at order 800, after the catalog shape step, that creates them on a database with none of the five tables or verifies the Phoenix shape on an adopted one;
-  - a `decks` row in `grimoire_platform.target_shape_versions`, and web-role grants with fact checks: full row access on the three deck tables and only `SELECT` on the two banlist tables, with an exact exception for the ruleset and banlist grants of `migrate-commander-playtesting` once its rules shape step (order 900) is registered;
-  - a feature-local deck-unavailable state, like Catalog and collection, that never holds the application readiness gate.
-- Add a `Decks` feature with deck CRUD, entry and commander editing, the text-import parser, exact catalog resolution through new published Catalog contracts, the non-mutating preview, the three apply modes, create-with-import, Commander construction validation, and a read-only Commander banlist reader. Banlist writing and ingestion, the ruleset tables, and every operator command belong to `migrate-commander-playtesting` (Repository Owner decision, 2026-11-20).
-- Publish the contracts `migrate-commander-playtesting` consumes (handoff revision, 2026-11-21, design Decision 4): a construction reader with the fields Phoenix's playtest adapter hashes and the owner's Commander deck summaries, a Commander validation contract with an explicit-input form, and a Commander banlist reader.
-- Harden the import deliberately rather than copying Phoenix:
-  - every construction mutation locks the deck row first, so concurrent writers serialize per deck, and an adversarial multi-connection suite proves stale-safety;
-  - the preview is client-held: apply resends the source, re-parses and re-resolves inside the transaction, and rejects a changed deck fingerprint or preview fingerprint as stale, so the apply token is enforced;
-  - an unknown or aliased apply mode is rejected instead of falling back to merge-add;
-  - construction mutations lock the deck, then the referenced catalog rows in identifier order, and retry a deadlock with a catalog replacement once before answering stale.
-- Add the session-protected browser contract `/app-api/decks/**` with camelCase fields, because no public resource mirrors it, and Problem Details. No `/api/v1` deck operation is added.
-- Add the Vue `decks` feature at `/decks`, `/decks/new`, `/decks/:id`, and `/decks/:id/edit`: the list, the metadata forms with optional create-time import, and the workspace with its canvas, catalog search, entry and commander controls, the paste-or-upload import panel, and a "Playtest" link by path for Commander decks. It gets a 120 KiB lazy bundle budget, by modifying the bundle-budget requirement, drafted against the text ingestion and collection leave behind and rebased before archive, and accessibility coverage.
-- Port the workspace canvas and its ownership, value, curve, color, and legality report (Repository Owner decision OD-2), reading owned quantities through collection's `ICollectionOwnedCopyCounts` and showing ownership as unknown until it is available.
-- Add deck diagnostics in event block 1800–1899.
+- **Deck persistence the app creates and owns:**
+  - an exact deck shape manifest, version 1, covering `decks`, `deck_entries`, `deck_commanders`, `mtg_banlist_snapshots`, and `mtg_banlist_entries`, with the catalog foreign keys and their delete actions;
+  - a `migrate` step at order 800, after the catalog and collection shape steps, that creates the five tables on a database with none of them or verifies them exactly, and records a `decks` shape row;
+  - web-role grants with fact checks: full row access on the three deck tables and only `SELECT` on the two banlist tables, with an exact exception for the Commander playtesting rules shape step (order 900), which grants the banlist `INSERT`;
+  - a feature-local deck-unavailable state, like Catalog and Collection, that never holds the application readiness gate.
+- **A `Decks` feature** with deck CRUD, entry and commander editing, the text-import parser (already built), exact catalog resolution through new published Catalog contracts, the non-mutating preview, the three apply modes, create-with-import, Commander validation over `Grimoire.GameRules`, and a read-only banlist reader. Banlist writing and ingestion, the ruleset tables, and every operator command belong to `migrate-commander-playtesting`.
+- **Published contracts** that `migrate-commander-playtesting` consumes: a construction reader with Commander deck summaries, a Commander validation contract with an explicit-input form, and a Commander banlist reader.
+- **A hardened import:**
+  - every construction mutation locks the deck row first, so writers to one deck serialize;
+  - the preview is client-held: apply resends the source, rebuilds the preview inside the transaction, and rejects a changed deck or preview fingerprint as stale, so the apply token is enforced;
+  - an unknown or aliased mode is rejected instead of falling back to merge-add;
+  - mutations lock the deck, then the referenced catalog rows in identifier order, and retry a deadlock with a catalog replacement once before answering stale or conflict.
+- **The browser contract** `/app-api/decks/**`: session-protected, camelCase, Problem Details. No `/api/v1` deck operation.
+- **The Vue `decks` feature** at `/decks`, `/decks/new`, `/decks/:id`, and `/decks/:id/edit`: the list, the metadata forms with optional create-time import, and the workspace with its canvas, catalog search, entry and commander controls, the paste-or-upload import panel, the ownership-and-value report, and a "Playtest" link by path for Commander decks. A 120 KiB lazy `decks` bundle budget and accessibility coverage.
+- **Deck diagnostics** in event block 1800–1899.
+- **One-time import:** a `decks` table group (`decks`, `deck_entries`, `deck_commanders`) and a `banlists` table group (`mtg_banlist_snapshots`, `mtg_banlist_entries`) join the import tool's table map, which is already on `main`. The tool learns to restore the owner's kept backup again for these later groups, and to give rows whose catalog or user parent has since left the destination the same outcome a catalog refresh would (dropped, or the reference set to null), reported and verified. A rehearsal follows, then the owner's run, right after deck persistence lands and before the deck UI reaches the owner.
+- **Cleanup of the existing pure core:** delete the parser comparison harness, turn its corpus results into an app-owned expectation fixture, rename `DeckImportElixirText`, and rewrite comments and corpus paths in canonical terms, so the temporary naming exemption can go at archive.
 
 ## Capabilities
 
 ### New Capabilities
 
-<!-- None. Every enduring outcome lands in the umbrella-assigned capability plus the three named below. -->
+<!-- None. Every enduring outcome lands in the four capabilities below. -->
 
 ### Modified Capabilities
 
-- `deck-management-and-import`: adds target requirements for construction serialization, the client-held preview and verified apply, the browser transport and its ownership boundary, the published construction reader and Commander validation contract with its explicit-input form, the published Commander banlist reader, deck rows across catalog replacement, and the workspace report. The baseline requirements are stack-neutral and stay as written.
-- `modern-dotnet-platform`: adds the `Decks` feature's persistence ownership (the v1 manifest, the 800 step, the `decks` shape row, grants, and the feature-local availability gate) and the Catalog and Collection contracts it consumes. The umbrella row for this child gains this capability in the planning commit.
-- `vue-frontend-application`: adds the deck workspace experience and modifies the bundle-budget requirement to add the `decks` group. The umbrella row for this child gains this capability in the planning commit.
-- `delivery-and-operability`: adds deck diagnostics and their redaction rules. The umbrella row for this child gains this capability in the planning commit.
+- `deck-management-and-import`: adds construction serialization, the client-held preview and verified apply, the browser transport and its ownership boundary, the Commander validation contract with its construction reader and explicit-input form, the Commander banlist reader, deck rows across catalog replacement, and the workspace report; modifies "Non-Mutating Complete Import Preview" and "Transactional Stale-Safe Bulk Apply Modes", whose server-held preview and mode normalization no longer describe the app.
+- `modern-dotnet-platform`: adds the `Decks` feature's persistence ownership (manifest v1, the 800 step, the `decks` shape row, grants, the feature-local availability gate) and the Catalog and Collection contracts it consumes.
+- `vue-frontend-application`: adds the deck workspace experience and modifies the bundle-budget requirement to add the `decks` group.
+- `delivery-and-operability`: adds deck diagnostics and their redaction rules.
 
 ## Impact
 
 - **Backend:**
-  - **`Features/Decks`:** new; owns persistence, the import pipeline, construction validation, the banlist reader, the report, and the `/app-api/decks/**` transport.
-  - **`Features/Catalog`:** gains two published contracts for Decks in new files only: exact import resolution, and deck card facts mirroring the rules kernel's `CatalogCardFacts` record without referencing the library.
-  - **`Features/Collection`:** consumed through an owned-copy count contract that `migrate-collection` publishes.
-  - **`Infrastructure/Persistence`:** gains the `DeckShape = 800` order constant, the grants, and the fact-check entries.
-- **Dependencies:** no new package, backend or frontend. `Grimoire.Server` gains a project reference to the in-repo `Grimoire.GameRules` library from `port-mtg-rules-kernel`, used only by the `Decks` feature, and `Dockerfile.target` restores and copies it.
-- **Frontend:** a `decks` feature with four routes, a header link, the shared card presentation that `migrate-collection` moves to `src/shared/cards/`, and a `decks` bundle group.
-- **Data:** five tables created or adopted in the target database's `public` schema; the web role only reads the two banlist tables until `migrate-commander-playtesting` adds its insert grant. `mtg_rulesets` and `mtg_rule_entries` stay unadopted. Nothing writes the preserved database.
-- **Sequencing:** Slice 3 waits for the rules kernel's Slice 2 commit and ingestion's Slice 3 commit. The change archives after `migrate-catalog-ingestion-operations` and `migrate-collection`. Shared generated files follow the umbrella one-editor-at-a-time rule.
-- **Validation:** a differential parity harness against Phoenix for the parser, resolution, preview, apply, validation, and report; an adversarial concurrency suite; a catalog-replacement re-proof against deck and banlist rows; shape create, adopt, and refusal tests against a Phoenix-migrated database; performance budgets; and browser accessibility.
-- **Documentation:** `README.md`, `docs/architecture.md`, `docs/development/target-development.md`, and `docs/operations/target-operations.md`.
-- **Unchanged:** the Phoenix code and the public `/api/v1` surface.
+  - **`Features/Decks`:** owns persistence, the import pipeline, construction validation, the banlist reader, the report, and the `/app-api/decks/**` transport. The parser and report calculator already exist.
+  - **`Features/Catalog`:** gains two published contracts for Decks in new files only: exact import resolution, and deck card facts mirroring `Grimoire.GameRules`' `CatalogCardFacts` without referencing the library.
+  - **`Features/Collection`:** consumed through its existing `ICollectionOwnedCopyCounts`.
+  - **`Infrastructure/Persistence`:** `MigrationStepOrder.DeckShape = 800` (and `RulesShape = 900` if playtesting has not added it), and a `PrivilegeFactsFor` default member on `IMigrationStep`, so a step's facts can depend on which step orders are registered.
+- **Dependencies:** no new package. `Grimoire.Server` gains a project reference to `Grimoire.GameRules`, used only by `Features/Decks`, and the `Dockerfile` restores and copies it.
+- **Frontend:** a `decks` feature with four routes, a header link, the shared card presentation in `src/shared/cards/`, and a `decks` bundle group.
+- **Data:** five tables created in the app database's `public` schema. The owner's deck and banlist rows arrive once through `tools/data-import/`. The web role only reads the two banlist tables until the playtesting rules shape step adds its `INSERT`.
+- **Tooling:** `scripts/target/deck-parity/**` and the parser comparison test are deleted; a deck client joins `scripts/perf/decks/`; `tools/data-import/` gains the two groups, a second restore of a cleaned run's kept dump, and the shape's delete actions for parents missing from the destination.- **Validation:** behavior tests ported from the old app's deck tests, a concurrency suite, a catalog-replacement proof, shape create, verify, and refusal tests, performance budgets, and browser accessibility. No comparison against the old app.
+- **Documentation:** `README.md`, `docs/architecture.md`, `docs/development/development.md`, and `docs/operations/operations.md`.
+- **Unchanged:** the public `/api/v1` surface.
