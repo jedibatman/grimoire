@@ -1,6 +1,6 @@
 namespace Grimoire.Server.Features.Catalog.Internal.Ingestion;
 
-/// <summary>Why a server-local import path was refused (design Decision 11).</summary>
+/// <summary>Why a server-local import path was refused.</summary>
 internal enum CatalogImportPathRefusal
 {
     /// <summary><c>Catalog:ImportDirectory</c> is unset, so every server-local path is refused.</summary>
@@ -39,8 +39,7 @@ internal sealed record CatalogImportPathResult(string? CanonicalPath, CatalogImp
 }
 
 /// <summary>
-/// Confines server-local import paths to <c>Catalog:ImportDirectory</c> (design Decisions
-/// 10 and 11). A path is accepted only when it is absolute and its canonical form, with
+/// Confines server-local import paths to <c>Catalog:ImportDirectory</c>. A path is accepted only when it is absolute and its canonical form, with
 /// every symbolic link resolved and <c>.</c> and <c>..</c> applied after resolution, is
 /// an existing regular file strictly inside the canonical import directory. An unset or
 /// missing import directory refuses every path.

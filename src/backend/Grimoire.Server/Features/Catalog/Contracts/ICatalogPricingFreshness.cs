@@ -1,6 +1,6 @@
 namespace Grimoire.Server.Features.Catalog.Contracts;
 
-/// <summary>The pricing freshness states, Phoenix's <c>pricing_refresh_freshness/2</c> statuses.</summary>
+/// <summary>The pricing freshness states.</summary>
 public static class CatalogPricingFreshnessStatuses
 {
     public const string Fresh = "fresh";
@@ -15,7 +15,7 @@ public static class CatalogPricingFreshnessStatuses
 public sealed record CatalogPricingFreshnessSnapshot(string Status, DateTimeOffset? RefreshedAt);
 
 /// <summary>
-/// Pricing freshness for other features (migrate-collection design Decision 3), built on
+/// Pricing freshness for other features, built on
 /// ingestion's read-time freshness rule.
 /// </summary>
 public interface ICatalogPricingFreshness

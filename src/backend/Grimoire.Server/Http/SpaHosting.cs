@@ -21,9 +21,9 @@ internal static partial class SpaHosting
     public const string RevalidateCacheControl = "no-cache";
 
     /// <summary>
-    /// The shell's policy: no framing, and images only from the target itself, data URIs,
+    /// The shell's policy: no framing, and images only from the app itself, data URIs,
     /// and the two Scryfall image hosts. Card images stay optional remote links that never
-    /// gate a read (design Decision 5).
+    /// gate a read.
     /// </summary>
     public const string ShellContentSecurityPolicy =
         ResponseSecurity.FrameAncestorsNone +
@@ -95,7 +95,7 @@ internal static partial class SpaHosting
         if (IsShell(context))
         {
             // Link-token paths never enter the HTTP cache; every other shell response
-            // keeps revalidation (design Decisions 5 and 21).
+            // keeps revalidation.
             headers[HeaderNames.CacheControl] = context.Context.Items[LinkTokenRequestKey] is true
                 ? ResponseSecurity.NoStore
                 : RevalidateCacheControl;

@@ -7,7 +7,7 @@ using Swashbuckle.AspNetCore.SwaggerUI;
 namespace Grimoire.Server.Http;
 
 /// <summary>
-/// The interactive documentation page at <c>/api/docs</c> (design Decision 8): the pinned
+/// The interactive documentation page at <c>/api/docs</c>: the pinned
 /// Swagger UI middleware renders the committed public document from <c>/api/openapi</c>
 /// and authorizes through the registered documentation client with S256 PKCE and no
 /// secret. Every route here is anonymous and in neither OpenAPI document:
@@ -17,7 +17,7 @@ namespace Grimoire.Server.Http;
 /// It outranks the <c>/api/{**path}</c> fallback, and every other path is a Problem
 /// Details <c>404</c>.</item>
 /// <item><c>/api/docs/oauth2-redirect</c>: the registered, extensionless callback, a
-/// target-owned page that first loads the guard script.</item>
+/// app-owned page that first loads the guard script.</item>
 /// <item><c>/api/docs/oauth2-redirect-guard.js</c>: the guard, which loads the pinned
 /// <c>oauth2-redirect.js</c> only for a same-origin opener that is waiting for a Swagger UI
 /// authorization. Otherwise the page keeps its static instruction and posts nothing.</item>
@@ -57,7 +57,7 @@ internal static class ApiDocumentation
     /// static files the index loads. Matching is ordinal on the decoded path, so the pinned
     /// unguarded <c>oauth2-redirect.html</c>, its embedded-provider aliases such as
     /// <c>oauth2-redirect/html</c>, and every other embedded file are Problem Details
-    /// <c>404</c>s. The target-owned callback and guard are separate literal endpoints.
+    /// <c>404</c>s. The app-owned callback and guard are separate literal endpoints.
     /// </summary>
     private static readonly FrozenSet<string> ServedPaths = FrozenSet.Create(
         StringComparer.Ordinal,
@@ -203,7 +203,7 @@ internal static class ApiDocumentation
         return endpoints;
     }
 
-    /// <summary>The Swagger UI configuration: Phoenix's page settings plus the target's storage and URL rules.</summary>
+    /// <summary>The Swagger UI configuration: the page settings plus the app's storage and URL rules.</summary>
     internal static SwaggerUIOptions CreateOptions(string? issuer)
     {
         if (!Uri.TryCreate(issuer, UriKind.Absolute, out var issuerUri))

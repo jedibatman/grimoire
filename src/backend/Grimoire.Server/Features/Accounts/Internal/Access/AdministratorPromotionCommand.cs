@@ -9,7 +9,7 @@ using Npgsql;
 namespace Grimoire.Server.Features.Accounts.Internal.Access;
 
 /// <summary>
-/// The <c>promote-admin</c> one-shot mode (design Decision 17). It runs only after
+/// The <c>promote-admin</c> one-shot mode. It runs only after
 /// <see cref="OneShotGuard"/> has refused a missing or mismatched marker and
 /// opened the write gate. Before writing <c>public.users</c> it verifies, in a read-only
 /// transaction, that the marker records the current manifest version and the identity
@@ -31,7 +31,7 @@ internal sealed class AdministratorPromotionCommand(
         if (platform.Mode != RuntimeMode.PromoteAdmin || !gate.IsOpen)
         {
             throw new InvalidOperationException(
-                "promote-admin runs only in its own mode, after the target-database guard opens the write gate.");
+                "promote-admin runs only in its own mode, after the database guard opens the write gate.");
         }
 
         try

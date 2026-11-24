@@ -14,9 +14,8 @@ internal sealed record CatalogImportCounts(
     string? WarningSummary);
 
 /// <summary>
-/// The <c>catalog_imports</c> writes of the import lifecycle (Phoenix
-/// <c>started_import_attrs/5</c>, <c>skipped_import_attrs/5</c>, the completion and failure
-/// changesets, and <c>latest_successful_import/2</c>). Every timestamp is a whole UTC second
+/// The <c>catalog_imports</c> writes of the import lifecycle (started, skipped, completed,
+/// and failed) and the latest-successful-import read. Every timestamp is a whole UTC second
 /// (<see cref="CatalogAuditClock"/>), every write sets <c>updated_at</c>, an insert sets
 /// <c>inserted_at</c> to the same instant, and <c>job_id</c> links the running job.
 /// </summary>

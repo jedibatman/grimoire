@@ -3,10 +3,9 @@ using System.Text.Json.Serialization;
 namespace Grimoire.Server.Features.Accounts.Contracts;
 
 /// <summary>
-/// The <c>/api/v1</c> failure writer (design Decisions 2 and 13): the baseline
-/// <c>{"errors":{...}}</c> envelopes with Phoenix's detail strings. Accounts writes these
-/// for every bearer policy failure, so an <c>/api/v1</c> operation never writes its own
-/// authentication or authorization answer.
+/// The <c>/api/v1</c> failure writer: the <c>{"errors":{...}}</c> envelopes with fixed
+/// detail strings. Accounts writes these for every bearer policy failure, so an
+/// <c>/api/v1</c> operation never writes its own authentication or authorization answer.
 /// </summary>
 public static class PublicApiFailures
 {
@@ -20,8 +19,8 @@ public static class PublicApiFailures
     public const string AdministratorRequiredDetail = "This endpoint requires an internal admin user.";
 
     /// <summary>
-    /// The detail of any other <c>403</c>, such as a missing product capability. Phoenix had
-    /// no such bearer check; this is its generic status-message envelope.
+    /// The detail of any other <c>403</c>, such as a missing product capability: the generic
+    /// status-message envelope.
     /// </summary>
     public const string ForbiddenDetail = "Forbidden";
 
@@ -73,7 +72,7 @@ public static class PublicApiFailures
         return WriteAsync(context, StatusCodes.Status403Forbidden, Errors(ForbiddenDetail));
     }
 
-    /// <summary>The generic <c>404</c> detail, Phoenix's status-message envelope.</summary>
+    /// <summary>The generic <c>404</c> detail, the status-message envelope.</summary>
     public const string NotFoundDetail = "Not Found";
 
     /// <summary><c>400</c> with <paramref name="detail"/> as <c>errors.detail</c>.</summary>
@@ -103,7 +102,7 @@ public static class PublicApiFailures
         return WriteAsync(context, StatusCodes.Status503ServiceUnavailable, Errors(detail));
     }
 
-    /// <summary>The <c>409</c> detail, Phoenix's status-message envelope.</summary>
+    /// <summary>The <c>409</c> detail, the status-message envelope.</summary>
     public const string ConflictDetail = "Conflict";
 
     /// <summary><c>409</c> with <paramref name="detail"/>, by default <see cref="ConflictDetail"/>, as <c>errors.detail</c>.</summary>
@@ -115,7 +114,7 @@ public static class PublicApiFailures
         return WriteAsync(context, StatusCodes.Status409Conflict, Errors(detail));
     }
 
-    /// <summary>The <c>415</c> detail, Phoenix's status-message envelope.</summary>
+    /// <summary>The <c>415</c> detail, the status-message envelope.</summary>
     public const string UnsupportedMediaTypeDetail = "Unsupported Media Type";
 
     /// <summary><c>415</c> with <paramref name="detail"/>, by default <see cref="UnsupportedMediaTypeDetail"/>, as <c>errors.detail</c>.</summary>
@@ -129,8 +128,8 @@ public static class PublicApiFailures
 
     /// <summary>
     /// <c>422</c> with each refused field's messages under <c>errors</c>, keyed by the
-    /// field's snake_case name, as Phoenix's <c>ChangesetJSON</c> renders a changeset. The
-    /// caller supplies fixed message strings, never the refused values.
+    /// field's snake_case name. The caller supplies fixed message strings, never the
+    /// refused values.
     /// </summary>
     public static Task WriteUnprocessableEntityAsync(
         HttpContext context,
@@ -150,8 +149,7 @@ public static class PublicApiFailures
     }
 
     /// <summary>
-    /// The unexpected-failure detail: Phoenix's <c>ErrorJSON</c> status message for
-    /// <c>500.json</c>.
+    /// The unexpected-failure detail: the generic status message for a <c>500</c>.
     /// </summary>
     public const string InternalServerErrorDetail = "Internal Server Error";
 

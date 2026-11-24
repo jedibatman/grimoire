@@ -4,11 +4,11 @@ using Microsoft.EntityFrameworkCore.Design;
 namespace Grimoire.Server.Features.Operations.Internal.Persistence;
 
 /// <summary>
-/// The Operations context (migrate-catalog-ingestion-operations design Decision 5). It
+/// The Operations context. It
 /// owns the <c>grimoire_operations</c> schema with its own migration history: the
 /// operator-visible <c>jobs</c> table and, created by a migration from the pinned
 /// Quartz.NET 4.7.3 script, the <c>qrtz_</c> job store. It binds only to the
-/// target-database connection of the runtime mode.
+/// database connection of the runtime mode.
 /// </summary>
 internal sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> options) : DbContext(options)
 {
@@ -45,7 +45,7 @@ internal sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> 
         "job_status"
     ];
 
-    /// <summary>The job states, in the order design Decision 5 lists them.</summary>
+    /// <summary>The job states, in lifecycle order.</summary>
     public static IReadOnlyList<string> JobStates { get; } =
     [
         OperationsJob.Available,
@@ -111,7 +111,7 @@ internal sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> 
             entity.Property(job => job.AttemptedBy).HasColumnName("attempted_by");
             entity.Property(job => job.FireInstanceId).HasColumnName("fire_instance_id");
 
-            // One incomplete job per partition (design Decision 6). A null key never
+            // One incomplete job per partition. A null key never
             // conflicts, because a unique index treats nulls as distinct.
             entity.HasIndex(job => new { job.Queue, job.UniqueKey })
                 .IsUnique()
@@ -204,7 +204,7 @@ internal static class OperationsDbContextOptions
 
     /// <summary>
     /// Options for a context that joins a caller's open connection (the enqueuer's atomic
-    /// intent, design Decision 6). The context never opens or closes that connection.
+    /// intent). The context never opens or closes that connection.
     /// </summary>
     public static void Configure(DbContextOptionsBuilder options, System.Data.Common.DbConnection connection)
     {
@@ -224,7 +224,7 @@ internal static class OperationsDbContextOptions
 internal sealed class OperationsDbContextDesignTimeFactory : IDesignTimeDbContextFactory<OperationsDbContext>
 {
     private const string DesignTimeConnectionString =
-        "Host=localhost;Port=55433;Database=grimoire;Username=grimoire";
+        "Host=localhost;Port=55434;Database=grimoire;Username=grimoire";
 
     public OperationsDbContext CreateDbContext(string[] args)
     {

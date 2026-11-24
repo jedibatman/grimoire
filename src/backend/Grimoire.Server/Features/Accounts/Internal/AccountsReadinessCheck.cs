@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Grimoire.Server.Features.Accounts.Internal;
 
 /// <summary>
-/// The Accounts part of the web readiness gate (design Decisions 4 and 10), run inside
+/// The Accounts part of the web readiness gate, run inside
 /// the gate's read-only transaction after the guard and platform migrations pass:
 /// <list type="number">
 /// <item>every <c>grimoire_identity</c> migration is applied, or the gate stays pending;</item>

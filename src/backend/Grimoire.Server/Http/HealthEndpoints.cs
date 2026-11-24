@@ -37,7 +37,7 @@ public static class HealthEndpoints
             .Produces<ReadinessResponse>(StatusCodes.Status503ServiceUnavailable);
 
         // The public API's lightweight health check (public-api spec). It reads nothing
-        // and answers the same fixed body Phoenix did, with no authentication.
+        // and answers a fixed body, with no authentication.
         endpoints
             .MapGet("/api/health", static () => TypedResults.Ok(PublicHealthResponse.Ok))
             .WithName("GetApiHealth")

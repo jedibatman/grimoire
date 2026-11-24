@@ -21,8 +21,7 @@ internal static class CatalogAdminProblemTypes
 }
 
 /// <summary>
-/// The two administrator transports over <see cref="CatalogAdminOperations"/> (design
-/// Decision 11):
+/// The two administrator transports over <see cref="CatalogAdminOperations"/>:
 /// <list type="bullet">
 /// <item><c>POST /api/v1/admin/catalog/mtg/import</c> for bearer clients, through the
 /// <c>ApiScope:catalog:admin</c> policy and then <see cref="AccountsPolicies.InternalAdministrator"/>
@@ -46,7 +45,7 @@ internal static class CatalogAdminEndpoints
     /// <summary>The largest accepted import body: 16 KiB, as the account routes.</summary>
     public const int MaxBodyBytes = 16 * 1024;
 
-    // Phoenix's status messages, as its ErrorJSON renders them.
+    // The generic HTTP status messages, as the /api/v1 failure envelope carries them.
     public const string MalformedBodyDetail = "Bad Request";
     public const string UnsupportedMediaTypeDetail = "Unsupported Media Type";
     public const string BodyTooLargeDetail = "Request Entity Too Large";
@@ -74,7 +73,7 @@ internal static class CatalogAdminEndpoints
             .WithSummary("Run a privileged MTG catalog import")
             .AddOpenApiOperationTransformer(static (operation, _, _) =>
             {
-                // Phoenix's operation identifier. WithName would also set an endpoint name,
+                // The public operation identifier. WithName would also set an endpoint name,
                 // which must be unique across both transports.
                 operation.OperationId = "adminImportCatalog";
                 return Task.CompletedTask;
@@ -165,8 +164,8 @@ internal static class CatalogAdminEndpoints
     {
         const string transport = DiagnosticEvents.CatalogAdminPublicTransport;
 
-        // A request with no Content-Type is read as JSON; any other media type is refused,
-        // where Phoenix also parsed form bodies (design Decision 10).
+        // A request with no Content-Type is read as JSON; any other media type, form bodies
+        // included, is refused.
         if (!string.IsNullOrEmpty(context.Request.ContentType) && !context.Request.HasJsonContentType())
         {
             DiagnosticEvents.CatalogAdminImportBodyRefused(logger, transport, "unsupported_media_type");

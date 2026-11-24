@@ -4,13 +4,13 @@ using Microsoft.EntityFrameworkCore;
 namespace Grimoire.Server.Features.Catalog.Internal.Summaries;
 
 /// <summary>
-/// The read-only import audit queries the recurring work reads, from Phoenix's catalog
-/// context. The import lifecycle writes live in <see cref="Ingestion.CatalogImportAudits"/>.
+/// The read-only import audit queries the recurring work reads. The import lifecycle writes live
+/// in <see cref="Ingestion.CatalogImportAudits"/>.
 /// </summary>
 internal static class CatalogImportAuditReads
 {
     /// <summary>
-    /// Phoenix <c>latest_successful_import/2</c>: <c>completed</c> MTG imports, optionally of
+    /// The latest successful imports: <c>completed</c> MTG imports, optionally of
     /// one source kind, by <c>finished_at DESC</c> (NULLs first, as PostgreSQL sorts them) then
     /// <c>inserted_at DESC</c>, with the id as a deterministic tiebreaker.
     /// </summary>

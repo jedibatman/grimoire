@@ -34,24 +34,24 @@
     <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.23.0" />
     <PackageVersion Include="Microsoft.IdentityModel.Tokens" Version="8.23.0" />
     <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
-    <!-- Verify-only: legacy bcrypt hashes are verified, never produced (design Decision 7). -->
+    <!-- Verify-only: stored bcrypt hashes are verified, never produced. -->
     <PackageVersion Include="BCrypt.Net-Next" Version="4.2.1" />
     <!--
-      The /api/docs page only (design Decision 8): the Swagger UI middleware and its
+      The /api/docs page only: the Swagger UI middleware and its
       embedded static files, no generator. MIT, a net11.0 build, and no dependencies.
     -->
     <PackageVersion Include="Swashbuckle.AspNetCore.SwaggerUI" Version="11.0.1" />
     <!--
-      The durable scheduler (migrate-catalog-ingestion-operations design Decision 2):
+      The durable scheduler:
       Apache-2.0, a net10.0 asset that runs on .NET 11, and no Npgsql dependency. Since 4.0 the
       hosting, dependency-injection, and System.Text.Json serializer support live in this
       package; the old companion packages are empty and are not referenced.
     -->
     <PackageVersion Include="Quartz" Version="4.7.3" />
     <!--
-      FakeTimeProvider for the Operations failure-injection suite (migrate-catalog-ingestion-
-      operations design Decision 14): the job runner, reconciler, and Quartz.NET scheduler all
-      read the injected TimeProvider, so a test moves their clock deterministically.
+      FakeTimeProvider for the Operations failure-injection suite: the job runner, reconciler,
+      and Quartz.NET scheduler all read the injected TimeProvider, so a test moves their clock
+      deterministically.
     -->
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.0" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.16.0" />

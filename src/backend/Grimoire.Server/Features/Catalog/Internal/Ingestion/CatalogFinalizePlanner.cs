@@ -17,7 +17,7 @@ internal sealed record CatalogOracleFinalize(
     int StandardFamilyPrintCount);
 
 /// <summary>
-/// The in-memory pass outputs the finalize SQL consumes (design Decision 7).
+/// The in-memory pass outputs the finalize SQL consumes.
 /// </summary>
 /// <param name="VariationRoots">The normalized <c>variation_root_print_id</c> of every print.</param>
 /// <param name="Oracles">One entry per Oracle concept, ordered by Oracle id in UUID order.</param>
@@ -34,8 +34,7 @@ internal sealed record CatalogFinalizePlan(
 }
 
 /// <summary>
-/// The variation and featured-print passes, ported from Phoenix
-/// <c>normalize_import_variation_roots/1</c> and <c>finalize_oracle_builders/2</c>.
+/// The variation and featured-print passes that finish an import.
 /// </summary>
 internal static class CatalogFinalizePlanner
 {
@@ -68,8 +67,7 @@ internal static class CatalogFinalizePlanner
     /// Each print's family root: follow <c>variation_of</c> while the parent is a print
     /// of this import; the root is the first print with no parent, or the first parent
     /// outside the import. A cycle, and every print that leads into it, resolves to the
-    /// cycle's smallest print id in UUID order (design Decision 10), where Phoenix's
-    /// result depended on row order.
+    /// cycle's smallest print id in UUID order, so the result never depends on row order.
     /// </summary>
     public static IReadOnlyDictionary<Guid, Guid> ResolveVariationRoots(IReadOnlyList<CompactCatalogPrint> prints)
     {
@@ -137,7 +135,7 @@ internal static class CatalogFinalizePlanner
     }
 
     /// <summary>
-    /// The display-key facts of a staged print. Phoenix loaded these prints without
+    /// The display-key facts of a staged print. These facts are read without
     /// <c>payload</c>, so the special-print rule sees an empty payload: a print is special
     /// when its set type is <c>memorabilia</c> or <c>art_series</c>, its layout is
     /// <c>art_series</c> or <c>token</c>, or its set name contains "art series".

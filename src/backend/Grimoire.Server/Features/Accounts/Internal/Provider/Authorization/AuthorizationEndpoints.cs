@@ -12,8 +12,8 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace Grimoire.Server.Features.Accounts.Internal.Provider.Authorization;
 
 /// <summary>
-/// The pass-through authorization endpoints and the continuation resume path (Task 6.2,
-/// design Decision 12). OpenIddict has already validated the client, redirect URI,
+/// The pass-through authorization endpoints and the continuation resume path.
+/// OpenIddict has already validated the client, redirect URI,
 /// response type, PKCE, scopes, and prompt values before either authorization path runs;
 /// an unknown client or unregistered redirect URI never reaches it and gets the local
 /// error page from <see cref="AuthorizationLocalErrorHandler"/>.

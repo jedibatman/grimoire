@@ -30,8 +30,7 @@ internal sealed record CatalogSearchCriteria(
 internal sealed record CatalogSqlCommand(string Sql, IReadOnlyList<NpgsqlParameter> Parameters);
 
 /// <summary>
-/// The catalog search SQL, ported from Phoenix <c>run_oracle_card_search/1</c> and the
-/// predicate, filter, and order builders it calls (design Decision 4).
+/// The catalog search SQL, with its predicate, filter, and order builders.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -43,19 +42,17 @@ internal sealed record CatalogSqlCommand(string Sql, IReadOnlyList<NpgsqlParamet
 /// matter.
 /// </para>
 /// <para>
-/// Parameter types follow what PostgreSQL inferred for Phoenix's prepared statements:
-/// the similarity thresholds are <c>real</c>, because they are compared with the
+/// The similarity thresholds are <c>real</c>, because they are compared with the
 /// <c>real</c> similarity scores, and the counts are <c>integer</c>.
 /// </para>
 /// <para>
-/// With no query tokens, Phoenix ordered by the literal <c>0</c> for the three token
-/// counts, which PostgreSQL reads as a select-list position and refuses with
-/// <c>42P10</c>, so every token-less search (such as <c>%</c> or <c>the</c>) failed. A
-/// constant sort key orders nothing, so the target leaves those keys out.
+/// With no query tokens (such as <c>%</c> or <c>the</c>), the three token-count sort keys
+/// are left out: a constant sort key orders nothing, and a literal <c>0</c> would be read
+/// as a select-list position and refused with <c>42P10</c>.
 /// </para>
 /// <para>
-/// Two target fixes apply: substring patterns escape <c>%</c>, <c>_</c>, and <c>\</c>
-/// (fix 1), and every order ends with the concept <c>id</c> (fix 2).
+/// Substring patterns escape <c>%</c>, <c>_</c>, and <c>\</c>, and every order ends with
+/// the concept <c>id</c>, so the order is total.
 /// </para>
 /// </remarks>
 internal static class CatalogSearchSql

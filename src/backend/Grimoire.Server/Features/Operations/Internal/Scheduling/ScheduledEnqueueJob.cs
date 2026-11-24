@@ -9,7 +9,7 @@ using Quartz;
 namespace Grimoire.Server.Features.Operations.Internal.Scheduling;
 
 /// <summary>
-/// The separate enqueue job the cron triggers fire (design Decision 6). It enqueues the
+/// The separate enqueue job the cron triggers fire. It enqueues the
 /// schedule's kind through the ordinary partition rules on its own <c>READ COMMITTED</c>
 /// transaction, so a fire while an incomplete job holds the partition reuses that job.
 /// </summary>
@@ -41,7 +41,7 @@ internal sealed class ScheduledEnqueueJob(OperationsContexts contexts, JobEnqueu
 }
 
 /// <summary>
-/// Registers the declared schedules at worker start (design Decision 6): each is a UTC cron
+/// Registers the declared schedules at worker start: each is a UTC cron
 /// trigger <c>schedule-{name}</c> with the <c>DoNothing</c> misfire instruction, written only
 /// when missing or changed, and a schedule trigger no feature declares any more is removed.
 /// </summary>

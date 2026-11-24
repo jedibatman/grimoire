@@ -6,11 +6,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Grimoire.Server.Features.Catalog.Internal.Summaries;
 
 /// <summary>
-/// Catalog and pricing refresh job summaries, ported from Phoenix <c>Operations</c>
-/// (<c>get_refresh_job_summary/1</c>, <c>list_recent_job_summaries/1</c>,
-/// <c>list_recent_pricing_job_summaries/1</c>, and the refresh-health counts). Jobs come from
+/// Catalog and pricing refresh job summaries: one job, the recent refresh and pricing jobs,
+/// and the refresh-health counts. Jobs come from
 /// <see cref="IJobReader"/>; each links its audit by <c>job_id</c>, the latest by
-/// <c>inserted_at</c>, as Phoenix's <c>imports_by_job_id/1</c> does.
+/// <c>inserted_at</c>.
 /// </summary>
 internal sealed class CatalogRefreshJobSummaries(IJobReader jobs, IDbContextFactory<CatalogDbContext> contexts)
 {
@@ -40,7 +39,7 @@ internal sealed class CatalogRefreshJobSummaries(IJobReader jobs, IDbContextFact
     }
 
     /// <summary>
-    /// Phoenix <c>list_open_failure_summaries/2</c>: the newest <c>retryable</c> or
+    /// The open failures: the newest <c>retryable</c> or
     /// <c>discarded</c> jobs of <paramref name="kind"/>.
     /// </summary>
     public async Task<IReadOnlyList<CatalogRefreshJobSummary>> ListOpenFailuresAsync(

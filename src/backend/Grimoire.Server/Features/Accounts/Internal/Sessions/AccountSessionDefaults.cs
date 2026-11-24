@@ -1,18 +1,18 @@
 namespace Grimoire.Server.Features.Accounts.Internal.Sessions;
 
-/// <summary>Fixed names and lifetimes of target browser sessions (design Decision 5).</summary>
+/// <summary>Fixed names and lifetimes of browser sessions.</summary>
 internal static class AccountSessionDefaults
 {
     /// <summary>The Accounts session authentication scheme.</summary>
     public const string Scheme = "GrimoireSession";
 
-    /// <summary>The default policy scheme that selects a scheme by path (design Decision 13).</summary>
+    /// <summary>The default policy scheme that selects a scheme by path.</summary>
     public const string PathPolicyScheme = "GrimoirePath";
 
     /// <summary>The scheme for every path no other scheme owns: it never authenticates.</summary>
     public const string NoResultScheme = "GrimoireNoResult";
 
-    /// <summary>Distinct from Phoenix's <c>_grimoire_key</c> and remember-me cookies.</summary>
+    /// <summary>The session cookie name.</summary>
     public const string CookieName = "grimoire_session";
 
     /// <summary>
@@ -31,11 +31,11 @@ internal static class AccountSessionDefaults
     /// <summary>A row at least this old is replaced on its next authenticated request.</summary>
     public static readonly TimeSpan ReissueAge = TimeSpan.FromDays(7);
 
-    /// <summary>Settings calls need an authentication no older than this (design Decision 8).</summary>
+    /// <summary>Settings calls need an authentication no older than this.</summary>
     public static readonly TimeSpan RecentAuthentication = TimeSpan.FromMinutes(10);
 }
 
-/// <summary>The fixed <c>authentication_method</c> values (OD-3).</summary>
+/// <summary>The fixed <c>authentication_method</c> values.</summary>
 internal static class AuthenticationMethods
 {
     public const string MagicLink = "magic_link";

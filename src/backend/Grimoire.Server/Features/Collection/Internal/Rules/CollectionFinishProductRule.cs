@@ -3,9 +3,7 @@ using Grimoire.Server.Features.Contracts;
 namespace Grimoire.Server.Features.Collection.Internal.Rules;
 
 /// <summary>
-/// Finish availability and the default finish, ported from Phoenix
-/// <c>Card.finish_available_for_print?/2</c> and <c>CatalogEntryForm.finish_choices/1</c>
-/// and <c>default_finish/1</c>.
+/// Finish availability, the finish choices, and the default finish for a print.
 /// </summary>
 internal sealed class CollectionFinishProductRule : IProductRule
 {
@@ -54,7 +52,7 @@ internal sealed class CollectionFinishProductRule : IProductRule
         return advertised.Count == 0 ? AllFinishes : advertised;
     }
 
-    /// <summary>The first selectable finish: <c>default_finish/1</c>.</summary>
+    /// <summary>The default finish: the first selectable one.</summary>
     public static string DefaultFinish(bool nonfoil, bool foil, bool etched) =>
         SelectableFinishes(nonfoil, foil, etched)[0];
 }

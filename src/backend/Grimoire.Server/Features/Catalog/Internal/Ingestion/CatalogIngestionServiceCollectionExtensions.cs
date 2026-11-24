@@ -10,8 +10,8 @@ using Microsoft.Extensions.Options;
 namespace Grimoire.Server.Features.Catalog.Internal.Ingestion;
 
 /// <summary>
-/// Lane I's composition (migrate-catalog-ingestion-operations task 4.1): the
-/// <c>Catalog</c> options, the Scryfall source, source preparation, the seed refresh
+/// The ingestion composition: the <c>Catalog</c> options, the Scryfall source, source preparation,
+/// the seed refresh
 /// command, the import engine, the <c>catalog.refresh</c> job kind and weekly snapshot
 /// schedule, and bootstrap.
 /// <see cref="CatalogModule"/> calls it in every runtime mode; registrations stay lazy, so a
@@ -29,7 +29,7 @@ internal static class CatalogIngestionServiceCollectionExtensions
             serviceProvider.GetRequiredService<IHostEnvironment>().ContentRootPath)));
         services.TryAddSingleton<CatalogSourcePreparer>();
 
-        // The import engine (task 4.2): one service behind the catalog.refresh job and
+        // The import engine: one service behind the catalog.refresh job and
         // catalog-bootstrap, the job kind, and the weekly unforced snapshot schedule.
         services.TryAddSingleton<CatalogImportService>();
         services.TryAddSingleton<ICatalogBootstrapCommand, CatalogBootstrapCommand>();

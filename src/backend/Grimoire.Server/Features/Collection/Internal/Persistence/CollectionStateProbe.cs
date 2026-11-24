@@ -7,7 +7,7 @@ using Npgsql;
 namespace Grimoire.Server.Features.Collection.Internal.Persistence;
 
 /// <summary>
-/// Derives the collection state from the target database alone (design Decision 2), with
+/// Derives the collection state from the database alone, with
 /// no cache: the <c>collection</c> shape row must name v1, the <c>catalog</c> shape row
 /// must name the catalog manifest this build expects (because <c>cards</c> references
 /// <c>catalog_prints</c> and valuation reads it), and the readiness gate must be open (the

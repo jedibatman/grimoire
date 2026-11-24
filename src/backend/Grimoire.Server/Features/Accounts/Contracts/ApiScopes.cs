@@ -1,7 +1,7 @@
 namespace Grimoire.Server.Features.Accounts.Contracts;
 
 /// <summary>
-/// The seven OAuth scopes the target provider advertises and grants (design Decision 12),
+/// The seven OAuth scopes the provider advertises and grants,
 /// the baseline inventory. <c>offline_access</c> is not one of them: the provider grants it
 /// internally to clients permitted the refresh-token grant and never shows it to a client.
 /// </summary>

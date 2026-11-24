@@ -4,10 +4,8 @@ using Grimoire.Server.Features.Contracts;
 namespace Grimoire.Server.Features.Catalog.Internal.Rules;
 
 /// <summary>
-/// The special-print rule, ported from Phoenix <c>special_print_payload?/2</c>. It decides
-/// print grouping and display order and, on the target, every reported
-/// <c>is_special_print</c> flag (target fix 3; Phoenix's serializer used a partial rule
-/// that missed blank tokens).
+/// The special-print rule. It decides print grouping, display order, and every reported
+/// <c>is_special_print</c> flag, so blank tokens are flagged the same way everywhere.
 /// </summary>
 internal sealed class SpecialPrintProductRule : IProductRule
 {
@@ -21,7 +19,7 @@ internal sealed class SpecialPrintProductRule : IProductRule
     /// <c>art_series</c> or <c>token</c>.
     /// </summary>
     /// <remarks>
-    /// The sources follow Phoenix: the layout prefers the payload over the column, while
+    /// The layout prefers the payload over the column, while
     /// the set type and set name prefer the column over the payload. The blank check reads
     /// the payload's top-level fields only.
     /// </remarks>
@@ -52,7 +50,7 @@ internal sealed class SpecialPrintProductRule : IProductRule
                IsBlank(payload.Get("mana_cost"));
     }
 
-    /// <summary><c>blank_string?/1</c>: absent or null is blank; a string is blank when it trims empty; anything else is not.</summary>
+    /// <summary>Absent or null is blank; a string is blank when it trims empty; anything else is not.</summary>
     private static bool IsBlank(JsonElement? value)
     {
         return value switch

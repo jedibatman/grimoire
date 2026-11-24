@@ -3,7 +3,7 @@ namespace Grimoire.Server.Features.Catalog.Contracts;
 /// <summary>
 /// The <c>catalog-sync</c> arguments: <c>--force</c>, <c>--from-file &lt;path&gt;</c>, and
 /// <c>--sets-from-file &lt;path&gt;</c> (each value also as <c>--option=value</c>). A repeated
-/// file option keeps its last value, as Phoenix's <c>OptionParser</c> does. The values are
+/// file option keeps its last value. The values are
 /// validated by the enqueue, not here, and are never echoed in a usage error.
 /// </summary>
 public sealed record CatalogSyncArguments(bool Force, string? FromFile, string? SetsFromFile)
@@ -71,8 +71,8 @@ public sealed record CatalogSyncArguments(bool Force, string? FromFile, string? 
 }
 
 /// <summary>
-/// The <c>catalog-sync</c> one-shot mode's work (design Decision 12), run after the
-/// target-database guard has opened the write gate: it validates the arguments with the same
+/// The <c>catalog-sync</c> one-shot mode's work, run after the
+/// database guard has opened the write gate: it validates the arguments with the same
 /// rules as the other administrator seams and enqueues one snapshot <c>catalog.refresh</c> job
 /// through the web role, then prints its summary. It never runs the import.
 /// </summary>

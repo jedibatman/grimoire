@@ -39,7 +39,7 @@ internal sealed class LoadedPrint
 
     public ProviderPayload Payload { get; }
 
-    /// <summary>The full special-print rule, which also decides the reported flag (target fix 3).</summary>
+    /// <summary>The full special-print rule, which also decides the reported flag.</summary>
     public bool IsSpecial { get; }
 
     public PrintOrderFacts Facts { get; }
@@ -53,8 +53,8 @@ internal sealed class LoadedPrint
 }
 
 /// <summary>
-/// Builds the wire representations from loaded rows, following Phoenix
-/// <c>CatalogJSON</c> field by field, for one request's date and display locale.
+/// Builds the wire representations from loaded rows, field by field, for one request's
+/// date and display locale.
 /// </summary>
 internal sealed class CatalogPresenter(DateOnly today, string displayLocale)
 {
@@ -63,7 +63,7 @@ internal sealed class CatalogPresenter(DateOnly today, string displayLocale)
     public string DisplayLocale { get; } = displayLocale ?? throw new ArgumentNullException(nameof(displayLocale));
 
     /// <summary>
-    /// Phoenix <c>oracle_summary/2</c>. Images, the Scryfall link, and the release date come
+    /// One search result. Images, the Scryfall link, and the release date come
     /// from the displayed print, or from the concept when it has none; the card text comes
     /// from the concept.
     /// </summary>
@@ -110,7 +110,7 @@ internal sealed class CatalogPresenter(DateOnly today, string displayLocale)
     }
 
     /// <summary>
-    /// Phoenix <c>oracle_detail/2</c>: everything from the concept, whose release date is
+    /// Oracle-card detail: everything from the concept, whose release date is
     /// its stored provider data, which import copies from the featured print.
     /// </summary>
     public CatalogOracleCardDetail Detail(LoadedOracleCard card)
@@ -151,7 +151,7 @@ internal sealed class CatalogPresenter(DateOnly today, string displayLocale)
         };
     }
 
-    /// <summary>Phoenix <c>prints/1</c>: families nest variations under their base print.</summary>
+    /// <summary>Grouped prints: families nest variations under their base print.</summary>
     public CatalogGroupedPrints Grouped(CatalogOracleCardRow card, IEnumerable<LoadedPrint> prints)
     {
         ArgumentNullException.ThrowIfNull(card);
@@ -167,7 +167,7 @@ internal sealed class CatalogPresenter(DateOnly today, string displayLocale)
             [.. grouped.SpecialPrints.Select(Print)]);
     }
 
-    /// <summary>Phoenix <c>print_summary/2</c>.</summary>
+    /// <summary>The print representation.</summary>
     public CatalogPrint Print(LoadedPrint print)
     {
         ArgumentNullException.ThrowIfNull(print);
@@ -223,7 +223,7 @@ internal sealed class CatalogPresenter(DateOnly today, string displayLocale)
         };
     }
 
-    /// <summary>Phoenix <c>print_detail/2</c>: the print representation plus purchase links and payload.</summary>
+    /// <summary>Individual print detail: the print representation plus purchase links and payload.</summary>
     public CatalogIndividualPrint PrintDetail(LoadedPrint print)
     {
         var summary = Print(print);
@@ -274,8 +274,8 @@ internal sealed class CatalogPresenter(DateOnly today, string displayLocale)
 
     /// <summary>
     /// The provider's purchase links as stored, or an empty object when none are stored
-    /// (a target-only difference: Phoenix passed a stored JSON <c>null</c> through).
-    /// Non-string link values, which the frozen string map cannot carry, are left out.
+    /// (a stored JSON <c>null</c> included). Non-string link values, which the string map
+    /// cannot carry, are left out.
     /// </summary>
     public static IReadOnlyDictionary<string, string> PurchaseLinks(ProviderPayload payload)
     {

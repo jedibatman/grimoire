@@ -266,7 +266,7 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : IMigr
 
     /// <summary>
     /// <c>SELECT</c>, <c>INSERT</c>, <c>UPDATE</c>, and <c>DELETE</c> on the six tables
-    /// after revoking whatever the role held on them, and <c>TEMPORARY</c> on the target
+    /// after revoking whatever the role held on them, and <c>TEMPORARY</c> on the
     /// database for import staging. Schema <c>public</c> <c>USAGE</c> comes from the
     /// identity step, which runs first.
     /// </summary>
@@ -294,11 +294,11 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : IMigr
     {
         var facts = new List<PrivilegeFact>
         {
-            new("it lacks TEMPORARY on the target database",
+            new("it lacks TEMPORARY on the database",
                 "NOT has_database_privilege(@role, pg_catalog.current_database(), 'TEMPORARY')"),
 
             // CREATE on the database would let it make a schema and own DDL there.
-            new("it can create schemas in the target database",
+            new("it can create schemas in the database",
                 "has_database_privilege(@role, pg_catalog.current_database(), 'CREATE')"),
 
             // Any membership can carry privileges the per-object facts do not name, so the

@@ -30,7 +30,7 @@ internal enum EmailChangeConsumption
 internal sealed record EmailChangeRequestResult(string? Error = null, TimeSpan? RetryAfter = null);
 
 /// <summary>
-/// Account settings (design Decisions 6 and 8): the read, the locale preference, and
+/// Account settings: the read, the locale preference, and
 /// the confirmed email change. The endpoints have already passed the ten-minute recency
 /// check. An email-change link is mailed to the proposed address, bound to the prior
 /// email, and looked up by digest, purpose, and session user together, so another
@@ -81,7 +81,7 @@ internal sealed class AccountSettingsService(
             .Select(static identity => new LinkedIdentityView(identity.Id, identity.Provider, identity.Email))
             .ToListAsync(cancellationToken);
 
-        // Saved preference, then the request language, then en-US. The target keeps no
+        // Saved preference, then the request language, then en-US. The app keeps no
         // separate session locale, and sign-in seeds a blank saved preference.
         var locale = AccountLocales.Supported(user.PreferredLocale) ?? AccountLocales.FromRequest(request);
         return new AccountSettingsView(user.Email, locale, identities);

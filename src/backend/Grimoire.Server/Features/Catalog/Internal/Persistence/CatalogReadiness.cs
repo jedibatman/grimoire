@@ -3,7 +3,7 @@ using Grimoire.Server.Features.Catalog.Contracts;
 namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
 /// <summary>
-/// The catalog's readiness: <see cref="ICatalogObservationProbe"/>'s target-database
+/// The catalog's readiness: <see cref="ICatalogObservationProbe"/>'s database
 /// observation, cached for <see cref="CacheLifetime"/> on the injected
 /// <see cref="TimeProvider"/>.
 /// </summary>

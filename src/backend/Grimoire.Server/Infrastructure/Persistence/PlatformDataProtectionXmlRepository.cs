@@ -82,7 +82,7 @@ public sealed class PlatformDataProtectionXmlRepository(
     /// Data Protection logs a key-ring failure with the full exception, and before the
     /// gate opens (an unreachable or not-yet-migrated database) that would carry the
     /// Npgsql text, server address included. The replacement keeps only the fixed
-    /// SQLSTATE and drops the inner exception, as the target's Npgsql and EF Core
+    /// SQLSTATE and drops the inner exception, as the app's Npgsql and EF Core
     /// logging is silenced for the same reason.
     /// </summary>
     private static InvalidOperationException Redacted(string action, Exception exception)

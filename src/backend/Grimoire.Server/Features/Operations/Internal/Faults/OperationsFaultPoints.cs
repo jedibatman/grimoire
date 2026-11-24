@@ -1,8 +1,7 @@
 namespace Grimoire.Server.Features.Operations.Internal.Faults;
 
 /// <summary>
-/// The places the failure-injection suite (migrate-catalog-ingestion-operations design
-/// Decision 14) can stop, fail, or hold Operations. Production registers
+/// The places the failure-injection suite can stop, fail, or hold Operations. Production registers
 /// <see cref="NoOperationsFaults"/>, which does nothing.
 /// </summary>
 internal enum OperationsFaultPoint

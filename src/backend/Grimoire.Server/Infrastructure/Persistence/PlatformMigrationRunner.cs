@@ -10,7 +10,7 @@ using NpgsqlTypes;
 namespace Grimoire.Server.Infrastructure.Persistence;
 
 /// <summary>
-/// <c>migrate</c> (design Decision 4). Before step 1 it requires the migration connection
+/// <c>migrate</c>. Before step 1 it requires the migration connection
 /// and then the web role. It opens one dedicated, non-pooled migration-role connection,
 /// takes the session advisory lock on it, and keeps it open for the whole run, so
 /// concurrent runs serialize. On that connection it runs, in order:

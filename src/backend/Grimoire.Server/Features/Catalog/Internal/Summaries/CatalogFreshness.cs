@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Grimoire.Server.Features.Catalog.Internal.Summaries;
 
-/// <summary>The freshness statuses (Phoenix <c>:fresh</c>, <c>:stale</c>, and <c>:missing</c>).</summary>
+/// <summary>The freshness statuses.</summary>
 internal static class CatalogFreshnessStatuses
 {
     public const string Fresh = "fresh";
@@ -14,7 +14,7 @@ internal static class CatalogFreshnessStatuses
 }
 
 /// <summary>
-/// Phoenix <c>catalog_import_freshness/2</c> of the latest completed snapshot import: the
+/// The freshness of the latest completed snapshot import: the
 /// status, the window, and the import's record fields.
 /// </summary>
 internal sealed record CatalogSnapshotFreshness(
@@ -33,7 +33,7 @@ internal sealed record CatalogSnapshotFreshness(
     string? WarningSummary);
 
 /// <summary>
-/// Phoenix <c>pricing_refresh_freshness/2</c> of the latest completed or skipped pricing
+/// The freshness of the latest completed or skipped pricing
 /// refresh: the status, the window, and the refresh's record fields.
 /// </summary>
 internal sealed record CatalogPricingFreshness(
@@ -46,11 +46,11 @@ internal sealed record CatalogPricingFreshness(
     DateTimeOffset? SourceUpdatedAt);
 
 /// <summary>
-/// Read-time freshness (design Decision 9), with the baseline windows: seven days over the
+/// Read-time freshness, with the baseline windows: seven days over the
 /// latest completed snapshot, 24 hours over the latest completed or skipped pricing refresh.
 /// A record is fresh through its boundary instant and stale only after it; no record is
 /// missing. The refresh instant is <c>finished_at</c>, else <c>started_at</c>, else
-/// <c>inserted_at</c>, and <c>now</c> is truncated to whole seconds, as in Phoenix.
+/// <c>inserted_at</c>, and <c>now</c> is truncated to whole seconds.
 /// </summary>
 internal static class CatalogFreshness
 {
@@ -129,7 +129,7 @@ internal sealed class CatalogFreshnessReader(IDbContextFactory<CatalogDbContext>
         return CatalogFreshness.Pricing(refresh, time.GetUtcNow());
     }
 
-    /// <summary>Phoenix <c>latest_pricing_refresh/1</c>: the latest attempt of any status.</summary>
+    /// <summary>The latest pricing refresh attempt of any status.</summary>
     public async Task<CatalogPricingRefreshRow?> LatestPricingAttemptAsync(CancellationToken cancellationToken)
     {
         await using var context = await contexts.CreateDbContextAsync(cancellationToken);

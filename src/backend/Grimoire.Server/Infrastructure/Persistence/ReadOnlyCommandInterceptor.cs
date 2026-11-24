@@ -9,11 +9,11 @@ namespace Grimoire.Server.Infrastructure.Persistence;
 /// guard for a read-only context; the read-only PostgreSQL session and database
 /// grants remain the backstop for anything a syntactic check cannot see.
 /// <para>
-/// <see cref="Instance"/> refuses every write for the life of the process, as the
-/// legacy catalog context needs. <see cref="ForGate"/> builds the gate-aware variant
+/// <see cref="Instance"/> refuses every write for the life of the process, for a context
+/// that must only read. <see cref="ForGate"/> builds the gate-aware variant
 /// the platform and Accounts contexts use: it refuses writes only until the
 /// <see cref="IReadinessGate"/> opens, so nothing is written to a database the
-/// target-database guard has not accepted.
+/// database guard has not accepted.
 /// </para>
 /// </summary>
 public sealed class ReadOnlyCommandInterceptor : DbCommandInterceptor

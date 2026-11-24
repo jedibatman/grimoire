@@ -9,37 +9,36 @@ public enum RuntimeMode
 
     /// <summary>
     /// <c>promote-admin --email &lt;address&gt;</c>: grants internal-administrator status
-    /// to an existing confirmed user, behind the target-database guard, as the web role.
+    /// to an existing confirmed user, behind the database guard, as the web role.
     /// </summary>
     PromoteAdmin,
 
     /// <summary>
-    /// <c>worker</c>: the Operations job worker (migrate-catalog-ingestion-operations design
-    /// Decision 5). The same host and image as web, with web's guard policy and readiness
-    /// gate, as the web role; it maps no endpoint, listens on no port, and runs no web
+    /// <c>worker</c>: the Operations job worker. The same host and image as web, with web's
+    /// guard policy and readiness gate, as the web role; it maps no endpoint, listens on no port,
+    /// and runs no web
     /// hosted service.
     /// </summary>
     Worker,
 
     /// <summary>
     /// <c>catalog-bootstrap [--force]</c>: imports the committed seed bundle inline, behind
-    /// the target-database guard, as the web role, with no job row
-    /// (migrate-catalog-ingestion-operations design Decision 8). It runs no hosted work and
+    /// the database guard, as the web role, with no job row. It runs no hosted work and
     /// never starts the job scheduler.
     /// </summary>
     CatalogBootstrap,
 
     /// <summary>
     /// <c>catalog-seed-refresh --output &lt;dir&gt;</c>: the host-only development command that
-    /// regenerates a seed bundle from Scryfall (design Decision 8). It builds no web host and
+    /// regenerates a seed bundle from Scryfall. It builds no web host and
     /// resolves no database.
     /// </summary>
     CatalogSeedRefresh,
 
     /// <summary>
     /// <c>catalog-sync [--force] [--from-file &lt;path&gt;] [--sets-from-file &lt;path&gt;]</c>:
-    /// validates and enqueues one snapshot refresh job, behind the target-database guard, as
-    /// the web role, then prints its summary (design Decision 12). It never runs the import
+    /// validates and enqueues one snapshot refresh job, behind the database guard, as
+    /// the web role, then prints its summary. It never runs the import
     /// and never starts the job scheduler.
     /// </summary>
     CatalogSync,
@@ -48,8 +47,8 @@ public enum RuntimeMode
     /// <c>jobs list [--queue &lt;queue&gt;] [--state &lt;state&gt;]</c>, <c>jobs retry &lt;id&gt;</c>,
     /// <c>jobs cancel &lt;id&gt;</c>, and <c>jobs run-schedule &lt;name&gt;</c>: reads recent jobs,
     /// recovers a catalog or pricing refresh job with actor <c>cli</c>, or fires one registered
-    /// schedule through Quartz's <c>TriggerJob</c> for a worker to run, behind the target-database
-    /// guard, as the web role (design Decision 12). It never starts the job scheduler.
+    /// schedule through Quartz's <c>TriggerJob</c> for a worker to run, behind the database
+    /// guard, as the web role. It never starts the job scheduler.
     /// </summary>
     Jobs
 }

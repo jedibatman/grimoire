@@ -4,7 +4,7 @@ using Npgsql;
 namespace Grimoire.Server.Infrastructure.Persistence;
 
 /// <summary>
-/// Runs <c>migrate</c>: the target-database guard, platform migrations, every
+/// Runs <c>migrate</c>: the database guard, platform migrations, every
 /// <see cref="IMigrationStep"/> in order, the web-role grants, and the
 /// post-grant fact check, all under one session advisory lock.
 /// </summary>
@@ -154,7 +154,7 @@ public sealed record OwnedTable(string Schema, string Name)
 }
 
 /// <summary>
-/// The target-database connection the platform context, the Accounts context, and the
+/// The database connection the platform context, the Accounts context, and the
 /// Data Protection key repository bind to in this runtime mode:
 /// <c>ConnectionStrings:PlatformMigrations</c> (the migration role) in <c>migrate</c>,
 /// and <c>ConnectionStrings:Platform</c> (the web role) in every other mode that opens

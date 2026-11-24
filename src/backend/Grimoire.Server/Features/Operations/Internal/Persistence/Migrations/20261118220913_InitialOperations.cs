@@ -7,8 +7,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Grimoire.Server.Features.Operations.Internal.Persistence.Migrations;
 
 /// <summary>
-/// The <c>grimoire_operations</c> schema and the operator-visible <c>jobs</c> table
-/// (migrate-catalog-ingestion-operations design Decision 5).
+/// The <c>grimoire_operations</c> schema and the operator-visible <c>jobs</c> table.
 /// </summary>
 public partial class InitialOperations : Migration
 {

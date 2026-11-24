@@ -1,6 +1,6 @@
 namespace Grimoire.Server.Features.Operations.Contracts;
 
-/// <summary>The job states of design Decision 5, as stored in <c>grimoire_operations.jobs.state</c>.</summary>
+/// <summary>The job states, as stored in <c>grimoire_operations.jobs.state</c>.</summary>
 public static class JobStates
 {
     public const string Available = "available";

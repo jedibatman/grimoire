@@ -10,7 +10,7 @@ namespace Grimoire.Server.Infrastructure.Persistence;
 public sealed record RuntimeModeRegistration(RuntimeMode Mode, bool DocumentGeneration)
 {
     /// <summary>
-    /// The registration on <paramref name="services"/>, or <c>null</c> when target persistence
+    /// The registration on <paramref name="services"/>, or <c>null</c> when platform persistence
     /// was not registered (a test host that composes feature modules alone).
     /// </summary>
     public static RuntimeModeRegistration? Find(IServiceCollection services)

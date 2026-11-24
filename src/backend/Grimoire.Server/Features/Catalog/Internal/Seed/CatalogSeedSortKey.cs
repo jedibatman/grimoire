@@ -5,12 +5,12 @@ using Grimoire.Server.Features.Catalog.Internal.Rules;
 namespace Grimoire.Server.Features.Catalog.Internal.Seed;
 
 /// <summary>
-/// One part of Phoenix <c>SeedBuilder.sort_key/1</c>: a decoded JSON value, or the
-/// default that replaces <c>nil</c>, compared in Erlang term order.
+/// One part of the seed sort key: a decoded JSON value, or the default that replaces
+/// <c>null</c>, compared by type class and then value.
 /// </summary>
 internal readonly record struct SeedSortValue(SeedSortValueKind Kind, string Text)
 {
-    /// <summary><c>normalize_sort_value/2</c>: an absent key or JSON <c>null</c> becomes <paramref name="defaultValue"/>.</summary>
+    /// <summary>An absent key or JSON <c>null</c> becomes <paramref name="defaultValue"/>.</summary>
     public static SeedSortValue From(JsonElement? value, string defaultValue)
     {
         return value switch
@@ -26,7 +26,8 @@ internal readonly record struct SeedSortValue(SeedSortValueKind Kind, string Tex
     }
 
     /// <summary>
-    /// Erlang term order: number &lt; atom &lt; map &lt; list &lt; binary. Binaries compare in
+    /// Type classes order as number &lt; atom &lt; map &lt; list &lt; binary (a literal such as
+    /// <c>true</c> is an atom, a string a binary). Binaries compare in
     /// byte order and numbers by value. Maps and lists, which Scryfall never sends for
     /// these fields, compare by their raw JSON text as an approximation.
     /// </summary>
@@ -48,7 +49,7 @@ internal readonly record struct SeedSortValue(SeedSortValueKind Kind, string Tex
     }
 }
 
-/// <summary>The Erlang type classes a sort value can take, in term order.</summary>
+/// <summary>The type classes a sort value can take, in order.</summary>
 internal enum SeedSortValueKind
 {
     Number,
@@ -59,7 +60,7 @@ internal enum SeedSortValueKind
 }
 
 /// <summary>
-/// Phoenix <c>SeedBuilder.sort_key/1</c>: release date (default <c>9999-12-31</c>), set
+/// The seed sort key: release date (default <c>9999-12-31</c>), set
 /// type, set code, collector number, and name (each default <c>zzz</c>), then the print
 /// <c>id</c>. The seed is written in descending order of this key.
 /// </summary>

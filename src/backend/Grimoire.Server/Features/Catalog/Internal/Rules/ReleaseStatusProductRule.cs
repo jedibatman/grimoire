@@ -5,8 +5,7 @@ using Grimoire.Server.Features.Contracts;
 namespace Grimoire.Server.Features.Catalog.Internal.Rules;
 
 /// <summary>
-/// Release dates and status, ported from Phoenix <c>CardPresentation.release_date/1</c>
-/// and <c>released?/2</c>, evaluated against the current UTC date at request time.
+/// Release dates and status, evaluated against the current UTC date at request time.
 /// </summary>
 internal sealed class ReleaseStatusProductRule : IProductRule
 {
@@ -32,9 +31,9 @@ internal sealed class ReleaseStatusProductRule : IProductRule
     }
 
     /// <summary>
-    /// Elixir <c>Date.from_iso8601/1</c> for the dates a catalog holds: exactly
-    /// <c>YYYY-MM-DD</c> naming a real calendar date. Anything else, including the
-    /// negative years Elixir also accepts but a <see cref="DateOnly"/> cannot hold, is no date.
+    /// An ISO 8601 date as a catalog holds it: exactly <c>YYYY-MM-DD</c> naming a real
+    /// calendar date. Anything else, including a negative year, which a
+    /// <see cref="DateOnly"/> cannot hold, is no date.
     /// </summary>
     public static DateOnly? ParseIsoDate(string? value)
     {

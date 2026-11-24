@@ -3,7 +3,7 @@ using Grimoire.Server.Features.Catalog.Internal.Seed;
 namespace Grimoire.Server.Features.Catalog.Internal.Ingestion;
 
 /// <summary>
-/// The ingestion settings under <c>Catalog</c> (design Decisions 8, 10, and 11).
+/// The ingestion settings under <c>Catalog</c>.
 /// </summary>
 internal sealed class CatalogIngestionOptions
 {
@@ -17,20 +17,20 @@ internal sealed class CatalogIngestionOptions
     public string? SeedDirectory { get; set; }
 
     /// <summary>
-    /// The bulk-file cache. Unset, it is Phoenix's default, <c>~/.cache/grimoire/catalog</c>
-    /// under the current user's home directory.
+    /// The bulk-file cache. Unset, it is <c>~/.cache/grimoire/catalog</c> under the current
+    /// user's home directory.
     /// </summary>
     public string? CacheDirectory { get; set; }
 
     /// <summary>
-    /// The only directory server-local import files may come from (design Decision 11).
+    /// The only directory server-local import files may come from.
     /// Unset, every server-local path is refused.
     /// </summary>
     public string? ImportDirectory { get; set; }
 
     public ScryfallClientOptions Scryfall { get; set; } = new();
 
-    /// <summary>The cache directory, or Phoenix's default when unset.</summary>
+    /// <summary>The cache directory, or the default when unset.</summary>
     public string ResolveCacheDirectory()
     {
         return string.IsNullOrWhiteSpace(CacheDirectory)
@@ -44,8 +44,7 @@ internal sealed class CatalogIngestionOptions
 }
 
 /// <summary>
-/// The Scryfall client settings, Phoenix's <c>SCRYFALL_API_BASE_URL</c> and
-/// <c>SCRYFALL_USER_AGENT</c>.
+/// The Scryfall client settings: the API base URL and the user agent.
 /// </summary>
 internal sealed class ScryfallClientOptions
 {

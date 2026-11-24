@@ -2,21 +2,21 @@ namespace Grimoire.Server.Features.Catalog.Internal.Scryfall;
 
 /// <summary>
 /// The Scryfall source the catalog import, the seed refresh, pricing, and refresh signals
-/// read (design Decisions 7 to 9), ported from Phoenix <c>Grimoire.Catalog.Scryfall</c>.
-/// Every call sends Phoenix's <c>user-agent</c> and <c>accept</c> headers, never retries,
+/// read. Every call sends the configured <c>user-agent</c> and the fixed <c>accept</c>
+/// header, never retries,
 /// and fails with <see cref="ScryfallSourceException"/>.
 /// </summary>
 internal interface IScryfallSource
 {
     /// <summary>
-    /// <c>fetch_bulk_dataset!/1</c>: the <c>/bulk-data</c> row whose <c>type</c> is
+    /// The <c>/bulk-data</c> row whose <c>type</c> is
     /// <paramref name="datasetType"/>, such as <c>default_cards</c>.
     /// </summary>
     Task<ScryfallBulkDataset> FetchBulkDatasetAsync(string datasetType, CancellationToken cancellationToken);
 
     /// <summary>
     /// <c>/sets</c> as fetched. The body must be a JSON array or an object with a
-    /// <c>data</c> array. Its digest is the SHA-256 of these bytes (design Decision 10).
+    /// <c>data</c> array. Its digest is the SHA-256 of these bytes.
     /// </summary>
     Task<ScryfallFetchedDocument> FetchSetsAsync(CancellationToken cancellationToken);
 
@@ -24,7 +24,7 @@ internal interface IScryfallSource
     Task<ScryfallFetchedDocument> FetchSymbologyAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// <c>ensure_bulk_file!/1</c>: the dataset's file in the cache directory, named by the
+    /// The dataset's file in the cache directory, named by the
     /// base name of its download URI's path. An existing file is reused without
     /// validation, as the baseline specifies. Otherwise the file is downloaded into
     /// <c>&lt;name&gt;.part</c>, which is renamed when complete. The URI must use HTTPS.

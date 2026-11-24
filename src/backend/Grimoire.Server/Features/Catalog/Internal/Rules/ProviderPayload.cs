@@ -3,8 +3,7 @@ using System.Text.Json;
 namespace Grimoire.Server.Features.Catalog.Internal.Rules;
 
 /// <summary>
-/// A stored provider JSON object read with Elixir <c>Map.get</c> semantics, as Phoenix
-/// read the decoded <c>payload</c> map: an absent key is distinct from a JSON
+/// A stored provider JSON object read as a map: an absent key is distinct from a JSON
 /// <c>null</c>, and only <c>null</c> and <c>false</c> are falsy for <c>||</c>.
 /// A value that is not a JSON object reads as the empty map.
 /// </summary>
@@ -41,7 +40,7 @@ internal readonly struct ProviderPayload
         return document.RootElement.Clone();
     }
 
-    /// <summary><c>Map.get(payload, key)</c>: the value when the key is present, even a JSON <c>null</c>.</summary>
+    /// <summary>The value when the key is present, even a JSON <c>null</c>.</summary>
     public JsonElement? Get(string key)
     {
         return IsObject && _root.TryGetProperty(key, out var value) ? value : null;
@@ -89,7 +88,7 @@ internal readonly struct ProviderPayload
         return Get(key) is { ValueKind: JsonValueKind.True };
     }
 
-    /// <summary>Elixir truthiness: everything but <c>nil</c> and <c>false</c>.</summary>
+    /// <summary>Truthiness: everything but <c>null</c> and <c>false</c>.</summary>
     public static bool IsTruthy(JsonElement value)
     {
         return value.ValueKind is not (JsonValueKind.Null or JsonValueKind.False or JsonValueKind.Undefined);

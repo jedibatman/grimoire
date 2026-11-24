@@ -20,7 +20,7 @@ public sealed record ReadinessSnapshot(
 }
 
 /// <summary>
-/// The web readiness gate's driver (design Decision 4). Startup runs one pass: a
+/// The web readiness gate's driver. Startup runs one pass: a
 /// refused database fails startup, and an unreachable or pending one starts the
 /// process not-ready and keeps polling until the gate opens. A pass holds the shared
 /// <c>migrate</c> advisory lock inside its own transaction, so it never reads between

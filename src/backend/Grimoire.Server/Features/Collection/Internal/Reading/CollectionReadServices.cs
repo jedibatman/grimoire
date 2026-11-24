@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Grimoire.Server.Features.Collection.Internal.Reading;
 
 /// <summary>
-/// The collection read service both transports call (design Decisions 4 and 7): grouped
+/// The collection read service both transports call: grouped
 /// summaries in the default SQL order or the in-memory value order, the browser list's
 /// aggregates and pricing freshness, and one group under a requested copy id. Reads take no
 /// lock and see committed state. Every statement is owner-scoped.
@@ -70,7 +70,7 @@ internal sealed class CollectionReadService(
 }
 
 /// <summary>
-/// <see cref="ICollectionReader"/> for migrate-analytics: the owner's groups in the default
+/// <see cref="ICollectionReader"/> for analytics: the owner's groups in the default
 /// order with their aggregates, or <see cref="CollectionReadResult.Unavailable"/> while the
 /// collection gate fails.
 /// </summary>
@@ -98,8 +98,7 @@ internal sealed class CollectionReader(
 }
 
 /// <summary>
-/// <see cref="ICollectionOwnedCopyCounts"/> for migrate-decks-and-import, counted as
-/// Phoenix's <c>load_owned_quantities_by_oracle_id/2</c> counts: the owner's copies per
+/// <see cref="ICollectionOwnedCopyCounts"/> for decks: the owner's copies per
 /// print (every finish, condition, and note; print-less copies excluded), mapped to Oracle
 /// cards through <see cref="ICatalogPrintLookup"/>, with <c>0</c> for a requested card the
 /// owner has no copy of. It takes no lock and reads committed state.

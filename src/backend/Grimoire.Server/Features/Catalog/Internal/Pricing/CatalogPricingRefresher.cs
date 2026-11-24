@@ -10,7 +10,7 @@ using NpgsqlTypes;
 
 namespace Grimoire.Server.Features.Catalog.Internal.Pricing;
 
-/// <summary>A pricing refresh request: Phoenix <c>refresh_mtg_pricing/1</c> options.</summary>
+/// <summary>A pricing refresh request.</summary>
 /// <param name="Force">Refresh even when the remote source matches the latest successful refresh.</param>
 /// <param name="FromFile">A server-local card file, confined again before it is read.</param>
 /// <param name="JobId">The job this refresh runs for, recorded as <c>job_id</c>.</param>
@@ -18,7 +18,7 @@ internal sealed record CatalogPricingRefreshRequest(bool Force = false, string? 
 
 /// <summary>
 /// A pricing refresh recorded a <c>failed</c> audit (<see cref="Audit"/>); the job attempt
-/// fails with this message, as Phoenix's worker returned <c>{:error, reason}</c>.
+/// fails with this message.
 /// </summary>
 internal sealed class CatalogPricingRefreshException : Exception
 {
@@ -46,7 +46,7 @@ internal sealed class CatalogPricingRefreshException : Exception
 }
 
 /// <summary>
-/// The pricing refresh (design Decision 9), ported from Phoenix <c>refresh_mtg_pricing/1</c>:
+/// The pricing refresh:
 /// <list type="number">
 /// <item>a catalog that is not ready, or a dataset that cannot be fetched, records a
 /// <c>failed</c> audit;</item>
@@ -71,7 +71,7 @@ internal sealed class CatalogPricingRefresher(
     TimeProvider time,
     ILogger<CatalogPricingRefresher> logger)
 {
-    /// <summary>Phoenix <c>@import_batch_size</c>.</summary>
+    /// <summary>The number of prints each chunk updates.</summary>
     public const int ChunkSize = 250;
 
     /// <summary>The route token of a pricing refusal (event 1563).</summary>
@@ -160,7 +160,7 @@ internal sealed class CatalogPricingRefresher(
             throw new CatalogPricingRefreshException(audit, exception);
         }
 
-        // As in Phoenix, an unparsable source timestamp fails here, before any audit.
+        // An unparsable source timestamp fails here, before any audit.
         var sourceUpdatedAt = dataset.SourceUpdatedAt();
 
         if (request.FromFile is null && !request.Force &&
@@ -236,10 +236,10 @@ internal sealed class CatalogPricingRefresher(
     }
 
     /// <summary>
-    /// <c>refresh_pricing_dataset/1</c> under the write lock: the local print count, then
+    /// The refresh under the write lock: the local print count, then
     /// each chunk's existing prints, the changed ones updated in one statement per chunk. A
     /// print id counts once toward matched and updated across the whole run, however many
-    /// chunks repeat it (design Decision 10). A confined local file is confined again
+    /// chunks repeat it. A confined local file is confined again
     /// immediately before it opens.
     /// </summary>
     private async Task<PricingCounts> RefreshPricesAsync(string sourcePath, bool confined, CancellationToken cancellationToken)
@@ -367,8 +367,7 @@ internal sealed class CatalogPricingRefresher(
     }
 
     /// <summary>
-    /// <c>sync_cards_dataset/1</c>: the live <c>default_cards</c> metadata, or the confined local
-    /// file's <c>local_file_dataset!/1</c> provenance.
+    /// The live <c>default_cards</c> metadata, or the confined local file's provenance.
     /// </summary>
     private async Task<PricingDataset> FetchDatasetAsync(CatalogPricingRefreshRequest request, CancellationToken cancellationToken)
     {
@@ -390,7 +389,7 @@ internal sealed class CatalogPricingRefresher(
     }
 
     /// <summary>
-    /// <c>pricing_refresh_current?/2</c>: the same download URI, source timestamp (to the
+    /// The same download URI, source timestamp (to the
     /// second), and size as the latest successful or skipped refresh.
     /// </summary>
     private static bool IsCurrent(CatalogPricingRefreshRow? latest, PricingDataset dataset, DateTime? sourceUpdatedAt)
@@ -408,7 +407,7 @@ internal sealed class CatalogPricingRefresher(
                latest.Size == dataset.Size;
     }
 
-    /// <summary>Phoenix <c>latest_successful_pricing_refresh/1</c>.</summary>
+    /// <summary>The latest completed or skipped pricing refresh.</summary>
     private async Task<CatalogPricingRefreshRow?> LatestSuccessfulRefreshAsync(CancellationToken cancellationToken)
     {
         await using var context = await contexts.CreateDbContextAsync(cancellationToken);
@@ -475,7 +474,7 @@ internal sealed class CatalogPricingRefresher(
         ScryfallBulkDataset? Remote,
         string? LocalPath)
     {
-        /// <summary>Phoenix <c>parse_datetime/1</c> of <c>updated_at</c>, as a column value.</summary>
+        /// <summary>The source's <c>updated_at</c>, parsed and truncated, as a column value.</summary>
         public DateTime? SourceUpdatedAt()
         {
             var parsed = LocalUpdatedAt ?? CatalogDateTimeText.ParseTruncated(RemoteUpdatedAt);
@@ -486,11 +485,11 @@ internal sealed class CatalogPricingRefresher(
     private sealed record PricingCounts(int Matched, int Updated, int Missing);
 }
 
-/// <summary>The pricing audit queries Phoenix's catalog context exposes.</summary>
+/// <summary>The pricing audit queries.</summary>
 internal static class CatalogPricingAudits
 {
     /// <summary>
-    /// Phoenix <c>latest_successful_pricing_refresh/1</c>: <c>completed</c> or <c>skipped</c>,
+    /// The latest successful refresh: <c>completed</c> or <c>skipped</c>,
     /// by <c>finished_at DESC</c> (NULLs first, as PostgreSQL sorts them) then
     /// <c>inserted_at DESC</c>, with the id as a deterministic tiebreaker.
     /// </summary>
@@ -506,7 +505,7 @@ internal static class CatalogPricingAudits
             .ThenByDescending(refresh => refresh.Id);
     }
 
-    /// <summary>Phoenix <c>latest_pricing_refresh/1</c>: any status, by <c>started_at DESC</c> then <c>inserted_at DESC</c>.</summary>
+    /// <summary>The latest refresh of any status, by <c>started_at DESC</c> then <c>inserted_at DESC</c>.</summary>
     public static IQueryable<CatalogPricingRefreshRow> Latest(CatalogDbContext context)
     {
         ArgumentNullException.ThrowIfNull(context);

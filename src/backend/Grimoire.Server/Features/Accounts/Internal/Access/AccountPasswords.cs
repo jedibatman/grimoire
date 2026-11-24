@@ -15,7 +15,7 @@ internal readonly record struct PasswordCheck(bool Verified, string? Rehash)
 }
 
 /// <summary>
-/// The composite password verifier (design Decision 7):
+/// The composite password verifier:
 /// <list type="bullet">
 /// <item>a well-formed <c>$2a$</c>, <c>$2b$</c>, or <c>$2y$</c> hash with a cost from 4 to
 /// <see cref="MaxBcryptCost"/> goes to the verify-only bcrypt library, and a success asks
@@ -32,7 +32,7 @@ internal readonly record struct PasswordCheck(bool Verified, string? Rehash)
 /// </summary>
 internal sealed partial class AccountPasswordVerifier
 {
-    /// <summary>The highest bcrypt cost verified: above Phoenix's 12, below a request-stalling cost.</summary>
+    /// <summary>The highest bcrypt cost verified: above the stored cost of 12, below a request-stalling cost.</summary>
     public const int MaxBcryptCost = 14;
 
     private static readonly AccountUser DummyUser = new();
@@ -82,7 +82,7 @@ internal sealed partial class AccountPasswordVerifier
         }
     }
 
-    /// <summary>A fresh V3 hash, the only format the target writes.</summary>
+    /// <summary>A fresh V3 hash, the only format the app writes.</summary>
     public string Hash(AccountUser user, string password)
     {
         return _hasher.HashPassword(user, password);
@@ -145,7 +145,7 @@ internal static class AccountPasswordRules
 
     /// <summary>
     /// The field error that refuses <paramref name="password"/>, or <c>null</c>. Length is
-    /// counted in text elements, as Ecto counts graphemes.
+    /// counted in text elements (graphemes), not UTF-16 code units.
     /// </summary>
     public static string? Validate(string? password)
     {
@@ -170,7 +170,7 @@ internal static class AccountPasswordRules
 }
 
 /// <summary>
-/// The password sign-in failure controls (design Decision 17). The per-client-IP rate
+/// The password sign-in failure controls. The per-client-IP rate
 /// limit runs first, in the rate-limiting middleware. Then, counting failed
 /// verifications within <see cref="AccountRateLimitOptions.PasswordFailureWindow"/>:
 /// <list type="bullet">

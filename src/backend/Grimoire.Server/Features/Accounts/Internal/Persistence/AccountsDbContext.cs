@@ -7,7 +7,7 @@ using OpenIddict.EntityFrameworkCore.Models;
 namespace Grimoire.Server.Features.Accounts.Internal.Persistence;
 
 /// <summary>
-/// The Accounts context (design Decision 3). It maps the <c>public.users</c> and
+/// The Accounts context. It maps the <c>public.users</c> and
 /// <c>public.external_identities</c> tables, which are excluded from migrations, and
 /// owns the <c>grimoire_identity</c> schema with its own migration history: browser
 /// sessions, one-time tokens, the OpenIddict stores, and credentials. It binds only to
@@ -223,7 +223,7 @@ internal static class AccountsDbContextOptions
 internal sealed class AccountsDbContextDesignTimeFactory : IDesignTimeDbContextFactory<AccountsDbContext>
 {
     private const string DesignTimeConnectionString =
-        "Host=localhost;Port=55433;Database=grimoire;Username=grimoire";
+        "Host=localhost;Port=55434;Database=grimoire;Username=grimoire";
 
     public AccountsDbContext CreateDbContext(string[] args)
     {

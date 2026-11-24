@@ -31,7 +31,7 @@ public sealed record CatalogBootstrapArguments(bool Force)
 }
 
 /// <summary>
-/// The <c>catalog-bootstrap</c> one-shot mode's work, run after the target-database guard has
+/// The <c>catalog-bootstrap</c> one-shot mode's work, run after the database guard has
 /// passed and opened the write gate: it imports the committed seed inline as the web role,
 /// under the catalog write lock, and writes no job row.
 /// </summary>

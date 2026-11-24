@@ -3,7 +3,7 @@ using System.Data.Common;
 namespace Grimoire.Server.Features.Operations.Contracts;
 
 /// <summary>
-/// Enqueues a job on the caller's open database transaction (design Decision 6): the
+/// Enqueues a job on the caller's open database transaction: the
 /// caller's business writes, the job row, and the new job's first execution trigger commit or
 /// roll back together.
 /// </summary>
@@ -16,7 +16,7 @@ public interface IJobEnqueuer
     /// statement on it before committing (the scheduler's store lock is held from then until
     /// the transaction ends), and must dispose the result after the commit or rollback.
     /// </summary>
-    /// <param name="transaction">The caller's open transaction on the target database, which the server must report running at <c>READ COMMITTED</c>; any other level is refused, whatever the transaction object reports.</param>
+    /// <param name="transaction">The caller's open transaction on the database, which the server must report running at <c>READ COMMITTED</c>; any other level is refused, whatever the transaction object reports.</param>
     /// <param name="request">The job to enqueue.</param>
     /// <param name="cancellationToken">The cancellation instruction.</param>
     Task<JobEnqueueResult> EnqueueAsync<TArgs>(
@@ -29,7 +29,7 @@ public interface IJobEnqueuer
     /// and calls <paramref name="beforeSchedule"/> exactly once on
     /// <paramref name="transaction"/>, after the new job's row is inserted or the partition's
     /// incomplete job is found, and before the new job's trigger is scheduled. A caller whose
-    /// business row must link the job (a signal evaluation, design Decision 9) writes it there,
+    /// business row must link the job (a signal evaluation) writes it there,
     /// so the schedule stays the transaction's last statement. Any exception it throws ends the
     /// enqueue before anything is scheduled; the caller then rolls the transaction back.
     /// </summary>

@@ -5,8 +5,8 @@ using Grimoire.Server.Features.Catalog.Internal.Rules;
 namespace Grimoire.Server.Features.Catalog.Internal.Pricing;
 
 /// <summary>
-/// One source element's pricing inputs, as Phoenix <c>pricing_refresh_row/3</c> builds them:
-/// the six prices, the three finish flags, and the payload patch (the merged payload keys
+/// One source element's pricing inputs: the six prices, the three finish flags, and the payload
+/// patch (the merged payload keys
 /// the element carries, with their source values).
 /// </summary>
 internal sealed record CatalogPricingInputs(
@@ -22,25 +22,22 @@ internal sealed record CatalogPricingInputs(
     string PayloadPatch);
 
 /// <summary>
-/// Reads a pricing source element as Phoenix's pricing refresh does: <c>apply_pricing_payload/4</c>
-/// matches only an object with a string <c>id</c>; <c>price_value/2</c> and
-/// <c>finish_available?/2</c> read the prices and finishes exactly as the import does; and
-/// <c>pricing_refresh_payload/2</c> merges only the <see cref="MergedPayloadKeys"/> the
-/// element carries into the stored payload.
+/// Reads a pricing source element: only an object with a string <c>id</c> is priced; the
+/// prices and finishes are read exactly as the import reads them; and only the
+/// <see cref="MergedPayloadKeys"/> the element carries are merged into the stored payload.
 /// </summary>
 /// <remarks>
 /// The price and finish rules are <see cref="CatalogPrintNormalizer"/>'s own, so the pricing
-/// refresh and the import never read a price differently; a parity test pins that.
+/// refresh and the import never read a price differently; a test pins that.
 /// </remarks>
 internal static class CatalogPricingPayload
 {
-    /// <summary>The payload keys a pricing refresh merges (Phoenix <c>pricing_refresh_payload/2</c>).</summary>
+    /// <summary>The payload keys a pricing refresh merges.</summary>
     public static IReadOnlyList<string> MergedPayloadKeys { get; } = ["prices", "finishes", "nonfoil", "foil", "etched"];
 
     /// <summary>
-    /// The print id of an element Phoenix would price: an object whose <c>id</c> is a string.
-    /// Any other element is ignored. A string that is not a UUID is a format error, as
-    /// Phoenix's <c>id in ^ids</c> cast raised.
+    /// The print id of an element to price: an object whose <c>id</c> is a string.
+    /// Any other element is ignored. A string that is not a UUID is a format error.
     /// </summary>
     public static Guid? SourceId(JsonElement element, int elementIndex)
     {
@@ -74,8 +71,8 @@ internal static class CatalogPricingPayload
 
     /// <summary>
     /// The merged keys the element carries, with their source values (a JSON <c>null</c>
-    /// included), as one JSON object. Merging it into the stored payload with <c>||</c> is
-    /// Phoenix's <c>Map.put</c> for each present key.
+    /// included), as one JSON object. Merging it into the stored payload with <c>||</c>
+    /// replaces each present key.
     /// </summary>
     private static string Patch(ProviderPayload payload)
     {

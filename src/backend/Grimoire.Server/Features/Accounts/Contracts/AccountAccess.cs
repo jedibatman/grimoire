@@ -50,7 +50,7 @@ public sealed record AdministratorPromotionResult(AdministratorPromotionOutcome 
 }
 
 /// <summary>
-/// The Accounts access service (design Decisions 13 and 17): internal-administrator
+/// The Accounts access service: internal-administrator
 /// status and product tier. Every update that could remove an administrator holds a
 /// transaction-scoped advisory lock while it counts the remaining administrators, so
 /// concurrent updates can never together remove the final one.
@@ -72,7 +72,7 @@ public interface IAccountAccessService
 }
 
 /// <summary>
-/// The <c>promote-admin</c> one-shot mode's work, run after the target-database guard
+/// The <c>promote-admin</c> one-shot mode's work, run after the database guard
 /// has passed and opened the write gate: it verifies the identity shape
 /// read-only, promotes the user, and records the outcome by internal identifier only.
 /// </summary>

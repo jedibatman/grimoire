@@ -46,7 +46,7 @@ public static class OperationsRegistration
 public sealed record JobKindRegistration(JobKind Kind, Type ArgsType, Type HandlerType);
 
 /// <summary>
-/// A recurring schedule (design Decision 6): a Quartz cron expression evaluated in UTC, and the
+/// A recurring schedule: a Quartz cron expression evaluated in UTC, and the
 /// job it enqueues.
 /// </summary>
 /// <param name="Name">The stable schedule name; its trigger is <c>schedule-{Name}</c>.</param>

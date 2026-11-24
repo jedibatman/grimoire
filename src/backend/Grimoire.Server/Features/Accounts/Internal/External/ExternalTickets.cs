@@ -77,7 +77,7 @@ internal sealed record ExternalCompletion(
 }
 
 /// <summary>
-/// The server-side half of the five-minute single-use external cookie (design Decision 9).
+/// The server-side half of the five-minute single-use external cookie.
 /// Each callback stores one completion under a random key; the cookie carries only that
 /// key, Data Protection–protected. <see cref="Take"/> removes the entry atomically, so a
 /// replayed cookie, a second concurrent completion, or one after a restart finds nothing.

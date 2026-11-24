@@ -3,8 +3,7 @@ using System.Diagnostics;
 namespace Grimoire.Server.Infrastructure.Diagnostics;
 
 /// <summary>
-/// The collection event block, <c>1700</c>–<c>1799</c> (migrate-collection design
-/// Decision 12):
+/// The collection event block, <c>1700</c>–<c>1799</c>:
 /// <list type="bullet">
 /// <item><c>1700</c>–<c>1709</c>, the shape step: created, verified, refused by object
 /// class, and ownership refused.</item>

@@ -21,7 +21,7 @@ internal static class CollectionFieldNames
     public const string Notes = "notes";
 }
 
-/// <summary>The stored tokens of Phoenix's <c>Ecto.Enum</c> fields and the schema defaults.</summary>
+/// <summary>The stored tokens of the enumerated card fields and the schema defaults.</summary>
 internal static class CollectionTokens
 {
     public const string Mtg = "mtg";
@@ -46,19 +46,19 @@ internal enum CollectionParamState
     Absent,
 
     /// <summary>
-    /// The member cast; <see cref="CollectionParam{T}.Raw"/> holds Ecto's cast value and
+    /// The member cast; <see cref="CollectionParam{T}.Raw"/> holds the cast value and
     /// <see cref="CollectionParam{T}.Value"/> its normalized form.
     /// </summary>
     Cast,
 
-    /// <summary>The member did not cast: Ecto's <c>is invalid</c>.</summary>
+    /// <summary>The member did not cast: <c>is invalid</c>.</summary>
     Invalid
 }
 
 /// <summary>
 /// One supplied member after casting and normalization. <see cref="Raw"/> is the value
-/// <c>cast/4</c> compares with the stored field to decide whether it changed;
-/// <see cref="Value"/> is what <c>update_change</c> makes of it when it did.
+/// compared with the stored field to decide whether it changed; <see cref="Value"/> is its
+/// normalized form, used when it did.
 /// </summary>
 internal readonly record struct CollectionParam<T>(CollectionParamState State, T Value, T Raw)
 {
@@ -86,8 +86,7 @@ internal enum CollectionPrintParamState
     Valid,
 
     /// <summary>
-    /// Any other value. Phoenix's lookup raises a cast error (<c>400</c>); the target answers
-    /// <c>is invalid</c> on the field (design Decision 11).
+    /// Any other value, which answers <c>is invalid</c> on the field.
     /// </summary>
     Malformed
 }
@@ -123,27 +122,25 @@ internal sealed record CollectionCardParams(
 }
 
 /// <summary>
-/// Phoenix's <c>Card.changeset/4</c> cast and <c>update_change</c> normalization, at Ecto
-/// 3.13 parity (migrate-collection design Decision 4), checked case by case against the
-/// compiled Phoenix changeset:
+/// The card input cast and normalization:
 /// <list type="bullet">
 /// <item>Members other than the nine writable ones (<c>id</c>, <c>user_id</c>,
 /// <c>copy_count</c>, <c>inserted_at</c>, ...) are ignored. A repeated key keeps its last
-/// value, as Jason decodes it.</item>
-/// <item>A string that is empty after a leading trim is Ecto's empty value, and casts to the
+/// value.</item>
+/// <item>A string that is empty after a leading trim is an empty value, and casts to the
 /// schema default: <c>mtg</c> for <c>game</c>, <c>unknown</c> for <c>finish</c>,
 /// <c>near_mint</c> for <c>condition</c>, and no value for every other member. JSON
 /// <c>null</c> is not empty: it casts to no value.</item>
 /// <item><c>quantity</c> takes a JSON integer, or a string shorter than 32 bytes that
-/// <c>Integer.parse/1</c> reads whole (an optional sign and ASCII digits). Floats, booleans,
+/// is read whole as an integer (an optional sign and ASCII digits). Floats, booleans,
 /// other strings, and padded digits are <c>is invalid</c>.</item>
 /// <item>Text members take only strings; <c>game</c>, <c>finish</c>, and <c>condition</c>
 /// only their exact lowercase tokens.</item>
 /// <item>Normalization trims <c>name</c> and <c>collector_number</c>; trims and upcases
 /// <c>set_code</c>; trims <c>notes</c> and <c>catalog_print_id</c>, blank becoming no
-/// value, with Elixir's whitespace set and case mapping. Each text member keeps its raw
-/// cast value as well, because <c>cast/4</c> decides whether a field changed before
-/// <c>update_change</c> normalizes it.</item>
+/// value, with the Unicode <c>White_Space</c> set and <see cref="TextCaseMapping"/>. Each
+/// text member keeps its raw cast value as well, because whether a field changed is decided
+/// on the raw value, before normalization.</item>
 /// <item>A string holding an unpaired surrogate or a NUL, which PostgreSQL cannot store,
 /// is <c>is invalid</c> rather than a server error.</item>
 /// </list>
@@ -208,7 +205,7 @@ internal sealed class CollectionCastingProductRule : IProductRule
         }
     }
 
-    /// <summary>Ecto's default empty value: a string whose leading trim leaves nothing.</summary>
+    /// <summary>The empty value: a string whose leading trim leaves nothing.</summary>
     public static bool IsEmptyValue(string value) =>
         CollectionNormalizationProductRule.TrimLeading(value).Length == 0;
 
@@ -276,7 +273,7 @@ internal sealed class CollectionCastingProductRule : IProductRule
             case JsonValueKind.Null:
                 return CollectionParam<long?>.Of(null);
             case JsonValueKind.Number:
-                // Jason decodes a literal with a fraction or an exponent as a float.
+                // A literal with a fraction or an exponent is a float, not an integer.
                 var raw = value.GetRawText();
                 return raw.AsSpan().ContainsAny('.', 'e') || raw.Contains('E', StringComparison.Ordinal)
                     ? CollectionParam<long?>.Invalid
@@ -301,8 +298,8 @@ internal sealed class CollectionCastingProductRule : IProductRule
     }
 
     /// <summary>
-    /// Ecto's integer cast of a string: fewer than 32 bytes, and <c>Integer.parse/1</c>
-    /// consumes it whole: an optional <c>+</c> or <c>-</c> and one or more ASCII digits.
+    /// The integer cast of a string: fewer than 32 bytes, read whole as an optional <c>+</c>
+    /// or <c>-</c> and one or more ASCII digits.
     /// Values beyond <see cref="long"/> clamp, which keeps every bound check's outcome.
     /// </summary>
     public static bool TryParseSignedInteger(string text, out long value)
@@ -335,8 +332,7 @@ internal sealed class CollectionCastingProductRule : IProductRule
             return new CollectionPrintParam(CollectionPrintParamState.None, Guid.Empty);
         }
 
-        // Ecto's :binary_id cast takes any string; Phoenix's lookup then raises on a value that
-        // is not a UUID. The target answers every such value, and a non-string, is invalid.
+        // A value that is not a UUID string, or not a string at all, is invalid.
         if (value.ValueKind != JsonValueKind.String || StringOf(value) is not { } text || !IsStorable(text))
         {
             return new CollectionPrintParam(CollectionPrintParamState.Malformed, Guid.Empty);
@@ -392,14 +388,13 @@ internal sealed class CollectionCastingProductRule : IProductRule
 }
 
 /// <summary>
-/// Phoenix's normalizers (<c>normalize_string/1</c>, <c>normalize_optional_string/1</c>,
-/// <c>normalize_set_code/1</c>) over Elixir's whitespace set and
-/// <see cref="TextCaseMapping"/>.
+/// The text normalizers (trim, optional trim, and set-code upcase) over the Unicode
+/// <c>White_Space</c> set and <see cref="TextCaseMapping"/>.
 /// </summary>
 internal sealed class CollectionNormalizationProductRule : IProductRule
 {
     /// <summary>
-    /// Elixir's <c>String.trim/1</c> set, the Unicode <c>White_Space</c> characters. Unlike
+    /// The trim set, the Unicode <c>White_Space</c> characters. Unlike
     /// .NET's <see cref="string.Trim()"/>, it keeps U+001C through U+001F, U+180E, U+200B, and
     /// U+FEFF.
     /// </summary>
@@ -415,14 +410,14 @@ internal sealed class CollectionNormalizationProductRule : IProductRule
 
     public static string TrimLeading(string value) => value.TrimStart(Whitespace);
 
-    /// <summary><c>normalize_optional_string/1</c>: trimmed, blank becoming no value.</summary>
+    /// <summary>Trimmed, blank becoming no value.</summary>
     public static string? OptionalTrim(string value)
     {
         var trimmed = Trim(value);
         return trimmed.Length == 0 ? null : trimmed;
     }
 
-    /// <summary><c>normalize_set_code/1</c>: trimmed, blank becoming no value, then <c>String.upcase/1</c>.</summary>
+    /// <summary>The set code: trimmed, blank becoming no value, then upcased.</summary>
     public static string? SetCode(string value) =>
         OptionalTrim(value) is { } trimmed ? TextCaseMapping.Upcase(trimmed) : null;
 }

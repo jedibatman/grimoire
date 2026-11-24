@@ -4,7 +4,7 @@ using Quartz;
 namespace Grimoire.Server.Features.Operations.Internal.Scheduling;
 
 /// <summary>
-/// The Quartz.NET layout of design Decision 5: one durable runner job per queue in group
+/// The Quartz.NET layout: one durable runner job per queue in group
 /// <c>queues</c>; one simple trigger per attempt, <c>job-{id}-{attempt}</c> in group
 /// <c>jobs</c>, carrying the job id and the attempt it expects; and the separate enqueue
 /// job that the cron triggers (<c>schedule-{name}</c> in group <c>schedules</c>) fire.

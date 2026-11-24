@@ -3,7 +3,7 @@ using Grimoire.Server.Features.Contracts;
 
 namespace Grimoire.Server.Features.Catalog.Internal.Rules;
 
-/// <summary>Legality rows, ported from Phoenix <c>CardPresentation.legality_rows/1</c>.</summary>
+/// <summary>Legality rows.</summary>
 internal sealed class LegalityProductRule : IProductRule
 {
     private const string NotLegal = "not_legal";
@@ -28,8 +28,8 @@ internal sealed class LegalityProductRule : IProductRule
 
     /// <summary>
     /// Exactly the thirteen formats. A format the provider omits is <c>not_legal</c>. A
-    /// non-string provider value, which the frozen string <c>status</c> cannot carry, is
-    /// treated as omitted; Phoenix passed it through and displayed it as "Not legal".
+    /// non-string provider value, which the string <c>status</c> cannot carry, is
+    /// treated as omitted.
     /// </summary>
     public static IReadOnlyList<CatalogLegalityRow> Rows(ProviderPayload payload)
     {

@@ -8,10 +8,8 @@ namespace Grimoire.Server.Features.Catalog.Internal.Summaries;
 
 /// <summary>
 /// The operator-facing summary of a catalog or pricing refresh job and its linked audit,
-/// with exactly the fields of Phoenix <c>Grimoire.Operations.JobSummary.t()</c>. As design
-/// Decision 10 sanctions, <see cref="Worker"/> is the job kind (<c>catalog.refresh</c> or
-/// <c>catalog.pricing_refresh</c>) rather than an Oban worker module name. Slice 5 transports
-/// serialize it.
+/// which the administrator transports serialize. <see cref="Worker"/> is the job kind
+/// (<c>catalog.refresh</c> or <c>catalog.pricing_refresh</c>).
 /// </summary>
 internal sealed record CatalogRefreshJobSummary
 {
@@ -98,7 +96,7 @@ internal sealed record CatalogRefreshJobSummary
     public int? PricingRefreshMissingPrintCount { get; init; }
 
     /// <summary>
-    /// Phoenix <c>from_records/2</c>: the job, and its linked import (a refresh job) or
+    /// The summary of the job, and its linked import (a refresh job) or
     /// pricing refresh (a pricing job), when there is one. <paramref name="conflict"/> is set
     /// only by an enqueue that found the partition's incomplete job.
     /// </summary>
@@ -158,22 +156,22 @@ internal sealed record CatalogRefreshJobSummary
         };
     }
 
-    /// <summary>Phoenix <c>activity_at/1</c>: the latest finish, else the latest start, else the insert.</summary>
+    /// <summary>The latest activity: the latest finish, else the latest start, else the insert.</summary>
     public DateTimeOffset? ActivityAt =>
         PricingRefreshFinishedAt ?? ImportFinishedAt ?? CompletedAt ?? DiscardedAt ?? CancelledAt ??
         PricingRefreshStartedAt ?? ImportStartedAt ?? AttemptedAt ?? ScheduledAt ?? InsertedAt;
 
-    /// <summary>Phoenix <c>open_failure?/1</c>: retryable or discarded, or a failed audit.</summary>
+    /// <summary>Whether the job is an open failure: retryable or discarded, or a failed audit.</summary>
     public bool IsOpenFailure =>
         State is JobStates.Retryable or JobStates.Discarded ||
         ImportStatus == CatalogAuditStatuses.Failed ||
         PricingRefreshStatus == CatalogAuditStatuses.Failed;
 
-    /// <summary>Phoenix <c>error_summary/1</c>: the trimmed last error, or <see langword="null"/> when blank.</summary>
+    /// <summary>The trimmed last error, or <see langword="null"/> when blank.</summary>
     public string? ErrorSummary =>
         LastError is { } error && UnicodeWhitespace.Trim(error) is { Length: > 0 } trimmed ? trimmed : null;
 
-    /// <summary>Phoenix <c>Map.get(job.args, "source_kind")</c>, when it is a string.</summary>
+    /// <summary>The job arguments' <c>source_kind</c>, when it is a string.</summary>
     private static string? SourceKindOf(string argsJson)
     {
         try
@@ -191,7 +189,7 @@ internal sealed record CatalogRefreshJobSummary
         }
     }
 
-    /// <summary>Phoenix <c>operation_metadata/2</c>, keyed by job kind.</summary>
+    /// <summary>The domain and operation labels, keyed by job kind.</summary>
     private static (string Domain, string DomainLabel, string Operation, string OperationLabel) Metadata(string kind, string? sourceKind)
     {
         return kind switch
@@ -207,7 +205,7 @@ internal sealed record CatalogRefreshJobSummary
         };
     }
 
-    /// <summary>Phoenix <c>state_label/1</c>.</summary>
+    /// <summary>The display label of a job state.</summary>
     private static string LabelOf(string state)
     {
         return state switch
@@ -224,7 +222,7 @@ internal sealed record CatalogRefreshJobSummary
     }
 
     /// <summary>
-    /// Phoenix <c>last_error/2</c>: the job's latest error; when there is none, a non-empty
+    /// The last error: the job's latest error; when there is none, a non-empty
     /// audit error summary.
     /// </summary>
     private static string? LastErrorOf(JobSummary job, string? auditError)

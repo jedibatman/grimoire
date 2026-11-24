@@ -6,9 +6,9 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace Grimoire.Server.Features.Accounts.Internal.Access;
 
 /// <summary>
-/// The Accounts revocation contract (design Decisions 7 and 12): revokes every credential
+/// The Accounts revocation contract: revokes every credential
 /// a user holds, inside the caller's transaction, so the revocation commits or rolls back
-/// with the change that requires it. Password replacement (Task 4.2) calls it. It deletes
+/// with the change that requires it. Password replacement calls it. It deletes
 /// the user's browser sessions and one-time tokens through the lineage-locked
 /// <see cref="AccountRevocation.RevokeSessionsAndOneTimeTokensAsync"/>, then marks every
 /// OpenIddict authorization and token whose subject is the user as revoked. Bearer
@@ -34,7 +34,7 @@ internal sealed class AccountCredentialRevocation : IAccountRevocation
 
         await AccountRevocation.RevokeSessionsAndOneTimeTokensAsync(db, userId, cancellationToken);
 
-        // The provider's subject is the internal user ID (design Decision 12). These run on
+        // The provider's subject is the internal user ID. These run on
         // the caller's context, so they join its transaction; OpenIddict's own
         // RevokeBySubjectAsync would run on another context outside it. A new concurrency
         // token makes an in-flight OpenIddict update of the same row (a code redemption or

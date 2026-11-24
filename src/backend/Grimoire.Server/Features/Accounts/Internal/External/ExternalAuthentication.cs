@@ -16,7 +16,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace Grimoire.Server.Features.Accounts.Internal.External;
 
 /// <summary>
-/// Upstream OpenID Connect through the ASP.NET Core handler (design Decision 9). Every
+/// Upstream OpenID Connect through the ASP.NET Core handler. Every
 /// configured provider becomes one scheme, named by <see cref="SchemeFor"/>, configured
 /// from <c>Identity:ExternalProviders</c> when the scheme provider is first built:
 /// <list type="bullet">
@@ -41,7 +41,7 @@ internal static class ExternalAuthentication
     /// <summary>
     /// The category the OpenID Connect handler logs under. Its errors carry exception text
     /// from the upstream exchange, so it logs nothing; Accounts records each outcome with
-    /// a fixed event instead (design Decision 17).
+    /// a fixed event instead.
     /// </summary>
     public const string HandlerLogCategory = "Microsoft.AspNetCore.Authentication.OpenIdConnect";
 
@@ -277,7 +277,7 @@ internal sealed class ClientSecretBasicHandler(string clientId, string clientSec
     }
 }
 
-/// <summary>The configured providers, by slug and label only (design Decision 9).</summary>
+/// <summary>The configured providers, by slug and label only.</summary>
 internal sealed class ExternalProviderCatalog(IOptionsMonitor<AccountsOptions> options)
 {
     /// <summary>Every configured provider, ordered by slug.</summary>

@@ -7,8 +7,7 @@ using Grimoire.Server.Features.Contracts;
 namespace Grimoire.Server.Features.Catalog.Internal.Rules;
 
 /// <summary>
-/// Localized price display, ported from Phoenix <c>CatalogJSON.build_prices_display/2</c>
-/// and <c>Localization.format_currency/3</c>.
+/// Localized price display.
 /// </summary>
 internal sealed class PriceDisplayProductRule : IProductRule
 {
@@ -45,7 +44,7 @@ internal sealed class PriceDisplayProductRule : IProductRule
     /// <summary>
     /// The prefix (<c>$</c> for en-US, <c>US$</c> for en-GB, <c>€</c>) and the value rounded
     /// half up to two decimals with comma thousands separators. A negative value keeps its
-    /// sign after the prefix, as Phoenix wrote it.
+    /// sign after the prefix.
     /// </summary>
     public static string? Format(decimal? value, string currency, string displayLocale)
     {

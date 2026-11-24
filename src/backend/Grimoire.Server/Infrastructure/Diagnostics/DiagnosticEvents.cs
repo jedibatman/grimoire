@@ -39,7 +39,7 @@ internal static partial class DiagnosticEvents
         EventId = 1100,
         EventName = "Started",
         Level = LogLevel.Information,
-        Message = "Target lifecycle traceId={traceId} route={route} outcome={outcome} elapsedMs={elapsedMs} catalogState={catalogState}")]
+        Message = "Lifecycle traceId={traceId} route={route} outcome={outcome} elapsedMs={elapsedMs} catalogState={catalogState}")]
     public static partial void Started(
         ILogger logger,
         string traceId,
@@ -52,7 +52,7 @@ internal static partial class DiagnosticEvents
         EventId = 1101,
         EventName = "Stopping",
         Level = LogLevel.Information,
-        Message = "Target lifecycle traceId={traceId} route={route} outcome={outcome} elapsedMs={elapsedMs} catalogState={catalogState}")]
+        Message = "Lifecycle traceId={traceId} route={route} outcome={outcome} elapsedMs={elapsedMs} catalogState={catalogState}")]
     public static partial void Stopping(
         ILogger logger,
         string traceId,
@@ -241,7 +241,7 @@ internal static partial class DiagnosticEvents
         EventId = 1205,
         EventName = "DatabaseRefused",
         Level = LogLevel.Error,
-        Message = "Target database refused traceId={traceId} route={route} outcome={outcome} reason={reason} objectClass={objectClass}")]
+        Message = "Database refused traceId={traceId} route={route} outcome={outcome} reason={reason} objectClass={objectClass}")]
     private static partial void LogDatabaseRefused(
         ILogger logger,
         string traceId,
@@ -254,7 +254,7 @@ internal static partial class DiagnosticEvents
         EventId = 1206,
         EventName = "ReadinessGateOpened",
         Level = LogLevel.Information,
-        Message = "Target readiness traceId={traceId} route={route} outcome={outcome}")]
+        Message = "Readiness traceId={traceId} route={route} outcome={outcome}")]
     private static partial void LogReadinessGateOpened(
         ILogger logger,
         string traceId,
@@ -265,7 +265,7 @@ internal static partial class DiagnosticEvents
         EventId = 1207,
         EventName = "ReadinessPending",
         Level = LogLevel.Information,
-        Message = "Target readiness traceId={traceId} route={route} outcome={outcome} reason={reason}")]
+        Message = "Readiness traceId={traceId} route={route} outcome={outcome} reason={reason}")]
     private static partial void LogReadinessPending(
         ILogger logger,
         string traceId,
@@ -277,7 +277,7 @@ internal static partial class DiagnosticEvents
         EventId = 1208,
         EventName = "MarkerStamped",
         Level = LogLevel.Information,
-        Message = "Target database marker traceId={traceId} route={route} outcome={outcome}")]
+        Message = "Database marker traceId={traceId} route={route} outcome={outcome}")]
     private static partial void LogMarkerStamped(
         ILogger logger,
         string traceId,
@@ -288,7 +288,7 @@ internal static partial class DiagnosticEvents
         EventId = 1209,
         EventName = "CredentialsProvisioned",
         Level = LogLevel.Information,
-        Message = "Target credentials traceId={traceId} route={route} outcome={outcome} provisioned={provisioned}")]
+        Message = "Credentials traceId={traceId} route={route} outcome={outcome} provisioned={provisioned}")]
     private static partial void LogCredentialsProvisioned(
         ILogger logger,
         string traceId,
@@ -327,7 +327,7 @@ internal static partial class DiagnosticEvents
     // Event 1310 is retired.
 
     /// <summary>
-    /// The logger category of identity events (design Decision 17). Each event records
+    /// The logger category of identity events. Each event records
     /// only a fixed event ID, an outcome token, and where relevant the internal user ID
     /// and a fixed method token; never an email, subject, token, code, cookie, password,
     /// hash, claim, or key material.

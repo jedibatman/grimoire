@@ -11,7 +11,7 @@ using Quartz;
 namespace Grimoire.Server.Features.Operations.Internal.Jobs;
 
 /// <summary>
-/// Atomic intent (design Decision 6). On the caller's <c>READ COMMITTED</c> transaction, the
+/// Atomic intent. On the caller's <c>READ COMMITTED</c> transaction, the
 /// insert's conflict target repeats the partition index's state predicate; when it returns no
 /// row, the existing incomplete job is selected, and because that job can finish between the
 /// two statements, insert-then-select repeats for at most three rounds. A caller's

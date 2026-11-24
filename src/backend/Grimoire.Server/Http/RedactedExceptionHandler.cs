@@ -6,7 +6,7 @@ namespace Grimoire.Server.Http;
 
 /// <summary>
 /// Answers an unhandled exception with a fixed body and nothing from the exception: the
-/// Phoenix <c>errors</c> envelope on <c>/api/v1/**</c> (design Decision 6), and the
+/// public API's <c>errors</c> envelope on <c>/api/v1/**</c>, and the
 /// Problem Details <c>500</c> with <c>traceId</c> on every other path. The request
 /// completion event records the failure, and <c>/api/v1</c> responses carry the same
 /// trace identifier in <see cref="ProblemResults.TraceIdHeader"/>.

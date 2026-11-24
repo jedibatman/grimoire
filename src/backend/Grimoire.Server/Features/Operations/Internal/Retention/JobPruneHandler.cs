@@ -11,7 +11,7 @@ namespace Grimoire.Server.Features.Operations.Internal.Retention;
 internal sealed record JobPruneArgs;
 
 /// <summary>
-/// The Operations-owned daily prune (design Decision 6): deletes every final job that finished
+/// The Operations-owned daily prune: deletes every final job that finished
 /// more than seven days ago, partitioned on <c>global</c> so at most one runs at a time, and
 /// completes on the same transaction as the delete.
 /// </summary>

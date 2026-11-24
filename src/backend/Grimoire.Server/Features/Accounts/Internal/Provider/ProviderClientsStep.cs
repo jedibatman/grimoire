@@ -8,7 +8,7 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace Grimoire.Server.Features.Accounts.Internal.Provider;
 
 /// <summary>
-/// <c>migrate</c> step 6 (design Decision 11): reconcile the checked-in client manifest
+/// <c>migrate</c> step 6: reconcile the checked-in client manifest
 /// into the OpenIddict application store.
 /// <list type="bullet">
 /// <item>Step 1's preflight validates the whole manifest, the issuer, and every

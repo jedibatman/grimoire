@@ -3,7 +3,7 @@ namespace Grimoire.Server.Infrastructure.Persistence.Database;
 /// <summary>
 /// The process-wide <see cref="IReadinessGate"/>. It only ever opens; nothing
 /// closes it again. Who opens it depends on the mode: the web readiness monitor, or
-/// the one-shot guard once the target-database guard passes.
+/// the one-shot guard once the database guard passes.
 /// </summary>
 public sealed class ReadinessGate : IReadinessGate
 {
@@ -27,7 +27,7 @@ public sealed class ReadinessGate : IReadinessGate
 }
 
 /// <summary>
-/// Runs the target-database guard for a one-shot mode before its work and opens the
+/// Runs the database guard for a one-shot mode before its work and opens the
 /// gate when the guard passes. A mode that <see cref="DatabaseGuardModes"/>
 /// exempts runs no guard and leaves the gate closed for its whole run.
 /// </summary>

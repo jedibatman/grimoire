@@ -8,12 +8,11 @@ namespace Grimoire.Server.Features.Catalog.Internal.Ingestion;
 /// <summary>How a card file holds its elements.</summary>
 internal enum CatalogCardFileFormat
 {
-    /// <summary>One top-level JSON array, as Phoenix reads every card file.</summary>
+    /// <summary>One top-level JSON array.</summary>
     JsonArray,
 
     /// <summary>
-    /// JSON Lines, one card object per line, as Scryfall's <c>jsonl_download_uri</c> serves
-    /// (design Decision 10, "Scryfall bulk format").
+    /// JSON Lines, one card object per line, as Scryfall's <c>jsonl_download_uri</c> serves.
     /// </summary>
     JsonLines
 }
@@ -21,7 +20,7 @@ internal enum CatalogCardFileFormat
 /// <summary>
 /// Reads the elements of a card file one at a time: the items of a top-level JSON array,
 /// or the top-level objects of a JSON Lines file. It makes a single pass over a pooled
-/// buffer that grows only to the largest element (design Decision 7). Each element's
+/// buffer that grows only to the largest element. Each element's
 /// bytes are lent to the callback and are valid only until it completes.
 /// </summary>
 internal static class CatalogCardFileReader
@@ -51,7 +50,7 @@ internal static class CatalogCardFileReader
     }
 
     /// <summary>
-    /// Phoenix <c>Dataset.payload_stream/1</c>: a path ending in <c>.gz</c> is read through
+    /// Opens a card file: a path ending in <c>.gz</c> is read through
     /// gzip; anything else as plain JSON. <paramref name="format"/> is
     /// <see cref="FormatOf"/> of the same path, so the gzip and format choices never
     /// disagree. A gzipped file must end in its gzip trailer: a file cut short fails at

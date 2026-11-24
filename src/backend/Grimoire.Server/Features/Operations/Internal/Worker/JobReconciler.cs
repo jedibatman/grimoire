@@ -14,7 +14,7 @@ using Quartz;
 namespace Grimoire.Server.Features.Operations.Internal.Worker;
 
 /// <summary>
-/// The worker's hosted-timer reconciler (design Decision 6), run once at start and then every
+/// The worker's hosted-timer reconciler, run once at start and then every
 /// minute. Each candidate is re-checked in its own transaction under its row lock, and any
 /// trigger change is that transaction's last statement. Each phase pages through every
 /// candidate in id order, so no row is skipped however many come before it.

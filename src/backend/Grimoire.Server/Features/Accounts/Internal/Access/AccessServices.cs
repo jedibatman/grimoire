@@ -9,8 +9,8 @@ using Microsoft.Extensions.Options;
 namespace Grimoire.Server.Features.Accounts.Internal.Access;
 
 /// <summary>
-/// Unified access (design Decision 6): any valid email gets the same uniform response.
-/// A new email creates an unconfirmed passwordless user (OD-2); every email then gets a
+/// Unified access: any valid email gets the same uniform response.
+/// A new email creates an unconfirmed passwordless user; every email then gets a
 /// fresh magic link bound to its current address, unless the silent per-email mail cap
 /// suppresses it, in which case nothing is created or sent.
 /// </summary>
@@ -103,7 +103,7 @@ internal sealed class AccessRequestService(
 internal sealed record MagicLinkSignIn(Guid UserId, string Next);
 
 /// <summary>
-/// Magic-link sign-in and new-account confirmation (design Decision 6). The token is
+/// Magic-link sign-in and new-account confirmation. The token is
 /// consumed only on an explicit submit, and consuming it and applying its effect happen
 /// in one transaction: confirming a new account revokes every session and one-time
 /// token of that user; signing in consumes only this link. An unconfirmed user with a
@@ -283,7 +283,7 @@ internal static class AccountRevocation
 }
 
 /// <summary>
-/// Logout (design Decision 5): deletes the presented session's whole reissue lineage
+/// Logout: deletes the presented session's whole reissue lineage
 /// and clears the cookie. Other browsers of the same user keep their sessions.
 /// </summary>
 internal sealed class SessionEndService(

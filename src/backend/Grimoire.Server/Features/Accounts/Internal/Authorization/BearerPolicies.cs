@@ -8,8 +8,8 @@ using OpenIddict.Abstractions;
 namespace Grimoire.Server.Features.Accounts.Internal.Authorization;
 
 /// <summary>
-/// The seven <c>ApiScope:&lt;scope&gt;</c> policies and the <c>/api/v1</c> failure writer
-/// (design Decision 13, Task 6.5). <c>AccountsModule</c> calls this after the provider and
+/// The seven <c>ApiScope:&lt;scope&gt;</c> policies and the <c>/api/v1</c> failure writer.
+/// <c>AccountsModule</c> calls this after the provider and
 /// validation are registered.
 /// <list type="bullet">
 /// <item>Each scope policy authenticates only the OpenIddict validation scheme, requires
@@ -78,8 +78,8 @@ internal sealed class ApiScopeHandler : AuthorizationHandler<ApiScopeRequirement
 /// <item>no resolved bearer user (no token, an invalid token, or a deleted user): <c>401</c>
 /// <c>invalid_token</c>;</item>
 /// <item>a missing scope: <c>403</c> <c>insufficient_scope</c> listing the failed
-/// requirements' scopes. A scope failure wins over an administrator failure, as in
-/// Phoenix, where the scope plug ran first;</item>
+/// requirements' scopes. A scope failure wins over an administrator failure,
+/// because the scope check runs first;</item>
 /// <item>a non-administrator: the administrator <c>403</c>;</item>
 /// <item>anything else, such as a missing product capability: the generic <c>403</c>.</item>
 /// </list>

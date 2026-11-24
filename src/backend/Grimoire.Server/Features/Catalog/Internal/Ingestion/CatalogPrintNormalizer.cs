@@ -5,8 +5,8 @@ using Grimoire.Server.Features.Catalog.Internal.Rules;
 namespace Grimoire.Server.Features.Catalog.Internal.Ingestion;
 
 /// <summary>
-/// One normalized print: the business columns of a <c>catalog_prints</c> row, as Phoenix
-/// <c>print_row/4</c> builds them. <c>catalog_import_id</c>, <c>inserted_at</c>, and
+/// One normalized print: the business columns of a <c>catalog_prints</c> row.
+/// <c>catalog_import_id</c>, <c>inserted_at</c>, and
 /// <c>updated_at</c> are the database half's. <see cref="VariationRootPrintId"/> is the
 /// streaming value; the variation pass replaces it (see <see cref="CatalogFinalizePlan"/>).
 /// </summary>
@@ -50,21 +50,20 @@ internal sealed record NormalizedCatalogPrint(
     ReadOnlyMemory<byte> Payload);
 
 /// <summary>
-/// Phoenix <c>Dataset.missing_required_fields/1</c> and <c>print_row/4</c>, with the
-/// helpers they call (<c>face_names/1</c>, <c>image_uri/1</c>, <c>search_text/2</c>,
-/// <c>price_value/2</c>, <c>finish_available?/2</c>, and the variation fields).
+/// The required-field check and the print row: face names, image URI, search text, prices,
+/// finish availability, and the variation fields.
 /// </summary>
 /// <remarks>
-/// Where Phoenix would raise (a non-object <c>prices</c>, an unparsable price) or its
-/// insert would fail (a malformed UUID, a non-string text column), normalization throws
-/// <see cref="CatalogSourceFormatException"/>, which fails the import as it did there.
+/// A source that cannot be stored (a non-object <c>prices</c>, an unparsable price, a
+/// malformed UUID, a non-string text column) makes normalization throw
+/// <see cref="CatalogSourceFormatException"/>, which fails the import.
 /// </remarks>
 internal static class CatalogPrintNormalizer
 {
     private static readonly string[] RequiredFields = ["id", "oracle_id", "name", "set", "collector_number"];
 
     /// <summary>
-    /// The required fields that are absent, not strings, or empty, in Phoenix's order.
+    /// The required fields that are absent, not strings, or empty, in their fixed order.
     /// An empty result means the payload is valid.
     /// </summary>
     public static IReadOnlyList<string> MissingRequiredFields(ProviderPayload payload)
@@ -81,7 +80,7 @@ internal static class CatalogPrintNormalizer
         return missing ?? (IReadOnlyList<string>)[];
     }
 
-    /// <summary>The skip reason Phoenix records: <c>"missing " &lt;&gt; Enum.join(fields, ", ")</c>.</summary>
+    /// <summary>The skip reason: <c>"missing "</c> followed by the fields joined by <c>", "</c>.</summary>
     public static string SkipReason(IReadOnlyList<string> missingFields)
     {
         return "missing " + string.Join(", ", missingFields);
@@ -143,7 +142,7 @@ internal static class CatalogPrintNormalizer
             rawPayload);
     }
 
-    /// <summary><c>search_text/2</c>: the name and face names joined by spaces, lowercased, then trimmed.</summary>
+    /// <summary>The name and face names joined by spaces, lowercased, then trimmed.</summary>
     public static string SearchText(string name, IReadOnlyList<string> faceNames)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -152,7 +151,7 @@ internal static class CatalogPrintNormalizer
         return UnicodeWhitespace.Trim(CatalogText.Downcase(string.Join(' ', [name, .. faceNames])));
     }
 
-    /// <summary><c>face_names/1</c>: each face's non-null <c>name</c>, without repeats, in order.</summary>
+    /// <summary>Each face's non-null <c>name</c>, without repeats, in order.</summary>
     private static List<string> FaceNames(ProviderPayload payload, FieldContext context)
     {
         if (payload.Get("card_faces") is not { ValueKind: JsonValueKind.Array } faces)
@@ -180,7 +179,7 @@ internal static class CatalogPrintNormalizer
     }
 
     /// <summary>
-    /// <c>image_uri/1</c>: a top-level <c>image_uris</c> object with a <c>normal</c> key
+    /// A top-level <c>image_uris</c> object with a <c>normal</c> key
     /// wins, even when that value is null; otherwise the first face with a truthy
     /// <c>image_uris.normal</c>.
     /// </summary>
@@ -209,9 +208,9 @@ internal static class CatalogPrintNormalizer
     }
 
     /// <summary>
-    /// <c>price_value/2</c>: <c>Map.get(payload, "prices", %{})</c>, then a null or empty
-    /// value is <see langword="null"/>, and anything else is <c>Decimal.new(to_string(v))</c>.
-    /// A present <c>prices</c> that is not an object raises, as <c>Map.get/2</c> did. The
+    /// A price from the <c>prices</c> object (an absent one reads as empty): a null or empty
+    /// value is <see langword="null"/>, and anything else is the decimal of its text.
+    /// A present <c>prices</c> that is not an object fails the import. The
     /// pricing refresh reads prices through this rule too, so the two never disagree.
     /// </summary>
     internal static decimal? Price(ProviderPayload payload, string key, int elementIndex)
@@ -243,8 +242,8 @@ internal static class CatalogPrintNormalizer
                     return ParseDecimal(raw, context, key);
                 }
 
-                // A JSON float decodes to an Erlang float, whose to_string/1 always keeps
-                // a fractional digit, so Decimal.new/1 never yields scale 0 for it.
+                // A JSON float is parsed from its shortest round-trip text, and a scale-0 result
+                // gains one fractional digit, so a float never yields scale 0.
                 var shortest = number.GetDouble().ToString("R", CultureInfo.InvariantCulture);
                 var parsed = ParseDecimal(shortest, context, key);
                 return parsed.Scale == 0 ? parsed + 0.0m : parsed;
@@ -265,7 +264,7 @@ internal static class CatalogPrintNormalizer
     }
 
     /// <summary>
-    /// <c>finish_available?/2</c>: listed in <c>finishes</c>, or else the legacy
+    /// Whether a finish is available: listed in <c>finishes</c>, or else the older
     /// <c>nonfoil</c>, <c>foil</c>, or same-named boolean is <c>true</c>. The pricing refresh
     /// reads finish flags through this rule too.
     /// </summary>
@@ -280,7 +279,7 @@ internal static class CatalogPrintNormalizer
         return payload.IsTrue(finish);
     }
 
-    /// <summary><c>normalize_optional_uuid/1</c>: null and the empty string are absent.</summary>
+    /// <summary>Null and the empty string are absent.</summary>
     private static Guid? NormalizeOptionalUuid(JsonElement? value, FieldContext context, string field)
     {
         return value is { ValueKind: JsonValueKind.String } text && text.ValueEquals(string.Empty)
@@ -323,13 +322,13 @@ internal static class CatalogPrintNormalizer
             return value is { } present ? NullableString(present, field) : null;
         }
 
-        /// <summary>The value for an Elixir <c>||</c> fallback: null and false fall through.</summary>
+        /// <summary>The value for a truthy fallback: null and false fall through.</summary>
         public string? TruthyString(ProviderPayload payload, string field)
         {
             return payload.GetTruthy(field) is { } value ? NullableString(value, field) : null;
         }
 
-        /// <summary><c>Dataset.parse_date/1</c>: a non-string raises in Phoenix.</summary>
+        /// <summary>A date field: a non-string fails the import.</summary>
         public DateOnly? Date(JsonElement? value, string field)
         {
             return value switch

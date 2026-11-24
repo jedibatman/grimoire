@@ -28,7 +28,7 @@ internal enum ExternalApprovalConsumption
 
 /// <summary>
 /// The silent per-email mail cap for approval mails: the access-request cap's mechanism
-/// and limits (design Decision 17), with its own count, so approval mails and magic-link
+/// and limits, with its own count, so approval mails and magic-link
 /// sends never use up each other's allowance.
 /// </summary>
 internal sealed class ExternalApprovalMailCap(IOptionsMonitor<AccountsOptions> options, TimeProvider time) : IDisposable
@@ -55,7 +55,7 @@ internal enum ExternalUnlinkOutcome
 }
 
 /// <summary>
-/// Reconciliation by validated issuer and subject (design Decision 9), the 15-minute
+/// Reconciliation by validated issuer and subject, the 15-minute
 /// approval link, and unlinking. Every path that issues a session or changes a user's
 /// identities takes the user row's <c>FOR NO KEY UPDATE</c> lock before any lineage
 /// lock, and a request that acts for a signed-in session confirms after that lock that
@@ -650,7 +650,7 @@ internal sealed class ExternalIdentityService(
             return new ExternalClaimView(email, verified);
         }
 
-        /// <summary>The Phoenix truthy set: <c>true</c>, <c>"true"</c>, <c>"TRUE"</c>, <c>1</c>, and <c>"1"</c>.</summary>
+        /// <summary>The values an upstream claim may use for true: <c>true</c>, <c>"true"</c>, <c>"TRUE"</c>, <c>1</c>, and <c>"1"</c>.</summary>
         public static bool IsTruthy(JsonElement value)
         {
             return value.ValueKind switch

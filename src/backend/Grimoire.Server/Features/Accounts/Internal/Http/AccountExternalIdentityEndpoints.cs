@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace Grimoire.Server.Features.Accounts.Internal.Http;
 
 /// <summary>
-/// The external-identity JSON endpoints under <c>/app-api/account</c> (design Decision 9).
+/// The external-identity JSON endpoints under <c>/app-api/account</c>.
 /// <list type="bullet">
 /// <item><c>POST /app-api/account/external-approvals/preview</c>: anonymous, its own per-IP
 /// rate limit, and exempt from the expected-user header. It returns only the provider

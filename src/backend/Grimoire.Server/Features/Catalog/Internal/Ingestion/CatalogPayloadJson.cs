@@ -7,21 +7,21 @@ using System.Text.Json;
 namespace Grimoire.Server.Features.Catalog.Internal.Ingestion;
 
 /// <summary>
-/// Erlang's <c>:erlang.float_to_binary(f, [:short])</c>, which Jason uses to encode a float:
-/// the shortest round-trip digits, written in plain form (<c>"1234.5"</c>, <c>"0.0001"</c>)
+/// The short float form of stored catalog payloads: the shortest round-trip digits, written in
+/// plain form (<c>"1234.5"</c>, <c>"0.0001"</c>)
 /// unless the scientific form (<c>"1.0e3"</c>, <c>"1.2e-4"</c>) is strictly shorter or the
 /// magnitude is at least 2^53 (<c>"9.007199254740992e15"</c>).
 /// </summary>
 internal static class ShortestFloatText
 {
-    /// <summary>2^53, the magnitude from which Erlang always writes the scientific form.</summary>
+    /// <summary>2^53, the magnitude from which the scientific form is always written.</summary>
     private const double IntegerPrecisionLimit = 9007199254740992.0;
 
     public static string Format(double value)
     {
         if (!double.IsFinite(value))
         {
-            throw new ArgumentOutOfRangeException(nameof(value), value, "An Erlang float is finite.");
+            throw new ArgumentOutOfRangeException(nameof(value), value, "A payload float is finite.");
         }
 
         // .NET's "R" is the shortest round-trip form, as plain digits or d.dddE+xx.
@@ -79,7 +79,7 @@ internal static class ShortestFloatText
             plainForm = "0." + new string('0', -scientific - 1) + significant;
         }
 
-        // Erlang writes a value of magnitude 2^53 or more in scientific form even when the plain
+        // A value of magnitude 2^53 or more is written in scientific form even when the plain
         // form is shorter, because not every integer that large is representable.
         var forceScientific = Math.Abs(value) >= IntegerPrecisionLimit;
         return sign + (!forceScientific && plainForm.Length <= scientificForm.Length ? plainForm : scientificForm);
@@ -87,10 +87,10 @@ internal static class ShortestFloatText
 }
 
 /// <summary>
-/// The raw payload Phoenix would have stored. Phoenix decodes each card with Jason and
-/// Postgrex re-encodes the map with Jason, so every JSON float reaches <c>jsonb</c> in Erlang's
-/// short form (<c>1000000.0</c> becomes <c>1.0e6</c>), and PostgreSQL's <c>numeric</c> keeps
-/// that form's scale. Strings, integers, key order, and whitespace already normalize the same
+/// The raw payload in its stored form. Every JSON float is stored in the short form of
+/// <see cref="ShortestFloatText"/> (<c>1000000.0</c> becomes <c>1.0e6</c>), and PostgreSQL's
+/// <c>numeric</c> keeps that form's scale, so every stored payload writes a float one way.
+/// Strings, integers, key order, and whitespace already normalize the same
 /// way in <c>jsonb</c>, so only a float whose source text differs from its short form needs a
 /// rewrite; every other payload is staged byte for byte.
 /// </summary>
@@ -105,7 +105,7 @@ internal static class CatalogPayloadJson
         SkipValidation = true
     };
 
-    /// <summary>The payload with each float in Erlang's short form; the input itself when none differs.</summary>
+    /// <summary>The payload with each float in its short form; the input itself when none differs.</summary>
     public static ReadOnlyMemory<byte> Canonicalize(ReadOnlyMemory<byte> utf8Json)
     {
         return NeedsRewrite(utf8Json.Span) ? Rewrite(utf8Json.Span) : utf8Json;

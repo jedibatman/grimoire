@@ -77,7 +77,7 @@ internal static class AccountLocales
 }
 
 /// <summary>
-/// The silent per-email mail cap (design Decision 17): at most N mails per normalized
+/// The silent per-email mail cap: at most N mails per normalized
 /// email per window. Emails are keyed by a keyed digest under a per-process random key,
 /// so the table holds no address. Known and unknown emails are counted alike. A
 /// refused send changes nothing, so every earlier unexpired link stays valid.

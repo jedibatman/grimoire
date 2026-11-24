@@ -4,9 +4,8 @@ namespace Grimoire.Server.Infrastructure.Diagnostics;
 
 /// <summary>
 /// Catalog administrator-action events, in the <c>1520</c>–<c>1549</c> sub-block of the
-/// catalog operations block (migrate-catalog-ingestion-operations design Decision 13): the
-/// import and pricing enqueues of the API, browser, and <c>catalog-sync</c> seams, their
-/// refusals, and console loads. Lane T owns this file. Job retry and cancel keep
+/// catalog operations block: the import and pricing enqueues of the API, browser, and
+/// <c>catalog-sync</c> seams, their refusals, and console loads. Job retry and cancel keep
 /// <c>1610 JobAdministratorAction</c>. Events carry the transport, job id, source kind, fixed
 /// outcome and field tokens, and whether a file was named: never a payload, a request body, a
 /// server-local path, or connection details.

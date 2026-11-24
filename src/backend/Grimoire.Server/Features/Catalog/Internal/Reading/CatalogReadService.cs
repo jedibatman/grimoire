@@ -7,9 +7,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Grimoire.Server.Features.Catalog.Internal.Reading;
 
 /// <summary>
-/// The catalog read service both transports call. It reads the target-owned catalog
-/// through <see cref="CatalogDbContext"/> without tracking, ports Phoenix's search,
-/// grouping, and presentation, and evaluates every date rule against the injected clock's UTC date.
+/// The catalog read service both transports call. It reads the app-owned catalog
+/// through <see cref="CatalogDbContext"/> without tracking, runs search, grouping, and
+/// presentation, and evaluates every date rule against the injected clock's UTC date.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -166,8 +166,8 @@ internal sealed class CatalogReadService(
         return ReadAsync(
             async context =>
             {
-                // Newest release first, as Phoenix's `desc: s.released_at` intended, with
-                // PostgreSQL's default for DESC stated: undated sets come first.
+                // Newest release first, with PostgreSQL's default for DESC stated: undated
+                // sets come first.
                 var sets = await context.Sets
                     .Where(set => context.Prints.Any(print =>
                         print.SetCode == set.Code &&
@@ -198,8 +198,7 @@ internal sealed class CatalogReadService(
     }
 
     /// <summary>
-    /// Non-special Oracle concepts' type lines, as Phoenix
-    /// <c>list_mtg_card_type_filter_options/0</c> selected them.
+    /// Non-special Oracle concepts' type lines, the source of the type filter options.
     /// </summary>
     internal const string FilterTypeLinesSql = """
         SELECT c.payload ->> 'type_line' AS "Value"
@@ -273,7 +272,7 @@ internal sealed class CatalogReadService(
                 request.Mode));
     }
 
-    /// <summary>A SQL <c>count(*)</c> is 64-bit; the frozen meta fields are 32-bit.</summary>
+    /// <summary>A SQL <c>count(*)</c> is 64-bit; the meta fields are 32-bit.</summary>
     internal static int ClampToInt32(long value)
     {
         return (int)Math.Clamp(value, 0, int.MaxValue);

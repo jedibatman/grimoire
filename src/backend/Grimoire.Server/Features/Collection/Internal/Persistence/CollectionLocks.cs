@@ -5,7 +5,7 @@ using NpgsqlTypes;
 namespace Grimoire.Server.Features.Collection.Internal.Persistence;
 
 /// <summary>
-/// The per-owner mutation lock (migrate-collection design Decision 5): a transaction-scoped
+/// The per-owner mutation lock: a transaction-scoped
 /// advisory lock on the two-integer key (<see cref="Namespace"/>, <c>hashtext(owner)</c>), so
 /// every create, update, and delete of one owner serializes. A hash collision only
 /// serializes two owners. The two-integer key space never collides with the catalog write
@@ -39,8 +39,7 @@ internal static class CollectionLocks
 }
 
 /// <summary>
-/// The places the failure-injection suite (migrate-collection design Decisions 5, 10, and
-/// 13) can stop, fail, or hold a collection mutation. Production uses
+/// The places the failure-injection suite can stop, fail, or hold a collection mutation. Production uses
 /// <see cref="NoCollectionFaults"/>, which does nothing.
 /// </summary>
 internal enum CollectionFaultPoint

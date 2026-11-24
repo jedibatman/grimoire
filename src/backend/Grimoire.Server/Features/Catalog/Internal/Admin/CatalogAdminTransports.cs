@@ -6,7 +6,7 @@ using SummaryRecord = Grimoire.Server.Features.Catalog.Internal.Summaries.Catalo
 
 namespace Grimoire.Server.Features.Catalog.Internal.Admin;
 
-// Transport DTOs for the two administrator transports (design Decision 11). Their type names
+// Transport DTOs for the two administrator transports. Their type names
 // are the OpenAPI schema names: the public /api/v1 document gets the snake_case
 // CatalogImportRequest and CatalogRefreshJobSummary, and the application document gets the
 // camelCase Admin* records. Each is a field-for-field copy of the internal records under

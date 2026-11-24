@@ -26,8 +26,7 @@ internal sealed record CollectionValuedGroup(
 }
 
 /// <summary>
-/// Attaches catalog prints and valuation to grouped rows (Phoenix
-/// <c>attach_catalog_prints_and_valuation/1</c>) and builds the representations both
+/// Attaches catalog prints and valuation to grouped rows and builds the representations both
 /// transports and the published contracts return. Prints are read only through
 /// <see cref="ICatalogPrintLookup"/>; Collection never joins catalog tables.
 /// </summary>

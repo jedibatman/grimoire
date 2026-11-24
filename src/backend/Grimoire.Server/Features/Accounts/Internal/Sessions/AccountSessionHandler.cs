@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 namespace Grimoire.Server.Features.Accounts.Internal.Sessions;
 
 /// <summary>
-/// The Accounts session authentication handler (design Decision 2). It reads the
+/// The Accounts session authentication handler. It reads the
 /// protected cookie, looks up the key's digest with the persisted user, and builds the
 /// principal. A tampered, unknown, expired, or deleted session is anonymous. A row at
 /// least seven days old is reissued once, by the single request that wins the update;

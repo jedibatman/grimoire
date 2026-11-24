@@ -4,7 +4,7 @@ using Grimoire.Server.Features.Contracts;
 
 namespace Grimoire.Server.Features.Catalog.Internal.Rules;
 
-/// <summary>Date display, ported from Phoenix <c>Localization.format_date/2</c>.</summary>
+/// <summary>Localized date display.</summary>
 internal sealed class DateDisplayProductRule : IProductRule
 {
     private static readonly string[] MonthAbbreviations =

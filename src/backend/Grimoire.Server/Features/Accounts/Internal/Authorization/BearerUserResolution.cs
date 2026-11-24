@@ -10,8 +10,8 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace Grimoire.Server.Features.Accounts.Internal.Authorization;
 
 /// <summary>
-/// The persisted user a request resolved, whichever scheme authenticated it (design
-/// Decision 13). Administrator status, tier, and locale are the database's values at
+/// The persisted user a request resolved, whichever scheme authenticated it.
+/// Administrator status, tier, and locale are the database's values at
 /// resolution time, never a claim's.
 /// </summary>
 internal sealed record RequestUser(Guid UserId, bool IsAdministrator, string ProductTier, string? Locale);

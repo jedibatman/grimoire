@@ -23,11 +23,11 @@ internal abstract record CollectionMutationOutcome
 
     /// <summary>
     /// An owned copy was addressed but the present <c>card</c> member is <c>null</c> or not
-    /// an object: Phoenix's Ecto cast error, <c>400</c> after ownership (design Decision 7).
+    /// an object: a cast error, <c>400</c> after ownership.
     /// </summary>
     public sealed record MalformedCard : CollectionMutationOutcome;
 
-    /// <summary>Field errors keyed by snake_case field, each in Phoenix's message order.</summary>
+    /// <summary>Field errors keyed by snake_case field, each field's newest message first.</summary>
     public sealed record Invalid(IReadOnlyDictionary<string, IReadOnlyList<string>> Errors) : CollectionMutationOutcome;
 
     /// <summary>A deadlock or re-verification retry ran out (event 1714).</summary>
@@ -38,7 +38,7 @@ internal abstract record CollectionMutationOutcome
 }
 
 /// <summary>
-/// The one collection mutation service both transports call (design Decision 3). Callers
+/// The one collection mutation service both transports call. Callers
 /// have already passed the collection gate, the body envelope, and the identifier checks;
 /// the service decides ownership, then (on update) the <c>card</c> member's type, then
 /// validation. The owner is always the caller's own user id.

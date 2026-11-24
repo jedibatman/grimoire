@@ -13,8 +13,7 @@ using Microsoft.OpenApi;
 namespace Grimoire.Server.Features.Collection.Internal.Http;
 
 /// <summary>
-/// The two collection transports over one read service and one mutation service (design
-/// Decision 7):
+/// The two collection transports over one read service and one mutation service:
 /// <list type="bullet">
 /// <item><c>/api/v1/cards/**</c> for bearer clients, through the <c>ApiScope:cards:read</c>
 /// and <c>ApiScope:cards:write</c> policies and the public <c>errors</c> envelope, in the
@@ -401,7 +400,7 @@ internal static class CollectionEndpoints
     }
 
     /// <summary>
-    /// The collection gate (design Decision 2). Scope has already been checked by the
+    /// The collection gate. Scope has already been checked by the
     /// endpoint's policy, so an unauthorized caller never reaches it. The state is recorded
     /// for the request completion event either way.
     /// </summary>
@@ -430,7 +429,7 @@ internal static class CollectionEndpoints
 
     /// <summary>
     /// <c>value_desc</c> exactly, or the default order for anything else. A repeated
-    /// parameter keeps its last value, as Phoenix's query decoding does.
+    /// parameter keeps its last value.
     /// </summary>
     internal static CollectionSort BindSort(StringValues values) =>
         values.Count > 0 && values[^1] == "value_desc" ? CollectionSort.ValueDesc : CollectionSort.NameIdentity;
@@ -461,7 +460,7 @@ internal static class CollectionEndpoints
 
     private static RouteHandlerBuilder WithPublicOperationId(this RouteHandlerBuilder builder, string operationId)
     {
-        // Phoenix's operation identifiers. WithName would also set an endpoint name, which
+        // The public operation identifiers. WithName would also set an endpoint name, which
         // must be unique across both transports.
         return builder.AddOpenApiOperationTransformer((operation, _, _) =>
         {

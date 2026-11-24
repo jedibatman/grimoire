@@ -10,8 +10,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Grimoire.Server.Features.Operations.Internal.Jobs;
 
 /// <summary>
-/// Opens Operations contexts: on the mode's own target-database connection, or joined to a
-/// caller's connection and transaction (design Decision 6). Both carry the gate-aware
+/// Opens Operations contexts: on the mode's own database connection, or joined to a
+/// caller's connection and transaction. Both carry the gate-aware
 /// interceptor, so no job state is read or written before the readiness gate opens.
 /// </summary>
 internal sealed class OperationsContexts(
@@ -48,7 +48,7 @@ internal sealed class OperationsContexts(
 /// <summary>Row reads and the bounded error entries of <c>grimoire_operations.jobs</c>.</summary>
 internal static class JobRows
 {
-    /// <summary>Each recorded error is bounded to this many characters (design Decision 5).</summary>
+    /// <summary>Each recorded error is bounded to this many characters.</summary>
     public const int MaxErrorLength = 2000;
 
     /// <summary>The incomplete states, as the partition index's predicate lists them.</summary>

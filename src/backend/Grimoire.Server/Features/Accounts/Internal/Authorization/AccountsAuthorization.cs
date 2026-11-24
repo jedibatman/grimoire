@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 namespace Grimoire.Server.Features.Accounts.Internal.Authorization;
 
 /// <summary>
-/// Scheme separation and the server-side policies (design Decision 13):
+/// Scheme separation and the server-side policies:
 /// <list type="bullet">
 /// <item>the default scheme is a policy scheme that forwards <c>/app-api/**</c> to the
 /// Accounts session scheme, <c>/api/v1/**</c> to OpenIddict bearer validation (except an

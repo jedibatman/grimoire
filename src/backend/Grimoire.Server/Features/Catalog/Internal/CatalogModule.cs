@@ -18,8 +18,8 @@ internal sealed class CatalogModule : IFeatureModule
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        // The catalog owns its six target tables: the context on the runtime mode's
-        // target connection, the migrate step that creates, upgrades, or verifies them,
+        // The catalog owns its six tables: the context on the runtime mode's
+        // connection, the migrate step that creates, upgrades, or verifies them,
         // their ownership in the fact check, and the readiness rule.
         services.AddDbContextFactory<CatalogDbContext>((serviceProvider, options) =>
         {
@@ -47,17 +47,17 @@ internal sealed class CatalogModule : IFeatureModule
         services.AddSingleton<ICatalogReadService, CatalogReadService>();
         services.AddSingleton<IDisplayLocaleResolver, DisplayLocaleResolver>();
 
-        // The contracts the collection consumes (migrate-collection design Decision 3).
+        // The contracts the collection consumes.
         services.AddSingleton<ICatalogPrintLookup, CatalogPrintLookup>();
         services.AddSingleton<ICatalogDisplayFormatting, CatalogDisplayFormatting>();
         services.AddSingleton<ICatalogPricingFreshness, CatalogPricingFreshnessReader>();
 
-        // Catalog operations (task 4.1): each Slice 4 lane composes its own services,
-        // job kinds, and schedules behind one call, so neither edits this module.
+        // Catalog operations: ingestion and recurring work each compose their own services,
+        // job kinds, and schedules behind one call.
         services.AddCatalogIngestion();
         services.AddCatalogRecurringWork();
 
-        // The administrator transports and commands (task 5.1), composed the same way.
+        // The administrator transports and commands, composed the same way.
         services.AddCatalogAdmin();
     }
 

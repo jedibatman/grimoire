@@ -30,7 +30,7 @@ internal enum AuthorizationErrorKind
 }
 
 /// <summary>
-/// The local authorization error page (design Decision 12): server-rendered HTML with
+/// The local authorization error page: server-rendered HTML with
 /// status <c>400</c> and fixed copy chosen by error kind. It reflects no request value, redirects nowhere, and is not an SPA route.
 /// The framing, referrer, and caching headers come from
 /// <see cref="ResponseSecurity"/>, which covers every authorization path; this page

@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore.Design;
 namespace Grimoire.Server.Features.Collection.Internal.Persistence;
 
 /// <summary>
-/// The Collection context (design Decision 3). It maps the target-owned
-/// <c>public.cards</c> on the target platform connection of the runtime mode and excludes it
+/// The Collection context. It maps the app-owned
+/// <c>public.cards</c> on the platform connection of the runtime mode and excludes it
 /// from EF Core migrations: only <see cref="CollectionShapeStep"/> creates or verifies it.
 /// It has no migrations of its own and maps no catalog table; Collection reads the catalog
 /// only through the published Catalog contracts.
@@ -42,7 +42,7 @@ internal sealed class CollectionDbContext(DbContextOptions<CollectionDbContext> 
 }
 
 /// <summary>
-/// One copy row of <c>public.cards</c>. Phoenix stores one row per copy with
+/// One copy row of <c>public.cards</c>. The table stores one row per copy with
 /// <c>quantity = 1</c>; a group is the rows sharing the owner and the eight grouping fields.
 /// Timestamps hold UTC as <c>timestamp(0) without time zone</c>.
 /// </summary>
@@ -92,7 +92,7 @@ internal static class CollectionDbContextOptions
 internal sealed class CollectionDbContextDesignTimeFactory : IDesignTimeDbContextFactory<CollectionDbContext>
 {
     private const string DesignTimeConnectionString =
-        "Host=localhost;Port=55433;Database=grimoire;Username=grimoire";
+        "Host=localhost;Port=55434;Database=grimoire;Username=grimoire";
 
     public CollectionDbContext CreateDbContext(string[] args)
     {

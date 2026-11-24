@@ -4,7 +4,7 @@ using Grimoire.Server.Features.Catalog.Internal.Http;
 namespace Grimoire.Server.Features.Catalog.Internal.Reading;
 
 /// <summary>
-/// The one catalog read service both transports call (design Decision 6). The endpoints
+/// The one catalog read service both transports call. The endpoints
 /// check scope, readiness, and the bound input first, so every call here runs against a
 /// ready catalog with validated input. Each operation takes the bound request, the
 /// resolved display locale (<see cref="DisplayLocales"/>), and the request's cancellation.

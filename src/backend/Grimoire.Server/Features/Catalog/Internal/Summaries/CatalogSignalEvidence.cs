@@ -6,8 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Grimoire.Server.Features.Catalog.Internal.Summaries;
 
 /// <summary>
-/// One refresh signal evaluation as the console shows it (Phoenix
-/// <c>summarize_catalog_signal_evaluation/2</c>), with its linked snapshot job's summary when
+/// One refresh signal evaluation as the console shows it, with its linked snapshot job's summary when
 /// that job still exists.
 /// </summary>
 internal sealed record CatalogSignalEvidence(
@@ -32,7 +31,7 @@ internal interface ICatalogSignalEvidenceReader
 }
 
 /// <summary>
-/// Phoenix <c>list_recent_catalog_signal_evaluation_summaries/1</c>: the newest evaluations by
+/// The recent signal evaluations: the newest evaluations by
 /// <c>evaluated_at DESC</c> then <c>inserted_at DESC</c>, each with its snapshot job (only a
 /// <c>catalog.refresh</c> job) and that job's import.
 /// </summary>

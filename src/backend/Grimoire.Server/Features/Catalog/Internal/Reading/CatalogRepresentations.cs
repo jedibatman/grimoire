@@ -4,12 +4,9 @@ using Grimoire.Server.Http;
 
 namespace Grimoire.Server.Features.Catalog.Internal.Reading;
 
-// The catalog wire representations both transports serialize (design Decision 5). They
-// follow Phoenix's CatalogJSON field by field. Every member names its snake_case JSON
-// name explicitly, so the global camelCase policy never applies and the generated
+// The catalog wire representations both transports serialize. Every member names its
+// snake_case JSON name explicitly, so the global camelCase policy never applies and the generated
 // schemas and the wire cannot disagree. The type names are the OpenAPI schema names.
-//
-// The records are frozen at Slice 2: Slice 3 lanes fill them but do not change them.
 
 /// <summary><c>GET .../cards</c>: one page of Oracle-card summaries.</summary>
 internal sealed record CatalogSearchResponse(
@@ -63,7 +60,7 @@ internal sealed record CatalogIndividualPrintResponse(
 internal sealed record CatalogFilterOptionsResponse(
     [property: JsonPropertyName("data")] CatalogFilterOptions Data);
 
-/// <summary>One search result: Phoenix <c>oracle_summary/2</c>.</summary>
+/// <summary>One search result.</summary>
 internal sealed record CatalogOracleCardSummary
 {
     [JsonPropertyName("id")]
@@ -145,7 +142,7 @@ internal sealed record CatalogOracleCardSummary
     public required IReadOnlyList<CatalogCardFace> CardFaces { get; init; }
 }
 
-/// <summary>Oracle-card detail: Phoenix <c>oracle_detail/2</c>.</summary>
+/// <summary>Oracle-card detail.</summary>
 internal sealed record CatalogOracleCardDetail
 {
     [JsonPropertyName("id")]
@@ -230,7 +227,7 @@ internal sealed record CatalogOracleCardDetail
 }
 
 /// <summary>
-/// The print representation: Phoenix <c>print_summary/2</c>. Search results, families,
+/// The print representation. Search results, families,
 /// variations, and special prints all use it; <see cref="CatalogIndividualPrint"/> adds
 /// the purchase links and payload.
 /// </summary>
@@ -349,7 +346,7 @@ internal record CatalogPrint
     public required IReadOnlyList<CatalogCardFace> CardFaces { get; init; }
 }
 
-/// <summary>Individual print detail: Phoenix <c>print_detail/2</c>.</summary>
+/// <summary>Individual print detail.</summary>
 internal sealed record CatalogIndividualPrint : CatalogPrint
 {
     /// <summary>The provider's purchase links as stored; empty when none are stored.</summary>
@@ -468,7 +465,7 @@ internal sealed record CatalogOracleTextSegment(
 /// symbol, no image, its own text as the English description, mana representation, and
 /// no mana value. A symbol found in the symbology copy is a
 /// <see cref="CatalogKnownSymbolToken"/>, which also carries the copy's other keys,
-/// each present even when <c>null</c>, as Phoenix's merge does.
+/// each present even when <c>null</c>.
 /// </summary>
 [JsonDerivedType(typeof(CatalogKnownSymbolToken))]
 internal record CatalogSymbolToken(
@@ -513,7 +510,7 @@ internal sealed record CatalogLegalityRow(
     [property: JsonPropertyName("status")] string Status,
     [property: JsonPropertyName("display_status")] string DisplayStatus);
 
-/// <summary>Grouped prints: Phoenix <c>prints/1</c>.</summary>
+/// <summary>Grouped prints.</summary>
 internal sealed record CatalogGroupedPrints(
     [property: JsonPropertyName("oracle_card_id")] Guid OracleCardId,
     [property: JsonPropertyName("featured_print_id")] Guid? FeaturedPrintId,
@@ -527,7 +524,7 @@ internal sealed record CatalogPrintFamily(
     [property: JsonPropertyName("variations")] IReadOnlyList<CatalogPrint> Variations);
 
 /// <summary>
-/// The browser filter options (design Decision 4). The color toggles are fixed
+/// The browser filter options. The color toggles are fixed
 /// (W, U, B, R, G, C) and are not served.
 /// </summary>
 internal sealed record CatalogFilterOptions(

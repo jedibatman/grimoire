@@ -8,7 +8,7 @@ using Npgsql;
 namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
 /// <summary>
-/// The catalog write lock (migrate-catalog-ingestion-operations design Decision 10): one
+/// The catalog write lock: one
 /// PostgreSQL transaction-scoped advisory lock, <c>pg_advisory_xact_lock(Key)</c>, that the
 /// import finalize, the seed bootstrap, and pricing take before they write catalog rows, so
 /// pricing can never resurrect a print an import just deleted. A second writer waits: a job
@@ -174,7 +174,7 @@ internal sealed class CatalogWriteLockTimeoutException : Exception
 
 /// <summary>
 /// Holds the catalog write lock for a run that commits its writes in chunks on other
-/// transactions (pricing, design Decision 9): its own <see cref="CatalogDbContext"/>,
+/// transactions (pricing): its own <see cref="CatalogDbContext"/>,
 /// connection, and transaction take the lock and do nothing else, and disposing the lease
 /// rolls that transaction back, releasing the lock. If the holding connection drops, the
 /// server releases the lock too, so the holder calls <see cref="EnsureHeldAsync"/> before

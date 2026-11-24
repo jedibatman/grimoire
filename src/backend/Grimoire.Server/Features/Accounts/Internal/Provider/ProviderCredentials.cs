@@ -12,7 +12,7 @@ internal sealed record ProviderKeys(RsaSecurityKey Signing, SymmetricSecurityKey
 
 /// <summary>
 /// The audited credentials, published once by the readiness check after the credential
-/// audit passes and before the gate opens (design Decision 10). The provider reads them
+/// audit passes and before the gate opens. The provider reads them
 /// only through <see cref="ProviderCredentialOptions"/>, so it never generates a key and
 /// never uses a development, ephemeral, or certificate key.
 /// </summary>

@@ -26,7 +26,7 @@ internal enum FailureOutcome
 }
 
 /// <summary>
-/// The attempt-guarded job writes of design Decision 6: the claim that stores the fire
+/// The attempt-guarded job writes: the claim that stores the fire
 /// instance id, and the final writes, each requiring the row to be <c>executing</c> at the
 /// trigger's attempt. A standalone final write (one outside a handler's business transaction)
 /// retries transient database errors up to three times; a failure that schedules the next
@@ -277,7 +277,7 @@ internal static class OperationsTransientErrors
 }
 
 /// <summary>
-/// Oban's default backoff (design Decision 6): <c>15 + 2^attempt</c> seconds after the failed
+/// The retry backoff: <c>15 + 2^attempt</c> seconds after the failed
 /// attempt, plus up to 10% added random jitter.
 /// </summary>
 internal static class JobBackoff

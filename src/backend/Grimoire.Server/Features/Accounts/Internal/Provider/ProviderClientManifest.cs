@@ -7,8 +7,8 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace Grimoire.Server.Features.Accounts.Internal.Provider;
 
 /// <summary>
-/// One <c>Identity:Clients:&lt;clientId&gt;</c> entry as configured (design Decisions 11
-/// and 12). Unknown keys are refused, so a misspelled setting cannot silently drop a
+/// One <c>Identity:Clients:&lt;clientId&gt;</c> entry as configured.
+/// Unknown keys are refused, so a misspelled setting cannot silently drop a
 /// redirect URI or a scope.
 /// </summary>
 internal sealed class ProviderClientManifestEntry

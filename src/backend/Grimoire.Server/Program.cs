@@ -229,12 +229,12 @@ try
 
     // Before authentication: OpenIddict validates a token request inside authentication,
     // so the /oauth/token limit must refuse first. Every policy keys only on the client
-    // address, so no other limit changes (design Decision 12).
+    // address, so no other limit changes.
     app.UseRateLimiter();
     app.UseAuthenticationWhenGateOpen();
     app.UseAuthorization();
 
-    // Target API, documentation, and health routes map before the SPA fallback. The
+    // API, documentation, and health routes map before the SPA fallback. The
     // documentation routes have more literal segments than /api/{**path}, so they outrank it.
     app.MapHealthEndpoints();
     app.MapPublicOpenApiDocument();

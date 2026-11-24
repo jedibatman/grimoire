@@ -20,7 +20,7 @@ internal sealed record OperationsSchedulerSettings(
 }
 
 /// <summary>
-/// The process's one Quartz.NET scheduler (design Decision 5), built on first use and only
+/// The process's one Quartz.NET scheduler, built on first use and only
 /// after the readiness gate opens. Web and the command modes only ever schedule through it
 /// inside enlisted transactions and never start it; the worker's hosted service alone calls
 /// <see cref="StartAsync"/>. <c>migrate</c> never resolves it.

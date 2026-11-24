@@ -3,10 +3,10 @@ using Grimoire.Server.Features.Catalog.Contracts;
 namespace Grimoire.Server.Features.Catalog.Internal.Rules;
 
 /// <summary>
-/// The Elixir string operations the Phoenix catalog relies on, where .NET's defaults
-/// differ. Product rules use these instead of the .NET equivalents so ported comparisons,
-/// case changes, and blank checks behave as Phoenix's did. The case mapping and binary
-/// order live in the published <see cref="TextCaseMapping"/>.
+/// The string operations the catalog relies on, where .NET's defaults differ. Product
+/// rules use these instead of the .NET equivalents so comparisons, case changes, and blank
+/// checks match the stored catalog text. The case mapping and binary order live in the
+/// published <see cref="TextCaseMapping"/>.
 /// </summary>
 internal static class CatalogText
 {

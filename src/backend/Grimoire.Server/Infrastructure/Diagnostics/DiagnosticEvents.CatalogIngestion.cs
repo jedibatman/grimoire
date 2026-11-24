@@ -2,9 +2,8 @@ namespace Grimoire.Server.Infrastructure.Diagnostics;
 
 /// <summary>
 /// Catalog ingestion events, in the <c>1550</c>–<c>1579</c> sub-block of the catalog
-/// operations block (migrate-catalog-ingestion-operations design Decision 13): the Scryfall
-/// source, source preparation, streaming, the import lifecycle, bootstrap, and the seed
-/// refresh. Lane I owns this file. Events carry counts, elapsed time, fixed outcome tokens,
+/// operations block: the Scryfall source, source preparation, streaming, the import
+/// lifecycle, bootstrap, and the seed refresh. Events carry counts, elapsed time, fixed outcome tokens,
 /// and base file names only: never payloads, file contents, full server-local paths, or set
 /// codes.
 /// </summary>

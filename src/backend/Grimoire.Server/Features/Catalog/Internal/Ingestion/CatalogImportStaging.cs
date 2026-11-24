@@ -4,7 +4,7 @@ using NpgsqlTypes;
 
 namespace Grimoire.Server.Features.Catalog.Internal.Ingestion;
 
-/// <summary>The command timeouts of an import's database work (design Decision 6: every command has its own).</summary>
+/// <summary>The command timeouts of an import's database work: every command has its own.</summary>
 internal static class CatalogImportTimeouts
 {
     /// <summary>A bulk statement: the COPY, a staging index, an upsert, or the stale deletion.</summary>
@@ -17,7 +17,7 @@ internal static class CatalogImportTimeouts
 }
 
 /// <summary>
-/// The session staging of one import (design Decision 7): temporary tables on the import's
+/// The session staging of one import: temporary tables on the import's
 /// own connection, written by binary <c>COPY</c> before the catalog write lock is taken.
 /// <c>catalog_stage_prints</c> holds every streamed print, raw payload included, and keeps
 /// only the last occurrence of a repeated print id; the variation roots, the Oracle
@@ -120,7 +120,7 @@ internal static class CatalogImportStaging
 
     /// <summary>
     /// Indexes staged prints by id and removes every occurrence of a repeated id except the
-    /// last (design Decision 10), so each print id is upserted once.
+    /// last, so each print id is upserted once.
     /// </summary>
     public static async Task DeduplicatePrintsAsync(NpgsqlConnection connection, bool hasDuplicates, CancellationToken cancellationToken)
     {
@@ -227,7 +227,7 @@ internal static class CatalogImportStaging
         return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
-    /// <summary>The variation root a print streamed with (Phoenix <c>variation_root_print_id/1</c>).</summary>
+    /// <summary>The variation root a print streamed with.</summary>
     private static Guid StreamedRoot(CompactCatalogPrint print) =>
         print.IsVariation ? print.VariationOfPrintId ?? print.Id : print.Id;
 
@@ -273,7 +273,7 @@ internal static class CatalogImportStaging
 
 /// <summary>
 /// Binary-copies each streamed print into <c>catalog_stage_prints</c> with its source
-/// ordinal, the payload in Phoenix's stored form (<see cref="CatalogPayloadJson"/>).
+/// ordinal, the payload in its stored form (<see cref="CatalogPayloadJson"/>).
 /// </summary>
 internal sealed class CatalogStagingPrintSink(NpgsqlBinaryImporter importer) : ICatalogPrintSink, IAsyncDisposable
 {

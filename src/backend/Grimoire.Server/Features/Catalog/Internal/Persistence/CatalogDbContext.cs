@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore.Design;
 namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
 /// <summary>
-/// The Catalog context (design Decision 4). It maps the six target-owned catalog
-/// tables in <c>public</c> on the target platform connection of the runtime mode, and
+/// The Catalog context. It maps the six app-owned catalog
+/// tables in <c>public</c> on the platform connection of the runtime mode, and
 /// excludes every one of them from EF Core migrations: only <see cref="CatalogShapeStep"/>
 /// creates, upgrades, or verifies them. It has no migrations of its own.
 /// </summary>
@@ -71,7 +71,7 @@ internal sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> option
             entity.HasKey(evaluation => evaluation.Id);
         });
 
-        // Every column is the snake-case form of its property, with the Phoenix
+        // Every column is the snake-case form of its property, with the stored
         // column types the value conversions depend on.
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
@@ -144,7 +144,7 @@ internal static class CatalogDbContextOptions
 internal sealed class CatalogDbContextDesignTimeFactory : IDesignTimeDbContextFactory<CatalogDbContext>
 {
     private const string DesignTimeConnectionString =
-        "Host=localhost;Port=55433;Database=grimoire;Username=grimoire";
+        "Host=localhost;Port=55434;Database=grimoire;Username=grimoire";
 
     public CatalogDbContext CreateDbContext(string[] args)
     {

@@ -4,8 +4,7 @@ using Grimoire.Server.Features.Catalog.Internal.Rules;
 namespace Grimoire.Server.Features.Catalog.Internal.Signals;
 
 /// <summary>
-/// The refresh signal evaluation bounds, ported from Phoenix <c>RefreshSignalEvaluation</c>
-/// and <c>RefreshSignals</c>: a reason of at most 280 graphemes and an error of at most 500,
+/// The refresh signal evaluation bounds: a reason of at most 280 graphemes and an error of at most 500,
 /// each cut to one fewer grapheme plus "…"; at most 8 signal keys and 64 set codes.
 /// </summary>
 internal static class CatalogSignalText
@@ -17,15 +16,15 @@ internal static class CatalogSignalText
 
     public const string Ellipsis = "…";
 
-    /// <summary>Phoenix <c>truncate_reason/1</c>.</summary>
+    /// <summary>The reason, bounded to <see cref="MaxReasonLength"/> graphemes.</summary>
     public static string? BoundReason(string? reason) => Truncate(reason, MaxReasonLength);
 
-    /// <summary>Phoenix <c>truncate_error/1</c>.</summary>
+    /// <summary>The error, bounded to <see cref="MaxErrorLength"/> graphemes.</summary>
     public static string? BoundError(string? error) => Truncate(error, MaxErrorLength);
 
     /// <summary>
-    /// <c>truncate_text/2</c>: text of at most <paramref name="max"/> graphemes
-    /// (<c>String.length/1</c>) is kept; longer text keeps its first <c>max - 1</c>
+    /// Text of at most <paramref name="max"/> graphemes is kept; longer text keeps its first
+    /// <c>max - 1</c>
     /// graphemes and gains "…".
     /// </summary>
     public static string? Truncate(string? text, int max)
@@ -42,7 +41,7 @@ internal static class CatalogSignalText
     }
 
     /// <summary>
-    /// <c>normalize_signal_keys/1</c>: strings only, trimmed, blanks dropped, deduplicated,
+    /// Strings only, trimmed, blanks dropped, deduplicated,
     /// sorted in binary order, and capped at <see cref="MaxSignalKeys"/>.
     /// </summary>
     public static string[] NormalizeSignalKeys(IEnumerable<string?>? keys)
@@ -51,7 +50,7 @@ internal static class CatalogSignalText
     }
 
     /// <summary>
-    /// <c>normalize_set_codes/1</c>: strings only, trimmed, blanks dropped, uppercased,
+    /// Strings only, trimmed, blanks dropped, uppercased,
     /// deduplicated, sorted in binary order, and capped at <see cref="MaxSetCodes"/>.
     /// </summary>
     public static string[] NormalizeSetCodes(IEnumerable<string?>? codes)

@@ -2,8 +2,8 @@ namespace Grimoire.Server.Features.Catalog.Internal.Symbology;
 
 /// <summary>
 /// The embedded symbology copy, <c>symbology.v1.json</c>, read once per process. It stays
-/// byte-equal to the Phoenix seed <c>src/catalog-seed/mtg/symbology_seed.json</c> until
-/// cutover; a unit test enforces that.
+/// byte-equal to the committed seed <c>src/catalog-seed/mtg/symbology_seed.json</c>; a unit
+/// test enforces that.
 /// </summary>
 internal static class SymbologyDocument
 {

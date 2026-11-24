@@ -6,9 +6,9 @@ namespace Grimoire.Server.Features.Catalog.Internal.Ingestion;
 
 /// <summary>
 /// One resolved set, with the fields of a <c>catalog_sets</c> row other than
-/// <c>catalog_import_id</c> and the timestamps (Phoenix <c>catalog_set_row/3</c>).
+/// <c>catalog_import_id</c> and the timestamps.
 /// </summary>
-/// <param name="Code">The uppercase set code. <see langword="null"/> when the row has none; upserting it fails the import, as in Phoenix.</param>
+/// <param name="Code">The uppercase set code. <see langword="null"/> when the row has none; upserting it fails the import.</param>
 internal sealed record ResolvedCatalogSet(
     string? Code,
     Guid? ScryfallId,
@@ -25,8 +25,8 @@ internal sealed record ResolvedCatalogSet(
     bool IsStandardReleaseMember);
 
 /// <summary>
-/// The resolved sets of one import, keyed by code. As in Phoenix's map, a repeated code
-/// keeps its last row, and a row without a code is kept under the <see langword="null"/> key.
+/// The resolved sets of one import, keyed by code. A repeated code keeps its last row, and a row
+/// without a code is kept under the <see langword="null"/> key.
 /// </summary>
 internal sealed class CatalogResolvedSets
 {
@@ -41,7 +41,7 @@ internal sealed class CatalogResolvedSets
 
     public static CatalogResolvedSets Empty { get; } = new(new Dictionary<string, ResolvedCatalogSet>(StringComparer.Ordinal), null);
 
-    /// <summary>Phoenix <c>map_size(resolved_sets)</c>, the audit's <c>set_count</c>.</summary>
+    /// <summary>The number of resolved sets, the audit's <c>set_count</c>.</summary>
     public int Count => _byCode.Count + (_withoutCode is null ? 0 : 1);
 
     /// <summary>Every row to upsert, ordered by code in binary order, a code-less row first.</summary>
@@ -58,8 +58,7 @@ internal sealed class CatalogResolvedSets
 }
 
 /// <summary>
-/// Loads and resolves Scryfall set rows, ported from Phoenix
-/// <c>Grimoire.Catalog.SetFamily</c>: each set's Standard release root is the nearest
+/// Loads and resolves Scryfall set rows: each set's Standard release root is the nearest
 /// <c>core</c> or <c>expansion</c> set reached through <c>parent_set_code</c>, with a
 /// visited set that stops cycles.
 /// </summary>
@@ -68,7 +67,7 @@ internal static class CatalogSetResolver
     private static readonly HashSet<string> MainlineSetTypes = new(["core", "expansion"], StringComparer.Ordinal);
 
     /// <summary>
-    /// <c>load_set_rows!/1</c> then <c>resolve/1</c>. The document may be the raw
+    /// Loads the set rows, then resolves them. The document may be the raw
     /// <c>/sets</c> object or its <c>data</c> array; any other JSON value has no rows.
     /// </summary>
     public static CatalogResolvedSets Load(ReadOnlyMemory<byte> utf8Json)
@@ -94,7 +93,7 @@ internal static class CatalogSetResolver
         }
     }
 
-    /// <summary><c>resolve/1</c> over already normalized rows.</summary>
+    /// <summary>Resolves already normalized rows.</summary>
     public static CatalogResolvedSets Resolve(IReadOnlyList<NormalizedCatalogSet> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
@@ -142,9 +141,8 @@ internal static class CatalogSetResolver
     }
 
     /// <summary>
-    /// Phoenix <c>normalize_set_row/1</c>. A field Phoenix would have stored but its
-    /// column cannot hold (a non-string name, a non-integer card count, a malformed id)
-    /// is a format error, as Phoenix's insert failed and rolled the import back.
+    /// Normalizes one set row. A field whose column cannot hold it (a non-string name, a
+    /// non-integer card count, a malformed id) is a format error, which fails the import.
     /// </summary>
     public static NormalizedCatalogSet NormalizeRow(JsonElement row, int index)
     {
@@ -172,7 +170,7 @@ internal static class CatalogSetResolver
             BooleanColumn(payload.GetTruthy("digital"), index, "digital"));
     }
 
-    /// <summary><c>normalize_code/1</c>: a string is uppercased; anything else is <see langword="null"/>.</summary>
+    /// <summary>A string is uppercased; anything else is <see langword="null"/>.</summary>
     public static string? NormalizeCode(JsonElement? value)
     {
         return value is { ValueKind: JsonValueKind.String } text ? CatalogText.Upcase(text.GetString()!) : null;
@@ -260,7 +258,7 @@ internal static class CatalogSetResolver
     }
 }
 
-/// <summary>A set row after Phoenix <c>normalize_set_row/1</c>, before family resolution.</summary>
+/// <summary>A set row after <see cref="CatalogSetResolver.NormalizeRow"/>, before family resolution.</summary>
 internal sealed record NormalizedCatalogSet(
     string? Code,
     Guid? ScryfallId,

@@ -1,7 +1,7 @@
 namespace Grimoire.Server.Features.Accounts.Contracts;
 
 /// <summary>
-/// The named server-side authorization policies Accounts publishes (design Decision 13).
+/// The named server-side authorization policies Accounts publishes.
 /// A feature endpoint declares one of these, or explicit anonymous access; the fallback
 /// policy denies an endpoint that declares neither.
 /// </summary>

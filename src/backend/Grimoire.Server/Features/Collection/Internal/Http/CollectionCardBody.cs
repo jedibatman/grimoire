@@ -25,10 +25,10 @@ internal readonly record struct CollectionCardBody(CollectionCardBodyStatus Stat
     public const int MaxBodyBytes = 16 * 1024;
 
     /// <summary>
-    /// The body envelope (design Decision 7): a present non-JSON <c>Content-Type</c> is
+    /// The body envelope: a present non-JSON <c>Content-Type</c> is
     /// refused, a missing one is read as JSON, and the body must be one JSON object with a
-    /// <c>card</c> member. The member is returned raw; the binder casts it loosely later, as
-    /// Ecto does, rather than through the strict global serializer.
+    /// <c>card</c> member. The member is returned raw; the binder casts it loosely later,
+    /// rather than through the strict global serializer.
     /// </summary>
     public static async Task<CollectionCardBody> ReadAsync(HttpRequest request, CancellationToken cancellationToken)
     {

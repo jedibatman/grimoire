@@ -7,7 +7,7 @@ using Grimoire.Server.Infrastructure.Persistence;
 namespace Grimoire.Server.Features.Operations.Internal.Worker;
 
 /// <summary>
-/// The worker's gated hosted service (design Decision 5): once the readiness gate opens it
+/// The worker's gated hosted service: once the readiness gate opens it
 /// registers the declared schedules and starts the scheduler; on stop it shuts the scheduler
 /// down, interrupting running attempts so Quartz recovers their firings. A transient database
 /// error at start is retried after each of <see cref="StartRetryDelays"/>; any other error, or

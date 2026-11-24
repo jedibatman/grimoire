@@ -1,7 +1,7 @@
 namespace Grimoire.Server.Features.Operations.Contracts;
 
 /// <summary>
-/// Administrator recovery (design Decision 6). Retry, cancel, and the stale scan apply only
+/// Administrator recovery. Retry, cancel, and the stale scan apply only
 /// to kinds registered with <see cref="JobKind.AdministratorRecovery"/>; a job of any other
 /// kind answers as <see cref="JobRecoveryOutcome.NotFound"/>, as a missing job does. Retry and
 /// cancel lock the job row before they touch the scheduler, re-check eligibility, and log the

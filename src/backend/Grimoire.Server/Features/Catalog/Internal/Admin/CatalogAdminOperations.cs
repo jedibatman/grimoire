@@ -21,7 +21,7 @@ internal sealed record CatalogImportOutcome(
 internal sealed record CatalogJobActionOutcome(JobRecoveryOutcome Outcome, SummaryRecord? Job);
 
 /// <summary>
-/// The administrator operations every seam shares (design Decisions 11 and 12): the API, the
+/// The administrator operations every seam shares: the API, the
 /// browser, and the <c>catalog-sync</c> and <c>jobs</c> commands. An import is validated by
 /// <see cref="CatalogImportRequestNormalizer"/> and enqueued as one <c>catalog.refresh</c> job
 /// in its own <c>READ COMMITTED</c> transaction; a partition conflict returns the existing job
@@ -84,7 +84,7 @@ internal sealed class CatalogAdminOperations(
     }
 
     /// <summary>
-    /// Phoenix <c>enqueue_mtg_pricing_refresh/0</c>: an unforced remote pricing refresh, or
+    /// Enqueues an unforced remote pricing refresh, or
     /// <see langword="null"/>, with nothing written, while the catalog is not ready.
     /// </summary>
     public async Task<SummaryRecord?> EnqueuePricingAsync(string transport, CancellationToken cancellationToken)
@@ -111,11 +111,11 @@ internal sealed class CatalogAdminOperations(
     public Task<SummaryRecord?> GetJobAsync(long jobId, CancellationToken cancellationToken) =>
         summaries.GetAsync(jobId, cancellationToken);
 
-    /// <summary>The Decision 6 retry as <paramref name="actor"/>, which <see cref="IJobRecovery"/> logs.</summary>
+    /// <summary>The administrator retry as <paramref name="actor"/>, which <see cref="IJobRecovery"/> logs.</summary>
     public async Task<CatalogJobActionOutcome> RetryAsync(long jobId, string actor, CancellationToken cancellationToken) =>
         await SummarizeAsync(await recovery.RetryAsync(jobId, actor, cancellationToken), cancellationToken);
 
-    /// <summary>The Decision 6 cancel as <paramref name="actor"/>, which <see cref="IJobRecovery"/> logs.</summary>
+    /// <summary>The administrator cancel as <paramref name="actor"/>, which <see cref="IJobRecovery"/> logs.</summary>
     public async Task<CatalogJobActionOutcome> CancelAsync(long jobId, string actor, CancellationToken cancellationToken) =>
         await SummarizeAsync(await recovery.CancelAsync(jobId, actor, cancellationToken), cancellationToken);
 

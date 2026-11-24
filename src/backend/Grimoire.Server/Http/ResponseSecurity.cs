@@ -3,7 +3,7 @@ using Microsoft.Net.Http.Headers;
 namespace Grimoire.Server.Http;
 
 /// <summary>
-/// Framing, referrer, and caching headers (design Decision 5):
+/// Framing, referrer, and caching headers:
 /// <list type="bullet">
 /// <item>every <c>/app-api/account/**</c> response, gate <c>503</c>s, challenges, and
 /// rate-limit refusals included, sends <c>Cache-Control: no-store</c> and

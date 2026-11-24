@@ -39,7 +39,7 @@ internal sealed class CollectionPrintCountRow
     public long Copies { get; set; }
 }
 
-/// <summary>The eight grouping fields of a copy, Phoenix's <c>@group_fields</c>.</summary>
+/// <summary>The eight grouping fields of a copy.</summary>
 internal sealed record CollectionGroupIdentity(
     string Game,
     string Name,
@@ -59,7 +59,7 @@ internal sealed record CollectionGroupIdentity(
 }
 
 /// <summary>
-/// Every collection statement (migrate-collection design Decisions 4, 5, and 6). Each one
+/// Every collection statement. Each one
 /// binds the owner as <c>@owner</c> and, for a read, update, or delete, filters on
 /// <c>user_id = @owner</c>; an insert writes <c>@owner</c> as <c>user_id</c>. They run
 /// through <see cref="CollectionDbContext"/>, so its gate-aware interceptor sees each.
@@ -83,7 +83,7 @@ internal static class CollectionSql
         "GROUP BY c.user_id, c.game, c.name, c.set_code, c.collector_number, c.catalog_print_id, c.finish, c.condition, c.notes";
 
     /// <summary>
-    /// Phoenix <c>grouped_cards_query/1</c>: SQL grouping (so null fields group together and
+    /// The grouped list: SQL grouping (so null fields group together and
     /// notes compare exactly) in the default order under the database collation.
     /// </summary>
     public const string ListGroupsSql = $"""
@@ -95,7 +95,7 @@ internal static class CollectionSql
         """;
 
     /// <summary>
-    /// Phoenix <c>grouped_summary_for/2</c>: the group of the owner's copy <c>@id</c>, which
+    /// The group of one copy: the group of the owner's copy <c>@id</c>, which
     /// is empty when that copy is absent or another owner's.
     /// </summary>
     public const string GroupOfCopySql = $"""
@@ -117,7 +117,7 @@ internal static class CollectionSql
     private const string CopyColumns =
         "id, game, name, set_code, collector_number, quantity, condition, notes, user_id, inserted_at, updated_at, catalog_print_id, finish";
 
-    /// <summary>The addressed copy, without a lock (design Decision 5, step 3).</summary>
+    /// <summary>The addressed copy, without a lock.</summary>
     public const string CopySql = $"""
         SELECT {CopyColumns}
         FROM public.cards
@@ -145,7 +145,7 @@ internal static class CollectionSql
         ORDER BY inserted_at, id
         """;
 
-    /// <summary>Phoenix <c>grouped_rows_query/2</c>, without a lock (step 3).</summary>
+    /// <summary>The rows of one group, without a lock.</summary>
     public const string GroupRowsSql = $"""
         SELECT {CopyColumns}
         FROM public.cards

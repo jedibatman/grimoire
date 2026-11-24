@@ -13,7 +13,7 @@ using Microsoft.OpenApi;
 namespace Grimoire.Server.Features.Catalog.Internal.Http;
 
 /// <summary>
-/// The two catalog transports over one read service (design Decision 6):
+/// The two catalog transports over one read service:
 /// <list type="bullet">
 /// <item><c>/api/v1/catalog/mtg/**</c> for bearer clients, through the shared
 /// <c>ApiScope:catalog:read</c> policy and the public <c>errors</c> envelope, in the
@@ -298,7 +298,7 @@ internal static class CatalogEndpoints
 
     private static RouteHandlerBuilder WithPublicOperationId(this RouteHandlerBuilder builder, string operationId)
     {
-        // Phoenix's operation identifiers. WithName would also set an endpoint name, which
+        // The public operation identifiers. WithName would also set an endpoint name, which
         // must be unique across both transports.
         return builder.AddOpenApiOperationTransformer((operation, _, _) =>
         {

@@ -54,7 +54,7 @@ public sealed record CatalogStateResult(
 
 /// <summary>
 /// Observes whether the catalog may serve reads: the <c>catalog</c> shape row names the
-/// current manifest version, the target-database marker was verified, and a decisive
+/// current manifest version, the database marker was verified, and a decisive
 /// completed import exists.
 /// </summary>
 public interface ICatalogStateProbe

@@ -3,7 +3,7 @@ using Grimoire.Server.Http;
 
 namespace Grimoire.Server.Features.Collection.Internal.Reading;
 
-/// <summary>The games a collection copy may belong to, Phoenix's <c>@games</c>.</summary>
+/// <summary>The games a collection copy may belong to.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<CollectionGame>))]
 internal enum CollectionGame
 {
@@ -23,7 +23,7 @@ internal enum CollectionGame
     Other
 }
 
-/// <summary>The finishes a copy may record, Phoenix's <c>@finishes</c>.</summary>
+/// <summary>The finishes a copy may record.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<CollectionFinish>))]
 internal enum CollectionFinish
 {
@@ -40,7 +40,7 @@ internal enum CollectionFinish
     Etched
 }
 
-/// <summary>The conditions a copy may record, Phoenix's <c>@conditions</c>.</summary>
+/// <summary>The conditions a copy may record.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<CollectionCondition>))]
 internal enum CollectionCondition
 {
@@ -77,7 +77,7 @@ internal enum CollectionValuationStatus
     MissingPrice
 }
 
-/// <summary>The browser list orders (design Decision 4).</summary>
+/// <summary>The browser list orders.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<CollectionSort>))]
 internal enum CollectionSort
 {
@@ -89,7 +89,7 @@ internal enum CollectionSort
 }
 
 /// <summary>
-/// The grouped collection summary both transports serialize (design Decision 7): the
+/// The grouped collection summary both transports serialize: the
 /// baseline's sixteen fields in snake_case, decimals as decimal strings, and
 /// <c>quantity</c> equal to <c>copy_count</c>.
 /// </summary>
@@ -119,7 +119,7 @@ internal sealed record CollectionCardListResponse(
 internal sealed record CollectionCardResponse(
     [property: JsonPropertyName("data")] CollectionCardSummary Data);
 
-/// <summary>The browser list's aggregates, with Phoenix's names and the localized total.</summary>
+/// <summary>The browser list's aggregates, with the localized total.</summary>
 internal sealed record CollectionStatsRepresentation(
     [property: JsonPropertyName("total_value_usd"), JsonConverter(typeof(DecimalStringJsonConverter))] decimal? TotalValueUsd,
     [property: JsonPropertyName("total_value_usd_display")] string? TotalValueUsdDisplay,
@@ -177,7 +177,7 @@ internal sealed record CollectionBrowserItemResponse(
 
 /// <summary>
 /// The writable members of <c>card</c> on create. <c>quantity</c> and <c>finish</c> are
-/// required; the binder reads the raw object loosely (Ecto cast parity), so this schema
+/// required; the binder reads the raw object loosely (see the card input cast), so this schema
 /// documents the accepted members rather than binding them.
 /// </summary>
 internal sealed record CollectionCardCreateFields(

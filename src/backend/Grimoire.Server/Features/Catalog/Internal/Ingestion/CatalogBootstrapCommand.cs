@@ -6,10 +6,10 @@ using Grimoire.Server.Infrastructure.Persistence;
 namespace Grimoire.Server.Features.Catalog.Internal.Ingestion;
 
 /// <summary>
-/// The <c>catalog-bootstrap</c> one-shot mode (Phoenix <c>mix catalog.bootstrap</c>): the
-/// committed seed through the target ingestion path, inline, as the web role, under the
+/// The <c>catalog-bootstrap</c> one-shot mode: the committed seed through the ingestion
+/// path, inline, as the web role, under the
 /// catalog write lock waited for at most <see cref="LockMaxWait"/>, with no job row. It runs
-/// only after the target-database guard has opened the write gate. It exits <c>0</c> after
+/// only after the database guard has opened the write gate. It exits <c>0</c> after
 /// an import or a no-op and <c>1</c> on any failure, including a lock wait that expires.
 /// </summary>
 internal sealed class CatalogBootstrapCommand(
@@ -27,7 +27,7 @@ internal sealed class CatalogBootstrapCommand(
         if (!gate.IsOpen)
         {
             throw new InvalidOperationException(
-                "catalog-bootstrap runs only after the target-database guard opens the write gate.");
+                "catalog-bootstrap runs only after the database guard opens the write gate.");
         }
 
         try

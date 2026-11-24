@@ -4,9 +4,8 @@ using Grimoire.Server.Features.Contracts;
 namespace Grimoire.Server.Features.Catalog.Internal.Rules;
 
 /// <summary>
-/// Filter-option ordering and type extraction, ported from Phoenix
-/// <c>rarity_sort_key/1</c>, <c>top_level_types_from_type_line/1</c>, and
-/// <c>list_mtg_card_type_filter_options/0</c>.
+/// Filter-option ordering and type extraction: the rarity order and the top-level types of
+/// a type line.
 /// </summary>
 internal sealed partial class FilterOptionProductRule : IProductRule
 {
@@ -64,7 +63,7 @@ internal sealed partial class FilterOptionProductRule : IProductRule
         };
     }
 
-    // Elixir ~r/\s+—\s+/ without Unicode mode: \s is ASCII whitespace only.
+    // An em dash between runs of ASCII whitespace.
     [GeneratedRegex("[ \\t\\n\\x0B\\f\\r]+—[ \\t\\n\\x0B\\f\\r]+", RegexOptions.CultureInvariant)]
     private static partial Regex SubtypeSeparator();
 

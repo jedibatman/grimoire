@@ -9,7 +9,7 @@ using Quartz;
 namespace Grimoire.Server.Features.Operations.Internal.Scheduling;
 
 /// <summary>
-/// The durable per-queue runner of design Decisions 5 and 6. One fire runs one attempt: the
+/// The durable per-queue runner. One fire runs one attempt: the
 /// trigger names the job and the attempt it expects.
 /// <list type="number">
 /// <item><b>Claim.</b> The attempt-guarded claim stores this fire's instance id. When it changes
@@ -35,7 +35,7 @@ internal sealed class QueuedJobRunner(
     TimeProvider time,
     ILoggerFactory loggers) : IJob
 {
-    /// <summary>Each attempt is cancelled cooperatively after this long (design Decision 6).</summary>
+    /// <summary>Each attempt is cancelled cooperatively after this long.</summary>
     public static readonly TimeSpan AttemptTimeout = TimeSpan.FromHours(1);
 
     public const string TimedOutError = "attempt timed out";

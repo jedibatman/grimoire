@@ -54,7 +54,7 @@ internal sealed class ExternalIdentity
 }
 
 /// <summary>
-/// A server-side browser session (design Decision 5). The cookie carries only a
+/// A server-side browser session. The cookie carries only a
 /// protected opaque key; this row stores the key's SHA-256 digest.
 /// </summary>
 internal sealed class BrowserSession
@@ -87,7 +87,7 @@ internal sealed class BrowserSession
 }
 
 /// <summary>
-/// A one-time token (design Decision 6), stored only as the SHA-256 digest of the
+/// A one-time token, stored only as the SHA-256 digest of the
 /// delivered value, bound to its user's email at issue.
 /// </summary>
 internal sealed class OneTimeToken
@@ -115,7 +115,7 @@ internal sealed class OneTimeToken
 }
 
 /// <summary>
-/// An OpenIddict credential (design Decision 10). The private or symmetric material is
+/// An OpenIddict credential. The private or symmetric material is
 /// Data Protection–protected; only <c>migrate</c> writes rows.
 /// </summary>
 internal sealed class ProviderCredential

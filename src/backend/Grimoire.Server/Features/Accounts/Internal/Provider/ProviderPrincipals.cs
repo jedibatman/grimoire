@@ -18,7 +18,7 @@ namespace Grimoire.Server.Features.Accounts.Internal.Provider;
 internal sealed record ProviderSubject(Guid UserId, string Email, bool EmailConfirmed, bool IsAdministrator);
 
 /// <summary>
-/// Builds every principal the provider signs in (design Decision 12), so the
+/// Builds every principal the provider signs in, so the
 /// authorization endpoint and the token endpoint apply one rule set:
 /// <list type="bullet">
 /// <item><c>sub</c> is the internal user identifier and <c>auth_time</c> comes from the session;</item>

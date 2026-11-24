@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Antiforgery;
 
 namespace Grimoire.Server.Http;
 
-/// <summary>Claim types the target's own authentication issues.</summary>
+/// <summary>Claim types the app's own authentication issues.</summary>
 public static class GrimoireClaimTypes
 {
     /// <summary>The internal user identifier.</summary>
@@ -31,8 +31,8 @@ public static class GrimoireClaimTypes
 }
 
 /// <summary>
-/// Marks an unsafe <c>/app-api</c> endpoint as exempt from the expected-user check
-/// (design Decision 5). Exactly seven endpoints may carry it: access requests, password
+/// Marks an unsafe <c>/app-api</c> endpoint as exempt from the expected-user check.
+/// Exactly seven endpoints may carry it: access requests, password
 /// sign-in, the three link consumptions, the approval preview, and logout.
 /// </summary>
 public sealed class ExpectedUserExemptionMetadata
@@ -65,8 +65,8 @@ public sealed class AntiforgeryProtectionMetadata
 }
 
 /// <summary>
-/// The request protection every <c>/app-api</c> feature route group attaches (design
-/// Decision 5). On an unsafe method it runs two endpoint filters in a fixed order:
+/// The request protection every <c>/app-api</c> feature route group attaches. On an unsafe
+/// method it runs two endpoint filters in a fixed order:
 /// <list type="number">
 /// <item>the expected-user check: <c>X-Grimoire-Expected-User</c> must name the session
 /// user, or the request gets <c>409</c> <c>principal-changed</c> and changes nothing.

@@ -8,7 +8,7 @@ using OpenIddict.Abstractions;
 namespace Grimoire.Server.Features.Accounts.Internal.Sessions;
 
 /// <summary>
-/// Hourly in-process cleanup (design Decision 12): expired browser sessions and one-time
+/// Hourly in-process cleanup: expired browser sessions and one-time
 /// tokens, then OpenIddict tokens and authorizations created before
 /// <c>now − max(refresh-token lifetime, 14 days)</c>, so a redeemed refresh token stays
 /// stored long enough for its reuse to revoke the authorization. It starts only after the

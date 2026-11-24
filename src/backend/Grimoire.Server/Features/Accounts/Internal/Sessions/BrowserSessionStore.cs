@@ -30,7 +30,7 @@ internal interface IBrowserSessionStore
     Task<SessionPrincipal?> FindAsync(byte[] keyDigest, DateTimeOffset now, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The single-winner reissue (design Decision 5): marks <paramref name="prior"/>
+    /// The single-winner reissue: marks <paramref name="prior"/>
     /// reissued only if no other request already did, and inserts
     /// <paramref name="replacement"/> in the same transaction, under the lineage lock a
     /// sign-in or logout takes before deleting the lineage. Returns <c>false</c> when

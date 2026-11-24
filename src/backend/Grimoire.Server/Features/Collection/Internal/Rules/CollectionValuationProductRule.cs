@@ -4,7 +4,7 @@ using Grimoire.Server.Features.Contracts;
 
 namespace Grimoire.Server.Features.Collection.Internal.Rules;
 
-/// <summary>The valuation statuses, Phoenix's <c>valuation_status</c> atoms.</summary>
+/// <summary>The valuation statuses, as the wire spells them.</summary>
 internal static class CollectionValuationStatuses
 {
     public const string Priced = "priced";
@@ -21,15 +21,14 @@ internal sealed record CollectionValuation(string Status, decimal? UnitPriceUsd,
 }
 
 /// <summary>
-/// Phoenix <c>Collection.Valuation</c> (migrate-collection design Decision 4): the base price
-/// per finish with the baseline fallbacks, the configured condition multipliers as decimals,
-/// and the estimate <c>unit * (copies * multiplier)</c> in <see cref="decimal"/>, which keeps
-/// the scale the multiplication produces exactly as Elixir <c>Decimal.mult/2</c> does
-/// (<c>1.50 * 3.30</c> is <c>4.9500</c>).
+/// Collection valuation: the base price per finish with the baseline fallbacks, the
+/// configured condition multipliers as decimals, and the estimate
+/// <c>unit * (copies * multiplier)</c> in <see cref="decimal"/>, which keeps the full scale
+/// of the multiplication (<c>1.50 * 3.30</c> is <c>4.9500</c>).
 /// </summary>
 internal sealed class CollectionValuationProductRule : IProductRule
 {
-    /// <summary><c>config :grimoire, Grimoire.Collection.Valuation, condition_multipliers:</c>.</summary>
+    /// <summary>The condition multipliers.</summary>
     private static readonly Dictionary<string, decimal> ConditionMultipliers = new Dictionary<string, decimal>(StringComparer.Ordinal)
     {
         ["mint"] = 1.10m,
@@ -44,7 +43,7 @@ internal sealed class CollectionValuationProductRule : IProductRule
         ConditionMultipliers.TryGetValue(condition, out var multiplier) ? multiplier : null;
 
     /// <summary>
-    /// <c>base_price_usd/2</c>: nonfoil uses the nonfoil price; foil falls back to nonfoil;
+    /// The base price: nonfoil uses the nonfoil price; foil falls back to nonfoil;
     /// etched falls back to foil, then nonfoil; <c>unknown</c> has none.
     /// </summary>
     public static decimal? BasePriceUsd(CatalogPrintValuationInputs print, string finish)
@@ -61,7 +60,7 @@ internal sealed class CollectionValuationProductRule : IProductRule
     }
 
     /// <summary>
-    /// <c>valuation/4</c>: <c>missing_price</c> without a print, a price, or a multiplier;
+    /// The status: <c>missing_price</c> without a print, a price, or a multiplier;
     /// <c>missing_finish</c> only for <c>unknown</c> with a print.
     /// </summary>
     public static CollectionValuation Value(int copyCount, string finish, string condition, CatalogPrintValuationInputs? print)
@@ -86,7 +85,7 @@ internal sealed class CollectionValuationProductRule : IProductRule
 }
 
 /// <summary>
-/// Phoenix <c>collection_stats_from_summaries/1</c>: the sum of priced estimates from
+/// The collection aggregates: the sum of priced estimates from
 /// <c>0</c>, the copy total, the group count, and the groups by status.
 /// </summary>
 internal sealed class CollectionAggregatesProductRule : IProductRule

@@ -26,9 +26,9 @@ internal sealed class AccountsModule : IFeatureModule
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        // The Accounts context binds to the runtime mode's target-database connection
+        // The Accounts context binds to the runtime mode's database connection
         // (the migration role in migrate, the web role elsewhere) through the gate-aware
-        // interceptor. It never resolves a legacy connection.
+        // interceptor.
         services.AddDbContextFactory<AccountsDbContext>((serviceProvider, options) =>
         {
             AccountsDbContextOptions.Configure(
@@ -82,18 +82,18 @@ internal sealed class AccountsModule : IFeatureModule
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<AccountsOptions>, AccountsOptionsValidator>();
 
-        // Host filtering (design Decision 6): only the issuer host, localhost, and
+        // Host filtering: only the issuer host, localhost, and
         // 127.0.0.1, so a DNS-rebinding page cannot reach /dev/mailbox or /app-api/**.
         services.AddSingleton<IPostConfigureOptions<HostFilteringOptions>, IssuerHostFiltering>();
 
         services.AddAccountsAuthentication();
         services.AddAppApiAntiforgery();
 
-        // Upstream OpenID Connect (design Decision 9): one scheme per configured provider.
+        // Upstream OpenID Connect: one scheme per configured provider.
         services.AddExternalAuthentication();
 
-        // The OpenIddict provider and bearer validation (design Decision 12), then the
-        // bearer policies that name the validation scheme (design Decision 13).
+        // The OpenIddict provider and bearer validation, then the
+        // bearer policies that name the validation scheme.
         services.AddProvider();
         services.AddBearerPolicies();
         services.AddSingleton<ExternalRequestSession>();
@@ -107,7 +107,7 @@ internal sealed class AccountsModule : IFeatureModule
         services.AddScoped<MagicLinkService>();
         services.AddScoped<SessionEndService>();
 
-        // Passwords (design Decision 7): the shared framework's V3 hasher at its own
+        // Passwords: the shared framework's V3 hasher at its own
         // iteration count, behind the interface so tests can count verifications.
         services.TryAddSingleton<IPasswordHasher<AccountUser>, PasswordHasher<AccountUser>>();
         services.AddSingleton<AccountPasswordVerifier>();
@@ -148,7 +148,7 @@ internal sealed class AccountsModule : IFeatureModule
                         .ToString(System.Globalization.CultureInfo.InvariantCulture);
                 }
 
-                // The token endpoint answers in OAuth's own error format (design Decision 17).
+                // The token endpoint answers in OAuth's own error format.
                 if (http.GetEndpoint()?.Metadata.GetMetadata<OAuthTokenEndpointMarker>() is not null)
                 {
                     http.Response.StatusCode = StatusCodes.Status429TooManyRequests;
@@ -182,7 +182,7 @@ internal sealed class AccountsModule : IFeatureModule
             };
 
             // Partitioned by the connection address only: X-Forwarded-For and the other
-            // forwarded headers are never trusted (design Decision 17).
+            // forwarded headers are never trusted.
             options.AddPolicy(AccountEndpoints.AccessRequestRateLimit, static context =>
                 PerClientPerMinute(context, static limits => limits.AccessRequestsPerMinute));
 

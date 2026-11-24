@@ -3,7 +3,7 @@ using System.Text;
 namespace Grimoire.Server.Http;
 
 /// <summary>
-/// Local-only return paths and link-token routes (design Decisions 5 and 21). One rule
+/// Local-only return paths and link-token routes. One rule
 /// set governs the return-path refusal, the <c>no-store</c> header on token-path shell
 /// responses, and the browser's cold-load strip; <c>tests/Fixtures/return-path-vectors.json</c>
 /// holds the vectors both stacks test against.

@@ -15,8 +15,7 @@ internal sealed record StoredPrices(
     decimal? Tix);
 
 /// <summary>
-/// Available finishes and raw prices, ported from Phoenix
-/// <c>CardPresentation.available_finishes/1</c> and <c>market_prices/1</c>.
+/// Available finishes and raw prices.
 /// </summary>
 internal sealed class FinishPriceProductRule : IProductRule
 {
@@ -87,9 +86,9 @@ internal sealed class FinishPriceProductRule : IProductRule
     }
 
     /// <summary>
-    /// Phoenix <c>parse_decimal/1</c>: absent, <c>null</c>, and <c>""</c> are no price; a
-    /// string or number is parsed as written, so <c>"0.50"</c> keeps two decimals. A value
-    /// <c>Decimal.new/1</c> would reject, which made Phoenix fail the request, is no price.
+    /// A price: absent, <c>null</c>, and <c>""</c> are no price; a string or number is
+    /// parsed as written, so <c>"0.50"</c> keeps two decimals. A value that is not a decimal
+    /// is no price, so it never fails the request.
     /// </summary>
     public static decimal? ParseDecimal(JsonElement? value)
     {

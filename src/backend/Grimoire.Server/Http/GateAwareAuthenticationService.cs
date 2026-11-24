@@ -5,11 +5,10 @@ using Microsoft.AspNetCore.Authentication;
 namespace Grimoire.Server.Http;
 
 /// <summary>
-/// The closed-gate guard around <see cref="IAuthenticationService"/> (the Slice 2 review
-/// obligation for Tasks 3.2 and 6.1). Authorization calls authenticate, challenge, and
-/// forbid through this service even though the pipeline skips authentication while the
-/// gate is closed, so this keeps every handler, the Accounts session handler and
-/// OpenIddict's included, unreached until the gate opens: authenticate answers no
+/// The closed-gate guard around <see cref="IAuthenticationService"/>. Authorization calls
+/// authenticate, challenge, and forbid through this service even though the pipeline skips
+/// authentication while the gate is closed, so this keeps every handler, the Accounts
+/// session handler and OpenIddict's included, unreached until the gate opens: authenticate answers no
 /// result, and challenge and forbid answer the <c>identity-unavailable</c> <c>503</c>.
 /// </summary>
 internal sealed class GateAwareAuthenticationService(

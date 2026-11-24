@@ -8,7 +8,7 @@ namespace Grimoire.Server.Features.Catalog.Internal.Ingestion;
 /// <summary>
 /// Receives each normalized print as it streams, in source order. The database half
 /// binary-copies it, raw payload included, into the session staging table, which keeps
-/// the last occurrence of a repeated print id (design Decisions 7 and 10).
+/// the last occurrence of a repeated print id.
 /// </summary>
 internal interface ICatalogPrintSink
 {
@@ -18,7 +18,7 @@ internal interface ICatalogPrintSink
 }
 
 /// <summary>
-/// The compact per-print record of design Decision 7: exactly what the variation and
+/// The compact per-print record: exactly what the variation and
 /// featured-print passes read. Memory is bounded by these records, never by payloads.
 /// </summary>
 internal sealed record CompactCatalogPrint(
@@ -53,7 +53,7 @@ internal sealed record CatalogStreamResult(
 }
 
 /// <summary>
-/// Streams a card source once (design Decision 7): each element is checked for the
+/// Streams a card source once: each element is checked for the
 /// required fields, counted into the skip summary when invalid, otherwise normalized,
 /// handed to the sink, and kept as a compact record.
 /// </summary>
@@ -150,7 +150,7 @@ internal static class CatalogCardStreamProcessor
 }
 
 /// <summary>
-/// Phoenix's <c>skipped_reasons</c> map and <c>skipped_reason_summary/1</c>: reasons by
+/// The skipped-reason counts and their summary: reasons by
 /// descending count, then reason in binary order, as <c>"{count} {reason}"</c> joined by
 /// <c>"; "</c>.
 /// </summary>

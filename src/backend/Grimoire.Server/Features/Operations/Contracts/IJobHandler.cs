@@ -4,7 +4,7 @@ namespace Grimoire.Server.Features.Operations.Contracts;
 
 /// <summary>
 /// Runs one attempt of a job kind, registered once per kind with
-/// <see cref="OperationsRegistration.AddJobKind{TArgs, THandler}"/> (design Decision 6).
+/// <see cref="OperationsRegistration.AddJobKind{TArgs, THandler}"/>.
 /// <list type="bullet">
 /// <item>A handler with a final business transaction calls
 /// <see cref="JobExecution{TArgs}.CompleteAsync"/> on it as its last write before commit, so
@@ -92,7 +92,7 @@ public sealed class JobAttemptLostException : Exception
 
 /// <summary>
 /// The job's arguments are malformed: the job is cancelled with this message recorded in its
-/// errors, and no domain audit is created (design Decision 6).
+/// errors, and no domain audit is created.
 /// </summary>
 public sealed class InvalidJobArgumentsException : Exception
 {

@@ -14,10 +14,10 @@ internal sealed record CatalogConsoleSection<T>(T? Value, bool Degraded)
     public static CatalogConsoleSection<T> Failed() => new(null, true);
 }
 
-/// <summary>A refresh domain's queue counts (Phoenix <c>queue_state</c>).</summary>
+/// <summary>A refresh domain's queue counts.</summary>
 internal sealed record CatalogRefreshQueueState(int QueuedCount, int ScheduledCount, int RunningCount, int ActiveCount);
 
-/// <summary>One refresh-health row (Phoenix <c>list_refresh_domain_summaries/1</c>).</summary>
+/// <summary>One refresh-health row.</summary>
 internal sealed record CatalogRefreshDomainSummary(
     string Domain,
     string DomainLabel,
@@ -36,7 +36,7 @@ internal sealed record CatalogRefreshHealth(IReadOnlyList<CatalogRefreshDomainSu
 /// <summary>The smart-signal evidence of the card-data section, loaded within its own budget.</summary>
 internal sealed record CatalogSignalEvidenceSection(IReadOnlyList<CatalogSignalEvidence> RecentEvaluations, bool Degraded);
 
-/// <summary>The card-data section (Phoenix <c>load_card_data_state/0</c>).</summary>
+/// <summary>The card-data section.</summary>
 internal sealed record CatalogCardDataSection(
     CatalogSnapshotFreshness SnapshotFreshness,
     CatalogRefreshJobSummary? LatestSnapshotAttempt,
@@ -80,7 +80,7 @@ internal sealed record CatalogPricingAttempt(
     }
 }
 
-/// <summary>The pricing section (Phoenix <c>load_pricing_state/0</c>).</summary>
+/// <summary>The pricing section.</summary>
 internal sealed record CatalogPricingSection(
     bool CatalogReady,
     CatalogPricingFreshness Freshness,
@@ -95,13 +95,11 @@ internal sealed record CatalogConsoleState(
     CatalogConsoleSection<CatalogPricingSection> Pricing);
 
 /// <summary>
-/// The console read model (design Decisions 9 and 10), ported from Phoenix
-/// <c>AdminLive.Index.assign_console_state/1</c>: the best-effort stale scan first, then
+/// The console read model: the best-effort stale scan first, then
 /// refresh health, card data, and pricing, each loaded independently so a failing source
 /// renders only its own section degraded. The card data's smart-signal evidence has its own
 /// budget of <see cref="SignalEvidenceBudget"/>; a slow or failing evidence source degrades
-/// only that evidence. Product access and usage are absent until <c>migrate-analytics</c>
-/// adds them.
+/// only that evidence. The console has no product access or usage section yet.
 /// </summary>
 internal sealed class CatalogConsoleReadModel(
     CatalogStaleRefreshScan staleScan,
@@ -112,13 +110,13 @@ internal sealed class CatalogConsoleReadModel(
     TimeProvider time,
     ILogger<CatalogConsoleReadModel> logger)
 {
-    /// <summary>Phoenix <c>@catalog_signal_load_timeout_ms</c>.</summary>
+    /// <summary>The time the smart-signal evidence may take before its section degrades.</summary>
     public static readonly TimeSpan SignalEvidenceBudget = TimeSpan.FromMilliseconds(250);
 
-    /// <summary>Phoenix <c>@recent_job_limit</c> and <c>@recent_signal_evaluation_limit</c>.</summary>
+    /// <summary>The number of recent jobs and recent signal evaluations shown.</summary>
     public const int RecentLimit = 8;
 
-    /// <summary>Phoenix <c>@refresh_health_failure_limit</c>.</summary>
+    /// <summary>The number of open failures each refresh-health row shows.</summary>
     public const int OpenFailureLimit = 2;
 
     public const string RefreshHealthSection = "refresh_health";
@@ -239,7 +237,7 @@ internal sealed class CatalogConsoleReadModel(
     }
 
     /// <summary>
-    /// Phoenix <c>safe_list_catalog_signal_evaluation_summaries/0</c>: the evidence within
+    /// The smart-signal evidence within
     /// <see cref="SignalEvidenceBudget"/>, or a degraded state when it fails or runs over (the
     /// slow load is then abandoned).
     /// </summary>

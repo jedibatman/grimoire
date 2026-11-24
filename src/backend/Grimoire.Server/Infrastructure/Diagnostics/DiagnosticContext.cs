@@ -24,7 +24,7 @@ internal static class DiagnosticContext
 
     /// <summary>
     /// Records the collection state a collection route consulted, so the request completion
-    /// event carries it (migrate-collection design Decision 12).
+    /// event carries it.
     /// </summary>
     public static void SetCollectionState(HttpContext context, string collectionState)
     {

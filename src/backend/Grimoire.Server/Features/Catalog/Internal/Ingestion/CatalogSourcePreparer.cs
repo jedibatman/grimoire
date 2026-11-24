@@ -52,13 +52,11 @@ internal sealed class CatalogSourceRequestException : Exception
 }
 
 /// <summary>
-/// Resolves an import source and its provenance outside any transaction (design
-/// Decision 7, step 1), ported from Phoenix <c>sync_mtg/1</c>, <c>bootstrap_mtg/1</c>,
-/// <c>local_file_dataset!/1</c>, <c>local_sets_dataset!/1</c>, <c>seed_datasets!/0</c>,
-/// and <c>seed_sets_dataset!/0</c>.
+/// Resolves an import source and its provenance outside any transaction: the live Scryfall
+/// snapshot, a confined local card or set file, or the committed seed.
 /// </summary>
 /// <remarks>
-/// Phoenix's order is kept for the caller: <see cref="PrepareAsync"/> fetches the live
+/// The order matters to the caller: <see cref="PrepareAsync"/> fetches the live
 /// metadata and <c>/sets</c> before the no-op and skip rules run, and
 /// <see cref="MaterializeCardFileAsync"/> downloads the bulk file after the
 /// <c>started</c> audit, so a download failure leaves that audit unfinished.
@@ -70,7 +68,7 @@ internal sealed class CatalogSourcePreparer(
     TimeProvider timeProvider,
     ILogger<CatalogSourcePreparer> logger)
 {
-    /// <summary>The set source URI Phoenix records when the manifest names none.</summary>
+    /// <summary>The set source URI recorded when the manifest names none.</summary>
     public const string LocalSeedSetsUri = "local://sets_seed.json";
 
     public async Task<CatalogPreparedSource> PrepareAsync(CatalogSourceRequest request, CancellationToken cancellationToken)
@@ -195,8 +193,8 @@ internal sealed class CatalogSourcePreparer(
     }
 
     /// <summary>
-    /// Loads and resolves the set source after the <c>started</c> audit (design
-    /// Decision 7, step 2). A parse failure throws <see cref="CatalogSourceFormatException"/>.
+    /// Loads and resolves the set source after the <c>started</c> audit. A parse failure throws
+    /// <see cref="CatalogSourceFormatException"/>.
     /// </summary>
     public static async Task<CatalogResolvedSets> LoadSetsAsync(CatalogPreparedSource source, CancellationToken cancellationToken)
     {
@@ -229,7 +227,7 @@ internal sealed class CatalogSourcePreparer(
             new CatalogSetSource(null, seedBundle.SetsPath));
     }
 
-    /// <summary><c>seed_sets_dataset!/0</c>: the manifest's set provenance, with Phoenix's fallbacks.</summary>
+    /// <summary>The manifest's set provenance, with fallbacks for what it leaves out.</summary>
     private (string Uri, DateTimeOffset? UpdatedAt, string Digest) SeedSetsProvenance(CatalogSeedManifest manifest)
     {
         return (
@@ -251,7 +249,7 @@ internal sealed class CatalogSourcePreparer(
     }
 
     /// <summary>
-    /// <c>local_file_dataset!/1</c>: <c>file://</c> plus the path, the modification time in
+    /// <c>file://</c> plus the path, the modification time in
     /// whole UTC seconds, and the size.
     /// </summary>
     public static (string Uri, DateTimeOffset UpdatedAt, long Size) LocalFileProvenance(string path)
@@ -265,7 +263,7 @@ internal sealed class CatalogSourcePreparer(
             file.Length);
     }
 
-    /// <summary><c>file_digest!/1</c>: the lowercase hexadecimal SHA-256 of the file bytes.</summary>
+    /// <summary>The lowercase hexadecimal SHA-256 of the file bytes.</summary>
     public static string FileDigest(string path)
     {
         using var stream = File.OpenRead(path);

@@ -9,10 +9,10 @@ using Grimoire.Server.Infrastructure.Persistence;
 namespace Grimoire.Server.Features.Catalog.Internal.Admin;
 
 /// <summary>
-/// The <c>catalog-sync</c> one-shot mode (Phoenix <c>mix catalog.sync mtg</c>, design
-/// Decision 12): one snapshot <c>catalog.refresh</c> enqueue through the web role, after the
-/// target-database guard has opened the write gate. It prints Phoenix's line and the snake_case
-/// job summary, and exits <c>0</c> after an enqueue or a partition reuse and <c>2</c> on a
+/// The <c>catalog-sync</c> one-shot mode: one snapshot <c>catalog.refresh</c> enqueue through
+/// the web role, after the database guard has opened the write gate. It prints one status
+/// line and the snake_case job summary, and exits <c>0</c> after an enqueue or a partition reuse
+/// and <c>2</c> on a
 /// validation failure. The worker runs the import; this never does.
 /// </summary>
 internal sealed class CatalogSyncCommand(CatalogAdminOperations operations, IReadinessGate gate) : ICatalogSyncCommand
@@ -29,7 +29,7 @@ internal sealed class CatalogSyncCommand(CatalogAdminOperations operations, IRea
 
         if (!gate.IsOpen)
         {
-            throw new InvalidOperationException("catalog-sync runs only after the target-database guard opens the write gate.");
+            throw new InvalidOperationException("catalog-sync runs only after the database guard opens the write gate.");
         }
 
         var outcome = await operations.EnqueueImportAsync(
@@ -59,7 +59,7 @@ internal sealed class CatalogSyncCommand(CatalogAdminOperations operations, IRea
 }
 
 /// <summary>
-/// The <c>jobs</c> one-shot mode (design Decision 12), after the target-database guard has
+/// The <c>jobs</c> one-shot mode, after the database guard has
 /// opened the write gate: <c>list</c> prints at most 50 jobs of every kind, newest first;
 /// <c>retry</c> and <c>cancel</c> recover a catalog or pricing refresh job with actor
 /// <c>cli</c>, which <see cref="IJobRecovery"/> logs. They exit <c>2</c>, changing nothing, when
@@ -92,7 +92,7 @@ internal sealed class CatalogJobsCommand(
 
         if (!gate.IsOpen)
         {
-            throw new InvalidOperationException("jobs runs only after the target-database guard opens the write gate.");
+            throw new InvalidOperationException("jobs runs only after the database guard opens the write gate.");
         }
 
         if (arguments.Action == CatalogJobsAction.List)

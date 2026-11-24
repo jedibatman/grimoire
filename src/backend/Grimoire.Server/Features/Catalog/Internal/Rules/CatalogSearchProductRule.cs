@@ -6,29 +6,27 @@ using Grimoire.Server.Features.Contracts;
 namespace Grimoire.Server.Features.Catalog.Internal.Rules;
 
 /// <summary>
-/// Search-text rules ported from Phoenix <c>Grimoire.Catalog</c>
-/// (<c>normalize_search/1</c>, <c>query_tokens/1</c>, and
-/// <c>required_query_token_matches/1</c>), plus target fix 1 (design Decision 4):
-/// substring patterns escape <c>%</c>, <c>_</c>, and <c>\</c>.
+/// Search-text rules: query normalization, query tokens, and the required token matches.
+/// Substring patterns escape <c>%</c>, <c>_</c>, and <c>\</c>.
 /// </summary>
 internal sealed class CatalogSearchProductRule : IProductRule
 {
-    /// <summary>Phoenix's <c>@strong_query_similarity_threshold</c>, sent as <c>real</c>.</summary>
+    /// <summary>The strong query similarity threshold, sent as <c>real</c>.</summary>
     public const float StrongSimilarityThreshold = 0.72f;
 
-    /// <summary>Phoenix's <c>@weak_query_similarity_threshold</c>, sent as <c>real</c>.</summary>
+    /// <summary>The weak query similarity threshold, sent as <c>real</c>.</summary>
     public const float WeakSimilarityThreshold = 0.6f;
 
     /// <summary>The escape character of every substring pattern.</summary>
     public const char LikeEscape = '\\';
 
-    /// <summary>Phoenix's <c>@search_stop_words</c>.</summary>
+    /// <summary>The words a query token never is.</summary>
     public static FrozenSet<string> StopWords { get; } =
         new[] { "a", "an", "and", "for", "from", "in", "of", "on", "or", "the", "to", "with" }
             .ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>
-    /// The search text as Phoenix compares it: trimmed and lowercased with
+    /// The search text as it is compared: trimmed and lowercased with
     /// <see cref="CatalogText.Downcase"/>. <c>null</c>, blank, and <c>*</c> browse.
     /// </summary>
     public static string? NormalizeQuery(string? query)
@@ -46,8 +44,7 @@ internal sealed class CatalogSearchProductRule : IProductRule
     /// Query tokens: the runs of Unicode letters and numbers (PCRE <c>[[:alnum:]]</c> in
     /// Unicode mode, so every <c>L</c> and <c>N</c> category), lowercased, without stop
     /// words, deduplicated keeping first occurrence. The SQL side splits names on
-    /// <c>[^a-z0-9]+</c> instead, so accented names tokenize differently on each side,
-    /// exactly as in Phoenix.
+    /// <c>[^a-z0-9]+</c> instead, so accented names tokenize differently on each side.
     /// </summary>
     public static IReadOnlyList<string> Tokens(string query)
     {
@@ -106,8 +103,7 @@ internal sealed class CatalogSearchProductRule : IProductRule
 
     /// <summary>
     /// <c>%value%</c> with <c>%</c>, <c>_</c>, and <c>\</c> escaped by <see cref="LikeEscape"/>,
-    /// so the pattern matches only a contiguous substring (target fix 1). Phoenix
-    /// interpolated the value unescaped.
+    /// so the pattern matches only a contiguous substring.
     /// </summary>
     public static string ContainsPattern(string value)
     {

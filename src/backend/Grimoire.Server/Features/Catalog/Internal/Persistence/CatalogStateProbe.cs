@@ -6,9 +6,9 @@ using Npgsql;
 namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
 /// <summary>
-/// Derives the catalog state from the target database alone (design Decision 4), with
+/// Derives the catalog state from the database alone, with
 /// no cache: the <c>catalog</c> shape-version row, then the readiness gate (the marker
-/// matched this server and database), and only then Phoenix's decisive-import rule on
+/// matched this server and database), and only then the decisive-import rule on
 /// the catalog tables.
 /// </summary>
 internal interface ICatalogObservationProbe
@@ -17,8 +17,8 @@ internal interface ICatalogObservationProbe
 }
 
 /// <summary>
-/// One observation plus Phoenix's two readiness facts about the decisive completed
-/// import (<c>catalog_ready?</c> and <c>mtg_commander_catalog_ready?</c>). Both are false
+/// One observation plus the two readiness facts about the decisive completed
+/// import: the catalog is ready, and the MTG Commander catalog is ready. Both are false
 /// unless the state is <see cref="CatalogState.Available"/>.
 /// </summary>
 internal sealed record CatalogObservation(
@@ -31,7 +31,7 @@ internal sealed class CatalogObservationProbe(
     IDbContextFactory<PlatformDbContext> platformContexts,
     IReadinessGate gate) : ICatalogObservationProbe
 {
-    /// <summary>The import selection Phoenix treats as a full catalog.</summary>
+    /// <summary>The import selection that counts as a full catalog.</summary>
     public const string FullCatalogSelection = "full_default_cards";
 
     public const string AvailableReason = "catalog_available";
@@ -84,10 +84,9 @@ internal sealed class CatalogObservationProbe(
 
             await using var context = await catalogContexts.CreateDbContextAsync(cancellationToken);
 
-            // Phoenix's latest_successful_import/1: ORDER BY finished_at DESC,
-            // inserted_at DESC. PostgreSQL sorts NULLs first under DESC, so a completed
-            // import without finished_at outranks every timed one. The id is a
-            // deterministic tiebreaker Phoenix does not have.
+            // The latest completed import: ORDER BY finished_at DESC, inserted_at DESC.
+            // PostgreSQL sorts NULLs first under DESC, so a completed import without
+            // finished_at outranks every timed one. The id is a deterministic tiebreaker.
             var decisiveImport = await context.Imports
                 .AsNoTracking()
                 .Where(import =>

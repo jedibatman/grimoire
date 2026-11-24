@@ -128,7 +128,7 @@ public sealed record CatalogJobsArguments(
 }
 
 /// <summary>
-/// The <c>jobs</c> one-shot mode's work (design Decision 12), run after the target-database
+/// The <c>jobs</c> one-shot mode's work, run after the database
 /// guard has opened the write gate: <c>list</c> prints recent jobs of every kind, newest first,
 /// at most 50; <c>retry</c> and <c>cancel</c> apply the console's recovery with actor
 /// <c>cli</c> to catalog and pricing refresh jobs only; <c>run-schedule</c> fires one registered

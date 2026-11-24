@@ -12,7 +12,7 @@ namespace Grimoire.Server.Features.Catalog.Internal.Reading;
 /// </summary>
 internal sealed class CatalogPrintLookup(IDbContextFactory<CatalogDbContext> contexts) : ICatalogPrintLookup
 {
-    /// <summary>Phoenix <c>fetch_mtg_print/1</c>, plus the key-share lock.</summary>
+    /// <summary>One MTG print by id, under a key-share lock.</summary>
     private const string ResolveSql = """
         SELECT id, name, set_code, collector_number,
                is_nonfoil_available, is_foil_available, is_etched_available, oracle_card_id

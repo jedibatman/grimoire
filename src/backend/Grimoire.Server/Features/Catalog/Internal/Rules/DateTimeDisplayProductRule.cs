@@ -5,9 +5,9 @@ using Grimoire.Server.Features.Contracts;
 namespace Grimoire.Server.Features.Catalog.Internal.Rules;
 
 /// <summary>
-/// Date-time display, ported from Phoenix <c>Localization.format_datetime/2</c>: the date as
+/// Localized date-time display: the date as
 /// <see cref="DateDisplayProductRule"/> writes it, the time, and the zone label, joined by
-/// spaces. Every target instant is shown in UTC, which Phoenix labels <c>UTC</c>.
+/// spaces. Every instant is shown in UTC, labelled <c>UTC</c>.
 /// </summary>
 internal sealed class DateTimeDisplayProductRule : IProductRule
 {

@@ -6,10 +6,10 @@ using Microsoft.Extensions.Options;
 namespace Grimoire.Server.Features.Catalog.Internal.Pricing;
 
 /// <summary>
-/// Runs <c>catalog.pricing_refresh</c>, ported from Phoenix <c>PricingRefreshWorker</c>.
+/// Runs <c>catalog.pricing_refresh</c>.
 /// <list type="bullet">
 /// <item>A <c>from_file</c> the import directory no longer confines cancels the job with no
-/// audit, as Phoenix's <c>{:cancel, msg}</c> for invalid arguments does.</item>
+/// audit, as any invalid argument does.</item>
 /// <item>A failed refresh records its <c>failed</c> audit and fails the attempt, so the job
 /// retries after its backoff. A refused catalog shape fails the attempt the same way, with no
 /// audit.</item>

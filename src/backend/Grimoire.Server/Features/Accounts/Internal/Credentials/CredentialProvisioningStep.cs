@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Grimoire.Server.Features.Accounts.Internal.Credentials;
 
 /// <summary>
-/// <c>migrate</c> step 5 (design Decision 10): provision each missing active credential
+/// <c>migrate</c> step 5: provision each missing active credential
 /// and leave existing ones untouched. Only <c>migrate</c> generates keys; the platform
 /// step has already made sure a Data Protection key exists, and the run's advisory lock
 /// plus the one-active-per-purpose index keep concurrent runs from both provisioning.

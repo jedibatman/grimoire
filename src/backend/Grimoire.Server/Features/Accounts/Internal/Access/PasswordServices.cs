@@ -21,7 +21,7 @@ internal sealed record PasswordSignInResult(
     TimeSpan? RetryAfter = null);
 
 /// <summary>
-/// Password sign-in (design Decision 7, OD-6): the JSON compatibility endpoint, with no
+/// Password sign-in: the JSON compatibility endpoint, with no
 /// browser form. Every failure is the same generic outcome. The per-client-IP limit has
 /// already run in the rate-limiting middleware; this service reserves the per-(IP,
 /// email) slot and applies the per-email delay before verifying, and counts only failed
@@ -205,7 +205,7 @@ internal sealed record PasswordReplacementResult(
     IReadOnlyDictionary<string, string[]>? Errors = null);
 
 /// <summary>
-/// Password replacement (design Decision 7): the caller has already passed the
+/// Password replacement: the caller has already passed the
 /// 20-minute recency check. The new password must meet the baseline rules, and the
 /// confirmation, when supplied, must match. In one transaction, under the user's row
 /// lock and only while the request's own session still exists, it stores a V3 hash,

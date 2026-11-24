@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.WebUtilities;
 namespace Grimoire.Server.Features.Catalog.Internal.Http;
 
 /// <summary>
-/// A bound catalog search (design Decision 4). Values are trimmed with blanks dropped,
+/// A bound catalog search. Values are trimmed with blanks dropped,
 /// case-normalized, and deduplicated after the case transform, keeping first occurrence.
 /// </summary>
 /// <param name="Query">
@@ -53,7 +53,7 @@ internal sealed record CatalogSearchBinding(CatalogSearchRequest? Request)
 }
 
 /// <summary>
-/// Binds catalog query strings and identifiers on the target (public-api
+/// Binds catalog query strings and identifiers (public-api
 /// <c>MTG Catalog Search Contract</c> and <c>MTG Catalog Detail and Print Contracts</c>).
 /// Binding reads the raw query string in order, so the bracket form (<c>sets[]=a</c>) and
 /// plain repeated keys (<c>sets=a</c>) bind to one ordered array; a repeated scalar key

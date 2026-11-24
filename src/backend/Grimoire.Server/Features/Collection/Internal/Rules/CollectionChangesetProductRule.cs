@@ -23,10 +23,10 @@ internal sealed record CollectionCardFields(
         new(null, CollectionTokens.Mtg, null, null, null, null, CollectionTokens.UnknownFinish, CollectionTokens.NearMint, null);
 }
 
-/// <summary>What the print lookup must resolve before validation (Phoenix <c>resolve_catalog_print/2</c>).</summary>
+/// <summary>What the print lookup must resolve before validation.</summary>
 internal enum CollectionPrintRequestKind
 {
-    /// <summary>No reference: Phoenix's <c>:missing</c>.</summary>
+    /// <summary>No reference.</summary>
     None,
 
     /// <summary>Resolve <see cref="CollectionPrintRequest.Id"/> with the key-share lock.</summary>
@@ -75,7 +75,7 @@ internal sealed record CollectionCardDraft(
 
 /// <summary>
 /// The changeset outcome: the resulting fields and the field errors, each field's messages
-/// in Phoenix's <c>ChangesetJSON</c> order (the most recently added first).
+/// most recently added first.
 /// </summary>
 internal sealed record CollectionChangesetResult(
     CollectionCardFields Fields,
@@ -104,23 +104,20 @@ internal sealed record CollectionChangesetResult(
 }
 
 /// <summary>
-/// Phoenix <c>Card.changeset/4</c> after casting: catalog identity, the required fields, the
-/// MTG catalog requirement, the quantity check, and the finish requirements, in that order,
-/// with Ecto 3.13's semantics (migrate-collection design Decision 4):
+/// Card validation after casting: catalog identity, the required fields, the MTG catalog
+/// requirement, the quantity check, and the finish requirements, in that order:
 /// <list type="bullet">
 /// <item>A raw cast value equal to the current one is no change, so it is neither
-/// normalized nor rechecked by <c>validate_number</c>: a legacy <c>set_code</c> of
-/// <c>neo</c> restated as <c>neo</c> stays <c>neo</c>. A changed value is normalized, and a
-/// normalized value equal to the current one is no change either (<c>update_change</c>
-/// through <c>put_change</c>).</item>
-/// <item><c>validate_required</c> skips a field that already has an error, and drops the
+/// normalized nor rechecked by the quantity check: a stored unnormalized <c>set_code</c>
+/// of <c>neo</c> restated as <c>neo</c> stays <c>neo</c>. A changed value is normalized,
+/// and a normalized value equal to the current one is no change either.</item>
+/// <item>The required check skips a field that already has an error, and drops the
 /// change of a field it flags, so later checks see the current value again (a <c>null</c>
 /// game falls back to <c>mtg</c> on a new entry).</item>
-/// <item>Each field's messages read newest first, as <c>traverse_errors/2</c> builds them.</item>
+/// <item>Each field's messages read newest first.</item>
 /// </list>
-/// The target adds three bounds (design Decision 11, the Target Collection Input Bounds
-/// requirement): <c>catalog_print_id</c> <c>is invalid</c> where Phoenix's lookup raises,
-/// <c>quantity</c> at most 5,000, and text at most 255 characters.
+/// Three input bounds apply as well: a malformed <c>catalog_print_id</c> is
+/// <c>is invalid</c>, <c>quantity</c> is at most 5,000, and text is at most 255 characters.
 /// </summary>
 internal sealed class CollectionChangesetProductRule : IProductRule
 {
@@ -139,7 +136,7 @@ internal sealed class CollectionChangesetProductRule : IProductRule
     public const string TextTooLong = "should be at most 255 character(s)";
 
     /// <summary>
-    /// Phoenix <c>requested_catalog_print_id/2</c>: the supplied reference when the member is
+    /// The requested print: the supplied reference when the member is
     /// present (<c>null</c> or blank meaning none), otherwise the existing group's.
     /// </summary>
     public static CollectionPrintRequest RequestedPrint(CollectionCardParams parameters, CollectionCardFields current)
@@ -159,7 +156,7 @@ internal sealed class CollectionChangesetProductRule : IProductRule
     }
 
     /// <param name="current">The entry's current fields: <see cref="CollectionCardFields.New"/> on create.</param>
-    /// <param name="isNew">Whether this is a create (Phoenix's <c>is_nil(card.id)</c>).</param>
+    /// <param name="isNew">Whether this is a create.</param>
     /// <param name="parameters">The cast <c>card</c> members.</param>
     /// <param name="resolution">The resolved print reference.</param>
     public static CollectionChangesetResult Apply(
@@ -174,7 +171,7 @@ internal sealed class CollectionChangesetProductRule : IProductRule
 
         var changeset = new Changeset(current);
 
-        // cast/4, in the permitted order.
+        // Cast the members in a fixed order.
         changeset.CastPrint(parameters.CatalogPrintId);
         changeset.Cast(CollectionFieldNames.Game, parameters.Game);
         changeset.Cast(CollectionFieldNames.Name, parameters.Name);
@@ -185,7 +182,7 @@ internal sealed class CollectionChangesetProductRule : IProductRule
         changeset.Cast(CollectionFieldNames.Condition, parameters.Condition);
         changeset.Cast(CollectionFieldNames.Notes, parameters.Notes);
 
-        // apply_catalog_identity/2.
+        // A resolved print supplies the catalog identity.
         switch (resolution.Kind)
         {
             case CollectionPrintResolutionKind.Found:
@@ -210,7 +207,7 @@ internal sealed class CollectionChangesetProductRule : IProductRule
             CollectionFieldNames.Finish,
             CollectionFieldNames.Condition);
 
-        // validate_identity_requirements/1.
+        // An MTG entry needs its identity fields.
         if (changeset.Text(CollectionFieldNames.Game) == CollectionTokens.Mtg)
         {
             changeset.ValidateRequired(CollectionFieldNames.Name, CollectionFieldNames.SetCode, CollectionFieldNames.CollectorNumber);
@@ -224,7 +221,7 @@ internal sealed class CollectionChangesetProductRule : IProductRule
             changeset.ValidateRequired(CollectionFieldNames.Name);
         }
 
-        // validate_number(:quantity, greater_than: 0), plus the target's upper bound.
+        // The quantity must be greater than 0 and at most the upper bound.
         if (changeset.QuantityChange is { } quantity)
         {
             if (quantity <= 0)
@@ -239,7 +236,7 @@ internal sealed class CollectionChangesetProductRule : IProductRule
 
         ValidateFinish(changeset, current, isNew, resolution);
 
-        // The target's storable-length bound, on the resulting text.
+        // The storable-length bound, on the resulting text.
         foreach (var field in TextFields)
         {
             if (changeset.Text(field) is { } text && CodePoints(text) > MaximumTextLength)
@@ -259,7 +256,7 @@ internal sealed class CollectionChangesetProductRule : IProductRule
         CollectionFieldNames.Notes
     ];
 
-    /// <summary>validate_finish_requirements/3 and validate_catalog_finish/3.</summary>
+    /// <summary>The finish requirements, and the finish against the catalog print.</summary>
     private static void ValidateFinish(
         Changeset changeset,
         CollectionCardFields current,
@@ -286,7 +283,7 @@ internal sealed class CollectionChangesetProductRule : IProductRule
             return;
         }
 
-        // catalog_print_for_validation/2: only a print resolved by this request is checked.
+        // Only a print resolved by this request is checked.
         if (resolution is { Kind: CollectionPrintResolutionKind.Found, Print: { } print } &&
             !CollectionFinishProductRule.IsAvailable(finish, print.IsNonfoilAvailable, print.IsFoilAvailable, print.IsEtchedAvailable))
         {
@@ -305,7 +302,7 @@ internal sealed class CollectionChangesetProductRule : IProductRule
         return count;
     }
 
-    /// <summary>A small model of an Ecto changeset over the nine fields.</summary>
+    /// <summary>A small change-tracking model over the nine fields.</summary>
     private sealed class Changeset(CollectionCardFields current)
     {
         private readonly Dictionary<string, object?> _changes = new(StringComparer.Ordinal);
@@ -333,8 +330,8 @@ internal sealed class CollectionChangesetProductRule : IProductRule
                     Change(CollectionFieldNames.CatalogPrintId, parameter.Id);
                     break;
                 case CollectionPrintParamState.Malformed:
-                    // The value is present but unusable; its error is added where Phoenix's
-                    // lookup would have raised.
+                    // The value is present but unusable; its error is added where the
+                    // print lookup would run.
                     _changes.Remove(CollectionFieldNames.CatalogPrintId);
                     _printMalformedChange = true;
                     break;
@@ -345,7 +342,7 @@ internal sealed class CollectionChangesetProductRule : IProductRule
         {
             switch (parameter.State)
             {
-                // cast/4 compares the raw value; update_change normalizes only a change.
+                // The raw value decides whether a field changed; only a change is normalized.
                 case CollectionParamState.Cast when Equals(Current(field), parameter.Raw):
                     _changes.Remove(field);
                     break;
@@ -371,7 +368,7 @@ internal sealed class CollectionChangesetProductRule : IProductRule
             }
         }
 
-        /// <summary><c>put_change/3</c>.</summary>
+        /// <summary>Sets a field's value, which is no change when it equals the current one.</summary>
         public void Put(string field, object? value)
         {
             if (field == CollectionFieldNames.CatalogPrintId)
@@ -412,7 +409,7 @@ internal sealed class CollectionChangesetProductRule : IProductRule
                 Text(CollectionFieldNames.Condition),
                 Text(CollectionFieldNames.Notes));
 
-            // traverse_errors/2 prepends each message, so a field's newest error comes first.
+            // Each message is prepended, so a field's newest error comes first.
             var errors = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
             foreach (var group in _errors.GroupBy(static error => error.Key, StringComparer.Ordinal))
             {
@@ -428,7 +425,7 @@ internal sealed class CollectionChangesetProductRule : IProductRule
             return value is null || (value is string text && text.Length == 0);
         }
 
-        /// <summary>A value equal to the current one is no change, as <c>put_change/3</c> decides.</summary>
+        /// <summary>A value equal to the current one is no change.</summary>
         private void Change(string field, object? value)
         {
             if (Equals(Current(field), value))

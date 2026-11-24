@@ -14,7 +14,7 @@ using Npgsql;
 namespace Grimoire.Server.Features.Collection.Internal.Mutation;
 
 /// <summary>
-/// The collection mutation service (migrate-collection design Decisions 3, 4, and 5). Each
+/// The collection mutation service. Each
 /// mutation runs in one <c>READ COMMITTED</c> transaction: the owner's advisory lock, an
 /// unlocked read of the addressed copy and its group, the referenced print under
 /// <c>FOR KEY SHARE</c>, the copy and group re-read <c>FOR UPDATE</c> and re-verified, the
@@ -350,7 +350,7 @@ internal sealed class CollectionMutationService(
         }
     }
 
-    /// <summary>The mutation timestamp: Phoenix's <c>:utc_datetime</c>, whole seconds, stored without a zone.</summary>
+    /// <summary>The mutation timestamp: UTC, whole seconds, stored without a zone.</summary>
     private DateTime Now()
     {
         var now = time.GetUtcNow().UtcDateTime;

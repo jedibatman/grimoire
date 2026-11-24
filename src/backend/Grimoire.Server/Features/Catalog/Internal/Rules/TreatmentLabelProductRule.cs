@@ -4,8 +4,7 @@ using Grimoire.Server.Features.Contracts;
 namespace Grimoire.Server.Features.Catalog.Internal.Rules;
 
 /// <summary>
-/// Humanizing and treatment labels, ported from Phoenix
-/// <c>CardPresentation.treatment_labels/1</c> and <c>humanize/1</c>.
+/// Humanizing and treatment labels.
 /// </summary>
 internal sealed class TreatmentLabelProductRule : IProductRule
 {

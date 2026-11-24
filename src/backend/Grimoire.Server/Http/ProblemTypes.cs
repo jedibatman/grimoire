@@ -1,7 +1,7 @@
 namespace Grimoire.Server.Http;
 
 /// <summary>
-/// Fixed RFC 9457 <c>type</c> URNs shared by target API endpoints. The browser maps
+/// Fixed RFC 9457 <c>type</c> URNs shared by the app's API endpoints. The browser maps
 /// each to an <c>ApiProblem</c> kind, so a value never changes once published.
 /// </summary>
 internal static class ProblemTypes

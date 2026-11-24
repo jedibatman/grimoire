@@ -1,9 +1,8 @@
 namespace Grimoire.Server.Infrastructure.Diagnostics;
 
 /// <summary>
-/// Reserved event blocks for catalog operations and durable jobs
-/// (migrate-catalog-ingestion-operations design Decision 13). Each lane adds its events
-/// inside the sub-block its brief assigns.
+/// Reserved event blocks for catalog operations and durable jobs. Each catalog
+/// operations file adds its events inside its own sub-block.
 /// <list type="bullet">
 /// <item><c>1500</c>–<c>1599</c>, catalog operations: import prepared, skipped, completed,
 /// and failed; bootstrap no-op; pricing; and the signal decision.</item>
@@ -23,26 +22,25 @@ internal static partial class DiagnosticEvents
     /// <summary>The last event id of the catalog operations block.</summary>
     internal const int CatalogOperationsLastEventId = 1599;
 
-    // Lane sub-blocks of the catalog operations block: Slice 4 (task 4.1) assigned 1550–1599
-    // and Slice 5 (task 5.1) assigned 1520–1549. 1500–1519 stays held by the orchestrator
-    // until a later brief assigns it.
+    // Sub-blocks of the catalog operations block: administrator actions 1520–1549,
+    // ingestion 1550–1579, and recurring work 1580–1599. 1500–1519 is unassigned.
 
-    /// <summary>The first event id of Lane T's administrator-action sub-block (<c>DiagnosticEvents.CatalogAdmin.cs</c>).</summary>
+    /// <summary>The first event id of the administrator-action sub-block (<c>DiagnosticEvents.CatalogAdmin.cs</c>).</summary>
     internal const int CatalogAdminFirstEventId = 1520;
 
-    /// <summary>The last event id of Lane T's administrator-action sub-block.</summary>
+    /// <summary>The last event id of the administrator-action sub-block.</summary>
     internal const int CatalogAdminLastEventId = 1549;
 
-    /// <summary>The first event id of Lane I's ingestion sub-block (<c>DiagnosticEvents.CatalogIngestion.cs</c>).</summary>
+    /// <summary>The first event id of the ingestion sub-block (<c>DiagnosticEvents.CatalogIngestion.cs</c>).</summary>
     internal const int CatalogIngestionFirstEventId = 1550;
 
-    /// <summary>The last event id of Lane I's ingestion sub-block.</summary>
+    /// <summary>The last event id of the ingestion sub-block.</summary>
     internal const int CatalogIngestionLastEventId = 1579;
 
-    /// <summary>The first event id of Lane R's recurring-work sub-block (<c>DiagnosticEvents.CatalogRecurring.cs</c>).</summary>
+    /// <summary>The first event id of the recurring-work sub-block (<c>DiagnosticEvents.CatalogRecurring.cs</c>).</summary>
     internal const int CatalogRecurringFirstEventId = 1580;
 
-    /// <summary>The last event id of Lane R's recurring-work sub-block.</summary>
+    /// <summary>The last event id of the recurring-work sub-block.</summary>
     internal const int CatalogRecurringLastEventId = 1599;
 
     /// <summary>The first event id of the jobs block.</summary>

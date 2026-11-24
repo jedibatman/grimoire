@@ -6,7 +6,7 @@ namespace Grimoire.Server.Infrastructure.Persistence.Database;
 /// are fixed tokens; the message never names a host, database, role, or value.
 /// </summary>
 public sealed class DatabaseRefusedException(string reason, string objectClass) :
-    InvalidOperationException("The target refused the platform database.")
+    InvalidOperationException("The app refused the platform database.")
 {
     public string Reason { get; } = reason;
 

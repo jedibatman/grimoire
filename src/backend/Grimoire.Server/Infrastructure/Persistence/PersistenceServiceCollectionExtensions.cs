@@ -8,9 +8,9 @@ public static class PersistenceServiceCollectionExtensions
 {
     /// <summary>
     /// Registers the generic persistence adapters for <paramref name="mode"/>: the
-    /// target-database connection the platform context, feature contexts, and Data
+    /// database connection the platform context, feature contexts, and Data
     /// Protection key ring bind to, the readiness gate and its gate-aware interceptor,
-    /// the target-database guard, the migration runner, and readiness. Feature-owned
+    /// the database guard, the migration runner, and readiness. Feature-owned
     /// mappings, steps, and checks register in their feature modules.
     /// </summary>
     /// <remarks>

@@ -10,7 +10,7 @@ using Quartz;
 namespace Grimoire.Server.Features.Operations.Internal.Jobs;
 
 /// <summary>
-/// Administrator recovery (design Decision 6): each action locks the job row first, re-checks
+/// Administrator recovery: each action locks the job row first, re-checks
 /// eligibility under that lock, and changes the trigger as the transaction's last statement,
 /// so the row lock is always taken before Quartz's <c>TRIGGER_ACCESS</c> lock.
 /// </summary>

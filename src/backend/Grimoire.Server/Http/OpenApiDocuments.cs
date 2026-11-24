@@ -10,9 +10,8 @@ using Microsoft.OpenApi;
 namespace Grimoire.Server.Http;
 
 /// <summary>
-/// Configures the two deterministic target-owned OpenAPI 3.1 documents (design
-/// Decision 7). Both are generated at build time into <c>obj/openapi</c> and compared
-/// with their checked-in copies:
+/// Configures the two deterministic OpenAPI 3.1 documents. Both are generated at build
+/// time into <c>obj/openapi</c> and compared with their checked-in copies:
 /// <list type="bullet">
 /// <item>the application document (<see cref="DocumentName"/>,
 /// <c>openapi/grimoire.json</c>): every <c>/app-api</c>, <c>/auth</c>, and
@@ -267,7 +266,7 @@ internal static class OpenApiDocuments
             if ((type == typeof(ProblemDetails) || type == typeof(HttpValidationProblemDetails)) &&
                 schema.Properties is not null)
             {
-                // AddGrimoireProblemDetails adds traceId to every target problem.
+                // AddGrimoireProblemDetails adds traceId to every problem.
                 schema.Properties[TraceIdMember] = new OpenApiSchema
                 {
                     Type = JsonSchemaType.String
@@ -344,7 +343,7 @@ internal static class OpenApiDocuments
 
     /// <summary>
     /// Every public response carries <see cref="ProblemResults.TraceIdHeader"/>,
-    /// which correlates it with the request log while the body stays Phoenix-exact.
+    /// which correlates it with the request log while the body stays the fixed envelope.
     /// </summary>
     private static void DescribeTraceIdHeaders(OpenApiDocument document)
     {

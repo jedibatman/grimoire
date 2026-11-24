@@ -1,7 +1,7 @@
 namespace Grimoire.Server.Infrastructure.Diagnostics;
 
 /// <summary>
-/// The pass-through authorization events (Task 6.2, design Decisions 12 and 17): event IDs
+/// The pass-through authorization events: event IDs
 /// <c>1430</c>–<c>1434</c>. Each records only a fixed outcome code, a validated client ID,
 /// and the internal user ID; never a request parameter, redirect URI, state, code, or cookie.
 /// </summary>

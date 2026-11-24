@@ -1,9 +1,9 @@
 namespace Grimoire.Server.Http;
 
 /// <summary>
-/// Serves the committed public OpenAPI document at <c>GET /api/openapi</c> (design
-/// Decision 7). The bytes are the checked-in <c>openapi/grimoire-public.json</c>, embedded
-/// at compile time, so the served contract is exactly the reviewed one; there is no
+/// Serves the committed public OpenAPI document at <c>GET /api/openapi</c>. The bytes are the
+/// checked-in <c>openapi/grimoire-public.json</c>, embedded at compile time, so the served
+/// contract is exactly the reviewed one; there is no
 /// runtime document generation. The route is anonymous and in neither document.
 /// </summary>
 internal static class PublicOpenApiDocumentEndpoint

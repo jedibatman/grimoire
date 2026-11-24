@@ -8,8 +8,7 @@ using Grimoire.Server.Features.Contracts;
 namespace Grimoire.Server.Features.Catalog.Internal.Rules;
 
 /// <summary>
-/// Symbol tokens, ported from Phoenix <c>Grimoire.Catalog.Symbology</c> against the
-/// embedded symbology copy.
+/// Symbol tokens, read against the embedded symbology copy.
 /// </summary>
 internal sealed partial class SymbolProductRule : IProductRule
 {
@@ -39,9 +38,9 @@ internal sealed partial class SymbolProductRule : IProductRule
     }
 
     /// <summary>
-    /// Phoenix <c>inline_segments/1</c>: the text split around brace-delimited symbols with
-    /// empty pieces dropped. Any piece that starts with <c>{</c> is a symbol, as in
-    /// Phoenix, even an unclosed brace left between matches.
+    /// Inline segments: the text split around brace-delimited symbols with empty pieces
+    /// dropped. Any piece that starts with <c>{</c> is a symbol, even an unclosed brace left
+    /// between matches.
     /// </summary>
     public static IReadOnlyList<CatalogOracleTextSegment> InlineSegments(string text)
     {
@@ -78,7 +77,7 @@ internal sealed partial class SymbolProductRule : IProductRule
             : [.. colorIdentity.Select(static color => Token($"{{{color}}}"))];
     }
 
-    // Elixir ~r/\{[^}]+\}/: the class excludes only the closing brace, so newlines and
+    // The class excludes only the closing brace, so newlines and
     // opening braces may appear inside a match.
     [GeneratedRegex(@"\{[^}]+\}", RegexOptions.CultureInvariant)]
     private static partial Regex SymbolPattern();

@@ -4,15 +4,14 @@ using System.Text.RegularExpressions;
 namespace Grimoire.Server.Features.Catalog.Internal.Ingestion;
 
 /// <summary>
-/// The Elixir date and time conversions the Phoenix import and seed builder use.
+/// The date and time text conversions the import and seed builder use.
 /// </summary>
 internal static partial class CatalogDateTimeText
 {
     /// <summary>
-    /// Phoenix <c>parse_datetime/1</c>: <c>DateTime.from_iso8601/1</c>, which requires an
+    /// An ISO 8601 date and time (see <see cref="TryParseIso8601"/>), which requires an
     /// offset, then truncation to whole seconds, in UTC. <see langword="null"/> stays
-    /// <see langword="null"/>. Text Elixir rejects throws <see cref="FormatException"/>,
-    /// as Phoenix's match on <c>{:ok, …}</c> raises.
+    /// <see langword="null"/>. Text that does not parse throws <see cref="FormatException"/>.
     /// </summary>
     public static DateTimeOffset? ParseTruncated(string? value)
     {
@@ -27,7 +26,7 @@ internal static partial class CatalogDateTimeText
     }
 
     /// <summary>
-    /// <c>DateTime.from_iso8601/1</c>: an extended date and time separated by <c>T</c> or a
+    /// The accepted ISO 8601 form: an extended date and time separated by <c>T</c> or a
     /// space, optional fractional seconds, and an offset of <c>Z</c>, <c>±HH:MM</c>,
     /// <c>±HHMM</c>, or <c>±HH</c> (but not <c>-00:00</c>), converted to UTC.
     /// </summary>
@@ -100,15 +99,15 @@ internal static partial class CatalogDateTimeText
         return new DateTimeOffset(utc.Ticks - (utc.Ticks % TimeSpan.TicksPerSecond), TimeSpan.Zero);
     }
 
-    /// <summary><c>DateTime.to_iso8601/1</c> of a second-precision UTC value: <c>2026-06-01T21:36:01Z</c>.</summary>
+    /// <summary>ISO 8601 text of a second-precision UTC value: <c>2026-06-01T21:36:01Z</c>.</summary>
     public static string FormatSeconds(DateTimeOffset value)
     {
         return TruncateToSeconds(value).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
     }
 
     /// <summary>
-    /// <c>DateTime.to_iso8601/1</c> of <c>DateTime.utc_now/0</c>, which carries microsecond
-    /// precision: <c>2026-06-01T21:36:01.123456Z</c>.
+    /// ISO 8601 text of the current UTC time at microsecond precision:
+    /// <c>2026-06-01T21:36:01.123456Z</c>.
     /// </summary>
     public static string FormatMicroseconds(DateTimeOffset value)
     {
@@ -118,8 +117,7 @@ internal static partial class CatalogDateTimeText
     }
 
     /// <summary>
-    /// Phoenix <c>parse_date/1</c>: <c>Date.from_iso8601/1</c> of the extended form
-    /// <c>YYYY-MM-DD</c>; anything else is <see langword="null"/>.
+    /// A date in the extended form <c>YYYY-MM-DD</c>; anything else is <see langword="null"/>.
     /// </summary>
     public static DateOnly? ParseDate(string? value)
     {

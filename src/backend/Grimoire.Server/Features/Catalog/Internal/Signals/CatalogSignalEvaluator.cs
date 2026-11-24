@@ -15,8 +15,7 @@ internal interface ICatalogSignalEvaluator
 }
 
 /// <summary>
-/// The conservative, fail-closed refresh signals (design Decision 9), ported from Phoenix
-/// <c>RefreshSignals.evaluate/1</c>:
+/// The conservative, fail-closed refresh signals:
 /// <list type="bullet">
 /// <item>no completed snapshot, or one without comparison metadata, is a <c>skip</c>;</item>
 /// <item><c>bulk_metadata_updated</c> when the <c>default_cards</c> download URI, timestamp,
@@ -137,8 +136,8 @@ internal sealed class CatalogSignalEvaluator(
     }
 
     /// <summary>
-    /// <c>normalize_bulk_dataset/1</c> over the raw row: a present download URI string, an
-    /// <c>updated_at</c> string <c>DateTime.from_iso8601/1</c> accepts, and an integer size,
+    /// The bulk dataset of the raw row: a present download URI string, an <c>updated_at</c>
+    /// string <see cref="CatalogDateTimeText.TryParseIso8601"/> accepts, and an integer size,
     /// with the URI and size fields <see cref="ScryfallBulkFields.Pair"/> chooses.
     /// <see langword="null"/> when any is missing or malformed.
     /// </summary>
@@ -220,10 +219,9 @@ internal sealed class CatalogSignalEvaluator(
     }
 
     /// <summary>
-    /// <c>normalize_sets_dataset/1</c>: the rows normalized as <c>SetFamily.normalize_rows/1</c>
-    /// does (leniently: a malformed field is <see langword="null"/>, not an error), only the
-    /// well-formed ones resolved, sorted by code. <see langword="null"/> when the document
-    /// holds no list of rows.
+    /// The rows normalized leniently (a malformed field is <see langword="null"/>, not an
+    /// error), only the well-formed ones resolved, sorted by code. <see langword="null"/>
+    /// when the document holds no list of rows.
     /// </summary>
     private static IReadOnlyList<ResolvedCatalogSet>? RemoteSets(ReadOnlyMemory<byte> body)
     {
@@ -244,9 +242,9 @@ internal sealed class CatalogSignalEvaluator(
     }
 
     /// <summary>
-    /// <c>normalize_set_row/1</c> for comparison only. A JSON <c>null</c> row reads as a row
-    /// with no fields, as <c>nil["code"]</c> does; any other non-object row raises, as Elixir's
-    /// <c>Access</c> on it does, and the runner records the evaluation as raised.
+    /// Normalizes a set row for comparison only. A JSON <c>null</c> row reads as a row with
+    /// no fields; any other non-object row throws, and the runner records the evaluation as
+    /// raised.
     /// </summary>
     private static NormalizedCatalogSet NormalizeRemoteRow(JsonElement row)
     {
@@ -282,7 +280,7 @@ internal sealed class CatalogSignalEvaluator(
             false);
     }
 
-    /// <summary><c>released_set_delta_codes/3</c>, sorted in binary order.</summary>
+    /// <summary>The released remote set codes that are missing locally or differ, sorted in binary order.</summary>
     private static List<string> ReleasedSetDeltaCodes(
         IReadOnlyList<ResolvedCatalogSet> remoteSets,
         IReadOnlyList<CatalogSetRow> localSets,
@@ -330,7 +328,7 @@ internal sealed class CatalogSignalEvaluator(
                baseline.Size != bulk.Size;
     }
 
-    /// <summary><c>queue_reason_summary/2</c>.</summary>
+    /// <summary>The reason a <c>queue</c> decision records.</summary>
     private static string QueueReason(List<string?> signalKeys, List<string> deltaCodes)
     {
         var summary = signalKeys switch

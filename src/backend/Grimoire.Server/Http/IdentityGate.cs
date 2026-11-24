@@ -20,7 +20,7 @@ public sealed class IdentityGateMetadata
 }
 
 /// <summary>
-/// The structural readiness gate in the web pipeline (design Decision 4). The middleware
+/// The structural readiness gate in the web pipeline. The middleware
 /// runs before authentication and returns a fixed <c>503</c> for every identity path
 /// while the gate is closed, because OpenIddict's endpoints and the upstream callback
 /// run inside authentication, where endpoint metadata could not stop them. Each path

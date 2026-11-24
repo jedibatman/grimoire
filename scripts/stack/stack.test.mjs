@@ -1899,7 +1899,7 @@ describe('generated contract drift', () => {
     test('one changed byte in grimoire.json fails and names it', { skip }, () => {
       const result = runServer({ target: changeOneByte(readFileSync(appDocument), '"/health/', 4, '1') })
       assert.equal(result.status, 1, result.stdout + result.stderr)
-      assert.match(result.stdout, /error : OpenAPI drift: openapi\/grimoire\.json differs from the generated target document/)
+      assert.match(result.stdout, /error : OpenAPI drift: openapi\/grimoire\.json differs from the generated document/)
       assert.doesNotMatch(result.stdout, /grimoire-public\.json differs/)
     })
 

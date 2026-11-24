@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Authentication;
 namespace Grimoire.Server.Features.Accounts.Internal.Http;
 
 /// <summary>
-/// The upstream OpenID Connect browser endpoints under <c>/auth</c> (design Decision 9).
+/// The upstream OpenID Connect browser endpoints under <c>/auth</c>.
 /// They sit outside <c>/app-api</c>, so the path policy scheme gives them no principal
 /// and the session cookie authenticates none of them; each reads the browser session
 /// itself where it needs one. All are anonymous to the fallback policy and run their own

@@ -11,8 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace Grimoire.Server.Features.Catalog.Internal.Signals;
 
 /// <summary>
-/// Persists one refresh signal evaluation (design Decision 9), ported from Phoenix
-/// <c>run_mtg_catalog_refresh_signals/1</c>:
+/// Persists one refresh signal evaluation:
 /// <list type="number">
 /// <item>refuse, with event 1563 and no row, unless the catalog shape is current and writable;</item>
 /// <item>evaluate outside any transaction; an evaluator that raises, or returns an invalid
@@ -118,7 +117,7 @@ internal sealed class CatalogSignalRunner(
         return row;
     }
 
-    /// <summary>The bounded row (Phoenix <c>RefreshSignalEvaluation.changeset/2</c>).</summary>
+    /// <summary>The bounded row.</summary>
     private CatalogRefreshSignalEvaluationRow ToRow(CatalogSignalEvaluation evaluation)
     {
         var now = CatalogAuditClock.UtcSeconds(time);

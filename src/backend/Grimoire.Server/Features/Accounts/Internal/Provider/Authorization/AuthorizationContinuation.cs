@@ -16,7 +16,7 @@ internal enum AuthorizationPathKind
 }
 
 /// <summary>
-/// An authorization request kept while the browser signs in (design Decision 12): the
+/// An authorization request kept while the browser signs in: the
 /// path it came in on and the query rebuilt from the OpenIddict-validated parameters,
 /// without <c>prompt</c> or <c>max_age</c>.
 /// </summary>
@@ -40,7 +40,7 @@ internal enum ContinuationRefusal
 }
 
 /// <summary>
-/// The <c>grimoire_authorize_continuation</c> cookie (design Decision 12): Data
+/// The <c>grimoire_authorize_continuation</c> cookie: Data
 /// Protection–protected under its own purpose, HttpOnly, <c>SameSite=Lax</c> so it
 /// survives the cross-site return from an upstream provider, sent only to
 /// <c>/openid/authorize/continue</c>, and valid for 15 minutes. Each anonymous

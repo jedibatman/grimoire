@@ -8,7 +8,7 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace Grimoire.Server.Features.Accounts.Internal.Provider;
 
 /// <summary>
-/// Registers the OpenIddict server and validation (design Decision 12). Registration
+/// Registers the OpenIddict server and validation. Registration
 /// touches no database and no key: the issuer and transport rule come from
 /// <see cref="AccountsOptions"/>, the keys from <see cref="ProviderCredentialStore"/>,
 /// and the options are first built only after the readiness gate opens.

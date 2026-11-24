@@ -1,10 +1,9 @@
 namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
 /// <summary>
-/// The fixed values every MTG audit row and catalog row carries, as Phoenix's module
-/// attributes (<c>@mtg</c>, <c>@provider</c>, <c>@dataset_type</c>, and
-/// <c>@full_catalog_selection</c>), shared by ingestion, pricing, signals, and the console
-/// (migrate-catalog-ingestion-operations task 4.1).
+/// The fixed values every MTG audit row and catalog row carries (game, provider, dataset
+/// type, and the full-catalog selection), shared by ingestion, pricing, signals, and the
+/// console.
 /// </summary>
 internal static class CatalogAuditValues
 {
@@ -24,7 +23,7 @@ internal static class CatalogAuditValues
 
 /// <summary>
 /// The <c>status</c> of a <c>catalog_imports</c> or <c>catalog_pricing_refreshes</c> row
-/// (Phoenix <c>Import</c> and <c>PricingRefresh</c> <c>@statuses</c>). A row is inserted
+/// A row is inserted
 /// <see cref="Started"/> and then completed or failed, or inserted <see cref="Skipped"/> (or,
 /// for pricing, <see cref="Failed"/>) with <c>finished_at</c> already set.
 /// </summary>
@@ -37,8 +36,7 @@ internal static class CatalogAuditStatuses
 }
 
 /// <summary>
-/// The <c>decision</c> of a <c>catalog_refresh_signal_evaluations</c> row (Phoenix
-/// <c>RefreshSignalEvaluation</c> <c>@decisions</c>). <see cref="Queue"/> and
+/// The <c>decision</c> of a <c>catalog_refresh_signal_evaluations</c> row. <see cref="Queue"/> and
 /// <see cref="Reuse"/> link the snapshot job; <see cref="Skip"/> and <see cref="Failed"/>
 /// link none.
 /// </summary>
@@ -51,9 +49,9 @@ internal static class CatalogSignalDecisions
 }
 
 /// <summary>
-/// Audit text and time as the target writes them. The import and pricing
-/// <c>error_summary</c> is bounded (design Decision 10) to the same length as a job error;
-/// signal text keeps its own Phoenix bounds (280 and 500, grapheme-based, Decision 9).
+/// Audit text and time as the app writes them. The import and pricing
+/// <c>error_summary</c> is bounded to the same length as a job error;
+/// signal text keeps its own bounds (280 and 500, grapheme-based).
 /// </summary>
 internal static class CatalogAuditText
 {
@@ -83,8 +81,8 @@ internal static class CatalogAuditText
 
 /// <summary>
 /// The value an audit or catalog <c>timestamp(0) without time zone</c> column takes: the
-/// injected clock's UTC instant truncated to whole seconds, as Ecto's <c>:utc_datetime</c>
-/// truncates (PostgreSQL would round), with <see cref="DateTimeKind.Unspecified"/> so Npgsql
+/// injected clock's UTC instant truncated to whole seconds (PostgreSQL would round), with <see
+/// cref="DateTimeKind.Unspecified"/> so Npgsql
 /// writes it to the column unchanged. Never pass a <see cref="DateTimeOffset"/> to these
 /// columns: it converts through the session time zone.
 /// </summary>

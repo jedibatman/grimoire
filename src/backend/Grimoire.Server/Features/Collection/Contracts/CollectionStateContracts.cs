@@ -1,8 +1,8 @@
 namespace Grimoire.Server.Features.Collection.Contracts;
 
 /// <summary>
-/// Whether collection reads and writes may run (design Decision 2). The collection is
-/// available only when the target-database marker matches this server and database, the
+/// Whether collection reads and writes may run. The collection is
+/// available only when the database marker matches this server and database, the
 /// <c>collection</c> shape row names the current manifest, and the <c>catalog</c> shape row
 /// names the catalog manifest this build expects. Catalog import readiness does not gate it.
 /// </summary>

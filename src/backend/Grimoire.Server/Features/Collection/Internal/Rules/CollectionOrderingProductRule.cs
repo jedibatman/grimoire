@@ -14,11 +14,10 @@ internal readonly record struct CollectionOrderKey(
     string? Notes);
 
 /// <summary>
-/// The browser's <c>value_desc</c> order, Phoenix <c>sort_grouped_card_summaries/2</c>
-/// (migrate-collection design Decision 4). The default order is SQL, under the database
+/// The browser's <c>value_desc</c> order. The default order is SQL, under the database
 /// collation; this one sorts in memory after valuation, stably over the default order:
-/// priced values descending by decimal value, unavailable values last, and ties by
-/// <c>identity_sort_key/1</c>, compared as Erlang terms (strings in UTF-8 byte order).
+/// priced values descending by decimal value, unavailable values last, and ties by the
+/// identity key of <see cref="CompareIdentity"/>, with strings in UTF-8 byte order.
 /// </summary>
 internal sealed class CollectionOrderingProductRule : IProductRule
 {
@@ -28,11 +27,11 @@ internal sealed class CollectionOrderingProductRule : IProductRule
         ArgumentNullException.ThrowIfNull(groups);
         ArgumentNullException.ThrowIfNull(key);
 
-        // OrderBy is a stable sort, as Elixir's Enum.sort/2 merge sort is.
+        // OrderBy is a stable sort, so ties keep the default order.
         return [.. groups.OrderBy(key, Comparer<CollectionOrderKey>.Create(CompareValueDescending))];
     }
 
-    /// <summary><c>value_desc_before?/2</c> as a comparison.</summary>
+    /// <summary>The <c>value_desc</c> order as a comparison.</summary>
     public static int CompareValueDescending(CollectionOrderKey left, CollectionOrderKey right)
     {
         var byValue = (left.EstimatedValueUsd, right.EstimatedValueUsd) switch
@@ -47,7 +46,8 @@ internal sealed class CollectionOrderingProductRule : IProductRule
     }
 
     /// <summary>
-    /// <c>identity_sort_key/1</c>: the Elixir-downcased name, set code and collector number
+    /// The identity key: the name downcased by <see cref="TextCaseMapping"/>, set code and
+    /// collector number
     /// with no value as the empty string, the finish and condition tokens, then notes as
     /// <c>{0, downcased}</c> or, with no value, <c>{1, ""}</c>, so present notes sort first.
     /// </summary>
@@ -101,16 +101,13 @@ internal sealed record CollectionResizePlan(
 
 /// <summary>
 /// The representative and resizing rules (the Deterministic Representative Copy And Group
-/// Resizing requirement), from Phoenix <c>replace_group_rows/3</c>, <c>rows_to_keep/3</c>,
-/// and <c>insert_card_copies/1</c>.
+/// Resizing requirement).
 /// </summary>
 internal sealed class CollectionResizingProductRule : IProductRule
 {
     /// <summary>
-    /// The copies in insertion order, then identifier order. Phoenix re-sorts with
-    /// <c>Enum.sort_by(&amp;{&amp;1.inserted_at, &amp;1.id})</c>, which compares
-    /// <c>DateTime</c> structs field by field (day of month before month and year); the
-    /// requirement orders by insertion time, so the target orders chronologically.
+    /// The copies in insertion order, then identifier order. Insertion time is compared
+    /// chronologically, as the requirement orders it.
     /// </summary>
     public static IReadOnlyList<CollectionCopy> Order(IEnumerable<CollectionCopy> copies)
     {
@@ -154,7 +151,7 @@ internal sealed class CollectionResizingProductRule : IProductRule
 
     /// <summary>
     /// The lowest identifier in lowercase text order: a create's representative
-    /// (<c>Enum.min/1</c> over the new ids) and a list group's (<c>MIN(id::text)</c>).
+    /// (the minimum of the new ids) and a list group's (<c>MIN(id::text)</c>).
     /// </summary>
     public static Guid Lowest(IEnumerable<Guid> ids)
     {

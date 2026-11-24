@@ -32,8 +32,8 @@ public sealed record CatalogPrintValuationInputs(
     string SetName);
 
 /// <summary>
-/// Catalog print reads for features that reference prints (migrate-collection design
-/// Decision 3). Callers never join catalog tables themselves.
+/// Catalog print reads for features that reference prints. Callers never join catalog
+/// tables themselves.
 /// </summary>
 public interface ICatalogPrintLookup
 {

@@ -6,9 +6,8 @@ namespace Grimoire.Server.Http;
 
 /// <summary>
 /// Writes a decimal as a JSON string that keeps its scale (<c>1.50</c> stays
-/// <c>"1.50"</c>, never an exponent), as Phoenix's <c>Decimal.to_string(value, :normal)</c>
-/// did, and reads one back. <see cref="OpenApiDocuments"/> documents every member that uses it
-/// as a decimal string.
+/// <c>"1.50"</c>, never an exponent), and reads one back. <see cref="OpenApiDocuments"/>
+/// documents every member that uses it as a decimal string.
 /// </summary>
 internal sealed class DecimalStringJsonConverter : JsonConverter<decimal?>
 {

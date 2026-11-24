@@ -20,7 +20,7 @@ internal sealed class AccountsOptions
     public AccountRateLimitOptions RateLimits { get; set; } = new();
 
     /// <summary>
-    /// The upstream OpenID Connect providers by slug (design Decision 9, OD-1). None is
+    /// The upstream OpenID Connect providers by slug. None is
     /// configured by default; each becomes one OpenID Connect scheme.
     /// </summary>
     public Dictionary<string, ExternalProviderOptions> ExternalProviders { get; set; } =
@@ -41,7 +41,7 @@ internal sealed class MailPreviewOptions
     public bool Enabled { get; set; }
 }
 
-/// <summary>Configurable abuse limits (design Decision 17).</summary>
+/// <summary>Configurable abuse limits.</summary>
 internal sealed class AccountRateLimitOptions
 {
     /// <summary>Access requests per client IP per minute.</summary>

@@ -20,7 +20,7 @@ internal sealed record CatalogImportInput(
     string? SetsFromFile)
 {
     /// <summary>
-    /// The baseline controller's loose binding of a raw JSON body (design Decision 11): only
+    /// The loose binding of a raw JSON body: only
     /// a JSON object carries fields, the last duplicate member wins, <c>force</c> is true only
     /// for <c>true</c>, <c>"true"</c>, <c>"1"</c>, or the number <c>1</c>, and a file that is
     /// blank or not a string is absent. Anything that is not an object binds as an empty
@@ -65,7 +65,7 @@ internal sealed record CatalogImportInput(
             OptionalString(setsFromFile));
     }
 
-    /// <summary>Phoenix <c>truthy?/1</c>: <c>true</c>, <c>"true"</c>, <c>"1"</c>, or the integer <c>1</c>.</summary>
+    /// <summary>Truthy values: <c>true</c>, <c>"true"</c>, <c>"1"</c>, or the integer <c>1</c>.</summary>
     private static bool IsTruthy(JsonElement? value)
     {
         return value switch
@@ -77,7 +77,7 @@ internal sealed record CatalogImportInput(
         };
     }
 
-    /// <summary>Phoenix <c>normalize_optional_string/1</c>: trimmed, and absent when blank or not a string.</summary>
+    /// <summary>An optional string: trimmed, and absent when blank or not a string.</summary>
     private static string? OptionalString(JsonElement? value)
     {
         return value is { ValueKind: JsonValueKind.String } text &&
@@ -92,7 +92,7 @@ internal sealed record CatalogImportInput(
 /// snake_case field names (<see cref="CatalogImportRequestNormalizer.SourceKindField"/>,
 /// <see cref="CatalogImportRequestNormalizer.FromFileField"/>, and
 /// <see cref="CatalogImportRequestNormalizer.SetsFromFileField"/>), each newest message
-/// first, as Phoenix's <c>traverse_errors/2</c> lists them.
+/// first.
 /// </summary>
 internal sealed record CatalogImportValidation(
     CatalogRefreshJobArgs? Args,
@@ -102,8 +102,8 @@ internal sealed record CatalogImportValidation(
 }
 
 /// <summary>
-/// Phoenix <c>Operations.catalog_refresh_changeset/1</c> for every administrator seam: the
-/// API, the browser, and <c>catalog-sync</c> (design Decisions 11 and 12). The source is
+/// The import request rules for every administrator seam: the API, the browser, and
+/// <c>catalog-sync</c>. The source is
 /// trimmed and lowercased and must be <c>seed</c> or <c>snapshot</c>; each present file must
 /// be confined to <c>Catalog:ImportDirectory</c> (stored canonical) and is accepted only for a
 /// snapshot refresh. A refused path is logged by base name only.

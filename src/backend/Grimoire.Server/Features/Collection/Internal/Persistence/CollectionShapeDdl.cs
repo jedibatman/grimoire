@@ -1,11 +1,10 @@
 namespace Grimoire.Server.Features.Collection.Internal.Persistence;
 
 /// <summary>
-/// The DDL behind the collection shape step (design Decision 2): <c>public.cards</c>
-/// exactly as Phoenix's migrations leave it on PostgreSQL 16, taken from a schema dump of a
-/// database those migrations built. <c>finish</c> keeps the explicit
-/// <c>DEFAULT NULL::character varying</c> the dump shows, which the manifest records. The step runs it inside its own transaction and
-/// verifies the result against the manifest before it commits.
+/// The DDL behind the collection shape step: <c>public.cards</c> on PostgreSQL 16.
+/// <c>finish</c> keeps an explicit <c>DEFAULT NULL::character varying</c>, which the manifest
+/// records. The step runs it inside its own transaction and verifies the result against the
+/// manifest before it commits.
 /// </summary>
 internal static class CollectionShapeDdl
 {

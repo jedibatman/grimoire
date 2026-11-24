@@ -18,13 +18,12 @@ internal enum CatalogImageSize
 }
 
 /// <summary>
-/// Card faces and images, ported from Phoenix <c>CardPresentation.card_faces/1</c>,
-/// <c>build_face/2</c>, and <c>image_uri_from_sources/2</c>.
+/// Card faces and images.
 /// </summary>
 /// <remarks>
 /// A face field that is absent, <c>null</c>, or <c>false</c> falls back to the card-level
-/// value. The frozen records hold strings, so a non-string provider value reads as
-/// <c>null</c>; Phoenix would have passed it through.
+/// value. The records hold strings, so a non-string provider value reads as
+/// <c>null</c>.
 /// </remarks>
 internal sealed class CardFaceProductRule : IProductRule
 {
@@ -80,7 +79,7 @@ internal sealed class CardFaceProductRule : IProductRule
         return null;
     }
 
-    /// <summary><c>face_field/3</c>: the face value unless it is absent, <c>null</c>, or <c>false</c>, then the card value.</summary>
+    /// <summary>The face value unless it is absent, <c>null</c>, or <c>false</c>, then the card value.</summary>
     public static string? FaceField(ProviderPayload face, ProviderPayload card, string field)
     {
         var value = face.GetTruthy(field) ?? card.Get(field);

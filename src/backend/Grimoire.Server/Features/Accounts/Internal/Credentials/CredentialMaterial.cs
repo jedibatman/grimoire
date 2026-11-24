@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.DataProtection;
 namespace Grimoire.Server.Features.Accounts.Internal.Credentials;
 
 /// <summary>
-/// Generates and audits the OpenIddict credentials (design Decision 10): one RSA-3,072
+/// Generates and audits the OpenIddict credentials: one RSA-3,072
 /// (e=65537) signing key used with RS512 and one AES-256 encryption key, each protected
 /// with Data Protection under a fixed purpose.
 /// </summary>

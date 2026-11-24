@@ -3,9 +3,9 @@ using System.Text.RegularExpressions;
 namespace Grimoire.Server.Features.Accounts.Internal.External;
 
 /// <summary>
-/// One upstream OpenID Connect provider under <c>Identity:ExternalProviders:&lt;slug&gt;</c>
-/// (design Decision 9, OD-1). Session status and settings expose only its slug and
-/// label, never the authority or the client.
+/// One upstream OpenID Connect provider under <c>Identity:ExternalProviders:&lt;slug&gt;</c>.
+/// Session status and settings expose only its slug and label, never the authority or
+/// the client.
 /// </summary>
 internal sealed class ExternalProviderOptions
 {
@@ -49,7 +49,7 @@ internal static class ExternalClientAuthentication
 }
 
 /// <summary>
-/// Provider configuration rules, checked when web starts (design Decision 9): a
+/// Provider configuration rules, checked when web starts: a
 /// lower-case slug that is safe in a path and a log, an absolute <c>https</c>
 /// authority (plain <c>http</c> only for a loopback host), never Grimoire's own issuer,
 /// a client ID, a known client-authentication method with a secret exactly when it

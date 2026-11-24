@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Grimoire.Server.Http;
 
 /// <summary>
-/// The single way target code writes RFC 9457 responses. The trace identifier is
+/// The single way app code writes RFC 9457 responses. The trace identifier is
 /// stamped on the problem itself at execution time, so it survives both paths of
 /// <see cref="Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult"/>: the Problem
 /// Details service (which also applies <c>CustomizeProblemDetails</c>) and its plain
@@ -18,7 +18,7 @@ internal static class ProblemResults
     /// <summary>
     /// The response header that carries the request's trace identifier on every
     /// <c>/api/v1/**</c> and <c>/api/health</c> response, where the body is the
-    /// Phoenix-exact envelope and has no <c>traceId</c> member (design Decision 6).
+    /// fixed <c>errors</c> or health envelope and has no <c>traceId</c> member.
     /// </summary>
     public const string TraceIdHeader = "X-Trace-Id";
 

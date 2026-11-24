@@ -7,12 +7,12 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Grimoire.Server.Features.Catalog.Internal.Summaries;
 
 /// <summary>
-/// Lane R's composition (migrate-catalog-ingestion-operations tasks 4.1 and 4.4): pricing
-/// refresh with its <c>catalog.pricing_refresh</c> job kind and daily schedule, refresh signals
+/// The recurring-work composition: pricing refresh with its <c>catalog.pricing_refresh</c> job
+/// kind and daily schedule, refresh signals
 /// with the <c>catalog.signal</c> job kind and daily schedule, freshness, the refresh job
 /// summaries, the stale scan, and the console read model. <see cref="CatalogModule"/> calls it
 /// in every runtime mode; registrations stay lazy, so a mode that never resolves them pays
-/// nothing. The Scryfall source and the <c>Catalog</c> options come from Lane I's
+/// nothing. The Scryfall source and the <c>Catalog</c> options come from
 /// <c>AddCatalogIngestion()</c>. The evaluator and the evidence reader are registered with
 /// <c>TryAdd</c>, so a test registered first replaces them.
 /// </summary>

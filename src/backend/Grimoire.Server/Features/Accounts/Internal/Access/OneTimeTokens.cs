@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.WebUtilities;
 namespace Grimoire.Server.Features.Accounts.Internal.Access;
 
 /// <summary>
-/// One-time link tokens (design Decision 6): 32 random bytes delivered URL-safe base64,
+/// One-time link tokens: 32 random bytes delivered URL-safe base64,
 /// stored only as their SHA-256 digest, bound to a purpose and an email.
 /// </summary>
 internal static class OneTimeTokens
@@ -103,7 +103,7 @@ internal sealed record EmailChangePayload([property: JsonPropertyName("email")] 
 }
 
 /// <summary>
-/// The bounded <c>jsonb</c> payload of an external-identity approval (design Decision 6):
+/// The bounded <c>jsonb</c> payload of an external-identity approval:
 /// the provider slug, issuer, subject, email, verification flag, and validated return
 /// path only, never the returned claims map.
 /// </summary>

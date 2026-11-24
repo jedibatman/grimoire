@@ -1,9 +1,9 @@
 namespace Grimoire.Server.Features.Catalog.Internal.Rules;
 
 /// <summary>
-/// Elixir's <c>String.trim/1</c> set: the Unicode <c>White_Space</c> characters. Unlike
-/// .NET's parameterless <see cref="string.Trim()"/>, it excludes U+001C through U+001F,
-/// U+180E, U+200B, and U+FEFF, so those survive a trim as they do in Phoenix.
+/// The trim set: the Unicode <c>White_Space</c> characters. Unlike .NET's parameterless
+/// <see cref="string.Trim()"/>, it excludes U+001C through U+001F, U+180E, U+200B, and
+/// U+FEFF, so those survive a trim.
 /// </summary>
 internal static class UnicodeWhitespace
 {
@@ -15,7 +15,7 @@ internal static class UnicodeWhitespace
         '\u3000'
     ];
 
-    /// <summary>Trims both ends as <c>String.trim/1</c> does.</summary>
+    /// <summary>Trims the trim set from both ends.</summary>
     public static string Trim(string value)
     {
         ArgumentNullException.ThrowIfNull(value);

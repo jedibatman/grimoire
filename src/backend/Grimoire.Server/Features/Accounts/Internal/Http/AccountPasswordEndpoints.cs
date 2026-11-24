@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace Grimoire.Server.Features.Accounts.Internal.Http;
 
 /// <summary>
-/// The password compatibility endpoints (design Decision 7, OD-6): sign-in and
+/// The password compatibility endpoints: sign-in and
 /// replacement. There is no browser password form.
 /// <list type="bullet">
 /// <item><c>POST /app-api/account/password-sessions</c> is anonymous and exempt from the

@@ -11,8 +11,8 @@ using Microsoft.Extensions.Options;
 namespace Grimoire.Server.Features.Accounts.Internal.Http;
 
 /// <summary>
-/// The account JSON endpoints under <c>/app-api/account</c> (design Decisions 5, 6, and
-/// 13). The group is identity-gated (a closed readiness gate answers <c>503</c>
+/// The account JSON endpoints under <c>/app-api/account</c>.
+/// The group is identity-gated (a closed readiness gate answers <c>503</c>
 /// <c>identity-unavailable</c>), and its unsafe endpoints run the expected-user and
 /// antiforgery filters. Every response is <c>no-store</c> with
 /// <c>frame-ancestors 'none'</c> and <c>nosniff</c> (see <see cref="ResponseSecurity"/>).

@@ -23,9 +23,9 @@ internal static class CatalogProblemTypes
 /// </summary>
 internal static class CatalogFailureText
 {
-    /// <summary>The <c>/api/v1</c> catalog <c>503</c> detail: the target action, not a Phoenix command.</summary>
+    /// <summary>The <c>/api/v1</c> catalog <c>503</c> detail: the steps that make the catalog available.</summary>
     public const string UnavailableDetail =
-        "The MTG catalog is unavailable. Run the target migrate step, then the target catalog bootstrap.";
+        "The MTG catalog is unavailable. Run the migrate step, then the catalog bootstrap.";
 
     public const string UnavailableTitle = "The catalog is unavailable.";
     public const string CardNotFoundTitle = "The catalog card was not found.";
@@ -41,7 +41,7 @@ internal static class CatalogFailureText
 
 /// <summary>
 /// One transport's failure answers. The two transports share every check and the read
-/// service; only these answers differ (design Decision 6).
+/// service; only these answers differ.
 /// </summary>
 internal abstract class CatalogTransport
 {

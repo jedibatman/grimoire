@@ -4,7 +4,7 @@ using Grimoire.Server.Features.Operations.Contracts;
 namespace Grimoire.Server.Features.Catalog.Internal.Ingestion;
 
 /// <summary>
-/// Runs a <c>catalog.refresh</c> job (Phoenix <c>CatalogRefreshWorker</c>): a seed or
+/// Runs a <c>catalog.refresh</c> job: a seed or
 /// snapshot import whose final transaction also completes the job. Malformed arguments,
 /// a seed with a file, or a file that fails confinement at perform time cancel the job with
 /// <c>Invalid catalog refresh job args: ...</c>; any other failure is a retryable attempt
@@ -30,7 +30,7 @@ internal sealed class CatalogRefreshJobHandler(CatalogImportService imports) : I
         }
     }
 
-    /// <summary><c>normalize_mtg_catalog_refresh_job_args/1</c>, for arguments that bypassed enqueue validation.</summary>
+    /// <summary>Normalizes the job arguments, for arguments that bypassed enqueue validation.</summary>
     internal static CatalogSourceRequest ToRequest(CatalogRefreshJobArgs args)
     {
         if (args is null)

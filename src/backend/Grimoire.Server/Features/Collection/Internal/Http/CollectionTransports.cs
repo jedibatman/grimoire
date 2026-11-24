@@ -21,9 +21,9 @@ internal static class CollectionProblemTypes
 internal static class CollectionFailureText
 {
     /// <summary>The <c>/api/v1</c> collection <c>503</c> detail.</summary>
-    public const string UnavailableDetail = "The target collection is unavailable. Run the target migrate step.";
+    public const string UnavailableDetail = "The collection is unavailable. Run the migrate step.";
 
-    /// <summary>Phoenix's status message for a body, cast, or identifier failure.</summary>
+    /// <summary>The status message for a body, cast, or identifier failure.</summary>
     public const string BadRequestDetail = "Bad Request";
 
     public const string UnavailableTitle = "The collection is unavailable.";
@@ -37,7 +37,7 @@ internal static class CollectionFailureText
 
 /// <summary>
 /// One transport's answers. Both transports share every check and the collection
-/// services; only these answers differ (design Decision 7).
+/// services; only these answers differ.
 /// </summary>
 internal abstract class CollectionTransport
 {
@@ -85,7 +85,7 @@ internal abstract class CollectionTransport
             new EnvelopeResult(static context =>
                 PublicApiFailures.WriteBadRequestAsync(context, CollectionFailureText.BadRequestDetail));
 
-        // Phoenix answers its UUID cast error with the same status message.
+        // A malformed identifier answers the same status message as a bad body.
         public override IResult MalformedIdentifier() => BadBody();
 
         public override IResult CardNotFound() =>

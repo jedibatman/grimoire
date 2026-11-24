@@ -23,7 +23,7 @@ public enum JobScheduleRunOutcome
 public sealed record JobScheduleRun(JobScheduleRunOutcome Outcome, JobSummary? Job);
 
 /// <summary>
-/// Fires one registered schedule now (design Decision 12, <c>jobs run-schedule</c>): Quartz's own
+/// Fires one registered schedule now (<c>jobs run-schedule</c>): Quartz's own
 /// <c>TriggerJob</c> on the schedule enqueue job with a copy of the schedule's stored job data, so
 /// a worker queues the job through the same <c>ScheduledEnqueueJob</c> code and partition rules
 /// as a cron fire. The schedule's cron trigger is never changed, so its next fire time stays.

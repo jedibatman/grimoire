@@ -6,17 +6,15 @@ using Grimoire.Server.Features.Contracts;
 namespace Grimoire.Server.Features.Catalog.Internal.Rules;
 
 /// <summary>
-/// Display-locale resolution, ported from Phoenix <c>Grimoire.Localization</c>
-/// (<c>resolve_locale/3</c>, <c>normalize_locale/1</c>, and
-/// <c>accept_language_locale/1</c>) without the session step, which the target does not have.
+/// Display-locale resolution: the saved locale, then the <c>Accept-Language</c> header, then
+/// en-US. There is no session locale.
 /// </summary>
 /// <remarks>
-/// Phoenix quirks are kept on purpose: a range is split only on the exact, lowercase
+/// These header rules are fixed on purpose: a range is split only on the exact, lowercase
 /// <c>;q=</c>, so <c>en-GB; q=0.5</c> and <c>en-GB;Q=0.5</c> keep their parameters in
 /// the tag; a <c>q=0</c> range is still a candidate; and <c>en_AU</c> maps to nothing
-/// because only the hyphenated form takes the region path. The one difference is a
-/// range with two or more <c>;q=</c> separators, which crashes Phoenix with a
-/// <c>CaseClauseError</c>. The target treats its weight as malformed (0.0).
+/// because only the hyphenated form takes the region path. A range with two or more
+/// <c>;q=</c> separators has a malformed weight (0.0).
 /// </remarks>
 internal sealed class DisplayLocaleProductRule : IProductRule
 {
@@ -102,7 +100,7 @@ internal sealed class DisplayLocaleProductRule : IProductRule
     }
 
     /// <summary>
-    /// Elixir <c>Float.parse/1</c>: the longest prefix matching
+    /// A weight: the longest prefix matching
     /// <c>[+-]?digits(.digits)?([eE][+-]?digits)?</c>, ignoring the rest. No prefix, or
     /// a value that overflows a double, is malformed and weighs 0.0.
     /// </summary>
@@ -165,9 +163,9 @@ internal sealed class DisplayLocaleProductRule : IProductRule
 
         if (tag.StartsWith("en-", StringComparison.OrdinalIgnoreCase))
         {
-            // Phoenix takes the second hyphen-separated piece of the untrimmed tag. Elixir's
-            // String.upcase maps the dotless i to I, which ToUpperInvariant leaves alone; it
-            // is the only non-ASCII character whose uppercase is a letter of a GB region.
+            // The region is the second hyphen-separated piece of the untrimmed tag. Full
+            // Unicode uppercasing maps the dotless i to I, which ToUpperInvariant leaves alone;
+            // it is the only non-ASCII character whose uppercase is a letter of a GB region.
             var region = tag
                 .Replace('_', '-')
                 .Split('-')[1]

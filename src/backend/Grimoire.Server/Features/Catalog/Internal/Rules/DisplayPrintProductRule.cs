@@ -17,7 +17,7 @@ internal sealed record PrintOrderFacts(
     Guid? VariationOfPrintId,
     Guid? VariationRootPrintId)
 {
-    /// <summary>Phoenix <c>variation_root_print_id/1</c>: the stored root, then the parent, then the print itself.</summary>
+    /// <summary>The variation root: the stored root, then the parent, then the print itself.</summary>
     public Guid FamilyRootId => VariationRootPrintId ?? VariationOfPrintId ?? Id;
 }
 
@@ -28,13 +28,10 @@ internal sealed record PrintFamily<T>(Guid RootPrintId, T BasePrint, IReadOnlyLi
 internal sealed record GroupedPrints<T>(IReadOnlyList<PrintFamily<T>> Families, IReadOnlyList<T> SpecialPrints);
 
 /// <summary>
-/// Display-print ordering, families, featured-print choice, and grouping, ported from
-/// Phoenix <c>print_display_sort_key/1</c>, <c>build_print_families/1</c>,
-/// <c>variation_family_representatives/1</c>, <c>choose_display_print/3</c>, and
-/// <c>group_prints/1</c>.
+/// Display-print ordering, families, featured-print choice, and grouping.
 /// </summary>
 /// <remarks>
-/// The key is Phoenix's Erlang tuple compared in term order: special prints last,
+/// The key is a tuple compared element by element: special prints last,
 /// standard-family prints first, released before unreleased or undated, newest date
 /// first (undated after every date), then the standard root code, set code, natural
 /// collector number, and the print <c>id</c>, each text compared in binary (code point)
@@ -137,7 +134,7 @@ internal sealed class DisplayPrintProductRule : IProductRule
             [.. sorted.Where(print => facts(print).IsSpecial)]);
     }
 
-    /// <summary>Erlang term order of the two display-print key tuples.</summary>
+    /// <summary>The order of the two display-print key tuples.</summary>
     public static int CompareKeys(PrintOrderFacts left, PrintOrderFacts right, DateOnly today)
     {
         ArgumentNullException.ThrowIfNull(left);
@@ -189,7 +186,7 @@ internal sealed class DisplayPrintProductRule : IProductRule
     }
 
     /// <summary>
-    /// Phoenix <c>natural_sort_key/1</c> compared in term order: the value splits into
+    /// The natural sort key: the value splits into
     /// runs of ASCII digits and runs of anything else; a digit run is an arbitrary-size
     /// integer and sorts before any text run; text runs compare in binary order; and a
     /// key that is a prefix of another sorts first.
@@ -219,7 +216,7 @@ internal sealed class DisplayPrintProductRule : IProductRule
         return leftRuns.Count.CompareTo(rightRuns.Count);
     }
 
-    /// <summary>The print id as Phoenix held it: the lowercase hyphenated string.</summary>
+    /// <summary>The print id as a sort key: the lowercase hyphenated string.</summary>
     public static string IdKey(Guid id) => id.ToString("D", CultureInfo.InvariantCulture);
 
     private static int Flag(bool value) => value ? 1 : 0;

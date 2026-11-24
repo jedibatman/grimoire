@@ -7,7 +7,7 @@ namespace Grimoire.Server.Features.Accounts.Internal.Http;
 internal sealed record RecentAuthenticationMetadata(TimeSpan Window);
 
 /// <summary>
-/// The server-side recent-authentication check (design Decisions 7 and 8): the settings
+/// The server-side recent-authentication check: the settings
 /// read and every settings mutation need an authentication no more than ten minutes
 /// old, and password replacement one no more than 20 minutes old. The check reads the
 /// session's original authentication time, which a reissue keeps. It runs after the

@@ -6,7 +6,7 @@ using static OpenIddict.Server.OpenIddictServerEvents;
 namespace Grimoire.Server.Features.Accounts.Internal.Provider;
 
 /// <summary>
-/// The JWKS part of the startup credential audit (design Decision 10). It runs
+/// The JWKS part of the startup credential audit. It runs
 /// OpenIddict's own JWKS handler over the keys about to be published, so it checks the
 /// document the provider will actually serve: exactly one RSA entry per active signing
 /// key identifier, no entry for the encryption key, and no private or symmetric member.

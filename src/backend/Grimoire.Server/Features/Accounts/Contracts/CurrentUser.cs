@@ -1,7 +1,7 @@
 namespace Grimoire.Server.Features.Accounts.Contracts;
 
 /// <summary>
-/// The caller's persisted user, resolved once per request (design Decision 13).
+/// The caller's persisted user, resolved once per request.
 /// Administrator status and product tier come from the database, never from a claim.
 /// </summary>
 public sealed record CurrentUser(

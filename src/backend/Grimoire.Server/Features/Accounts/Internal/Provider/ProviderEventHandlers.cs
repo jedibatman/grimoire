@@ -8,7 +8,7 @@ namespace Grimoire.Server.Features.Accounts.Internal.Provider;
 
 /// <summary>
 /// The OpenIddict event handlers that hide <c>offline_access</c> from every client-visible
-/// scope list (design Decision 12). Only the stored authorization and the refresh token
+/// scope list. Only the stored authorization and the refresh token
 /// keep it, which is what makes OpenIddict issue and rotate refresh tokens.
 /// </summary>
 internal static class OfflineAccessSuppression
@@ -121,8 +121,8 @@ internal static class OfflineAccessSuppression
 
 /// <summary>
 /// UserInfo without a valid access token answers <c>401</c> with an empty body and a
-/// <c>WWW-Authenticate: Bearer</c> challenge (design Decision 12). Phoenix omitted the
-/// <c>Bearer</c> scheme, which was a defect, not a contract.
+/// <c>WWW-Authenticate: Bearer</c> challenge, which names the scheme as RFC 6750
+/// requires.
 /// </summary>
 internal sealed class UserInfoChallenge : IOpenIddictServerHandler<ApplyUserInfoResponseContext>
 {

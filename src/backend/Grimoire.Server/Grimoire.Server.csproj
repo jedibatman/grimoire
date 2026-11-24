@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <!--
     Build-time OpenAPI generation (Microsoft.Extensions.ApiDescription.Server) writes both
-    target documents into obj/openapi on every build: the application document
+    documents into obj/openapi on every build: the application document
     (grimoire.json) and the public document (grimoire_public.json).
     GrimoireCheckOpenApiDocument then fails the build when either checked-in copy,
     openapi/grimoire.json or openapi/grimoire-public.json, differs byte-for-byte.
@@ -59,7 +59,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Integration tests exercise feature-internal readers, probes, and the legacy context. -->
+    <!-- Integration tests exercise feature-internal readers, probes, and contexts. -->
     <InternalsVisibleTo Include="Grimoire.Server.IntegrationTests" />
     <!-- The scheduler entry spike's child process uses the Operations store configuration. -->
     <InternalsVisibleTo Include="Grimoire.Server.OperationsSpikeHost" />
@@ -74,7 +74,7 @@
     </PropertyGroup>
 
     <Error Condition=" !Exists('$(_GrimoireGeneratedOpenApiDocument)') "
-        Text="The target OpenAPI document was not generated at $(_GrimoireGeneratedOpenApiDocument)." />
+        Text="The application OpenAPI document was not generated at $(_GrimoireGeneratedOpenApiDocument)." />
     <Error Condition=" !Exists('$(_GrimoireGeneratedPublicOpenApiDocument)') "
         Text="The public OpenAPI document was not generated at $(_GrimoireGeneratedPublicOpenApiDocument)." />
 
@@ -102,7 +102,7 @@
     </GetFileHash>
 
     <Error Condition=" '$(_GrimoireGeneratedOpenApiHash)' != '$(_GrimoireCheckedInOpenApiHash)' "
-        Text="OpenAPI drift: openapi/grimoire.json differs from the generated target document. Run: dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true" />
+        Text="OpenAPI drift: openapi/grimoire.json differs from the generated document. Run: dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true" />
     <Error Condition=" '$(_GrimoireGeneratedPublicOpenApiHash)' != '$(_GrimoireCheckedInPublicOpenApiHash)' "
         Text="OpenAPI drift: openapi/grimoire-public.json differs from the generated public document. Run: dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true" />
   </Target>

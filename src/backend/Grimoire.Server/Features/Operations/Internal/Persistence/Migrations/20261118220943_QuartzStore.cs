@@ -5,8 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Grimoire.Server.Features.Operations.Internal.Persistence.Migrations;
 
 /// <summary>
-/// The Quartz.NET 4.7.3 job store (migrate-catalog-ingestion-operations design
-/// Decisions 2 and 5): the PostgreSQL schema the pinned package embeds as
+/// The Quartz.NET 4.7.3 job store: the PostgreSQL schema the pinned package embeds as
 /// <c>Quartz.Impl.AdoJobStore.Schema.create_postgres.sql</c>, with the table prefix
 /// <c>grimoire_operations.qrtz_</c> substituted for <c>{0}</c> and <c>qrtz_</c> for
 /// <c>{1}</c>, one statement per <c>--;;</c> piece. The migration role applies it, so the

@@ -4,15 +4,13 @@ using Grimoire.Server.Features.Contracts;
 namespace Grimoire.Server.Features.Catalog.Internal.Rules;
 
 /// <summary>
-/// Oracle text presentation, ported from Phoenix
-/// <c>CardPresentation.oracle_text_paragraphs/2</c>, <c>oracle_text_lines/2</c>, and
-/// <c>oracle_text_segments/2</c>.
+/// Oracle text presentation: paragraphs, lines, and segments.
 /// </summary>
 internal sealed class OracleTextProductRule : IProductRule
 {
     /// <summary>
     /// The scalar Oracle text: the lines that are not empty strings, joined by line feeds.
-    /// A line of only spaces is not empty and is kept, as in Phoenix.
+    /// A line of only spaces is not empty and is kept.
     /// </summary>
     public static string Scalar(string? oracleText)
     {

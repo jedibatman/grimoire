@@ -16,8 +16,7 @@ internal sealed record CatalogStaleScanResult(
     int FailedPricingRefreshes);
 
 /// <summary>
-/// The console's best-effort stale scan (design Decision 6), ported from Phoenix
-/// <c>discard_stale_refresh_jobs/1</c>: <see cref="IJobRecovery.DiscardStaleAsync"/> discards
+/// The console's best-effort stale scan: <see cref="IJobRecovery.DiscardStaleAsync"/> discards
 /// every catalog and pricing refresh job <c>executing</c> for more than
 /// <see cref="StaleAfter"/> and commits; only then, in a separate transaction, exactly one
 /// statement per audit table fails the <c>started</c> audits linked to those jobs, with the
@@ -33,7 +32,7 @@ internal sealed class CatalogStaleRefreshScan(
     TimeProvider time,
     ILogger<CatalogStaleRefreshScan> logger)
 {
-    /// <summary>Phoenix <c>@stale_executing_refresh_after_seconds</c>: two hours.</summary>
+    /// <summary>How long a refresh job may stay <c>executing</c> before it is stale: two hours.</summary>
     public static readonly TimeSpan StaleAfter = TimeSpan.FromHours(2);
 
     private const string FailImportsSql = """

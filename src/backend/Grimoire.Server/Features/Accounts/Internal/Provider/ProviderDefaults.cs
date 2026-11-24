@@ -4,9 +4,9 @@ using OpenIddict.Validation.AspNetCore;
 namespace Grimoire.Server.Features.Accounts.Internal.Provider;
 
 /// <summary>
-/// The fixed shape of the target OpenIddict provider (design Decision 12): the baseline
+/// The fixed shape of the OpenIddict provider: the baseline
 /// endpoint paths, the scheme names, which endpoints pass through to Accounts code, and
-/// the token lifetimes (OD-4).
+/// the token lifetimes.
 /// </summary>
 internal static class ProviderDefaults
 {
@@ -17,7 +17,7 @@ internal static class ProviderDefaults
     public const string AuthorizationAliasPath = "/oauth/authorize";
 
     /// <summary>
-    /// The target-only resume path. It is not an OpenIddict endpoint: it reads the
+    /// The resume path. It is not an OpenIddict endpoint: it reads the
     /// continuation cookie and redirects to the stored authorization request.
     /// </summary>
     public const string AuthorizationContinuePath = "/openid/authorize/continue";
@@ -56,7 +56,7 @@ internal static class ProviderDefaults
     /// <summary>UserInfo passes through, so its claims come from the current user row.</summary>
     public const bool UserInfoEndpointPassthrough = true;
 
-    /// <summary>The <c>/oauth/token</c> rate-limit policy (design Decision 17).</summary>
+    /// <summary>The <c>/oauth/token</c> rate-limit policy.</summary>
     public const string TokenRateLimit = "accounts-oauth-token";
 
     public static readonly TimeSpan AuthorizationCodeLifetime = TimeSpan.FromSeconds(60);

@@ -62,7 +62,7 @@ internal sealed record CatalogSeedRefreshArguments(string OutputDirectory, strin
     }
 }
 
-/// <summary>What a seed refresh wrote, matching Phoenix's <c>refresh_mtg_seed/1</c> result.</summary>
+/// <summary>What a seed refresh wrote.</summary>
 internal sealed record CatalogSeedRefreshResult(
     int OracleCount,
     int PrintCount,
@@ -76,18 +76,17 @@ internal sealed record CatalogSeedRefreshResult(
     string SetsDigest);
 
 /// <summary>
-/// The host-only <c>catalog-seed-refresh</c> command (design Decision 8), ported from
-/// Phoenix <c>Grimoire.Catalog.SeedBuilder</c>. It runs without a database: it fetches
+/// The host-only <c>catalog-seed-refresh</c> command. It runs without a database: it fetches
 /// <c>default_cards</c> (unless a card file is given), <c>/sets</c>, and <c>/symbology</c>,
-/// keeps every valid card, sorts them by Phoenix's descending key, and writes the gzipped
+/// keeps every valid card, sorts them in descending <see cref="CatalogSeedSortKey"/> order,
+/// and writes the gzipped
 /// seed, <c>sets_seed.json</c>, <c>symbology_seed.json</c>, and the manifest, each to a
 /// <c>.tmp</c> file renamed in turn, the manifest last.
 /// </summary>
 /// <remarks>
 /// For the same clock and the same response bodies and headers, two runs write
-/// byte-identical files. The output has Phoenix's rows in Phoenix's order but not its
-/// bytes: rows keep Scryfall's own key order and number text, and the manifest's
-/// <c>sets_digest</c> is the SHA-256 of the fetched <c>/sets</c> bytes (design Decision 10).
+/// byte-identical files. Rows keep Scryfall's own key order and number text, and the manifest's
+/// <c>sets_digest</c> is the SHA-256 of the fetched <c>/sets</c> bytes.
 /// Valid cards are spooled to a temporary file beside the output, so memory holds only
 /// their sort keys.
 /// </remarks>
@@ -97,7 +96,7 @@ internal sealed partial class CatalogSeedRefreshCommand(
     ILogger<CatalogSeedRefreshCommand> logger,
     string symbologyCopyPath)
 {
-    /// <summary>The manifest's <c>symbology_source_uri</c>, fixed in Phoenix whatever the base URL.</summary>
+    /// <summary>The manifest's <c>symbology_source_uri</c>, fixed whatever the base URL.</summary>
     public const string SymbologySourceUri = "https://api.scryfall.com/symbology";
 
     /// <summary>The embedded copy, relative to the server project directory (the host content root).</summary>
@@ -179,7 +178,7 @@ internal sealed partial class CatalogSeedRefreshCommand(
                 await spool.FlushAsync(cancellationToken);
                 selection.Entries.Sort(static (left, right) =>
                 {
-                    // Descending key; equal keys keep Phoenix's reversed accumulation order.
+                    // Descending key; equal keys keep the reverse of their source order.
                     var compared = CatalogSeedSortKey.Compare(right.Key, left.Key);
                     return compared != 0 ? compared : right.Ordinal.CompareTo(left.Ordinal);
                 });
@@ -226,7 +225,7 @@ internal sealed partial class CatalogSeedRefreshCommand(
     }
 
     /// <summary>
-    /// <c>SeedBuilder.local_file_dataset!/1</c>: a <c>default-cards-&lt;stamp&gt;.json[.gz]</c>
+    /// A <c>default-cards-&lt;stamp&gt;.json[.gz]</c>
     /// name maps back to its Scryfall URI, as a <c>default-cards-&lt;stamp&gt;.jsonl[.gz]</c>
     /// name maps to its <c>.jsonl.gz</c> URI, and anything else is <c>local://</c> plus the
     /// base name; the update time is the file's modification time in whole UTC seconds.
@@ -241,8 +240,8 @@ internal sealed partial class CatalogSeedRefreshCommand(
             throw new FileNotFoundException($"Catalog seed source file was not found: {file.Name}");
         }
 
-        // A JSON Lines name maps to the .jsonl.gz URI Scryfall now serves (design Decision 10,
-        // "Scryfall bulk format"); Phoenix knew only the .json name.
+        // A JSON Lines name maps to the .jsonl.gz URI Scryfall now serves; a .json name maps
+        // to the original URI.
         var lines = ScryfallJsonLinesCardsFileName().Match(file.Name);
         var match = ScryfallCardsFileName().Match(file.Name);
         var downloadUri = lines.Success
@@ -342,7 +341,7 @@ internal sealed partial class CatalogSeedRefreshCommand(
         await writer.FlushAsync(cancellationToken);
     }
 
-    /// <summary>Phoenix's manifest keys, in the sorted order Jason writes a small map.</summary>
+    /// <summary>The manifest keys, in sorted order.</summary>
     private static async Task WriteManifestAsync(
         Stream destination,
         CatalogSeedRefreshResult result,

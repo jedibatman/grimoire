@@ -6,8 +6,7 @@ namespace Grimoire.Server.Features.Catalog.Internal.Jobs;
 
 /// <summary>
 /// The Catalog job kinds, queues, partition keys, and recurring schedules it declares to
-/// Operations (migrate-catalog-ingestion-operations design Decisions 5 and 6, frozen by task
-/// 4.1). The handler that runs each kind registers it with
+/// Operations. The handler that runs each kind registers it with
 /// <see cref="OperationsRegistration.AddJobKind{TArgs, THandler}"/> using the
 /// <see cref="JobKind"/> here, and its schedule with
 /// <see cref="OperationsRegistration.AddJobSchedule"/>.
@@ -38,13 +37,13 @@ internal static class CatalogJobKinds
     public const string DailyPricingScheduleName = "daily-pricing";
     public const string DailyPricingCron = "0 0 0 * * ?";
 
-    /// <summary>Lane I's kind: administrators may retry and cancel it.</summary>
+    /// <summary>The import kind: administrators may retry and cancel it.</summary>
     public static JobKind Refresh { get; } = new(RefreshKind, RefreshQueue, AdministratorRecovery: true);
 
-    /// <summary>Lane R's kind: administrators may retry and cancel it.</summary>
+    /// <summary>The pricing kind: administrators may retry and cancel it.</summary>
     public static JobKind PricingRefresh { get; } = new(PricingRefreshKind, PricingRefreshQueue, AdministratorRecovery: true);
 
-    /// <summary>Lane R's kind: not administrator-recoverable.</summary>
+    /// <summary>The signal kind: not administrator-recoverable.</summary>
     public static JobKind Signal { get; } = new(SignalKind, SignalQueue);
 
     /// <summary>The <c>catalog_refresh</c> partition: the normalized source kind.</summary>
@@ -88,10 +87,10 @@ internal static class CatalogJobKinds
 }
 
 /// <summary>
-/// <c>catalog.refresh</c> arguments, version 1: Phoenix's <c>CatalogRefreshWorker</c> args.
+/// <c>catalog.refresh</c> arguments, version 1.
 /// <see cref="SourceKind"/> is normalized (<c>seed</c> or <c>snapshot</c>), and a file is a
 /// confined server-local path, present only on a snapshot refresh. Absent files are omitted
-/// from the stored JSON, as Phoenix omits them.
+/// from the stored JSON.
 /// </summary>
 internal sealed record CatalogRefreshJobArgs(
     string SourceKind,
@@ -100,8 +99,8 @@ internal sealed record CatalogRefreshJobArgs(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SetsFromFile = null);
 
 /// <summary>
-/// <c>catalog.pricing_refresh</c> arguments, version 1: Phoenix's
-/// <c>PricingRefreshWorker</c> args. <see cref="FromFile"/> is a confined server-local path,
+/// <c>catalog.pricing_refresh</c> arguments, version 1. <see cref="FromFile"/> is a confined
+/// server-local path,
 /// omitted from the stored JSON when absent.
 /// </summary>
 internal sealed record CatalogPricingRefreshJobArgs(
@@ -109,9 +108,8 @@ internal sealed record CatalogPricingRefreshJobArgs(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FromFile = null);
 
 /// <summary>
-/// <c>catalog.signal</c> arguments, version 1: none. Any member is malformed, as Phoenix's
-/// <c>normalize_mtg_catalog_signal_job_args/1</c> requires an empty map, so the job is
-/// cancelled.
+/// <c>catalog.signal</c> arguments, version 1: none. The arguments must be an empty object;
+/// any member is malformed, so the job is cancelled.
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record CatalogSignalJobArgs;

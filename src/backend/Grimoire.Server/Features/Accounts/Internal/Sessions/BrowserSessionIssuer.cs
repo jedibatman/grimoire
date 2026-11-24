@@ -12,7 +12,7 @@ namespace Grimoire.Server.Features.Accounts.Internal.Sessions;
 internal sealed record IssuedSession(BrowserSession Row, byte[] Key);
 
 /// <summary>
-/// The Accounts session issuer (design Decision 5). It creates each random key, adds
+/// The Accounts session issuer. It creates each random key, adds
 /// the digest row, deletes the presented session's reissue lineage, and writes the
 /// Data Protection–protected cookie itself. <c>CookieAuthenticationHandler</c> with an
 /// <c>ITicketStore</c> was

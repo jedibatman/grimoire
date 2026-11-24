@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Grimoire.Server.Features.Accounts.Internal.Access;
 
 /// <summary>
-/// Internal-administrator status and product tier (design Decisions 13 and 17). Every
+/// Internal-administrator status and product tier. Every
 /// update runs in one transaction that first takes the administrators advisory lock, so
 /// the final-administrator count and the write it guards are serialized: of two
 /// concurrent demotions of the last two administrators, the second counts after the

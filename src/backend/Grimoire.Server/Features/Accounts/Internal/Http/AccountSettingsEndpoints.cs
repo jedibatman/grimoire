@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace Grimoire.Server.Features.Accounts.Internal.Http;
 
 /// <summary>
-/// The settings endpoints (design Decisions 6 and 8). Each needs the
+/// The settings endpoints. Each needs the
 /// <see cref="AccountsPolicies.AuthenticatedUser"/> policy and an authentication no more
 /// than ten minutes old; a stale session gets <c>403</c> <c>reauthentication-required</c>
 /// and changes nothing.

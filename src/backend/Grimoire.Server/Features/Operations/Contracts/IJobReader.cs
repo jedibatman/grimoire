@@ -1,6 +1,6 @@
 namespace Grimoire.Server.Features.Operations.Contracts;
 
-/// <summary>Job summaries for the console and the operator commands (design Decision 5).</summary>
+/// <summary>Job summaries for the console and the operator commands.</summary>
 public interface IJobReader
 {
     /// <summary>The job, of any kind, or <c>null</c> when no row has the id.</summary>

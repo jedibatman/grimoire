@@ -7,8 +7,8 @@ namespace Grimoire.Server.Features.Accounts.Internal.Mail;
 internal sealed record AccountMessage(string To, string Subject, string Text, DateTimeOffset SentAt);
 
 /// <summary>
-/// The replaceable mail boundary (design Decision 6). This child ships no SMTP adapter
-/// (OD-7): Development uses the in-memory preview, tests replace the mailer with a
+/// The replaceable mail boundary. The app ships no SMTP adapter:
+/// Development uses the in-memory preview, tests replace the mailer with a
 /// capture sink, and any other environment records that the mail was not delivered.
 /// </summary>
 internal interface IAccountMailer
@@ -56,7 +56,7 @@ internal sealed class UndeliveredAccountMailer(ILoggerFactory loggers) : IAccoun
 }
 
 /// <summary>
-/// The baseline message text (design Decision 6), rendered in the user's saved locale.
+/// The baseline message text, rendered in the user's saved locale.
 /// Both supported locales are English, so the text is the same for each.
 /// </summary>
 internal static class AccountMessages

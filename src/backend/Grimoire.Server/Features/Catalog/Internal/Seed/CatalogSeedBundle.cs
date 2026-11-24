@@ -4,7 +4,7 @@ using Grimoire.Server.Features.Catalog.Internal.Ingestion;
 namespace Grimoire.Server.Features.Catalog.Internal.Seed;
 
 /// <summary>
-/// The committed seed bundle's files in one directory (design Decision 8). The target only
+/// The committed seed bundle's files in one directory. The app only
 /// reads a bundle at runtime; <see cref="CatalogSeedRefreshCommand"/> writes one into a
 /// directory the operator names.
 /// </summary>
@@ -30,7 +30,7 @@ internal sealed record CatalogSeedBundle(string Directory)
     }
 }
 
-/// <summary>The manifest fields Phoenix <c>seed_datasets!/0</c> and <c>seed_sets_dataset!/0</c> read.</summary>
+/// <summary>The manifest fields a seed import reads.</summary>
 internal sealed record CatalogSeedManifest(
     string? SourceDownloadUri,
     string? DownloadUri,
@@ -75,7 +75,7 @@ internal sealed record CatalogSeedManifest(
     }
 }
 
-/// <summary>Where the seed bundle the target reads lives (design Decision 8).</summary>
+/// <summary>Where the seed bundle the app reads lives.</summary>
 internal static class CatalogSeedDirectory
 {
     /// <summary>The image's copy of the bundle.</summary>

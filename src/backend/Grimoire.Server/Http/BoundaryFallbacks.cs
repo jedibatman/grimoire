@@ -12,13 +12,13 @@ internal static class BoundaryFallbacks
             .Map("/app-api/{**path}", static () =>
                 ProblemResults.Problem(
                     statusCode: StatusCodes.Status404NotFound,
-                    title: "Target API endpoint not found",
+                    title: "API endpoint not found",
                     type: NotFoundType,
                     instance: ProblemDetailsInstances.AppApi))
             .AllowAnonymous()
             .ExcludeFromDescription();
 
-        // Upstream sign-in lives under /auth (design Decision 9). An unknown path, a GET
+        // Upstream sign-in lives under /auth. An unknown path, a GET
         // start, or any other method is a redacted 404, never the SPA shell. The handler
         // callbacks are answered inside authentication and never reach routing.
         endpoints
@@ -41,7 +41,7 @@ internal static class BoundaryFallbacks
             .AllowAnonymous()
             .ExcludeFromDescription();
 
-        // The provider's protocol roots (design Decision 12). OpenIddict answers its own
+        // The provider's protocol roots. OpenIddict answers its own
         // endpoints inside authentication, and the pass-through endpoints are literal
         // routes, so only an unknown path or method lands here: a redacted 404, never
         // the SPA shell.
@@ -58,8 +58,8 @@ internal static class BoundaryFallbacks
                 .ExcludeFromDescription();
         }
 
-        // Unknown public API paths answer as Phoenix did, in the public API's errors
-        // envelope, for any method and with or without a token. A catch-all ranks below
+        // Unknown public API paths answer 404 in the public API's errors envelope, for
+        // any method and with or without a token. A catch-all ranks below
         // literal routes, so a feature's /api/v1 operations always win.
         endpoints
             .Map("/api/v1/{**path}", static () => Results.Json(

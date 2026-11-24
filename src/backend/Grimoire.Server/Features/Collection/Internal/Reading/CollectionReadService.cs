@@ -14,7 +14,7 @@ internal sealed record CollectionItemResult(
     CollectionPrintRepresentation? Print);
 
 /// <summary>
-/// The one collection read service both transports call (design Decision 3). Callers have
+/// The one collection read service both transports call. Callers have
 /// already passed the collection gate. The owner is always the caller's own user id.
 /// </summary>
 internal interface ICollectionReadService

@@ -36,7 +36,7 @@ internal static class ProcessFailureReporter
             EventId = 1900,
             LogLevel = "Critical",
             Category = "Grimoire.Server.ProcessBoundary",
-            Message = "Target process failed.",
+            Message = "Process failed.",
             State = new
             {
                 traceId = "lifecycle",

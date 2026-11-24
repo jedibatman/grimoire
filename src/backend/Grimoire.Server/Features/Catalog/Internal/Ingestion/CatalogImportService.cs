@@ -15,7 +15,7 @@ namespace Grimoire.Server.Features.Catalog.Internal.Ingestion;
 /// <param name="JobId">The running job, linked as the audit's <c>job_id</c>; <see langword="null"/> for bootstrap.</param>
 /// <param name="CompleteJob">
 /// The job's guarded completion, called on the final import transaction after the catalog
-/// rows and the audit row (design Decision 6); <see langword="null"/> for bootstrap.
+/// rows and the audit row; <see langword="null"/> for bootstrap.
 /// </param>
 /// <param name="LockMaxWait">The longest wait for the catalog write lock; <see langword="null"/> waits as long as the token allows.</param>
 internal sealed record CatalogImportRun(
@@ -75,9 +75,7 @@ internal sealed class CatalogImportRefusedException : Exception
 }
 
 /// <summary>
-/// The database half of the import engine (migrate-catalog-ingestion-operations design
-/// Decision 7), ported from Phoenix <c>sync_mtg/1</c>, <c>bootstrap_mtg/1</c>, and
-/// <c>import_dataset/3</c>:
+/// The database half of the import engine, for both snapshot syncs and seed bootstraps:
 /// <list type="number">
 /// <item>Prepare the source outside any transaction and apply the no-op and skip rules.</item>
 /// <item>Insert the <c>started</c> audit, materialize the card file, and load the sets.</item>
@@ -87,7 +85,7 @@ internal sealed class CatalogImportRefusedException : Exception
 /// audit, and complete the job.</item>
 /// </list>
 /// A set, stream, or finalize failure marks the audit <c>failed</c> with a bounded summary;
-/// a download failure or a cancellation leaves it <c>started</c>, as Phoenix does.
+/// a download failure or a cancellation leaves it <c>started</c>.
 /// </summary>
 internal sealed class CatalogImportService(
     PlatformConnection platform,
@@ -159,7 +157,7 @@ internal sealed class CatalogImportService(
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Shutdown or the attempt timeout: the audit stays started, as Phoenix leaves it.
+            // Shutdown or the attempt timeout: the audit stays started.
             throw;
         }
         catch (Exception exception)

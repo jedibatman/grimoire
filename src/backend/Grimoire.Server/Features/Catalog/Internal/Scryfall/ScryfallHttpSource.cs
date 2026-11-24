@@ -10,15 +10,14 @@ using Microsoft.Extensions.Options;
 namespace Grimoire.Server.Features.Catalog.Internal.Scryfall;
 
 /// <summary>
-/// <see cref="IScryfallSource"/> over <see cref="IHttpClientFactory"/>, ported from
-/// Phoenix <c>Grimoire.Catalog.Scryfall</c>: the same base URL, paths, headers, no
-/// retries, and a 30-second receive timeout. A JSON request must finish within the
+/// <see cref="IScryfallSource"/> over <see cref="IHttpClientFactory"/>: the configured base
+/// URL, fixed paths and headers, no retries, and a 30-second receive timeout. A JSON request must
+/// finish within the
 /// timeout; a bulk download may take longer but fails when one read waits longer.
 /// </summary>
 /// <remarks>
-/// One deliberate tightening: a non-success status fails the call. Phoenix's
-/// <c>Req.get!</c> returned the error response, which failed later on the body shape
-/// for JSON requests and was cached as the bulk file for a download.
+/// A non-success status fails the call, so an error response is never parsed as a JSON
+/// body or cached as the bulk file.
 /// </remarks>
 internal sealed class ScryfallHttpSource(
     IHttpClientFactory httpClientFactory,
@@ -28,10 +27,10 @@ internal sealed class ScryfallHttpSource(
     /// <summary>The named client <see cref="CatalogIngestionServiceCollectionExtensions"/> configures.</summary>
     public const string HttpClientName = "Grimoire.Catalog.Scryfall";
 
-    /// <summary>Phoenix's <c>accept</c> header.</summary>
+    /// <summary>The <c>accept</c> header.</summary>
     public const string AcceptHeader = "application/json;q=0.9,*/*;q=0.8";
 
-    /// <summary>Phoenix's <c>@default_receive_timeout</c>.</summary>
+    /// <summary>The receive timeout.</summary>
     public static readonly TimeSpan ReceiveTimeout = TimeSpan.FromSeconds(30);
 
     private const int DownloadBufferSize = 128 * 1024;
@@ -272,7 +271,7 @@ internal sealed class ScryfallHttpSource(
         }
     }
 
-    /// <summary>Phoenix <c>validate_https_url!/1</c>.</summary>
+    /// <summary>An absolute <c>https</c> URL; anything else fails the call.</summary>
     private static Uri RequireHttps(string? value)
     {
         if (value is not null &&
@@ -297,7 +296,7 @@ internal sealed class ScryfallHttpSource(
         }
     }
 
-    /// <summary>Phoenix's <c>%{"data" => list}</c> or <c>list</c> match; anything else raises.</summary>
+    /// <summary>An object with a <c>data</c> array, or an array; anything else fails the call.</summary>
     private static void RequireRowsShape(ScryfallFetchedDocument document, string path)
     {
         using var json = ParseJson(document, path);
