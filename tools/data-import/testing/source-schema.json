@@ -1,0 +1,32 @@
+{
+  "description": "The source database's public tables and the final columns of each mapped table, derived by replaying the source schema's migrations in order (users through deck print preferences). Unmapped tables list no columns; the completeness rules only read columns of mapped tables.",
+  "tables": [
+    { "table": "cards", "columns": ["id", "game", "name", "set_code", "collector_number", "quantity", "condition", "notes", "user_id", "inserted_at", "updated_at", "catalog_print_id", "finish"] },
+    { "table": "catalog_imports", "columns": ["id", "game", "provider", "dataset_type", "download_uri", "source_updated_at", "size", "status", "card_count", "error_summary", "started_at", "finished_at", "inserted_at", "updated_at", "source_kind", "skipped_count", "warning_summary", "oracle_count", "print_count", "standard_family_print_count", "set_count", "sets_source_uri", "sets_updated_at", "sets_digest", "oban_job_id", "selection"] },
+    { "table": "catalog_oracle_cards", "columns": ["id", "game", "provider", "name", "face_names", "search_text", "featured_print_id", "print_count", "standard_family_print_count", "payload", "catalog_import_id", "inserted_at", "updated_at"] },
+    { "table": "catalog_pricing_refreshes", "columns": ["id", "game", "provider", "dataset_type", "download_uri", "source_updated_at", "size", "status", "matched_print_count", "updated_print_count", "missing_print_count", "error_summary", "oban_job_id", "started_at", "finished_at", "inserted_at", "updated_at"] },
+    { "table": "catalog_prints", "columns": ["id", "oracle_card_id", "game", "provider", "name", "face_names", "set_code", "set_name", "collector_number", "released_at", "set_type", "layout", "rarity", "scryfall_uri", "image_uri", "search_text", "is_standard_family_print", "payload", "catalog_import_id", "inserted_at", "updated_at", "parent_set_code", "icon_svg_uri", "standard_release_root_code", "is_variation", "variation_of_print_id", "variation_root_print_id", "price_usd", "price_usd_foil", "price_usd_etched", "price_eur", "price_eur_foil", "price_tix", "is_nonfoil_available", "is_foil_available", "is_etched_available"] },
+    { "table": "catalog_refresh_signal_evaluations", "columns": ["id", "decision", "signal_keys", "reason_summary", "error_summary", "observed_bulk_updated_at", "observed_bulk_size", "observed_sets_updated_at", "observed_set_codes", "snapshot_job_id", "evaluated_at", "inserted_at", "updated_at"] },
+    { "table": "catalog_sets", "columns": ["code", "scryfall_id", "name", "set_type", "released_at", "parent_set_code", "icon_svg_uri", "search_uri", "card_count", "digital", "standard_release_root_code", "is_mainline_standard_release", "is_standard_release_member", "catalog_import_id", "inserted_at", "updated_at"] },
+    { "table": "collection_value_snapshot_positions", "columns": [] },
+    { "table": "collection_value_snapshots", "columns": [] },
+    { "table": "deck_commanders", "columns": [] },
+    { "table": "deck_entries", "columns": [] },
+    { "table": "decks", "columns": [] },
+    { "table": "external_identities", "columns": ["id", "provider", "issuer", "subject", "email", "email_verified", "claims", "last_used_at", "user_id", "inserted_at", "updated_at"] },
+    { "table": "mtg_banlist_entries", "columns": [] },
+    { "table": "mtg_banlist_snapshots", "columns": [] },
+    { "table": "mtg_rule_entries", "columns": [] },
+    { "table": "mtg_rulesets", "columns": [] },
+    { "table": "oauth_clients", "columns": [] },
+    { "table": "oauth_clients_scopes", "columns": [] },
+    { "table": "oauth_scopes", "columns": [] },
+    { "table": "oauth_tokens", "columns": [] },
+    { "table": "oban_jobs", "columns": [] },
+    { "table": "oban_peers", "columns": [] },
+    { "table": "product_events", "columns": [] },
+    { "table": "schema_migrations", "columns": [] },
+    { "table": "users", "columns": ["id", "email", "hashed_password", "confirmed_at", "inserted_at", "updated_at", "last_login_at", "is_admin", "preferred_locale", "analytics_access", "product_tier"] },
+    { "table": "users_tokens", "columns": [] }
+  ]
+}
