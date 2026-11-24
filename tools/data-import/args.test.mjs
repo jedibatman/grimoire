@@ -30,11 +30,19 @@ test('unknown commands, unknown options, repeats, and missing values are errors'
   assert.match(parseArguments(['verify', '--group', 'identity', '--destination', 'app', '--rehearsal']).error, /does not accept/)
 })
 
-test('--rehearsal is a flag and its companions go only with it', () => {
+test('--rehearsal is a flag and --rehearsal-user goes only with it', () => {
   assert.deepEqual(
     parseArguments(['restore-test', '--rehearsal', '--rehearsal-user', 'a@example.test', '--destination', 'validate']).options,
     { rehearsal: true, rehearsalUser: 'a@example.test', destination: 'validate' },
   )
   assert.match(parseArguments(['restore-test', '--rehearsal=yes']).error, /takes no value/)
-  assert.match(parseArguments(['restore-test', '--destination', 'validate']).error, /only with --rehearsal/)
+  assert.match(parseArguments(['restore-test', '--rehearsal-user', 'a@example.test']).error, /--rehearsal-user goes only with --rehearsal/)
+})
+
+test('restore-test accepts --destination without --rehearsal, to restore a cleaned run again', () => {
+  assert.deepEqual(parseArguments(['restore-test', '--run', '20261124T100000Z', '--destination', 'app']), {
+    command: 'restore-test',
+    options: { run: '20261124T100000Z', destination: 'app' },
+  })
+  assert.match(parseArguments(['restore-test', '--destination']).error, /--destination needs a value/)
 })

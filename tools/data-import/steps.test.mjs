@@ -285,8 +285,8 @@ test('import refuses a rehearsal run into grimoire-app, any other destination, p
   await refusal(importGroup({ group: 'identity', destination: 'grimoire' }, session(context.world, context.handler, context.root).deps), 'destination_not_allowed')
   await refusal(importGroup({ group: 'identity', destination: 'grimoire-app-db' }, session(context.world, context.handler, context.root).deps), 'destination_not_allowed')
   await assert.rejects(
-    importGroup({ group: 'decks', destination: 'validate' }, session(context.world, context.handler, context.root).deps),
-    /group decks is pending; migrate-decks-and-import adds it/,
+    importGroup({ group: 'analytics', destination: 'validate' }, session(context.world, context.handler, context.root).deps),
+    /group analytics is pending; migrate-analytics adds it/,
   )
   await cleanup({}, session(context.world, context.handler, context.root).deps)
   await assert.rejects(importGroup({ group: 'identity', destination: 'validate' }, session(context.world, context.handler, context.root).deps), /was cleaned up/)
@@ -493,7 +493,10 @@ test('discard deletes a group that failed verification so it can be imported aga
   assert.deepEqual(await discard({ group: 'identity', destination: 'validate' }, deps), ['identity'])
   const script = raw.calls.find((call) => call.input?.includes('DELETE FROM')).input
   assert.match(script, /pg_try_advisory_xact_lock/)
-  assert.deepEqual([...script.matchAll(/DELETE FROM public\."([^"]+)"/g)].map((match) => match[1]), ['cards', 'external_identities', 'users'])
+  assert.deepEqual(
+    [...script.matchAll(/DELETE FROM public\."([^"]+)"/g)].map((match) => match[1]),
+    ['deck_commanders', 'deck_entries', 'decks', 'cards', 'external_identities', 'users'],
+  )
   assert.equal(deps.store.readRecord('imported', MARKER_ID, 'identity'), null)
   assert.equal(context.world.rows.users, 0)
 
@@ -526,7 +529,7 @@ test('discard removes child groups imported after the group first, and refuses a
   deps.store.writeRecord('imported', MARKER_ID, 'collection', { group: 'collection', run: STAMP })
   assert.deepEqual(await discard({ group: 'catalog', destination: 'validate' }, deps), ['catalog', 'collection'])
   const deletes = [...raw.calls.find((call) => call.input?.includes('DELETE FROM')).input.matchAll(/DELETE FROM public\."([^"]+)"/g)].map((match) => match[1])
-  assert.equal(deletes[0], 'cards')
+  assert.deepEqual(deletes.slice(0, 6), ['mtg_banlist_entries', 'mtg_banlist_snapshots', 'deck_commanders', 'deck_entries', 'decks', 'cards'])
   assert.equal(deletes.at(-1), 'catalog_imports')
   assert.equal(deps.store.readRecord('imported', MARKER_ID, 'collection'), null)
 
@@ -666,6 +669,309 @@ test('cleanup removes only labelled scratch containers and volumes and keeps the
 })
 
 // ---------------------------------------------------------------------------
+// a later group: restore a cleaned run again, and adjust for parents missing from the destination
+
+const DECK_COUNTS = {
+  'public.decks': 2,
+  'public.deck_entries': 4,
+  'public.deck_commanders': 2,
+  'public.mtg_banlist_snapshots': 1,
+  'public.mtg_banlist_entries': 3,
+}
+const REHEARSAL = { rehearsal: true, rehearsalUser: 'owner@example.test', destination: 'validate' }
+/** A call that creates a scratch object or restores into one. */
+const RESTORE_CALLS = (call) =>
+  ['run', 'cp'].includes(call.args?.[0]) || (call.args?.[0] === 'volume' && call.args[1] === 'create') || Boolean(call.args?.includes('pg_restore'))
+
+/** The owner's first run: identity, catalog, and collection imported and verified from one backup, then cleaned up. */
+async function firstGroupsCleaned({ rehearsal = false } = {}) {
+  const { world, handler } = fakeWorld()
+  Object.assign(world.counts, DECK_COUNTS)
+  const first = session(world, handler)
+  const raws = [first.raw]
+  const next = () => {
+    const step = session(world, handler, first.root)
+    raws.push(step.raw)
+    return step.deps
+  }
+  await backup({ sourceContainer: SOURCE.name, sourceDatabase: SOURCE_DATABASE }, first.deps)
+  await restoreTest(rehearsal ? REHEARSAL : {}, next())
+  for (const group of ['identity', 'catalog', 'collection']) {
+    await importGroup({ group, destination: 'validate' }, next())
+    assert.equal((await verify({ group, destination: 'validate', upstreamIssuer: ISSUER }, next())).passed, true, group)
+  }
+  await cleanup({}, next())
+  return { world, handler, root: first.root, next, raws }
+}
+
+test('a cleaned run is restored again from its kept dump, and the later groups import and verify from the new copy', async () => {
+  const context = await firstGroupsCleaned()
+  await assert.rejects(importGroup({ group: 'decks', destination: 'validate' }, context.next()), /was cleaned up, so its restored copy is gone/)
+
+  const { deps, raw, logs } = session(context.world, context.handler, context.root)
+  const run = await restoreTest({ destination: 'validate' }, deps)
+  assert.equal(run.cleaned, undefined)
+  assert.deepEqual(run.steps.restoreTest, {
+    at: '2026-11-24T10:00:00.000Z',
+    container: 'grimoire-import-source-20261124T100000Z',
+    destination: 'grimoire-validate',
+    markerId: MARKER_ID,
+  })
+  assert.equal(run.restores.length, 1)
+  assert.equal(run.restores[0].container, 'grimoire-import-source-20261124T100000Z')
+  assert.ok(run.restores[0].cleaned, 'the earlier restore and its cleanup stay as history')
+  const server = raw.calls.find((call) => call.args?.[0] === 'run')
+  assert.equal(server.args.at(-1), RESTORE_IMAGE)
+  assert.ok(server.args.includes('grimoire.import=disposable') && server.args.includes('none'))
+  assert.ok(raw.calls.find((call) => call.args?.includes('pg_restore')).args.includes('--exit-on-error'))
+  assert.ok(!raw.calls.some(touchesSource), 'restoring again never touches the source')
+  assert.ok(logs.some((line) => /Restored again from the kept dump for the groups not yet imported into grimoire-validate/.test(line)))
+
+  for (const group of ['decks', 'banlists']) {
+    const step = session(context.world, context.handler, context.root)
+    const record = await importGroup({ group, destination: 'validate' }, step.deps)
+    assert.equal(record.run, STAMP, group)
+    assert.ok(step.raw.calls.find((call) => call.kind === 'stream').parts.filter((part) => typeof part !== 'string').every((part) => part.args.includes('grimoire-import-source-20261124T100000Z')))
+    assert.equal((await verify({ group, destination: 'validate' }, context.next())).passed, true, group)
+  }
+  assert.deepEqual(deps.store.readRecord('imported', MARKER_ID, 'decks').rows, { decks: 2, deck_entries: 4, deck_commanders: 2 })
+  assert.deepEqual(deps.store.readRecord('imported', MARKER_ID, 'banlists').rows, { mtg_banlist_snapshots: 1, mtg_banlist_entries: 3 })
+
+  // Restored again, the run is no longer cleaned: restore-test refuses it until cleanup runs.
+  await refusal(restoreTest({ destination: 'validate' }, context.next()), 'step_order')
+  await cleanup({}, context.next())
+  await assert.rejects(restoreTest({ destination: 'validate' }, context.next()), /every mapped group is already imported into the destination/)
+})
+
+test('restoring a cleaned run again needs --destination, and each refusal changes nothing', async () => {
+  const context = await firstGroupsCleaned()
+  const OTHER_RUN = '20261125T100000Z'
+  const cases = [
+    ['no destination', {}, () => {}, 'step_order', /was cleaned up; restore it again with --destination <app\|validate>/],
+    ['another destination', { destination: 'grimoire' }, () => {}, 'destination_not_allowed', /the destination must be/],
+    ['db down', { destination: 'validate' }, (world) => setService(world, 'db', 'exited'), 'stack_state', /one running db/],
+    ['not a rehearsal', { destination: 'validate', rehearsal: true, rehearsalUser: 'owner@example.test' }, () => {}, 'step_order', /is not a rehearsal; restore it again without --rehearsal/],
+    [
+      'a database without this run',
+      { destination: 'validate' },
+      (world) => (world.facts.marker = { ...world.facts.marker, markerId: '1b5a2c1e-1111-4222-8333-444455556666' }),
+      'step_order',
+      /holds no group from run 20261124T100000Z/,
+    ],
+    [
+      'a database holding another run',
+      { destination: 'validate' },
+      (_world, store) => store.writeRecord('imported', MARKER_ID, 'decks', { group: 'decks', run: OTHER_RUN, state: 'imported' }),
+      'step_order',
+      /holds group decks from run 20261125T100000Z, not 20261124T100000Z/,
+    ],
+    [
+      'nothing left to import',
+      { destination: 'validate' },
+      (_world, store) => {
+        store.removeRecord('imported', MARKER_ID, 'decks')
+        store.writeRecord('imported', MARKER_ID, 'decks', { group: 'decks', run: STAMP, state: 'imported' })
+        store.writeRecord('imported', MARKER_ID, 'banlists', { group: 'banlists', run: STAMP, state: 'imported' })
+      },
+      'step_order',
+      /every mapped group is already imported into the destination/,
+    ],
+  ]
+  for (const [label, options, arrange, reason, message] of cases) {
+    const { world, handler } = context
+    const saved = structuredClone({ containers: world.containers, facts: world.facts })
+    const { deps, raw } = session(world, handler, context.root)
+    arrange(world, deps.store)
+    const before = JSON.stringify(deps.store.readRun(STAMP))
+    await assert.rejects(restoreTest(options, deps), (error) => {
+      assert.equal(error.reason, reason, label)
+      assert.match(error.message, message, label)
+      return true
+    })
+    assert.ok(!raw.calls.some(RESTORE_CALLS), `${label}: nothing was created or restored`)
+    assert.equal(JSON.stringify(deps.store.readRun(STAMP)), before, `${label}: the run state is unchanged`)
+    Object.assign(world, saved)
+  }
+
+  // A changed dump refuses before anything is created, too.
+  context.world.adjustments = []
+  const store = session(context.world, context.handler, context.root).deps.store
+  store.removeRecord('imported', MARKER_ID, 'decks')
+  store.removeRecord('imported', MARKER_ID, 'banlists')
+  writeFileSync(store.runFile(STAMP, 'source.dump'), '')
+  const { deps, raw } = session(context.world, context.handler, context.root)
+  await refusal(restoreTest({ destination: 'validate' }, deps), 'dump_changed')
+  assert.ok(!raw.calls.some(RESTORE_CALLS))
+  assert.ok(deps.store.readRun(STAMP).cleaned)
+})
+
+test('--destination without --rehearsal is only for a cleaned run', async () => {
+  const context = await backedUp()
+  const { deps, raw } = session(context.world, context.handler, context.root)
+  await assert.rejects(restoreTest({ destination: 'validate' }, deps), (error) => {
+    assert.equal(error.reason, 'step_order')
+    assert.match(error.message, /--destination without --rehearsal restores a cleaned run again, and run 20261124T100000Z has not been cleaned up/)
+    return true
+  })
+  assert.ok(!raw.calls.some(RESTORE_CALLS))
+})
+
+test('a cleaned rehearsal run is restored again only as the same rehearsal, with the same test password, into grimoire-validate', async () => {
+  const context = await firstGroupsCleaned({ rehearsal: true })
+  const store = session(context.world, context.handler, context.root).deps.store
+  const { password } = store.readRunJson(STAMP, 'rehearsal-account.json')
+  await assert.rejects(restoreTest({ destination: 'validate' }, context.next()), /is a rehearsal; restore it again with --rehearsal --rehearsal-user owner@example\.test --destination validate/)
+  await assert.rejects(
+    restoreTest({ ...REHEARSAL, rehearsalUser: 'someone@example.test' }, context.next()),
+    /rehearses with owner@example\.test, not someone@example\.test/,
+  )
+  context.world.project = 'grimoire-app'
+  await refusal(restoreTest({ ...REHEARSAL, destination: 'app' }, context.next()), 'rehearsal_destination')
+  context.world.project = 'grimoire-validate'
+  assert.ok(store.readRun(STAMP).cleaned, 'the refusals changed nothing')
+
+  const { deps, raw } = session(context.world, context.handler, context.root)
+  const run = await restoreTest(REHEARSAL, deps)
+  assert.deepEqual(run.rehearsal, { email: 'owner@example.test', destination: 'validate' })
+  const update = raw.calls.find((call) => call.input?.includes('gen_salt'))
+  assert.ok(update.args.includes('grimoire-import-source-20261124T100000Z'))
+  assert.ok(update.input.includes(`crypt('${password}'`), 'the new copy gets the same test password')
+  assert.equal(store.readRunJson(STAMP, 'rehearsal-account.json').password, password)
+  assert.equal(statSync(store.runFile(STAMP, 'rehearsal-account.json')).mode & 0o777, 0o600)
+})
+
+test('import drops and nulls rows whose parents are missing from the destination, records their keys, and verify digests the adjusted rows', async () => {
+  const context = await firstGroupsCleaned()
+  await restoreTest({ destination: 'validate' }, context.next())
+  context.world.adjustments = [
+    { table: 'decks', column: 'user_id', action: 'dropped', key: 'd2' },
+    { table: 'deck_commanders', column: 'deck_id', action: 'dropped', key: 'f2' },
+    { table: 'deck_commanders', column: 'catalog_print_id', action: 'nulled', key: 'f1' },
+    { table: 'deck_entries', column: 'deck_id', action: 'dropped', key: 'e4' },
+    { table: 'deck_entries', column: 'oracle_card_id', action: 'dropped', key: 'e3' },
+    { table: 'deck_entries', column: 'catalog_print_id', action: 'nulled', key: 'e2' },
+  ]
+  const { deps, raw, logs } = session(context.world, context.handler, context.root)
+  const record = await importGroup({ group: 'decks', destination: 'validate' }, deps)
+  assert.deepEqual(record.adjustments, [
+    { table: 'decks', dropped: 1, droppedKeys: ['d2'], nulled: 0, nulledKeys: {} },
+    { table: 'deck_entries', dropped: 2, droppedKeys: ['e4', 'e3'], nulled: 1, nulledKeys: { catalog_print_id: ['e2'] } },
+    { table: 'deck_commanders', dropped: 1, droppedKeys: ['f2'], nulled: 1, nulledKeys: { catalog_print_id: ['f1'] } },
+  ])
+  assert.deepEqual(record.rows, { decks: 1, deck_entries: 2, deck_commanders: 1 })
+  assert.deepEqual(deps.store.readRecord('imported', MARKER_ID, 'decks').adjustments, record.adjustments)
+  assert.ok(
+    logs.some((line) =>
+      line.startsWith(
+        'Adjusted for parents missing from the destination: decks dropped 1, nulled 0; deck_entries dropped 2, nulled 1 (catalog_print_id); deck_commanders dropped 1, nulled 1 (catalog_print_id).',
+      ),
+    ),
+    logs.join('\n'),
+  )
+  const tail = raw.calls.find((call) => call.kind === 'stream').parts.at(-1)
+  assert.match(tail, /DELETE FROM pg_temp\."import_stage_decks" AS t WHERE t\."user_id" IS NOT NULL AND NOT EXISTS \(SELECT 1 FROM public\."users"/)
+  assert.match(tail, /UPDATE pg_temp\."import_stage_deck_entries" AS t SET "catalog_print_id" = NULL/)
+
+  const checked = session(context.world, context.handler, context.root)
+  const report = await verify({ group: 'decks', destination: 'validate' }, checked.deps)
+  assert.equal(report.passed, true)
+  assert.deepEqual(
+    report.tables.map((table) => [table.table, table.sourceRows, table.destinationRows, table.adjusted]),
+    [
+      ['decks', 1, 1, { dropped: 1, nulled: 0 }],
+      ['deck_entries', 2, 2, { dropped: 2, nulled: 1 }],
+      ['deck_commanders', 1, 1, { dropped: 1, nulled: 1 }],
+    ],
+  )
+  const digest = (container, table) =>
+    checked.raw.calls.find((call) => call.args.includes(container) && call.input?.includes('md5(ROW(') && call.input.includes(`FROM public."${table}" AS t`)).input
+  const sourceEntries = digest('grimoire-import-source-20261124T100000Z', 'deck_entries')
+  assert.match(sourceEntries, /WHERE NOT \(t\."id"::text = ANY\(ARRAY\['e4', 'e3'\]::text\[\]\)\)/)
+  assert.match(sourceEntries, /\(CASE WHEN t\."id"::text = ANY\(ARRAY\['e2'\]::text\[\]\) THEN NULL ELSE t\."catalog_print_id" END\)::text/)
+  assert.doesNotMatch(digest(DB_CONTAINER, 'deck_entries'), /CASE WHEN|ANY\(ARRAY/, 'the destination side digests its rows as they are')
+  assert.ok(!JSON.stringify(report).includes('e3'), 'the verification report records counts and digests, not keys')
+
+  // A banlist entry whose Oracle card is gone keeps its row, with the card nulled.
+  context.world.adjustments = [{ table: 'mtg_banlist_entries', column: 'oracle_card_id', action: 'nulled', key: 'b2' }]
+  const banlists = await importGroup({ group: 'banlists', destination: 'validate' }, context.next())
+  assert.deepEqual(banlists.rows, { mtg_banlist_snapshots: 1, mtg_banlist_entries: 3 })
+  assert.deepEqual(banlists.adjustments.at(-1), { table: 'mtg_banlist_entries', dropped: 0, droppedKeys: [], nulled: 1, nulledKeys: { oracle_card_id: ['b2'] } })
+  const banlistCheck = session(context.world, context.handler, context.root)
+  assert.equal((await verify({ group: 'banlists', destination: 'validate' }, banlistCheck.deps)).passed, true)
+  assert.match(
+    banlistCheck.raw.calls.find((call) => call.args.includes('grimoire-import-source-20261124T100000Z') && call.input?.includes('FROM public."mtg_banlist_entries" AS t')).input,
+    /CASE WHEN t\."id"::text = ANY\(ARRAY\['b2'\]::text\[\]\) THEN NULL ELSE t\."oracle_card_id" END/,
+  )
+})
+
+test('a nulled print that collides with a no-print entry refuses, naming the deck and the constraint, and imports nothing', async () => {
+  const context = await firstGroupsCleaned()
+  await restoreTest({ destination: 'validate' }, context.next())
+  context.world.streamResult = {
+    status: 3,
+    stderr:
+      'psql:<stdin>:60: ERROR:  data_import_refused:adjustment_collision: after the adjustments for missing parents, deck_entries violates ' +
+      'deck_entries_deck_id_section_oracle_card_id_index (Key (deck_id, section, oracle_card_id)=(d1, mainboard, o1) already exists.); nothing was imported\n' +
+      'CONTEXT:  PL/pgSQL function inline_code_block line 12 at RAISE',
+  }
+  const deps = context.next()
+  await assert.rejects(importGroup({ group: 'decks', destination: 'validate' }, deps), (error) => {
+    assert.equal(error.reason, 'adjustment_collision')
+    assert.match(error.message, /deck_entries_deck_id_section_oracle_card_id_index \(Key \(deck_id, section, oracle_card_id\)=\(d1, mainboard/)
+    assert.match(error.message, /rolled back; every table in the group is empty/)
+    return true
+  })
+  assert.equal(deps.store.readRecord('imported', MARKER_ID, 'decks'), null)
+  assert.deepEqual([context.world.rows.decks, context.world.rows.deck_entries, context.world.rows.deck_commanders], [0, 0, 0])
+
+  // Once the owner has decided, the import can run again.
+  context.world.streamResult = null
+  assert.equal((await importGroup({ group: 'decks', destination: 'validate' }, context.next())).state, 'imported')
+})
+
+test('the deck groups still refuse source-missing parents, a non-empty table, a wrong shape, and parents not verified', async () => {
+  const cases = [
+    ['source-missing parent', (world) => (world.missing = [{ table: 'deck_entries', column: 'oracle_card_id', parent: 'catalog_oracle_cards', missing: 1 }]), 'missing_parents', /1 deck_entries row\(s\) reference a missing catalog_oracle_cards row through oracle_card_id/],
+    ['a deck already there', (world) => (world.rows.decks = 1), 'import_preconditions', /group_not_empty: decks holds 1 row/],
+    ['deck shape absent', (world) => (world.facts.shapeVersions = { catalog: 'v1', collection: 'v1' }), 'import_preconditions', /decks shape: shape_versions\.decks is absent, but this tool was written for v1/],
+    ['catalog shape changed', (world) => (world.facts.shapeVersions = { catalog: 'v2', collection: 'v1', decks: 'v1' }), 'import_preconditions', /catalog shape: shape_versions\.catalog is v2/],
+  ]
+  for (const [label, arrange, reason, message] of cases) {
+    const context = await firstGroupsCleaned()
+    await restoreTest({ destination: 'validate' }, context.next())
+    arrange(context.world)
+    const { deps, raw } = session(context.world, context.handler, context.root)
+    await assert.rejects(importGroup({ group: 'decks', destination: 'validate' }, deps), (error) => {
+      assert.equal(error.reason, reason, label)
+      assert.match(error.message, message, label)
+      return true
+    })
+    assert.ok(!raw.calls.some((call) => call.kind === 'stream'), label)
+    assert.equal(deps.store.readRecord('imported', MARKER_ID, 'decks'), null, label)
+  }
+  const fresh = await restored()
+  await assert.rejects(importGroup({ group: 'banlists', destination: 'validate' }, session(fresh.world, fresh.handler, fresh.root).deps), /parent group catalog has no passing verification/)
+})
+
+test('an import whose adjustment report was not read is recorded, and verify refuses it until it is discarded', async () => {
+  const context = await firstGroupsCleaned()
+  await restoreTest({ destination: 'validate' }, context.next())
+  context.world.streamResult = () => {
+    Object.assign(context.world.rows, { decks: 2, deck_entries: 4, deck_commanders: 2 })
+    return { status: 0, stdout: '' }
+  }
+  await assert.rejects(importGroup({ group: 'decks', destination: 'validate' }, context.next()), /committed, but its adjustment report could not be read/)
+  const deps = context.next()
+  assert.equal(deps.store.readRecord('imported', MARKER_ID, 'decks').adjustments, null)
+  await assert.rejects(verify({ group: 'decks', destination: 'validate' }, deps), (error) => {
+    assert.equal(error.reason, 'verify_preconditions')
+    assert.match(error.message, /recorded no adjustment report/)
+    return true
+  })
+  assert.deepEqual(await discard({ group: 'decks', destination: 'validate' }, context.next()), ['decks'])
+})
+
+// ---------------------------------------------------------------------------
 // the whole rehearsal, and the command line
 
 test('a full rehearsal touches the source only through inspect and the read-only copy', async () => {
@@ -700,6 +1006,15 @@ test('a full rehearsal touches the source only through inspect and the read-only
   assert.deepEqual(spot.prompts, [])
   const testPassword = spot.deps.store.readRunJson('20261124T100000Z', 'rehearsal-account.json').password
   assert.deepEqual(spot.signIns, [{ baseUrl: 'http://localhost:4110', email: 'owner@example.test', password: testPassword }])
+  await cleanup({}, next())
+
+  // The later groups: restore the cleaned run again, then import and verify each, and clean up.
+  setService(world, 'web', 'exited')
+  await restoreTest({ rehearsal: true, rehearsalUser: 'owner@example.test', destination: 'validate' }, next())
+  for (const group of ['decks', 'banlists']) {
+    await importGroup({ group, destination: 'validate' }, next())
+    assert.equal((await verify({ group, destination: 'validate' }, next())).passed, true, group)
+  }
   await cleanup({}, next())
 
   const sourceCalls = all.flatMap((raw) => raw.calls).filter(touchesSource)

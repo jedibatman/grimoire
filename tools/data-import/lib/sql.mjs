@@ -1,5 +1,6 @@
 // SQL text the import sends. Every builder is pure, so the tests can pin the exact
 // statements that reach each database.
+import { referenceTarget } from './table-map.mjs'
 
 /** The app's migration role; `import` and `discard` connect only as this role. */
 export const MIGRATION_ROLE = 'grimoire_migrator'
@@ -108,10 +109,117 @@ export function copyOutSql(entry, { omitMissingParents = false } = {}) {
   return `COPY (SELECT ${columns} FROM ${publicTable(entry.source)} AS t${filter ? ` WHERE ${filter}` : ''}) TO STDOUT`
 }
 
-/** `COPY <app table> (<mapped app columns>) FROM STDIN;`, the header of one table's copy. */
+/** The temporary staging table one app table's rows are copied into before they are inserted. */
+export function stageTable(appTable) {
+  return `pg_temp.${quoteIdent(`import_stage_${appTable}`)}`
+}
+
+/** `COPY <staging table> (<mapped app columns>) FROM STDIN;`, the header of one table's copy. */
 export function copyInSql(entry) {
   const columns = entry.columns.map(([, app]) => quoteIdent(app)).join(', ')
-  return `COPY ${publicTable(entry.app)} (${columns}) FROM STDIN;`
+  return `COPY ${stageTable(entry.app)} (${columns}) FROM STDIN;`
+}
+
+/** One text value per row for its key: the key column's text, or the row of key columns as text. */
+export function keyText(alias, key) {
+  return key.length === 1 ? `${alias}.${quoteIdent(key[0])}::text` : `ROW(${key.map((column) => `${alias}.${quoteIdent(column)}`).join(', ')})::text`
+}
+
+function textArray(values) {
+  return values.length === 0 ? "'{}'::text[]" : `ARRAY[${values.map(quoteLiteral).join(', ')}]::text[]`
+}
+
+/** Prefix of the one output line the import session prints: its adjustment rows as JSON. */
+export const ADJUSTMENTS_PREFIX = 'data_import_adjustments:'
+
+/**
+ * The staging tables (one per app table, shaped like it, dropped at commit) and the table that
+ * collects the adjustments, created at the start of the import transaction.
+ */
+export function stagingSql(entries) {
+  return [
+    ...entries.map((entry) => `CREATE TEMP TABLE ${quoteIdent(`import_stage_${entry.app}`)} (LIKE ${publicTable(entry.app)}) ON COMMIT DROP;`),
+    'CREATE TEMP TABLE "import_adjustments" ("table" text NOT NULL, "column" text NOT NULL, "action" text NOT NULL, "key" text NOT NULL) ON COMMIT DROP;',
+  ].join('\n')
+}
+
+/**
+ * Applies each reference's declared delete action to the staged rows, in foreign-key order:
+ * a row whose parent is missing from the destination (another group's table) or was dropped
+ * from staging (this group's table) is dropped (`cascade`) or has the column set to null
+ * (`set null`). Drops run before nulls for each table, and every adjusted row's table,
+ * column, action, and key text are collected for the report.
+ */
+export function adjustmentSql(map, entries) {
+  const statements = []
+  for (const entry of entries) {
+    const declared = entry.references.filter((reference) => reference.deleteAction)
+    const ordered = [...declared.filter((r) => r.deleteAction === 'cascade'), ...declared.filter((r) => r.deleteAction === 'set null')]
+    for (const reference of ordered) {
+      const target = referenceTarget(map, entry, reference)
+      const parent = target.sameGroup ? stageTable(target.parent.app) : publicTable(target.parent.app)
+      const column = `t.${quoteIdent(target.column)}`
+      const missing = `${column} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ${parent} AS p WHERE p.${quoteIdent(target.parentColumn)} = ${column})`
+      const [change, action] =
+        reference.deleteAction === 'cascade'
+          ? [`DELETE FROM ${stageTable(entry.app)} AS t WHERE ${missing}`, 'dropped']
+          : [`UPDATE ${stageTable(entry.app)} AS t SET ${quoteIdent(target.column)} = NULL WHERE ${missing}`, 'nulled']
+      statements.push(
+        `WITH changed AS (${change} RETURNING ${keyText('t', entry.key)} AS k) ` +
+          `INSERT INTO pg_temp."import_adjustments" ("table", "column", "action", "key") ` +
+          `SELECT ${quoteLiteral(entry.app)}, ${quoteLiteral(target.column)}, ${quoteLiteral(action)}, changed.k FROM changed;`,
+      )
+    }
+  }
+  return statements.join('\n')
+}
+
+/**
+ * Inserts the staged rows into the app tables in foreign-key order, with foreign keys
+ * enforced. A unique violation can come only from an adjustment (the source satisfied the
+ * same constraints), such as a nulled print colliding with a no-print entry: it refuses with
+ * the constraint and the key PostgreSQL names, and the transaction rolls back.
+ */
+export function insertStagedSql(entries) {
+  return [
+    'DO $insert$',
+    'DECLARE',
+    '  v_constraint text;',
+    '  v_table text;',
+    '  v_detail text;',
+    'BEGIN',
+    ...entries.map((entry) => {
+      const columns = entry.columns.map(([, app]) => quoteIdent(app)).join(', ')
+      return `  INSERT INTO ${publicTable(entry.app)} (${columns}) OVERRIDING SYSTEM VALUE SELECT ${columns} FROM ${stageTable(entry.app)};`
+    }),
+    'EXCEPTION WHEN unique_violation THEN',
+    '  GET STACKED DIAGNOSTICS v_constraint = CONSTRAINT_NAME, v_table = TABLE_NAME, v_detail = PG_EXCEPTION_DETAIL;',
+    `  RAISE EXCEPTION '${REFUSAL_PREFIX}:adjustment_collision: after the adjustments for missing parents, % violates % (%); nothing was imported', v_table, v_constraint, v_detail;`,
+    'END',
+    '$insert$;',
+  ].join('\n')
+}
+
+/** Prints the collected adjustment rows as one line: the prefix, then a JSON array. */
+export const ADJUSTMENT_REPORT_SQL =
+  `SELECT ${quoteLiteral(ADJUSTMENTS_PREFIX)} || coalesce(json_agg(json_build_object('table', a."table", 'column', a."column", ` +
+  `'action', a."action", 'key', a."key") ORDER BY a."table", a."action", a."column", a."key"), '[]'::json)::text ` +
+  'FROM pg_temp."import_adjustments" AS a;'
+
+/** The adjustment rows from the import session's output, or null when the line is missing or unreadable. */
+export function parseAdjustments(stdout) {
+  const line = String(stdout ?? '')
+    .split('\n')
+    .find((candidate) => candidate.startsWith(ADJUSTMENTS_PREFIX))
+  if (!line) {
+    return null
+  }
+  try {
+    const rows = JSON.parse(line.slice(ADJUSTMENTS_PREFIX.length))
+    return Array.isArray(rows) ? rows : null
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -141,17 +249,29 @@ export function missingParentsSql(entries) {
  * app column types, are hashed with md5 and the row hashes are joined in key order (byte
  * order of the key's text) and hashed again. `columns` are the names on this side; `types`
  * are the app types in the same order; `key` are this side's key columns.
+ *
+ * `dropped` and `nulled` replay an import's recorded adjustment on this side: rows whose key
+ * text is in `dropped` are left out, and `nulled` maps a column (this side's name) to the key
+ * texts whose value in that column is digested as null.
  */
-export function digestSql({ table, columns, types, key, filter = null }) {
+export function digestSql({ table, columns, types, key, filter = null, dropped = [], nulled = {} }) {
   if (columns.length !== types.length || columns.length === 0) {
     throw new Error(`digest of ${table} needs one type per column`)
   }
-  const row = columns.map((column, index) => `t.${quoteIdent(column)}::${types[index]}`).join(', ')
+  const rowKey = keyText('t', key)
+  const row = columns
+    .map((column, index) => {
+      const value = `t.${quoteIdent(column)}`
+      const keys = nulled[column] ?? []
+      return keys.length > 0 ? `(CASE WHEN ${rowKey} = ANY(${textArray(keys)}) THEN NULL ELSE ${value} END)::${types[index]}` : `${value}::${types[index]}`
+    })
+    .join(', ')
   const order = key.map((column) => `t.${quoteIdent(column)}`).join(', ')
+  const where = [filter, dropped.length > 0 ? `NOT (${rowKey} = ANY(${textArray(dropped)}))` : null].filter(Boolean).join(' AND ')
   return (
     "SELECT count(*)::text || ' ' || md5(coalesce(string_agg(r.h, '' ORDER BY r.k COLLATE \"C\"), '')) " +
     `FROM (SELECT md5(ROW(${row})::text) AS h, ROW(${order})::text AS k FROM ${publicTable(table)} AS t` +
-    `${filter ? ` WHERE ${filter}` : ''}) AS r`
+    `${where ? ` WHERE ${where}` : ''}) AS r`
   )
 }
 
@@ -292,18 +412,30 @@ export function sequenceAdvanceSql(appTable) {
 
 /**
  * The import session as ordered parts: text the tool writes, and `{ entry }` markers where
- * the caller pipes that table's `COPY ... TO STDOUT` from the restored copy. COMMIT is the
- * last part, so nothing commits unless every copy finished.
+ * the caller pipes that table's `COPY ... TO STDOUT` from the restored copy into its staging
+ * table. After the copies it applies the declared delete actions to the staged rows, inserts
+ * them into the app tables, advances sequences, and prints the adjustment rows. COMMIT is the
+ * last part, so nothing commits unless every step finished.
  */
-export function importParts({ markerId, entries }) {
+export function importParts({ markerId, entries, map }) {
   const appTables = entries.map((entry) => entry.app)
-  const parts = [`${guardPrelude({ markerId, appTables })}\n${emptyCheckSql(appTables)}\n`]
+  const parts = [`${guardPrelude({ markerId, appTables })}\n${emptyCheckSql(appTables)}\n${stagingSql(entries)}\n`]
   for (const entry of entries) {
     parts.push(`${copyInSql(entry)}\n`)
     parts.push({ entry })
     parts.push('\\.\n')
   }
-  parts.push(`${entries.map((entry) => sequenceAdvanceSql(entry.app)).join('\n')}\nCOMMIT;\n`)
+  const adjustments = adjustmentSql(map, entries)
+  parts.push(
+    [
+      ...(adjustments ? [adjustments] : []),
+      insertStagedSql(entries),
+      ...entries.map((entry) => sequenceAdvanceSql(entry.app)),
+      ADJUSTMENT_REPORT_SQL,
+      'COMMIT;',
+      '',
+    ].join('\n'),
+  )
   return parts
 }
 

@@ -16,6 +16,7 @@ export const usage = `usage: node tools/data-import/import.mjs <command> [option
 
   backup        --source-container <name> --source-database <name>
   restore-test  [--run <stamp>] [--rehearsal --rehearsal-user <email> --destination validate]
+                [--destination <app|validate>]   (required to restore a cleaned run again)
   import        --group <group> --destination <app|validate> [--run <stamp>]
   verify        --group <group> --destination <app|validate> [--upstream-issuer <url>]
   spot-check    --group <group> --destination <app|validate> [--email <email>]
@@ -67,8 +68,8 @@ export function parseArguments(argv) {
   if (missing.length > 0) {
     return { error: `${command} needs ${missing.map((name) => `--${name}`).join(', ')}` }
   }
-  if (command === 'restore-test' && !options.rehearsal && (options.rehearsalUser || options.destination)) {
-    return { error: '--rehearsal-user and --destination go only with --rehearsal' }
+  if (command === 'restore-test' && !options.rehearsal && options.rehearsalUser) {
+    return { error: '--rehearsal-user goes only with --rehearsal' }
   }
   return { command, options }
 }

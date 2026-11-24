@@ -1,5 +1,5 @@
 {
-  "description": "The one-time data import's table map. Each table entry names its group, the source table, the app table, its key, every copied column as a [source, app] pair, the source columns deliberately dropped, the app columns that stay at their default (appOnly), and the source references whose parent rows must exist before the copy. Tables are listed in foreign-key order within each group. Pending tables belong to groups a later change adds; skipped tables and prefixes are never copied.",
+  "description": "The one-time data import's table map. Each table entry names its group, the source table, the app table, its key, every copied column as a [source, app] pair, the source columns deliberately dropped, the app columns that stay at their default (appOnly), and the source references whose parent rows must exist before the copy. A reference may declare its deleteAction (cascade or set null), the shape's own delete action, which the import applies to a row whose parent is missing from the destination or was dropped by the same import; without one, such a row is left to the foreign key, which fails the copy. Tables are listed in foreign-key order within each group. Pending tables belong to groups a later change adds; skipped tables and prefixes are never copied.",
   "groups": {
     "identity": {
       "parents": [],
@@ -17,6 +17,18 @@
       "parents": ["identity", "catalog"],
       "owner": "establish-canonical-app",
       "shape": { "from": "shape_versions", "name": "collection", "version": "v1" },
+      "missingParents": "refuse"
+    },
+    "decks": {
+      "parents": ["identity", "catalog"],
+      "owner": "migrate-decks-and-import",
+      "shape": { "from": "shape_versions", "name": "decks", "version": "v1" },
+      "missingParents": "refuse"
+    },
+    "banlists": {
+      "parents": ["catalog"],
+      "owner": "migrate-decks-and-import",
+      "shape": { "from": "shape_versions", "name": "decks", "version": "v1" },
       "missingParents": "refuse"
     }
   },
@@ -278,18 +290,133 @@
         { "column": "catalog_print_id", "table": "catalog_prints", "parentColumn": "id" }
       ]
     }
+,
+    {
+      "group": "decks",
+      "source": "decks",
+      "app": "decks",
+      "key": ["id"],
+      "columns": [
+        ["id", "id"],
+        ["name", "name"],
+        ["format", "format"],
+        ["notes", "notes"],
+        ["user_id", "user_id"],
+        ["inserted_at", "inserted_at"],
+        ["updated_at", "updated_at"]
+      ],
+      "dropped": [],
+      "appOnly": [],
+      "references": [
+        { "column": "user_id", "table": "users", "parentColumn": "id", "deleteAction": "cascade" }
+      ]
+    },
+    {
+      "group": "decks",
+      "source": "deck_entries",
+      "app": "deck_entries",
+      "key": ["id"],
+      "columns": [
+        ["id", "id"],
+        ["section", "section"],
+        ["quantity", "quantity"],
+        ["deck_id", "deck_id"],
+        ["oracle_card_id", "oracle_card_id"],
+        ["catalog_print_id", "catalog_print_id"],
+        ["inserted_at", "inserted_at"],
+        ["updated_at", "updated_at"]
+      ],
+      "dropped": [],
+      "appOnly": [],
+      "references": [
+        { "column": "deck_id", "table": "decks", "parentColumn": "id", "deleteAction": "cascade" },
+        { "column": "oracle_card_id", "table": "catalog_oracle_cards", "parentColumn": "id", "deleteAction": "cascade" },
+        { "column": "catalog_print_id", "table": "catalog_prints", "parentColumn": "id", "deleteAction": "set null" }
+      ]
+    },
+    {
+      "group": "decks",
+      "source": "deck_commanders",
+      "app": "deck_commanders",
+      "key": ["id"],
+      "columns": [
+        ["id", "id"],
+        ["commander_designation_id", "commander_designation_id"],
+        ["role", "role"],
+        ["position", "position"],
+        ["deck_id", "deck_id"],
+        ["oracle_card_id", "oracle_card_id"],
+        ["catalog_print_id", "catalog_print_id"],
+        ["inserted_at", "inserted_at"],
+        ["updated_at", "updated_at"]
+      ],
+      "dropped": [],
+      "appOnly": [],
+      "references": [
+        { "column": "deck_id", "table": "decks", "parentColumn": "id", "deleteAction": "cascade" },
+        { "column": "oracle_card_id", "table": "catalog_oracle_cards", "parentColumn": "id", "deleteAction": "cascade" },
+        { "column": "catalog_print_id", "table": "catalog_prints", "parentColumn": "id", "deleteAction": "set null" }
+      ]
+    },
+    {
+      "group": "banlists",
+      "source": "mtg_banlist_snapshots",
+      "app": "mtg_banlist_snapshots",
+      "key": ["id"],
+      "columns": [
+        ["id", "id"],
+        ["format", "format"],
+        ["source_kind", "source_kind"],
+        ["source_uri", "source_uri"],
+        ["source_version", "source_version"],
+        ["source_sha256", "source_sha256"],
+        ["effective_date", "effective_date"],
+        ["status", "status"],
+        ["entry_count", "entry_count"],
+        ["unresolved_entry_count", "unresolved_entry_count"],
+        ["error_summary", "error_summary"],
+        ["ingested_at", "ingested_at"],
+        ["inserted_at", "inserted_at"],
+        ["updated_at", "updated_at"]
+      ],
+      "dropped": [],
+      "appOnly": [],
+      "references": []
+    },
+    {
+      "group": "banlists",
+      "source": "mtg_banlist_entries",
+      "app": "mtg_banlist_entries",
+      "key": ["id"],
+      "columns": [
+        ["id", "id"],
+        ["banlist_snapshot_id", "banlist_snapshot_id"],
+        ["format", "format"],
+        ["source_name", "source_name"],
+        ["normalized_name", "normalized_name"],
+        ["restriction_kind", "restriction_kind"],
+        ["condition_text", "condition_text"],
+        ["category", "category"],
+        ["oracle_card_id", "oracle_card_id"],
+        ["resolution_status", "resolution_status"],
+        ["resolution_notes", "resolution_notes"],
+        ["inserted_at", "inserted_at"],
+        ["updated_at", "updated_at"]
+      ],
+      "dropped": [],
+      "appOnly": [],
+      "references": [
+        { "column": "banlist_snapshot_id", "table": "mtg_banlist_snapshots", "parentColumn": "id", "deleteAction": "cascade" },
+        { "column": "oracle_card_id", "table": "catalog_oracle_cards", "parentColumn": "id", "deleteAction": "set null" }
+      ]
+    }
   ],
   "pending": [
-    { "source": "decks", "group": "decks", "owner": "migrate-decks-and-import" },
-    { "source": "deck_entries", "group": "decks", "owner": "migrate-decks-and-import" },
-    { "source": "deck_commanders", "group": "decks", "owner": "migrate-decks-and-import" },
     { "source": "collection_value_snapshots", "group": "analytics", "owner": "migrate-analytics" },
     { "source": "collection_value_snapshot_positions", "group": "analytics", "owner": "migrate-analytics" },
     { "source": "product_events", "group": "analytics", "owner": "migrate-analytics" },
-    { "source": "mtg_rulesets", "group": "rules", "owner": "migrate-commander-playtesting", "note": "imports after migrate-decks-and-import creates the banlist tables; catalog is among its parents" },
-    { "source": "mtg_rule_entries", "group": "rules", "owner": "migrate-commander-playtesting", "note": "imports after migrate-decks-and-import creates the banlist tables; catalog is among its parents" },
-    { "source": "mtg_banlist_snapshots", "group": "rules", "owner": "migrate-commander-playtesting", "note": "imports after migrate-decks-and-import creates the banlist tables; catalog is among its parents" },
-    { "source": "mtg_banlist_entries", "group": "rules", "owner": "migrate-commander-playtesting", "note": "imports after migrate-decks-and-import creates the banlist tables; catalog is among its parents" }
+    { "source": "mtg_rulesets", "group": "rules", "owner": "migrate-commander-playtesting" },
+    { "source": "mtg_rule_entries", "group": "rules", "owner": "migrate-commander-playtesting" }
   ],
   "skipped": [
     { "source": "users_tokens", "reason": "sessions and one-time links; users sign in again" },

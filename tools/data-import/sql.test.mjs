@@ -13,7 +13,9 @@ import {
   discardScript,
   guardPrelude,
   importParts,
+  keyText,
   missingParentsSql,
+  parseAdjustments,
   parseDigest,
   parseRefusal,
   parseTableList,
@@ -40,7 +42,7 @@ test('the copy reads exactly the mapped source columns and writes exactly the ma
   assert.match(out, /^COPY \(SELECT t\."id", .* FROM public\."catalog_imports" AS t\) TO STDOUT$/)
   assert.doesNotMatch(out, /job_id/)
   const into = copyInSql(imports)
-  assert.match(into, /^COPY public\."catalog_imports" \("id", .*\) FROM STDIN;$/)
+  assert.match(into, /^COPY pg_temp\."import_stage_catalog_imports" \("id", .*\) FROM STDIN;$/)
   assert.doesNotMatch(into, /job_id/)
   assert.equal(copyOutSql(cards, { omitMissingParents: true }).includes('EXISTS (SELECT 1 FROM public."users" AS p'), true)
 })
@@ -81,16 +83,23 @@ test('every write session checks role, migration lock, other sessions, and marke
   assert.throws(() => guardPrelude({ markerId: "x'; DROP", appTables: [] }))
 })
 
-test('the import session copies tables in foreign-key order, advances sequences, and commits last', () => {
+test('the import session stages tables in foreign-key order, inserts them, advances sequences, and commits last', () => {
   const entries = tablesOf(map, 'catalog')
-  const parts = importParts({ markerId: MARKER, entries })
+  const parts = importParts({ markerId: MARKER, entries, map })
   assert.match(parts[0], /^\\set ON_ERROR_STOP on\nBEGIN;/)
   assert.match(parts[0], /data_import_refused:group_not_empty/)
+  assert.ok(parts[0].indexOf('group_not_empty') < parts[0].indexOf('CREATE TEMP TABLE'))
+  assert.match(parts[0], /CREATE TEMP TABLE "import_stage_catalog_prints" \(LIKE public\."catalog_prints"\) ON COMMIT DROP;/)
   const copies = parts.filter((part) => typeof part === 'string' && part.startsWith('COPY '))
   assert.deepEqual(
-    copies.map((part) => /COPY public\."([^"]+)"/.exec(part)[1]),
+    copies.map((part) => /COPY pg_temp\."import_stage_([^"]+)"/.exec(part)[1]),
     entries.map((entry) => entry.app),
   )
+  assert.deepEqual(
+    [...parts.at(-1).matchAll(/INSERT INTO public\."([^"]+)" .* FROM pg_temp\."import_stage_([^"]+)";/g)].map((match) => [match[1], match[2]]),
+    entries.map((entry) => [entry.app, entry.app]),
+  )
+  assert.doesNotMatch(parts.at(-1), /import_adjustments" \("table"/, 'the catalog declares no delete actions, so nothing is adjusted')
   const producers = parts.filter((part) => typeof part !== 'string')
   assert.deepEqual(producers.map((part) => part.entry.source), entries.map((entry) => entry.source))
   parts.forEach((part, index) => {
@@ -100,8 +109,64 @@ test('the import session copies tables in foreign-key order, advances sequences,
     }
   })
   assert.match(parts.at(-1), /pg_get_serial_sequence\('public\."catalog_imports"'/)
+  assert.match(parts.at(-1), /data_import_adjustments:/)
+  assert.ok(parts.at(-1).indexOf('data_import_adjustments:') < parts.at(-1).indexOf('COMMIT;'))
   assert.match(parts.at(-1), /COMMIT;\n$/)
-  assert.equal(parts.filter((part) => typeof part === 'string' && part.includes('COMMIT')).length, 1)
+  assert.equal(parts.filter((part) => typeof part === 'string' && /^COMMIT;$/m.test(part)).length, 1)
+})
+
+test('the decks session applies each declared delete action to the staged rows, drops before nulls, in foreign-key order', () => {
+  const parts = importParts({ markerId: MARKER, entries: tablesOf(map, 'decks'), map })
+  const tail = parts.at(-1)
+  const changes = [...tail.matchAll(/WITH changed AS \((DELETE FROM|UPDATE) pg_temp\."import_stage_([^"]+)" AS t (?:SET "[^"]+" = NULL )?WHERE t\."([^"]+)" IS NOT NULL AND NOT EXISTS \(SELECT 1 FROM ([^ ]+) AS p/g)].map(
+    (match) => `${match[1] === 'UPDATE' ? 'null' : 'drop'} ${match[2]}.${match[3]} in ${match[4]}`,
+  )
+  assert.deepEqual(changes, [
+    'drop decks.user_id in public."users"',
+    'drop deck_entries.deck_id in pg_temp."import_stage_decks"',
+    'drop deck_entries.oracle_card_id in public."catalog_oracle_cards"',
+    'null deck_entries.catalog_print_id in public."catalog_prints"',
+    'drop deck_commanders.deck_id in pg_temp."import_stage_decks"',
+    'drop deck_commanders.oracle_card_id in public."catalog_oracle_cards"',
+    'null deck_commanders.catalog_print_id in public."catalog_prints"',
+  ])
+  assert.match(tail, /RETURNING t\."id"::text AS k\) INSERT INTO pg_temp\."import_adjustments" \("table", "column", "action", "key"\) SELECT 'deck_entries', 'catalog_print_id', 'nulled', changed\.k FROM changed;/)
+  // Every adjustment runs before the staged rows reach the app tables.
+  assert.ok(tail.lastIndexOf('WITH changed AS') < tail.indexOf('INSERT INTO public."decks"'))
+  assert.match(tail, /EXCEPTION WHEN unique_violation THEN[\s\S]*data_import_refused:adjustment_collision: [^\n]*% violates % \(%\)/)
+  assert.match(tail, /GET STACKED DIAGNOSTICS v_constraint = CONSTRAINT_NAME, v_table = TABLE_NAME, v_detail = PG_EXCEPTION_DETAIL;/)
+  const banlists = importParts({ markerId: MARKER, entries: tablesOf(map, 'banlists'), map }).at(-1)
+  assert.match(banlists, /DELETE FROM pg_temp\."import_stage_mtg_banlist_entries" AS t WHERE t\."banlist_snapshot_id" IS NOT NULL AND NOT EXISTS \(SELECT 1 FROM pg_temp\."import_stage_mtg_banlist_snapshots"/)
+  assert.match(banlists, /UPDATE pg_temp\."import_stage_mtg_banlist_entries" AS t SET "oracle_card_id" = NULL WHERE t\."oracle_card_id" IS NOT NULL AND NOT EXISTS \(SELECT 1 FROM public\."catalog_oracle_cards"/)
+})
+
+test('the adjustment report line is parsed, and a missing or broken line reads as null', () => {
+  const rows = [{ table: 'decks', column: 'user_id', action: 'dropped', key: 'd2' }]
+  assert.deepEqual(parseAdjustments(`noise\ndata_import_adjustments:${JSON.stringify(rows)}\n`), rows)
+  assert.deepEqual(parseAdjustments('data_import_adjustments:[]'), [])
+  assert.equal(parseAdjustments(''), null)
+  assert.equal(parseAdjustments('data_import_adjustments:{oops'), null)
+  assert.equal(parseAdjustments('data_import_adjustments:{}'), null)
+})
+
+test('a digest replays a recorded adjustment: dropped keys are left out and nulled columns digest as null', () => {
+  const sql = digestSql({
+    table: 'deck_entries',
+    columns: ['id', 'catalog_print_id'],
+    types: ['uuid', 'uuid'],
+    key: ['id'],
+    dropped: ['e3', "e'4"],
+    nulled: { catalog_print_id: ['e2'] },
+  })
+  assert.match(sql, /md5\(ROW\(t\."id"::uuid, \(CASE WHEN t\."id"::text = ANY\(ARRAY\['e2'\]::text\[\]\) THEN NULL ELSE t\."catalog_print_id" END\)::uuid\)::text\)/)
+  assert.match(sql, /FROM public\."deck_entries" AS t WHERE NOT \(t\."id"::text = ANY\(ARRAY\['e3', 'e''4'\]::text\[\]\)\)\) AS r$/)
+  const filtered = digestSql({ table: 'cards', columns: ['id'], types: ['uuid'], key: ['id'], filter: '(x)', dropped: ['c1'] })
+  assert.match(filtered, / WHERE \(x\) AND NOT \(t\."id"::text = ANY\(ARRAY\['c1'\]::text\[\]\)\)\) AS r$/)
+  assert.equal(
+    digestSql({ table: 't', columns: ['a'], types: ['text'], key: ['a'], dropped: [], nulled: { a: [] } }),
+    digestSql({ table: 't', columns: ['a'], types: ['text'], key: ['a'] }),
+  )
+  assert.equal(keyText('t', ['a', 'b']), 'ROW(t."a", t."b")::text')
 })
 
 test('discard deletes children before parents inside the guarded transaction', () => {

@@ -48,6 +48,7 @@ import {
   importParts,
   ISSUERS_SQL,
   missingParentsSql,
+  parseAdjustments,
   parseDigest,
   parseRefusal,
   presentParentsFilter,
@@ -56,7 +57,16 @@ import {
   SOURCE_COLUMNS_SQL,
 } from './sql.mjs'
 import { checkStepOrder, DATA_DIRECTORY, runStamp } from './state.mjs'
-import { appTypes, checkCompleteness, descendantGroups, groupOrder, judgeMissingParents, sourceKey, tablesOf } from './table-map.mjs'
+import {
+  appTypes,
+  checkCompleteness,
+  descendantGroups,
+  groupOrder,
+  judgeMissingParents,
+  sourceKey,
+  summarizeAdjustments,
+  tablesOf,
+} from './table-map.mjs'
 
 async function docker(deps, args, options) {
   const result = await deps.runner.exec('docker', args, options)
@@ -87,6 +97,22 @@ function requireGroup(map, group) {
       ? `group ${group} is pending; ${pending.owner} adds it to the table map once its app tables exist`
       : `unknown group ${JSON.stringify(group)}; groups: ${Object.keys(map.groups).join(', ')}`,
   ])
+}
+
+/**
+ * One table's recorded adjustment, replayed on the restored copy's side of a digest: the
+ * dropped keys, and per source column the keys whose value the import set to null.
+ */
+export function sourceAdjustment(entry, adjustments) {
+  const recorded = adjustments.find((table) => table.table === entry.app)
+  if (!recorded) {
+    return { dropped: [], nulled: {} }
+  }
+  const sourceName = (app) => entry.columns.find(([, column]) => column === app)[0]
+  return {
+    dropped: recorded.droppedKeys,
+    nulled: Object.fromEntries(Object.entries(recorded.nulledKeys).map(([column, keys]) => [sourceName(column), keys])),
+  }
 }
 
 function restoredCopy(run) {
@@ -198,12 +224,33 @@ export async function backup(options, deps) {
 // ---------------------------------------------------------------------------
 // 2. restore-test
 
+/**
+ * Restores a run's dump into a scratch container and compares counts with the backup's. A
+ * cleaned run is restored again, from its kept dump, only with `--destination`, and only while
+ * that database holds groups from this run alone and a mapped group is not yet imported there.
+ */
 export async function restoreTest(options, deps) {
   const run = deps.store.readRun(options.run)
   if (!run) {
     throw new Refusal('step_order', ['no backup run exists; run `backup` first'])
   }
-  refuseIf('step_order', checkStepOrder('restore-test', { run }))
+  let destination = null
+  let records
+  if (run.cleaned && options.destination) {
+    destination = await openDestination(deps, options.destination, [], { stack: 'any' })
+    records = readRecords(deps, destination.facts.marker?.markerId)
+  }
+  refuseIf('step_order', [
+    ...checkStepOrder('restore-test', {
+      run,
+      destination: options.destination,
+      rehearsal: options.rehearsal,
+      rehearsalUser: options.rehearsalUser,
+      records,
+      map: deps.map,
+    }),
+    ...(destination ? checkRoleAndMarker(destination.facts) : []),
+  ])
   if (options.rehearsal) {
     const profile = destinationProfile(options.destination ?? '')
     if (profile.name !== 'validate') {
@@ -258,7 +305,9 @@ export async function restoreTest(options, deps) {
   deps.store.writeRunJson(run.stamp, 'restored-counts.json', counts)
 
   if (options.rehearsal) {
-    const password = deps.randomBytes(18).toString('base64url')
+    // Restoring a cleaned rehearsal run again sets the same test password on the new copy.
+    const kept = run.cleaned ? deps.store.readRunJson(run.stamp, 'rehearsal-account.json') : null
+    const password = kept?.password ?? deps.randomBytes(18).toString('base64url')
     const output = await scratchQuery(
       deps.runner,
       name,
@@ -272,9 +321,20 @@ export async function restoreTest(options, deps) {
     run.rehearsal = { email: options.rehearsalUser, destination: 'validate' }
     deps.log(`Rehearsal: replaced ${options.rehearsalUser}'s password in the restored copy; the test password is in rehearsal-account.json.`)
   }
-  run.steps.restoreTest = { at: deps.now().toISOString(), container: name }
+  const restore = { at: deps.now().toISOString(), container: name }
+  if (run.cleaned) {
+    // The earlier restore and its cleanup stay as history; import, verify, and cleanup use the new copy.
+    run.restores = [...(run.restores ?? []), { ...run.steps.restoreTest, cleaned: run.cleaned }]
+    restore.destination = destination.profile.project
+    restore.markerId = destination.facts.marker.markerId
+    delete run.cleaned
+  }
+  run.steps.restoreTest = restore
   deps.store.writeRun(run)
-  deps.log(`Restore test ${run.stamp}: ${Object.keys(counts).length} tables restored into ${name}; counts match the backup.`)
+  deps.log(
+    `Restore test ${run.stamp}: ${Object.keys(counts).length} tables restored into ${name}; counts match the backup.` +
+      (restore.destination ? ` Restored again from the kept dump for the groups not yet imported into ${restore.destination}.` : ''),
+  )
   return run
 }
 
@@ -341,7 +401,7 @@ export async function importGroup(options, deps) {
   const omitMissingParents = map.groups[options.group].missingParents === 'omit'
   const { container, database } = restoredCopy(run)
   const markerId = facts.marker.markerId
-  const parts = importParts({ markerId, entries }).map((part) =>
+  const parts = importParts({ markerId, entries, map }).map((part) =>
     typeof part === 'string'
       ? part
       : { command: 'docker', args: copyOutArgs(container, database, copyOutSql(part.entry, { omitMissingParents })) },
@@ -405,12 +465,28 @@ export async function importGroup(options, deps) {
     throw new Error(`the import failed: ${state}:\n${result.stderr.trim()}`)
   }
 
-  // Committed: finalize the record even when the counts could not be read back.
-  const final = { ...record, state: 'imported', importedAt: deps.now().toISOString(), rows }
+  // Committed: finalize the record even when the counts could not be read back. The
+  // adjustment report is null when the session's report line was not read; verify then refuses.
+  const adjustmentRows = parseAdjustments(result.stdout)
+  const adjustments = adjustmentRows ? summarizeAdjustments(entries, adjustmentRows) : null
+  const final = { ...record, state: 'imported', importedAt: deps.now().toISOString(), rows, adjustments }
   if (rereadError) {
     final.rowsUnread = rereadError.message
   }
   deps.store.writeRecord('imported', markerId, options.group, final, { exclusive: false })
+  if (!adjustments) {
+    throw new Error(
+      `the import of ${options.group} committed, but its adjustment report could not be read, so verify will refuse it; run \`discard --group ${options.group}\` and import it again`,
+    )
+  }
+  const adjusted = adjustments.filter((table) => table.dropped > 0 || table.nulled > 0)
+  if (adjusted.length > 0) {
+    deps.log(
+      `Adjusted for parents missing from the destination: ${adjusted
+        .map((table) => `${table.table} dropped ${table.dropped}, nulled ${table.nulled}${table.nulled > 0 ? ` (${Object.keys(table.nulledKeys).join(', ')})` : ''}`)
+        .join('; ')}. The keys are in the import record.`,
+    )
+  }
   if (rereadError) {
     throw new Error(
       `the import of ${options.group} committed and is recorded, but its row counts could not be read back (${rereadError.message}); keep web and worker stopped and run verify next`,
@@ -438,12 +514,16 @@ export async function verify(options, deps) {
   if (imported && !run) {
     problems.push(`run ${imported.run}, which imported ${options.group}, has no state under ${DATA_DIRECTORY}`)
   }
+  if (imported?.state === 'imported' && imported.adjustments === null) {
+    problems.push(`the import of ${options.group} recorded no adjustment report, so its rows cannot be compared; run \`discard --group ${options.group}\` and import it again`)
+  }
   refuseIf('verify_preconditions', problems)
 
   const omitMissingParents = map.groups[options.group].missingParents === 'omit'
   const tables = []
   for (const entry of entries) {
     const types = appTypes(entry, facts.tables)
+    const adjustment = sourceAdjustment(entry, imported.adjustments ?? [])
     const source = parseDigest(
       await restoredQuery(
         deps,
@@ -454,6 +534,7 @@ export async function verify(options, deps) {
           types,
           key: sourceKey(entry),
           filter: presentParentsFilter(entry, { omitMissingParents }),
+          ...adjustment,
         }),
       ),
     )
@@ -464,12 +545,14 @@ export async function verify(options, deps) {
         digestSql({ table: entry.app, columns: entry.columns.map(([, column]) => column), types, key: entry.key }),
       ),
     )
+    const recorded = (imported.adjustments ?? []).find((table) => table.table === entry.app)
     tables.push({
       table: entry.app,
       sourceRows: source.rows,
       destinationRows: destination.rows,
       sourceDigest: source.digest,
       destinationDigest: destination.digest,
+      ...(recorded && (recorded.dropped > 0 || recorded.nulled > 0) ? { adjusted: { dropped: recorded.dropped, nulled: recorded.nulled } } : {}),
       match: source.rows === destination.rows && source.digest === destination.digest,
     })
   }

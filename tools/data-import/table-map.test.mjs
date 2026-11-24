@@ -10,6 +10,7 @@ import {
   groupOrder,
   judgeMissingParents,
   loadTableMap,
+  summarizeAdjustments,
   tablesOf,
   validateTableMap,
 } from './lib/table-map.mjs'
@@ -21,19 +22,35 @@ const sourceSchema = JSON.parse(readFileSync(new URL('./testing/source-schema.js
 }))
 const zeroCounts = Object.fromEntries(sourceSchema.map((table) => [`public.${table.table}`, 0]))
 
+// One manifest per shape. A group names its shape: the marker (the identity manifest) or a
+// shape_versions row, which several groups may share (decks and banlists name `decks`).
 const MANIFESTS = {
   identity: '../../src/backend/Grimoire.Server/Features/Accounts/Internal/Persistence/IdentityShape.v1.json',
   catalog: '../../src/backend/Grimoire.Server/Features/Catalog/Internal/Persistence/CatalogShape.v1.json',
   collection: '../../src/backend/Grimoire.Server/Features/Collection/Internal/Persistence/CollectionShape.v1.json',
+  decks: '../../src/backend/Grimoire.Server/Features/Decks/Internal/Persistence/DeckShape.v1.json',
 }
-const manifest = (group) => JSON.parse(readFileSync(new URL(MANIFESTS[group], import.meta.url), 'utf8'))
+const shapeOf = (group) => (map.groups[group].shape.from === 'marker' ? 'identity' : map.groups[group].shape.name)
+const manifestOf = (shape) => JSON.parse(readFileSync(new URL(MANIFESTS[shape], import.meta.url), 'utf8'))
+const groupsOf = (shape) => Object.keys(map.groups).filter((group) => shapeOf(group) === shape)
+const ON_DELETE = { c: 'cascade', n: 'set null', a: 'no action', r: 'restrict', d: 'set default' }
 
 test('the checked-in table map is structurally valid', () => {
   assert.deepEqual(validateTableMap(map), [])
 })
 
-test('the map covers exactly the identity, catalog, and collection groups with the declared tables and parents', () => {
-  assert.deepEqual(Object.keys(map.groups), ['identity', 'catalog', 'collection'])
+test('every group names one of the known manifests, and each manifest lists the groups that name it', () => {
+  assert.deepEqual(Object.fromEntries(Object.keys(MANIFESTS).map((shape) => [shape, groupsOf(shape)])), {
+    identity: ['identity'],
+    catalog: ['catalog'],
+    collection: ['collection'],
+    decks: ['decks', 'banlists'],
+  })
+  assert.deepEqual(Object.keys(map.groups).filter((group) => !MANIFESTS[shapeOf(group)]), [])
+})
+
+test('the map covers the identity, catalog, collection, decks, and banlists groups with the declared tables and parents', () => {
+  assert.deepEqual(Object.keys(map.groups), ['identity', 'catalog', 'collection', 'decks', 'banlists'])
   assert.deepEqual(tablesOf(map, 'identity').map((entry) => entry.app), ['users', 'external_identities'])
   assert.deepEqual(tablesOf(map, 'catalog').map((entry) => entry.app), [
     'catalog_imports',
@@ -44,41 +61,71 @@ test('the map covers exactly the identity, catalog, and collection groups with t
     'catalog_refresh_signal_evaluations',
   ])
   assert.deepEqual(tablesOf(map, 'collection').map((entry) => entry.app), ['cards'])
+  assert.deepEqual(tablesOf(map, 'decks').map((entry) => entry.app), ['decks', 'deck_entries', 'deck_commanders'])
+  assert.deepEqual(tablesOf(map, 'banlists').map((entry) => entry.app), ['mtg_banlist_snapshots', 'mtg_banlist_entries'])
   assert.deepEqual(map.groups.collection.parents, ['identity', 'catalog'])
-  assert.deepEqual(groupOrder(map), ['identity', 'catalog', 'collection'])
-  assert.deepEqual(descendantGroups(map, 'identity'), ['collection'])
+  assert.deepEqual(map.groups.decks.parents, ['identity', 'catalog'])
+  assert.deepEqual(map.groups.banlists.parents, ['catalog'])
+  for (const group of ['decks', 'banlists']) {
+    assert.equal(map.groups[group].missingParents, 'refuse', `${group}: a parent missing from the source copy refuses`)
+    assert.equal(map.groups[group].owner, 'migrate-decks-and-import')
+  }
+  assert.deepEqual(groupOrder(map), ['identity', 'catalog', 'collection', 'decks', 'banlists'])
+  assert.deepEqual(descendantGroups(map, 'identity'), ['collection', 'decks'])
+  assert.deepEqual(descendantGroups(map, 'catalog'), ['collection', 'decks', 'banlists'])
   assert.deepEqual(descendantGroups(map, 'collection'), [])
+  assert.deepEqual(descendantGroups(map, 'decks'), [])
 })
 
 test('each group pins the manifest version of the shape it was written for', () => {
-  for (const [group, file] of Object.entries(MANIFESTS)) {
-    assert.equal(map.groups[group].shape.version, manifest(group).version, file)
+  for (const group of Object.keys(map.groups)) {
+    assert.equal(map.groups[group].shape.version, manifestOf(shapeOf(group)).version, group)
   }
   assert.equal(map.groups.identity.shape.from, 'marker')
   assert.deepEqual(map.groups.catalog.shape, { from: 'shape_versions', name: 'catalog', version: 'v1' })
   assert.deepEqual(map.groups.collection.shape, { from: 'shape_versions', name: 'collection', version: 'v1' })
+  assert.deepEqual(map.groups.decks.shape, { from: 'shape_versions', name: 'decks', version: 'v1' })
+  assert.deepEqual(map.groups.banlists.shape, { from: 'shape_versions', name: 'decks', version: 'v1' })
 })
 
-test('every app table in each manifest is mapped, with copied plus app-only columns equal to the manifest columns', () => {
-  for (const group of Object.keys(MANIFESTS)) {
-    const shape = manifest(group)
+test('the groups that share a manifest map disjoint tables whose union is the manifest\'s tables', () => {
+  for (const shape of Object.keys(MANIFESTS)) {
+    const tables = groupsOf(shape).flatMap((group) => tablesOf(map, group).map((entry) => entry.app))
+    assert.equal(new Set(tables).size, tables.length, `${shape}: a table is mapped by two groups`)
+    assert.deepEqual(tables.sort(), manifestOf(shape).tables.map((table) => table.name).sort(), shape)
+  }
+})
+
+test('per group, copied plus app-only columns equal the manifest columns of each mapped table', () => {
+  for (const group of Object.keys(map.groups)) {
+    const manifest = manifestOf(shapeOf(group))
     const entries = tablesOf(map, group)
-    assert.deepEqual(entries.map((entry) => entry.app).sort(), shape.tables.map((table) => table.name).sort(), group)
     const facts = Object.fromEntries(
-      entries.map((entry) => [entry.app, { columns: shape.columns.filter((column) => column.table === entry.app).map((column) => ({ name: column.name })) }]),
+      entries.map((entry) => [entry.app, { columns: manifest.columns.filter((column) => column.table === entry.app).map((column) => ({ name: column.name })) }]),
     )
     assert.deepEqual(checkAppColumns(entries, facts), [], group)
   }
 })
 
-test('keys are the manifest primary keys, and references cover every foreign key between mapped tables', () => {
-  for (const group of Object.keys(MANIFESTS)) {
-    const shape = manifest(group)
+test('the deck and banlist tables copy every source column unchanged under its own name', () => {
+  const source = new Map(sourceSchema.map((table) => [table.table, table.columns]))
+  for (const entry of [...tablesOf(map, 'decks'), ...tablesOf(map, 'banlists')]) {
+    assert.deepEqual(entry.dropped, [], entry.source)
+    assert.deepEqual(entry.appOnly, [], entry.source)
+    assert.equal(entry.app, entry.source)
+    assert.ok(entry.columns.every(([from, to]) => from === to), entry.source)
+    assert.deepEqual(entry.columns.map(([from]) => from).sort(), [...source.get(entry.source)].sort(), entry.source)
+  }
+})
+
+test('per group, keys are the manifest primary keys, and references cover every foreign key between mapped tables', () => {
+  const mappedApps = new Set(map.tables.map((candidate) => candidate.app))
+  for (const group of Object.keys(map.groups)) {
+    const manifest = manifestOf(shapeOf(group))
     for (const entry of tablesOf(map, group)) {
-      const primary = shape.constraints.find((constraint) => constraint.table === entry.app && constraint.type === 'p')
+      const primary = manifest.constraints.find((constraint) => constraint.table === entry.app && constraint.type === 'p')
       assert.deepEqual(entry.key, primary.columns, entry.app)
-      const mappedApps = new Set(map.tables.map((candidate) => candidate.app))
-      const foreign = shape.constraints
+      const foreign = manifest.constraints
         .filter((constraint) => constraint.table === entry.app && constraint.type === 'f' && mappedApps.has(constraint.referencedTable))
         .map((constraint) => `${constraint.columns[0]}->${constraint.referencedTable}.${constraint.referencedColumns[0]}`)
         .sort()
@@ -88,8 +135,68 @@ test('keys are the manifest primary keys, and references cover every foreign key
   }
 })
 
+test('each declared delete action equals the manifest\'s, and every deck and banlist reference declares one', () => {
+  let declared = 0
+  for (const group of Object.keys(map.groups)) {
+    const manifest = manifestOf(shapeOf(group))
+    for (const entry of tablesOf(map, group)) {
+      for (const reference of entry.references) {
+        if (['decks', 'banlists'].includes(group)) {
+          assert.ok(reference.deleteAction, `${entry.app}.${reference.column} declares no delete action`)
+        }
+        if (reference.deleteAction === undefined) {
+          continue
+        }
+        const constraint = manifest.constraints.find(
+          (candidate) => candidate.table === entry.app && candidate.type === 'f' && candidate.columns[0] === reference.column,
+        )
+        assert.equal(reference.deleteAction, ON_DELETE[constraint.onDelete], `${entry.app}.${reference.column}`)
+        declared += 1
+      }
+    }
+  }
+  assert.equal(declared, 9)
+  const actions = Object.fromEntries(
+    [...tablesOf(map, 'decks'), ...tablesOf(map, 'banlists')].flatMap((entry) =>
+      entry.references.filter((reference) => !tablesOf(map, entry.group).some((parent) => parent.source === reference.table)).map((reference) => [`${entry.app}.${reference.column}`, reference.deleteAction]),
+    ),
+  )
+  assert.deepEqual(actions, {
+    'decks.user_id': 'cascade',
+    'deck_entries.oracle_card_id': 'cascade',
+    'deck_entries.catalog_print_id': 'set null',
+    'deck_commanders.oracle_card_id': 'cascade',
+    'deck_commanders.catalog_print_id': 'set null',
+    'mtg_banlist_entries.oracle_card_id': 'set null',
+  })
+})
+
+test('validateTableMap refuses an unknown delete action and a set-null key column', () => {
+  const broken = structuredClone(map)
+  const entries = broken.tables.find((entry) => entry.source === 'deck_entries')
+  entries.references.find((reference) => reference.column === 'oracle_card_id').deleteAction = 'restrict'
+  entries.references.push({ column: 'id', table: 'decks', parentColumn: 'id', deleteAction: 'set null' })
+  const problems = validateTableMap(broken)
+  assert.ok(problems.includes('decks/deck_entries: reference oracle_card_id has delete action "restrict", not cascade or set null'), problems.join('\n'))
+  assert.ok(problems.includes('decks/deck_entries: reference id is part of the key and cannot be set null'))
+})
+
+test('the adjustment report lists every table of the group with its dropped and nulled counts and keys', () => {
+  const rows = [
+    { table: 'decks', column: 'user_id', action: 'dropped', key: 'd2' },
+    { table: 'deck_entries', column: 'deck_id', action: 'dropped', key: 'e4' },
+    { table: 'deck_entries', column: 'oracle_card_id', action: 'dropped', key: 'e3' },
+    { table: 'deck_entries', column: 'catalog_print_id', action: 'nulled', key: 'e2' },
+  ]
+  assert.deepEqual(summarizeAdjustments(tablesOf(map, 'decks'), rows), [
+    { table: 'decks', dropped: 1, droppedKeys: ['d2'], nulled: 0, nulledKeys: {} },
+    { table: 'deck_entries', dropped: 2, droppedKeys: ['e4', 'e3'], nulled: 1, nulledKeys: { catalog_print_id: ['e2'] } },
+    { table: 'deck_commanders', dropped: 0, droppedKeys: [], nulled: 0, nulledKeys: {} },
+  ])
+})
+
 test('foreign keys to tables outside the map point only at app-only columns that stay null', () => {
-  const shape = manifest('catalog')
+  const shape = manifestOf('catalog')
   const outside = shape.constraints.filter((constraint) => constraint.type === 'f' && constraint.referencedTable === 'jobs')
   assert.ok(outside.length > 0)
   for (const constraint of outside) {
@@ -144,13 +251,16 @@ test('a source table with rows that is neither mapped, pending, nor skipped is r
 })
 
 test('pending tables name their owning change, and skipped tables and prefixes are classified', () => {
-  assert.equal(classifySourceTable(map, 'public', 'decks'), 'pending')
   assert.equal(map.pending.find((entry) => entry.source === 'product_events').owner, 'migrate-analytics')
-  for (const source of ['mtg_rulesets', 'mtg_rule_entries', 'mtg_banlist_snapshots', 'mtg_banlist_entries']) {
-    assert.equal(map.pending.find((entry) => entry.source === source).owner, 'migrate-commander-playtesting')
+  for (const source of ['mtg_rulesets', 'mtg_rule_entries']) {
+    const pending = map.pending.find((entry) => entry.source === source)
+    assert.deepEqual(pending, { source, group: 'rules', owner: 'migrate-commander-playtesting' }, 'the ruleset tables no longer wait for the banlist tables')
   }
   assert.ok(!map.pending.some((entry) => entry.owner === 'port-mtg-rules-kernel'), 'the rules kernel owns no tables')
-  assert.equal(map.pending.find((entry) => entry.source === 'deck_commanders').owner, 'migrate-decks-and-import')
+  assert.ok(!map.pending.some((entry) => entry.owner === 'migrate-decks-and-import'), 'the deck and banlist tables are mapped, not pending')
+  for (const source of ['decks', 'deck_entries', 'deck_commanders', 'mtg_banlist_snapshots', 'mtg_banlist_entries']) {
+    assert.equal(classifySourceTable(map, 'public', source), 'mapped', source)
+  }
   assert.equal(classifySourceTable(map, 'public', 'users_tokens'), 'skipped')
   assert.equal(classifySourceTable(map, 'public', 'oauth_clients_scopes'), 'skipped')
   assert.equal(classifySourceTable(map, 'public', 'schema_migrations'), 'skipped')

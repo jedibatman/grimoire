@@ -56,6 +56,54 @@ export function descendantGroups(map, group) {
   return groupOrder(map).filter((name) => found.has(name))
 }
 
+/** The delete actions a reference may declare: what the import does to a row whose parent is missing from the destination. */
+export const DELETE_ACTIONS = ['cascade', 'set null']
+
+/** The app name of a copied source column. */
+export function appColumn(entry, sourceColumn) {
+  return entry.columns.find(([source]) => source === sourceColumn)?.[1]
+}
+
+/**
+ * Where one reference points: the parent's map entry, whether it is in the same group (and
+ * so staged by the same import), and the child and parent columns by their app names.
+ */
+export function referenceTarget(map, entry, reference) {
+  const parent = map.tables.find((candidate) => candidate.source === reference.table)
+  if (!parent) {
+    throw new Error(`${entry.source}.${reference.column} references unmapped table ${reference.table}`)
+  }
+  return {
+    parent,
+    sameGroup: parent.group === entry.group,
+    column: appColumn(entry, reference.column),
+    parentColumn: appColumn(parent, reference.parentColumn),
+  }
+}
+
+/**
+ * The import's adjustment report from the session's rows (`[{ table, column, action, key }]`,
+ * where action is `dropped` or `nulled`): per app table, the dropped and nulled counts and
+ * primary keys, never other row data. Every table of the group is listed.
+ */
+export function summarizeAdjustments(entries, rows) {
+  return entries.map((entry) => {
+    const mine = rows.filter((row) => row.table === entry.app)
+    const droppedKeys = mine.filter((row) => row.action === 'dropped').map((row) => row.key)
+    const nulledKeys = {}
+    for (const row of mine.filter((candidate) => candidate.action === 'nulled')) {
+      ;(nulledKeys[row.column] ??= []).push(row.key)
+    }
+    return {
+      table: entry.app,
+      dropped: droppedKeys.length,
+      droppedKeys,
+      nulled: Object.values(nulledKeys).reduce((sum, keys) => sum + keys.length, 0),
+      nulledKeys,
+    }
+  })
+}
+
 /** Structural problems with the map itself. */
 export function validateTableMap(map) {
   const problems = []
@@ -128,6 +176,12 @@ export function validateTableMap(map) {
     for (const reference of entry.references) {
       if (!copiedSource.includes(reference.column)) {
         problems.push(`${label}: reference column ${reference.column} is not copied`)
+      }
+      if (reference.deleteAction !== undefined && !DELETE_ACTIONS.includes(reference.deleteAction)) {
+        problems.push(`${label}: reference ${reference.column} has delete action ${JSON.stringify(reference.deleteAction)}, not ${DELETE_ACTIONS.join(' or ')}`)
+      }
+      if (reference.deleteAction === 'set null' && entry.key.includes(appColumn(entry, reference.column))) {
+        problems.push(`${label}: reference ${reference.column} is part of the key and cannot be set null`)
       }
     }
   }

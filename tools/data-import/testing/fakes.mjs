@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { guardRunner } from '../lib/guard.mjs'
-import { CLIENTS_SQL, ISSUERS_SQL, SOURCE_COLUMNS_SQL, TABLE_LIST_SQL } from '../lib/sql.mjs'
+import { ADJUSTMENTS_PREFIX, CLIENTS_SQL, ISSUERS_SQL, SOURCE_COLUMNS_SQL, TABLE_LIST_SQL } from '../lib/sql.mjs'
 import { createStore } from '../lib/state.mjs'
 import { loadTableMap } from '../lib/table-map.mjs'
 
@@ -127,9 +127,12 @@ export function fakeWorld(overrides = {}) {
       serverIdentity: '7412345678901234567',
       database: 'grimoire',
       marker: { markerId: MARKER_ID, serverIdentity: '7412345678901234567', database: 'grimoire', manifestVersion: 'v1' },
-      shapeVersions: { catalog: 'v1', collection: 'v1' },
+      shapeVersions: { catalog: 'v1', collection: 'v1', decks: 'v1' },
       otherSessions: 0,
     },
+    // The adjustment rows the import session prints ({ table, column, action, key }); dropped
+    // rows are left out of the destination's counts.
+    adjustments: [],
     rows: Object.fromEntries(map.tables.map((entry) => [entry.app, 0])),
     appColumns,
     destinationDigests: {},
@@ -172,7 +175,10 @@ export function fakeWorld(overrides = {}) {
     }
     if (text.includes('md5(ROW(')) {
       const table = /FROM public\."([^"]+)" AS t/.exec(text)[1]
-      return world.sourceDigests[table] ?? `${world.counts[`public.${table}`]} ${'0'.repeat(32)}`
+      // A digest that replays dropped keys counts that many fewer rows.
+      const dropped = /WHERE .*NOT \(t\."[^"]+"::text = ANY\(ARRAY\[([^\]]*)\]::text\[\]\)\)/.exec(text)
+      const left = world.counts[`public.${table}`] - (dropped ? dropped[1].split(', ').length : 0)
+      return world.sourceDigests[table] ?? `${left} ${'0'.repeat(32)}`
     }
     if (text.includes('json_build_array(s.c, s.g)')) {
       return JSON.stringify(world.collection.source)
@@ -248,10 +254,11 @@ export function fakeWorld(overrides = {}) {
         if (typeof part !== 'string') {
           const table = /FROM public\."([^"]+)" AS t/.exec(part.args.at(-1))[1]
           const entry = map.tables.find((candidate) => candidate.source === table)
-          world.rows[entry.app] = world.counts[`public.${table}`]
+          const dropped = world.adjustments.filter((row) => row.table === entry.app && row.action === 'dropped').length
+          world.rows[entry.app] = world.counts[`public.${table}`] - dropped
         }
       }
-      return {}
+      return { stdout: `${ADJUSTMENTS_PREFIX}${JSON.stringify(world.adjustments)}\n` }
     }
     const [verb, sub] = call.args
     if (verb === 'context') {

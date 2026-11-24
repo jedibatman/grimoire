@@ -38,6 +38,35 @@ test('a group imports only after every parent group passed verification into the
   assert.match(checkStepOrder('import', { run: { ...ready, cleaned: 'now' }, group: 'identity', map })[0], /cleaned up/)
 })
 
+test('a cleaned run is restored again only with --destination, for a database holding this run\'s groups alone and lacking a group', () => {
+  const cleaned = run({ backup: {}, restoreTest: {} }, { cleaned: '2026-11-24T12:00:00.000Z' })
+  const first = { identity: { run: cleaned.stamp }, catalog: { run: cleaned.stamp }, collection: { run: cleaned.stamp } }
+  assert.match(checkStepOrder('restore-test', { run: cleaned, map })[0], /was cleaned up; restore it again with --destination/)
+  assert.deepEqual(checkStepOrder('restore-test', { run: cleaned, destination: 'app', records: { imported: first }, map }), [])
+  assert.deepEqual(checkStepOrder('restore-test', { run: cleaned, destination: 'app', records: { imported: { ...first, decks: { run: cleaned.stamp, state: 'in-flight' } } }, map }), [])
+  assert.deepEqual(checkStepOrder('restore-test', { run: cleaned, destination: 'app', records: { imported: {} }, map }), [
+    'the destination holds no group from run 20261124T100000Z; a cleaned run is restored again only for the database its first groups went to',
+  ])
+  assert.deepEqual(checkStepOrder('restore-test', { run: cleaned, destination: 'app', records: { imported: { ...first, decks: { run: '20261125T100000Z' } } }, map }), [
+    'the destination holds group decks from run 20261125T100000Z, not 20261124T100000Z',
+  ])
+  const everything = { ...first, decks: { run: cleaned.stamp }, banlists: { run: cleaned.stamp } }
+  assert.match(checkStepOrder('restore-test', { run: cleaned, destination: 'app', records: { imported: everything }, map })[0], /every mapped group is already imported/)
+
+  const rehearsal = { ...cleaned, rehearsal: { email: 'owner@example.test', destination: 'validate' } }
+  assert.match(checkStepOrder('restore-test', { run: rehearsal, destination: 'validate', records: { imported: first }, map })[0], /is a rehearsal; restore it again with --rehearsal/)
+  assert.deepEqual(
+    checkStepOrder('restore-test', { run: rehearsal, destination: 'validate', rehearsal: true, rehearsalUser: 'owner@example.test', records: { imported: first }, map }),
+    [],
+  )
+  assert.match(checkStepOrder('restore-test', { run: cleaned, destination: 'app', rehearsal: true, records: { imported: first }, map })[0], /is not a rehearsal/)
+
+  const fresh = run({ backup: {} })
+  assert.deepEqual(checkStepOrder('restore-test', { run: fresh, map }), [])
+  assert.deepEqual(checkStepOrder('restore-test', { run: fresh, destination: 'validate', rehearsal: true, map }), [])
+  assert.match(checkStepOrder('restore-test', { run: fresh, destination: 'app', map })[0], /--destination without --rehearsal restores a cleaned run again/)
+})
+
 test('verify runs once per import, and discard is only for a group that has not passed', () => {
   const records = { imported: { identity: { run: 'x' } }, verified: { identity: { passed: false } } }
   assert.match(checkStepOrder('verify', { run: run({}), group: 'identity', map, records })[0], /already verified \(failed\); verify runs once per import/)
