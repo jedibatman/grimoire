@@ -106,6 +106,15 @@
     { "names": ["EventTarget"], "reason": "DOM EventTarget interface" },
     { "names": ["targetPosition"], "reason": "library position option, allowed in plan review" },
     { "pattern": "boundaries/legacy-[a-z0-9-]+", "reason": "eslint-plugin-boundaries rule names" },
+    {
+      "pattern": "(?<![A-Za-z])(?:Phoenix|Elixir|Erlang|[Ll]egacy|[Pp]arity)(?![a-z])",
+      "paths": [
+        "tests/Grimoire.GameRules.Tests/Architecture/BannedVocabulary.txt",
+        "tests/Grimoire.GameRules.Tests/Architecture/SourceScanTests.cs",
+        "tests/Grimoire.GameRules.Tests/SourceProbes/Vocabulary.cs.probe"
+      ],
+      "reason": "the rules library's own vocabulary guard: its word list, its probe, and the probe's expected findings"
+    },
     { "pattern": "(?<![A-Za-z0-9])legacy-planning-manifest(?![A-Za-z0-9])", "reason": "frozen retired-planning manifest the governance and docs checks must spell" }
   ],
   "formatNames": {
@@ -157,11 +166,6 @@
         "src/backend/Grimoire.Server/Infrastructure/Diagnostics/*DiagnosticEvents.Analytics.cs"
       ],
       "reason": "In-flight analytics paths."
-    },
-    {
-      "change": "port-mtg-rules-kernel",
-      "paths": ["src/backend/Grimoire.GameRules*/**", "tests/Grimoire.GameRules*/**"],
-      "reason": "In-flight rules assemblies; other rules paths are added once they exist."
     },
     {
       "change": "migrate-commander-playtesting",
