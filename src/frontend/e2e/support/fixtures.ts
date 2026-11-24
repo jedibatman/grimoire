@@ -643,6 +643,24 @@ export async function signInAsAdministrator(page: Page, baseUrl: string): Promis
   await signInAsKnownUser(page, baseUrl, administratorEmail)
 }
 
+/**
+ * Answers the browser card-detail read for `cardId` with the real body, its catalog data date set to
+ * `asOf` and `display`: the fixture's latest import records no source time, so this is how a browser
+ * test reaches a dated catalog without changing the shared fixture.
+ */
+export async function datedCardDetail(page: Page, cardId: string, asOf: string, display: string): Promise<void> {
+  await page.route(
+    (url) => url.pathname === `${catalogApiPrefix}cards/${cardId}`,
+    async (route) => {
+      const response = await route.fetch()
+      const body = (await response.json()) as { data: Record<string, unknown> }
+      body.data['catalog_data_as_of'] = asOf
+      body.data['catalog_data_as_of_display'] = display
+      await route.fulfill({ response, body: JSON.stringify(body) })
+    },
+  )
+}
+
 /** Fetches a real problem body from a running server, to build mocked states from. */
 export async function realProblem(
   request: APIRequestContext,

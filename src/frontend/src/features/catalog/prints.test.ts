@@ -7,6 +7,7 @@ import {
   compareDisplayOrder,
   featuredPrint,
   hasReleasedGameplayPrint,
+  legalityState,
   oracleDisplayPrint,
   setPrintCounts,
   utcToday,
@@ -124,5 +125,75 @@ describe('print choice', () => {
         grouped([{ base: print({ id: 'b', is_released: false }), variations: [print({ id: 'v', is_released: true })] }]),
       ),
     ).toBe(true)
+  })
+})
+
+describe('legality state', () => {
+  const asOf = '2026-06-14T23:30:00+00:00'
+
+  it('is release pending when no family print is released, whatever the special prints are', () => {
+    const prints = grouped(
+      [{ base: print({ id: 'future', is_released: false, released_at: '2027-01-01' }) }],
+      [print({ id: 'art', is_special_print: true, is_released: true, released_at: '2020-01-01' })],
+    )
+
+    expect(legalityState(prints, asOf)).toEqual({ kind: 'release-pending' })
+  })
+
+  it.each([
+    ['one day before the release', '2026-10-01T12:00:00+00:00', 'refresh-pending'],
+    ['on the release day', '2026-10-02T00:00:00+00:00', 'refresh-pending'],
+    ['late on the release day in UTC', '2026-10-02T23:59:59+00:00', 'refresh-pending'],
+    ['one day after the release', '2026-10-03T00:00:00+00:00', 'current'],
+  ])('compares catalog data from %s by UTC date', (_label, dataAsOf, kind) => {
+    const prints = grouped([{ base: print({ id: 'new', is_released: true, released_at: '2026-10-02' }) }])
+
+    expect(legalityState(prints, dataAsOf).kind).toBe(kind)
+  })
+
+  it('reads an instant with another offset as its UTC date', () => {
+    const prints = grouped([{ base: print({ id: 'new', is_released: true, released_at: '2026-10-02' }) }])
+
+    // 2026-10-02T20:00-05:00 is 2026-10-03T01:00Z, the day after the release.
+    expect(legalityState(prints, '2026-10-02T20:00:00-05:00').kind).toBe('current')
+  })
+
+  it('compares with the earliest released family print, including variations, not the featured one', () => {
+    const prints = grouped(
+      [
+        { base: print({ id: 'reprint', is_released: true, released_at: '2026-11-01' }) },
+        {
+          // Earlier than every released print, but unreleased, so it is not the first release.
+          base: print({ id: 'unreleased', is_released: false, released_at: '2026-04-01' }),
+          variations: [print({ id: 'first', is_variation: true, is_released: true, released_at: '2026-05-01' })],
+        },
+      ],
+      [print({ id: 'art', is_special_print: true, is_released: true, released_at: '2026-01-01' })],
+      'reprint',
+    )
+
+    expect(legalityState(prints, asOf)).toEqual({ kind: 'current' })
+    const state = legalityState(prints, '2026-05-01T08:00:00+00:00')
+    expect(state.kind).toBe('refresh-pending')
+    expect(state.kind === 'refresh-pending' ? state.firstRelease.id : null).toBe('first')
+  })
+
+  it('is current when the catalog data date is unknown or does not parse', () => {
+    const prints = grouped([{ base: print({ id: 'new', is_released: true, released_at: '2026-10-02' }) }])
+
+    expect(legalityState(prints, null)).toEqual({ kind: 'current' })
+    expect(legalityState(prints, 'not a date')).toEqual({ kind: 'current' })
+  })
+
+  it('skips released prints with no date, and is current when none has one', () => {
+    const undatedOnly = grouped([{ base: print({ id: 'undated', is_released: true, released_at: null }) }])
+    expect(legalityState(undatedOnly, asOf)).toEqual({ kind: 'current' })
+
+    const mixed = grouped([
+      { base: print({ id: 'undated', is_released: true, released_at: null }) },
+      { base: print({ id: 'dated', is_released: true, released_at: '2026-10-02' }) },
+    ])
+    const state = legalityState(mixed, asOf)
+    expect(state.kind === 'refresh-pending' ? state.firstRelease.id : null).toBe('dated')
   })
 })

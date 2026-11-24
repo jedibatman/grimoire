@@ -887,6 +887,92 @@ describe('catalog Oracle detail route', () => {
     expect(screen.getByText('Preview • Feb 1, 2027').getAttribute('data-tone')).toBe('pending')
   })
 
+  it('replaces legality with a notice when the catalog data may predate the card’s first release', async () => {
+    // Catalog data from the Alpha release day itself: Scryfall may not have updated legality yet.
+    serveDetail({
+      ...defaultCatalog,
+      cards: {
+        ...defaultCatalog.cards,
+        [boltId]: card({ featured_print_id: 'print-lea', catalog_data_as_of: '1993-08-05T20:00:00+00:00', catalog_data_as_of_display: 'Aug 5, 1993' }),
+      },
+    })
+
+    await renderApp(`/catalog/mtg/cards/${boltId}`)
+
+    await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
+    const legality = await screen.findByRole('region', { name: 'Legality' })
+    expect(
+      within(legality).getByText(
+        "Legality isn't shown because the catalog data, from Aug 5, 1993, may predate this card's release on Aug 5, 1993. A catalog refresh will update it.",
+      ),
+    ).toBeTruthy()
+    expect(within(legality).queryByRole('table')).toBeNull()
+    expect(within(legality).queryByText(/Catalog data as of/u)).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Release Pending' })).toBeNull()
+  })
+
+  it('shows the same notice on the print route, which reads the card', async () => {
+    serveDetail({
+      ...defaultCatalog,
+      cards: {
+        ...defaultCatalog.cards,
+        [boltId]: card({ featured_print_id: 'print-lea', catalog_data_as_of: '1990-01-01T00:00:00+00:00', catalog_data_as_of_display: 'Jan 1, 1990' }),
+      },
+    })
+
+    await renderApp('/catalog/mtg/prints/print-m10')
+
+    const legality = await screen.findByRole('region', { name: 'Legality' })
+    expect(within(legality).getByText(/from Jan 1, 1990, may predate this card's release on Aug 5, 1993\./u)).toBeTruthy()
+    expect(within(legality).queryByRole('table')).toBeNull()
+  })
+
+  it('dates the legality list when the catalog data postdates the first release', async () => {
+    serveDetail({
+      ...defaultCatalog,
+      cards: {
+        ...defaultCatalog.cards,
+        [boltId]: card({ featured_print_id: 'print-lea', catalog_data_as_of: '2026-06-14T23:30:00+00:00', catalog_data_as_of_display: 'Jun 14, 2026' }),
+      },
+    })
+
+    await renderApp(`/catalog/mtg/cards/${boltId}`)
+
+    const legality = await screen.findByRole('region', { name: 'Legality' })
+    expect(within(legality).getByRole('table')).toBeTruthy()
+    expect(within(legality).getByText('Catalog data as of Jun 14, 2026.')).toBeTruthy()
+    expect(within(legality).queryByText(/isn't shown/u)).toBeNull()
+  })
+
+  it('dates the legality list when no released print carries a release date', async () => {
+    const undated = print({ id: 'print-lea', released_at: null, released_at_display: null })
+    serveDetail({
+      ...defaultCatalog,
+      cards: {
+        ...defaultCatalog.cards,
+        [boltId]: card({ featured_print_id: 'print-lea', catalog_data_as_of: '2026-06-14T23:30:00+00:00', catalog_data_as_of_display: 'Jun 14, 2026' }),
+      },
+      prints: { ...defaultCatalog.prints, [boltId]: grouped([{ base: undated }]) },
+      printRecords: { ...defaultCatalog.printRecords, 'print-lea': individualPrint(undated) },
+    })
+
+    await renderApp(`/catalog/mtg/cards/${boltId}`)
+
+    const legality = await screen.findByRole('region', { name: 'Legality' })
+    expect(within(legality).getByRole('table')).toBeTruthy()
+    expect(within(legality).getByText('Catalog data as of Jun 14, 2026.')).toBeTruthy()
+  })
+
+  it('shows the legality list without a date when the catalog data date is unknown', async () => {
+    serveDetail()
+
+    await renderApp(`/catalog/mtg/cards/${boltId}`)
+
+    const legality = await screen.findByRole('region', { name: 'Legality' })
+    expect(within(legality).getByRole('table')).toBeTruthy()
+    expect(within(legality).queryByText(/Catalog data as of|isn't shown/u)).toBeNull()
+  })
+
   it('does not render unsafe image references', async () => {
     serveDetail({
       ...defaultCatalog,

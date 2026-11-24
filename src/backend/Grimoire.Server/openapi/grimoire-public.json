@@ -2275,7 +2275,9 @@
           "legalities",
           "face_count",
           "card_faces",
-          "payload"
+          "payload",
+          "catalog_data_as_of",
+          "catalog_data_as_of_display"
         ],
         "type": "object",
         "properties": {
@@ -2416,6 +2418,19 @@
           },
           "payload": {
             "$ref": "#/components/schemas/JsonElement"
+          },
+          "catalog_data_as_of": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "catalog_data_as_of_display": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

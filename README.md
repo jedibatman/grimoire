@@ -8,7 +8,7 @@ TL;DR: Grimoire is a personal trading-card collection manager, with Magic: The G
 | --- | --- |
 | Accounts | Magic-link, password (JSON endpoint only), and external OIDC sign-in; account settings for email, locale, and linked identities; administrator promotion |
 | API access | Grimoire's own OAuth2/OIDC provider, the versioned `/api/v1` catalog reads and collection operations, and the interactive API docs at `/api/docs` |
-| Catalog | Search and detail in the browser and over `/api/v1`; import from the committed seed, Scryfall, or a server-local file; weekly snapshot, daily pricing, and daily refresh-signal jobs run by the worker |
+| Catalog | Search and detail in the browser and over `/api/v1`, with the catalog data date on card detail and a notice when legality may predate a card's release; import from the committed seed, Scryfall, or a server-local file; weekly snapshot, daily pricing, and daily refresh-signal jobs run by the worker |
 | Collection | The collection in the browser at `/cards`, including the add, pack, and re-identification controls on the catalog pages, and over `/api/v1/cards` |
 | Operations | The administrator import API and the catalog and pricing operator console at `/admin` |
 

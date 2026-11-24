@@ -370,7 +370,8 @@ public sealed class PublicOpenApiDocumentTests
 
     /// <summary>
     /// The wire hints: prices are decimal strings or <c>null</c>, payloads are objects,
-    /// <c>cmc</c> is a number or <c>null</c>, and the Oracle-text line keeps <c>blank?</c>.
+    /// <c>cmc</c> is a number or <c>null</c>, the Oracle-text line keeps <c>blank?</c>, and the
+    /// catalog data date is a nullable date-time.
     /// </summary>
     [Fact]
     public void RepresentationSchemasCarryTheWireHints()
@@ -400,6 +401,19 @@ public sealed class PublicOpenApiDocumentTests
             schemas.GetProperty("CatalogIndividualPrint").GetProperty("properties").GetProperty("payload")
                 .GetProperty("$ref").GetString());
         Assert.Equal("object", schemas.GetProperty("JsonElement").GetProperty("type").GetString());
+
+        // The catalog data date is a nullable UTC date-time beside its nullable display string.
+        var detail = schemas.GetProperty("CatalogOracleCardDetail");
+        var asOf = detail.GetProperty("properties").GetProperty("catalog_data_as_of");
+        Assert.Equal(["null", "string"], asOf.GetProperty("type").EnumerateArray().Select(static type => type.GetString()));
+        Assert.Equal("date-time", asOf.GetProperty("format").GetString());
+        Assert.Equal(
+            ["null", "string"],
+            detail.GetProperty("properties").GetProperty("catalog_data_as_of_display")
+                .GetProperty("type").EnumerateArray().Select(static type => type.GetString()));
+        string?[] required = [.. detail.GetProperty("required").EnumerateArray().Select(static name => name.GetString())];
+        Assert.Contains("catalog_data_as_of", required);
+        Assert.Contains("catalog_data_as_of_display", required);
     }
 
     /// <summary>Generation is deterministic: paths and schemas are in ordinal order.</summary>

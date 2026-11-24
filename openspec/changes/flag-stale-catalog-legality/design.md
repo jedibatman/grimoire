@@ -86,7 +86,7 @@ The Legality region (heading "Legality", `aria-labelledby` as today) shows whene
 
 ### 6. Sequencing with `establish-canonical-app`
 
-`establish-canonical-app` also modifies "Catalog Browse, Search, And Detail Experience" and "MTG Catalog Detail and Print Contracts", and is being archived concurrently. This change's MODIFIED text for both starts from that change's delta text, which is what the main specs will hold after its archive. So this change archives only after `establish-canonical-app`. If it archived first, its sync would land that change's wording early, and the later archive would then find its own delta already applied. Before archiving, diff each MODIFIED requirement against the main spec, and rebase it if the main text moved. This change edits no file under `openspec/changes/establish-canonical-app/`.
+`establish-canonical-app` also modifies "Catalog Browse, Search, And Detail Experience" and "MTG Catalog Detail and Print Contracts", and is being archived concurrently. This change's MODIFIED text for both starts from that change's delta text, which is what the main specs will hold after its archive. So this change archives only after `establish-canonical-app`. That happened at `4daf77b` (2026-11-24); this branch is rebased onto it, and both MODIFIED requirements differ from the synced main specs only by the intended edits. If it archived first, its sync would land that change's wording early, and the later archive would then find its own delta already applied. Before archiving, diff each MODIFIED requirement against the main spec, and rebase it if the main text moved. This change edits no file under `openspec/changes/establish-canonical-app/`.
 
 ### 7. Ownership, slices, and archive
 
@@ -142,8 +142,46 @@ The same reviewer confirmed the round 2 fix and found no further material feedba
 
 ## Implementation Review Evidence
 
-<!-- Recorded during task 4.2. -->
+### Round 1 (2026-11-24)
+
+The reviewer was an independent general-purpose subagent. It read the uncommitted diff against Decisions 1–5 and the deltas, ran nothing, and found no material findings. It confirmed:
+
+- the import read, the UTC conversion, the skipped read for an absent card, and the `+00:00` wire format;
+- that the tests prove the latest-versus-largest distinction and that restoring in `finally` is safe in the shared serial collection;
+- the e2e route reshape and the matrix conventions;
+- the accessibility tokens, and that no route or policy changed.
+
+It raised six minor findings:
+
+1. **Weak exclusion test.** The `prints.test.ts` exclusion test could not tell an unreleased print apart. The unreleased base is now dated earlier than the first released print, and an unparseable-date case was added.
+2. **Truncated quote.** `docs/operations/operations.md` quoted the notice without its last sentence. It now quotes it in full.
+3. **Date compared with a print.** `docs/architecture.md` compared a date with a print. It now names the print's release date.
+4. **Matrix Route column.** The new row's Route column described setup instead of a path. It now names the path.
+5. **Closeout state.** Tasks and evidence were unfilled. Done at closeout.
+6. **Duplicate helper.** `datedCardDetail` mirrors `reshapeConsole`. Left as is, since folding it into a shared helper was optional.
+
+### Round 2 (2026-11-24)
+
+The same reviewer confirmed fixes 1–4. It also confirmed the fix for the first validate failure: the e2e regexes were anchored with `^`/`$`, but the notice paragraph's text keeps leading template whitespace, so the anchors are now dropped. After the rebase onto `4daf77b`, it confirmed both MODIFIED requirements differ from the synced main specs only by the intended edits. No further material findings.
 
 ## Verification Evidence
 
-<!-- Recorded during task 4.1. -->
+### Targeted Runs (2026-11-24)
+
+- **Backend:** the catalog read, transport, transport contract, and both OpenAPI document test classes passed, 177 tests.
+- **Vue:** `prints.test.ts` (20) and `app/catalog.test.ts` (54) passed. Lint and typecheck are clean.
+
+### Whole Gate (2026-11-24, task 4.1)
+
+**First run (failed).** The branch was rebased onto `main` at `4daf77b`, after `establish-canonical-app` archived. The first `pnpm validate` failed only in the e2e lane: 8 cases, the "legality pending refresh" matrix row in 3 schemes × 2 viewports and the matching `catalog-states` test in 2 viewports. Playwright's error context showed the notice rendered correctly ("…from Jan 1, 1990, may predate this card's release on Apr 23, 2021. A catalog refresh will update it."). The regexes were anchored with `^`, though, and the paragraph text starts with condensed template whitespace. The anchors were dropped.
+
+**Second run (passed).** `pnpm validate` passed on every lane:
+
+| Step | Result |
+| --- | --- |
+| Prefix | format, Release build with the OpenAPI drift check, `frontend:check` (contract drift, lint, boundaries, types, 878 Vue tests, build, budgets) |
+| .NET | 2,569 of 2,569 integration tests; 383 of 383 server tests; GameRules 808 passed of 811 with 0 failed and 0 skipped (the same counts as the earlier run on this branch); EF pending-model checks |
+| Playwright | 559 passed, 1 skipped |
+| Stack | script tests, image build, and the clean-volume Compose start, verify, restart gates, and stop |
+
+Total wall-clock time was 5m12s.

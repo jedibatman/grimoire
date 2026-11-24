@@ -224,6 +224,17 @@ internal sealed record CatalogOracleCardDetail
     [JsonPropertyName("payload")]
     [RawJsonObject]
     public required JsonElement Payload { get; init; }
+
+    /// <summary>
+    /// The catalog data date: the source update instant of the latest completed import,
+    /// in UTC, or <c>null</c> when that import recorded none or no import has completed.
+    /// </summary>
+    [JsonPropertyName("catalog_data_as_of")]
+    public required DateTimeOffset? CatalogDataAsOf { get; init; }
+
+    /// <summary><see cref="CatalogDataAsOf"/>'s UTC date in the reader's date format, or <c>null</c>.</summary>
+    [JsonPropertyName("catalog_data_as_of_display")]
+    public required string? CatalogDataAsOfDisplay { get; init; }
 }
 
 /// <summary>

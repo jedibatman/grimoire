@@ -111,9 +111,10 @@ internal sealed class CatalogPresenter(DateOnly today, string displayLocale)
 
     /// <summary>
     /// Oracle-card detail: everything from the concept, whose release date is
-    /// its stored provider data, which import copies from the featured print.
+    /// its stored provider data, which import copies from the featured print, plus the
+    /// catalog data date (<paramref name="catalogDataAsOf"/>, a UTC instant or <c>null</c>).
     /// </summary>
-    public CatalogOracleCardDetail Detail(LoadedOracleCard card)
+    public CatalogOracleCardDetail Detail(LoadedOracleCard card, DateTimeOffset? catalogDataAsOf)
     {
         ArgumentNullException.ThrowIfNull(card);
 
@@ -147,7 +148,11 @@ internal sealed class CatalogPresenter(DateOnly today, string displayLocale)
             Legalities = LegalityProductRule.Rows(card.Payload),
             FaceCount = concept.Faces.Count,
             CardFaces = concept.Faces,
-            Payload = card.Payload.Root
+            Payload = card.Payload.Root,
+            CatalogDataAsOf = catalogDataAsOf,
+            CatalogDataAsOfDisplay = DateDisplayProductRule.Format(
+                catalogDataAsOf is { } asOf ? DateOnly.FromDateTime(asOf.UtcDateTime) : null,
+                DisplayLocale)
         };
     }
 

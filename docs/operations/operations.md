@@ -326,6 +326,8 @@ pnpm catalog:sync [--force] [--from-file <path>] [--sets-from-file <path>] [--no
 - `--force` imports even when the source is unchanged since the latest completed snapshot, which otherwise ends in a `skipped` audit.
 - It prints a one-line outcome and the job summary, as snake_case JSON, on standard output. Logs go to standard error.
 
+A catalog older than a card's release still holds Scryfall's pre-release legality, which is not legal in every format. The card's detail page then shows "Legality isn't shown because the catalog data, from <date>, may predate this card's release on <date>. A catalog refresh will update it." in place of the legality table. A completed snapshot whose Scryfall data is dated after the release day clears it. The weekly snapshot job does that on its own, and `pnpm catalog:sync` does it now.
+
 In the native loop, run `dotnet run --project src/backend/Grimoire.Server --launch-profile http -- catalog-sync` with the same options. The native loop sets no `Catalog:ImportDirectory`, so only the Scryfall form works there.
 
 | Exit Code | Meaning |

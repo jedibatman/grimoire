@@ -7,6 +7,7 @@ import {
   boltCardId,
   catalogListPath,
   collectionFixture,
+  datedCardDetail,
   expect,
   expectAxeClean,
   expectNoHorizontalOverflow,
@@ -60,6 +61,7 @@ import type { ServerName } from './support/stack'
 // | Image dialog open                   | available  | stored   | Enlarge image button on the Oracle detail                |
 // | Second face                         | available  | stored   | `/catalog/mtg/cards/{fire-ice}`, then the Ice face       |
 // | Release pending                     | available  | stored   | `/catalog/mtg/cards/{horizon-herald}`                    |
+// | Legality pending refresh            | available  | stored   | `/catalog/mtg/cards/{bolt}`, detail body dated 1990      |
 // | No image                            | available  | stored   | `/catalog/mtg/cards/{lost-etching}`                      |
 // | Print detail                        | available  | stored   | `/catalog/mtg/prints/{alpha print}`                      |
 // | Card not found                      | available  | stored   | `/catalog/mtg/cards/{unknown}`                           |
@@ -412,6 +414,15 @@ const availableRows: Row[] = [
     open: async (page) => {
       await page.goto(at('available', `/catalog/mtg/cards/${heraldCardId}`))
       await expect(page.getByRole('heading', { level: 2, name: 'Release Pending' })).toBeVisible()
+    },
+  },
+  {
+    name: 'legality pending refresh',
+    heading: 'Lightning Bolt',
+    open: async (page) => {
+      await datedCardDetail(page, boltCardId, '1990-01-01T00:00:00+00:00', 'Jan 1, 1990')
+      await page.goto(at('available', `/catalog/mtg/cards/${boltCardId}`))
+      await expect(page.getByRole('region', { name: 'Legality' }).getByText(/Legality isn't shown because/u)).toBeVisible()
     },
   },
   {

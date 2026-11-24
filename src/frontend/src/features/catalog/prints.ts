@@ -158,9 +158,56 @@ export function setPrintCounts(grouped: CatalogGroupedPrints): ReadonlyMap<strin
   return counts
 }
 
+/** Every family print (bases and variations), leaving out special prints. */
+function gameplayPrints(grouped: CatalogGroupedPrints): CatalogPrint[] {
+  return grouped.print_families.flatMap((family) => [family.base_print, ...family.variations])
+}
+
 /** True when a family print (not a special print) is released, so legality applies. */
 export function hasReleasedGameplayPrint(grouped: CatalogGroupedPrints): boolean {
-  return grouped.print_families
-    .flatMap((family) => [family.base_print, ...family.variations])
-    .some((print) => print.is_released)
+  return gameplayPrints(grouped).some((print) => print.is_released)
+}
+
+/**
+ * What the Legality region can show:
+ * - `release-pending`: no family print is released, so legality does not apply yet;
+ * - `refresh-pending`: the catalog data is dated on or before the card's first release (`firstRelease`),
+ *   so its legality may still be the provider's pre-release placeholder;
+ * - `current`: the stored legality applies, including when the catalog data date is unknown or no
+ *   released family print carries a date.
+ */
+export type LegalityState =
+  | { kind: 'release-pending' }
+  | { kind: 'refresh-pending'; firstRelease: CatalogPrint & { released_at: string } }
+  | { kind: 'current' }
+
+/**
+ * Compares the catalog data date (an ISO date-time, or null when unknown) with the earliest release
+ * date among released family prints. The comparison is by UTC calendar date, and a card released on
+ * the data date itself counts as possibly not caught up.
+ */
+export function legalityState(grouped: CatalogGroupedPrints, catalogDataAsOf: string | null): LegalityState {
+  const released = gameplayPrints(grouped).filter((print) => print.is_released)
+  if (released.length === 0) {
+    return { kind: 'release-pending' }
+  }
+  const dataDate = catalogDataAsOf === null ? null : utcDate(catalogDataAsOf)
+  if (dataDate === null) {
+    return { kind: 'current' }
+  }
+  // A released print can arrive without a date; it cannot say when the card was first released.
+  const firstRelease = released
+    .filter((print): print is CatalogPrint & { released_at: string } => print.released_at !== null)
+    .reduce<(CatalogPrint & { released_at: string }) | null>(
+      (earliest, print) => (earliest === null || print.released_at < earliest.released_at ? print : earliest),
+      null,
+    )
+  // ISO dates compare correctly as strings.
+  return firstRelease !== null && dataDate <= firstRelease.released_at ? { kind: 'refresh-pending', firstRelease } : { kind: 'current' }
+}
+
+/** The UTC calendar date (`YYYY-MM-DD`) of an ISO date-time, or null when it does not parse. */
+function utcDate(value: string): string | null {
+  const time = Date.parse(value)
+  return Number.isNaN(time) ? null : new Date(time).toISOString().slice(0, 10)
 }

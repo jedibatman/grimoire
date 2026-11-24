@@ -363,7 +363,9 @@ internal static class CatalogRepresentationSamples
         Legalities = [new CatalogLegalityRow("standard", "Standard", "legal", "Legal")],
         FaceCount = 1,
         CardFaces = [Face()],
-        Payload = Payload()
+        Payload = Payload(),
+        CatalogDataAsOf = new DateTimeOffset(2026, 6, 14, 23, 30, 0, TimeSpan.Zero),
+        CatalogDataAsOfDisplay = "Jun 14, 2026"
     };
 
     public static CatalogGroupedPrints GroupedPrints() => new(

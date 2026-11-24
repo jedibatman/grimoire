@@ -130,6 +130,47 @@ public sealed class CatalogTransportPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(jobsBefore, await JobsDigestAsync(cancellationToken));
     }
 
+    /// <summary>
+    /// catalog-management "Catalog Data Date" on the wire: the stored source time has no
+    /// time zone, so both transports must send it as a UTC instant with its offset.
+    /// </summary>
+    [Fact]
+    public async Task BothTransportsSendTheCatalogDataDateAsAUtcInstant()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var latestCompleted = Guid.Parse("10000000-0000-0000-0000-000000000002");
+        await using var reads = await CatalogReadTestHost.CreateAsync(fixture);
+        using var host = CatalogTransportTestHost.Create(
+            signedIn: true,
+            productLocaleRule: true,
+            readService: reads.Service,
+            bearerLocale: "en-US");
+        using var client = host.CreateClient();
+        try
+        {
+            await fixture.SetImportSourceUpdatedAtAsync(latestCompleted, new DateTime(2026, 6, 14, 23, 30, 0), cancellationToken);
+
+            using var browser = await client.GetAsync($"/app-api/catalog/mtg/cards/{LightningBolt}", cancellationToken);
+            using var bearerRequest = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/catalog/mtg/cards/{LightningBolt}");
+            bearerRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", TestBearerHandler.Token(ApiScopes.CatalogRead));
+            bearerRequest.Headers.TryAddWithoutValidation("Cookie", "unrelated=1");
+            using var bearer = await client.SendAsync(bearerRequest, cancellationToken);
+
+            foreach (var response in new[] { browser, bearer })
+            {
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+                var data = body.RootElement.GetProperty("data");
+                Assert.Equal("2026-06-14T23:30:00+00:00", data.GetProperty("catalog_data_as_of").GetString());
+                Assert.Equal("Jun 14, 2026", data.GetProperty("catalog_data_as_of_display").GetString());
+            }
+        }
+        finally
+        {
+            await fixture.SetImportSourceUpdatedAtAsync(latestCompleted, null, CancellationToken.None);
+        }
+    }
+
     private Task<string> JobsDigestAsync(CancellationToken cancellationToken) =>
         fixture.ScalarAdminAsync<string>(
             "SELECT count(*) || ':' || pg_catalog.md5(COALESCE(pg_catalog.string_agg(j::text, '|' ORDER BY j.id), '')) FROM grimoire_operations.jobs AS j",

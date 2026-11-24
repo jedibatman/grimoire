@@ -2,9 +2,11 @@ import type { Page } from '@playwright/test'
 
 import {
   alphaCardId,
+  boltCardId,
   catalogApiPrefix,
   catalogListPath,
   catalogStatus,
+  datedCardDetail,
   expect,
   expectAxeClean,
   expectNoClientSecrets,
@@ -261,6 +263,37 @@ test.describe('connected catalog states', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Release Pending' })).toBeVisible()
     await expect(page.getByRole('heading', { level: 2, name: 'Legality' })).toHaveCount(0)
     await expectCheckedState(page)
+  })
+
+  test('legality pending refresh: catalog data older than the first release replaces the table with a notice', async ({ page }) => {
+    // The real Lightning Bolt body, as if the catalog came from a snapshot before its 1993 release.
+    await datedCardDetail(page, boltCardId, '1990-01-01T00:00:00+00:00', 'Jan 1, 1990')
+
+    await page.goto(new URL(`/catalog/mtg/cards/${boltCardId}`, server('available')).href)
+
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lightning Bolt')
+    const legality = page.getByRole('region', { name: 'Legality' })
+    await expect(legality.getByText(/Legality isn't shown because the catalog data, from Jan 1, 1990, may predate this card's release on .+\. A catalog refresh will update it\./u)).toBeVisible()
+    await expect(legality.getByRole('table')).toHaveCount(0)
+    await expectCheckedState(page)
+  })
+
+  test('dated legality: catalog data after the first release shows the table with its date', async ({ page }) => {
+    await datedCardDetail(page, boltCardId, '2026-06-14T23:30:00+00:00', 'Jun 14, 2026')
+
+    await page.goto(new URL(`/catalog/mtg/cards/${boltCardId}`, server('available')).href)
+
+    const legality = page.getByRole('region', { name: 'Legality' })
+    await expect(legality.getByRole('table')).toBeVisible()
+    await expect(legality.getByText('Catalog data as of Jun 14, 2026.')).toBeVisible()
+  })
+
+  test('undated legality: the fixture records no source time, so the table shows without a date', async ({ page }) => {
+    await page.goto(new URL(`/catalog/mtg/cards/${boltCardId}`, server('available')).href)
+
+    const legality = page.getByRole('region', { name: 'Legality' })
+    await expect(legality.getByRole('table')).toBeVisible()
+    await expect(legality.getByText(/Catalog data as of|isn't shown/u)).toHaveCount(0)
   })
 
   test('every catalog API call the app makes stays on the browser transport', async ({ page }) => {

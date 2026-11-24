@@ -17,7 +17,8 @@ namespace Grimoire.Server.IntegrationTests.Catalog;
 /// <summary>
 /// The catalog read tests' own PostgreSQL collection: one fixture container that they
 /// share. The tests only read, except the ones that revoke a privilege, which reset the
-/// fixture afterwards.
+/// fixture afterwards, and the catalog data date tests, which set import source times
+/// and restore them to the fixture's <c>null</c> in <c>finally</c>.
 /// </summary>
 [CollectionDefinition(Name)]
 public sealed class CatalogReadPostgreSqlTestGroup : ICollectionFixture<PostgreSqlFixture>

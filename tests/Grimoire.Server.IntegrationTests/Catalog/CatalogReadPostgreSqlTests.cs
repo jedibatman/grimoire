@@ -610,6 +610,97 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         }
     }
 
+    // catalog-management "Catalog Data Date". The fixture's latest completed import is the
+    // seed ...002, whose null finish time sorts first; ...001 (snapshot) and ...004 (seed)
+    // are older completed MTG Scryfall imports, ...003 another provider's, and ...005,
+    // ...006, and ...007 are started, failed, and skipped. No row has a source time.
+
+    private static readonly Guid[] FixtureImports =
+    [
+        .. Enumerable.Range(1, 7).Select(static index => Guid.Parse($"10000000-0000-0000-0000-00000000000{index}"))
+    ];
+
+    private static Guid FixtureImport(int index) => FixtureImports[index - 1];
+
+    private async Task RestoreImportSourceTimesAsync()
+    {
+        foreach (var import in FixtureImports)
+        {
+            await fixture.SetImportSourceUpdatedAtAsync(import, null, CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task TheLatestCompletedImportsSourceTimeDatesTheDetail()
+    {
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
+        try
+        {
+            await fixture.SetImportSourceUpdatedAtAsync(FixtureImport(2), new DateTime(2026, 6, 14, 23, 30, 0), Cancellation);
+
+            // Older completed imports, and imports that did not complete or belong to
+            // another provider, all hold later source times; none of them decides.
+            await fixture.SetImportSourceUpdatedAtAsync(FixtureImport(1), new DateTime(2026, 9, 1, 0, 0, 0), Cancellation);
+            await fixture.SetImportSourceUpdatedAtAsync(FixtureImport(4), new DateTime(2026, 9, 2, 0, 0, 0), Cancellation);
+            await fixture.SetImportSourceUpdatedAtAsync(FixtureImport(3), new DateTime(2026, 10, 3, 0, 0, 0), Cancellation);
+            await fixture.SetImportSourceUpdatedAtAsync(FixtureImport(5), new DateTime(2026, 10, 5, 0, 0, 0), Cancellation);
+            await fixture.SetImportSourceUpdatedAtAsync(FixtureImport(6), new DateTime(2026, 10, 6, 0, 0, 0), Cancellation);
+            await fixture.SetImportSourceUpdatedAtAsync(FixtureImport(7), new DateTime(2026, 10, 7, 0, 0, 0), Cancellation);
+
+            var us = (await host.CardAsync(LightningBolt, DisplayLocales.EnglishUnitedStates))!;
+            var gb = (await host.CardAsync(LightningBolt, DisplayLocales.EnglishGreatBritain))!;
+
+            var expected = new DateTimeOffset(2026, 6, 14, 23, 30, 0, TimeSpan.Zero);
+            Assert.Equal(expected, us.CatalogDataAsOf);
+            Assert.Equal(TimeSpan.Zero, us.CatalogDataAsOf!.Value.Offset);
+            Assert.Equal("Jun 14, 2026", us.CatalogDataAsOfDisplay);
+            Assert.Equal("14 Jun 2026", gb.CatalogDataAsOfDisplay);
+            Assert.Equal("2026-06-14T23:30:00+00:00", CatalogReadTestHost.Wire(us).GetProperty("catalog_data_as_of").GetString());
+        }
+        finally
+        {
+            await RestoreImportSourceTimesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task AnUntimedLatestImportLeavesTheDateUnknownWithoutFallingBack()
+    {
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
+
+        var untimed = (await host.CardAsync(LightningBolt))!;
+        Assert.Null(untimed.CatalogDataAsOf);
+        Assert.Null(untimed.CatalogDataAsOfDisplay);
+        var wire = CatalogReadTestHost.Wire(untimed);
+        Assert.Equal(JsonValueKind.Null, wire.GetProperty("catalog_data_as_of").ValueKind);
+        Assert.Equal(JsonValueKind.Null, wire.GetProperty("catalog_data_as_of_display").ValueKind);
+
+        try
+        {
+            // An older completed import's time is not a stand-in for the latest one's.
+            await fixture.SetImportSourceUpdatedAtAsync(FixtureImport(1), new DateTime(2026, 9, 1, 0, 0, 0), Cancellation);
+
+            var detail = (await host.CardAsync(LightningBolt))!;
+            Assert.Null(detail.CatalogDataAsOf);
+            Assert.Null(detail.CatalogDataAsOfDisplay);
+        }
+        finally
+        {
+            await RestoreImportSourceTimesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task AnAbsentCardReadsNoImport()
+    {
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
+
+        Assert.Null(await host.CardAsync(Guid.Parse("00000000-0000-4000-8000-000000000000")));
+
+        Assert.NotEmpty(host.Statements.All);
+        Assert.DoesNotContain(host.Statements.All, static statement => statement.Contains("catalog_imports", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task OracleTextSymbolsCarrySeedMetadata()
     {

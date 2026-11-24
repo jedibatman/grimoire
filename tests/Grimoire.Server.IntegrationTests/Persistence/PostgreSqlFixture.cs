@@ -210,6 +210,33 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     }
 
     /// <summary>
+    /// Sets one <c>catalog_imports</c> row's <c>source_updated_at</c> (UTC wall-clock time,
+    /// or <c>null</c>) as the migration role. Tests that call it restore the fixture's
+    /// <c>null</c> values when they finish.
+    /// </summary>
+    public async Task SetImportSourceUpdatedAtAsync(
+        Guid importId,
+        DateTime? sourceUpdatedAt,
+        CancellationToken cancellationToken = default)
+    {
+        const string sql = """
+            UPDATE public.catalog_imports
+            SET source_updated_at = @sourceUpdatedAt
+            WHERE id = @id;
+            """;
+
+        await using var connection = new NpgsqlConnection(MigratorConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(sql, connection);
+        command.Parameters.AddWithValue("id", NpgsqlDbType.Uuid, importId);
+        command.Parameters.Add(new NpgsqlParameter("sourceUpdatedAt", NpgsqlDbType.Timestamp)
+        {
+            Value = sourceUpdatedAt is { } value ? DateTime.SpecifyKind(value, DateTimeKind.Unspecified) : DBNull.Value
+        });
+        Assert.Equal(1, await command.ExecuteNonQueryAsync(cancellationToken));
+    }
+
+    /// <summary>
     /// Rewrites the <c>catalog</c> shape-version row as the migration role, which owns
     /// <c>grimoire_platform</c>: a null version deletes the row (catalog <c>absent</c>),
     /// another version makes the catalog <c>incompatible</c>.

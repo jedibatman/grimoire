@@ -133,6 +133,8 @@ export function card(overrides: Partial<CatalogOracleCardDetail> = {}): CatalogO
     face_count: 1,
     card_faces: [face()],
     payload: {} as Record<string, never>,
+    catalog_data_as_of: null,
+    catalog_data_as_of_display: null,
     ...overrides,
   }
 }
@@ -141,8 +143,10 @@ export function summary(overrides: Partial<CatalogOracleCardSummary> = {}): Cata
   const base: Partial<CatalogOracleCardDetail> = card()
   delete base.legalities
   delete base.payload
+  delete base.catalog_data_as_of
+  delete base.catalog_data_as_of_display
   return {
-    ...(base as Omit<CatalogOracleCardDetail, 'legalities' | 'payload'>),
+    ...(base as Omit<CatalogOracleCardDetail, 'legalities' | 'payload' | 'catalog_data_as_of' | 'catalog_data_as_of_display'>),
     display_print_id: null,
     display_print: null,
     ...overrides,

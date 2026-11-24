@@ -15,7 +15,7 @@ import CatalogPrintRow from './CatalogPrintRow.vue'
 import CatalogProblem from './CatalogProblem.vue'
 import OracleText from './OracleText.vue'
 import { enlargedImage, faceAt, featuredImage, oracleReleaseBadge, printReleaseBadge, priceRows } from './presentation'
-import { allPrints, hasReleasedGameplayPrint, oracleDisplayPrint, setPrintCounts, variationRootId } from './prints'
+import { allPrints, hasReleasedGameplayPrint, legalityState, oracleDisplayPrint, setPrintCounts, variationRootId } from './prints'
 import { catalogCardQuery, catalogPrintQuery, catalogPrintsQuery } from './queries'
 import { parseCatalogQuery, toCatalogQuery } from './urlState'
 
@@ -128,6 +128,10 @@ const printedAs = computed(() => {
 const keywords = computed(() => card.value?.keywords ?? [])
 const prices = computed(() => (shownPrint.value ? priceRows(shownPrint.value.prices_display) : []))
 const releasedGameplay = computed(() => (grouped.value ? hasReleasedGameplayPrint(grouped.value) : false))
+/** Whether the stored legality can be shown, given the catalog data date and the card's first release. */
+const legality = computed(() =>
+  grouped.value && card.value ? legalityState(grouped.value, card.value.catalog_data_as_of) : null,
+)
 const badge = computed(() =>
   mode.value === 'print' && shownPrint.value
     ? printReleaseBadge(shownPrint.value)
@@ -433,7 +437,18 @@ function retry(): void {
           <h2 id="legality-title">
             Legality
           </h2>
-          <table class="legality-table">
+          <p
+            v-if="legality?.kind === 'refresh-pending'"
+            class="legality-pending"
+          >
+            Legality isn't shown because the catalog data, from {{ card.catalog_data_as_of_display }}, may predate
+            this card's release on {{ legality.firstRelease.released_at_display ?? legality.firstRelease.released_at }}.
+            A catalog refresh will update it.
+          </p>
+          <table
+            v-else
+            class="legality-table"
+          >
             <tbody>
               <tr
                 v-for="row in card.legalities"
@@ -448,6 +463,12 @@ function retry(): void {
               </tr>
             </tbody>
           </table>
+          <p
+            v-if="legality?.kind !== 'refresh-pending' && card.catalog_data_as_of_display"
+            class="legality-as-of"
+          >
+            Catalog data as of {{ card.catalog_data_as_of_display }}.
+          </p>
         </section>
       </div>
 
@@ -795,6 +816,17 @@ function retry(): void {
 .release-pending p {
   color: var(--muted);
   line-height: 1.55;
+}
+
+.legality-pending {
+  margin: 0.75rem 0 0;
+  line-height: 1.55;
+}
+
+.legality-as-of {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
 }
 
 @media (min-width: 60rem) {

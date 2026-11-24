@@ -980,6 +980,9 @@ export interface components {
             face_count: number;
             card_faces: components["schemas"]["CatalogCardFace"][];
             payload: components["schemas"]["JsonElement"];
+            /** Format: date-time */
+            catalog_data_as_of: null | string;
+            catalog_data_as_of_display: null | string;
         };
         CatalogOracleCardDetailResponse: {
             data: components["schemas"]["CatalogOracleCardDetail"];

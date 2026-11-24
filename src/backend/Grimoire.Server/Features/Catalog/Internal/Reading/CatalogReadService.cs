@@ -2,6 +2,7 @@ using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Http;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.Rules;
+using Grimoire.Server.Features.Catalog.Internal.Summaries;
 using Microsoft.EntityFrameworkCore;
 
 namespace Grimoire.Server.Features.Catalog.Internal.Reading;
@@ -103,7 +104,18 @@ internal sealed class CatalogReadService(
             async context =>
             {
                 var card = await FindCardAsync(context, cardId.Value, cancellationToken);
-                return card is null ? null : presenter.Detail(new LoadedOracleCard(card));
+                if (card is null)
+                {
+                    return null;
+                }
+
+                // Every completed import replaces the whole catalog, so the latest one's
+                // source time dates every row this read returns. Its finish time is not a
+                // stand-in: it is later than the data.
+                var sourceUpdatedAt = await CatalogImportAuditReads.LatestSuccessful(context)
+                    .Select(static import => import.SourceUpdatedAt)
+                    .FirstOrDefaultAsync(cancellationToken);
+                return presenter.Detail(new LoadedOracleCard(card), CatalogFreshness.Utc(sourceUpdatedAt));
             },
             cancellationToken);
     }
