@@ -137,6 +137,14 @@ public static class MigrationStepOrder
     public const int DeckShape = 800;
 
     /// <summary>
+    /// Create or verify the analytics shape (manifest v1: the snapshot, snapshot position,
+    /// and product event tables) and stamp its <c>shape_versions</c> row. It runs after the
+    /// collection and deck shape steps; its snapshot and event tables reference
+    /// <c>users</c>, and its positions keep no catalog reference.
+    /// </summary>
+    public const int AnalyticsShape = 850;
+
+    /// <summary>
     /// Create or verify the Commander rules shape (the ruleset tables). It runs after the
     /// deck shape step, whose banlist tables it grants the web role <c>INSERT</c> on.
     /// </summary>

@@ -3,10 +3,11 @@ using Grimoire.Server.Features.Contracts;
 namespace Grimoire.Server.Features.Analytics.Internal;
 
 /// <summary>
-/// The analytics feature (migrate-analytics design Decision 4): daily collection value
-/// snapshots, the dashboard, product events, usage, and product access. Analytics publishes
-/// no contract; it consumes only the published Collection, Catalog, Accounts, and Operations
-/// contracts. Services and routes are registered here as each slice lands.
+/// The analytics feature: daily collection value snapshots, the dashboard, product events,
+/// console usage, and product access. Analytics publishes no contract and no other feature
+/// reads its data; it consumes only the published Accounts, Catalog, Collection, and
+/// Operations contracts. The shape step, the analytics gate, the capture service, the retry
+/// job kind, and the routes are registered here as each lands; nothing is registered yet.
 /// </summary>
 internal sealed class AnalyticsModule : IFeatureModule
 {
