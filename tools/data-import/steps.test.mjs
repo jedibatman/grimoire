@@ -613,6 +613,36 @@ test('spot-check refuses an account whose copied hash was already rehashed, and 
   )
 })
 
+test('spot-check checks an account without a password by an emailed-link sign-in the owner makes', async () => {
+  const context = await restored()
+  writeVerified(session(context.world, context.handler, context.root).deps.store, 'identity')
+  setService(context.world, 'web', 'running')
+  context.world.signInStates = [
+    { found: true, hasPassword: false, bcrypt: null, hashDigest: null, lastLoginAt: '2026-11-01 09:00:00' },
+    { found: true, hasPassword: false, bcrypt: null, hashDigest: null, lastLoginAt: '2026-11-24 10:05:00' },
+  ]
+  const { deps, prompts, signIns } = session(context.world, context.handler, context.root)
+  const linked = await spotCheck({ group: 'identity', destination: 'validate', email: 'owner@example.test' }, deps)
+  assert.deepEqual([linked.method, linked.signedIn, linked.passed], ['emailed-link', true, true])
+  assert.deepEqual(deps.store.readRecord('spot-checked', linked.markerId, 'identity'), linked)
+  assert.match(prompts[0], /has no password\. Sign in at http:\/\/localhost:4110\/users\/log-in, open the newest link in http:\/\/localhost:4110\/dev\/mailbox/)
+  assert.deepEqual(signIns, [])
+
+  context.world.signInStates = [
+    { found: true, hasPassword: false, bcrypt: null, hashDigest: null, lastLoginAt: '2026-11-24 10:05:00' },
+    { found: true, hasPassword: false, bcrypt: null, hashDigest: null, lastLoginAt: '2026-11-24 10:05:00' },
+  ]
+  const missed = await spotCheck({ group: 'identity', destination: 'validate', email: 'owner@example.test' }, session(context.world, context.handler, context.root).deps)
+  assert.deepEqual([missed.signedIn, missed.passed], [false, false])
+
+  context.world.signInStates = [{ found: true, hasPassword: false, bcrypt: null, hashDigest: null, lastLoginAt: null }]
+  context.world.secretClosed = true
+  await assert.rejects(
+    spotCheck({ group: 'identity', destination: 'validate', email: 'owner@example.test' }, session(context.world, context.handler, context.root).deps),
+    /input closed/,
+  )
+})
+
 // ---------------------------------------------------------------------------
 // cleanup
 

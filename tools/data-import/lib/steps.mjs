@@ -575,21 +575,33 @@ export async function spotCheck(options, deps) {
     if (!before.found) {
       throw new Refusal('spot_check_account', [`no account has the email ${email}`])
     }
-    if (!before.bcrypt) {
-      throw new Refusal('spot_check_account', [`${email} no longer has its copied bcrypt hash; choose an account that has not signed in since the import`])
+    if (before.hasPassword === false) {
+      // An account without a password signs in only by emailed link, which the owner follows in
+      // the browser; the check is that the app recorded that sign-in.
+      await deps.readSecret(
+        `${email} has no password. Sign in at ${profile.issuer}/users/log-in, open the newest link in ${profile.issuer}/dev/mailbox, then press Enter:`,
+      )
+      const after = await read()
+      const signedIn = Boolean(after.lastLoginAt) && after.lastLoginAt !== before.lastLoginAt
+      result = { email, method: 'emailed-link', signedIn, passed: signedIn }
+      deps.log(`Emailed-link sign-in ${signedIn ? 'recorded' : 'NOT recorded'}.`)
+    } else {
+      if (!before.bcrypt) {
+        throw new Refusal('spot_check_account', [`${email} no longer has its copied bcrypt hash; choose an account that has not signed in since the import`])
+      }
+      // The browser has no password form, so the tool signs in through the app's password-session
+      // endpoint: with the test password in a rehearsal, and with the owner's password otherwise.
+      const password = rehearsalAccount?.password ?? (await deps.readSecret(`Password for ${email} (not shown):`))
+      deps.log(`Signing in at ${profile.issuer} as ${email}.`)
+      const signInStatus = await deps.signIn(profile.issuer, email, password)
+      const after = await read()
+      const rehashed = !after.bcrypt && after.hashDigest !== before.hashDigest
+      const signedIn = Boolean(after.lastLoginAt) && after.lastLoginAt !== before.lastLoginAt
+      result = { email, method: 'password', signInStatus, rehashed, signedIn, passed: signInStatus === 200 && rehashed && signedIn }
+      deps.log(
+        `Sign-in answered ${signInStatus} and was ${signedIn ? 'recorded' : 'NOT recorded'}; copied bcrypt hash ${rehashed ? 'verified and rehashed' : 'NOT rehashed'}.`,
+      )
     }
-    // The browser has no password form, so the tool signs in through the app's password-session
-    // endpoint: with the test password in a rehearsal, and with the owner's password otherwise.
-    const password = rehearsalAccount?.password ?? (await deps.readSecret(`Password for ${email} (not shown):`))
-    deps.log(`Signing in at ${profile.issuer} as ${email}.`)
-    const signInStatus = await deps.signIn(profile.issuer, email, password)
-    const after = await read()
-    const rehashed = !after.bcrypt && after.hashDigest !== before.hashDigest
-    const signedIn = Boolean(after.lastLoginAt) && after.lastLoginAt !== before.lastLoginAt
-    result = { email, signInStatus, rehashed, signedIn, passed: signInStatus === 200 && rehashed && signedIn }
-    deps.log(
-      `Sign-in answered ${signInStatus} and was ${signedIn ? 'recorded' : 'NOT recorded'}; copied bcrypt hash ${rehashed ? 'verified and rehashed' : 'NOT rehashed'}.`,
-    )
   } else {
     deps.log(`No spot check is defined for ${options.group}; verify's counts and digests cover it.`)
     return null

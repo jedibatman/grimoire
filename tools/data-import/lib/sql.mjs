@@ -345,11 +345,11 @@ export function rehearsalPasswordSql({ email, password }) {
   ].join('\n')
 }
 
-/** The sign-in fingerprint of one account: bcrypt or not, a digest of the stored hash, and the last sign-in. */
+/** The sign-in fingerprint of one account: whether it has a password, bcrypt or not, a digest of the stored hash, and the last sign-in. */
 export function signInStateSql(email) {
   return (
     "SELECT json_build_object('found', count(*) = 1, " +
-    "'bcrypt', bool_and(u.hashed_password LIKE '$2%'), 'hashDigest', max(md5(u.hashed_password)), " +
+    "'hasPassword', bool_and(u.hashed_password IS NOT NULL), 'bcrypt', bool_and(u.hashed_password LIKE '$2%'), 'hashDigest', max(md5(u.hashed_password)), " +
     "'lastLoginAt', max(u.last_login_at)::text) " +
     `FROM public."users" AS u WHERE u.email = ${quoteLiteral(email)}`
   )

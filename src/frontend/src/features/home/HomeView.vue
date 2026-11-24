@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 
+import emblem from '@/assets/brand/grimoire-emblem-320.png'
 import { currentSession } from '@/shared/session'
 
 // Unknown until the first session check resolves; neither primary action shows before then.
@@ -16,6 +17,13 @@ const signedIn = computed(() => {
     class="content-panel home-panel"
     aria-labelledby="home-title"
   >
+    <img
+      class="home-emblem"
+      :src="emblem"
+      alt=""
+      width="160"
+      height="160"
+    >
     <p class="eyebrow">
       Grimoire
     </p>
@@ -61,6 +69,15 @@ const signedIn = computed(() => {
 </template>
 
 <style scoped>
+.home-emblem {
+  display: block;
+  width: clamp(8rem, 20vw, 10rem);
+  height: auto;
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+
 .home-actions {
   display: flex;
   flex-wrap: wrap;

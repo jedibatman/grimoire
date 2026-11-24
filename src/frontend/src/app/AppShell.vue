@@ -5,6 +5,7 @@ import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import type { ApiProblem } from '@/api'
 import SessionUnavailable from '@/app/SessionUnavailable.vue'
 import ThemeControl from '@/app/ThemeControl.vue'
+import emblem from '@/assets/brand/grimoire-emblem.png'
 import { loadCatalogListBanner, loadCatalogListContext, loadCatalogPrintAction } from '@/features/collection'
 import { announce, announcement } from '@/shared/announcer'
 import {
@@ -183,10 +184,13 @@ async function recheck(): Promise<void> {
         class="brand"
         :to="{ name: 'home' }"
       >
-        <span
+        <img
           class="brand-mark"
-          aria-hidden="true"
-        >G</span>
+          :src="emblem"
+          alt=""
+          width="32"
+          height="32"
+        >
         <span>Grimoire</span>
       </RouterLink>
 

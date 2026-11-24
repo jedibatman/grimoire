@@ -20,6 +20,7 @@ import {
   quoteIdent,
   quoteLiteral,
   rehearsalPasswordSql,
+  signInStateSql,
 } from './lib/sql.mjs'
 import { loadTableMap, tablesOf } from './lib/table-map.mjs'
 
@@ -126,6 +127,9 @@ test('the table list, collection counts, and rehearsal password SQL', () => {
   const rehearsal = rehearsalPasswordSql({ email: "a'b@example.test", password: 'pw' })
   assert.match(rehearsal, /crypt\('pw', gen_salt\('bf', 12\)\)/)
   assert.match(rehearsal, /WHERE email = 'a''b@example\.test' RETURNING 1;/)
+  const state = signInStateSql("a'b@example.test")
+  assert.match(state, /'hasPassword', bool_and\(u\.hashed_password IS NOT NULL\)/)
+  assert.match(state, /WHERE u\.email = 'a''b@example\.test'/)
 })
 
 test('the restored copy runs the same PostgreSQL image as the stack database', () => {

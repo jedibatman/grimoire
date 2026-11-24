@@ -147,7 +147,7 @@ test.describe('release shell', { tag: '@not_ready' }, () => {
     expect(signIn.searchParams.get('returnUrl')).toBe('/catalog/mtg/cards?q=bolt')
     expect(signIn.searchParams.get('reason')).toBe('sign-in-required')
 
-    // Every script and stylesheet the shell references lives under /app-assets/.
+    // Every script, stylesheet, and icon the shell references lives under /app-assets/.
     const references = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLScriptElement | HTMLLinkElement>('script[src], link[href]')].map(
         (element) => new URL('src' in element ? element.src : element.href).pathname,
@@ -160,7 +160,7 @@ test.describe('release shell', { tag: '@not_ready' }, () => {
 
     expect(assetResponses.length).toBeGreaterThan(0)
     for (const asset of assetResponses) {
-      expect(asset.url).toMatch(/\/app-assets\/assets\/[^/]+-[\w-]{8,}\.(js|css)$/)
+      expect(asset.url).toMatch(/\/app-assets\/assets\/[^/]+-[\w-]{8,}\.(js|css|png)$/)
       expect(asset.cacheControl, asset.url).toBe(immutable)
     }
 
