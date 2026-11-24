@@ -1,4 +1,5 @@
 using Grimoire.Server.Features.Contracts;
+using Grimoire.Server.Features.Decks.Internal.Validation;
 
 namespace Grimoire.Server.Features.Decks.Internal;
 
@@ -11,6 +12,8 @@ internal sealed class DecksModule : IFeatureModule
     public void AddServices(IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+
+        services.AddSingleton<DeckCommanderValidator>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

@@ -377,7 +377,10 @@ Deliberate differences from the old app. Everything not listed keeps the old beh
 | Parse errors with no rows | each listed twice | each listed once |
 | Manual entry print of another Oracle card | stored | `400` on `catalogPrintId` |
 | Invalid UTF-8 `sourceText` | the raw bytes | null |
-| Report allocation ties | `inserted_at` compared field by field (day, hour, microsecond, minute, month, second, year), not chronologically | chronological `inserted_at`, then entry identifier |
+| Commander validation issues per card | a card on several playable rows (two mainboard entries, or a commander that is also an entry) got its color, legality, ban, and missing-data issues once per row | once per card per check |
+| Commander pair error message | offered the `background` and `special` roles, which never passed | "Two commanders are supported only when both have the partner role and the generic Partner ability." |
+| Commander validation issue order | the database preload order, arbitrary for large decks | entries by section, Oracle card, print, then identifier; singleton groups by name; command-zone errors by section order |
+| Report allocation ties and display order | `inserted_at` compared field by field (day, hour, microsecond, minute, month, second, year), not chronologically, for both allocation and the report's entry order | chronological `inserted_at`, then entry identifier, for both, so same-card entries list in the order they fill |
 | Deck simulation read model | existed without a caller | not built |
 
 ### 14. Diagnostics

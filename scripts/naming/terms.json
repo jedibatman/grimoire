@@ -123,6 +123,7 @@
     "paths": [
       "src/backend/Grimoire.Server/Features/Catalog/Internal/Rules/LegalityProductRule.cs",
       "tests/Grimoire.Server.IntegrationTests/Catalog/CatalogReadPresentationRuleTests.cs",
+      "tests/Grimoire.Server.IntegrationTests/Decks/Reporting/DeckReportCalculatorTests.cs",
       "openspec/specs/catalog-management/spec.md",
       "openspec/specs/deck-management-and-import/spec.md",
       "openspec/specs/delivery-and-operability/spec.md"
@@ -144,7 +145,6 @@
         "src/backend/Grimoire.Server/Features/Decks/**",
         "tests/**/Decks/**",
         "tests/Fixtures/decks/**",
-        "scripts/target/deck-parity/**",
         "scripts/perf/decks/**",
         "src/backend/Grimoire.Server/Infrastructure/Diagnostics/*DiagnosticEvents.Decks.cs"
       ],

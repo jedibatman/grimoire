@@ -10,8 +10,8 @@ namespace Grimoire.Server.IntegrationTests.Decks;
 /// <summary>
 /// The deck-list parser: every scenario of the requirement "Bounded Text Decklist Grammar And
 /// Explicit Unsupported Formats", the import texts of the deck scenarios, and each pinned
-/// detail of the grammar. <see cref="DeckImportCorpusTests"/> compares every field of every
-/// corpus file with the committed expectation.
+/// detail of the grammar. <see cref="DeckImportCorpusTests"/> compares every corpus file's
+/// rows and issues with the committed expectation; source text is covered here.
 /// </summary>
 public sealed class DeckImportTextParserTests
 {
