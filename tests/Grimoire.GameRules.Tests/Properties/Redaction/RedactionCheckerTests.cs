@@ -143,6 +143,28 @@ public sealed class RedactionCheckerTests
     }
 
     [Fact]
+    public void ALeakedIdentifierIsReportedWithItsViewerCheckpointAndPath()
+    {
+        var game = TestGames.New("redaction-checker");
+        var engine = RedactionProperties.ViewerSurfaces.Engine;
+        var libraryCard = game.Players["p1"].Zones.Library[0].Id;
+        var handCard = game.Players["p1"].Zones.Hand[0].Id;
+        var leaky = new RedactionProperties.ViewerSurfaces(
+            (game, viewer) => viewer.IsSeatOf("p2")
+                ? $$"""{"peek":"{{libraryCard}}","view":{{engine.Projection(game, viewer)}}}"""
+                : engine.Projection(game, viewer),
+            (game, playerId) => playerId == "p2"
+                ? engine.SeatActions(game, playerId).Add(TestGames.Action(handCard, playerId, "pass_priority"))
+                : engine.SeatActions(game, playerId));
+
+        var failures = RedactionProperties.Check(game, "leaky", leaky);
+
+        Assert.Empty(RedactionProperties.Check(game, "engine", engine));
+        Assert.Contains($"[leaky] leak in the seat p2 projection: {libraryCard} at $.peek", failures);
+        Assert.Contains(failures, failure => failure.StartsWith($"[leaky] leak in seat p2's legal actions: {handCard} at actions[", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ThePermutationCheckFindsSurfacesThatDependOnHiddenCardContents()
     {
         var game = TestGames.New("redaction-checker");

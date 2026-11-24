@@ -1,5 +1,6 @@
 using Grimoire.GameRules.Capabilities;
 using Grimoire.GameRules.Snapshots;
+using Grimoire.GameRules.Tests.Support;
 using static Grimoire.GameRules.Tests.Capabilities.CapabilityTestSupport;
 
 namespace Grimoire.GameRules.Tests.Snapshots;
@@ -164,6 +165,46 @@ public sealed class CardSnapshotNormalizerTests
         Assert.Equal(
             "Menace\n\nWhen this creature enters, target opponent loses 2 life.\n\n//\n\nDestroy target enchantment.",
             snapshot.OracleText);
+    }
+
+    [Fact]
+    public void AnOmittedFactAndANullFactNormalizeAlike()
+    {
+        var omitted = new CatalogCardFacts
+        {
+            OracleCardId = "relic",
+            Name = "Relic",
+            PayloadTypeLine = "Artifact",
+            CardFaces = [new CatalogCardFace { Name = "Relic" }],
+        };
+        var nulls = new CatalogCardFacts
+        {
+            OracleCardId = "relic",
+            Name = "Relic",
+            FaceNames = null,
+            Layout = null,
+            OracleText = null,
+            Power = null,
+            Toughness = null,
+            Loyalty = null,
+            Defense = null,
+            Keywords = null,
+            ColorIdentity = null,
+            Legalities = null,
+            Cmc = null,
+            PayloadName = null,
+            PayloadManaCost = null,
+            PayloadTypeLine = "Artifact",
+            CardFaces = [new CatalogCardFace { Name = "Relic", ManaCost = null, TypeLine = null, OracleText = null }],
+        };
+
+        var fromOmitted = CardSnapshotNormalizer.Normalize(omitted);
+        var fromNulls = CardSnapshotNormalizer.Normalize(nulls);
+
+        Assert.Equal(TestGames.Canonical(fromOmitted), TestGames.Canonical(fromNulls));
+        Assert.Equal(
+            TestGames.Canonical(CapabilityBundle.Build([fromOmitted], "test-v1", true, BuiltAt)),
+            TestGames.Canonical(CapabilityBundle.Build([fromNulls], "test-v1", true, BuiltAt)));
     }
 
     [Fact]

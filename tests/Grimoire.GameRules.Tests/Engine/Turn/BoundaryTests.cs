@@ -85,6 +85,19 @@ public sealed class BoundaryTests
     }
 
     [Fact]
+    public void TrustedCodeAppliesAnUnlistedActionDirectlyWhileTheBoundaryRejectsIt()
+    {
+        var game = AdvanceToPrecombatMain(TestGames.CompleteSetup(TestGames.New("seed-trusted-direct")));
+        Assert.DoesNotContain(RulesEngine.LegalActions(game, "p1", Viewer.Seat("p1")), static action => action.Type == "begin_combat");
+
+        var direct = AssertSuccess(RulesEngine.ApplyAction(game, TestGames.Action("begin_combat", "p1", "begin_combat")));
+
+        Assert.Equal((TurnPhase.Combat, TurnStep.BeginningOfCombat), (direct.Turn.Phase, direct.Turn.Step));
+        Assert.Equal(CombatPhase.DeclareAttackers, direct.Combat.Phase);
+        AssertFails(RulesErrorCodes.IllegalActionId, ApplyLegal(game, "p1", "begin_combat"));
+    }
+
+    [Fact]
     public void TheBoundaryChecksTheViewerThenTheHashThenTheActionId()
     {
         var game = TestGames.New("seed-boundary-order");

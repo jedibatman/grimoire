@@ -1,3 +1,6 @@
+using Grimoire.GameRules.Engine;
+using Grimoire.GameRules.Tests.Support;
+
 namespace Grimoire.GameRules.Tests.Properties.Determinism;
 
 /// <summary>
@@ -29,5 +32,33 @@ public sealed class RepeatedWalkTests
         }
 
         DeterminismWalks.AssertSameGame(first.Final, second.Final);
+    }
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void TheSameSeedAndActionsGiveTheSameLegalActionOrderAtEveryState(int seed)
+    {
+        var trace = DeterminismWalks.Trace(seed);
+        var game = DeterminismWalks.Start(seed);
+
+        for (var index = 0; index < trace.States.Length; index++)
+        {
+            var expected = trace.States[index];
+            foreach (var playerId in expected.TurnOrder)
+            {
+                var viewer = Viewer.Seat(playerId);
+                Assert.Equal(
+                    RulesEngine.LegalActions(expected, playerId, viewer).Select(TestGames.Canonical),
+                    RulesEngine.LegalActions(game, playerId, viewer).Select(TestGames.Canonical));
+            }
+
+            if (index < trace.Walk.Log.Length)
+            {
+                var step = trace.Walk.Log[index];
+                var applied = RulesEngine.ApplyLegalAction(game, step.PlayerId, Viewer.Seat(step.PlayerId), step.ActionId, game.StateHash, step.Args);
+                Assert.True(applied.IsSuccess, DeterminismWalks.Describe(seed, step));
+                game = applied.Value;
+            }
+        }
     }
 }

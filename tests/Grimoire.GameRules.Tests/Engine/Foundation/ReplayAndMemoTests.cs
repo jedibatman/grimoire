@@ -45,6 +45,21 @@ public sealed class ReplayAndMemoTests
     }
 
     [Fact]
+    public void ReplayStopsAtTheFirstFailingActionAndAppliesNoLaterAction()
+    {
+        var game = TestGames.New("seed-replay");
+        var replay = RulesEngine.ReplayFromGame(
+            game,
+            [TestGames.Action("keep_hand", "p1", "keep_hand"), TestGames.Action("dance", "p2", "dance"), null!]);
+
+        var replayed = RulesEngine.Replay(replay, TestGames.Bundle);
+
+        // The later null action would fail as invalid_trusted_input at index 2 if replay went on.
+        Assert.Equal(RulesErrorCodes.UnsupportedAction, replayed.Error?.Code);
+        Assert.Equal(1, replayed.Error?.ActionIndex);
+    }
+
+    [Fact]
     public void ReplayRejectsANullActionWithItsIndex()
     {
         var replay = RulesEngine.ReplayFromGame(TestGames.New("seed-replay"), [null!]);

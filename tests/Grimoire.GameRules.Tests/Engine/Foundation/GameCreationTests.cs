@@ -259,4 +259,42 @@ public sealed class GameCreationTests
 
         Assert.Equal(LibraryOf(TestGames.New("seed-stable")), LibraryOf(TestGames.New("seed-stable")));
     }
+
+    [Fact]
+    public void CreationAndMulligansOrderEachLibraryByAscendingShuffleRankForTheirScope()
+    {
+        const string seed = "seed-rank-order";
+        var deck = TestCards.FixtureDecks[0];
+        var seats = TestGames.Seats.SetItem(0, TestGames.Seats[0] with { Library = deck });
+        ImmutableArray<string> HandThenLibrary(GameState game) =>
+            [.. game.Players["p1"].Zones.Hand.Concat(game.Players["p1"].Zones.Library).Select(static card => card.Id)];
+
+        // The rank is computed here from the format's definition, not through the library's shuffle.
+        static ImmutableArray<string> ByRank(IEnumerable<string> objectIds, string scope) =>
+        [
+            .. objectIds
+                .Select(id => (Rank: Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes($"[\"shuffle\",\"{seed}\",\"{scope}\",\"p1\",\"{id}\"]"))), Id: id))
+                .OrderBy(static entry => entry.Rank, StringComparer.Ordinal)
+                .ThenBy(static entry => entry.Id, StringComparer.Ordinal)
+                .Select(static entry => entry.Id),
+        ];
+
+        var created = TestGames.New(seed, seats);
+        var dealt = HandThenLibrary(created);
+        Assert.Equal(deck.Length, dealt.Length);
+        Assert.Equal(ByRank(dealt, "setup"), dealt);
+
+        // A declared mulligan is taken once every seat has declared.
+        var mulliganed = TestGames.ApplyAll(
+            created,
+            TestGames.Action("mulligan", "p1", "mulligan"),
+            TestGames.Action("keep_hand", "p2", "keep_hand"),
+            TestGames.Action("keep_hand", "p3", "keep_hand"),
+            TestGames.Action("keep_hand", "p4", "keep_hand"));
+        Assert.Single(mulliganed.Events, static gameEvent => gameEvent.Type == "mulligan_taken");
+        var redealt = HandThenLibrary(mulliganed);
+        Assert.Equal(ByRank(dealt, "mulligan:1"), redealt);
+        Assert.NotEqual(dealt, redealt);
+    }
 }

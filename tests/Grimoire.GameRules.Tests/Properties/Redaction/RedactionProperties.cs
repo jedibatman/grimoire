@@ -42,6 +42,9 @@ internal static class RedactionProperties
     /// <summary>Every finding at the checkpoint, read through the engine's surfaces.</summary>
     public static ImmutableArray<string> Check(GameState game, string checkpoint) => Inspect(game, checkpoint, ViewerSurfaces.Engine).Failures;
 
+    /// <summary>Every finding at the checkpoint, read through <paramref name="surfaces"/>.</summary>
+    public static ImmutableArray<string> Check(GameState game, string checkpoint, ViewerSurfaces surfaces) => Inspect(game, checkpoint, surfaces).Failures;
+
     /// <summary>Only the permutation-invariance findings, read through <paramref name="surfaces"/>.</summary>
     public static ImmutableArray<string> CheckPermutationInvariance(GameState game, string checkpoint, ViewerSurfaces surfaces)
     {
