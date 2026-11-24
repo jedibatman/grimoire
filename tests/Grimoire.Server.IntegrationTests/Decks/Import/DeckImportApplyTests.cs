@@ -19,7 +19,7 @@ public sealed class DeckImportApplyTests(PostgreSqlFixture fixture)
 {
     private static readonly Guid LightningBoltClu = Guid.Parse("77c6fa74-5543-42ac-9ead-0e890b188e99");
 
-    private const string MixedImport =
+    internal const string MixedImport =
         "Commander\n1 Thrasios, Triton Hero (C16) 46\n1 Tymna the Weaver\n1 Tymna the Weaver\n\n" +
         "2 Lightning Bolt\n1 Command Tower (CMD) 269\n1 Lightning Bolt\nSideboard\n1 Island\n";
 
@@ -402,13 +402,19 @@ public sealed class DeckImportApplyTests(PostgreSqlFixture fixture)
     internal static async Task<(Guid Owner, Guid Deck)> SeedAsync(DeckServicesTestHost host)
     {
         var owner = await host.NewUserAsync();
+        return (owner, await SeedDeckAsync(host, owner));
+    }
+
+    /// <summary>The <see cref="SeedAsync"/> deck, for an existing owner.</summary>
+    internal static async Task<Guid> SeedDeckAsync(DeckServicesTestHost host, Guid owner)
+    {
         var deckId = await host.CreateDeckAsync(owner);
         await host.PutEntryAsync(owner, deckId, "mainboard", LightningBolt, 1);
         await host.PutEntryAsync(owner, deckId, "mainboard", SolRing, 1);
         await host.PutEntryAsync(owner, deckId, "sideboard", Counterspell, 2);
         await host.PutEntryAsync(owner, deckId, "maybeboard", Forest, 1);
         await host.DesignateAsync(owner, deckId, Atraxa, AtraxaC16);
-        return (owner, deckId);
+        return deckId;
     }
 
     /// <summary>The <see cref="DeckServicesTestHost.Shape"/> text of the given entries and positioned commanders.</summary>
