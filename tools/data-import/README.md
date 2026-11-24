@@ -93,7 +93,7 @@ It writes `.tmp/data-import/verified/<marker id>/<group>.json` with the marker i
 Runs after the group passed `verify` and the owner started the stack with `pnpm start` (`web` must be running).
 
 - `catalog`: readiness (`/health/ready`) must report catalog `available`.
-- `identity`: `--email` names the account (the rehearsal account by default in a rehearsal run). The tool records a digest of its stored hash and its `last_login_at`, asks the owner to sign in with the existing password (the test password in a rehearsal), and then checks that a sign-in was recorded and the copied bcrypt hash was replaced by the app's own format. It refuses an account whose hash is no longer bcrypt, because that account already signed in.
+- `identity`: `--email` names the account. In a rehearsal the tool always uses the rehearsal account: leave out `--email` or give that account's email. The tool records a digest of its stored hash and its `last_login_at`, then signs in through the app's password-session endpoint (`POST /app-api/account/password-sessions`, with an antiforgery token), because the browser has no password form. It asks for the account's existing password without showing it, or reads the test password from `rehearsal-account.json` in a rehearsal, and never stores it. The check passes when the endpoint answers 200, a sign-in was recorded, and the copied bcrypt hash was replaced by the app's own format. It refuses an account whose hash is no longer bcrypt, because that account already signed in. Run it from a terminal: input that closes before Enter fails the step.
 - `collection`: no spot check; `verify` covers it.
 
 Each attempt writes `.tmp/data-import/spot-checked/<marker id>/<group>.json`; a failed check can be run again.
@@ -145,6 +145,8 @@ This is task 6.3 of `establish-canonical-app`. It runs only after the owner's ex
    node tools/data-import/import.mjs spot-check --group catalog --destination app
    node tools/data-import/import.mjs spot-check --group identity --destination app --email <owner account>
    ```
+
+   The identity check asks for that account's password and signs in with it.
 
 5. Remove the scratch copies:
 

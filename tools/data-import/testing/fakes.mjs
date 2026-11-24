@@ -217,7 +217,7 @@ export function fakeWorld(overrides = {}) {
       return { stdout: JSON.stringify(world.collection.destination) }
     }
     if (sql.startsWith("SELECT json_build_object('found'")) {
-      return { stdout: JSON.stringify(world.signIn.shift()) }
+      return { stdout: JSON.stringify(world.signInStates.shift()) }
     }
     if (sql.includes('DELETE FROM')) {
       if (world.discardResult) {
@@ -307,12 +307,14 @@ export function fakeDependencies(world, handler, { root = mkdtempSync(join(tmpdi
   const raw = fakeRunner(handler)
   const logs = []
   const prompts = []
+  const signIns = []
   let clock = 0
   const instants = times ?? ['2026-11-24T10:00:00.000Z']
   return {
     raw,
     logs,
     prompts,
+    signIns,
     root,
     deps: {
       runner: guardRunner(raw, ctx),
@@ -322,8 +324,16 @@ export function fakeDependencies(world, handler, { root = mkdtempSync(join(tmpdi
       now: () => new Date(instants[Math.min(clock++, instants.length - 1)]),
       sleep: async () => {},
       log: (message) => logs.push(message),
-      prompt: async (message) => {
+      readSecret: async (message) => {
         prompts.push(message)
+        if (world.secretClosed) {
+          throw new Error('input closed (Ctrl+C, Ctrl+D, or no terminal) before the prompt was answered')
+        }
+        return 'owner-password'
+      },
+      signIn: async (baseUrl, email, password) => {
+        signIns.push({ baseUrl, email, password })
+        return world.signInStatus ?? 200
       },
       fetch: async () => ({ status: 200, json: async () => world.readiness ?? { status: 'ready', catalog: { state: 'available' } } }),
       randomBytes: (size) => Buffer.alloc(size, 7),

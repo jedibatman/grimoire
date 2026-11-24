@@ -2,7 +2,7 @@
 //   runner  the guarded runner (guardRunner over the real or a fake runner)
 //   ctx     the guard context the steps fill in (source, destinations, removable)
 //   store   createStore(root);  map  the table map
-//   now, sleep, log, prompt, fetch, randomBytes, randomUUID, sha256File
+//   now, sleep, log, readSecret, signIn, fetch, randomBytes, randomUUID, sha256File
 import { join } from 'node:path'
 
 import { parseJsonLines, parseLabels } from '../../../scripts/stack/stack.mjs'
@@ -558,7 +558,15 @@ export async function spotCheck(options, deps) {
     deps.log(`Readiness reports catalog ${result.catalogState}.`)
   } else if (options.group === 'identity') {
     const run = deps.store.readRun(records.verified.identity.run)
-    const email = options.email ?? run?.rehearsal?.email
+    // A rehearsal signs in only as its own account, with the test password restore-test wrote.
+    const rehearsalAccount = run?.rehearsal ? deps.store.readRunJson(run.stamp, 'rehearsal-account.json') : null
+    if (run?.rehearsal && !rehearsalAccount?.password) {
+      throw new Refusal('spot_check_account', [`${join(DATA_DIRECTORY, run.stamp, 'rehearsal-account.json')} is missing; run restore-test --rehearsal again`])
+    }
+    if (rehearsalAccount && options.email && options.email !== rehearsalAccount.email) {
+      throw new Refusal('spot_check_account', [`a rehearsal signs in only as its rehearsal account ${rehearsalAccount.email}; leave out --email`])
+    }
+    const email = rehearsalAccount?.email ?? options.email
     if (!email) {
       throw new Refusal('spot_check_account', ['spot-check --group identity needs --email <the account to sign in with>'])
     }
@@ -570,15 +578,18 @@ export async function spotCheck(options, deps) {
     if (!before.bcrypt) {
       throw new Refusal('spot_check_account', [`${email} no longer has its copied bcrypt hash; choose an account that has not signed in since the import`])
     }
-    const where = run?.rehearsal
-      ? `with the test password in ${join(DATA_DIRECTORY, run.stamp, 'rehearsal-account.json')}`
-      : 'with its existing password'
-    await deps.prompt(`Sign in at ${profile.issuer} as ${email} ${where}, then press Enter.`)
+    // The browser has no password form, so the tool signs in through the app's password-session
+    // endpoint: with the test password in a rehearsal, and with the owner's password otherwise.
+    const password = rehearsalAccount?.password ?? (await deps.readSecret(`Password for ${email} (not shown):`))
+    deps.log(`Signing in at ${profile.issuer} as ${email}.`)
+    const signInStatus = await deps.signIn(profile.issuer, email, password)
     const after = await read()
     const rehashed = !after.bcrypt && after.hashDigest !== before.hashDigest
     const signedIn = Boolean(after.lastLoginAt) && after.lastLoginAt !== before.lastLoginAt
-    result = { email, rehashed, signedIn, passed: rehashed && signedIn }
-    deps.log(`Sign-in ${signedIn ? 'recorded' : 'NOT recorded'}; copied bcrypt hash ${rehashed ? 'verified and rehashed' : 'NOT rehashed'}.`)
+    result = { email, signInStatus, rehashed, signedIn, passed: signInStatus === 200 && rehashed && signedIn }
+    deps.log(
+      `Sign-in answered ${signInStatus} and was ${signedIn ? 'recorded' : 'NOT recorded'}; copied bcrypt hash ${rehashed ? 'verified and rehashed' : 'NOT rehashed'}.`,
+    )
   } else {
     deps.log(`No spot check is defined for ${options.group}; verify's counts and digests cover it.`)
     return null

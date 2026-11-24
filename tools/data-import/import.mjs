@@ -10,6 +10,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { resolve } from 'node:path'
+import { Writable } from 'node:stream'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
 
@@ -42,13 +43,57 @@ function sha256File(path) {
   })
 }
 
-async function prompt(message) {
-  const readline = createInterface({ input: process.stdin, output: process.stdout })
+/**
+ * Reads one line without echoing it. Input that closes before Enter (no terminal, or a closed
+ * pipe) rejects, so an unanswered prompt never passes as done.
+ */
+export async function readSecret(message, input = process.stdin, output = process.stdout) {
+  output.write(`${message} `)
+  const silent = new Writable({ write: (_chunk, _encoding, callback) => callback() })
+  const readline = createInterface({ input, output: silent, terminal: Boolean(input.isTTY) })
   try {
-    await readline.question(`${message} `)
+    return await new Promise((resolvePromise, reject) => {
+      readline.once('close', () => reject(new Error('input closed (Ctrl+C, Ctrl+D, or no terminal) before the prompt was answered')))
+      readline.question('').then(resolvePromise, reject)
+    })
   } finally {
     readline.close()
+    output.write('\n')
   }
+}
+
+/**
+ * Signs in through the app's password-session endpoint, as the app's own API adapter does: it
+ * fetches an antiforgery token, then posts the credentials with that token and its cookie.
+ * Answers the endpoint's HTTP status.
+ */
+export async function signIn(baseUrl, email, password, fetchImpl = fetch) {
+  const cookies = new Map()
+  const keep = (response) => {
+    for (const header of response.headers.getSetCookie?.() ?? []) {
+      const [pair] = header.split(';')
+      const at = pair.indexOf('=')
+      cookies.set(pair.slice(0, at).trim(), pair.slice(at + 1))
+    }
+  }
+  const tokenResponse = await fetchImpl(new URL('/app-api/account/antiforgery', baseUrl), { headers: { Accept: 'application/json' } })
+  keep(tokenResponse)
+  const token = tokenResponse.ok ? await tokenResponse.json().catch(() => null) : null
+  if (typeof token?.headerName !== 'string' || typeof token?.token !== 'string') {
+    throw new Error(`sign-in: the antiforgery token request answered ${tokenResponse.status} without a token; is the stack ready?`)
+  }
+  const response = await fetchImpl(new URL('/app-api/account/password-sessions', baseUrl), {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; '),
+      Origin: new URL(baseUrl).origin,
+      [token.headerName]: token.token,
+    },
+    body: JSON.stringify({ email, password, remember: false }),
+  })
+  return response.status
 }
 
 /** The real dependencies; tests build their own with a fake runner. */
@@ -62,7 +107,8 @@ export function realDependencies() {
     now: () => new Date(),
     sleep: (milliseconds) => new Promise((resolvePromise) => setTimeout(resolvePromise, milliseconds)),
     log: (message) => console.log(message),
-    prompt,
+    readSecret,
+    signIn,
     fetch: (url) => fetch(url),
     randomBytes,
     randomUUID,

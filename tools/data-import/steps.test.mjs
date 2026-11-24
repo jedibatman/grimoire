@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { PassThrough } from 'node:stream'
 import { test } from 'node:test'
 
-import { main } from './import.mjs'
+import { main, readSecret, signIn } from './import.mjs'
 import { Refusal } from './lib/errors.mjs'
 import { RESTORE_IMAGE } from './lib/scratch.mjs'
 import { TABLE_LIST_SQL } from './lib/sql.mjs'
@@ -557,14 +558,47 @@ test('spot-check reads catalog readiness, and checks that a copied bcrypt hash v
   const retry = await spotCheck({ group: 'catalog', destination: 'validate' }, session(context.world, context.handler, context.root).deps)
   assert.deepEqual([retry.catalogState, retry.passed], ['not_ready', false])
 
-  context.world.signIn = [
+  context.world.signInStates = [
     { found: true, bcrypt: true, hashDigest: 'a', lastLoginAt: null },
     { found: true, bcrypt: false, hashDigest: 'b', lastLoginAt: '2026-11-24 10:05:00' },
   ]
-  const { deps, prompts } = session(context.world, context.handler, context.root)
+  const { deps, prompts, signIns } = session(context.world, context.handler, context.root)
   const identity = await spotCheck({ group: 'identity', destination: 'validate', email: 'owner@example.test' }, deps)
-  assert.deepEqual([identity.rehashed, identity.signedIn, identity.passed], [true, true, true])
-  assert.match(prompts[0], /^Sign in at http:\/\/localhost:4110 as owner@example\.test with its existing password/)
+  assert.deepEqual([identity.signInStatus, identity.rehashed, identity.signedIn, identity.passed], [200, true, true, true])
+  assert.match(prompts[0], /^Password for owner@example\.test \(not shown\):$/)
+  assert.deepEqual(signIns, [{ baseUrl: 'http://localhost:4110', email: 'owner@example.test', password: 'owner-password' }])
+  assert.ok(!JSON.stringify(identity).includes('owner-password'))
+
+  context.world.signInStates = [
+    { found: true, bcrypt: true, hashDigest: 'a', lastLoginAt: null },
+    { found: true, bcrypt: true, hashDigest: 'a', lastLoginAt: null },
+  ]
+  context.world.signInStatus = 400
+  const refused = await spotCheck({ group: 'identity', destination: 'validate', email: 'owner@example.test' }, session(context.world, context.handler, context.root).deps)
+  assert.deepEqual([refused.signInStatus, refused.signedIn, refused.passed], [400, false, false])
+
+  // The status alone fails the check, even when the database shows a sign-in and a rehash.
+  context.world.signInStates = [
+    { found: true, bcrypt: true, hashDigest: 'a', lastLoginAt: null },
+    { found: true, bcrypt: false, hashDigest: 'b', lastLoginAt: '2026-11-24 10:06:00' },
+  ]
+  context.world.signInStatus = 429
+  const limited = await spotCheck({ group: 'identity', destination: 'validate', email: 'owner@example.test' }, session(context.world, context.handler, context.root).deps)
+  assert.deepEqual([limited.signInStatus, limited.rehashed, limited.signedIn, limited.passed], [429, true, true, false])
+
+  // An unanswered password prompt fails the command line with exit 1, never 0.
+  context.world.signInStates = [{ found: true, bcrypt: true, hashDigest: 'a', lastLoginAt: null }]
+  context.world.secretClosed = true
+  const errors = []
+  const original = console.error
+  console.error = (message) => errors.push(String(message))
+  try {
+    const closedDeps = session(context.world, context.handler, context.root).deps
+    assert.equal(await main(['spot-check', '--group', 'identity', '--destination', 'validate', '--email', 'owner@example.test'], closedDeps, {}), 1)
+    assert.match(errors.at(-1), /input closed/)
+  } finally {
+    console.error = original
+  }
 })
 
 test('spot-check refuses an account whose copied hash was already rehashed, and needs an account', async () => {
@@ -572,7 +606,7 @@ test('spot-check refuses an account whose copied hash was already rehashed, and 
   writeVerified(session(context.world, context.handler, context.root).deps.store, 'identity')
   setService(context.world, 'web', 'running')
   await refusal(spotCheck({ group: 'identity', destination: 'validate' }, session(context.world, context.handler, context.root).deps), 'spot_check_account')
-  context.world.signIn = [{ found: true, bcrypt: false, hashDigest: 'b', lastLoginAt: 'x' }]
+  context.world.signInStates = [{ found: true, bcrypt: false, hashDigest: 'b', lastLoginAt: 'x' }]
   await assert.rejects(
     spotCheck({ group: 'identity', destination: 'validate', email: 'owner@example.test' }, session(context.world, context.handler, context.root).deps),
     /no longer has its copied bcrypt hash/,
@@ -621,14 +655,21 @@ test('a full rehearsal touches the source only through inspect and the read-only
     assert.equal(report.passed, true, group)
   }
   setService(world, 'web', 'running')
-  world.signIn = [
+  world.signInStates = [
     { found: true, bcrypt: true, hashDigest: 'a', lastLoginAt: null },
     { found: true, bcrypt: false, hashDigest: 'b', lastLoginAt: '2026-11-24 10:05:00' },
   ]
+  await assert.rejects(spotCheck({ group: 'identity', destination: 'validate', email: 'someone@example.test' }, next()), (error) => {
+    assert.equal(error.reason, 'spot_check_account')
+    assert.match(error.message, /signs in only as its rehearsal account/)
+    return true
+  })
   const spot = session(world, handler, first.root)
   all.push(spot.raw)
-  assert.equal((await spotCheck({ group: 'identity', destination: 'validate' }, spot.deps)).email, 'owner@example.test')
-  assert.match(spot.prompts[0], /test password in \.tmp\/data-import\/20261124T100000Z\/rehearsal-account\.json/)
+  assert.equal((await spotCheck({ group: 'identity', destination: 'validate' }, spot.deps)).passed, true)
+  assert.deepEqual(spot.prompts, [])
+  const testPassword = spot.deps.store.readRunJson('20261124T100000Z', 'rehearsal-account.json').password
+  assert.deepEqual(spot.signIns, [{ baseUrl: 'http://localhost:4110', email: 'owner@example.test', password: testPassword }])
   await cleanup({}, next())
 
   const sourceCalls = all.flatMap((raw) => raw.calls).filter(touchesSource)
@@ -656,4 +697,44 @@ test('the command line refuses a remote Docker endpoint and bad arguments, and f
   } finally {
     console.error = original
   }
+})
+
+test('readSecret rejects when input closes before Enter, and answers the line without echoing it', async () => {
+  const closed = new PassThrough()
+  closed.end()
+  await assert.rejects(readSecret('Password:', closed, new PassThrough()), /input closed .* before the prompt was answered/)
+
+  // A terminal input, so readline runs in terminal mode, where it would echo what is typed.
+  const answered = new PassThrough()
+  answered.isTTY = true
+  answered.setRawMode = () => answered
+  const output = new PassThrough()
+  const shown = []
+  output.on('data', (chunk) => shown.push(String(chunk)))
+  const pending = readSecret('Password:', answered, output)
+  answered.write('s3cret\n')
+  assert.equal(await pending, 's3cret')
+  assert.ok(!shown.join('').includes('s3cret'))
+})
+
+test('signIn posts the credentials with the antiforgery token and its cookie', async () => {
+  const calls = []
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ url: String(url), init })
+    if (String(url).endsWith('/antiforgery')) {
+      return { ok: true, status: 200, headers: { getSetCookie: () => ['.af=abc; path=/; httponly'] }, json: async () => ({ token: 't0k', headerName: 'X-CSRF', formFieldName: 'f' }) }
+    }
+    return { status: 200, headers: { getSetCookie: () => [] } }
+  }
+  assert.equal(await signIn('http://localhost:4110', 'owner@example.test', 'pw', fetchImpl), 200)
+  assert.equal(calls[1].url, 'http://localhost:4110/app-api/account/password-sessions')
+  assert.equal(calls[1].init.method, 'POST')
+  assert.deepEqual(
+    [calls[1].init.headers.Cookie, calls[1].init.headers['X-CSRF'], calls[1].init.headers.Origin],
+    ['.af=abc', 't0k', 'http://localhost:4110'],
+  )
+  assert.deepEqual(JSON.parse(calls[1].init.body), { email: 'owner@example.test', password: 'pw', remember: false })
+
+  const unready = async () => ({ ok: false, status: 503, headers: { getSetCookie: () => [] }, json: async () => ({ title: 'not ready' }) })
+  await assert.rejects(signIn('http://localhost:4110', 'owner@example.test', 'pw', unready), /antiforgery token request answered 503/)
 })
