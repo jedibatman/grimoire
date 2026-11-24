@@ -13,7 +13,7 @@ internal static class CapabilityTestSupport
 {
     public static readonly DateTimeOffset BuiltAt = new(2026, 4, 17, 12, 0, 0, TimeSpan.Zero);
 
-    public const string NotAuthored = "capability_not_authored";
+    public const string NotAuthored = CapabilityUnsupportedReasons.CapabilityNotAuthored;
 
     /// <summary>A structurally sound snapshot no capability has been authored for yet.</summary>
     public static CatalogCardSnapshot Snapshot(string id, string name) => new()

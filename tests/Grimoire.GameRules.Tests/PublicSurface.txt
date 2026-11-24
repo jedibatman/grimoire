@@ -1289,7 +1289,6 @@ static class Grimoire.GameRules.Engine.RulesErrorCodes
   const System.String DuplicateBottomCards = duplicate_bottom_cards
   const System.String DuplicateCommanderDesignationId = duplicate_commander_designation_id
   const System.String DuplicatePlayerId = duplicate_player_id
-  const System.String EmptyLibrary = empty_library
   const System.String EngineBoundActionArg = engine_bound_action_arg
   const System.String GameNotActive = game_not_active
   const System.String IllegalActionId = illegal_action_id
@@ -1342,7 +1341,6 @@ static class Grimoire.GameRules.Engine.RulesErrorCodes
   const System.String StaleGameState = stale_game_state
   const System.String StepBudgetExhausted = step_budget_exhausted
   const System.String SummoningSick = summoning_sick
-  const System.String TargetMissing = target_missing
   const System.String TargetPlayerRequired = target_player_required
   const System.String TargetRequired = target_required
   const System.String UnauthorizedViewer = unauthorized_viewer

@@ -94,9 +94,9 @@ The target rules library SHALL bind every replay to the digest of its snapshot b
 ### Requirement: Target Viewer Redaction Proof
 The target rules library SHALL prove its viewer redaction with properties rather than assert it. The properties SHALL be checked at every checkpoint of its redaction scenario tests and seeded walks, for every non-omniscient viewer: each seat, the public viewer, and a seat identifier that names no seat, which receives the public view.
 
-- **Leaks:** a projection MUST NOT contain the identifier of an object in any library or in another player's hand, except on paths that a reviewed allowlist of public reveal behavior names. The check SHALL compare whole string values and keys exactly, not substrings.
-- **Legal-action secrecy:** a seat's legal actions MUST NOT name another seat's hidden objects.
-- **Hidden-card invariance:** object identifiers do not reveal a card, so the proof SHALL also permute the card contents among one player's hidden objects, keeping identifiers, zones, and counts. Every viewer who cannot see those objects MUST then receive byte-identical projections and legal actions, apart from hash fields.
+- **Leaks:** a projection MUST NOT contain the identifier of an object in any library or in another player's hand. Projections have no allowlist entries. The check SHALL compare whole string values and keys exactly, not substrings.
+- **Legal-action secrecy:** a seat's legal actions MUST NOT name another seat's hidden objects. They MAY name the seat's own library cards only on paths that a reviewed allowlist names, and that allowlist covers only the seat's own looks at its library: a search's card options and a scry's card payload. A removed payload MUST NOT name any other hidden object.
+- **Hidden-card invariance:** object identifiers do not reveal a card, so the proof SHALL also permute the card contents among one player's hidden objects, keeping identifiers, zones, and counts. Commander-designated cards are left out of the permutation, because which card is a commander is public. Every viewer who cannot see those objects MUST then receive byte-identical projections and legal actions, apart from hash fields.
 - **Library objects:** the owner's projection SHALL also stay identical. The owner's legal actions SHALL stay identical once the search card options and scry card payloads are removed, because those legitimately show the owner's own library. The removed options, as a set, SHALL match the permuted cards.
 
 #### Scenario: A seat views the table
@@ -116,7 +116,7 @@ The target rules library SHALL prove its viewer redaction with properties rather
 - **THEN** every non-omniscient viewer's projection, including the owning player's, and every other seat's legal actions are byte-identical apart from hash fields, and the owning player's legal actions are byte-identical once their search card options and scry card payloads are removed
 
 #### Scenario: A hidden identifier leaks
-- **WHEN** the leak property finds a hidden object identifier in a projection or another seat's legal actions outside the allowlist
+- **WHEN** the leak property finds a hidden object identifier in a projection, or in a seat's legal actions outside the allowlist
 - **THEN** the test fails and names the viewer, the checkpoint, and the path
 
 ### Requirement: Target Closed Unsupported Outcome Catalog

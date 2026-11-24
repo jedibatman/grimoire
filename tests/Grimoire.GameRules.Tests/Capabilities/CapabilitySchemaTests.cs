@@ -539,6 +539,7 @@ public sealed class CapabilitySchemaTests
     {
         var errors = CapabilitySchema.Validate(capability);
         Assert.NotEmpty(errors);
+        Assert.All(errors, static error => Assert.Contains(error.Code, CapabilitySchemaErrorCodes.All));
         foreach (var (field, index, code) in expected)
         {
             Assert.Contains(new CapabilitySchemaError(field, index, code), errors);

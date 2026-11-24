@@ -1,0 +1,52 @@
+using System.Collections.Immutable;
+using System.Reflection;
+using Grimoire.GameRules.Canonical;
+using Grimoire.GameRules.Capabilities;
+using Grimoire.GameRules.Engine;
+using Grimoire.GameRules.Scenarios;
+
+namespace Grimoire.GameRules.Tests.CodeSets;
+
+/// <summary>
+/// One closed code set: the static class that publishes it, its <c>All</c> set, its constants by
+/// name, and the library file that declares it, relative to the library directory.
+/// </summary>
+internal sealed record CodeSet(Type Holder, ImmutableSortedSet<string> All, string SourceFile)
+{
+    public string Name => Holder.Name;
+
+    /// <summary>The value of every public constant the holder declares, keyed by constant name.</summary>
+    public ImmutableSortedDictionary<string, string> Constants { get; } = SortedKeyed.From(
+        Holder.GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(static field => field.IsLiteral && field.FieldType == typeof(string))
+            .Select(static field => KeyValuePair.Create(field.Name, (string)field.GetRawConstantValue()!)));
+}
+
+/// <summary>The five closed sets the code-set checks cover.</summary>
+internal static class CodeSetCatalog
+{
+    public static CodeSet RulesErrors { get; } = new(typeof(RulesErrorCodes), RulesErrorCodes.All, "Engine/RulesErrorCodes.cs");
+
+    public static CodeSet SchemaErrors { get; } =
+        new(typeof(CapabilitySchemaErrorCodes), CapabilitySchemaErrorCodes.All, "Capabilities/CapabilitySchemaErrorCodes.cs");
+
+    public static CodeSet DeferredReasons { get; } = new(typeof(DeferredEffectReasons), DeferredEffectReasons.All, "Engine/DeferredEffectReasons.cs");
+
+    public static CodeSet UnsupportedReasons { get; } =
+        new(typeof(CapabilityUnsupportedReasons), CapabilityUnsupportedReasons.All, "Capabilities/CapabilityUnsupportedReasons.cs");
+
+    public static CodeSet ScenarioErrors { get; } = new(typeof(ScenarioErrorCodes), ScenarioErrorCodes.All, "Scenarios/ScenarioError.cs");
+
+    public static ImmutableArray<CodeSet> All { get; } = [RulesErrors, SchemaErrors, DeferredReasons, UnsupportedReasons, ScenarioErrors];
+
+    /// <summary>
+    /// Codes that nothing in the library produces any more, so no test can. Each entry names its
+    /// set and constant; the closure tests require every entry to stay exactly that (still in its
+    /// set, still unreferenced), so the list empties when the codes are removed.
+    /// </summary>
+    public static ImmutableArray<(CodeSet Set, string Constant)> KnownUnproduced { get; } =
+    [];
+
+    public static bool IsKnownUnproduced(CodeSet set, string constant) =>
+        KnownUnproduced.Any(entry => entry.Set == set && entry.Constant == constant);
+}

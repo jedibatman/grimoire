@@ -130,8 +130,8 @@ public sealed class SeededWalkerTests
 
     private static GameState FixtureGame(string seed) => TestGames.New(
         seed,
-        [.. TestCards.FixtureDecks.Select(static (deck, index) => new Seat { PlayerId = "p" + (index + 1).ToString(CultureInfo.InvariantCulture), Library = deck })],
-        TestCards.Bundle(TestCards.FixtureCapabilities));
+        TestCards.FixtureSeats,
+        TestCards.FixtureBundle);
 
     private static GameAction ListAction(string id, ActionInput input) =>
         TestGames.Action(id, "p1", id) with { InputKeys = [input.Key], Inputs = [input] };

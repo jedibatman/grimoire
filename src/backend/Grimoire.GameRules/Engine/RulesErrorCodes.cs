@@ -50,8 +50,6 @@ public static class RulesErrorCodes
 
     public const string DuplicatePlayerId = "duplicate_player_id";
 
-    public const string EmptyLibrary = "empty_library";
-
     public const string EngineBoundActionArg = "engine_bound_action_arg";
 
     public const string GameNotActive = "game_not_active";
@@ -156,8 +154,6 @@ public static class RulesErrorCodes
 
     public const string SummoningSick = "summoning_sick";
 
-    public const string TargetMissing = "target_missing";
-
     public const string TargetPlayerRequired = "target_player_required";
 
     public const string TargetRequired = "target_required";
@@ -227,7 +223,6 @@ public static class RulesErrorCodes
         DuplicateBottomCards,
         DuplicateCommanderDesignationId,
         DuplicatePlayerId,
-        EmptyLibrary,
         EngineBoundActionArg,
         GameNotActive,
         IllegalActionId,
@@ -280,7 +275,6 @@ public static class RulesErrorCodes
         StaleGameState,
         StepBudgetExhausted,
         SummoningSick,
-        TargetMissing,
         TargetPlayerRequired,
         TargetRequired,
         UnauthorizedViewer,

@@ -73,11 +73,12 @@ internal static class TurnTestGames
 
     public static RulesValue TextList(params IEnumerable<string> values) => RulesValue.List(values.Select(static value => (RulesValue)value));
 
-    /// <summary>Asserts a failure with <paramref name="code"/>.</summary>
+    /// <summary>Asserts a failure with <paramref name="code"/>, a code in the closed rules-error set.</summary>
     public static void AssertFails<T>(string code, RulesResult<T> result)
     {
         Assert.False(result.IsSuccess, $"Expected {code}.");
         Assert.Equal(code, result.Error.Code);
+        Assert.Contains(result.Error.Code, RulesErrorCodes.All);
     }
 
     public static T AssertSuccess<T>(RulesResult<T> result)

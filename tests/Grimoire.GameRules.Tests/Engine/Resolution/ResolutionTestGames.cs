@@ -158,7 +158,13 @@ internal static class ResolutionTestGames
 
     public static ImmutableArray<GameEvent> Applied(GameState game, string effect) => EffectEvents(game, "capability_effect_applied", effect);
 
-    public static ImmutableArray<GameEvent> Deferred(GameState game, string effect) => EffectEvents(game, "capability_effect_deferred", effect);
+    /// <summary>The deferred effect events of one kind, each with a reason from the closed deferral set.</summary>
+    public static ImmutableArray<GameEvent> Deferred(GameState game, string effect)
+    {
+        var deferred = EffectEvents(game, "capability_effect_deferred", effect);
+        Assert.All(deferred, static gameEvent => Assert.Contains(Assert.IsType<RulesText>(Detail(gameEvent, "reason")).Value, DeferredEffectReasons.All));
+        return deferred;
+    }
 
     /// <summary>Every state-based action that detached an attachment or put it into a graveyard.</summary>
     public static ImmutableArray<GameEvent> AttachmentActions(GameState game) =>
