@@ -238,6 +238,12 @@ function rowLinkId(id: string): string {
 </template>
 
 <style scoped>
+/* A grid item of the main landmark: without this, a wide table's minimum width widens the page. */
+.decks-page {
+  width: 100%;
+  min-width: 0;
+}
+
 .decks-header {
   display: flex;
   flex-wrap: wrap;

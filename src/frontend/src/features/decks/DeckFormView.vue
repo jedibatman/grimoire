@@ -445,6 +445,12 @@ useFocusRecovery(() => [problem.value, ready.value], pageRoot, heading)
 </template>
 
 <style scoped>
+/* A grid item of the main landmark: without this, a wide table's minimum width widens the page. */
+.deck-form-page {
+  width: 100%;
+  min-width: 0;
+}
+
 .deck-status {
   margin: 1rem 0 0;
   color: var(--muted);
