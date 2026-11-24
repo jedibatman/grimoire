@@ -207,11 +207,27 @@ public sealed class CommanderReadinessValidationTests
     [Fact]
     public void CategoryOnlyEntryNeitherBansNorCountsAsUnresolved()
     {
-        var report = KefnetDeck().Validate(Snapshot(Entry(SolRing, "banned", "category")));
+        var category = Entry(SolRing, "banned", "category") with { OracleCardId = IdOf(SolRing) };
+
+        var report = KefnetDeck().Validate(Snapshot(category));
 
         Assert.Empty(report.Errors);
         Assert.DoesNotContain(Codes.BanlistUnresolvedEntries, CodesOf(report.Warnings));
         Assert.Equal(DeckCommanderValidationStatus.Valid, report.Status);
+    }
+
+    [Theory]
+    [InlineData("unresolved")]
+    [InlineData("ambiguous")]
+    public void UnresolvedEntryNamingADeckCardWarnsWithoutABan(string resolutionStatus)
+    {
+        var unresolved = Entry(SolRing, "banned", resolutionStatus) with { OracleCardId = IdOf(SolRing) };
+
+        var report = KefnetDeck().Validate(Snapshot(unresolved));
+
+        Assert.Empty(report.Errors);
+        var issue = Assert.Single(report.Warnings, static issue => issue.Code == Codes.BanlistUnresolvedEntries);
+        Assert.Equal(1, issue.Count);
     }
 
     [Fact]

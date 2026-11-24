@@ -16,6 +16,7 @@ internal sealed partial class DeckCommanderValidator
     private const string MaybeboardSection = "maybeboard";
     private const string PartnerRole = "partner";
     private const string BannedRestriction = "banned";
+    private const string ResolvedStatus = "resolved";
     private const int MaxCommanderCount = 2;
     private const long CommanderDeckSize = 100;
 
@@ -353,7 +354,7 @@ internal sealed partial class DeckCommanderValidator
 
             var unresolvedCount = banlistSnapshot.Entries.Count(static entry => UnresolvedStatuses.Contains(entry.ResolutionStatus));
             var bannedIds = banlistSnapshot.Entries
-                .Where(static entry => !UnresolvedStatuses.Contains(entry.ResolutionStatus) && entry.RestrictionKind == BannedRestriction)
+                .Where(static entry => entry.ResolutionStatus == ResolvedStatus && entry.RestrictionKind == BannedRestriction)
                 .Select(static entry => entry.OracleCardId)
                 .OfType<Guid>()
                 .ToHashSet();
