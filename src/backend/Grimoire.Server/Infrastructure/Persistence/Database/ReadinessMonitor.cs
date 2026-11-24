@@ -88,7 +88,16 @@ public sealed class ReadinessMonitor(
             return;
         }
 
-        await _stopping.CancelAsync();
+        try
+        {
+            await _stopping.CancelAsync();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Dispose cancels before it disposes, so stopping is already requested.
+            return;
+        }
+
         if (_polling is not null)
         {
             try
