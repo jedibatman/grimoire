@@ -9,7 +9,7 @@ The owner wants to use the rules library as a measurement instrument: have the e
 
 This change is the foundation only: a closed, complete, cause-carrying event model, and declared interaction signatures that give every card in a bundle a static interaction profile. It adds no card support and does not change what any card does.
 
-**Status: drafted 2026-11-24; plan review is recorded in the design.** This change is not a child of `modernize-grimoire-platform`: it migrates nothing and touches only the rules library, its tests, and one documentation paragraph.
+**Status: drafted 2026-11-24; plan review is recorded in the design; cross-change notes refreshed 2026-11-25.** This change stands alone: it touches only the rules library, its tests, and one documentation paragraph. The `modernize-grimoire-platform` program it was drafted beside is archived.
 
 ## What Changes
 
@@ -41,5 +41,5 @@ Left to later changes: a general trigger system and what abilities listen for, p
 - **Public surface:** additive: new types, plus one new property each on `GameEvent`, `GameObject`, and `PlayerState`. `tests/Grimoire.GameRules.Tests/PublicSurface.txt` is updated in the same commits.
 - **Tests:** `tests/Grimoire.GameRules.Tests` only. Behavior tests that assert event sequences, counts, or stack item identifiers are updated with the rules they describe. One pinned vector, the event-chain vector, depends on the event record's shape today; the first slice rewrites it to pin chain extension over raw digests, and no pinned vector changes after that.
 - **Server, frontend, data, stack, OpenAPI:** unchanged. No feature references the new types. `tests/Grimoire.Server.Tests/GameRulesReferenceBoundaryTests.cs` is not edited: the measurement harness that will read these events is a later change and will propose its own consumer boundary.
-- **Other active changes:** none is edited. `migrate-commander-playtesting` builds on the library's public surface and binds the engine version through the bundle digest; the design records why either landing order works and what the second to land must rerun.
+- **Other changes:** none is edited. The playtester (archived `migrate-commander-playtesting`) builds on the library's public surface and binds the engine version through the bundle digest, so this change reruns its walks, redaction checks, and resource suite against `rules-engine-2`. `close-commander-playtest-gaps`, in progress, also adds rules-library behavior; the design records what the second of the two to land must redo.
 - **Documentation:** the rules-library paragraph of `docs/architecture.md`.

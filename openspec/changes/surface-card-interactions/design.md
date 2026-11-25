@@ -46,7 +46,7 @@ Two existing closure tests shape slice A. `EveryCodeIsAssertedByATest` requires 
 
 Because of the literal check described in Context, the inventory in slice A also searches the library for string literals equal to any of the 39 values. A literal that means the event type becomes the constant. A literal that coincides by accident is added to `CoincidentLiterals` with its file; the one known case is the details key `"life_gained"` in `GameState.ResolutionEffects.cs`. No event type is renamed.
 
-*Alternative: a C# enum for event types.* Rejected. It would change the type of a pinned public member that the playtesting plan builds on, and events already carry the snake_case string.
+*Alternative: a C# enum for event types.* Rejected. It would change the type of a pinned public member that the playtester builds on, and events already carry the snake_case string.
 
 ### Decision 2: Other New Vocabularies Are Enums
 
@@ -228,15 +228,18 @@ Signatures and profiles have no version. They are computed from the bundle on de
 
 **The pinned event-chain vector.** `ChainsThreeEventsOverRawDigests` pins three event hashes built through `AppendEvent`, so it depends on the event record's shape, which the spec forbids a pinned value to do. Slice A rewrites it to pin what its name says: `CanonicalHash.ExtendChain` over three fixed raw digests, with no `GameEvent` involved. After that, no pinned vector changes in this change, and one that does signals a mistake in the canonical encoding rules. `Snapshots/SnapshotContractTests` and `Engine/Foundation/FoundationRecordTests` assert the engine version string and are updated in slice B. `SnapshotContractTests` also proves the digest depends on the version by swapping `-1` for `-2`, which the bump would turn into a no-op; slice B changes that swap to a value that differs from the new version.
 
-### Decision 9: Sequencing With Other Active Changes
+### Decision 9: Sequencing With Other Changes
+
+*Refreshed 2026-11-25:* `migrate-decks-and-import`, `migrate-analytics`, `migrate-commander-playtesting`, and `modernize-grimoire-platform` are archived, and `close-commander-playtest-gaps` started. The bullets below keep the original reasoning, with the outcome added.
 
 - **`migrate-decks-and-import`:** references the library for Commander validation only and runs no game. Unaffected.
 - **`migrate-analytics`:** does not reference the library. Unaffected.
-- **`migrate-commander-playtesting`:** its proposal states the rules library is unchanged by that change, and its design routes library changes to "a later change that bumps `EngineVersion`". This is that change. It derives fingerprints from the bundle digest, so it picks up `rules-engine-2` without edits, and it maps its wire types explicitly from the `p1` projection rather than serializing library records. Neither change edits the other's files. Whichever lands second reruns its own seeded walks, its redaction and wire-redaction checks (the two new state fields appear on projected objects and players), and its resource suite, and rebases `PublicSurface.txt` if both touched it. Default: this change does not wait for playtesting.
-- **`modernize-grimoire-platform`:** this change is not a child. It migrates nothing, and the umbrella's remaining scope is its three feature children and the import tool. Task 1.4 asks the umbrella's owner to record this change in its cross-change notes, with the second-to-land rerun obligation above, so the program has one list of what is in flight; this change does not edit the umbrella or the playtesting change.
-- **Shared files:** `docs/architecture.md` is also edited by the umbrella's children; slice E edits only the rules-library paragraph and rebases first. No other shared file is edited. `scripts/naming/terms.json` already lists `src/backend/Grimoire.GameRules*/**` and `tests/Grimoire.GameRules*/**` under `rulesPaths`.
+- **`migrate-commander-playtesting`:** its proposal states the rules library is unchanged by that change, and its design routes library changes to "a later change that bumps `EngineVersion`". This is that change. It derives fingerprints from the bundle digest, so it picks up `rules-engine-2` without edits, and it maps its wire types explicitly from the `p1` projection rather than serializing library records. Neither change edits the other's files. Whichever lands second reruns its own seeded walks, its redaction and wire-redaction checks (the two new state fields appear on projected objects and players), and its resource suite, and rebases `PublicSurface.txt` if both touched it. Default: this change does not wait for playtesting. **Outcome:** playtesting landed first (archived 2026-11-25), so this change is second and owns the reruns (task 6.4).
+- **`modernize-grimoire-platform`:** this change was never a child. The umbrella archived on 2026-11-25 before this change was applied, so task 1.4, which asked to be recorded in its cross-change notes, is retired.
+- **`close-commander-playtest-gaps`** (in progress, 2026-11-25): adds rules-library behavior, the owner's choice to return a commander to the command zone and deterministic AI attack and block decisions, which add `AppendEvent` call sites and may touch `PublicSurface.txt` and the seeded walks. Neither change edits the other's files. Whichever lands second recounts the event inventory (37 types and 47 call sites when this change was drafted), gives every new call site a cause and the complete zone-change, damage, and life events, gives new abilities and effects interaction signatures, rebases `PublicSurface.txt`, and reruns the seeded walks.
+- **Shared files:** `docs/architecture.md` may also be edited by other changes; slice E edits only the rules-library paragraph and rebases first. No other shared file is edited. `scripts/naming/terms.json` already lists `src/backend/Grimoire.GameRules*/**` and `tests/Grimoire.GameRules*/**` under `rulesPaths`.
 
-The work is on branch `plan/surface-card-interactions` in its own worktree, because the main checkout is in active use.
+The plan was drafted on branch `plan/surface-card-interactions` in its own worktree and merged to `main` on 2026-11-25.
 
 ### Decision 10: Slices
 
@@ -291,7 +294,7 @@ Recorded so the boundary of this change is clear; none is a requirement here.
 
 ## Resolved Questions
 
-- **Wait for the playtesting walks?** No. Decision 9.
+- **Wait for the playtesting walks?** No. Decision 9. Playtesting landed first, so task 6.4 reruns them.
 - **Do life payments set the recorded life-loss cause?** Yes, with the `Cost` kind, so a player who pays their last life has an origin. The spec says so.
 
 ## Plan Review Evidence

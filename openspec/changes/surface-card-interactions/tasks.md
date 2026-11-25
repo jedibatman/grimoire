@@ -5,7 +5,7 @@ Status: drafted 2026-11-24 on branch `plan/surface-card-interactions`; plan revi
 - [ ] 1.1 Run `pnpm exec openspec validate surface-card-interactions --strict` and `pnpm run check:openspec`, and inspect the `--deltas-only` output for the five added requirements
 - [ ] 1.2 Confirm `scripts/naming/terms.json` `rulesPaths` still covers `src/backend/Grimoire.GameRules*/**` and `tests/Grimoire.GameRules*/**`, and run `pnpm check:naming`; if a path is missing, stop and route the `terms.json` edit through its owning change
 - [ ] 1.3 Run independent plan review of the proposal, the delta, the design, and this ledger against the rules library source, its tests, and the `mtg-rules-capabilities` and `openspec-change-governance` main specs; fix and rereview material findings until none remain; record each round, including the no-further-material-feedback closeout, in design Plan Review Evidence
-- [ ] 1.4 Ask the owner of `modernize-grimoire-platform` to record this standalone change in that change's cross-change notes, with the obligation that whichever of this change and `migrate-commander-playtesting` lands second reruns its walks, redaction checks, and resource suite (design Decision 9); this change does not edit the umbrella's or the playtesting change's files
+- 1.4 Ask the owner of `modernize-grimoire-platform` to record this standalone change in that change's cross-change notes. **Retired (2026-11-25):** the umbrella and `migrate-commander-playtesting` archived before this change was applied, so there is no cross-change list to join, and the playtesting change landed first. Task 6.4 carries the rerun, and design Decision 9 records the overlap with `close-commander-playtest-gaps`.
 - [ ] 1.5 Get the Repository Owner's approval of the plan and commit it
 
 ## 2. Slice A: Closed Event Type Catalog (No Behavior Change)
@@ -57,7 +57,7 @@ Status: drafted 2026-11-24 on branch `plan/surface-card-interactions`; plan revi
 - [ ] 6.1 Run the performance workload in Release; record the results and the events per action before and after in design Implementation Evidence; stop for the Repository Owner on any budget miss
 - [ ] 6.2 Rebase, then update the rules-library paragraph of `docs/architecture.md` (the closed event catalog, causes, and interaction profiles) and run `pnpm run check:docs`
 - [ ] 6.3 Map every added requirement and scenario to a passing test in design Implementation Evidence, following Decision 11
-- [ ] 6.4 If `migrate-commander-playtesting` has landed, rerun its seeded walks, its redaction and wire-redaction checks, and its resource suite against `rules-engine-2` (design Decision 9)
+- [ ] 6.4 Rerun the playtester's seeded walks, its redaction and wire-redaction checks, and its resource suite against `rules-engine-2`; the playtester (archived `migrate-commander-playtesting`) landed first (design Decision 9)
 - [ ] 6.5 Run `pnpm validate` and `pnpm check:naming`
 - [ ] 6.6 Independent implementation and evidence review across all slices, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
 
