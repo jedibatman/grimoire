@@ -34,6 +34,11 @@ test('a group imports only after every parent group passed verification into the
     checkStepOrder('import', { run: ready, group: 'collection', map, records: { verified: { identity: { passed: true }, catalog: { passed: true } } } }),
     [],
   )
+  // analytics has one parent, identity: the catalog need not be verified first.
+  assert.deepEqual(checkStepOrder('import', { run: ready, group: 'analytics', map, records: { verified: {} } }), [
+    'parent group identity has no passing verification for this database',
+  ])
+  assert.deepEqual(checkStepOrder('import', { run: ready, group: 'analytics', map, records: { verified: { identity: { passed: true } } } }), [])
   assert.match(checkStepOrder('import', { run: ready, group: 'identity', map, records: { imported: { identity: { run: 'x' } } } })[0], /already imported/)
   assert.match(checkStepOrder('import', { run: { ...ready, cleaned: 'now' }, group: 'identity', map })[0], /cleaned up/)
 })
@@ -50,7 +55,7 @@ test('a cleaned run is restored again only with --destination, for a database ho
   assert.deepEqual(checkStepOrder('restore-test', { run: cleaned, destination: 'app', records: { imported: { ...first, decks: { run: '20261125T100000Z' } } }, map }), [
     'the destination holds group decks from run 20261125T100000Z, not 20261124T100000Z',
   ])
-  const everything = { ...first, decks: { run: cleaned.stamp }, banlists: { run: cleaned.stamp } }
+  const everything = { ...first, decks: { run: cleaned.stamp }, banlists: { run: cleaned.stamp }, analytics: { run: cleaned.stamp } }
   assert.match(checkStepOrder('restore-test', { run: cleaned, destination: 'app', records: { imported: everything }, map })[0], /every mapped group is already imported/)
 
   const rehearsal = { ...cleaned, rehearsal: { email: 'owner@example.test', destination: 'validate' } }

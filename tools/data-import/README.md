@@ -2,7 +2,7 @@
 
 ## TL;DR
 
-`node tools/data-import/import.mjs` copies the owner's data from the old database into the app database once, one table group at a time: `backup`, `restore-test`, then `import` and `verify` for `identity`, `catalog`, and `collection` in that order, then `spot-check` and `cleanup`. A later group (`decks`, `banlists`) comes from the same backup: `restore-test --destination` restores the cleaned run's kept dump again, then `import`, `verify`, and `cleanup` run as before. Rows whose parent the destination no longer has (a catalog refresh removed it) get the shape's own delete actions, and the import records each dropped or nulled key. The source is only inspected, copied through a read-only mount while it is stopped, or read in one read-only snapshot while it is running; the import reads only from a restored copy of the backup. Every step refuses to run out of order. No package script, CI job, or app code uses this directory, so deleting it removes the tool. The last change to import or skip its group (`migrate-decks-and-import`, `migrate-analytics`, or `migrate-commander-playtesting`) deletes it, together with the "One-Time Data Import" requirement of `delivery-and-operability`, once the owner confirms every group.
+`node tools/data-import/import.mjs` copies the owner's data from the old database into the app database once, one table group at a time: `backup`, `restore-test`, then `import` and `verify` for `identity`, `catalog`, and `collection` in that order, then `spot-check` and `cleanup`. A later group (`decks`, `banlists`, `analytics`) comes from the same backup: `restore-test --destination` restores the cleaned run's kept dump again, then `import`, `verify`, and `cleanup` run as before. Rows whose parent the destination no longer has (a catalog refresh removed it, or the user is gone) get the shape's own delete actions, and the import records each dropped or nulled key. The source is only inspected, copied through a read-only mount while it is stopped, or read in one read-only snapshot while it is running; the import reads only from a restored copy of the backup. Every step refuses to run out of order. No package script, CI job, or app code uses this directory, so deleting it removes the tool. The last change to import or skip its group (`migrate-decks-and-import`, `migrate-analytics`, or `migrate-commander-playtesting`) deletes it, together with the "One-Time Data Import" requirement of `delivery-and-operability`, once the owner confirms every group.
 
 **Issuer warning.** `verify --group identity` reports, and never fails on, a stored external-identity issuer that differs from `--upstream-issuer`. Such an identity cannot link on external sign-in until a provider whose `Authority` equals that issuer is configured, so read that warning before starting the stack.
 
@@ -19,14 +19,15 @@ Each group imports once into a database, and only after its parent groups passed
 | `collection` | `cards` | `identity`, `catalog` | `shape_versions.collection` = `v1`, plus both parents' shapes |
 | `decks` | `decks`, `deck_entries`, `deck_commanders` | `identity`, `catalog` | `shape_versions.decks` = `v1`, plus both parents' shapes |
 | `banlists` | `mtg_banlist_snapshots`, `mtg_banlist_entries` | `catalog` | `shape_versions.decks` = `v1`, plus the parent's shape |
+| `analytics` | `collection_value_snapshots`, `collection_value_snapshot_positions`, `product_events` | `identity` | `shape_versions.analytics` = `v1`, plus the marker's `manifest_version` = `v1` |
 
 `decks` and `banlists` share one shape and one manifest (`DeckShape.v1.json`); each maps its own tables of it.
 
 The checked-in [table map](tables.json) names, for every table, the source and app tables, the key, each copied column as a `[source, app]` pair, the source columns dropped, the app columns left at their default (`appOnly`), and the references whose parent rows must exist. A reference may also declare its `deleteAction` (`cascade` or `set null`), which must equal the manifest's foreign-key delete action; see [Parents Missing From the Destination](#parents-missing-from-the-destination).
 
 - **Dropped:** `users.analytics_access`; the job-queue identifier columns of `catalog_imports`, `catalog_pricing_refreshes`, and `catalog_refresh_signal_evaluations` (the source's `snapshot_job_id` is dropped even though the app has a column of that name). The app's `job_id` and `snapshot_job_id` stay null.
-- **Copied unchanged:** everything else, including the bcrypt `hashed_password`, external-identity issuers and subjects, the catalog rows (collection and deck rows reference catalog identifiers, so the catalog is copied, not re-imported), and every column of the deck and banlist tables, under its own name.
-- **Pending:** `collection_value_snapshots`, `collection_value_snapshot_positions`, `product_events` (`migrate-analytics`); `mtg_rulesets`, `mtg_rule_entries` (`migrate-commander-playtesting`'s `rules` group, which may skip them and regenerate instead). Each owning change adds its group, with its parents, its missing-parent rule (`refuse` or `omit`), and its references' delete actions, to `tables.json`.
+- **Copied unchanged:** everything else, including the bcrypt `hashed_password`, external-identity issuers and subjects, the catalog rows (collection and deck rows reference catalog identifiers, so the catalog is copied, not re-imported), and every column of the deck, banlist, and analytics tables, under its own name. A position's `catalog_print_id` has no foreign key, so it is copied as it is and never adjusted.
+- **Pending:** `mtg_rulesets`, `mtg_rule_entries` (`migrate-commander-playtesting`'s `rules` group, which may skip them and regenerate instead). The owning change adds its group, with its parents, its missing-parent rule (`refuse` or `omit`), and its references' delete actions, to `tables.json`.
 - **Skipped:** `users_tokens` (users sign in again), every `oauth_` table (the app declares its clients from configuration and issues its own tokens), every job-queue table, and `schema_migrations`.
 
 The tool refuses when a source column of a mapped table is neither copied nor dropped, when a mapped column or table is missing from the source, when a source table that holds rows is neither mapped, pending, nor skipped, and when an app table has a column that is neither copied nor `appOnly`.
@@ -43,6 +44,8 @@ A parent missing from the **destination** is expected for a later group. The own
 | `deck_entries.oracle_card_id`, `deck_commanders.oracle_card_id` (Oracle card gone) | drop the row |
 | `deck_entries.catalog_print_id`, `deck_commanders.catalog_print_id` (print gone) | set the column to null |
 | `mtg_banlist_entries.oracle_card_id` (Oracle card gone) | set the column to null |
+| `collection_value_snapshots.user_id` (user gone) | drop the snapshot, and with it its positions |
+| `product_events.user_id` (user gone) | drop the event |
 
 Inside the import transaction the tool copies the group into temporary staging tables, applies the delete actions table by table in foreign-key order (drops before nulls, and a dropped row's children in the same group follow their own `cascade`), and inserts the staged rows with foreign keys enforced. The import record lists, per table, the rows dropped and nulled and their primary keys, never other row data; the log shows the counts. `verify` replays the same adjustment on the restored copy's side of its digest (it leaves out the dropped keys and nulls the adjusted columns of the listed keys), so both sides digest the same rows.
 
@@ -101,7 +104,7 @@ Restores `source.dump` with `pg_restore --exit-on-error --no-owner --no-privileg
 - no other session is connected;
 - the restored copy still satisfies the table map (`table_map_incomplete`), and no source row's parent is missing from it (`missing_parents`, reported by table and column; every group refuses rather than omits).
 
-The copy session checks the role, lock, other sessions, marker, and emptiness again inside its transaction and refuses with `migration_role`, `database_busy`, `marker_mismatch`, or `group_not_empty`. A group whose tables hold any row is refused, so `decks` must be imported before the owner creates a deck in the app, and `banlists` before any banlist ingest.
+The copy session checks the role, lock, other sessions, marker, and emptiness again inside its transaction and refuses with `migration_role`, `database_busy`, `marker_mismatch`, or `group_not_empty`. A group whose tables hold any row is refused, so `decks` must be imported before the owner creates a deck in the app, `banlists` before any banlist ingest, and `analytics` before any snapshot capture, dashboard load, or product event.
 
 **Copy.** One `psql` session as `grimoire_migrator` runs one transaction: it checks the role, takes the migration advisory lock (`pg_try_advisory_xact_lock`, the key `migrate` holds), refuses with `database_busy` while any other session is connected, checks the marker again, locks the group's tables against writes, and checks they are empty. It creates one temporary staging table per app table (only the mapped columns, with their types, dropped at commit, so app-only columns take their defaults at the insert) and, table by table in foreign-key order, pipes `COPY (SELECT <mapped columns> FROM <source table>) TO STDOUT` from the restored copy into `COPY <staging table> (<mapped columns>) FROM STDIN`. It then applies the declared delete actions to the staged rows ([Parents Missing From the Destination](#parents-missing-from-the-destination)), inserts the staged rows into the app tables in foreign-key order with foreign keys enforced (a unique violation there refuses with `adjustment_collision` when the adjustment nulled a column in that table, and with `unique_violation` otherwise), advances every identity or serial sequence past the largest copied value (the current groups have none), prints the adjustment rows, and commits. `COMMIT` is written only after every step finished, so any failure rolls the group back and leaves its tables empty; the tool reads the counts again and says so.
 
@@ -116,7 +119,7 @@ Runs once per import, with the stack still down (a sign-in changes `users`). For
 - `identity`: pass `--upstream-issuer` with the `Authority` of the configured external provider (`Identity:ExternalProviders:<slug>:Authority`). When no external provider is configured, leave it out. Either way, every stored issuer that differs is logged as a `WARNING` and recorded under `checks.issuer`. It is reported, not failed, because re-importing would copy the same value; but such an identity cannot link on external sign-in until a provider with that `Authority` is configured. With no stored external identities there is nothing to report.
 - `collection` compares every user's copy count and group count (copies grouped by `game`, `name`, `set_code`, `collector_number`, `catalog_print_id`, `finish`, `condition`, and `notes`) between the restored copy and the destination.
 
-`decks` and `banlists` have no group check beyond the counts and digests.
+`decks`, `banlists`, and `analytics` have no group check beyond the counts and digests.
 
 It writes `.tmp/data-import/verified/<marker id>/<group>.json` with the marker identity, counts, and digests, never row data, and exits 1 when anything differs. **Refuses:** a group not imported into this database, an import still in flight ("never recorded its result"; run `discard` and import again), an import whose adjustment report was not read, or a second run for the same import (`verify_preconditions`), and a running stack (`stack_state`).
 
@@ -126,7 +129,7 @@ Runs after the group passed `verify` and the owner started the stack with `pnpm 
 
 - `catalog`: readiness (`/health/ready`) must report catalog `available`.
 - `identity`: `--email` names the account. In a rehearsal the tool always uses the rehearsal account: leave out `--email` or give that account's email. The tool records a digest of its stored hash and its `last_login_at`, then signs in through the app's password-session endpoint (`POST /app-api/account/password-sessions`, with an antiforgery token), because the browser has no password form. It asks for the account's existing password without showing it, or reads the test password from `rehearsal-account.json` in a rehearsal, and never stores it. The check passes when the endpoint answers 200, a sign-in was recorded, and the copied bcrypt hash was replaced by the app's own format. It refuses an account whose hash is no longer bcrypt, because that account already signed in. An account with no password (it signs in by emailed link) is checked instead by a link sign-in the owner makes in the browser, through `/users/log-in` and `/dev/mailbox`; the check passes when the app recorded that sign-in. Run it from a terminal: input that closes before Enter fails the step.
-- `collection`, `decks`, and `banlists`: no spot check; `verify` covers them.
+- `collection`, `decks`, `banlists`, and `analytics`: no spot check; `verify` covers them.
 
 Each attempt writes `.tmp/data-import/spot-checked/<marker id>/<group>.json`; a failed check can be run again.
 
@@ -192,13 +195,13 @@ This is task 6.3 of `establish-canonical-app`. It runs only after the owner's ex
 
 This is task 7.3 of `migrate-decks-and-import` for `decks` and `banlists`; `migrate-analytics` runs its `analytics` group the same way. It imports into the database that already holds `identity`, `catalog`, and `collection`, from the run that imported them (the `establish-canonical-app` task 6.3 run, whose `source.dump` was kept), and runs only after the rehearsal and the owner's explicit go-ahead. The source is not backed up again, and nothing here touches `grimoire-db-1`.
 
-1. Stop `web` and `worker`, so `db` is up and `migrate` has completed (it creates the deck shape on start):
+1. Stop `web` and `worker`, so `db` is up and `migrate` has completed (it creates the deck and analytics shapes on start):
 
    ```sh
    docker stop grimoire-app-web-1 grimoire-app-worker-1
    ```
 
-   Each group's tables must still be empty: import `decks` before creating a deck in the app, and `banlists` before any banlist ingest.
+   Each group's tables must still be empty: import `decks` before creating a deck in the app, `banlists` before any banlist ingest, and `analytics` before any snapshot capture, dashboard load, or product event.
 2. Restore the kept run again:
 
    ```sh
@@ -212,10 +215,12 @@ This is task 7.3 of `migrate-decks-and-import` for `decks` and `banlists`; `migr
    node tools/data-import/import.mjs verify --group decks --destination app
    node tools/data-import/import.mjs import --group banlists --destination app
    node tools/data-import/import.mjs verify --group banlists --destination app
+   node tools/data-import/import.mjs import --group analytics --destination app
+   node tools/data-import/import.mjs verify --group analytics --destination app
    ```
 
-   Each import logs the rows it dropped or nulled because their user, Oracle card, or print is gone from the app; the import record keeps their keys. An `adjustment_collision` refusal changed nothing and stops for the owner's decision. If a verification fails, run `discard --group <group> --destination app`, find the cause, and import it again.
-4. Start the stack with `pnpm start`. `verify` covers both groups, so there is no `spot-check`; once the deck pages are on `main`, open the deck list and one deck.
+   `analytics` needs only `identity` verified, so it can run without the deck groups. Each import logs the rows it dropped or nulled because their user, Oracle card, or print is gone from the app; the import record keeps their keys. An `adjustment_collision` refusal changed nothing and stops for the owner's decision. If a verification fails, run `discard --group <group> --destination app`, find the cause, and import it again.
+4. Start the stack with `pnpm start`. `verify` covers every later group, so there is no `spot-check`; once the deck pages are on `main`, open the deck list and one deck.
 5. Remove the scratch copy:
 
    ```sh
@@ -228,7 +233,7 @@ This is task 7.3 of `migrate-decks-and-import` for `decks` and `banlists`; `migr
 
 Task 6.2 runs the same sequence with `--destination validate` against a clean `grimoire-validate` project. Its step 1 is `pnpm reset --profile validate` (the validate volumes are disposable) or, on a project that was never started, `pnpm start --profile validate`, then `docker stop grimoire-validate-web-1 grimoire-validate-worker-1` (Compose names each container `<project>-<service>-1`). It uses `restore-test --rehearsal --rehearsal-user <email> --destination validate`, and ends with `cleanup` and `pnpm reset --profile validate`. Because records are kept per database marker, the rehearsal's records never satisfy a parent check or block `verify` for `grimoire-app`.
 
-A later-group rehearsal (task 7.2 of `migrate-decks-and-import`) imports and verifies the first groups, runs `cleanup`, then restores the run again with `restore-test --run <stamp> --rehearsal --rehearsal-user <email> --destination validate` and imports and verifies the later groups. To exercise the adjustments it first deletes, as the migration role, catalog rows the rehearsal's decks and banlist entries reference.
+A later-group rehearsal (task 7.2 of `migrate-decks-and-import`) imports and verifies the first groups, runs `cleanup`, then restores the run again with `restore-test --run <stamp> --rehearsal --rehearsal-user <email> --destination validate` and imports and verifies the later groups. To exercise the adjustments it first deletes, as the migration role, catalog rows the rehearsal's decks and banlist entries reference; `migrate-analytics` task 6.2 deletes one user that owns snapshots and events, and checks that the import drops and reports that user's rows.
 
 ## Assumptions
 

@@ -285,8 +285,8 @@ test('import refuses a rehearsal run into grimoire-app, any other destination, p
   await refusal(importGroup({ group: 'identity', destination: 'grimoire' }, session(context.world, context.handler, context.root).deps), 'destination_not_allowed')
   await refusal(importGroup({ group: 'identity', destination: 'grimoire-app-db' }, session(context.world, context.handler, context.root).deps), 'destination_not_allowed')
   await assert.rejects(
-    importGroup({ group: 'analytics', destination: 'validate' }, session(context.world, context.handler, context.root).deps),
-    /group analytics is pending; migrate-analytics adds it/,
+    importGroup({ group: 'rules', destination: 'validate' }, session(context.world, context.handler, context.root).deps),
+    /group rules is pending; migrate-commander-playtesting adds it/,
   )
   await cleanup({}, session(context.world, context.handler, context.root).deps)
   await assert.rejects(importGroup({ group: 'identity', destination: 'validate' }, session(context.world, context.handler, context.root).deps), /was cleaned up/)
@@ -495,7 +495,7 @@ test('discard deletes a group that failed verification so it can be imported aga
   assert.match(script, /pg_try_advisory_xact_lock/)
   assert.deepEqual(
     [...script.matchAll(/DELETE FROM public\."([^"]+)"/g)].map((match) => match[1]),
-    ['deck_commanders', 'deck_entries', 'decks', 'cards', 'external_identities', 'users'],
+    ['product_events', 'collection_value_snapshot_positions', 'collection_value_snapshots', 'deck_commanders', 'deck_entries', 'decks', 'cards', 'external_identities', 'users'],
   )
   assert.equal(deps.store.readRecord('imported', MARKER_ID, 'identity'), null)
   assert.equal(context.world.rows.users, 0)
@@ -678,6 +678,11 @@ const DECK_COUNTS = {
   'public.mtg_banlist_snapshots': 1,
   'public.mtg_banlist_entries': 3,
 }
+const ANALYTICS_COUNTS = {
+  'public.collection_value_snapshots': 3,
+  'public.collection_value_snapshot_positions': 6,
+  'public.product_events': 4,
+}
 const REHEARSAL = { rehearsal: true, rehearsalUser: 'owner@example.test', destination: 'validate' }
 /** A call that creates a scratch object or restores into one. */
 const RESTORE_CALLS = (call) =>
@@ -686,7 +691,7 @@ const RESTORE_CALLS = (call) =>
 /** The owner's first run: identity, catalog, and collection imported and verified from one backup, then cleaned up. */
 async function firstGroupsCleaned({ rehearsal = false } = {}) {
   const { world, handler } = fakeWorld()
-  Object.assign(world.counts, DECK_COUNTS)
+  Object.assign(world.counts, DECK_COUNTS, ANALYTICS_COUNTS)
   const first = session(world, handler)
   const raws = [first.raw]
   const next = () => {
@@ -727,7 +732,7 @@ test('a cleaned run is restored again from its kept dump, and the later groups i
   assert.ok(!raw.calls.some(touchesSource), 'restoring again never touches the source')
   assert.ok(logs.some((line) => /Restored again from the kept dump for the groups not yet imported into grimoire-validate/.test(line)))
 
-  for (const group of ['decks', 'banlists']) {
+  for (const group of ['decks', 'banlists', 'analytics']) {
     const step = session(context.world, context.handler, context.root)
     const record = await importGroup({ group, destination: 'validate' }, step.deps)
     assert.equal(record.run, STAMP, group)
@@ -736,6 +741,11 @@ test('a cleaned run is restored again from its kept dump, and the later groups i
   }
   assert.deepEqual(deps.store.readRecord('imported', MARKER_ID, 'decks').rows, { decks: 2, deck_entries: 4, deck_commanders: 2 })
   assert.deepEqual(deps.store.readRecord('imported', MARKER_ID, 'banlists').rows, { mtg_banlist_snapshots: 1, mtg_banlist_entries: 3 })
+  assert.deepEqual(deps.store.readRecord('imported', MARKER_ID, 'analytics').rows, {
+    collection_value_snapshots: 3,
+    collection_value_snapshot_positions: 6,
+    product_events: 4,
+  })
 
   // Restored again, the run is no longer cleaned: restore-test refuses it until cleanup runs.
   await refusal(restoreTest({ destination: 'validate' }, context.next()), 'step_order')
@@ -772,6 +782,7 @@ test('restoring a cleaned run again needs --destination, and each refusal change
         store.removeRecord('imported', MARKER_ID, 'decks')
         store.writeRecord('imported', MARKER_ID, 'decks', { group: 'decks', run: STAMP, state: 'imported' })
         store.writeRecord('imported', MARKER_ID, 'banlists', { group: 'banlists', run: STAMP, state: 'imported' })
+        store.writeRecord('imported', MARKER_ID, 'analytics', { group: 'analytics', run: STAMP, state: 'imported' })
       },
       'step_order',
       /every mapped group is already imported into the destination/,
@@ -798,6 +809,7 @@ test('restoring a cleaned run again needs --destination, and each refusal change
   const store = session(context.world, context.handler, context.root).deps.store
   store.removeRecord('imported', MARKER_ID, 'decks')
   store.removeRecord('imported', MARKER_ID, 'banlists')
+  store.removeRecord('imported', MARKER_ID, 'analytics')
   writeFileSync(store.runFile(STAMP, 'source.dump'), '')
   const { deps, raw } = session(context.world, context.handler, context.root)
   await refusal(restoreTest({ destination: 'validate' }, deps), 'dump_changed')
@@ -966,6 +978,104 @@ test('the deck groups still refuse source-missing parents, a non-empty table, a 
   }
   const fresh = await restored()
   await assert.rejects(importGroup({ group: 'banlists', destination: 'validate' }, session(fresh.world, fresh.handler, fresh.root).deps), /parent group catalog has no passing verification/)
+})
+
+test('analytics drops a user missing from the destination with that user\'s snapshots, positions, and events, reports their keys, and verify passes', async () => {
+  const context = await firstGroupsCleaned()
+  await restoreTest({ destination: 'validate' }, context.next())
+  context.world.adjustments = [
+    { table: 'collection_value_snapshots', column: 'user_id', action: 'dropped', key: 's2' },
+    { table: 'collection_value_snapshot_positions', column: 'snapshot_id', action: 'dropped', key: 'p3' },
+    { table: 'collection_value_snapshot_positions', column: 'snapshot_id', action: 'dropped', key: 'p4' },
+    { table: 'product_events', column: 'user_id', action: 'dropped', key: 'v2' },
+  ]
+  const { deps, raw, logs } = session(context.world, context.handler, context.root)
+  const record = await importGroup({ group: 'analytics', destination: 'validate' }, deps)
+  assert.deepEqual(record.adjustments, [
+    { table: 'collection_value_snapshots', dropped: 1, droppedKeys: ['s2'], nulled: 0, nulledKeys: {} },
+    { table: 'collection_value_snapshot_positions', dropped: 2, droppedKeys: ['p3', 'p4'], nulled: 0, nulledKeys: {} },
+    { table: 'product_events', dropped: 1, droppedKeys: ['v2'], nulled: 0, nulledKeys: {} },
+  ])
+  assert.deepEqual(record.rows, { collection_value_snapshots: 2, collection_value_snapshot_positions: 4, product_events: 3 })
+  assert.deepEqual(deps.store.readRecord('imported', MARKER_ID, 'analytics').adjustments, record.adjustments)
+  assert.ok(
+    logs.some((line) =>
+      line.startsWith(
+        'Adjusted for parents missing from the destination: collection_value_snapshots dropped 1, nulled 0; collection_value_snapshot_positions dropped 2, nulled 0; product_events dropped 1, nulled 0.',
+      ),
+    ),
+    logs.join('\n'),
+  )
+  const stream = raw.calls.find((call) => call.kind === 'stream')
+  assert.deepEqual(
+    stream.parts.filter((part) => typeof part !== 'string').map((part) => /FROM public\."([^"]+)" AS t/.exec(part.args.at(-1))[1]),
+    ['collection_value_snapshots', 'collection_value_snapshot_positions', 'product_events'],
+    'the copy runs in foreign-key order',
+  )
+  assert.match(stream.parts.at(-1), /DELETE FROM pg_temp\."import_stage_product_events" AS t WHERE t\."user_id" IS NOT NULL AND NOT EXISTS \(SELECT 1 FROM public\."users"/)
+
+  const checked = session(context.world, context.handler, context.root)
+  const report = await verify({ group: 'analytics', destination: 'validate' }, checked.deps)
+  assert.equal(report.passed, true)
+  assert.deepEqual(
+    report.tables.map((table) => [table.table, table.sourceRows, table.destinationRows, table.adjusted]),
+    [
+      ['collection_value_snapshots', 2, 2, { dropped: 1, nulled: 0 }],
+      ['collection_value_snapshot_positions', 4, 4, { dropped: 2, nulled: 0 }],
+      ['product_events', 3, 3, { dropped: 1, nulled: 0 }],
+    ],
+  )
+  const sourcePositions = checked.raw.calls.find(
+    (call) => call.args.includes('grimoire-import-source-20261124T100000Z') && call.input?.includes('FROM public."collection_value_snapshot_positions" AS t'),
+  ).input
+  assert.match(sourcePositions, /WHERE NOT \(t\."id"::text::text = ANY\(ARRAY\['p3', 'p4'\]::text\[\]\)\)/)
+  assert.ok(!JSON.stringify(report).includes('p3'), 'the verification report records counts and digests, not keys')
+
+  // A second import refuses: the group is already imported, and its tables hold rows.
+  await assert.rejects(importGroup({ group: 'analytics', destination: 'validate' }, context.next()), /already imported/)
+})
+
+test('analytics refuses a source column the map does not list, a source-missing user, a non-empty table, a missing shape, and an unverified identity', async () => {
+  const cases = [
+    [
+      'unlisted source column',
+      (world) =>
+        (world.sourceSchema = world.sourceSchema.map((table) => (table.table === 'product_events' ? { ...table, columns: [...table.columns, 'session_id'] } : table))),
+      'table_map_incomplete',
+      /source column product_events\.session_id is neither copied nor dropped/,
+    ],
+    [
+      'source-missing user',
+      (world) => (world.missing = [{ table: 'product_events', column: 'user_id', parent: 'users', missing: 2 }]),
+      'missing_parents',
+      /2 product_events row\(s\) reference a missing users row through user_id/,
+    ],
+    ['an event already there', (world) => (world.rows.product_events = 1), 'import_preconditions', /group_not_empty: product_events holds 1 row/],
+    [
+      'analytics shape absent',
+      (world) => (world.facts.shapeVersions = { catalog: 'v1', collection: 'v1', decks: 'v1' }),
+      'import_preconditions',
+      /analytics shape: shape_versions\.analytics is absent, but this tool was written for v1/,
+    ],
+  ]
+  for (const [label, arrange, reason, message] of cases) {
+    const context = await firstGroupsCleaned()
+    await restoreTest({ destination: 'validate' }, context.next())
+    arrange(context.world)
+    const { deps, raw } = session(context.world, context.handler, context.root)
+    await assert.rejects(importGroup({ group: 'analytics', destination: 'validate' }, deps), (error) => {
+      assert.equal(error.reason, reason, label)
+      assert.match(error.message, message, label)
+      return true
+    })
+    assert.ok(!raw.calls.some((call) => call.kind === 'stream'), label)
+    assert.equal(deps.store.readRecord('imported', MARKER_ID, 'analytics'), null, label)
+  }
+  const fresh = await restored()
+  await assert.rejects(
+    importGroup({ group: 'analytics', destination: 'validate' }, session(fresh.world, fresh.handler, fresh.root).deps),
+    /parent group identity has no passing verification/,
+  )
 })
 
 test('an import whose adjustment report was not read is recorded, and verify refuses it until it is discarded', async () => {

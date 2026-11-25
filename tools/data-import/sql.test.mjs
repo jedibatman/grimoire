@@ -142,6 +142,22 @@ test('the decks session applies each declared delete action to the staged rows, 
   assert.match(banlists, /UPDATE pg_temp\."import_stage_mtg_banlist_entries" AS t SET "oracle_card_id" = NULL WHERE t\."oracle_card_id" IS NOT NULL AND NOT EXISTS \(SELECT 1 FROM public\."catalog_oracle_cards"/)
 })
 
+test('the analytics session drops a missing user\'s snapshots and events, and the dropped snapshots\' positions, before any insert', () => {
+  const tail = importParts({ markerId: MARKER, entries: tablesOf(map, 'analytics'), map }).at(-1)
+  const changes = [...tail.matchAll(/WITH changed AS \((DELETE FROM|UPDATE) pg_temp\."import_stage_([^"]+)" AS t (?:SET "[^"]+" = NULL )?WHERE t\."([^"]+)" IS NOT NULL AND NOT EXISTS \(SELECT 1 FROM ([^ ]+) AS p/g)].map(
+    (match) => `${match[1] === 'UPDATE' ? 'null' : 'drop'} ${match[2]}.${match[3]} in ${match[4]}`,
+  )
+  assert.deepEqual(changes, [
+    'drop collection_value_snapshots.user_id in public."users"',
+    'drop collection_value_snapshot_positions.snapshot_id in pg_temp."import_stage_collection_value_snapshots"',
+    'drop product_events.user_id in public."users"',
+  ])
+  assert.match(tail, /SELECT 'collection_value_snapshot_positions', 'snapshot_id', 'dropped', changed\.k FROM changed;/)
+  assert.ok(tail.lastIndexOf('WITH changed AS') < tail.indexOf('INSERT INTO public."collection_value_snapshots"'))
+  assert.ok(tail.indexOf('INSERT INTO public."collection_value_snapshots"') < tail.indexOf('INSERT INTO public."collection_value_snapshot_positions"'))
+  assert.doesNotMatch(tail, /catalog_prints/, 'a position\'s print has no foreign key, so nothing adjusts it')
+})
+
 test('staging tables hold only the mapped columns, so an app-only column takes its default at the insert', () => {
   for (const group of Object.keys(map.groups)) {
     for (const entry of tablesOf(map, group)) {

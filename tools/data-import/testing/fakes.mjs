@@ -127,7 +127,7 @@ export function fakeWorld(overrides = {}) {
       serverIdentity: '7412345678901234567',
       database: 'grimoire',
       marker: { markerId: MARKER_ID, serverIdentity: '7412345678901234567', database: 'grimoire', manifestVersion: 'v1' },
-      shapeVersions: { catalog: 'v1', collection: 'v1', decks: 'v1' },
+      shapeVersions: { catalog: 'v1', collection: 'v1', decks: 'v1', analytics: 'v1' },
       otherSessions: 0,
     },
     // The adjustment rows the import session prints ({ table, column, action, key }); dropped

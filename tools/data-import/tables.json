@@ -30,6 +30,12 @@
       "owner": "migrate-decks-and-import",
       "shape": { "from": "shape_versions", "name": "decks", "version": "v1" },
       "missingParents": "refuse"
+    },
+    "analytics": {
+      "parents": ["identity"],
+      "owner": "migrate-analytics",
+      "shape": { "from": "shape_versions", "name": "analytics", "version": "v1" },
+      "missingParents": "refuse"
     }
   },
   "tables": [
@@ -409,12 +415,85 @@
         { "column": "banlist_snapshot_id", "table": "mtg_banlist_snapshots", "parentColumn": "id", "deleteAction": "cascade" },
         { "column": "oracle_card_id", "table": "catalog_oracle_cards", "parentColumn": "id", "deleteAction": "set null" }
       ]
+    },
+    {
+      "group": "analytics",
+      "source": "collection_value_snapshots",
+      "app": "collection_value_snapshots",
+      "key": ["id"],
+      "columns": [
+        ["id", "id"],
+        ["snapshot_date", "snapshot_date"],
+        ["capture_source", "capture_source"],
+        ["total_value_usd", "total_value_usd"],
+        ["total_copies", "total_copies"],
+        ["unique_cards", "unique_cards"],
+        ["priced_groups", "priced_groups"],
+        ["missing_finish_groups", "missing_finish_groups"],
+        ["missing_price_groups", "missing_price_groups"],
+        ["user_id", "user_id"],
+        ["inserted_at", "inserted_at"],
+        ["updated_at", "updated_at"]
+      ],
+      "dropped": [],
+      "appOnly": [],
+      "references": [
+        { "column": "user_id", "table": "users", "parentColumn": "id", "deleteAction": "cascade" }
+      ]
+    },
+    {
+      "group": "analytics",
+      "source": "collection_value_snapshot_positions",
+      "app": "collection_value_snapshot_positions",
+      "key": ["id"],
+      "columns": [
+        ["id", "id"],
+        ["position_key", "position_key"],
+        ["game", "game"],
+        ["name", "name"],
+        ["set_code", "set_code"],
+        ["collector_number", "collector_number"],
+        ["catalog_print_id", "catalog_print_id"],
+        ["finish", "finish"],
+        ["condition", "condition"],
+        ["notes", "notes"],
+        ["copy_count", "copy_count"],
+        ["valuation_status", "valuation_status"],
+        ["unit_price_usd", "unit_price_usd"],
+        ["estimated_value_usd", "estimated_value_usd"],
+        ["snapshot_id", "snapshot_id"],
+        ["inserted_at", "inserted_at"]
+      ],
+      "dropped": [],
+      "appOnly": [],
+      "references": [
+        { "column": "snapshot_id", "table": "collection_value_snapshots", "parentColumn": "id", "deleteAction": "cascade" }
+      ]
+    },
+    {
+      "group": "analytics",
+      "source": "product_events",
+      "app": "product_events",
+      "key": ["id"],
+      "columns": [
+        ["id", "id"],
+        ["event_name", "event_name"],
+        ["surface", "surface"],
+        ["device_class", "device_class"],
+        ["acquisition_context", "acquisition_context"],
+        ["value_intent", "value_intent"],
+        ["metadata", "metadata"],
+        ["user_id", "user_id"],
+        ["inserted_at", "inserted_at"]
+      ],
+      "dropped": [],
+      "appOnly": [],
+      "references": [
+        { "column": "user_id", "table": "users", "parentColumn": "id", "deleteAction": "cascade" }
+      ]
     }
   ],
   "pending": [
-    { "source": "collection_value_snapshots", "group": "analytics", "owner": "migrate-analytics" },
-    { "source": "collection_value_snapshot_positions", "group": "analytics", "owner": "migrate-analytics" },
-    { "source": "product_events", "group": "analytics", "owner": "migrate-analytics" },
     { "source": "mtg_rulesets", "group": "rules", "owner": "migrate-commander-playtesting" },
     { "source": "mtg_rule_entries", "group": "rules", "owner": "migrate-commander-playtesting" }
   ],
