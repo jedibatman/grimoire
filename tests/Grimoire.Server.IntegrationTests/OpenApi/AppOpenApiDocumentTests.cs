@@ -24,6 +24,7 @@ public sealed class AppOpenApiDocumentTests
         "/app-api/account/password-sessions",
         "/app-api/account/session",
         "/app-api/account/settings",
+        "/app-api/admin/analytics/usage",
         "/app-api/admin/catalog/mtg/import",
         "/app-api/admin/catalog/mtg/pricing-refresh",
         "/app-api/admin/operations/console",
@@ -32,6 +33,8 @@ public sealed class AppOpenApiDocumentTests
         "/app-api/admin/operations/jobs/{id}/retry",
         "/app-api/admin/product-access/lookup",
         "/app-api/admin/product-access/users/{userId}",
+        "/app-api/analytics/dashboard",
+        "/app-api/analytics/events",
         "/app-api/catalog/mtg/cards",
         "/app-api/catalog/mtg/cards/{id}",
         "/app-api/catalog/mtg/cards/{id}/prints",
@@ -71,7 +74,7 @@ public sealed class AppOpenApiDocumentTests
     }
 
     [Fact]
-    public void DocumentCoversOnlyAccountAdminCatalogCollectionDecksSignInAndHealthOperations()
+    public void DocumentCoversOnlyAccountAdminAnalyticsCatalogCollectionDecksSignInAndHealthOperations()
     {
         using var document = AppOpenApiDocument.Load();
         var paths = document.RootElement
@@ -120,6 +123,12 @@ public sealed class AppOpenApiDocumentTests
                 else if (path.Name.StartsWith("/app-api/decks", StringComparison.Ordinal))
                 {
                     Assert.Equal(["Decks"], tags);
+                    Assert.False(operation.Value.TryGetProperty("security", out _), $"{path.Name} is session-only.");
+                    Assert.Contains("503", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
+                }
+                else if (path.Name.StartsWith("/app-api/analytics/", StringComparison.Ordinal))
+                {
+                    Assert.Equal(["Analytics"], tags);
                     Assert.False(operation.Value.TryGetProperty("security", out _), $"{path.Name} is session-only.");
                     Assert.Contains("503", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
                 }
@@ -330,6 +339,9 @@ public sealed class AppOpenApiDocumentTests
             ["delete /app-api/account/external-identities/{id} 409"] =
                 ["urn:grimoire:problem:principal-changed", "urn:grimoire:problem:last-sign-in-method"],
             ["delete /app-api/account/external-identities/{id} 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["get /app-api/admin/analytics/usage 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/admin/analytics/usage 403"] = ["urn:grimoire:problem:forbidden"],
+            ["get /app-api/admin/analytics/usage 503"] = ["urn:grimoire:problem:analytics-unavailable", "urn:grimoire:problem:identity-unavailable"],
             ["post /app-api/admin/catalog/mtg/import 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
             ["post /app-api/admin/catalog/mtg/import 401"] = ["urn:grimoire:problem:unauthenticated"],
             ["post /app-api/admin/catalog/mtg/import 403"] = ["urn:grimoire:problem:forbidden"],
@@ -376,6 +388,16 @@ public sealed class AppOpenApiDocumentTests
             ["patch /app-api/admin/product-access/users/{userId} 409"] = ["urn:grimoire:problem:principal-changed"],
             ["patch /app-api/admin/product-access/users/{userId} 413"] = ["urn:grimoire:problem:payload-too-large"],
             ["patch /app-api/admin/product-access/users/{userId} 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["post /app-api/analytics/dashboard 400"] = ["urn:grimoire:problem:antiforgery"],
+            ["post /app-api/analytics/dashboard 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["post /app-api/analytics/dashboard 403"] = ["urn:grimoire:problem:forbidden"],
+            ["post /app-api/analytics/dashboard 409"] = ["urn:grimoire:problem:principal-changed"],
+            ["post /app-api/analytics/dashboard 503"] = ["urn:grimoire:problem:analytics-unavailable", "urn:grimoire:problem:identity-unavailable"],
+            ["post /app-api/analytics/events 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
+            ["post /app-api/analytics/events 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["post /app-api/analytics/events 409"] = ["urn:grimoire:problem:principal-changed"],
+            ["post /app-api/analytics/events 413"] = ["urn:grimoire:problem:payload-too-large"],
+            ["post /app-api/analytics/events 503"] = ["urn:grimoire:problem:analytics-unavailable", "urn:grimoire:problem:identity-unavailable"],
             ["get /app-api/catalog/mtg/cards 400"] = ["urn:grimoire:problem:validation"],
             ["get /app-api/catalog/mtg/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
             ["get /app-api/catalog/mtg/cards 503"] =

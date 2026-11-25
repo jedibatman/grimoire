@@ -31,6 +31,7 @@ internal static class OpenApiDocuments
     public const string PublicDocumentName = "public";
     public const string AccountTag = "Account";
     public const string AdminTag = "Admin";
+    public const string AnalyticsTag = "Analytics";
     public const string CatalogTag = "Catalog";
     public const string CollectionTag = "Collection";
     public const string DecksTag = "Decks";
@@ -46,7 +47,7 @@ internal static class OpenApiDocuments
     private const string DocumentTitle = "Grimoire Application API";
     private const string DocumentVersion = "1";
     private const string DocumentDescription =
-        "Grimoire application operations. Operations tagged Account, Catalog, Collection, and Decks serve " +
+        "Grimoire application operations. Operations tagged Account, Analytics, Catalog, Collection, and Decks serve " +
         "the first-party browser under /app-api. Operations tagged ExternalSignIn are browser " +
         "form posts and redirects under /auth for upstream OpenID Connect providers. None of them is part " +
         "of the versioned /api/v1 contract, which the public document at /api/openapi describes.";
@@ -96,7 +97,12 @@ internal static class OpenApiDocuments
                     new()
                     {
                         Name = AdminTag,
-                        Description = "Internal-administrator catalog operations for the signed-in browser: the operator console, imports, pricing, and job recovery. Not /api/v1."
+                        Description = "Internal-administrator catalog operations for the signed-in browser: the operator console, imports, pricing, job recovery, product access, and analytics usage. Not /api/v1."
+                    },
+                    new()
+                    {
+                        Name = AnalyticsTag,
+                        Description = "The signed-in user's analytics for the browser: the dashboard and product events. Not /api/v1."
                     },
                     new()
                     {

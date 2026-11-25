@@ -3,13 +3,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Grimoire.Server.Features.Operations.Internal.Jobs;
 
-internal sealed class JobReader(OperationsContexts contexts) : IJobReader
+/// <summary>
+/// Job summaries from <c>grimoire_operations.jobs</c>, with a redacted kind's arguments and
+/// partition key masked.
+/// </summary>
+internal sealed class JobReader(OperationsContexts contexts, JobKindCatalog catalog) : IJobReader
 {
     public async Task<JobSummary?> GetAsync(long jobId, CancellationToken cancellationToken)
     {
         await using var context = await contexts.CreateAsync(cancellationToken);
         var row = await context.Jobs.AsNoTracking().SingleOrDefaultAsync(job => job.Id == jobId, cancellationToken);
-        return row is null ? null : JobRows.ToSummary(row);
+        return row is null ? null : JobRows.ToSummary(row, catalog);
     }
 
     public async Task<IReadOnlyList<JobSummary>> ListAsync(JobListQuery query, CancellationToken cancellationToken)
@@ -40,7 +44,7 @@ internal sealed class JobReader(OperationsContexts contexts) : IJobReader
             .ThenByDescending(job => job.Id)
             .Take(limit)
             .ToListAsync(cancellationToken);
-        return [.. rows.Select(JobRows.ToSummary)];
+        return [.. rows.Select(row => JobRows.ToSummary(row, catalog))];
     }
 
     public async Task<int> CountAsync(string kind, string state, CancellationToken cancellationToken)

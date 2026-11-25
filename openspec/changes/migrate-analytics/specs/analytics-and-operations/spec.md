@@ -66,7 +66,7 @@ After every committed collection create, update, or delete, the analytics featur
 
 ### Requirement: Snapshot Capture Retry Job
 
-When a post-mutation capture fails, the analytics feature SHALL enqueue, in its own transaction, one `analytics.snapshot_capture` Operations job on its own queue `analytics` with version 1 arguments naming the owner, the snapshot date, and the original capture source, and with unique key `{owner}:{snapshot date}` so that repeated failures for one owner and date share one incomplete job. The kind SHALL allow five attempts and MUST NOT be eligible for administrator retry, cancel, or the stale scan. The worker runtime SHALL be able to run the handler, including the collection reader and the catalog valuation it depends on. Job listings in the console and the jobs command, and Operations job diagnostics, MUST show the kind's arguments and unique key only as redacted, and the errors the handler records MUST be fixed stage names, so that no owner identifier leaves the database through them. The handler SHALL:
+When a post-mutation capture fails, the analytics feature SHALL enqueue, in its own transaction, one `analytics.snapshot_capture` Operations job on its own queue `analytics` with version 1 arguments naming the owner, the snapshot date, and the original capture source, and with unique key `{owner}:{snapshot date}` so that repeated failures for one owner and date share one incomplete job. The kind SHALL allow five attempts and MUST NOT be eligible for administrator retry, cancel, or the stale scan. The worker runtime SHALL be able to run the handler, including the collection reader and the catalog valuation it depends on. Job listings in the console and the jobs command, and Operations job diagnostics, MUST NOT show the kind's arguments or unique key except as redacted, and the errors the handler records MUST be fixed stage names, so that no owner identifier leaves the database through them. The handler SHALL:
 
 - complete without capturing when the snapshot date is no longer the current UTC date;
 - complete without capturing when the owner no longer exists;
@@ -98,7 +98,7 @@ A failure to enqueue the retry MUST be logged and MUST NOT fail the collection m
 #### Scenario: List a retry job without its owner
 
 - **WHEN** an operator lists recent jobs through the jobs command while an `analytics.snapshot_capture` job exists
-- **THEN** the listing shows that job's kind, queue, and state, and shows its arguments and unique key only as redacted
+- **THEN** the listing shows that job's kind, queue, and state, and does not show its arguments or unique key
 
 #### Scenario: Refuse administrator recovery of a retry
 

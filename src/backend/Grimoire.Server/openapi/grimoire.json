@@ -2,7 +2,7 @@
   "openapi": "3.1.2",
   "info": {
     "title": "Grimoire Application API",
-    "description": "Grimoire application operations. Operations tagged Account, Catalog, Collection, and Decks serve the first-party browser under /app-api. Operations tagged ExternalSignIn are browser form posts and redirects under /auth for upstream OpenID Connect providers. None of them is part of the versioned /api/v1 contract, which the public document at /api/openapi describes.",
+    "description": "Grimoire application operations. Operations tagged Account, Analytics, Catalog, Collection, and Decks serve the first-party browser under /app-api. Operations tagged ExternalSignIn are browser form posts and redirects under /auth for upstream OpenID Connect providers. None of them is part of the versioned /api/v1 contract, which the public document at /api/openapi describes.",
     "version": "1"
   },
   "paths": {
@@ -1100,6 +1100,67 @@
         }
       }
     },
+    "/app-api/admin/analytics/usage": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Load product-event and snapshot usage for the operator console",
+        "operationId": "LoadAdminAnalyticsUsage",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsUsageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Forbidden. Problem types: urn:grimoire:problem:forbidden.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:forbidden"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:analytics-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:analytics-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
     "/app-api/admin/catalog/mtg/import": {
       "post": {
         "tags": [
@@ -1951,6 +2012,191 @@
               }
             },
             "x-grimoire-problem-types": [
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/analytics/dashboard": {
+      "post": {
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Load the signed-in user's analytics dashboard, first capturing the current UTC date's snapshot when the latest snapshot is not dated that date",
+        "operationId": "LoadAnalyticsDashboard",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsDashboardResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Forbidden. Problem types: urn:grimoire:problem:forbidden.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:forbidden"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:analytics-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:analytics-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/analytics/events": {
+      "post": {
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Record a product event for the signed-in user",
+        "operationId": "RecordAnalyticsProductEvent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyticsProductEventRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ]
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:analytics-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:analytics-unavailable",
               "urn:grimoire:problem:identity-unavailable"
             ]
           }
@@ -5832,6 +6078,276 @@
           }
         }
       },
+      "AnalyticsDashboardConcentration": {
+        "required": [
+          "positionKey",
+          "name",
+          "setCode",
+          "collectorNumber",
+          "finish",
+          "condition",
+          "estimatedValueUsd",
+          "estimatedValueUsdDisplay",
+          "shareOfTotal",
+          "shareOfTotalDisplay"
+        ],
+        "type": "object",
+        "properties": {
+          "positionKey": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "setCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "collectorNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "finish": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "estimatedValueUsd": {
+            "type": "string"
+          },
+          "estimatedValueUsdDisplay": {
+            "type": "string"
+          },
+          "shareOfTotal": {
+            "type": "string"
+          },
+          "shareOfTotalDisplay": {
+            "type": "string"
+          }
+        }
+      },
+      "AnalyticsDashboardMovement": {
+        "required": [
+          "positionKey",
+          "name",
+          "setCode",
+          "collectorNumber",
+          "finish",
+          "condition",
+          "currentValueUsd",
+          "currentValueUsdDisplay",
+          "deltaValueUsd",
+          "deltaValueUsdDisplay",
+          "previousSnapshotDate",
+          "previousSnapshotDateDisplay"
+        ],
+        "type": "object",
+        "properties": {
+          "positionKey": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "setCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "collectorNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "finish": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "currentValueUsd": {
+            "type": "string"
+          },
+          "currentValueUsdDisplay": {
+            "type": "string"
+          },
+          "deltaValueUsd": {
+            "type": "string"
+          },
+          "deltaValueUsdDisplay": {
+            "type": "string"
+          },
+          "previousSnapshotDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "previousSnapshotDateDisplay": {
+            "type": "string"
+          }
+        }
+      },
+      "AnalyticsDashboardPricing": {
+        "required": [
+          "status",
+          "refreshedAt",
+          "refreshedAtDisplay"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "refreshedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "refreshedAtDisplay": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AnalyticsDashboardResponse": {
+        "required": [
+          "snapshotStatus",
+          "history",
+          "latestSnapshot",
+          "comparisonWindowReady",
+          "movers",
+          "losers",
+          "concentration",
+          "valuation"
+        ],
+        "type": "object",
+        "properties": {
+          "snapshotStatus": {
+            "$ref": "#/components/schemas/AnalyticsSnapshotStatusToken"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsDashboardSnapshot"
+            }
+          },
+          "latestSnapshot": {
+            "$ref": "#/components/schemas/AnalyticsDashboardSnapshot"
+          },
+          "comparisonWindowReady": {
+            "type": "boolean"
+          },
+          "movers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsDashboardMovement"
+            }
+          },
+          "losers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsDashboardMovement"
+            }
+          },
+          "concentration": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsDashboardConcentration"
+            }
+          },
+          "valuation": {
+            "$ref": "#/components/schemas/AnalyticsDashboardValuation"
+          }
+        }
+      },
+      "AnalyticsDashboardSnapshot": {
+        "required": [
+          "snapshotDate",
+          "snapshotDateDisplay",
+          "totalValueUsd",
+          "totalValueUsdDisplay",
+          "totalCopies",
+          "uniqueCards",
+          "pricedGroups",
+          "missingFinishGroups",
+          "missingPriceGroups"
+        ],
+        "type": "object",
+        "properties": {
+          "snapshotDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "snapshotDateDisplay": {
+            "type": "string"
+          },
+          "totalValueUsd": {
+            "type": "string"
+          },
+          "totalValueUsdDisplay": {
+            "type": "string"
+          },
+          "totalCopies": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "uniqueCards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pricedGroups": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missingFinishGroups": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missingPriceGroups": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AnalyticsDashboardValuation": {
+        "required": [
+          "capturedAt",
+          "snapshotDate",
+          "isCurrentDay",
+          "pricing",
+          "pricesChangedSinceCapture"
+        ],
+        "type": "object",
+        "properties": {
+          "capturedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "snapshotDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "isCurrentDay": {
+            "type": "boolean"
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/AnalyticsDashboardPricing"
+          },
+          "pricesChangedSinceCapture": {
+            "type": "boolean"
+          }
+        }
+      },
       "AnalyticsProductAccessLookupRequest": {
         "required": [
           "email"
@@ -5932,6 +6448,348 @@
             "type": "boolean"
           }
         }
+      },
+      "AnalyticsProductEventRequest": {
+        "required": [
+          "eventName",
+          "surface",
+          "deviceClass",
+          "acquisitionContext",
+          "valueIntent",
+          "metadata"
+        ],
+        "type": "object",
+        "properties": {
+          "eventName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "surface": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deviceClass": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "acquisitionContext": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "valueIntent": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "metadata": {
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        }
+      },
+      "AnalyticsSnapshotStatusToken": {
+        "enum": [
+          "captured",
+          "deduplicated",
+          "present"
+        ],
+        "type": "string"
+      },
+      "AnalyticsUnavailableProblem": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "instance",
+          "traceId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "analyticsState": {
+            "$ref": "#/components/schemas/AnalyticsUnavailableStateToken"
+          }
+        }
+      },
+      "AnalyticsUnavailableStateToken": {
+        "enum": [
+          "absent",
+          "incompatible",
+          "collection-unavailable",
+          "capture-failed"
+        ],
+        "type": "string"
+      },
+      "AnalyticsUsageActivity": {
+        "required": [
+          "source",
+          "occurredAt",
+          "productEvent",
+          "analyticsSnapshot"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/AnalyticsUsageActivitySource"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "productEvent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AnalyticsUsageProductEventRow"
+              }
+            ]
+          },
+          "analyticsSnapshot": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AnalyticsUsageSnapshotRow"
+              }
+            ]
+          }
+        }
+      },
+      "AnalyticsUsageActivitySource": {
+        "enum": [
+          "product_event",
+          "analytics_snapshot"
+        ],
+        "type": "string"
+      },
+      "AnalyticsUsageCaptureRetries": {
+        "required": [
+          "waiting",
+          "abandoned"
+        ],
+        "type": "object",
+        "properties": {
+          "waiting": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "abandoned": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AnalyticsUsageProductEventRow": {
+        "required": [
+          "eventName",
+          "surface",
+          "deviceClass",
+          "acquisitionContext",
+          "valueIntent",
+          "occurredAt"
+        ],
+        "type": "object",
+        "properties": {
+          "eventName": {
+            "type": "string"
+          },
+          "surface": {
+            "type": "string"
+          },
+          "deviceClass": {
+            "type": "string"
+          },
+          "acquisitionContext": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "valueIntent": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AnalyticsUsageProductEvents": {
+        "required": [
+          "status",
+          "count",
+          "distinctUsers",
+          "latestAt",
+          "recent"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/AnalyticsUsageSourceStatus"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "distinctUsers": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "latestAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsUsageProductEventRow"
+            }
+          }
+        }
+      },
+      "AnalyticsUsageResponse": {
+        "required": [
+          "productEvents",
+          "analyticsSnapshots",
+          "recentActivity"
+        ],
+        "type": "object",
+        "properties": {
+          "productEvents": {
+            "$ref": "#/components/schemas/AnalyticsUsageProductEvents"
+          },
+          "analyticsSnapshots": {
+            "$ref": "#/components/schemas/AnalyticsUsageSnapshots"
+          },
+          "recentActivity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsUsageActivity"
+            }
+          }
+        }
+      },
+      "AnalyticsUsageSnapshotRow": {
+        "required": [
+          "captureSource",
+          "snapshotDate",
+          "uniqueCards",
+          "pricedGroups",
+          "missingPriceGroups",
+          "totalValueUsd",
+          "occurredAt"
+        ],
+        "type": "object",
+        "properties": {
+          "captureSource": {
+            "type": "string"
+          },
+          "snapshotDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "uniqueCards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pricedGroups": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missingPriceGroups": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalValueUsd": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AnalyticsUsageSnapshots": {
+        "required": [
+          "status",
+          "count",
+          "distinctUsers",
+          "latestAt",
+          "recent",
+          "captureRetries"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/AnalyticsUsageSourceStatus"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "distinctUsers": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "latestAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsUsageSnapshotRow"
+            }
+          },
+          "captureRetries": {
+            "$ref": "#/components/schemas/AnalyticsUsageCaptureRetries"
+          }
+        }
+      },
+      "AnalyticsUsageSourceStatus": {
+        "enum": [
+          "ok",
+          "error"
+        ],
+        "type": "string"
       },
       "CatalogCardFace": {
         "required": [
@@ -9415,7 +10273,11 @@
     },
     {
       "name": "Admin",
-      "description": "Internal-administrator catalog operations for the signed-in browser: the operator console, imports, pricing, and job recovery. Not /api/v1."
+      "description": "Internal-administrator catalog operations for the signed-in browser: the operator console, imports, pricing, job recovery, product access, and analytics usage. Not /api/v1."
+    },
+    {
+      "name": "Analytics",
+      "description": "The signed-in user's analytics for the browser: the dashboard and product events. Not /api/v1."
     },
     {
       "name": "Catalog",

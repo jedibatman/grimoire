@@ -103,8 +103,8 @@ internal abstract record AnalyticsProductEventResult
 /// <c>highest_value_sort</c>, and <c>cardId</c> with <c>card_detail</c>. Every other
 /// member is dropped. An applicable member with an invalid value refuses the event.</item>
 /// <item>A member the body omits is omitted from the stored metadata, except
-/// <c>save_mode</c>, which defaults to <c>save</c>. A <see langword="null"/>
-/// <c>catalogPrintId</c> is stored as JSON null.</item>
+/// <c>save_mode</c>, which defaults to <c>save</c>, and <c>catalog_print_id</c>, which is
+/// stored as JSON null when the body omits <c>catalogPrintId</c> or sends <see langword="null"/>.</item>
 /// </list>
 /// The 4 KiB body limit belongs to the transport.
 /// </summary>
@@ -272,15 +272,19 @@ internal sealed class AnalyticsProductEventProductRule : IProductRule
             Store(member, key, length is >= 1 and <= MaxSetCodeLength ? setCode : null);
         }
 
-        /// <summary>A 36-character hyphenated UUID, stored in lowercase.</summary>
+        /// <summary>
+        /// A 36-character hyphenated UUID, stored in lowercase. With <paramref name="allowNull"/>,
+        /// an absent or <see langword="null"/> member is stored as JSON null.
+        /// </summary>
         public void TakeUuid(string member, string key, bool allowNull)
         {
-            if (!TryGet(member, out var value))
+            var present = TryGet(member, out var value);
+            if (!present && !allowNull)
             {
                 return;
             }
 
-            if (allowNull && value.ValueKind == JsonValueKind.Null)
+            if (allowNull && (!present || value.ValueKind == JsonValueKind.Null))
             {
                 Stored[key] = null;
                 return;

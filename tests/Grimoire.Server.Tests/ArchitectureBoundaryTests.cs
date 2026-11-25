@@ -944,8 +944,18 @@ public sealed class ArchitectureBoundaryTests
     }
 
     /// <summary>
+    /// Contracts a feature publishes for other features to implement: a subscriber lives in
+    /// its own feature's internals.
+    /// </summary>
+    private static readonly HashSet<string?> ObserverContracts =
+    [
+        $"{FeatureNamespace}.Collection.Contracts.ICollectionMutationObserver"
+    ];
+
+    /// <summary>
     /// A feature's contract interface is implemented only inside that feature's
-    /// <c>Internal</c> namespace, so its rules cannot drift into infrastructure.
+    /// <c>Internal</c> namespace, or for an observer contract inside the subscribing feature's,
+    /// so its rules cannot drift into infrastructure.
     /// </summary>
     private static string[] FindContractImplementationViolations(IEnumerable<ReflectionType> types)
     {
@@ -960,7 +970,10 @@ public sealed class ArchitectureBoundaryTests
                     contract.IsAssignableFrom(type) &&
                     !IsNamespaceWithin(
                         type.Namespace,
-                        $"{FeatureNamespace}.{GetFeatureName(contract.Namespace)}.Internal")))
+                        $"{FeatureNamespace}.{GetFeatureName(contract.Namespace)}.Internal") &&
+                    !(ObserverContracts.Contains(contract.FullName) &&
+                        GetFeatureName(type.Namespace) is { } observer &&
+                        IsNamespaceWithin(type.Namespace, $"{FeatureNamespace}.{observer}.Internal"))))
             .Select(static type => type.FullName ?? type.Name)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)

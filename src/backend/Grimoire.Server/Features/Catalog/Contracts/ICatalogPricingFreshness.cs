@@ -12,7 +12,14 @@ public static class CatalogPricingFreshnessStatuses
 /// The latest completed or skipped pricing refresh: its <c>fresh</c>, <c>stale</c>, or
 /// <c>missing</c> state and the instant it refreshed, or null when there is none.
 /// </summary>
-public sealed record CatalogPricingFreshnessSnapshot(string Status, DateTimeOffset? RefreshedAt);
+public sealed record CatalogPricingFreshnessSnapshot(string Status, DateTimeOffset? RefreshedAt)
+{
+    /// <summary>
+    /// The instant the latest <c>completed</c> refresh finished, ignoring skipped ones: the
+    /// last time prices could have changed. Null when no refresh has completed.
+    /// </summary>
+    public DateTimeOffset? CompletedAt { get; init; }
+}
 
 /// <summary>
 /// Pricing freshness for other features, built on

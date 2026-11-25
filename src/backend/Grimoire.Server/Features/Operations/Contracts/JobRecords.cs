@@ -52,9 +52,19 @@ public sealed record JobSummary(
 /// <c>catalog.pricing_refresh</c>; every other kind answers as not found.
 /// </param>
 /// <param name="MaxAttempts">The attempts a new job gets.</param>
+/// <param name="RedactPayload">
+/// Whether the kind's arguments and partition key name something only its own feature may
+/// see. <see cref="IJobReader"/> then reports both as <see cref="RedactedValue"/>, so job
+/// listings in the console and the operator commands never show them.
+/// </param>
 public sealed record JobKind(
     string Kind,
     string Queue,
     int ArgsVersion = 1,
     bool AdministratorRecovery = false,
-    int MaxAttempts = 5);
+    int MaxAttempts = 5,
+    bool RedactPayload = false)
+{
+    /// <summary>What <see cref="IJobReader"/> reports for a redacted kind's arguments and partition key.</summary>
+    public const string RedactedValue = "[redacted]";
+}

@@ -5,9 +5,12 @@ namespace Grimoire.Server.Features.Analytics.Internal.Http.Events;
 /// <summary>
 /// <c>POST /app-api/analytics/events</c>: one product event, answered <c>204</c>. The owner is
 /// always the current user; any owner member in the body is ignored. The route reads the
-/// body itself (at most 4 KiB, otherwise <c>413</c>), so a member of the wrong JSON type is
-/// refused under its own field key rather than as an unreadable body; this record documents
-/// the schema.
+/// body itself (at most 4 KiB, otherwise <c>413</c>), so a member of the wrong JSON type
+/// never fails binding: a non-string <c>deviceClass</c> is stored as <c>unknown</c>, a
+/// non-string context or intent is none (refused under its own field key where the event
+/// requires it), a non-string event name or surface is refused under its own field key, and a
+/// non-object <c>metadata</c> is refused under <c>metadata</c>. This record documents the
+/// schema.
 /// </summary>
 /// <param name="EventName">One of the five vocabulary events.</param>
 /// <param name="Surface">A surface the event allows.</param>

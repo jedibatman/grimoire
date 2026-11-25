@@ -67,6 +67,25 @@ internal static class JobRows
         return rows.Count == 0 ? null : rows[0];
     }
 
+    /// <summary>
+    /// The summary as <see cref="IJobReader"/> reports it: a kind declared with
+    /// <see cref="JobKind.RedactPayload"/> shows its arguments and partition key only as
+    /// <see cref="JobKind.RedactedValue"/>.
+    /// </summary>
+    public static JobSummary ToSummary(OperationsJob row, JobKindCatalog kinds)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+
+        var summary = ToSummary(row);
+        return kinds.Find(row.Kind) is { Kind.RedactPayload: true }
+            ? summary with
+            {
+                Args = JobKind.RedactedValue,
+                UniqueKey = summary.UniqueKey is null ? null : JobKind.RedactedValue
+            }
+            : summary;
+    }
+
     public static JobSummary ToSummary(OperationsJob row)
     {
         ArgumentNullException.ThrowIfNull(row);

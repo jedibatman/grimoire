@@ -177,7 +177,7 @@ public sealed class AnalyticsProductEventRuleTests
             "card_form",
             metadata: $$"""{"cardId":"{{CardId}}","quantity":4,"saveMode":"save_and_add_another","userId":"{{PrintId}}","setCode":"LEA","sort":"value_desc"}"""));
         Assert.Equal(
-            new Dictionary<string, object?> { ["card_id"] = CardId, ["quantity"] = 4L, ["save_mode"] = "save_and_add_another" },
+            new Dictionary<string, object?> { ["card_id"] = CardId, ["catalog_print_id"] = null, ["quantity"] = 4L, ["save_mode"] = "save_and_add_another" },
             ownerless.Metadata);
 
         var fromOnCollection = AssertAccepted(Body("collection_add_context_selected", "collection_index", acquisitionContext: "pack", metadata: """{"from":"elsewhere"}"""));
@@ -190,7 +190,7 @@ public sealed class AnalyticsProductEventRuleTests
         Assert.Empty(cardIdWithSort.Metadata);
 
         var maintenance = AssertAccepted(Body("repeat_maintenance_saved", "card_form", metadata: """{"saveMode":"later","quantity":3}"""));
-        Assert.Equal(new Dictionary<string, object?> { ["quantity"] = 3L }, maintenance.Metadata);
+        Assert.Equal(new Dictionary<string, object?> { ["catalog_print_id"] = null, ["quantity"] = 3L }, maintenance.Metadata);
 
         var overview = AssertAccepted(Body("value_surface_engaged", "collection_index", valueIntent: "collection_overview", metadata: """{"sort":"bogus","cardId":"bogus"}"""));
         Assert.Empty(overview.Metadata);
@@ -213,11 +213,11 @@ public sealed class AnalyticsProductEventRuleTests
         var noIntentStored = AssertAccepted(Body("repeat_maintenance_saved", "card_form", acquisitionContext: "bulk", valueIntent: "card_detail"));
         Assert.Null(noIntentStored.AcquisitionContext);
         Assert.Null(noIntentStored.ValueIntent);
-        Assert.Empty(noIntentStored.Metadata);
+        Assert.Equal(new Dictionary<string, object?> { ["catalog_print_id"] = null }, noIntentStored.Metadata);
 
         var created = AssertAccepted(Body("collection_card_created", "catalog_show", acquisitionContext: "manual", metadata: """{"saveMode":null}"""));
         Assert.Equal("manual", created.AcquisitionContext);
-        Assert.Equal(new Dictionary<string, object?> { ["save_mode"] = "save" }, created.Metadata);
+        Assert.Equal(new Dictionary<string, object?> { ["catalog_print_id"] = null, ["save_mode"] = "save" }, created.Metadata);
     }
 
     [Fact]
@@ -231,6 +231,17 @@ public sealed class AnalyticsProductEventRuleTests
         Assert.Equal(
             new Dictionary<string, object?> { ["card_id"] = CardId, ["catalog_print_id"] = null, ["quantity"] = 2147483647L },
             normalized.Metadata);
+    }
+
+    [Theory]
+    [InlineData("collection_card_created")]
+    [InlineData("repeat_maintenance_saved")]
+    public void StoresAnOmittedPrintAsNull(string eventName)
+    {
+        var normalized = AssertAccepted(Body(eventName, "card_form", metadata: $$"""{"cardId":"{{CardId}}","quantity":2}"""));
+
+        Assert.True(normalized.Metadata.TryGetValue("catalog_print_id", out var print));
+        Assert.Null(print);
     }
 
     private static AnalyticsProductEventBody Body(

@@ -3,8 +3,8 @@ using Grimoire.Server.Features.Catalog.Contracts;
 namespace Grimoire.Server.Features.Catalog.Internal.Rules;
 
 /// <summary>
-/// <see cref="ICatalogDisplayFormatting"/> over <see cref="PriceDisplayProductRule"/> and
-/// <see cref="DateTimeDisplayProductRule"/>.
+/// <see cref="ICatalogDisplayFormatting"/> over <see cref="PriceDisplayProductRule"/>,
+/// <see cref="DateTimeDisplayProductRule"/>, and <see cref="DateDisplayProductRule"/>.
 /// </summary>
 internal sealed class CatalogDisplayFormatting : ICatalogDisplayFormatting
 {
@@ -19,4 +19,7 @@ internal sealed class CatalogDisplayFormatting : ICatalogDisplayFormatting
 
     public string? FormatDateTime(DateTimeOffset? value, string displayLocale) =>
         DateTimeDisplayProductRule.Format(value, displayLocale);
+
+    public string? FormatDate(DateOnly? value, string displayLocale) =>
+        DateDisplayProductRule.Format(value, displayLocale);
 }

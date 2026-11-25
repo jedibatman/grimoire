@@ -224,6 +224,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/app-api/admin/analytics/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Load product-event and snapshot usage for the operator console */
+        get: operations["LoadAdminAnalyticsUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/app-api/admin/catalog/mtg/import": {
         parameters: {
             query?: never;
@@ -358,6 +375,40 @@ export interface paths {
         head?: never;
         /** Set an account's product tier and internal-administrator status */
         patch: operations["UpdateAdminProductAccess"];
+        trace?: never;
+    };
+    "/app-api/analytics/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Load the signed-in user's analytics dashboard, first capturing the current UTC date's snapshot when the latest snapshot is not dated that date */
+        post: operations["LoadAnalyticsDashboard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/analytics/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a product event for the signed-in user */
+        post: operations["RecordAnalyticsProductEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/app-api/catalog/mtg/cards": {
@@ -1045,6 +1096,75 @@ export interface components {
             setCount: null | number;
             warningSummary: null | string;
         };
+        AnalyticsDashboardConcentration: {
+            positionKey: string;
+            name: string;
+            setCode: null | string;
+            collectorNumber: null | string;
+            finish: string;
+            condition: string;
+            estimatedValueUsd: string;
+            estimatedValueUsdDisplay: string;
+            shareOfTotal: string;
+            shareOfTotalDisplay: string;
+        };
+        AnalyticsDashboardMovement: {
+            positionKey: string;
+            name: string;
+            setCode: null | string;
+            collectorNumber: null | string;
+            finish: string;
+            condition: string;
+            currentValueUsd: string;
+            currentValueUsdDisplay: string;
+            deltaValueUsd: string;
+            deltaValueUsdDisplay: string;
+            /** Format: date */
+            previousSnapshotDate: string;
+            previousSnapshotDateDisplay: string;
+        };
+        AnalyticsDashboardPricing: {
+            status: string;
+            /** Format: date-time */
+            refreshedAt: null | string;
+            refreshedAtDisplay: null | string;
+        };
+        AnalyticsDashboardResponse: {
+            snapshotStatus: components["schemas"]["AnalyticsSnapshotStatusToken"];
+            history: components["schemas"]["AnalyticsDashboardSnapshot"][];
+            latestSnapshot: components["schemas"]["AnalyticsDashboardSnapshot"];
+            comparisonWindowReady: boolean;
+            movers: components["schemas"]["AnalyticsDashboardMovement"][];
+            losers: components["schemas"]["AnalyticsDashboardMovement"][];
+            concentration: components["schemas"]["AnalyticsDashboardConcentration"][];
+            valuation: components["schemas"]["AnalyticsDashboardValuation"];
+        };
+        AnalyticsDashboardSnapshot: {
+            /** Format: date */
+            snapshotDate: string;
+            snapshotDateDisplay: string;
+            totalValueUsd: string;
+            totalValueUsdDisplay: string;
+            /** Format: int32 */
+            totalCopies: number;
+            /** Format: int32 */
+            uniqueCards: number;
+            /** Format: int32 */
+            pricedGroups: number;
+            /** Format: int32 */
+            missingFinishGroups: number;
+            /** Format: int32 */
+            missingPriceGroups: number;
+        };
+        AnalyticsDashboardValuation: {
+            /** Format: date-time */
+            capturedAt: string;
+            /** Format: date */
+            snapshotDate: string;
+            isCurrentDay: boolean;
+            pricing: components["schemas"]["AnalyticsDashboardPricing"];
+            pricesChangedSinceCapture: boolean;
+        };
         AnalyticsProductAccessLookupRequest: {
             email: null | string;
         };
@@ -1069,6 +1189,93 @@ export interface components {
             isAdministrator: boolean;
             actorAdministratorRemoved: boolean;
         };
+        AnalyticsProductEventRequest: {
+            eventName: null | string;
+            surface: null | string;
+            deviceClass: null | string;
+            acquisitionContext: null | string;
+            valueIntent: null | string;
+            metadata: null | Record<string, never>;
+        };
+        /** @enum {string} */
+        AnalyticsSnapshotStatusToken: "captured" | "deduplicated" | "present";
+        AnalyticsUnavailableProblem: {
+            type: string;
+            title: string;
+            /** Format: int32 */
+            status: number;
+            instance: string;
+            traceId: string;
+            analyticsState?: components["schemas"]["AnalyticsUnavailableStateToken"];
+        };
+        /** @enum {string} */
+        AnalyticsUnavailableStateToken: "absent" | "incompatible" | "collection-unavailable" | "capture-failed";
+        AnalyticsUsageActivity: {
+            source: components["schemas"]["AnalyticsUsageActivitySource"];
+            /** Format: date-time */
+            occurredAt: string;
+            productEvent: null | components["schemas"]["AnalyticsUsageProductEventRow"];
+            analyticsSnapshot: null | components["schemas"]["AnalyticsUsageSnapshotRow"];
+        };
+        /** @enum {string} */
+        AnalyticsUsageActivitySource: "product_event" | "analytics_snapshot";
+        AnalyticsUsageCaptureRetries: {
+            /** Format: int32 */
+            waiting: number;
+            /** Format: int32 */
+            abandoned: number;
+        };
+        AnalyticsUsageProductEventRow: {
+            eventName: string;
+            surface: string;
+            deviceClass: string;
+            acquisitionContext: null | string;
+            valueIntent: null | string;
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        AnalyticsUsageProductEvents: {
+            status: components["schemas"]["AnalyticsUsageSourceStatus"];
+            /** Format: int32 */
+            count: number;
+            /** Format: int32 */
+            distinctUsers: number;
+            /** Format: date-time */
+            latestAt: null | string;
+            recent: components["schemas"]["AnalyticsUsageProductEventRow"][];
+        };
+        AnalyticsUsageResponse: {
+            productEvents: components["schemas"]["AnalyticsUsageProductEvents"];
+            analyticsSnapshots: components["schemas"]["AnalyticsUsageSnapshots"];
+            recentActivity: components["schemas"]["AnalyticsUsageActivity"][];
+        };
+        AnalyticsUsageSnapshotRow: {
+            captureSource: string;
+            /** Format: date */
+            snapshotDate: string;
+            /** Format: int32 */
+            uniqueCards: number;
+            /** Format: int32 */
+            pricedGroups: number;
+            /** Format: int32 */
+            missingPriceGroups: number;
+            totalValueUsd: string;
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        AnalyticsUsageSnapshots: {
+            status: components["schemas"]["AnalyticsUsageSourceStatus"];
+            /** Format: int32 */
+            count: number;
+            /** Format: int32 */
+            distinctUsers: number;
+            /** Format: date-time */
+            latestAt: null | string;
+            recent: components["schemas"]["AnalyticsUsageSnapshotRow"][];
+            captureRetries: components["schemas"]["AnalyticsUsageCaptureRetries"];
+        };
+        /** @enum {string} */
+        AnalyticsUsageSourceStatus: "ok" | "error";
         CatalogCardFace: {
             /** Format: int32 */
             index: number;
@@ -2685,6 +2892,53 @@ export interface operations {
             };
         };
     };
+    LoadAdminAnalyticsUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsUsageResponse"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden. Problem types: urn:grimoire:problem:forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:analytics-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AnalyticsUnavailableProblem"];
+                };
+            };
+        };
+    };
     ImportAdminCatalog: {
         parameters: {
             query?: never;
@@ -3276,6 +3530,138 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    LoadAnalyticsDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsDashboardResponse"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden. Problem types: urn:grimoire:problem:forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict. Problem types: urn:grimoire:problem:principal-changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:analytics-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AnalyticsUnavailableProblem"];
+                };
+            };
+        };
+    };
+    RecordAnalyticsProductEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalyticsProductEventRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"] | components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict. Problem types: urn:grimoire:problem:principal-changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:analytics-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AnalyticsUnavailableProblem"];
                 };
             };
         };

@@ -9,7 +9,7 @@ public static class DisplayCurrencies
 
 /// <summary>
 /// Locale-aware display strings built on the catalog's price and date display rules, so
-/// other features display money and times
+/// other features display money, dates, and times
 /// exactly as catalog reads do.
 /// </summary>
 public interface ICatalogDisplayFormatting
@@ -29,4 +29,10 @@ public interface ICatalogDisplayFormatting
     /// null for no value.
     /// </summary>
     string? FormatDateTime(DateTimeOffset? value, string displayLocale);
+
+    /// <summary>
+    /// A calendar date: <c>Jul 16, 2010</c> in en-US and <c>16 Jul 2010</c> in en-GB, with
+    /// neither the day nor the year padded; null for no value.
+    /// </summary>
+    string? FormatDate(DateOnly? value, string displayLocale);
 }
