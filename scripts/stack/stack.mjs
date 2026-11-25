@@ -1047,7 +1047,7 @@ export function oneShot(mode, { forward, noBuild, jsonPath }) {
  * Writes a captured one-shot report to the host path and answers the exit code: the
  * container's code, or 1 when it succeeded but printed no JSON or the file could not be
  * written. A relative path resolves against the directory pnpm was run from. The report goes
- * to a temporary file beside the target and is renamed over it, so a reader never sees a
+ * to a temporary file beside the destination and is renamed over it, so a reader never sees a
  * partial report. A failed run writes no file and passes its stdout through.
  */
 export function writeJsonReport(
