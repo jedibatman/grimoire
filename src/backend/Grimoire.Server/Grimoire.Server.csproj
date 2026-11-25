@@ -60,6 +60,7 @@
     <EmbeddedResource Include="Features/Catalog/Internal/Persistence/CatalogShape.v1.json" />
     <EmbeddedResource Include="Features/Collection/Internal/Persistence/CollectionShape.v1.json" />
     <EmbeddedResource Include="Features/Decks/Internal/Persistence/DeckShape.v1.json" />
+    <EmbeddedResource Include="Features/Analytics/Internal/Persistence/AnalyticsShape.v1.json" />
     <EmbeddedResource Include="Features/Accounts/Internal/Persistence/IdentityShape.v1.json" />
     <EmbeddedResource Include="Features/Catalog/Internal/Symbology/symbology.v1.json" />
   </ItemGroup>

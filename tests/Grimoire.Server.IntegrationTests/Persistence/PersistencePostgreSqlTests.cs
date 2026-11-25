@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using Grimoire.Server.Features.Analytics.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Http;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
@@ -79,7 +80,8 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
             table is "public.users" or "public.external_identities" ||
             table == CollectionShape.QualifiedTableName ||
             CatalogShape.QualifiedTableNames.Contains(table) ||
-            DeckShape.QualifiedTableNames.Contains(table),
+            DeckShape.QualifiedTableNames.Contains(table) ||
+            AnalyticsShape.QualifiedTableNames.Contains(table),
             table));
         Assert.Contains("grimoire_platform.shape_versions", ownedTables);
         Assert.Contains("grimoire_platform.database_marker", ownedTables);

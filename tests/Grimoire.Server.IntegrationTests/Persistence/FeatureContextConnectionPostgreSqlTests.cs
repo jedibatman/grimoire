@@ -1,5 +1,6 @@
 using System.Data;
 using Grimoire.Server.Features.Accounts.Internal.Persistence;
+using Grimoire.Server.Features.Analytics.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Decks.Internal.Persistence;
@@ -47,6 +48,7 @@ public sealed class FeatureContextConnectionPostgreSqlTests(PostgreSqlFixture fi
         await AssertBindsAsync<OperationsDbContext>(services, expected, role);
         await AssertBindsAsync<CollectionDbContext>(services, expected, role);
         await AssertBindsAsync<DecksDbContext>(services, expected, role);
+        await AssertBindsAsync<AnalyticsDbContext>(services, expected, role);
     }
 
     private static async Task AssertBindsAsync<TContext>(IServiceProvider services, string expected, string role)

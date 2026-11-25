@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using DotNet.Testcontainers.Builders;
 using Grimoire.Server.Features.Accounts.Internal.Persistence;
+using Grimoire.Server.Features.Analytics.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Decks.Internal.Persistence;
@@ -370,6 +371,9 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
                 public.deck_commanders
                 TO grimoire_web;
             GRANT SELECT ON TABLE public.mtg_banlist_snapshots, public.mtg_banlist_entries TO grimoire_web;
+            GRANT SELECT, INSERT, UPDATE ON TABLE public.collection_value_snapshots TO grimoire_web;
+            GRANT SELECT, INSERT, DELETE ON TABLE public.collection_value_snapshot_positions TO grimoire_web;
+            GRANT SELECT, INSERT ON TABLE public.product_events TO grimoire_web;
             """;
 
         await ExecuteAdminAsync(sql, cancellationToken);
@@ -459,6 +463,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             cancellationToken);
         await ExecuteMigratorAsync(CollectionShapeDdl.CreateSql, cancellationToken);
         await ExecuteMigratorAsync(DeckShapeDdl.CreateSql, cancellationToken);
+        await ExecuteMigratorAsync(AnalyticsShapeDdl.CreateSql, cancellationToken);
     }
 
     /// <summary>
