@@ -224,7 +224,7 @@ The AI acts only in response to the human: after each human command and after an
 
 - **Session:** `PlaytestSessionState` over `RulesEngine`: new game, apply a human action with its check order, the `p1` view, the internal public view (tests only), the viewer-scoped AI decision context, AI advancement, replay, the action view (inputs, options, and costs from `GameAction`, `ActionInput`, `CostRequest`, and `ActivationCostRequest`), and the object-name lookup.
 - **Action log:** `ActionLogEntry` keeps the redacted log: public metadata for every viewer, private metadata only for the matching seat.
-- **AI:** `OpponentPolicy` keeps the old score table (`opponent_policy.ex`) and input derivations: bottom-hand from the AI's own visible hand, reveal land, scry keep-top, no optional life payment, target player and target object from published options, and the largest X. Decisions order by descending score, then by `SeededRank.Compute(seed, playerId, actionId)`; option ties use the same rank over the option identifier. The policy accepts only the viewer-scoped context type and has no overload that takes a `GameState`.
+- **AI:** `OpponentPolicy` keeps the old score table (`opponent_policy.ex`) and input derivations: bottom-hand from the AI's own visible hand, reveal land, scry keep-top, no optional life payment, target player and target object from published options, the largest X, and a required mana color by the same seeded rank as option ties (the engine now publishes that input; the old app supplied none). An action that publishes a library-card input still scores as unsupported, as before. Decisions order by descending score, then by `SeededRank.Compute(seed, playerId, actionId)`; option ties use the same rank over the option identifier. The policy accepts only the viewer-scoped context type and has no overload that takes a `GameState`.
 - **Replay:** every session keeps its inputs and the bound `GameAction` list, so `RulesEngine.Replay(RulesEngine.ReplayFromGame(…), bundle)` reproduces it; an integration test replays every journey and walk session and checks every retained hash.
 
 ### 10. Ruleset persistence and the two ingest commands
@@ -349,7 +349,7 @@ The existing `deck-not-found`, `decks-unavailable`, `validation`, `antiforgery`,
 
 ### 14. Behavior Changes
 
-Every deliberate difference from the old app. Everything not listed keeps the old behavior: seat mapping, adapter fingerprint fields, readiness blockers and facts, AI scores and input derivations, the 25-step budget, choice mapping and its errors, choice mapping before freshness, log redaction, stale semantics, start without AI advancement, the opponent check order and the messages for rows 1, 4, and 5, the banlist ingestion defaults, and replay.
+Every deliberate difference from the old app. Everything not listed keeps the old behavior: seat mapping, readiness blockers and facts, AI scores and input derivations, the 25-step budget, choice mapping and its errors, choice mapping before freshness, log redaction, stale semantics, start without AI advancement, the opponent check order and the messages for rows 1, 4, and 5, the banlist ingestion defaults, and replay.
 
 | Item | Old app | App |
 | --- | --- | --- |
@@ -360,8 +360,11 @@ Every deliberate difference from the old app. Everything not listed keeps the ol
 | Duplicate submit | not possible in one page process | `commandId` ledger, checked first, so an applied retry replays |
 | AI failure after a human action | the whole result discarded; the pre-action state kept | the applied human action and earlier AI steps kept; the failure reported |
 | Budget exhausted with an AI choice pending | dead end | Continue |
+| Budget stop reason | `budget_exhausted` at step 25 even when the human or nobody was next | `budget_exhausted` only while an AI choice is still pending; otherwise the real reason (`human_choice`, `game_over`, `no_legal_actions`) |
 | Start loads | twice | once, with explicit validation inputs |
 | Fingerprints and AI tie-breaks | SHA-256 over Erlang term encodings | `CanonicalHash` (`playtest-deck`, `playtest-session`) and `SeededRank`; different values, same inputs; nothing persisted depends on them |
+| Fingerprint fields | deck rows carried the commander designation identifier and the entry section; the session hashed deck fingerprints by deck | deck rows carry only what changes play (Decision 8); the session hashes the deck fingerprints in seat order, so moving a deck to another seat gives another fingerprint |
+| Missing ruleset or banlist | placeholder `ruleset-missing-v1` and `banlist-missing-v1` manifests in the bundle | no manifest (null); readiness blocks a missing ruleset |
 | Seed | optional owner-entered text, else a UUID | 128 server-generated random bits; no owner seed (OD-2) |
 | Capability bundle instant | the epoch at second precision | `DateTimeOffset.UnixEpoch`; same meaning |
 | Ruleset and banlist ingestion | code only | `rules-ingest` and `banlist-ingest`; banlist rows inserted once with precomputed counts |
@@ -525,6 +528,8 @@ Each is decided here with its reason; none needs the owner.
 | D-28 | closed-list deltas ("Explicit Persistence Ownership", "Release-Shaped Image") at archive time | decks and analytics change the same lists first |
 | D-29 | the freeze review (task 2.2) settles: `IPlaytestAdapter.MapFacts` is the one Playtesting facts mapping, used by the adapter and by readiness; a preparation answers `CatalogUnavailable` when the catalog facts or readiness cannot be read; a replayed command answers the current read model with no AI steps; the rules shape events carry the manifest version as an integer | one mapping, one place for every unavailable dependency, and a closed numeric field |
 | D-30 | the AI decision context keeps the session seed | Decision 9 keys every AI tie-break on `SeededRank.Compute(seed, …)`; the policy is server code that never answers the browser, so the seed reaches no viewer |
+| D-31 | the session port and the policy obtain their own `RulesError` values (`illegal_action_id`, `unexpected_action_args`, `stale_game_state`, `invalid_seed`) from the engine's public boundary failing on purpose, pinned by a test of each code | `RulesError` has no public constructor; this keeps every reason in the library's closed code set without changing the library |
+| D-32 | session, snapshot, table, and AI-context records print only non-secret members | a stray interpolation must never put a seed, a handle, a hidden card, or a game into a log |
 
 ## Risks / Trade-offs
 
