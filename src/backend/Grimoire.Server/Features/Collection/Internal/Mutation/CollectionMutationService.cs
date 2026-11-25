@@ -72,7 +72,7 @@ internal interface ICollectionMutationService
 /// <summary>
 /// Notifies every registered <see cref="ICollectionMutationObserver"/> after a commit. An
 /// observer's exception is logged (event 1712) and never reaches the caller, so it cannot
-/// fail or undo the mutation. No observer is registered by this change.
+/// fail or undo the mutation. Analytics registers the snapshot capture observer.
 /// </summary>
 internal sealed class CollectionMutationNotifier(
     IEnumerable<ICollectionMutationObserver> observers,

@@ -19,9 +19,10 @@ namespace Grimoire.Server.Features.Analytics.Internal;
 /// Operations contracts. Registered: the persistence (shape step, owned tables, context, and
 /// the analytics gate's state probe), the entitlement services (product access and the
 /// <c>grant-analytics</c> command), the capture service and its retry job kind, the
-/// dashboard, product events, console usage, and every analytics route. The collection
-/// mutation subscriber that captures after each collection write is not registered until
-/// the snapshot import has run or been skipped.
+/// dashboard, product events, console usage, and every analytics route, and the collection
+/// mutation subscriber, which captures the owner's snapshot after each committed collection
+/// write. The subscriber was registered only after the one-time snapshot import, because a
+/// group whose tables hold any row cannot be imported.
 /// </summary>
 internal sealed class AnalyticsModule : IFeatureModule
 {
@@ -30,7 +31,7 @@ internal sealed class AnalyticsModule : IFeatureModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddAnalyticsPersistence();
         services.AddAnalyticsEntitlement();
-        services.AddAnalyticsCapture();
+        services.AddAnalyticsCaptureSubscriber();
         services.AddAnalyticsDashboard();
         services.AddAnalyticsProductEvents();
         services.AddAnalyticsUsage();

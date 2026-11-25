@@ -14,7 +14,7 @@ public enum CollectionMutationKind
 /// <summary>
 /// Called after a collection mutation commits, with the owner and the mutation kind.
 /// An observer's exception is logged and never
-/// fails or undoes the mutation. No subscriber is registered by this change.
+/// fails or undoes the mutation. Analytics subscribes to capture the owner's daily snapshot.
 /// </summary>
 public interface ICollectionMutationObserver
 {

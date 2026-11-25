@@ -271,19 +271,19 @@ public sealed class AnalyticsCaptureWorkerCompositionTests
     }
 
     /// <summary>
-    /// The feature module alone registers the capture and the retry kind but not the
-    /// collection subscriber, which waits for the snapshot import or its skip.
+    /// The feature module alone registers the capture, the retry kind, and exactly one
+    /// collection subscriber, in both runtime modes that run collection writes or retries.
     /// </summary>
     [Theory]
     [InlineData(RuntimeMode.Web)]
     [InlineData(RuntimeMode.Worker)]
-    public async Task TheComposedHostCapturesOnlyOnRequestUntilActivation(RuntimeMode mode)
+    public async Task TheComposedHostRegistersTheCaptureAndOneSubscriber(RuntimeMode mode)
     {
         await using var services = ServerServices.Create(mode, Settings);
 
         Assert.NotNull(services.GetRequiredService<JobKindCatalog>().Find(AnalyticsSnapshotCaptureJobs.KindName));
         Assert.IsType<AnalyticsSnapshotCapture>(services.GetRequiredService<IAnalyticsSnapshotCapture>());
-        Assert.DoesNotContain(services.GetServices<ICollectionMutationObserver>(), static observer => observer is AnalyticsCaptureSubscriber);
+        Assert.Single(services.GetServices<ICollectionMutationObserver>(), static observer => observer is AnalyticsCaptureSubscriber);
     }
 
     [Fact]
