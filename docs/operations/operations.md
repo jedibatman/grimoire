@@ -1,6 +1,6 @@
 # Operations
 
-TL;DR: `/health/ready` tells you whether the app can serve, and the catalog, collection, deck, and analytics states tell you what to run next. The `grimoire-app` stack on `http://localhost:4100` holds your real data: `pnpm reset` refuses to delete a database with users unless you pass `--discard-data`, which writes a backup to `.tmp/backups` first. The `grimoire-validate` stack on `http://localhost:4110` is always disposable. Start, stop, and validation commands are in [Development](../development/development.md). The normative behavior is in the `delivery-and-operability` main spec, especially [Separate Liveness, Readiness, and Catalog Compatibility](../../openspec/specs/delivery-and-operability/spec.md#requirement-separate-liveness-readiness-and-catalog-compatibility).
+TL;DR: `/health/ready` tells you whether the app can serve, and the catalog, collection, deck, analytics, and playtest states tell you what to run next. Playtest sessions live only in the `web` process's memory, so any `web` restart ends them all. The `grimoire-app` stack on `http://localhost:4100` holds your real data: `pnpm reset` refuses to delete a database with users unless you pass `--discard-data`, which writes a backup to `.tmp/backups` first. The `grimoire-validate` stack on `http://localhost:4110` is always disposable. Start, stop, and validation commands are in [Development](../development/development.md). The normative behavior is in the `delivery-and-operability` main spec, especially [Separate Liveness, Readiness, and Catalog Compatibility](../../openspec/specs/delivery-and-operability/spec.md#requirement-separate-liveness-readiness-and-catalog-compatibility).
 
 Commands below use the default `app` profile. Add `--profile validate` to any `pnpm` stack command to act on `grimoire-validate` instead, and replace `grimoire-app` with `grimoire-validate` in container, image, and network names (`grimoire-validate_default`) and port 4100 with 4110, including in `Identity__Issuer`.
 
@@ -150,6 +150,55 @@ To see them:
 
 Retry and cancel do not apply to these jobs: `pnpm jobs retry` and `pnpm jobs cancel` exit `2` for them, and the console has no job page for them. Nothing needs to be run by hand. A discarded or expired retry leaves that day's snapshot as it was; the owner's next collection change captures again, and a dashboard load captures when the owner has no snapshot dated today. While the worker is down, the jobs wait as `available`, and any whose day has passed when it starts complete as expired. The daily prune deletes finished jobs after seven days; snapshots are never pruned.
 
+## Playtest States
+
+The playtest state comes from `grimoire_platform.shape_versions` on every `/app-api/playtests/**` request, with no cache, and is never a readiness input ([Playtest Routes](../architecture.md#playtest-routes)). The session and request protection are checked first, so an anonymous request gets `401` without the state. Past that, while playtesting is unavailable, every playtest route answers `503` Problem Details (`urn:grimoire:problem:playtest-unavailable`) with a `playtestState` member, `absent` or `incompatible`, and no readiness report. The page shows "Playtesting Not Set Up" or "Playtesting Not Readable", each telling you to run `migrate`. Event `2152` logs the route, the dependency (`rules`), and the state.
+
+| State | Cause | Remedy |
+| --- | --- | --- |
+| `available` | The database marker matches this server and database, and the `rules` row names `v1`. | None. |
+| `absent` | There is no `rules` row: `migrate` has not run the rules shape step on this database. | Run `migrate` (`pnpm start` runs it). |
+| `absent` | The database marker has not been verified for this server and database, so the readiness gate is shut. | Check `/health/ready` and follow its `reasonCode` ([Health Endpoints](#health-endpoints)). |
+| `incompatible` | The `rules` row names a version other than `v1`. | Run `migrate`. It restamps the row when both ruleset tables match v1 and refuses otherwise (below). |
+| `incompatible` | The shape rows could not be read, for example after a lost grant. | Run `migrate`, which reapplies the web-role grants, then check `/health/ready`. |
+
+The playtester also depends on decks and the catalog. Every deck read goes through the Decks contracts, so a shut deck gate answers `503` `decks-unavailable` ([Deck States](#deck-states)), and catalog facts that cannot be read answer `503` `catalog-unavailable` on the readiness and start routes; `2152` names `decks` or `catalog` as the dependency.
+
+**Readiness blockers.** With the state `available`, a table can still be blocked. The readiness panel lists each blocker, and a start answers `422` `playtest-not-ready` with the same report:
+
+| Blocker | Scope | Remedy |
+| --- | --- | --- |
+| `ruleset_missing` | Table | No completed ruleset exists. Load one with `pnpm rules:ingest` ([Rules And Banlist Ingest](#rules-and-banlist-ingest)). |
+| `banlist_snapshot_missing` | Table | No completed Commander banlist snapshot exists. Load one with `pnpm banlist:ingest`. |
+| `banlist_unresolved_entries` | Table | The latest banlist has entries that matched no Oracle card or several. Fix the names in the snapshot file, or sync the catalog, then ingest a new snapshot. Readiness uses the latest completed Commander snapshot by `effectiveDate` (undated last), then by ingestion time, so give the new one a date no earlier than the old one's. |
+| `catalog_insufficient` | Table | The catalog is not `available`. Follow [Catalog States](#catalog-states). |
+| `banlist_violation`, `unsupported_card_capabilities`, and the Commander validation codes | Deck | Edit the deck, or pick another opponent. Unsupported cards are ones the rules engine cannot play yet; `pnpm playtest:coverage` lists them ([Playtest Coverage](#playtest-coverage)). |
+
+## Rules Shape Refusals
+
+`migrate`'s rules shape step (order 900) creates `mtg_rulesets` and `mtg_rule_entries` on a database with neither, or verifies both exactly against `RulesShape.v1.json`, then stamps the `rules` row ([Persistence And Database Roles](../architecture.md#persistence-and-database-roles)). It never alters a table it finds, and its checks also run in the read-only preflight, so a refusal comes before any step writes. Each refusal logs `2172` or `2173`, then `1205` with the same `reason` and `objectClass`, then `1900` `database_refused`, and `migrate` exits `1`.
+
+| Event | Reason | Object Class | Cause |
+| --- | --- | --- | --- |
+| `2172` | `rules_shape_mismatch` | The differing object class, or `table` for a partial set | One ruleset table exists without the other, or an existing table differs from v1. |
+| `2172` | `rules_name_collision` | `index` or `type` | Before a create, another relation in `public` holds the name of an index the create would add, or a standalone type holds a table's name. |
+| `2173` | `rules_ownership` | `ownership` | The migration role does not own an existing ruleset table. |
+
+The recovery matches [Collection Shape Refusals](#collection-shape-refusals): undo the hand change (`\d public.mtg_rulesets` and `\d public.mtg_rule_entries` in `psql`), transfer ownership to `grimoire_migrator`, or rename or drop the colliding relation or type, then rerun `migrate`. The two tables hold the owner's imported ruleset rows, so on the `app` profile take a backup before dropping anything; on the `validate` profile, `pnpm reset --profile validate` is quicker.
+
+## Playtest Sessions
+
+Playtest sessions live only in the memory of the one `web` process. Nothing about a session is written to the database, a file, or the browser, apart from the tab's opaque handle in the Session Storage entry `grimoire:playtest`. So:
+
+- **Restart loss.** Stopping, restarting, or crashing `web` ends every session: `pnpm stop`, `pnpm reset`, any restart or recreation of the `web` container (such as `docker restart grimoire-app-web-1`), a crash, and in the native loop a backend restart or `dotnet watch` reload. Nothing is flushed on a graceful stop, and nothing catches up after a start. The next request with an old handle gets `404` `playtest-session-not-found`, and the page removes the handle, returns to setup, and announces "This playtest has ended. Check readiness and start again." A new start works at once.
+- **One web process.** Two `web` processes behind one origin would split sessions at random, so every stack command that starts a container refuses a Compose configuration whose `web` declares `deploy.replicas` or `scale` other than one, or whose `worker` runs anything but the `worker` mode. The worker and the one-shot modes never hold sessions.
+- **Expiry.** A session ends 2 hours after its owner's last request that found it, or 12 hours after it started, whichever comes first. Lookups check expiry at once, and a sweep every minute removes expired sessions. The limits are the `Playtesting:IdleTimeout` and `Playtesting:MaxLifetime` settings (`hh:mm:ss`), which Compose leaves at their defaults; each must be between 1 minute and 24 hours, or `web` fails at startup.
+- **Caps.** A user holds at most 3 live sessions; a fourth start ends that user's least recently used one (`2101` with reason `evicted`). The process holds at most 16; a start beyond that answers `503` `playtest-capacity` with `Retry-After: 60` (`2102`), ends no one else's session, and the page says "Too many playtests are running right now. Try again in a minute."
+- **Explicit end.** Leaving the playtest page sends `DELETE /app-api/playtests/sessions/{sessionId}`, which ends the session at once. A closed tab sends nothing, so its session waits for expiry or the user's cap.
+- **Stale decks.** Before each action the server reloads all four decks. If one changed, was deleted, or stopped being Commander, it ends the session and answers `409` `playtest-stale`; the page returns to setup.
+
+To end every session on purpose, restart `web` (`docker restart grimoire-app-web-1`). There is no command to list or end one session from the outside, and no log carries a session identifier.
+
 ## Catalog Replacement And Collection Copies
 
 An import that drops a print that collection copies reference completes as usual; collection rows never make it refuse or warn. In its finalize transaction, `ON DELETE SET NULL` clears `catalog_print_id` on every affected copy of every owner ([Collection Mutations And Concurrency](../architecture.md#collection-mutations-and-concurrency)). No collection event is logged; the logs show only the import's own events, such as `1560` for a completed import.
@@ -195,7 +244,7 @@ The `worker` service runs the `worker` mode from the same image as web, as the w
 
 ## Diagnostics
 
-Logs are single-line JSON on the console with UTC timestamps and fixed event IDs. Specs: [Structured Redacted Local Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-structured-redacted-local-diagnostics) and, for the collection events (`1700`–`1799`), [Collection Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-collection-diagnostics). The deck events (`1800`–`1899`) follow [Deck Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-deck-diagnostics), and the analytics events (`2000`–`2099`) [Analytics Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-analytics-diagnostics).
+Logs are single-line JSON on the console with UTC timestamps and fixed event IDs. Specs: [Structured Redacted Local Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-structured-redacted-local-diagnostics) and, for the collection events (`1700`–`1799`), [Collection Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-collection-diagnostics). The deck events (`1800`–`1899`) follow [Deck Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-deck-diagnostics), the analytics events (`2000`–`2099`) [Analytics Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-analytics-diagnostics), and the playtest events (`2100`–`2199`) the Playtest Diagnostics requirement in the active change's [`delivery-and-operability`](../../openspec/changes/migrate-commander-playtesting/specs/delivery-and-operability/spec.md) delta.
 
 | Event ID | Event |
 | --- | --- |
@@ -256,6 +305,12 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `2050`, `2051` | Console product access: a lookup outcome, `found`, `not_found`, or `invalid` (`2050`); an update outcome, with the actor's and the affected user's internal identifiers, the resulting tier and administrator status, and whether the actor removed their own administrator status (`2051`) |
 | `2060` | A usage source failed or timed out, with the source name (warning) |
 | `2070`–`2072` | `grant-analytics`: granted (`2070`) or already premium (`2071`), with the internal user ID, or no such user (`2072`, warning) ([Analytics Grant](#analytics-grant)) |
+| `2100`–`2103` | Playtest session store, each with the live count: a session started, with the user's live count, whether it evicted one, the AI policy and capability versions, and a fingerprint prefix (`2100`); ended, with the reason `deleted`, `idle_expired`, `lifetime_expired`, `evicted`, or `stale` and its age (`2101`); a start refused at the global cap (`2102`, warning); and a sweep, with the count removed (`2103`, debug) ([Playtest Sessions](#playtest-sessions)) |
+| `2120`–`2126` | Playtest commands: applied, with the stop reason and AI step count (`2120`); rejected, with the reason code (`2121`); a state conflict or gate timeout, with the cause (`2122`); stale, with the stale deck count (`2123`); a reused command identifier (`2124`, warning); a replayed command (`2125`); and an AI advance, with its steps, stop reason, policy version, and any error code (`2126`) |
+| `2150`–`2152` | Playtest readiness and start: readiness evaluated, with the table and deck blocker counts (`2150`); a request rejected, with the reason, such as an opponent check (`2151`); and a dependency unavailable, with the route, the dependency (`rules`, `decks`, or `catalog`), and its state (`2152`, warning) ([Playtest States](#playtest-states)) |
+| `2170`–`2173` | Rules shape step, with the manifest version: created (`2170`), verified (`2171`), refused with a fixed `reason` (`rules_shape_mismatch` or `rules_name_collision`) and the differing `objectClass` (`2172`), and refused for `rules_ownership` (`2173`). A refusal precedes the `1205` for the same refusal ([Playtest States](#playtest-states)) |
+| `2180`–`2184` | Ingest commands: `rules-ingest` completed, with the source kind and rule and heading counts (`2180`), stored as failed provenance (`2181`, warning), or refused with a reason such as `unavailable` (`2182`, warning); `banlist-ingest` completed, with the entry, unresolved, ambiguous, and category counts (`2183`), or refused (`2184`, warning) ([Rules And Banlist Ingest](#rules-and-banlist-ingest)) |
+| `2190`, `2191` | `playtest-coverage` completed, with the mode and card, unsupported, and group counts (`2190`), or refused, with the mode and reason (`2191`, warning) ([Playtest Coverage](#playtest-coverage)) |
 | `1900` | Process failure, written to standard error |
 
 - Identity events (`1400`–`1420` and `1430`–`1434`) log under the `Grimoire.Server.Identity` category at information level unless marked as warnings; `1419` is written by `migrate` under its client step's own category. They never carry an email, token, code, cookie, key material, or request parameter apart from the validated client ID. The OpenID Connect handler's own log category is silenced, because its errors carry upstream exception text, and the `OpenIddict` and `Microsoft.IdentityModel` categories log only warnings and errors.
@@ -264,6 +319,7 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 - Collection events never carry a card name, set code, collector number, note, card, print, or owner identifier, a submitted value, or a request body.
 - Deck events (in `src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.Decks.cs`) carry the trace identifier, a fixed outcome, the elapsed time, and otherwise only counts, flags, and tokens from closed sets. They never carry import text, a file name or its contents, a card, deck, or note text, an Oracle card, print, deck, or owner identifier, or a fingerprint.
 - Analytics events (in `src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.Analytics.cs`) never carry an email, a card name, set code, collector number, note, card, print, or owner identifier, a monetary amount, an event metadata value, or a request body. The only user identifiers they carry are the actor and affected user of a product-access update (`2051`) and the user a `grant-analytics` run granted (`2070`, `2071`).
+- Playtest events (in `src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.Playtesting.cs`) carry the trace identifier, the route, a fixed outcome, the elapsed time, counts, tokens from closed sets, the AI policy and capability versions, and at most a 12-character prefix of the session fingerprint. They never carry a session, deck, card, or action identifier, a deck or card name, a seed, a choice value, a state hash, a read model, rules text, a URL beyond its host, or a file path beyond its base name. The playtest commands write their logs to standard error.
 - Every `/api/v1/**` and `/api/health` response carries an `X-Trace-Id` header holding the request event's `traceId`, so a public client can quote it while the `errors` envelope stays free of diagnostics.
 - A process failure (`1900`) carries a fixed reason: `migration_connection_missing`, `migration_web_role_missing` (`migrate` without `Platform:WebRole`), `database_refused` (the database guard, the identity shape, or the credential audit refused the database, at startup or after it), `migration_failed`, `promotion_failed` (any other `promote-admin` failure, such as an unreachable database), `grant_failed` (any other `grant-analytics` failure), `configuration_invalid` (including a `migrate` flag such as `--restamp-database-marker` passed to another mode, and any `migrate` argument that is neither one of its flags nor a configuration key, such as a retired flag), `client_manifest_invalid` (`migrate` found no usable `Identity:Issuer`, a malformed client, or an unset secret variable, before any change, or a stored confidential client declared public, before writing any client), or `startup_failed`.
 - A credential-audit refusal (`1205` with reason `credential_audit_failed`) names the failed check as its object class, for example `signing_unprotect`, `encryption_key_size`, or `jwks_key_id`, never key material.
@@ -294,7 +350,8 @@ The two profiles treat data differently:
 - `pnpm stop` stops web and the worker and never deletes a volume.
 - No stack command deletes or changes the host import directory `.tmp/catalog-imports`; web and worker mount it read-only.
 - No stack command touches the owner's separate Compose project `grimoire` or its volume `grimoire_postgres-data`.
-- The catalog and the jobs live in the database, so a reset discards them with everything else; run `pnpm catalog:bootstrap` afterward to load the seed again.
+- The catalog and the jobs live in the database, so a reset discards them with everything else; run `pnpm catalog:bootstrap` afterward to load the seed again. Rulesets and banlist snapshots go too ([Rules And Banlist Ingest](#rules-and-banlist-ingest)).
+- Playtest sessions are not in the database or any volume: every stop, reset, or `web` restart ends them, and no backup or restore brings them back ([Playtest Sessions](#playtest-sessions)).
 - If a re-stamp (`--restamp-database-marker`) fails its post-grant fact check, the marker stays re-stamped and web stays pending until you fix the offending grant and rerun `migrate`.
 - Dropping and recreating the database while web runs with its readiness gate open needs a web restart; web checks the database again only while the gate is closed.
 - To undo a code change, check out the previous revision and run `pnpm start`. `migrate` never alters a shape it did not create, so a revision whose manifests differ refuses the database rather than damage it; restore a backup taken under that revision instead.
@@ -516,19 +573,64 @@ Retry and cancel work the same from a console job page (`/admin/jobs/:id`) and f
 - **Bootstrap gave up on the write lock.** `catalog-bootstrap` exits `1` after waiting 15 minutes for the catalog write lock (event `1562`) while a worker import or pricing refresh holds it. Wait for that job to finish (`pnpm jobs list --state executing`), then rerun.
 - **Start over.** A reset deletes the database, with every job, audit, and account, and the catalog cache, then starts clean ([Reset And Recovery](#reset-and-recovery)). Run `pnpm catalog:bootstrap` afterward.
 
-## Deck, Banlist, And Analytics Import
+## Rules And Banlist Ingest
 
-The owner's decks and banlists were imported into `grimoire-app` once, on 2026-11-24, and their analytics history on 2026-11-25, with the one-time import tool in [`tools/data-import/`](../../tools/data-import/README.md). Three table groups carried them, each mapped in `tools/data-import/tables.json` against its manifest (`DeckShape.v1.json`, `AnalyticsShape.v1.json`):
+`rules-ingest` stores one Comprehensive Rules source, and `banlist-ingest` one banlist snapshot, for playtest readiness ([Playtest Commands](../architecture.md#playtest-commands)). Each runs like `catalog-sync`, in a one-shot, removed `web` container behind the database guard, as the web role, and accepts `--no-build`. Compose starts `db` and runs `migrate` first. Results go to standard output and logs to standard error.
+
+```bash
+pnpm rules:ingest (--file <name> | --url <https-url>) [--rules-version <v>] [--effective-date <yyyy-mm-dd>]
+pnpm banlist:ingest --file <name>
+```
+
+- **Files.** Put the file under `.tmp/catalog-imports` on the host and name it relative to `/imports`, usually by its base name; an absolute path must lie inside `/imports`. The file must be a regular file of at most 10 MiB, and a link or `..` that leaves the directory is refused. The native loop sets no `Playtesting:ImportDirectory`, so it refuses every `--file`.
+- **Rules from a URL.** `--url` must be HTTPS with no user info; the fetch has a 30-second timeout and a 10 MiB limit, and a fetch that fails stores nothing. Only the URL's host is ever logged.
+- **What is stored.** `rules-ingest` stores the source's provenance and SHA-256 and its structural entries (rule numbers, titles, and depth), never the rule text. Without `--rules-version`, the version is the SHA-256. A source that does not parse, or that holds an entry the table cannot store, is kept as `failed` provenance with no entries, which readiness ignores. `banlist-ingest` reads a `banlist-snapshot-v1` JSON file: the game `format` (readiness uses only `commander` snapshots), an optional `effectiveDate`, `entries` of `sourceName`, and optional source and restriction members (`tests/Fixtures/playtest/e2e-ingest/banlist.json` is a small example). It resolves each name against the catalog's Oracle cards, so ingest a banlist after the catalog is `available`.
+- **Duplicates.** The same rules source, or a banlist snapshot with the same format and fingerprint, is refused with exit `2`; nothing is written.
+
+| Exit Code | `rules-ingest` | `banlist-ingest` |
+| --- | --- | --- |
+| `0` | Stored as `completed` (event `2180`). | Stored (`2183`). |
+| `1` | Stored as `failed` provenance, such as a source that does not parse (`2181`), or an unexpected failure (`1900`). | An unexpected failure (`1900`). |
+| `2` | Nothing written: a malformed argument, a file or URL refused, a failed fetch, or a duplicate (`2182`). | Nothing written: a malformed argument, a refused file, an invalid snapshot, or a duplicate (`2184`). |
+| `3` | Nothing read or written: the database guard refused the database, or the `rules` row is not `v1` ([Playtest States](#playtest-states)). | Nothing read or written: the guard refused the database, or the `rules`, `decks`, or `catalog` row is not current. |
+
+**Import before ingest.** The import tool refuses a table group whose tables already hold rows (`group_not_empty`), so the owner's ruleset rows and banlists were imported into `grimoire-app` before any ingest ran there ([Deck, Banlist, Analytics, And Rules Import](#deck-banlist-analytics-and-rules-import)). Both commands now add rows beside the imported ones.
+
+## Playtest Coverage
+
+`playtest-coverage` reports which cards the rules engine can play, as capability groups with supported and unsupported counts. It runs like the ingest commands, but on read-only database sessions, and writes no row and no file.
+
+```bash
+pnpm playtest:coverage --user-email <e> --human-deck-id <id> --opponent-deck-id <id> --opponent-deck-id <id> --opponent-deck-id <id> [--json <path>]
+pnpm playtest:coverage --commander-catalog [--json <path>]
+```
+
+- **Table mode** builds the same readiness and coverage as a playtest start of that user's four decks, with the same opponent checks. The summary names seats (`p1 (human)`, `p2 (ai)`, and so on) with their unsupported card counts, never decks.
+- **Catalog mode** covers every Oracle card whose stored Commander legality is `legal`.
+- **Output.** Without `--json`, the compact summary goes to standard output. With `--json <path>`, the container prints only the report JSON on standard output, the summary goes to standard error, and the wrapper writes the report to that host path. The container never writes a file.
+
+| Exit Code | Meaning |
+| --- | --- |
+| `0` | The report was printed (event `2190`). |
+| `2` | Nothing printed: a malformed argument, no user with that email (the message never repeats it), the human deck not found, or an opponent check failed (`2191`). |
+| `3` | The database guard refused the database, or the `decks`, `catalog`, or `rules` shape is unavailable (`2191`). |
+
+## Deck, Banlist, Analytics, And Rules Import
+
+The owner's decks and banlists were imported into `grimoire-app` once, on 2026-11-24, and their analytics history and ruleset rows on 2026-11-25, with the one-time import tool in [`tools/data-import/`](../../tools/data-import/README.md). Four table groups carried them, each mapped in `tools/data-import/tables.json` against its manifest (`DeckShape.v1.json`, `AnalyticsShape.v1.json`, `RulesShape.v1.json`):
 
 | Group | Tables | Parent Groups |
 | --- | --- | --- |
 | `decks` | `decks`, `deck_entries`, `deck_commanders` | `identity`, `catalog` |
 | `banlists` | `mtg_banlist_snapshots`, `mtg_banlist_entries` | `catalog` |
 | `analytics` | `collection_value_snapshots`, `collection_value_snapshot_positions`, `product_events` | `identity` |
+| `rules` | `mtg_rulesets`, `mtg_rule_entries` | none |
 
-All three came from the same backup run as the owner's `identity`, `catalog`, and `collection` groups, restored again from that run's kept dump. Each passed `verify` with matching row counts and digests (`analytics`: 3 snapshots, 631 positions, 607 product events), and no row was dropped or cleared for a catalog row or user the app no longer had.
+All four came from the same backup run as the owner's `identity`, `catalog`, and `collection` groups, restored again from that run's kept dump. Each passed `verify` with matching row counts and digests (`analytics`: 3 snapshots, 631 positions, 607 product events; `rules`: 3 rulesets, 12 rule entries), and no row was dropped or cleared for a catalog row or user the app no longer had.
 
-There is nothing left to run. The tool refuses a group whose tables already hold rows (`group_not_empty`), so it cannot import these groups again over the app's data. It stays in the repository only for the groups other active changes still own, and the last of them to finish deletes it. Its README has the commands and refusals.
+There is nothing left to run. The tool refuses a group whose tables already hold rows (`group_not_empty`), so it cannot import these groups again over the app's data. No group is left to import, so the active [`migrate-commander-playtesting`](../../openspec/changes/migrate-commander-playtesting/) change deletes the tool. Its README has the commands and refusals.
+
+One group is still open: `rules` (`mtg_rulesets` and `mtg_rule_entries`, no parent group), owned by the active [`migrate-commander-playtesting`](../../openspec/changes/migrate-commander-playtesting/) change, waits for its rehearsal and the owner's go-ahead, or the owner's decision to skip it. Until then, keep `grimoire-app`'s ruleset tables empty ([Rules And Banlist Ingest](#rules-and-banlist-ingest)).
 
 ## Local Security Boundary
 

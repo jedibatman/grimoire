@@ -29,7 +29,8 @@ Each profile builds its own image tag, `grimoire-app:local` or `grimoire-validat
 
 - The worker uses the web role's database login, serves no HTTP, and its health check only checks that the process is alive. Web never runs jobs, and its readiness does not depend on the worker. Its stop grace period is 30 seconds.
 - The worker keeps downloaded catalog files in the profile's catalog cache volume, mounted at `Catalog:CacheDirectory`. Only the worker mounts it.
-- Web and worker both mount the repository's `.tmp/catalog-imports` directory read-only at `/imports`, their `Catalog:ImportDirectory`, for server-local import files. `pnpm start` creates the directory if it is missing, and no stack command deletes or changes anything in it. `.tmp` is excluded from the image build context.
+- Web and worker both mount the repository's `.tmp/catalog-imports` directory read-only at `/imports`, their `Catalog:ImportDirectory`, for server-local import files. Web also uses it as `Playtesting:ImportDirectory` for the ruleset and banlist files ([Playtest Data In Development](#playtest-data-in-development)). `pnpm start` creates the directory if it is missing, and no stack command deletes or changes anything in it. `.tmp` is excluded from the image build context.
+- Web runs as exactly one instance, because playtest sessions live in its memory; restarting it ends every playtest.
 
 ### Commands
 
@@ -47,6 +48,9 @@ Every command below except `validate` takes `--profile app` or `--profile valida
 | `pnpm catalog:bootstrap` | Imports the committed seed bundle into the catalog in a one-shot `web` container, after starting `db` and `migrate`. Builds the image first unless `--no-build` is given; `--force` reimports. See [Catalog Bootstrap](../operations/operations.md#catalog-bootstrap). |
 | `pnpm catalog:sync` | Queues one snapshot catalog refresh, from Scryfall or from files under `/imports`, in a one-shot `web` container; the worker runs it. See [Catalog Sync](../operations/operations.md#catalog-sync). |
 | `pnpm jobs` | Lists, retries, or cancels jobs, or runs a registered schedule now, in a one-shot `web` container. See [Job Commands](../operations/operations.md#job-commands). |
+| `pnpm rules:ingest` | Stores one Comprehensive Rules source, from a file under `/imports` or an HTTPS URL, in a one-shot `web` container. See [Rules And Banlist Ingest](../operations/operations.md#rules-and-banlist-ingest). |
+| `pnpm banlist:ingest` | Stores one banlist snapshot file from `/imports` in a one-shot `web` container. See [Rules And Banlist Ingest](../operations/operations.md#rules-and-banlist-ingest). |
+| `pnpm playtest:coverage` | Prints the read-only capability coverage report for one playtest table or the Commander-legal catalog in a one-shot `web` container; `--json <path>` also writes the report to a host file. See [Playtest Coverage](../operations/operations.md#playtest-coverage). |
 
 Repository checks that need no stack:
 
@@ -139,10 +143,37 @@ dotnet run --project src/backend/Grimoire.Server --no-launch-profile -- \
 
 Two tool sets exercise a started `grimoire-validate` stack and never touch `grimoire-app`. Each README has its prerequisites, commands, and pass conditions:
 
-- [`scripts/perf/README.md`](../../scripts/perf/README.md): catalog read, collection, deck, and analytics timing against fixed budgets, query plan capture, and index admission.
+- [`scripts/perf/README.md`](../../scripts/perf/README.md): catalog read, collection, deck, analytics, and playtest timing against fixed budgets, the playtest session memory budget, query plan capture, and index admission.
 - [`scripts/operations-evidence/README.md`](../../scripts/operations-evidence/README.md): worker fault injection, the limited live Scryfall import and signal check, and the recovery rehearsal.
 
 `pnpm test:scripts` runs their own tests along with the stack-script tests.
+
+## Playtest Data In Development
+
+The playtester at `/decks/:id/playtest` starts a table only when its readiness check passes: the catalog is `available`, a completed ruleset and a Commander banlist snapshot exist, and the deck and three opponents are your own valid Commander decks. A clean database has no ruleset or banlist, so readiness shows the `ruleset_missing` and `banlist_snapshot_missing` blockers until you load them. Both commands below run in a one-shot `web` container, read files from `/imports` (the host's `.tmp/catalog-imports`), and take `--no-build` and `--profile`:
+
+```bash
+pnpm rules:ingest --profile validate --file <name> [--rules-version <v>] [--effective-date <yyyy-mm-dd>]
+pnpm rules:ingest --profile validate --url <https-url>
+pnpm banlist:ingest --profile validate --file <name>
+```
+
+- `--file` names a file relative to `/imports`, usually its base name; an absolute path must lie inside it. Files over 10 MiB are refused.
+- The rules source is the Comprehensive Rules text; only its structure (rule numbers, titles, and depth) is stored. Without `--rules-version`, the version is the source's SHA-256. The same source cannot be stored twice.
+- The banlist file is `banlist-snapshot-v1` JSON. `tests/Fixtures/playtest/e2e-ingest/` holds the small synthetic rules and banlist files the browser suite loads through these commands; they show both formats.
+- The native loop sets no `Playtesting:ImportDirectory`, so it refuses every `--file`; `--url` still works there, as `dotnet run --project src/backend/Grimoire.Server --launch-profile http -- rules-ingest --url <https-url>`.
+
+The coverage report shows which cards the rules engine supports, for one table or for every Commander-legal card in the catalog. It is read-only:
+
+```bash
+pnpm playtest:coverage --profile validate --user-email <e> --human-deck-id <id> \
+  --opponent-deck-id <id> --opponent-deck-id <id> --opponent-deck-id <id> [--json <path>]
+pnpm playtest:coverage --profile validate --commander-catalog [--json <path>]
+```
+
+It prints a compact summary; with `--json <path>`, the wrapper also writes the full report JSON to that host path, and the container writes no file. In the native loop, pass a bare `--json` and the report goes to standard output.
+
+Sessions live in the backend's memory. A page reload resumes the game, but restarting the backend, a `dotnet watch` reload or a `web` container restart included, ends every session, and the page returns to setup with "This playtest has ended. Check readiness and start again." Each user holds at most 3 sessions and the process 16, so a fourth start ends your least recently used one.
 
 ## Identity In Development
 
@@ -166,7 +197,7 @@ To test settings and email change:
 - If the confirm page sends you to sign in first, it drops the token without using it; after signing in, open the same link again. The link stays valid for 7 days.
 - The SPA has no password form. To exercise password sign-in or replacement, call `POST /app-api/account/password-sessions` or `POST /app-api/account/password` directly, keeping a cookie jar. `GET /app-api/account/antiforgery` sets the `grimoire_antiforgery` cookie and returns the token to send as `X-XSRF-TOKEN`; the token is bound to the current user, so fetch a new one after signing in. Replacement also needs the `grimoire_session` cookie, `X-Grimoire-Expected-User` set to the `userId` from `GET /app-api/account/session`, and a sign-in from the last 20 minutes. The generated OpenAPI document has the request shapes.
 - To make an administrator, see [Identity Administration](../operations/operations.md#identity-administration). To open the analytics dashboard at `/analytics`, give the account the premium tier with `grant-analytics` ([Analytics Grant](../operations/operations.md#analytics-grant)) or from the console's product-access section. Administrator status alone does not open it.
-- The header's theme control is the only thing the app keeps in browser storage: the Local Storage key `grimoire:theme`, holding `light` or `dark`. Choosing the system theme removes it, so clear that key to reset the theme.
+- The app keeps two things in browser storage. The header's theme control keeps the Local Storage key `grimoire:theme`, holding `light` or `dark`; choosing the system theme removes it, so clear that key to reset the theme. The playtester keeps its session handle in the Session Storage key `grimoire:playtest` for one tab, and removes it when you leave the page or the session ends.
 
 ### API Documentation In Development
 
@@ -334,6 +365,25 @@ Analytics fixtures live in `tests/Fixtures/analytics/`:
 - **`analytics.data.sql`** is the browser suite's read fixture: four premium users (one with a snapshot history, one with a single snapshot, one with no priced position, and one with an empty collection), their cards, snapshots, and positions, and a few product events inside and outside the usage window. `src/frontend/e2e/support/stack.ts` loads it as the migration role after `migrate`, the catalog fixture, and the collection fixture. Its dates are relative to the UTC day it loads, so a run that crosses midnight UTC can fail the dashboard journeys.
 
 The Vitest dashboard bodies in `src/frontend/src/features/analytics/testing/fixtures.ts` follow that fixture's history user, and `src/frontend/src/features/admin/analyticsFixtures.ts` holds the console's product-access and usage bodies.
+
+### Playtest Tests
+
+`pnpm validate` runs every playtest test. To run only them while iterating:
+
+| Tests | Where | Command |
+| --- | --- | --- |
+| Backend | `tests/Grimoire.Server.IntegrationTests/Playtesting/**`: the session store (`Sessions`), the rules shape and reader (`Persistence`), the adapter and fingerprints (`Adapter`), the session, AI, and seeded walks (`Game`), readiness (`Readiness`), the ingest commands (`Commands`), the routes (`Http`), coverage (`Coverage`), and the one-shot modes as processes | `dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --filter-namespace 'Grimoire.Server.IntegrationTests.Playtesting*'` |
+| Catalog support | `tests/Grimoire.Server.IntegrationTests/Catalog/PlaytestSupport/**`: the Commander-legal card stream and the Oracle name lookup | `dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --filter-namespace '*PlaytestSupport*'` |
+| Vitest | `src/frontend/src/features/playtest/**` and `src/frontend/src/api/playtest.test.ts` | `pnpm --filter @grimoire/frontend exec vitest run src/features/playtest src/api/playtest.test.ts` |
+| Browser | `src/frontend/e2e/playtest-journeys.e2e.ts` and `playtest-accessibility.e2e.ts` | `pnpm --filter @grimoire/frontend run release:prepare`, then `pnpm --filter @grimoire/frontend exec playwright test playtest-` |
+
+The PostgreSQL tests start their own database containers, so Docker must be running. The browser run starts its own disposable servers; its restart-loss journey restarts only its own `playtest-restart` server. Each browser test signs in a fresh user and imports its own decks, because the per-user cap of 3 sessions would let shared decks end one another's games. [`scripts/perf/README.md`](../../scripts/perf/README.md) has the playtest timing and memory client.
+
+Playtest fixtures live in `tests/Fixtures/playtest/`:
+
+- **`walks/`** holds the curated cards, decks, and seeded walks the game tests play and replay to check determinism.
+- **`playtest-decks.supplement.sql`** adds the catalog rows the browser suite's ready decks need, on top of the catalog fixture.
+- **`e2e-ingest/`** holds the synthetic rules text and banlist snapshot the browser suite loads through the real `rules-ingest` and `banlist-ingest` modes.
 
 ## Contract Regeneration
 

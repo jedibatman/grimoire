@@ -276,6 +276,42 @@ public sealed class PlaytestSessionTests : IDisposable
     }
 
     [Fact]
+    public void StopsAtOnceAtAFinishedGame()
+    {
+        var session = Session;
+        var state = session.ApplyHumanAction(PlaytestDriver.Start(session, PlaytestGameFixtures.Table(Seed)), "keep_hand", RulesValue.EmptyMap).Value!;
+        // The rules library ends a game only through its own boundary, so the status is set on a copy.
+        var game = state.Game with { };
+        typeof(GameState).GetProperty(nameof(GameState.Status))!.SetValue(game, GameStatus.Finished);
+        var finished = state with { Game = game };
+
+        var advance = session.AdvanceAi(finished, PlaytestStopReasons.StepBudget);
+
+        Assert.Equal(PlaytestStopReasons.GameOver, advance.StopReason);
+        Assert.Equal(0, advance.Steps);
+        Assert.Null(advance.Failure);
+        Assert.Equal(finished with { LastStopReason = PlaytestStopReasons.GameOver }, advance.State);
+    }
+
+    [Fact]
+    public void StopsWhenNoSeatOfTheTableHasALegalAction()
+    {
+        var session = Session;
+        var state = PlaytestDriver.Start(session, PlaytestGameFixtures.Table(Seed));
+        // At the opening only the human's seat holds a choice, so the AI seats alone have none.
+        var aiSeats = state.Table.Assignments.Where(static assignment => assignment.Controller == PlaytestSeatController.Ai).ToImmutableArray();
+        Assert.Equal(3, aiSeats.Length);
+        var withoutTheHuman = state with { Table = state.Table with { Assignments = aiSeats } };
+
+        var advance = session.AdvanceAi(withoutTheHuman, PlaytestStopReasons.StepBudget);
+
+        Assert.Equal(PlaytestStopReasons.NoLegalActions, advance.StopReason);
+        Assert.Equal(0, advance.Steps);
+        Assert.Null(advance.Failure);
+        Assert.Equal(withoutTheHuman with { LastStopReason = PlaytestStopReasons.NoLegalActions }, advance.State);
+    }
+
+    [Fact]
     public void AdvancesTheAiSetupChoicesUntilTheHumanAndReplaysToTheSameHash()
     {
         var session = Session;
