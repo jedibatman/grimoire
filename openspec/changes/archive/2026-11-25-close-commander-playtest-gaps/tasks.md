@@ -27,4 +27,4 @@
 
 - [x] 5.1 Run `pnpm validate`, `pnpm check:naming`, and the playtest resource suite (`scripts/perf/playtest`, since the AI now evaluates combat), and record the results in the design's Verification Evidence.
 - [x] 5.2 Complete independent implementation and evidence review until no material findings remain, and record each round in the design's Implementation Review Evidence.
-- [ ] 5.3 Commit the implementation with its task state and evidence, then archive the change with normal spec sync.
+- [x] 5.3 Commit the implementation with its task state and evidence, then archive the change with normal spec sync.
