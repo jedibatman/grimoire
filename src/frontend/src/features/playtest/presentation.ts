@@ -73,8 +73,9 @@ const rejectedReasons: Readonly<Record<string, string>> = {
   insufficient_mana: 'You do not have enough mana for that action.',
   invalid_bottom_count: 'That action needs an additional choice before it can be applied.',
   duplicate_bottom_cards: 'That action needs an additional choice before it can be applied.',
-  mana_color_choice_required: 'That action needs an additional choice before it can be applied.',
-  invalid_mana_color: 'That action needs an additional choice before it can be applied.',
+  mana_color_choice_required: 'Choose a mana color, then try again.',
+  invalid_mana_color: 'That color is not available. Choose one of the listed colors.',
+  invalid_reveal_card_choice: 'That card cannot be revealed. Choose another, or do not reveal.',
   land_play_limit_reached: 'You have already played a land this turn.',
   not_priority_player: 'It is not your priority.',
   not_main_phase: 'That action is only available in a main phase.',
@@ -245,7 +246,15 @@ export function actionLabel(action: PlaytestLegalAction, session: PlaytestSessio
 /** How a published input is offered: native radios, a select, a number input, or not at all. */
 export type ChoiceControl = 'radio' | 'select' | 'number' | 'none'
 
-const choiceKeys: ReadonlySet<string> = new Set<PlaytestChoiceKey>(['targetObjectId', 'targetPlayerId', 'scryBottom', 'payLife', 'xValue'])
+const choiceKeys: ReadonlySet<string> = new Set<PlaytestChoiceKey>([
+  'targetObjectId',
+  'targetPlayerId',
+  'scryBottom',
+  'payLife',
+  'xValue',
+  'manaColor',
+  'revealCardId',
+])
 
 export function isChoiceKey(value: string | null): value is PlaytestChoiceKey {
   return value !== null && choiceKeys.has(value)
@@ -284,9 +293,21 @@ export function choiceLegend(input: PlaytestActionInput): string {
       return 'Pay life'
     case 'xValue':
       return 'Value of X'
+    case 'manaColor':
+      return 'Mana color'
+    case 'revealCardId':
+      return 'Card to reveal'
     default:
       return humanize(input.key)
   }
+}
+
+/**
+ * The words of the radio that sends no value, offered first, for an optional choice whose
+ * absence is itself a choice: not revealing a card. Null for every other input.
+ */
+export function noChoiceLabel(input: PlaytestActionInput): string | null {
+  return input.choice === 'revealCardId' && !input.required ? "Don't reveal" : null
 }
 
 /**
@@ -304,6 +325,10 @@ export function optionLabel(
     return /^p\d+$/u.test(label) ? seatName(label) : label
   }
   const label = option.label ?? humanize(option.id)
+  if (input.choice === 'manaColor') {
+    // The engine publishes canonical color names ("green"); show them as words ("Green").
+    return humanize(label)
+  }
   if (input.choice !== 'targetObjectId') {
     return label
   }

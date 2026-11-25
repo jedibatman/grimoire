@@ -11221,7 +11221,9 @@
               "targetPlayerId",
               "scryBottom",
               "payLife",
-              "xValue"
+              "xValue",
+              "manaColor",
+              "revealCardId"
             ],
             "type": "object",
             "properties": {
@@ -11255,6 +11257,18 @@
                   "integer"
                 ],
                 "format": "int64"
+              },
+              "manaColor": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "revealCardId": {
+                "type": [
+                  "null",
+                  "string"
+                ]
               }
             }
           }

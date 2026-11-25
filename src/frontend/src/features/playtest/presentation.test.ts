@@ -7,6 +7,9 @@ import {
   canContinue,
   capacityMessage,
   choiceControl,
+  choiceLegend,
+  noChoiceLabel,
+  optionLabel,
   publishedNumbers,
   rejectedMessage,
   sessionOpponents,
@@ -50,12 +53,34 @@ describe('playtest presentation', () => {
     expect(choiceControl(inputs.targetPlayer)).toBe('radio')
     expect(choiceControl(inputs.targetObject)).toBe('select')
     expect(choiceControl(inputs.xValue)).toBe('number')
+    expect(choiceControl(inputs.manaColor)).toBe('radio')
+    expect(choiceControl(inputs.revealCard)).toBe('radio')
     expect(choiceControl(inputs.bottomHand)).toBe('none')
     expect(actionChoices(action({ id: 'bottom_hand', type: 'bottom_hand', inputs: [inputs.bottomHand] }))).toEqual({
       inputs: [],
       blocked: true,
     })
     expect(publishedNumbers(inputs.xValue)).toEqual([0, 1, 2])
+  })
+
+  it('offers a mana color as a required choice of the published colors, in words', () => {
+    const tap = action({ id: 'activate_mana:p1:battlefield:0:0', type: 'activate_mana_ability', objectName: 'Command Tower', inputs: [inputs.manaColor] })
+    expect(actionChoices(tap)).toEqual({ inputs: [inputs.manaColor], blocked: false })
+    expect(actionLabel(tap, mainPhase())).toBe('Tap Command Tower for mana')
+    expect(choiceLegend(inputs.manaColor)).toBe('Mana color')
+    expect(inputs.manaColor.options.map((option) => optionLabel(inputs.manaColor, option))).toEqual(['Blue', 'Green'])
+    expect(noChoiceLabel(inputs.manaColor)).toBeNull()
+  })
+
+  it('offers a land to reveal as an optional choice whose first answer reveals nothing', () => {
+    const play = action({ id: 'play_land:p1:hand:2', type: 'play_land', objectName: 'Vineglimmer Snarl', inputs: [inputs.revealCard] })
+    expect(actionChoices(play)).toEqual({ inputs: [inputs.revealCard], blocked: false })
+    expect(choiceLegend(inputs.revealCard)).toBe('Card to reveal')
+    expect(noChoiceLabel(inputs.revealCard)).toBe("Don't reveal")
+    expect(inputs.revealCard.options.map((option) => optionLabel(inputs.revealCard, option))).toEqual(['Forest', 'Island'])
+    for (const other of [inputs.payLife, inputs.scryBottom, inputs.targetPlayer, inputs.targetObject, inputs.xValue]) {
+      expect(noChoiceLabel(other)).toBeNull()
+    }
   })
 
   it('names actions, with an engine-bound target', () => {
@@ -104,6 +129,9 @@ describe('playtest presentation', () => {
 
   it('words rejected reasons and capacity waits', () => {
     expect(rejectedMessage('unexpected_action_args')).toBe('That action rejected an unexpected input.')
+    expect(rejectedMessage('mana_color_choice_required')).toBe('Choose a mana color, then try again.')
+    expect(rejectedMessage('invalid_mana_color')).toBe('That color is not available. Choose one of the listed colors.')
+    expect(rejectedMessage('invalid_reveal_card_choice')).toBe('That card cannot be revealed. Choose another, or do not reveal.')
     expect(rejectedMessage(null)).toBe('The rules rejected that action. Review the table and choose again.')
     expect(capacityMessage(null)).toContain('in a minute')
     expect(capacityMessage(60)).toContain('in a minute')

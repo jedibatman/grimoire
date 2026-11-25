@@ -235,6 +235,8 @@ for (const scheme of schemes) {
         await page.reload()
         await expect(legalActions(page).getByRole('combobox', { name: 'Target permanent' })).toBeVisible()
         await expect(legalActions(page).getByRole('spinbutton', { name: 'Value of X' })).toBeVisible()
+        await expect(legalActions(page).getByRole('group', { name: 'Mana color for Tap Command Tower for mana' })).toBeVisible()
+        await expect(legalActions(page).getByRole('group', { name: 'Card to reveal for Play Vineglimmer Snarl (optional)' })).toBeVisible()
         await expectRow(page, scheme)
         await stop()
       })

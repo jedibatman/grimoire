@@ -27,7 +27,14 @@ export type PlaytestActionLogEntry = Schemas['PlaytestActionLogEntryResponse']
 export type PlaytestCommandResult = Schemas['PlaytestCommandResponse']
 
 /** The `choices` members a published input can carry; only the declared ones are ever sent. */
-export type PlaytestChoiceKey = 'targetObjectId' | 'targetPlayerId' | 'scryBottom' | 'payLife' | 'xValue'
+export type PlaytestChoiceKey =
+  | 'targetObjectId'
+  | 'targetPlayerId'
+  | 'scryBottom'
+  | 'payLife'
+  | 'xValue'
+  | 'manaColor'
+  | 'revealCardId'
 
 /** The browser's choices for one action: the declared keys only, each with a published option's value. */
 export type PlaytestChoices = Partial<Record<PlaytestChoiceKey, string | boolean | number>>

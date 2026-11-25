@@ -11,6 +11,7 @@ import {
   choiceLegend,
   isChoiceKey,
   listWords,
+  noChoiceLabel,
   optionLabel,
   publishedNumbers,
   unsupportedChoiceMessage,
@@ -213,6 +214,21 @@ function numberBounds(input: PlaytestActionInput): { min: number | undefined; ma
               class="choice-options"
             >
               <label
+                v-if="noChoiceLabel(input) !== null"
+                class="choice-option"
+              >
+                <input
+                  type="radio"
+                  :name="inputId(row, input)"
+                  value=""
+                  :checked="(picked[row.action.id]?.[input.key] ?? '') === ''"
+                  :disabled="pending"
+                  :data-input="inputId(row, input)"
+                  @change="setPick(row.action.id, input.key, '')"
+                >
+                <span>{{ noChoiceLabel(input) }}</span>
+              </label>
+              <label
                 v-for="(option, index) in input.options"
                 :key="option.id"
                 class="choice-option"
@@ -223,7 +239,7 @@ function numberBounds(input: PlaytestActionInput): { min: number | undefined; ma
                   :value="option.id"
                   :checked="picked[row.action.id]?.[input.key] === option.id"
                   :disabled="pending"
-                  :data-input="index === 0 ? inputId(row, input) : undefined"
+                  :data-input="index === 0 && noChoiceLabel(input) === null ? inputId(row, input) : undefined"
                   @change="setPick(row.action.id, input.key, option.id)"
                 >
                 <span>{{ optionLabel(input, option, session) }}</span>

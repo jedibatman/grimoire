@@ -494,7 +494,9 @@ internal sealed record PlaytestChoicesRequestBody(
     string? TargetPlayerId,
     bool? ScryBottom,
     bool? PayLife,
-    long? XValue);
+    long? XValue,
+    string? ManaColor,
+    string? RevealCardId);
 
 /// <summary>A continue after <c>budget_exhausted</c>.</summary>
 internal sealed record PlaytestAdvanceRequestBody(Guid CommandId, string ExpectedStateHash);

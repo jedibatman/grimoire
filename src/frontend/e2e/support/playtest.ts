@@ -353,6 +353,24 @@ export const publishedInputs = {
     max: 2,
     options: [option('0', 0, '0'), option('1', 1, '1'), option('2', 2, '2')],
   },
+  manaColor: {
+    key: 'color',
+    choice: 'manaColor',
+    kind: 'mana_color',
+    required: true,
+    min: null,
+    max: null,
+    options: [option('blue', 'blue', 'blue'), option('green', 'green', 'green')],
+  },
+  revealCard: {
+    key: 'reveal_card_id',
+    choice: 'revealCardId',
+    kind: 'object_id',
+    required: false,
+    min: null,
+    max: null,
+    options: [option('p1:hand:1', 'p1:hand:1', 'Forest'), option('p1:hand:4', 'p1:hand:4', 'Island')],
+  },
 } satisfies Record<string, PublishedInput>
 
 interface SeatObjects {
@@ -449,8 +467,8 @@ export function expectFreshCommandIds(sent: readonly CapturedCommand[]): void {
 
 /**
  * Legal actions offering every browser choice kind, over the real session's objects: pay life,
- * a target permanent, a value of X, a target player, and a scry on a pass; and a bottom-hand
- * action whose card choice the browser cannot offer.
+ * a target permanent, a value of X, a target player, a scry on a pass, a mana color, and a land
+ * to reveal; and a bottom-hand action whose card choice the browser cannot offer.
  */
 export function choiceActions(session: LiveSession) {
   return [
@@ -459,6 +477,8 @@ export function choiceActions(session: LiveSession) {
     legalAction('cast:p1:hand:6', 'cast_spell', 'Stroke of Genius', [publishedInputs.xValue]),
     legalAction('cast:p1:hand:2', 'cast_spell', 'Lightning Bolt', [publishedInputs.targetPlayer]),
     legalAction('pass_priority', 'pass_priority', null, [publishedInputs.scryBottom]),
+    legalAction('activate_mana:p1:battlefield:0:0', 'activate_mana_ability', 'Command Tower', [publishedInputs.manaColor]),
+    legalAction('play_land:p1:hand:2', 'play_land', 'Vineglimmer Snarl', [publishedInputs.revealCard]),
     legalAction('bottom_hand', 'bottom_hand', null, [
       { key: 'object_ids', choice: null, kind: 'object_ids', required: true, min: 1, max: 1, options: [] },
     ]),

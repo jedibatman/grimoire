@@ -19,6 +19,7 @@ import {
   choiceSession,
   deckId,
   mainPhase,
+  manaSession,
   opponentIds,
   otherDeckId,
   otherSessionId,
@@ -446,6 +447,56 @@ describe('taking actions', () => {
     await fireEvent.click(within(actionsRegion()).getByRole('button', { name: 'Pass priority' }))
     await waitFor(() => expect(calls('POST', actionsPath)).toHaveLength(1))
     expect(calls('POST', actionsPath)[0]?.body).toMatchObject({ choices: { scryBottom: true } })
+  })
+
+  it('offers a required mana color as a radio group of the published colors', async () => {
+    await resumeTable(manaSession())
+    const group = within(actionsRegion()).getByRole('group', { name: 'Mana color for Tap Command Tower for mana' })
+    expect(within(group).getAllByRole('radio').map((radio) => radio.parentElement?.textContent?.trim())).toEqual(['Blue', 'Green'])
+    expect(within(group).getAllByRole('radio').some((radio) => (radio as HTMLInputElement).checked)).toBe(false)
+
+    await fireEvent.click(within(actionsRegion()).getByRole('button', { name: 'Tap Command Tower for mana' }))
+    expect(await within(actionsRegion()).findByText('Choose a mana color.')).toBeInTheDocument()
+    expect(within(group).getByRole('radio', { name: 'Blue' })).toHaveFocus()
+    expect(group).toHaveAccessibleDescription('Choose a mana color.')
+    expect(announcement.value).toBe('Choose a mana color.')
+    expect(calls('POST', actionsPath)).toHaveLength(0)
+
+    await fireEvent.click(within(group).getByRole('radio', { name: 'Green' }))
+    await fireEvent.click(within(actionsRegion()).getByRole('button', { name: 'Tap Command Tower for mana' }))
+    await waitFor(() => expect(calls('POST', actionsPath)).toHaveLength(1))
+    expect(calls('POST', actionsPath)[0]?.body).toEqual({
+      commandId: expect.stringMatching(uuid) as unknown,
+      expectedStateHash: 'state-mana',
+      actionId: 'activate_mana:p1:battlefield:0:0',
+      choices: { manaColor: 'green' },
+    })
+  })
+
+  it('offers an optional land to reveal, first as not revealing, and sends only a chosen card', async () => {
+    await resumeTable(manaSession())
+    const group = within(actionsRegion()).getByRole('group', { name: 'Card to reveal for Play Vineglimmer Snarl (optional)' })
+    const radios = within(group).getAllByRole('radio') as HTMLInputElement[]
+    expect(radios.map((radio) => radio.parentElement?.textContent?.trim())).toEqual(["Don't reveal", 'Forest', 'Island'])
+    expect(radios.map((radio) => radio.checked)).toEqual([true, false, false])
+
+    // Choosing a card and then not revealing again sends no reveal.
+    await fireEvent.click(within(group).getByRole('radio', { name: 'Forest' }))
+    await fireEvent.click(within(group).getByRole('radio', { name: "Don't reveal" }))
+    await fireEvent.click(within(actionsRegion()).getByRole('button', { name: 'Play Vineglimmer Snarl' }))
+    await waitFor(() => expect(calls('POST', actionsPath)).toHaveLength(1))
+    expect(calls('POST', actionsPath)[0]?.body).toMatchObject({ actionId: 'play_land:p1:hand:2' })
+    expect(calls('POST', actionsPath)[0]?.body).not.toHaveProperty('choices')
+  })
+
+  it('sends the chosen land to reveal', async () => {
+    await resumeTable(manaSession())
+    const group = within(actionsRegion()).getByRole('group', { name: 'Card to reveal for Play Vineglimmer Snarl (optional)' })
+    await fireEvent.click(within(group).getByRole('radio', { name: 'Island' }))
+    expect(within(group).getByRole('radio', { name: "Don't reveal" })).not.toBeChecked()
+    await fireEvent.click(within(actionsRegion()).getByRole('button', { name: 'Play Vineglimmer Snarl' }))
+    await waitFor(() => expect(calls('POST', actionsPath)).toHaveLength(1))
+    expect(calls('POST', actionsPath)[0]?.body).toMatchObject({ actionId: 'play_land:p1:hand:2', choices: { revealCardId: 'p1:hand:4' } })
   })
 
   // Earlier: renders engine-bound target choices and ignores forged browser target params

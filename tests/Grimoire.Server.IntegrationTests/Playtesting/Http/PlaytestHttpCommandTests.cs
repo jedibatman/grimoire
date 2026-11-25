@@ -22,6 +22,9 @@ public sealed class PlaytestHttpCommandTests
     /// <summary>The seed of the session-port land-play scenario, so the HTTP walk reaches the same table.</summary>
     private const string LandPlaySeed = "session-seed";
 
+    /// <summary>The seed of the policy reveal-land scenario, whose first Snarl play has a land to reveal.</summary>
+    private const string RevealSeed = "policy-seed";
+
     private static readonly string[] PassiveOrder = ["keep_hand", "draw", "pass_priority"];
 
     /// <summary>
@@ -112,6 +115,123 @@ public sealed class PlaytestHttpCommandTests
         Assert.Equal(actionId, entry.GetProperty("actionId").GetString());
         Assert.Equal("p1", entry.GetProperty("playerId").GetString());
         AssertReplays(host, sessionId);
+    }
+
+    /// <summary>
+    /// A mana ability that asks for a color: after the human plays Command Tower, tapping it
+    /// publishes a required <c>color</c> input carried by <c>manaColor</c>, whose options are the
+    /// commander's colors. <c>manaColor</c> on an action that does not declare it, a color outside
+    /// the options, and no color at all are each rejected with their reason and change nothing; a
+    /// published color applies.
+    /// </summary>
+    [Fact]
+    public async Task AManaColorChoiceAppliesOnlyWithAPublishedColor()
+    {
+        using var host = LandPlayHost(LandPlaySeed, "command-tower", "forest");
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client);
+        var session = await StartAsync(browser);
+        var sessionId = SessionId(session);
+        var play = await UntilHumanActionAsync(browser, session, "play_land", "Command Tower");
+        session = play.Session;
+        var playId = play.Action.GetProperty("id").GetString()!;
+
+        using (var response = await ActAsync(browser, sessionId, StateHash(session), playId, choices: new { manaColor = "green" }))
+        {
+            using var problem = await ProblemAsync(response, (HttpStatusCode)422, PlaytestProblemTypes.ActionRejected);
+            Assert.Equal(RulesErrorCodes.UnexpectedActionArgs, problem.RootElement.GetProperty(PlaytestProblemTypes.ReasonMember).GetString());
+        }
+
+        session = await UntilHumanChoiceAsync(browser, await AppliedAsync(await ActAsync(browser, sessionId, StateHash(session), playId)));
+        var tap = Assert.Single(session.GetProperty("legalActions").EnumerateArray(), static action =>
+            action.GetProperty("type").GetString() == "activate_mana_ability" && action.GetProperty("objectName").GetString() == "Command Tower");
+        var input = Assert.Single(tap.GetProperty("inputs").EnumerateArray());
+        Assert.Equal("color", input.GetProperty("key").GetString());
+        Assert.Equal(PlaytestRequestFields.ManaColor, input.GetProperty("choice").GetString());
+        Assert.Equal("mana_color", input.GetProperty("kind").GetString());
+        Assert.True(input.GetProperty("required").GetBoolean());
+        Assert.Equal(["blue", "green"], input.GetProperty("options").EnumerateArray().Select(static option => option.GetProperty("value").GetString()).Order(StringComparer.Ordinal));
+        var tapId = tap.GetProperty("id").GetString()!;
+        var logLength = session.GetProperty("actionLog").GetArrayLength();
+
+        (object? Choices, string Reason)[] cases =
+        [
+            (null, RulesErrorCodes.ManaColorChoiceRequired),
+            (new { manaColor = "white" }, RulesErrorCodes.InvalidManaColor),
+        ];
+        foreach (var (choices, reason) in cases)
+        {
+            using var response = await ActAsync(browser, sessionId, StateHash(session), tapId, choices: choices);
+            using var problem = await ProblemAsync(response, (HttpStatusCode)422, PlaytestProblemTypes.ActionRejected);
+            Assert.Equal(reason, problem.RootElement.GetProperty(PlaytestProblemTypes.ReasonMember).GetString());
+        }
+
+        Assert.Equal(StateHash(session), host.State(sessionId).StateHash);
+        Assert.Equal(logLength, host.State(sessionId).ActionLog.Count);
+
+        var applied = await AppliedAsync(await ActAsync(browser, sessionId, StateHash(session), tapId, choices: new { manaColor = "green" }));
+        Assert.Equal(tapId, applied.GetProperty("session").GetProperty("actionLog")[logLength].GetProperty("actionId").GetString());
+        Assert.Equal(RulesValue.Map([("color", "green")]), host.State(sessionId).ActionLog[logLength].EngineInput);
+        AssertReplays(host, sessionId);
+    }
+
+    /// <summary>
+    /// A land that may reveal a card: Vineglimmer Snarl's land play publishes an optional
+    /// <c>reveal_card_id</c> input carried by <c>revealCardId</c>, whose options are the Forests
+    /// and Islands in hand. A card outside the options is rejected with the engine's reason and
+    /// changes nothing; a published card applies and the Snarl enters untapped.
+    /// </summary>
+    [Fact]
+    public async Task ARevealChoiceAppliesOnlyWithAPublishedCard()
+    {
+        using var host = LandPlayHost(RevealSeed, "vineglimmer-snarl", "forest");
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client);
+        var session = await StartAsync(browser);
+        var sessionId = SessionId(session);
+        var play = await UntilHumanActionAsync(browser, session, "play_land", "Vineglimmer Snarl");
+        session = play.Session;
+        var input = Assert.Single(play.Action.GetProperty("inputs").EnumerateArray());
+        Assert.Equal("reveal_card_id", input.GetProperty("key").GetString());
+        Assert.Equal(PlaytestRequestFields.RevealCardId, input.GetProperty("choice").GetString());
+        Assert.False(input.GetProperty("required").GetBoolean());
+        var options = input.GetProperty("options").EnumerateArray().Select(static option => option.GetProperty("value").GetString()!).ToArray();
+        Assert.NotEmpty(options);
+        var actionId = play.Action.GetProperty("id").GetString()!;
+        var logLength = session.GetProperty("actionLog").GetArrayLength();
+
+        using (var response = await ActAsync(browser, sessionId, StateHash(session), actionId, choices: new { revealCardId = "p1:hand:99" }))
+        {
+            using var problem = await ProblemAsync(response, (HttpStatusCode)422, PlaytestProblemTypes.ActionRejected);
+            Assert.Equal(RulesErrorCodes.InvalidRevealCardChoice, problem.RootElement.GetProperty(PlaytestProblemTypes.ReasonMember).GetString());
+        }
+
+        Assert.Equal(StateHash(session), host.State(sessionId).StateHash);
+        Assert.Equal(logLength, host.State(sessionId).ActionLog.Count);
+
+        var applied = await AppliedAsync(await ActAsync(browser, sessionId, StateHash(session), actionId, choices: new { revealCardId = options[0] }));
+        Assert.Equal(actionId, applied.GetProperty("session").GetProperty("actionLog")[logLength].GetProperty("actionId").GetString());
+        Assert.Equal(RulesValue.Map([("reveal_card_id", options[0])]), host.State(sessionId).ActionLog[logLength].EngineInput);
+        Assert.False(PlaytestDriver.Battlefield(host.Session, host.State(sessionId), "Vineglimmer Snarl").Tapped);
+        AssertReplays(host, sessionId);
+    }
+
+    /// <summary>
+    /// A host whose human library is <paramref name="land"/> and <paramref name="other"/>, twenty
+    /// each, against the session port's land-play opponents, on a pinned seed.
+    /// </summary>
+    private static PlaytestHttpTestHost LandPlayHost(string seed, string land, string other)
+    {
+        var host = PlaytestHttpTestHost.Create();
+        host.Readiness.PinnedSeed = seed;
+        host.Readiness.Libraries[ScriptedPlaytestReadiness.HumanDeck] = [new(land, 20), new(other, 20)];
+        string[] opponentCards = ["archive-courier", "skyline-gull", "ember-imp"];
+        for (var index = 0; index < opponentCards.Length; index++)
+        {
+            host.Readiness.Libraries[ScriptedPlaytestReadiness.Opponents[index]] = [new(opponentCards[index], 40)];
+        }
+
+        return host;
     }
 
     /// <summary>

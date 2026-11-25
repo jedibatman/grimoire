@@ -280,6 +280,8 @@ public sealed class PlaytestHttpRedactionTests
     [InlineData("scryBottom", "scry_bottom")]
     [InlineData("payLife", "pay_life")]
     [InlineData("xValue", "x_value")]
+    [InlineData("manaColor", "color")]
+    [InlineData("revealCardId", "reveal_card_id")]
     public void EachBrowserChoiceNamesOneEngineInput(string choice, string input)
     {
         Assert.Equal(input, PlaytestChoices.InputOf(choice));

@@ -239,6 +239,29 @@ test.describe('playtest table', () => {
       expect(sent[4]?.body).toMatchObject({ actionId: 'pass_priority', choices: { scryBottom: true } })
     })
 
+    await test.step('mana color: native radios, required', async () => {
+      const button = actions.getByRole('button', { name: 'Tap Command Tower for mana' })
+      const group = actions.getByRole('group', { name: 'Mana color for Tap Command Tower for mana' })
+      await expect(group.getByRole('radio')).toHaveCount(2)
+      await button.click()
+      await expect(actions.getByText('Choose a mana color.')).toBeVisible()
+      await expect(group.getByRole('radio', { name: 'Blue' })).toBeFocused()
+      expect(sent).toHaveLength(5)
+      await group.getByRole('radio', { name: 'Green' }).check()
+      await button.click()
+      await expect.poll(() => sent.length).toBe(6)
+      expect(sent[5]?.body).toMatchObject({ actionId: 'activate_mana:p1:battlefield:0:0', choices: { manaColor: 'green' } })
+    })
+
+    await test.step('land to reveal: native radios, optional, first not revealing', async () => {
+      const group = actions.getByRole('group', { name: 'Card to reveal for Play Vineglimmer Snarl (optional)' })
+      await expect(group.getByRole('radio', { name: "Don't reveal" })).toBeChecked()
+      await group.getByRole('radio', { name: 'Island' }).check()
+      await actions.getByRole('button', { name: 'Play Vineglimmer Snarl' }).click()
+      await expect.poll(() => sent.length).toBe(7)
+      expect(sent[6]?.body).toMatchObject({ actionId: 'play_land:p1:hand:2', choices: { revealCardId: 'p1:hand:4' } })
+    })
+
     await test.step('a card choice the browser cannot offer stays disabled', async () => {
       const bottom = actions.getByRole('button', { name: 'Put cards from your hand on the bottom' })
       await expect(bottom).toBeDisabled()

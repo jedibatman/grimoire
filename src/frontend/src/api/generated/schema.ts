@@ -2205,6 +2205,8 @@ export interface components {
                 payLife: null | boolean;
                 /** Format: int64 */
                 xValue: null | number;
+                manaColor: null | string;
+                revealCardId: null | string;
             };
         };
         PlaytestAdvanceRequestBody: {

@@ -226,6 +226,22 @@ export const inputs = {
     max: 2,
     options: [option('0', 0, '0'), option('1', 1, '1'), option('2', 2, '2')],
   }),
+  manaColor: input({
+    key: 'color',
+    choice: 'manaColor',
+    kind: 'mana_color',
+    required: true,
+    options: [option('blue', 'blue', 'blue'), option('green', 'green', 'green')],
+  }),
+  revealCard: input({
+    key: 'reveal_card_id',
+    choice: 'revealCardId',
+    kind: 'object_id',
+    options: [
+      option('p1:hand:1', 'p1:hand:1', 'Forest', { card_id: 'forest', type_line: 'Basic Land — Forest' }),
+      option('p1:hand:4', 'p1:hand:4', 'Island', { card_id: 'island', type_line: 'Basic Land — Island' }),
+    ],
+  }),
   bottomHand: input({
     key: 'object_ids',
     choice: null,
@@ -299,6 +315,19 @@ export function choiceSession(overrides: Partial<PlaytestSession> = {}): Playtes
       action({ id: 'cast:p1:hand:6', type: 'cast_spell', objectName: 'Stroke of Genius', inputs: [inputs.xValue] }),
       action({ id: 'cast:p1:hand:2:target:p2', type: 'cast_spell', objectName: 'Lightning Bolt' }),
       action({ id: 'bottom_hand', type: 'bottom_hand', inputs: [inputs.bottomHand] }),
+      action({ id: 'pass_priority', type: 'pass_priority' }),
+    ],
+    ...overrides,
+  })
+}
+
+/** A tap of Command Tower that asks for a mana color, and a Vineglimmer Snarl play that may reveal a land. */
+export function manaSession(overrides: Partial<PlaytestSession> = {}): PlaytestSession {
+  return mainPhase({
+    stateHash: 'state-mana',
+    legalActions: [
+      action({ id: 'activate_mana:p1:battlefield:0:0', type: 'activate_mana_ability', objectName: 'Command Tower', inputs: [inputs.manaColor] }),
+      action({ id: 'play_land:p1:hand:2', type: 'play_land', objectName: 'Vineglimmer Snarl', inputs: [inputs.revealCard] }),
       action({ id: 'pass_priority', type: 'pass_priority' }),
     ],
     ...overrides,

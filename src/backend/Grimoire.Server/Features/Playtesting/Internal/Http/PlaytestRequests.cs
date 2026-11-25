@@ -22,10 +22,12 @@ internal static class PlaytestRequestFields
     public const string ScryBottom = "scryBottom";
     public const string PayLife = "payLife";
     public const string XValue = "xValue";
+    public const string ManaColor = "manaColor";
+    public const string RevealCardId = "revealCardId";
 }
 
 /// <summary>
-/// The browser choices and the engine inputs they carry (design Decision 6). Only these five
+/// The browser choices and the engine inputs they carry (design Decision 6). Only these seven
 /// keys bind to an engine input; any other key is passed on under a name no legal action
 /// declares, so the engine's own bind answers it as <c>unexpected_action_args</c>, after it
 /// resolves the action identifier.
@@ -42,6 +44,8 @@ internal static class PlaytestChoices
         (PlaytestRequestFields.ScryBottom, "scry_bottom"),
         (PlaytestRequestFields.PayLife, "pay_life"),
         (PlaytestRequestFields.XValue, "x_value"),
+        (PlaytestRequestFields.ManaColor, "color"),
+        (PlaytestRequestFields.RevealCardId, "reveal_card_id"),
     ];
 
     /// <summary>The engine input key a choice carries, or null for any other key.</summary>

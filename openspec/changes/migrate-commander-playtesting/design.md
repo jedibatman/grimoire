@@ -187,7 +187,7 @@ The AI acts only in response to the human: after each human command and after an
 
   Absent and foreign decks share one message, so ownership cannot be probed. The old browser showed rows 2, 3, and 6 as a generic message because its matcher used reasons the request builder never returned; showing the specific message is a fix (Decision 14).
 - **Seat and viewer:** no request names a seat, an actor, or a viewer. The server always acts as `p1` and renders the `p1` projection. AI seats never accept a command.
-- **Choices:** the browser sends `actionId` and optional `choices` (`targetObjectId`, `targetPlayerId`, `scryBottom`, `payLife`, `xValue`). The server accepts only the choices the action's published inputs declare, checks each value against the published options, rejects any other key as `unexpected_action_args` and a missing required choice with its reason, and passes only the mapped input to `BindLegalAction`. Engine-bound targets stay bound.
+- **Choices:** the browser sends `actionId` and optional `choices` (`targetObjectId`, `targetPlayerId`, `scryBottom`, `payLife`, `xValue`, and, by D-36, `manaColor` and `revealCardId`). The server accepts only the choices the action's published inputs declare, checks each value against the published options, rejects any other key as `unexpected_action_args` and a missing required choice with its reason, and passes only the mapped input to `BindLegalAction`. Engine-bound targets stay bound.
 - **Size:** request bodies are limited to 16 KiB (`413` with the existing type).
 
 ### 7. Expiry, caps, restart loss, and reload
@@ -544,6 +544,7 @@ Each is decided here with its reason; none needs the owner.
 | D-33 | browser tests sign in a fresh user per test and import their own decks; the playtest supplement holds only the catalog rows those decks need | the per-user cap of 3 evicts sessions, so shared seeded decks would let parallel workers end one another's games |
 | D-34 | the matrix rows and journeys for each choice kind render real session reads whose legal actions are rewritten with `page.route`, and check the request bodies they send; capacity and unavailable are fulfilled the same way from real Problem bodies | the session seed is random and has no browser input (OD-2), so a live game cannot be steered to each choice kind; the server side of each choice is covered by the transport tests |
 | D-35 | the browser restart-loss journey restarts the release `web` process of its own e2e server (`playtest-restart`), not a Compose container | the release-mode harness runs the published app without Compose; the process restart loses the in-memory store exactly as a container restart does, and only that server is ever restarted |
+| D-36 | the browser carries two more choices, `manaColor` (the engine's `color` input on a mana ability that makes a chosen color) and `revealCardId` (the optional `reveal_card_id` input on `play_land`), with the same checks as the other five; the `commander-playtesting` delta's list of choice kinds names both | the 8.7 implementation review found that the human could not activate Command Tower, Arcane Signet, or any other chosen-color mana ability, or reveal a land: the engine publishes both inputs, and the earlier app's engine asked for neither, so the human could use those sources there |
 
 ## Risks / Trade-offs
 
