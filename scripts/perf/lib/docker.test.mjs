@@ -3,7 +3,6 @@ import { describe, it } from 'node:test'
 
 import {
   checkContainer,
-  isDeniedContainerName,
   parseJsonLines,
   pickServiceContainer,
   quoteIdent,
@@ -29,15 +28,13 @@ describe('container guard', () => {
     assert.equal(checkContainer(inspect('other', {})).length, 1)
   })
 
-  it('refuses stopped, protected-name, protected-project, and protected-volume containers', () => {
+  it('refuses stopped containers and containers of any other project', () => {
     assert.ok(checkContainer({ ...inspect('x', validate), State: { Running: false } }).some((problem) => problem.includes('not running')))
-    assert.ok(checkContainer(inspect('grimoire-db-1', validate)).some((problem) => problem.includes('protected grimoire-db-1')))
-    assert.ok(checkContainer(inspect('db', { 'com.docker.compose.project': 'grimoire' })).length >= 2)
-    const mounted = inspect('db', validate, { Mounts: [{ Name: 'grimoire_postgres-data' }] })
-    assert.ok(checkContainer(mounted).some((problem) => problem.includes('protected volume')))
-    assert.ok(isDeniedContainerName('grimoire-db-1'))
-    assert.ok(isDeniedContainerName('/grimoire-db-1'))
-    assert.ok(!isDeniedContainerName('grimoire-validate-db-1'))
+    assert.ok(
+      checkContainer(inspect('db', { 'com.docker.compose.project': 'grimoire' })).some((problem) =>
+        problem.includes('lacks com.docker.compose.project=grimoire-validate'),
+      ),
+    )
   })
 
   it('accepts labels in the comma-separated form too', () => {

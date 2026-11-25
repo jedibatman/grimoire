@@ -74,8 +74,7 @@ Repository checks that need no stack:
 - readiness with catalog state `not_ready`, the `catalog` and `collection` shape rows the collection gate needs, and the `analytics` shape row the analytics gate needs;
 - a running, healthy worker whose scheduler has a current check-in in `qrtz_scheduler_state`;
 - read-only `/imports` mounts on web and worker, with the cache volume on the worker only;
-- one image digest for `migrate`, `web`, and `worker`, a `migrate` that exited `0`, and a rerun that changes nothing;
-- the owner's separate `grimoire` project volume, `grimoire_postgres-data`, is unchanged.
+- one image digest for `migrate`, `web`, and `worker`, a `migrate` that exited `0`, and a rerun that changes nothing.
 
 ### Stack Guards
 
@@ -85,7 +84,6 @@ The guards exist so a stack command can only ever touch its own profile's projec
 - Every start checks the resolved Compose config: exactly the profile's two volumes, each service mounting only what it is allowed (the database volume and init scripts on `db`, the cache volume on `worker`, and the read-only import directory on web and worker), and platform and migration connections that point at `db` with the expected users, with no migration credential on `web` or `worker`. Password variables may not contain `;`, `=`, quotes, braces, or whitespace, so they cannot rewrite a connection string.
 - `reset`, `validate`, and `restart-gates` also refuse when any `COMPOSE_*` variable is set, when `DOCKER_HOST` is set, or when the Docker context (or `DOCKER_CONTEXT`) is not `default` or `desktop-linux`. Before deleting, they confirm that each volume carries the project's Compose labels and the profile's `grimoire.disposable` value, that no other container uses it, and that it did not change while the stack stopped.
 - The `validate` profile refuses any volume whose name starts with `grimoire-app-`, so a validation run cannot reach your data.
-- Nothing deletes or mounts the owner's separate Compose project `grimoire` or its volume `grimoire_postgres-data`. `start` records the volume's metadata, and `verify` confirms it did not change.
 
 ### Overrides
 

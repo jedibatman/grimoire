@@ -10,7 +10,7 @@
 // Before anything reaches Docker or the network it refuses any Compose project but
 // grimoire-validate (from --project, COMPOSE_PROJECT_NAME, or GRIMOIRE_PROJECT), any origin
 // but grimoire-validate's, and any --out outside the repository's ignored .tmp/ directory. It then finds the `web` and `db` containers by their Compose labels
-// in grimoire-validate (the shared guard refuses the protected project, container, and volume),
+// in grimoire-validate (the shared guard refuses a container of any other project),
 // and refuses unless each is limited to 2 CPUs and 2 GiB (--allow-unlimited records the run
 // anyway, marked unlimited). It reads card names from the catalog with a read-only
 // `docker exec … psql` (fixture.sql), signs in one fresh user, and hands the rest to

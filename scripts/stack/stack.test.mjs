@@ -19,7 +19,6 @@ import {
   FORBIDDEN_CONNECTIONS,
   IMPORT_DIRECTORY,
   PASSWORD_VARIABLES,
-  PROTECTED_VOLUME,
   PROFILES,
   PROFILE_MARKER,
   PROFILE_VARIABLES,
@@ -101,14 +100,8 @@ const importMount = (service, config) =>
   config.services[service].volumes.find((mount) => mount.target === '/imports')
 
 describe('volume denylist', () => {
-  test('denies the owner volume and every grimoire_ volume', () => {
-    assert.equal(isDeniedVolumeName(PROTECTED_VOLUME), true)
-    assert.equal(isDeniedVolumeName('grimoire_deps'), true)
-    assert.equal(isDeniedVolumeName('grimoire_anything'), true)
+  test('allows each profile its own volume names and denies a missing name', () => {
     assert.equal(isDeniedVolumeName(undefined), true)
-  })
-
-  test('allows each profile its own volume names', () => {
     assert.equal(isDeniedVolumeName(DATA_VOLUME, APP), false)
     assert.equal(isDeniedVolumeName(CACHE_VOLUME, APP), false)
     assert.equal(isDeniedVolumeName(VALIDATE_PROFILE.dataVolume, VALIDATE_PROFILE), false)
@@ -145,12 +138,10 @@ describe('compose config guard', () => {
     assert.match(checkComposeConfig(config).join('\n'), /project name is "grimoire"/)
   })
 
-  test('refuses a volume that resolves to the owner volume', () => {
+  test('refuses a volume that resolves to a foreign name', () => {
     const config = composeConfig()
-    config.volumes[DATA_VOLUME_KEY].name = PROTECTED_VOLUME
-    const problems = checkComposeConfig(config).join('\n')
-    assert.match(problems, /expected grimoire-app-pgdata/)
-    assert.match(problems, /denied name/)
+    config.volumes[DATA_VOLUME_KEY].name = 'foreign_postgres-data'
+    assert.match(checkComposeConfig(config).join('\n'), /pgdata resolves to "foreign_postgres-data", expected grimoire-app-pgdata/)
   })
 
   test('refuses an external volume', () => {
@@ -161,21 +152,11 @@ describe('compose config guard', () => {
 
   test('refuses extra volumes and foreign volume mounts', () => {
     const config = composeConfig()
-    config.volumes['postgres-data'] = { name: PROTECTED_VOLUME }
+    config.volumes['postgres-data'] = { name: 'foreign_postgres-data' }
     config.services['web'].volumes = [{ type: 'volume', source: 'postgres-data', target: '/data' }]
     const problems = checkComposeConfig(config).join('\n')
     assert.match(problems, /expected only catalog-cache and pgdata/)
     assert.match(problems, /web mounts volume "postgres-data"/)
-  })
-
-  test('refuses a bind mount that reaches into the owner volume', () => {
-    const config = composeConfig()
-    config.services['db'].volumes.push({
-      type: 'bind',
-      source: `/var/lib/docker/volumes/${PROTECTED_VOLUME}/_data`,
-      target: '/mnt',
-    })
-    assert.match(checkComposeConfig(config).join('\n'), /references grimoire_postgres-data/)
   })
 
   test('refuses missing input', () => {
@@ -226,12 +207,11 @@ describe('compose config guard: stack volumes and mounts', () => {
     assert.match(checkComposeConfig(config).join('\n'), /volumes are \["pgdata"\]/)
   })
 
-  test('refuses a cache volume with another name, a denied name, or no disposable label', () => {
+  test('refuses a cache volume with another name or no disposable label', () => {
     const renamed = composeConfig()
-    renamed.volumes[CACHE_VOLUME_KEY].name = 'grimoire_catalog-cache'
+    renamed.volumes[CACHE_VOLUME_KEY].name = 'foreign_catalog-cache'
     const problems = checkComposeConfig(renamed).join('\n')
-    assert.match(problems, /catalog-cache resolves to "grimoire_catalog-cache", expected grimoire-app-catalog-cache/)
-    assert.match(problems, /catalog-cache resolves to denied name/)
+    assert.match(problems, /catalog-cache resolves to "foreign_catalog-cache", expected grimoire-app-catalog-cache/)
 
     const unlabelled = composeConfig()
     delete unlabelled.volumes[CACHE_VOLUME_KEY].labels
@@ -416,7 +396,6 @@ describe('compose config guard: profiles', () => {
       ],
     )
     for (const profile of Object.values(PROFILES)) {
-      assert.equal(profile.project.startsWith('grimoire_'), false, 'a hyphenated project never matches the owner prefix')
       assert.notEqual(profile.project, 'grimoire')
     }
   })
@@ -959,10 +938,14 @@ describe('volume label guard', () => {
     assert.equal(problems.length, 3)
   })
 
-  test('refuses the owner volume even with forged labels', () => {
+  test('the validate profile refuses the app data volume even with forged labels', () => {
     const inspect = volumeInspect()
-    inspect[0].Name = PROTECTED_VOLUME
-    assert.match(checkVolumeInspect(inspect).join('\n'), /denylist/)
+    assert.equal(inspect[0].Name, DATA_VOLUME)
+    inspect[0].Labels['com.docker.compose.project'] = VALIDATE_PROFILE.project
+    inspect[0].Labels['grimoire.disposable'] = String(VALIDATE_PROFILE.disposable)
+    const problems = checkVolumeInspect(inspect, DATA_VOLUME_KEY, VALIDATE_PROFILE)
+    assert.match(problems.join('\n'), /is on the denylist/)
+    assert.equal(problems.some((problem) => problem.includes('label')), false, 'only the name is wrong')
   })
 
   test('refuses anything but exactly one volume', () => {

@@ -349,7 +349,6 @@ The two profiles treat data differently:
 
 - `pnpm stop` stops web and the worker and never deletes a volume.
 - No stack command deletes or changes the host import directory `.tmp/catalog-imports`; web and worker mount it read-only.
-- No stack command touches the owner's separate Compose project `grimoire` or its volume `grimoire_postgres-data`.
 - The catalog and the jobs live in the database, so a reset discards them with everything else; run `pnpm catalog:bootstrap` afterward to load the seed again. Rulesets and banlist snapshots go too ([Rules And Banlist Ingest](#rules-and-banlist-ingest)).
 - Playtest sessions are not in the database or any volume: every stop, reset, or `web` restart ends them, and no backup or restore brings them back ([Playtest Sessions](#playtest-sessions)).
 - If a re-stamp (`--restamp-database-marker`) fails its post-grant fact check, the marker stays re-stamped and web stays pending until you fix the offending grant and rerun `migrate`.

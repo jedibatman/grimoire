@@ -3,13 +3,12 @@
 // Every database statement these tools send goes through `docker exec <container> psql` over the
 // container's local socket, so no password or connection string is read or passed. The tools find
 // their containers by Compose labels in the `grimoire-validate` project, never by name, and accept
-// only containers carrying that project label. The protected `grimoire` project, its database
-// container, and anything mounting its volume are always refused. `checkContainer`,
+// only containers carrying that project label. `checkContainer`,
 // `serviceContainerArgs`, `pickServiceContainer`, and `parseJsonLines` are pure; unit-tested in
 // docker.test.mjs.
 import { spawnSync } from 'node:child_process'
 
-import { parseLabels, PROTECTED_CONTAINER, PROTECTED_PROJECT, PROTECTED_VOLUME, SERVICES, VALIDATE_PROFILE } from '../../stack/stack.mjs'
+import { parseLabels, SERVICES, VALIDATE_PROFILE } from '../../stack/stack.mjs'
 
 export const PROJECT_LABEL = 'com.docker.compose.project'
 export const SERVICE_LABEL = 'com.docker.compose.service'
@@ -18,28 +17,12 @@ export const ONEOFF_LABEL = 'com.docker.compose.oneoff'
 export const PERF_PROJECT = VALIDATE_PROFILE.project
 export const DATABASE_NAME = 'grimoire'
 
-/** A requested name that must never reach `docker`. */
-export function isDeniedContainerName(name) {
-  return String(name ?? '').replace(/^\//u, '') === PROTECTED_CONTAINER
-}
-
 /** Problems with a `docker inspect` document, empty when the container may be used. */
 export function checkContainer(inspect) {
   const problems = []
   const name = String(inspect?.Name ?? '').replace(/^\//u, '')
   const labels = parseLabels(inspect?.Config?.Labels ?? {})
   const project = labels[PROJECT_LABEL]
-  if (isDeniedContainerName(name)) {
-    problems.push(`container ${name} is the protected ${PROTECTED_CONTAINER} database and is never used`)
-  }
-  if (project === PROTECTED_PROJECT) {
-    problems.push(`container ${name} belongs to the protected Compose project ${PROTECTED_PROJECT}`)
-  }
-  for (const mount of inspect?.Mounts ?? []) {
-    if (mount?.Name === PROTECTED_VOLUME) {
-      problems.push(`container ${name} mounts the protected volume ${PROTECTED_VOLUME}`)
-    }
-  }
   if (project !== PERF_PROJECT) {
     problems.push(`container ${name} lacks ${PROJECT_LABEL}=${PERF_PROJECT}`)
   }
@@ -88,9 +71,6 @@ export function findServiceContainer(service) {
 
 /** Inspects `name` and throws unless `checkContainer` accepts it. */
 export function requireContainer(name) {
-  if (isDeniedContainerName(name)) {
-    throw new Error(`Refusing ${name}: it is the protected ${PROTECTED_CONTAINER} database.`)
-  }
   const result = spawnSync('docker', ['inspect', '--format', '{{json .}}', name], { encoding: 'utf8' })
   if (result.status !== 0) {
     throw new Error(`docker inspect ${name} failed: ${result.stderr.trim()}`)

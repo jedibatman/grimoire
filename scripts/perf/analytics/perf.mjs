@@ -11,7 +11,7 @@
 // grimoire-validate (from --project, COMPOSE_PROJECT_NAME, or GRIMOIRE_PROJECT), any origin
 // but grimoire-validate's, and any --out outside the repository's ignored .tmp/ directory. It
 // then finds the `web` and `db` containers by their Compose labels in grimoire-validate (the
-// shared guard refuses the protected project, container, and volume), and refuses unless each is
+// shared guard refuses a container of any other project), and refuses unless each is
 // limited to 2 CPUs and 2 GiB (--allow-unlimited records the run anyway, marked unlimited).
 //
 // It signs in one fresh user and hands the rest to lib/run.mjs: seed the collection client's

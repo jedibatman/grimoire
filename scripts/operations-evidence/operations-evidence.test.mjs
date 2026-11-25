@@ -102,10 +102,10 @@ describe('container guard', () => {
     assert.deepEqual(checkAppContainer(containerInspect(), { service: 'worker' }), [])
   })
 
-  test('refuses the protected database container and project', () => {
-    const problems = checkAppContainer(containerInspect({ name: 'grimoire-db-1', project: 'grimoire', service: 'db' }))
-    assert.ok(problems.some((problem) => problem.includes('grimoire-db-1 is denied')))
-    assert.ok(problems.some((problem) => problem.includes('denied project grimoire')))
+  test('refuses a container of any other project', () => {
+    const problems = checkAppContainer(containerInspect({ name: 'other-db-1', project: 'other', service: 'db' }))
+    assert.ok(problems.some((problem) => problem.includes('expected grimoire-validate')))
+    assert.ok(problems.some((problem) => problem.includes('lacks the grimoire-validate- prefix')))
   })
 
   test('refuses every container of the day-to-day grimoire-app project, which holds real data', () => {
@@ -171,7 +171,7 @@ describe('container wrappers', () => {
   })
 
   test('refuses to kill a container that inspects as another project', async () => {
-    const { exec, calls } = dockerExec({ rows: [workerRow], inspects: { abc123: containerInspect({ project: 'grimoire', name: 'grimoire-db-1' }) } })
+    const { exec, calls } = dockerExec({ rows: [workerRow], inspects: { abc123: containerInspect({ project: 'other', name: 'other-db-1' }) } })
     await assert.rejects(createContainers({ exec }).kill('worker'), /refusing container/)
     assert.equal(calls.some((call) => call.args[0] === 'kill'), false)
   })

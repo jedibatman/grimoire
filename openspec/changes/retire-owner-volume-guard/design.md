@@ -57,7 +57,8 @@ Some spec clauses combined the owner guard with a boundary that still matters. T
   - `refuses extra volumes and foreign volume mounts` uses a neutral foreign volume name;
   - the perf container test keeps its stopped-container assertion and a `grimoire`-project assertion (refused by the label check), and drops the name, volume, and `isDeniedContainerName` assertions;
   - the perf plan tests still refuse project `grimoire`, now matching the "runs only against grimoire-validate" message;
-  - the operations-evidence test still refuses a `grimoire`-project container, now on the project-label and name-prefix checks.
+  - the operations-evidence tests still refuse a container of another project (now a neutral `other` project), on the project-label and name-prefix checks.
+- `refuses the owner volume even with forged labels` becomes `the validate profile refuses the app data volume even with forged labels`, so the denylist branch of `checkVolumeInspect` keeps a test: an app data volume whose labels are forged to the validate project is refused on its name alone.
 
 ### 4. Ownership, slices, and archive
 
@@ -91,4 +92,19 @@ Independent reviewer (general-purpose subagent, read-only). No material findings
 
 ## Implementation Review Evidence
 
+### Round 1 (2026-11-25)
+
+Independent reviewer (general-purpose subagent, read-only; ran the six node unit test files, 348 tests, all passing). No material findings: the diff matches Decision 3, no guard protecting `grimoire-app` or `grimoire-validate` is weakened, no dead code or broken references remain, and the closeout grep's only hits are in the main spec the archive sync rewrites. Minor findings, all fixed:
+
+- the rewritten forged-labels stack test kept the genuine `grimoire-app` labels → its labels are now forged to the validate project and disposable value, and it asserts that only the name is refused (Decision 3 records the rewrite);
+- the operations-evidence tests use a neutral `other` project, not `grimoire` → Decision 3's wording now matches;
+- `checkAppContainer`'s doc comment still said "denied name" → now "denied project";
+- tasks and evidence unfilled → filled with this commit.
+
+Implementation review closed at Round 1 with no material findings.
+
 ## Verification Evidence
+
+### Whole Gate (2026-11-25, task 3.1)
+
+`pnpm validate` passed in 9m32s: format, Release build, frontend checks, .NET tests (Grimoire.Server.IntegrationTests 4243 passed, Grimoire.Server.Tests 437 passed, Grimoire.GameRules.Tests 808 passed, none failed), EF pending-model checks, Playwright e2e, script tests, the image build, and the `grimoire-validate` stack start, verify (29/29 checks, with no owner-volume check), restart gates, and stop. `pnpm check:naming`, `check:openspec`, and `check:docs` pass. The review fixes that followed touched only the stack unit test and a doc comment; `node --test scripts/stack/stack.test.mjs` passes 185 tests after them. The closeout grep finds hits only in `openspec/specs/delivery-and-operability/spec.md`, which the archive sync rewrites.
