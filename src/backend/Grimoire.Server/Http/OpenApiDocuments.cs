@@ -37,6 +37,7 @@ internal static class OpenApiDocuments
     public const string DecksTag = "Decks";
     public const string ExternalSignInTag = "ExternalSignIn";
     public const string HealthTag = "Health";
+    public const string PlaytestsTag = "Playtests";
     public const string ProblemTypesExtension = "x-grimoire-problem-types";
     public const string RedirectLocationsExtension = "x-grimoire-redirect-locations";
 
@@ -47,7 +48,7 @@ internal static class OpenApiDocuments
     private const string DocumentTitle = "Grimoire Application API";
     private const string DocumentVersion = "1";
     private const string DocumentDescription =
-        "Grimoire application operations. Operations tagged Account, Analytics, Catalog, Collection, and Decks serve " +
+        "Grimoire application operations. Operations tagged Account, Analytics, Catalog, Collection, Decks, and Playtests serve " +
         "the first-party browser under /app-api. Operations tagged ExternalSignIn are browser " +
         "form posts and redirects under /auth for upstream OpenID Connect providers. None of them is part " +
         "of the versioned /api/v1 contract, which the public document at /api/openapi describes.";
@@ -128,6 +129,11 @@ internal static class OpenApiDocuments
                     {
                         Name = HealthTag,
                         Description = "Process liveness and readiness."
+                    },
+                    new()
+                    {
+                        Name = PlaytestsTag,
+                        Description = "The signed-in user's Commander playtests for the browser: setup, readiness, sessions, and commands. Not /api/v1."
                     }
                 };
 

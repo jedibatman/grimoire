@@ -2,7 +2,7 @@
   "openapi": "3.1.2",
   "info": {
     "title": "Grimoire Application API",
-    "description": "Grimoire application operations. Operations tagged Account, Analytics, Catalog, Collection, and Decks serve the first-party browser under /app-api. Operations tagged ExternalSignIn are browser form posts and redirects under /auth for upstream OpenID Connect providers. None of them is part of the versioned /api/v1 contract, which the public document at /api/openapi describes.",
+    "description": "Grimoire application operations. Operations tagged Account, Analytics, Catalog, Collection, Decks, and Playtests serve the first-party browser under /app-api. Operations tagged ExternalSignIn are browser form posts and redirects under /auth for upstream OpenID Connect providers. None of them is part of the versioned /api/v1 contract, which the public document at /api/openapi describes.",
     "version": "1"
   },
   "paths": {
@@ -4555,6 +4555,808 @@
             "x-grimoire-problem-types": [
               "urn:grimoire:problem:decks-unavailable",
               "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/playtests/decks/{deckId}": {
+      "get": {
+        "tags": [
+          "Playtests"
+        ],
+        "summary": "Read the playtest setup of a deck: whether it is supported, and the opponent candidates",
+        "operationId": "GetPlaytestSetup",
+        "parameters": [
+          {
+            "name": "deckId",
+            "in": "path",
+            "description": "Deck UUID, in its 36-character hyphenated form. Any other value is deck-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestSetupResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:deck-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:deck-not-found"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:playtest-unavailable, urn:grimoire:problem:identity-unavailable, urn:grimoire:problem:decks-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:playtest-unavailable",
+              "urn:grimoire:problem:identity-unavailable",
+              "urn:grimoire:problem:decks-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/playtests/decks/{deckId}/readiness": {
+      "post": {
+        "tags": [
+          "Playtests"
+        ],
+        "summary": "Check whether a four-seat table of this deck and three opponents is ready, without starting it",
+        "operationId": "CheckPlaytestReadiness",
+        "parameters": [
+          {
+            "name": "deckId",
+            "in": "path",
+            "description": "Deck UUID, in its 36-character hyphenated form. Any other value is deck-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaytestTableRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestReadinessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ]
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:deck-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:deck-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestConflictProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:playtest-unavailable, urn:grimoire:problem:identity-unavailable, urn:grimoire:problem:decks-unavailable, urn:grimoire:problem:catalog-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:playtest-unavailable",
+              "urn:grimoire:problem:identity-unavailable",
+              "urn:grimoire:problem:decks-unavailable",
+              "urn:grimoire:problem:catalog-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/playtests/decks/{deckId}/sessions": {
+      "post": {
+        "tags": [
+          "Playtests"
+        ],
+        "summary": "Start a playtest of this deck against three AI opponents",
+        "operationId": "StartPlaytestSession",
+        "parameters": [
+          {
+            "name": "deckId",
+            "in": "path",
+            "description": "Deck UUID, in its 36-character hyphenated form. Any other value is deck-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaytestTableRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ]
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:deck-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:deck-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestConflictProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Entity. Problem types: urn:grimoire:problem:playtest-not-ready.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestUnprocessableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:playtest-not-ready"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:playtest-unavailable, urn:grimoire:problem:identity-unavailable, urn:grimoire:problem:decks-unavailable, urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:playtest-capacity.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:playtest-unavailable",
+              "urn:grimoire:problem:identity-unavailable",
+              "urn:grimoire:problem:decks-unavailable",
+              "urn:grimoire:problem:catalog-unavailable",
+              "urn:grimoire:problem:playtest-capacity"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/playtests/sessions/{sessionId}": {
+      "get": {
+        "tags": [
+          "Playtests"
+        ],
+        "summary": "Read the current table of a playtest",
+        "operationId": "GetPlaytestSession",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "description": "The opaque session handle from the start response. Any unknown, ended, or foreign value is playtest-session-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestSessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:playtest-session-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:playtest-session-not-found"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:playtest-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:playtest-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Playtests"
+        ],
+        "summary": "End a playtest",
+        "operationId": "DeletePlaytestSession",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "description": "The opaque session handle from the start response. Any unknown, ended, or foreign value is playtest-session-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:playtest-session-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:playtest-session-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestConflictProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:playtest-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:playtest-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/playtests/sessions/{sessionId}/actions": {
+      "post": {
+        "tags": [
+          "Playtests"
+        ],
+        "summary": "Take one of the human seat's legal actions, then let the AI seats act",
+        "operationId": "ApplyPlaytestAction",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "description": "The opaque session handle from the start response. Any unknown, ended, or foreign value is playtest-session-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaytestActionRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestCommandResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ]
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:playtest-session-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:playtest-session-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed, urn:grimoire:problem:playtest-stale, urn:grimoire:problem:playtest-state-conflict, urn:grimoire:problem:playtest-command-reused.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestConflictProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed",
+              "urn:grimoire:problem:playtest-stale",
+              "urn:grimoire:problem:playtest-state-conflict",
+              "urn:grimoire:problem:playtest-command-reused"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Entity. Problem types: urn:grimoire:problem:playtest-action-rejected.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestUnprocessableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:playtest-action-rejected"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:playtest-unavailable, urn:grimoire:problem:identity-unavailable, urn:grimoire:problem:decks-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:playtest-unavailable",
+              "urn:grimoire:problem:identity-unavailable",
+              "urn:grimoire:problem:decks-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/playtests/sessions/{sessionId}/advance": {
+      "post": {
+        "tags": [
+          "Playtests"
+        ],
+        "summary": "Let the AI seats continue after they used their whole step budget",
+        "operationId": "AdvancePlaytestSession",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "description": "The opaque session handle from the start response. Any unknown, ended, or foreign value is playtest-session-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaytestAdvanceRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestCommandResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ]
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:playtest-session-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:playtest-session-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed, urn:grimoire:problem:playtest-stale, urn:grimoire:problem:playtest-state-conflict, urn:grimoire:problem:playtest-command-reused.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestConflictProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed",
+              "urn:grimoire:problem:playtest-stale",
+              "urn:grimoire:problem:playtest-state-conflict",
+              "urn:grimoire:problem:playtest-command-reused"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Entity. Problem types: urn:grimoire:problem:playtest-action-rejected.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestUnprocessableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:playtest-action-rejected"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:playtest-unavailable, urn:grimoire:problem:identity-unavailable, urn:grimoire:problem:decks-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaytestUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:playtest-unavailable",
+              "urn:grimoire:problem:identity-unavailable",
+              "urn:grimoire:problem:decks-unavailable"
             ]
           }
         }
@@ -10192,6 +10994,1311 @@
           }
         }
       },
+      "PlaytestActionCostResponse": {
+        "required": [
+          "type",
+          "payable",
+          "sourceZone",
+          "base",
+          "additions",
+          "reductions",
+          "total",
+          "objectId",
+          "abilityIndex",
+          "tap",
+          "sacrificeSelf",
+          "discardSelf",
+          "mana",
+          "life"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "payable": {
+            "type": "boolean"
+          },
+          "sourceZone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "base": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlaytestManaCostResponse"
+              }
+            ]
+          },
+          "additions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestCostAdjustmentResponse"
+            }
+          },
+          "reductions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestCostAdjustmentResponse"
+            }
+          },
+          "total": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlaytestManaCostResponse"
+              }
+            ]
+          },
+          "objectId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "abilityIndex": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "tap": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "sacrificeSelf": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "discardSelf": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "mana": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlaytestManaCostResponse"
+              }
+            ]
+          },
+          "life": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "PlaytestActionInputResponse": {
+        "required": [
+          "key",
+          "choice",
+          "kind",
+          "required",
+          "min",
+          "max",
+          "options"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "choice": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "min": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "max": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestInputOptionResponse"
+            }
+          }
+        }
+      },
+      "PlaytestActionLogEntryResponse": {
+        "required": [
+          "index",
+          "playerId",
+          "actionId",
+          "actionType",
+          "stateHashBefore",
+          "stateHashAfter",
+          "public",
+          "private"
+        ],
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "playerId": {
+            "type": "string"
+          },
+          "actionId": {
+            "type": "string"
+          },
+          "actionType": {
+            "type": "string"
+          },
+          "stateHashBefore": {
+            "type": "string"
+          },
+          "stateHashAfter": {
+            "type": "string"
+          },
+          "public": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "private": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        }
+      },
+      "PlaytestActionRequestBody": {
+        "required": [
+          "commandId",
+          "expectedStateHash",
+          "actionId",
+          "choices"
+        ],
+        "type": "object",
+        "properties": {
+          "commandId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedStateHash": {
+            "type": "string"
+          },
+          "actionId": {
+            "type": "string"
+          },
+          "choices": {
+            "required": [
+              "targetObjectId",
+              "targetPlayerId",
+              "scryBottom",
+              "payLife",
+              "xValue"
+            ],
+            "type": "object",
+            "properties": {
+              "targetObjectId": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "targetPlayerId": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "scryBottom": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "payLife": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "xValue": {
+                "type": [
+                  "null",
+                  "integer"
+                ],
+                "format": "int64"
+              }
+            }
+          }
+        }
+      },
+      "PlaytestAdvanceRequestBody": {
+        "required": [
+          "commandId",
+          "expectedStateHash"
+        ],
+        "type": "object",
+        "properties": {
+          "commandId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedStateHash": {
+            "type": "string"
+          }
+        }
+      },
+      "PlaytestBlockerResponse": {
+        "required": [
+          "scope",
+          "deckId",
+          "deckName",
+          "code",
+          "message",
+          "count",
+          "details"
+        ],
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "deckId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "deckName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "details": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        }
+      },
+      "PlaytestCommanderDamageResponse": {
+        "required": [
+          "designationId",
+          "damage"
+        ],
+        "type": "object",
+        "properties": {
+          "designationId": {
+            "type": "string"
+          },
+          "damage": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PlaytestCommanderResponse": {
+        "required": [
+          "designationId",
+          "tax",
+          "casts"
+        ],
+        "type": "object",
+        "properties": {
+          "designationId": {
+            "type": "string"
+          },
+          "tax": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "casts": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PlaytestCommandResponse": {
+        "required": [
+          "session",
+          "stopReason",
+          "aiSteps",
+          "replayed",
+          "aiFailureReason"
+        ],
+        "type": "object",
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/PlaytestSessionResponse"
+          },
+          "stopReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "aiSteps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "aiFailureReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PlaytestConflictProblem": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "instance",
+          "traceId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "staleDeckIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "current": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlaytestSessionResponse"
+              }
+            ]
+          }
+        }
+      },
+      "PlaytestCostAdjustmentResponse": {
+        "required": [
+          "type",
+          "generic",
+          "scope",
+          "sourceObjectId",
+          "sourceCardId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "generic": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "scope": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceObjectId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceCardId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PlaytestDeckReadinessResponse": {
+        "required": [
+          "deckId",
+          "deckName",
+          "format",
+          "playerId",
+          "controller",
+          "ready",
+          "validationStatus",
+          "blockers"
+        ],
+        "type": "object",
+        "properties": {
+          "deckId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deckName": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "playerId": {
+            "type": "string"
+          },
+          "controller": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "validationStatus": {
+            "type": "string"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestBlockerResponse"
+            }
+          }
+        }
+      },
+      "PlaytestDeckSummaryResponse": {
+        "required": [
+          "id",
+          "name",
+          "format",
+          "insertedAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "insertedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PlaytestInputOptionResponse": {
+        "required": [
+          "id",
+          "label",
+          "value",
+          "details"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "value": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "details": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        }
+      },
+      "PlaytestLegalActionResponse": {
+        "required": [
+          "id",
+          "type",
+          "objectName",
+          "args",
+          "inputs",
+          "costs"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "objectName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "args": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestActionInputResponse"
+            }
+          },
+          "costs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestActionCostResponse"
+            }
+          }
+        }
+      },
+      "PlaytestManaCostResponse": {
+        "required": [
+          "white",
+          "blue",
+          "black",
+          "red",
+          "green",
+          "colorless",
+          "generic"
+        ],
+        "type": "object",
+        "properties": {
+          "white": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "blue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "black": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "red": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "green": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "colorless": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "generic": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PlaytestObjectResponse": {
+        "required": [
+          "id",
+          "cardId",
+          "name",
+          "ownerId",
+          "controllerId",
+          "zone",
+          "commanderDesignationId",
+          "attachedToId",
+          "tapped",
+          "summoningSick",
+          "damage",
+          "typeLine",
+          "manaCost",
+          "power",
+          "toughness"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "cardId": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "controllerId": {
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          },
+          "commanderDesignationId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attachedToId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tapped": {
+            "type": "boolean"
+          },
+          "summoningSick": {
+            "type": "boolean"
+          },
+          "damage": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "typeLine": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "manaCost": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "power": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "toughness": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "PlaytestPermanentResponse": {
+        "required": [
+          "card",
+          "power",
+          "toughness",
+          "keywords",
+          "isModified"
+        ],
+        "type": "object",
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/PlaytestObjectResponse"
+          },
+          "power": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "toughness": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "isModified": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PlaytestPlayerResponse": {
+        "required": [
+          "playerId",
+          "seatIndex",
+          "deckId",
+          "deckName",
+          "controller",
+          "life",
+          "hasLost",
+          "libraryCount",
+          "handCount",
+          "hand",
+          "battlefield",
+          "graveyard",
+          "exile",
+          "command",
+          "commanderDamage"
+        ],
+        "type": "object",
+        "properties": {
+          "playerId": {
+            "type": "string"
+          },
+          "seatIndex": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "deckId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "deckName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "controller": {
+            "type": "string"
+          },
+          "life": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hasLost": {
+            "type": "boolean"
+          },
+          "libraryCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "handCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hand": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PlaytestObjectResponse"
+            }
+          },
+          "battlefield": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestPermanentResponse"
+            }
+          },
+          "graveyard": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestObjectResponse"
+            }
+          },
+          "exile": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestObjectResponse"
+            }
+          },
+          "command": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestObjectResponse"
+            }
+          },
+          "commanderDamage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestCommanderDamageResponse"
+            }
+          }
+        }
+      },
+      "PlaytestProblem": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "instance",
+          "traceId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          }
+        }
+      },
+      "PlaytestReadinessFactsResponse": {
+        "required": [
+          "sessionFingerprint",
+          "snapshotDigest",
+          "rulesetStatus",
+          "rulesetVersion",
+          "banlistSnapshotId",
+          "banlistStatus",
+          "banlistUnresolvedEntryCount",
+          "catalogReady",
+          "capabilityBundleVersion",
+          "unsupportedCardCount"
+        ],
+        "type": "object",
+        "properties": {
+          "sessionFingerprint": {
+            "type": "string"
+          },
+          "snapshotDigest": {
+            "type": "string"
+          },
+          "rulesetStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rulesetVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "banlistSnapshotId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "banlistStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "banlistUnresolvedEntryCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "catalogReady": {
+            "type": "boolean"
+          },
+          "capabilityBundleVersion": {
+            "type": "string"
+          },
+          "unsupportedCardCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PlaytestReadinessResponse": {
+        "required": [
+          "ready",
+          "blockers",
+          "decks",
+          "facts"
+        ],
+        "type": "object",
+        "properties": {
+          "ready": {
+            "type": "boolean"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestBlockerResponse"
+            }
+          },
+          "decks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestDeckReadinessResponse"
+            }
+          },
+          "facts": {
+            "$ref": "#/components/schemas/PlaytestReadinessFactsResponse"
+          }
+        }
+      },
+      "PlaytestSessionResponse": {
+        "required": [
+          "sessionId",
+          "status",
+          "sessionFingerprint",
+          "stateHash",
+          "stopReason",
+          "table",
+          "commanders",
+          "players",
+          "legalActions",
+          "actionLog"
+        ],
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "sessionFingerprint": {
+            "type": "string"
+          },
+          "stateHash": {
+            "type": "string"
+          },
+          "stopReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "table": {
+            "$ref": "#/components/schemas/PlaytestTableResponse"
+          },
+          "commanders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestCommanderResponse"
+            }
+          },
+          "players": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestPlayerResponse"
+            }
+          },
+          "legalActions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestLegalActionResponse"
+            }
+          },
+          "actionLog": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestActionLogEntryResponse"
+            }
+          }
+        }
+      },
+      "PlaytestSetupResponse": {
+        "required": [
+          "deck",
+          "supported",
+          "opponentCandidates"
+        ],
+        "type": "object",
+        "properties": {
+          "deck": {
+            "$ref": "#/components/schemas/PlaytestDeckSummaryResponse"
+          },
+          "supported": {
+            "type": "boolean"
+          },
+          "opponentCandidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestDeckSummaryResponse"
+            }
+          }
+        }
+      },
+      "PlaytestStackItemResponse": {
+        "required": [
+          "id",
+          "type",
+          "controllerId",
+          "card",
+          "targets"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "controllerId": {
+            "type": "string"
+          },
+          "card": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlaytestObjectResponse"
+              }
+            ]
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestTargetResponse"
+            }
+          }
+        }
+      },
+      "PlaytestTableRequestBody": {
+        "required": [
+          "opponentDeckIds"
+        ],
+        "type": "object",
+        "properties": {
+          "opponentDeckIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PlaytestTableResponse": {
+        "required": [
+          "turnNumber",
+          "phase",
+          "step",
+          "activePlayerId",
+          "priorityPlayerId",
+          "setupPhase",
+          "startingPlayerId",
+          "combatPhase",
+          "stack"
+        ],
+        "type": "object",
+        "properties": {
+          "turnNumber": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "activePlayerId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "priorityPlayerId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "setupPhase": {
+            "type": "string"
+          },
+          "startingPlayerId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "combatPhase": {
+            "type": "string"
+          },
+          "stack": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaytestStackItemResponse"
+            }
+          }
+        }
+      },
+      "PlaytestTargetResponse": {
+        "required": [
+          "id",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "PlaytestUnavailableProblem": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "instance",
+          "traceId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "playtestState": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "decksState": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "catalogState": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PlaytestUnprocessableProblem": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "instance",
+          "traceId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "readiness": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlaytestReadinessResponse"
+              }
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ProblemDetails": {
         "required": [
           "traceId"
@@ -10298,6 +12405,10 @@
     {
       "name": "Health",
       "description": "Process liveness and readiness."
+    },
+    {
+      "name": "Playtests",
+      "description": "The signed-in user's Commander playtests for the browser: setup, readiness, sessions, and commands. Not /api/v1."
     }
   ]
 }
