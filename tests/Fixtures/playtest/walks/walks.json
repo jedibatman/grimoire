@@ -1,0 +1,170 @@
+[
+  {
+    "name": "walk-01",
+    "seed": "G6ZTxPUk0HtGHLMesMUDRg",
+    "humanDeck": 0,
+    "actions": 123,
+    "finalStateHash": "8b71187b3fb5ffe5cd5e9eaaa715a4dd26071b5aac0d833febb12d2fe7418dbc"
+  },
+  {
+    "name": "walk-02",
+    "seed": "G6ZTxPUk0HtGHLMesMUDRg",
+    "humanDeck": 1,
+    "actions": 123,
+    "finalStateHash": "5ad5d75f4c6656d035a189c58a460eaedecd6c71077c0aebe04c70ca34562eba"
+  },
+  {
+    "name": "walk-03",
+    "seed": "G6ZTxPUk0HtGHLMesMUDRg",
+    "humanDeck": 2,
+    "actions": 123,
+    "finalStateHash": "f5002b1ea04e65608a77c9bf851c1dc51ef397b0b932d09a4e50dfb48cdf8c14"
+  },
+  {
+    "name": "walk-04",
+    "seed": "G6ZTxPUk0HtGHLMesMUDRg",
+    "humanDeck": 3,
+    "actions": 123,
+    "finalStateHash": "8a62c6d67590a417394f09c972152394df794ff4dc0d3195ede31abc41243a22"
+  },
+  {
+    "name": "walk-05",
+    "seed": "o7kmgdJ8p2ZHA-IXQZ_TwQ",
+    "humanDeck": 0,
+    "actions": 120,
+    "finalStateHash": "a2869eb4a3bb0d74480074a2386f10d3f7d0bb22b336cfc0d89309ac9782510e"
+  },
+  {
+    "name": "walk-06",
+    "seed": "o7kmgdJ8p2ZHA-IXQZ_TwQ",
+    "humanDeck": 1,
+    "actions": 120,
+    "finalStateHash": "66821a66f2c4686b6b0af3cf13d6a2fc310c7632a604ae1c970726ccdf995f5f"
+  },
+  {
+    "name": "walk-07",
+    "seed": "o7kmgdJ8p2ZHA-IXQZ_TwQ",
+    "humanDeck": 2,
+    "actions": 120,
+    "finalStateHash": "4216088eec2ae619bd8c6fc546dc651f804f481de0c1210fe8ee87ec2b2bea7f"
+  },
+  {
+    "name": "walk-08",
+    "seed": "o7kmgdJ8p2ZHA-IXQZ_TwQ",
+    "humanDeck": 3,
+    "actions": 120,
+    "finalStateHash": "24e8d8c1493dd527260a3ecd2427dd69de6e8d8e3343f3e55c67240f7232f5ea"
+  },
+  {
+    "name": "walk-09",
+    "seed": "Tibv-KFw_DIyygYF3HGCTw",
+    "humanDeck": 0,
+    "actions": 120,
+    "finalStateHash": "facf594e0a1933912c591bf26e6cf93e877423ff69b901214f48c351a981f648"
+  },
+  {
+    "name": "walk-10",
+    "seed": "Tibv-KFw_DIyygYF3HGCTw",
+    "humanDeck": 1,
+    "actions": 120,
+    "finalStateHash": "2e79968cf26900b3cceda6423be8d6033a4d254af1d2e38055c0f5a6dd6d7669"
+  },
+  {
+    "name": "walk-11",
+    "seed": "Tibv-KFw_DIyygYF3HGCTw",
+    "humanDeck": 2,
+    "actions": 120,
+    "finalStateHash": "e597eac034b65c866b47b6237fb6c75639f7ba706b10d7b53303370fc7fe6ff4"
+  },
+  {
+    "name": "walk-12",
+    "seed": "Tibv-KFw_DIyygYF3HGCTw",
+    "humanDeck": 3,
+    "actions": 120,
+    "finalStateHash": "ff93394efa46c327a848071d00ec5478e3c327e981a885031a9ee5e4bdcd1d5a"
+  },
+  {
+    "name": "walk-13",
+    "seed": "bQbF9qnF1mvphqM3uX39IA",
+    "humanDeck": 0,
+    "actions": 121,
+    "finalStateHash": "a1f023511942c924c42bb575fee32cde5b1008a158591617df6b59a32822339e"
+  },
+  {
+    "name": "walk-14",
+    "seed": "bQbF9qnF1mvphqM3uX39IA",
+    "humanDeck": 1,
+    "actions": 121,
+    "finalStateHash": "4aec9ab2e4775bf18f65768816e650de98348c09e6a8d64c48c4cafede72f929"
+  },
+  {
+    "name": "walk-15",
+    "seed": "bQbF9qnF1mvphqM3uX39IA",
+    "humanDeck": 2,
+    "actions": 121,
+    "finalStateHash": "033485d9fb4175399bb1c9c8f25054d4c34e11efc6e5655cf820d9b8b0057017"
+  },
+  {
+    "name": "walk-16",
+    "seed": "bQbF9qnF1mvphqM3uX39IA",
+    "humanDeck": 3,
+    "actions": 123,
+    "finalStateHash": "3e2e3345668f7ef7cb1f578af8d0d602996a4c6701c391ae5ce7e4c1ea87b116"
+  },
+  {
+    "name": "walk-17",
+    "seed": "vGDvfumVkyqI-vl9gH-7GA",
+    "humanDeck": 0,
+    "actions": 122,
+    "finalStateHash": "a7b565c353e75af8a69775806e7fc9144215da5b268d17746cdfe63fea90a637"
+  },
+  {
+    "name": "walk-18",
+    "seed": "vGDvfumVkyqI-vl9gH-7GA",
+    "humanDeck": 1,
+    "actions": 120,
+    "finalStateHash": "3b0c2ff447c0da12eca715d242529ad64f0112565cba3edf8f10bfc273a98bef"
+  },
+  {
+    "name": "walk-19",
+    "seed": "vGDvfumVkyqI-vl9gH-7GA",
+    "humanDeck": 2,
+    "actions": 122,
+    "finalStateHash": "3e2032c011d294a167e80164e4ab612a177614db8559a7fa3ecdbfea98abc6fa"
+  },
+  {
+    "name": "walk-20",
+    "seed": "vGDvfumVkyqI-vl9gH-7GA",
+    "humanDeck": 3,
+    "actions": 122,
+    "finalStateHash": "56da4385557cf350d63d712d0fab1f9d2e1c9351918685bbd0871f569ca303e6"
+  },
+  {
+    "name": "walk-21",
+    "seed": "qdQWvy4XQSDNln-GbsWlDg",
+    "humanDeck": 0,
+    "actions": 120,
+    "finalStateHash": "229c3452f0bafe8c95b209e5d4cd75606211f367c0d31669aefa6e1472896bd8"
+  },
+  {
+    "name": "walk-22",
+    "seed": "qdQWvy4XQSDNln-GbsWlDg",
+    "humanDeck": 1,
+    "actions": 120,
+    "finalStateHash": "74a70c0005413d058ff13caf0069a8e6bee455b957f8145f4866cc4e226d9901"
+  },
+  {
+    "name": "walk-23",
+    "seed": "qdQWvy4XQSDNln-GbsWlDg",
+    "humanDeck": 2,
+    "actions": 124,
+    "finalStateHash": "3d7944789c12984b9119d09a9e2e1fad2a9d88602fe54167feac8b737fc8e8ba"
+  },
+  {
+    "name": "walk-24",
+    "seed": "qdQWvy4XQSDNln-GbsWlDg",
+    "humanDeck": 3,
+    "actions": 124,
+    "finalStateHash": "a48311517d8cfce280c62b27a33f7f01595e51a01b5725fc690f2b267174fc74"
+  }
+]

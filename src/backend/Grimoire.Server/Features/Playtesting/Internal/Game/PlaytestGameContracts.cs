@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text;
 using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Engine;
 using Grimoire.Server.Features.Playtesting.Internal.Adapter;
@@ -117,6 +118,18 @@ internal sealed record PlaytestSessionState(
 
     /// <summary><c>waiting</c> or <c>finished</c>.</summary>
     public string Status => Game.Status == GameStatus.Finished ? PlaytestSessionStatuses.Finished : PlaytestSessionStatuses.Waiting;
+
+    /// <summary>
+    /// Prints only the status, the last stop reason, and the log length: the game, the seed,
+    /// and the decks never reach a string by accident.
+    /// </summary>
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append("Status = ").Append(Status)
+            .Append(", LastStopReason = ").Append(LastStopReason)
+            .Append(", ActionCount = ").Append(ActionLog.Count);
+        return true;
+    }
 }
 
 /// <summary>The <c>p1</c> read model of a session.</summary>
@@ -137,7 +150,16 @@ internal sealed record PlaytestAiDecisionContext(
     RulesMap PolicySettings,
     GameView Table,
     ImmutableArray<PlaytestActionView> LegalActions,
-    ImmutableArray<ActionLogEntryView> ActionLog);
+    ImmutableArray<ActionLogEntryView> ActionLog)
+{
+    /// <summary>Prints only the seat and the number of legal actions: never the seed or the view.</summary>
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append("PlayerId = ").Append(PlayerId)
+            .Append(", LegalActionCount = ").Append(LegalActions.IsDefault ? 0 : LegalActions.Length);
+        return true;
+    }
+}
 
 /// <summary>One AI decision.</summary>
 /// <param name="PlayerId">The deciding seat.</param>

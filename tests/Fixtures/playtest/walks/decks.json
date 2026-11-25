@@ -1,0 +1,56 @@
+[
+  {
+    "id": "6d1f3a52-0b7e-4c11-9a3d-2f60c1a7b001",
+    "name": "Simic Envoys",
+    "commander": "simic-envoy",
+    "cards": [
+      { "card": "forest", "count": 8 }, { "card": "island", "count": 5 }, { "card": "breeding-pool", "count": 1 },
+      { "card": "vineglimmer-snarl", "count": 2 }, { "card": "temple-of-malady", "count": 1 }, { "card": "command-tower", "count": 1 },
+      { "card": "terramorphic-expanse", "count": 1 },
+      { "card": "elvish-mystic", "count": 2 }, { "card": "thornback-grazer", "count": 3 }, { "card": "kelp-strider", "count": 2 },
+      { "card": "skyline-gull", "count": 2 }, { "card": "archive-courier", "count": 1 }, { "card": "grizzly-bears", "count": 1 },
+      { "card": "verdant-mantle", "count": 2 }, { "card": "natures-lore", "count": 1 }, { "card": "divination", "count": 1 },
+      { "card": "counterspell", "count": 1 }, { "card": "stroke-of-genius", "count": 2 }, { "card": "sol-ring", "count": 1 },
+      { "card": "arcane-signet", "count": 1 }, { "card": "voltaic-key", "count": 1 }
+    ]
+  },
+  {
+    "id": "6d1f3a52-0b7e-4c11-9a3d-2f60c1a7b002",
+    "name": "Gruul Envoys",
+    "commander": "gruul-envoy",
+    "cards": [
+      { "card": "mountain", "count": 8 }, { "card": "forest", "count": 6 }, { "card": "stomping-ground", "count": 2 },
+      { "card": "command-tower", "count": 1 }, { "card": "terramorphic-expanse", "count": 1 }, { "card": "bojuka-bog", "count": 1 },
+      { "card": "cinder-hound", "count": 3 }, { "card": "ridge-boar", "count": 3 }, { "card": "ember-imp", "count": 3 },
+      { "card": "grizzly-bears", "count": 2 }, { "card": "elvish-mystic", "count": 1 }, { "card": "lightning-bolt", "count": 3 },
+      { "card": "natures-lore", "count": 1 }, { "card": "verdant-mantle", "count": 1 }, { "card": "sol-ring", "count": 1 },
+      { "card": "fellwar-stone", "count": 1 }, { "card": "voltaic-key", "count": 1 }, { "card": "arcane-signet", "count": 1 }
+    ]
+  },
+  {
+    "id": "6d1f3a52-0b7e-4c11-9a3d-2f60c1a7b003",
+    "name": "Azorius Envoys",
+    "commander": "azorius-envoy",
+    "cards": [
+      { "card": "plains", "count": 7 }, { "card": "island", "count": 6 }, { "card": "hallowed-fountain", "count": 2 },
+      { "card": "temple-of-enlightenment", "count": 2 }, { "card": "shineshadow-snarl", "count": 1 }, { "card": "command-tower", "count": 1 },
+      { "card": "lantern-warden", "count": 3 }, { "card": "harbor-sentinel", "count": 3 }, { "card": "kelp-strider", "count": 2 },
+      { "card": "skyline-gull", "count": 2 }, { "card": "archive-courier", "count": 2 }, { "card": "swords-to-plowshares", "count": 2 },
+      { "card": "counterspell", "count": 1 }, { "card": "divination", "count": 2 }, { "card": "stroke-of-genius", "count": 1 },
+      { "card": "sol-ring", "count": 1 }, { "card": "arcane-signet", "count": 1 }, { "card": "voltaic-key", "count": 1 }
+    ]
+  },
+  {
+    "id": "6d1f3a52-0b7e-4c11-9a3d-2f60c1a7b004",
+    "name": "Rakdos Envoys",
+    "commander": "rakdos-envoy",
+    "cards": [
+      { "card": "swamp", "count": 7 }, { "card": "mountain", "count": 6 }, { "card": "blood-crypt", "count": 2 },
+      { "card": "bojuka-bog", "count": 2 }, { "card": "shineshadow-snarl", "count": 1 }, { "card": "command-tower", "count": 1 },
+      { "card": "gravel-ghoul", "count": 4 }, { "card": "ember-imp", "count": 3 }, { "card": "cinder-hound", "count": 2 },
+      { "card": "nights-whisper", "count": 3 }, { "card": "infernal-grasp", "count": 2 }, { "card": "murder", "count": 1 },
+      { "card": "lightning-bolt", "count": 2 }, { "card": "sol-ring", "count": 1 }, { "card": "fellwar-stone", "count": 1 },
+      { "card": "voltaic-key", "count": 1 }, { "card": "arcane-signet", "count": 1 }
+    ]
+  }
+]
