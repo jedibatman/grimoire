@@ -97,7 +97,8 @@
         "Catalog__ImportDirectory": "/imports",
         "ConnectionStrings__Platform": "Host=db;Port=5432;Database=grimoire;Username=grimoire_web;Password=grimoire_web_local_only",
         "Identity__Issuer": "http://localhost:4110",
-        "Identity__MailPreview__Enabled": "true"
+        "Identity__MailPreview__Enabled": "true",
+        "Playtesting__ImportDirectory": "/imports"
       },
       "image": "grimoire-validate:local",
       "networks": {

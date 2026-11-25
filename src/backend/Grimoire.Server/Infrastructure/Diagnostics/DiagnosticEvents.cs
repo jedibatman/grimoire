@@ -106,6 +106,9 @@ internal static partial class DiagnosticEvents
             RuntimeMode.CatalogSeedRefresh => "catalog_seed_refresh",
             RuntimeMode.CatalogSync => "catalog_sync",
             RuntimeMode.Jobs => "jobs",
+            RuntimeMode.RulesIngest => "rules_ingest",
+            RuntimeMode.BanlistIngest => "banlist_ingest",
+            RuntimeMode.PlaytestCoverage => "playtest_coverage",
             _ => "web"
         };
     }

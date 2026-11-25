@@ -23,7 +23,8 @@ name: ${GRIMOIRE_PROJECT:?set by scripts/stack/stack.mjs}
 x-app-image: &app-image ${GRIMOIRE_IMAGE:?set by scripts/stack/stack.mjs}
 
 # Read-only, and the host directory must already exist so Docker never creates it
-# as root. Both web and worker resolve Catalog:ImportDirectory to /imports.
+# as root. Both web and worker resolve Catalog:ImportDirectory to /imports, and web also
+# resolves Playtesting:ImportDirectory there for the rules and banlist ingest commands.
 x-app-imports: &app-imports
   type: bind
   source: ./.tmp/catalog-imports
@@ -90,6 +91,7 @@ services:
       Identity__Issuer: ${GRIMOIRE_ISSUER:?set by scripts/stack/stack.mjs}
       Identity__MailPreview__Enabled: "true"
       Catalog__ImportDirectory: /imports
+      Playtesting__ImportDirectory: /imports
     volumes:
       - *app-imports
     ports:

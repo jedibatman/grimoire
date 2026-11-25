@@ -44,9 +44,9 @@ public sealed class OneShotGuard(
             return;
         }
 
-        if (policy is not GuardPolicy.MarkedWriter)
+        if (policy is not (GuardPolicy.MarkedWriter or GuardPolicy.MarkedReader))
         {
-            throw new InvalidOperationException("The one-shot guard runs only for writing one-shot modes.");
+            throw new InvalidOperationException("The one-shot guard runs only for one-shot modes that need a marked database.");
         }
 
         try

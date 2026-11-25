@@ -72,6 +72,9 @@ public sealed class OperationsModeRegistrationTests
     [InlineData(RuntimeMode.CatalogBootstrap)]
     [InlineData(RuntimeMode.CatalogSync)]
     [InlineData(RuntimeMode.Jobs)]
+    [InlineData(RuntimeMode.RulesIngest)]
+    [InlineData(RuntimeMode.BanlistIngest)]
+    [InlineData(RuntimeMode.PlaytestCoverage)]
     public async Task CommandModesRegisterNoHostedWorkAndCannotStartTheScheduler(RuntimeMode mode)
     {
         await using var services = ServerServices.Create(mode, Settings);

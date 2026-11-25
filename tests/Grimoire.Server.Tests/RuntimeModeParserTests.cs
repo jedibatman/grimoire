@@ -27,6 +27,10 @@ public sealed class RuntimeModeParserTests
     [InlineData("catalog-seed-refresh", RuntimeMode.CatalogSeedRefresh)]
     [InlineData("catalog-sync", RuntimeMode.CatalogSync)]
     [InlineData("jobs", RuntimeMode.Jobs)]
+    [InlineData("rules-ingest", RuntimeMode.RulesIngest)]
+    [InlineData("banlist-ingest", RuntimeMode.BanlistIngest)]
+    [InlineData("playtest-coverage", RuntimeMode.PlaytestCoverage)]
+    [InlineData("Playtest-Coverage", RuntimeMode.PlaytestCoverage)]
     public void ExplicitModeConsumesOnlyTheFirstPositionalArgument(
         string token,
         RuntimeMode expectedMode)
@@ -49,13 +53,15 @@ public sealed class RuntimeModeParserTests
     [InlineData("inspect-identity")]
     [InlineData("grant-analytic")]
     [InlineData("grant_analytics")]
+    [InlineData("rules_ingest")]
+    [InlineData("playtest")]
     public void UnknownPositionalModeFailsClosed(string token)
     {
         var exception = Assert.Throws<InvalidOperationException>(() =>
             RuntimeModeParser.Parse([token]));
 
         Assert.Contains(
-            "web, migrate, worker, promote-admin, grant-analytics, catalog-bootstrap, catalog-seed-refresh, catalog-sync, or jobs",
+            "web, migrate, worker, promote-admin, grant-analytics, catalog-bootstrap, catalog-seed-refresh, catalog-sync, jobs, rules-ingest, banlist-ingest, or playtest-coverage",
             exception.Message);
     }
 }

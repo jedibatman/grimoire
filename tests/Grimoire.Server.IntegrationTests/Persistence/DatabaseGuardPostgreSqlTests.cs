@@ -633,6 +633,8 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
     [InlineData(RuntimeMode.CatalogBootstrap)]
     [InlineData(RuntimeMode.CatalogSync)]
     [InlineData(RuntimeMode.Jobs)]
+    [InlineData(RuntimeMode.RulesIngest)]
+    [InlineData(RuntimeMode.BanlistIngest)]
     public async Task WritingOneShotModeIsRefusedWithoutAMarker(RuntimeMode mode)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -646,6 +648,56 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
 
         Assert.Equal(DatabaseRefusalReasons.MarkerMissing, refusal.Reason);
         Assert.Equal("marker_missing", refusal.Reason);
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
+    }
+
+    /// <summary>The read-only <c>playtest-coverage</c> mode refuses an unmarked database like a writer.</summary>
+    [Fact]
+    public async Task ReadOnlyOneShotModeIsRefusedWithoutAMarker()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await fixture.ResetAsync(cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
+        Assert.Equal(GuardPolicy.MarkedReader, DatabaseGuardModes.PolicyFor(RuntimeMode.PlaytestCoverage));
+
+        await using var services = ServerServices.Create(RuntimeMode.PlaytestCoverage, fixture.ServerSettings());
+        var refusal = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
+            services.GetRequiredService<OneShotGuard>().RunAsync(cancellationToken));
+
+        Assert.Equal(DatabaseRefusalReasons.MarkerMissing, refusal.Reason);
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
+    }
+
+    /// <summary>
+    /// Behind the guard on a marked database, <c>playtest-coverage</c> opens the readiness gate,
+    /// and PostgreSQL refuses a write on its sessions as a read-only transaction, so an
+    /// ordinary write through the mode's connection stores no row.
+    /// </summary>
+    [Fact]
+    public async Task ReadOnlyOneShotModeSessionsRefuseWrites()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await fixture.ResetAsync(cancellationToken);
+        await fixture.MigrateAsync(cancellationToken);
+        await using var services = ServerServices.Create(RuntimeMode.PlaytestCoverage, fixture.ServerSettings());
+        await services.GetRequiredService<OneShotGuard>().RunAsync(cancellationToken);
+        Assert.True(services.GetRequiredService<IReadinessGate>().IsOpen);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
+
+        await using var connection = new NpgsqlConnection(services.GetRequiredService<PlatformConnection>().ConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO public.mtg_rulesets (id, rules_version, source_kind, source_uri, source_sha256, parser_version,
+                status, ingested_at, inserted_at, updated_at)
+            VALUES ('c4000000-0000-4000-8000-000000000001', 'v', 'file', 'rules.txt', 'sha', 'structural-v1',
+                'completed', now(), now(), now())
+            """,
+            connection);
+
+        var refused = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync(cancellationToken));
+
+        Assert.Equal(PostgresErrorCodes.ReadOnlySqlTransaction, refused.SqlState);
         Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
     }
 

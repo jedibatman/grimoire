@@ -40,10 +40,16 @@ public static class PersistenceServiceCollectionExtensions
         }
         else
         {
+            var connectionString = PersistenceConfiguration.GetRequiredPlatformConnectionString(configuration);
+            if (DatabaseGuardModes.PolicyFor(mode) == GuardPolicy.MarkedReader)
+            {
+                connectionString = ReadOnlySessions(connectionString);
+            }
+
             var platformConnection = new PlatformConnection(
                 mode,
                 PersistenceConfiguration.PlatformConnectionName,
-                PersistenceConfiguration.GetRequiredPlatformConnectionString(configuration));
+                connectionString);
             services.AddSingleton(platformConnection);
         }
 
@@ -79,5 +85,18 @@ public static class PersistenceServiceCollectionExtensions
         }
 
         return services;
+    }
+
+    /// <summary>
+    /// The connection string with every transaction read-only by default: PostgreSQL then
+    /// refuses a write of a read-only mode unless code explicitly opens a read-write
+    /// transaction, which no feature does.
+    /// </summary>
+    internal static string ReadOnlySessions(string connectionString)
+    {
+        var builder = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
+        const string ReadOnly = "-c default_transaction_read_only=on";
+        builder.Options = string.IsNullOrWhiteSpace(builder.Options) ? ReadOnly : $"{builder.Options} {ReadOnly}";
+        return builder.ConnectionString;
     }
 }

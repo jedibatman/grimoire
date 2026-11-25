@@ -56,7 +56,27 @@ public enum RuntimeMode
     /// <c>grant-analytics --email &lt;address&gt;</c>: sets the <c>premium</c> product tier on
     /// an existing user in any confirmation state, behind the database guard, as the web role.
     /// </summary>
-    GrantAnalytics
+    GrantAnalytics,
+
+    /// <summary>
+    /// <c>rules-ingest (--file &lt;name&gt; | --url &lt;https-url&gt;) [--rules-version &lt;v&gt;]
+    /// [--effective-date &lt;yyyy-mm-dd&gt;]</c>: stores one Comprehensive Rules source's
+    /// provenance and structural entries, behind the database guard, as the web role.
+    /// </summary>
+    RulesIngest,
+
+    /// <summary>
+    /// <c>banlist-ingest --file &lt;name&gt;</c>: stores one banlist snapshot and its entries,
+    /// behind the database guard, as the web role.
+    /// </summary>
+    BanlistIngest,
+
+    /// <summary>
+    /// <c>playtest-coverage</c>: prints a capability coverage report for one table or for the
+    /// Commander-legal catalog, behind the database guard, as the web role, on read-only
+    /// database sessions. It writes no row and no file.
+    /// </summary>
+    PlaytestCoverage
 }
 
 public static class RuntimeModeParser
@@ -115,8 +135,23 @@ public static class RuntimeModeParser
             return RuntimeMode.Jobs;
         }
 
+        if (arguments[0].Equals("rules-ingest", StringComparison.OrdinalIgnoreCase))
+        {
+            return RuntimeMode.RulesIngest;
+        }
+
+        if (arguments[0].Equals("banlist-ingest", StringComparison.OrdinalIgnoreCase))
+        {
+            return RuntimeMode.BanlistIngest;
+        }
+
+        if (arguments[0].Equals("playtest-coverage", StringComparison.OrdinalIgnoreCase))
+        {
+            return RuntimeMode.PlaytestCoverage;
+        }
+
         throw new InvalidOperationException(
-            "The first positional argument must be web, migrate, worker, promote-admin, grant-analytics, catalog-bootstrap, catalog-seed-refresh, catalog-sync, or jobs.");
+            "The first positional argument must be web, migrate, worker, promote-admin, grant-analytics, catalog-bootstrap, catalog-seed-refresh, catalog-sync, jobs, rules-ingest, banlist-ingest, or playtest-coverage.");
     }
 
     public static string[] HostArguments(IReadOnlyList<string> arguments)
@@ -225,3 +260,39 @@ public sealed record PromoteAdminArguments(string Email)
 /// mode without reaching a feature's internals.
 /// </summary>
 public delegate Task<int> GrantAnalyticsModeCommand(string email, CancellationToken cancellationToken);
+
+/// <summary>
+/// The <c>rules-ingest</c> mode's whole run over its own arguments: it parses them before
+/// touching the database (exit <c>2</c> on a usage error), runs the one-shot guard (exit
+/// <c>3</c> when the guard refuses the database), then stores the source (<c>0</c> completed,
+/// <c>1</c> failed provenance, <c>2</c> invalid input or a duplicate, <c>3</c> unavailable).
+/// Playtesting registers it, so the composition root runs the mode without reaching a
+/// feature's internals.
+/// </summary>
+public delegate Task<int> RulesIngestModeCommand(
+    IReadOnlyList<string> arguments,
+    TextWriter standardOutput,
+    TextWriter standardError,
+    CancellationToken cancellationToken);
+
+/// <summary>
+/// The <c>banlist-ingest</c> mode's whole run, in the same order as
+/// <see cref="RulesIngestModeCommand"/>: <c>0</c> stored, <c>2</c> a usage error, invalid
+/// input, or a duplicate, <c>3</c> a refused database or an unavailable shape.
+/// </summary>
+public delegate Task<int> BanlistIngestModeCommand(
+    IReadOnlyList<string> arguments,
+    TextWriter standardOutput,
+    TextWriter standardError,
+    CancellationToken cancellationToken);
+
+/// <summary>
+/// The read-only <c>playtest-coverage</c> mode's whole run, in the same order as
+/// <see cref="RulesIngestModeCommand"/>: <c>0</c> the report was printed, <c>2</c> a usage
+/// error or a refused table request, <c>3</c> a refused database or an unavailable shape.
+/// </summary>
+public delegate Task<int> PlaytestCoverageModeCommand(
+    IReadOnlyList<string> arguments,
+    TextWriter standardOutput,
+    TextWriter standardError,
+    CancellationToken cancellationToken);

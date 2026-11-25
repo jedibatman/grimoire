@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, dirname, join } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
@@ -53,6 +53,9 @@ import {
   checkCollectionGateShapes,
   collectionProbeRequest,
   oneShotComposeArgs,
+  takeJsonPath,
+  writeJsonReport,
+  checkTopology,
   checkComposeConfig as checkComposeConfigAt,
   checkDockerEndpoint,
   checkPasswordEnvironment,
@@ -1614,7 +1617,137 @@ describe('catalog-sync and jobs', () => {
   test('main dispatches both to the one-shot run', () => {
     const mainStart = source.indexOf('export async function main(')
     const mainBody = source.slice(mainStart, source.indexOf('\n}\n', mainStart))
-    assert.match(mainBody, /case 'catalog-sync':\n\s+case 'jobs':\n\s+return oneShot\(command, \{ forward, noBuild \}\)/)
+    assert.match(
+      mainBody,
+      /case 'catalog-sync':\n\s+case 'jobs':\n\s+case 'rules-ingest':\n\s+case 'banlist-ingest':\n\s+case 'playtest-coverage':\n\s+return oneShot\(command, \{ forward, noBuild, jsonPath \}\)/,
+    )
+  })
+})
+
+describe('playtest commands', () => {
+  test('rules-ingest and banlist-ingest forward their own arguments to a one-shot web container', () => {
+    const rules = parseArguments(['rules-ingest', '--file', 'rules.txt', '--rules-version', '2026-11-14', '--no-build', '--profile', 'validate'])
+    assert.equal(rules.profile, VALIDATE_PROFILE)
+    assert.equal(rules.noBuild, true)
+    assert.equal(rules.profileError, null)
+    assert.deepEqual(rules.forward, ['--file', 'rules.txt', '--rules-version', '2026-11-14'])
+    assert.equal(rules.jsonPath, undefined)
+    assert.deepEqual(oneShotComposeArgs('rules-ingest', rules.forward), [
+      'run',
+      '--rm',
+      'web',
+      'rules-ingest',
+      '--file',
+      'rules.txt',
+      '--rules-version',
+      '2026-11-14',
+    ])
+    assert.deepEqual(parseArguments(['banlist-ingest', '--file=banlist.json']).forward, ['--file=banlist.json'])
+    assert.deepEqual(oneShotComposeArgs('banlist-ingest', ['--file', 'banlist.json']), ['run', '--rm', 'web', 'banlist-ingest', '--file', 'banlist.json'])
+  })
+
+  test('playtest-coverage keeps --json for the host and forwards a bare --json', () => {
+    const coverage = parseArguments(['playtest-coverage', '--commander-catalog', '--json', '.tmp/coverage.json', '--no-build'])
+    assert.equal(coverage.profileError, null)
+    assert.equal(coverage.jsonPath, '.tmp/coverage.json')
+    assert.deepEqual(coverage.forward, ['--commander-catalog', '--json'])
+    assert.deepEqual(parseArguments(['playtest-coverage', '--json=out.json']).forward, ['--json'])
+    assert.equal(parseArguments(['playtest-coverage', '--commander-catalog']).jsonPath, undefined)
+    assert.deepEqual(oneShotComposeArgs('playtest-coverage', coverage.forward, { captureStdout: true }), [
+      'run',
+      '--rm',
+      '-T',
+      'web',
+      'playtest-coverage',
+      '--commander-catalog',
+      '--json',
+    ])
+    assert.match(parseArguments(['playtest-coverage', '--json']).profileError, /--json needs a host path/)
+    assert.match(parseArguments(['playtest-coverage', '--json', '--commander-catalog']).profileError, /--json needs a host path/)
+    assert.match(parseArguments(['playtest-coverage', '--json', 'a.json', '--json=b.json']).profileError, /--json may appear once/)
+    // Only the coverage command owns --json; the ingest commands forward it unchanged.
+    assert.deepEqual(parseArguments(['rules-ingest', '--json', 'x']).forward, ['--json', 'x'])
+    assert.deepEqual(takeJsonPath(['--a', '--json', 'p', '--b']), { rest: ['--a', '--json', '--b'], jsonPath: 'p', error: null })
+  })
+
+  test('the JSON report is written only for a successful run that printed JSON', () => {
+    const writes = []
+    const renames = []
+    const printed = []
+    const io = {
+      write: (path, text) => writes.push({ path, text }),
+      mkdir: () => {},
+      rename: (from, to) => renames.push({ from, to }),
+      print: (text) => printed.push(text),
+      cwd: '/caller',
+    }
+    assert.equal(writeJsonReport('out/report.json', { status: 0, stdout: '{"ok":true}' }, io), 0)
+    assert.equal(writes.length, 1)
+    assert.equal(renames.length, 1)
+    assert.equal(renames[0].from, writes[0].path)
+    assert.equal(renames[0].to, resolve('/caller', 'out', 'report.json'))
+    assert.equal(writes[0].text, '{"ok":true}\n')
+
+    assert.equal(writeJsonReport('out/report.json', { status: 3, stdout: 'unavailable' }, io), 3)
+    assert.equal(writeJsonReport('out/report.json', { status: 0, stdout: 'not json' }, io), 1)
+    assert.equal(writes.length, 1)
+    assert.deepEqual(printed, ['unavailable'])
+  })
+
+  test('a report that cannot be written exits 1 and removes the temporary file', () => {
+    const removed = []
+    const failing = {
+      write: () => {},
+      mkdir: () => {},
+      rename: () => {
+        throw Object.assign(new Error('is a directory'), { code: 'EISDIR' })
+      },
+      remove: (path) => removed.push(path),
+      print: () => {},
+      cwd: '/caller',
+    }
+    assert.equal(writeJsonReport('out', { status: 0, stdout: '{}' }, failing), 1)
+    assert.equal(removed.length, 1)
+    assert.match(removed[0], /\.tmp$/)
+  })
+
+  test('the configuration check keeps one web instance and the worker in worker mode', () => {
+    assert.deepEqual(checkTopology(composeConfig()), [])
+
+    const scaled = composeConfig()
+    scaled.services.web.scale = 2
+    assert.match(checkComposeConfig(scaled).join('\n'), /service web declares scale 2/)
+
+    const replicated = composeConfig()
+    replicated.services.web.deploy = { replicas: 3 }
+    assert.match(checkComposeConfig(replicated).join('\n'), /service web declares deploy\.replicas 3/)
+
+    const single = composeConfig()
+    single.services.web.deploy = { replicas: 1 }
+    assert.deepEqual(checkTopology(single), [])
+
+    const workerAsWeb = composeConfig()
+    workerAsWeb.services.worker.command = ['web']
+    assert.match(checkComposeConfig(workerAsWeb).join('\n'), /service worker runs \["web"\], expected only the worker mode/)
+  })
+
+  test('package.json offers the three commands and usage names them', () => {
+    const manifest = JSON.parse(readFileSync(join(repositoryRoot, 'package.json'), 'utf8'))
+    assert.equal(manifest.scripts['rules:ingest'], 'node scripts/stack/stack.mjs rules-ingest')
+    assert.equal(manifest.scripts['banlist:ingest'], 'node scripts/stack/stack.mjs banlist-ingest')
+    assert.equal(manifest.scripts['playtest:coverage'], 'node scripts/stack/stack.mjs playtest-coverage')
+    assert.match(usage, /rules-ingest \(--file <name> \| --url <https-url>\) \[--rules-version <v>\] \[--effective-date <yyyy-mm-dd>\]/)
+    assert.match(usage, /banlist-ingest --file <name>/)
+    assert.match(usage, /playtest-coverage .*--commander-catalog\)/)
+  })
+
+  test('web resolves Playtesting:ImportDirectory to the read-only /imports mount', () => {
+    for (const config of [composeConfig(), validateConfig()]) {
+      assert.equal(config.services.web.environment.Playtesting__ImportDirectory, '/imports')
+      assert.equal(config.services.worker.environment.Playtesting__ImportDirectory, undefined)
+    }
+    const composeFile = readFileSync(join(repositoryRoot, 'compose.yml'), 'utf8')
+    assert.equal(composeFile.match(/Playtesting__ImportDirectory: \/imports/g)?.length, 1)
   })
 })
 

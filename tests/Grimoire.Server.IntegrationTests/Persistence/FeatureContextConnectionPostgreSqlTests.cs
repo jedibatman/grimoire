@@ -5,6 +5,7 @@ using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Decks.Internal.Persistence;
 using Grimoire.Server.Features.Operations.Internal.Persistence;
+using Grimoire.Server.Features.Playtesting.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,8 +14,9 @@ namespace Grimoire.Server.IntegrationTests.Persistence;
 
 /// <summary>
 /// In every runtime mode that opens the platform connection, the Accounts, Catalog,
-/// Operations, Collection, Decks, and Analytics contexts resolve the mode's database connection (the
-/// migration role in <c>migrate</c>, the web role elsewhere).
+/// Operations, Collection, Decks, Analytics, and Playtesting contexts resolve the mode's
+/// database connection (the migration role in <c>migrate</c>, the web role elsewhere), and
+/// only the read-only <c>playtest-coverage</c> mode opens read-only sessions.
 /// </summary>
 [Collection(PersistencePostgreSqlTestGroup.Name)]
 public sealed class FeatureContextConnectionPostgreSqlTests(PostgreSqlFixture fixture)
@@ -30,7 +32,10 @@ public sealed class FeatureContextConnectionPostgreSqlTests(PostgreSqlFixture fi
         RuntimeMode.CatalogBootstrap,
         RuntimeMode.CatalogSync,
         RuntimeMode.Jobs,
-        RuntimeMode.GrantAnalytics
+        RuntimeMode.GrantAnalytics,
+        RuntimeMode.RulesIngest,
+        RuntimeMode.BanlistIngest,
+        RuntimeMode.PlaytestCoverage
     ];
 
     [Theory]
@@ -41,18 +46,25 @@ public sealed class FeatureContextConnectionPostgreSqlTests(PostgreSqlFixture fi
         var (expected, role) = mode == RuntimeMode.Migrate
             ? (fixture.MigratorConnectionString, PostgreSqlFixture.MigratorRole)
             : (fixture.WebConnectionString, PostgreSqlFixture.WebRole);
+        var readOnly = mode == RuntimeMode.PlaytestCoverage;
+        if (readOnly)
+        {
+            expected = PersistenceServiceCollectionExtensions.ReadOnlySessions(expected);
+        }
+
         await using var services = ServerServices.Create(mode, settings);
 
         Assert.Equal(expected, services.GetRequiredService<PlatformConnection>().ConnectionString);
-        await AssertBindsAsync<AccountsDbContext>(services, expected, role);
-        await AssertBindsAsync<CatalogDbContext>(services, expected, role);
-        await AssertBindsAsync<OperationsDbContext>(services, expected, role);
-        await AssertBindsAsync<CollectionDbContext>(services, expected, role);
-        await AssertBindsAsync<DecksDbContext>(services, expected, role);
-        await AssertBindsAsync<AnalyticsDbContext>(services, expected, role);
+        await AssertBindsAsync<AccountsDbContext>(services, expected, role, readOnly);
+        await AssertBindsAsync<CatalogDbContext>(services, expected, role, readOnly);
+        await AssertBindsAsync<OperationsDbContext>(services, expected, role, readOnly);
+        await AssertBindsAsync<CollectionDbContext>(services, expected, role, readOnly);
+        await AssertBindsAsync<DecksDbContext>(services, expected, role, readOnly);
+        await AssertBindsAsync<AnalyticsDbContext>(services, expected, role, readOnly);
+        await AssertBindsAsync<PlaytestingDbContext>(services, expected, role, readOnly);
     }
 
-    private static async Task AssertBindsAsync<TContext>(IServiceProvider services, string expected, string role)
+    private static async Task AssertBindsAsync<TContext>(IServiceProvider services, string expected, string role, bool readOnly)
         where TContext : DbContext
     {
         await using var context = await services.GetRequiredService<IDbContextFactory<TContext>>().CreateDbContextAsync(Cancellation);
@@ -64,8 +76,10 @@ public sealed class FeatureContextConnectionPostgreSqlTests(PostgreSqlFixture fi
         try
         {
             await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT current_user || '@' || current_database()";
-            Assert.Equal($"{role}@{PostgreSqlFixture.DatabaseName}", (string?)await command.ExecuteScalarAsync(Cancellation));
+            command.CommandText = "SELECT current_user || '@' || current_database() || ':' || current_setting('default_transaction_read_only')";
+            Assert.Equal(
+                $"{role}@{PostgreSqlFixture.DatabaseName}:{(readOnly ? "on" : "off")}",
+                (string?)await command.ExecuteScalarAsync(Cancellation));
         }
         finally
         {

@@ -36,6 +36,7 @@ try
     CatalogBootstrapArguments? bootstrap = null;
     CatalogSyncArguments? sync = null;
     CatalogJobsArguments? jobs = null;
+    string[]? playtestArguments = null;
     if (runtimeMode == RuntimeMode.Migrate)
     {
         migration = MigrationArguments.Parse(hostArguments, out hostArguments);
@@ -91,11 +92,22 @@ try
         jobs = parsedJobs;
         hostArguments = [];
     }
+    else if (runtimeMode is RuntimeMode.RulesIngest or RuntimeMode.BanlistIngest or RuntimeMode.PlaytestCoverage)
+    {
+        // Every argument is the mode's own. The mode parses them itself, before it touches
+        // the database, so none becomes a configuration value and a usage error exits 2.
+        playtestArguments = hostArguments;
+        hostArguments = [];
+    }
 
     var builder = WebApplication.CreateBuilder(hostArguments);
 
     builder.Logging.AddGrimoireJsonConsole(
-        logsToStandardError: runtimeMode is RuntimeMode.CatalogSync or RuntimeMode.Jobs);
+        logsToStandardError: runtimeMode is RuntimeMode.CatalogSync
+            or RuntimeMode.Jobs
+            or RuntimeMode.RulesIngest
+            or RuntimeMode.BanlistIngest
+            or RuntimeMode.PlaytestCoverage);
 
     if (migration.PrintIdentity)
     {
@@ -223,6 +235,27 @@ try
         Environment.ExitCode = await app.Services
             .GetRequiredService<ICatalogJobsCommand>()
             .RunAsync(jobs, Console.Out, Console.Error, CancellationToken.None);
+        return;
+    }
+
+    if (playtestArguments is not null)
+    {
+        // The playtest modes each parse their arguments, run the one-shot guard themselves (a
+        // refused database exits 3), and only then read or write, as the web role; coverage's
+        // sessions are read-only. The host never runs, so no hosted service starts. With
+        // coverage's --json, stdout carries only the report and logs go to stderr.
+        Environment.ExitCode = runtimeMode switch
+        {
+            RuntimeMode.RulesIngest => await app.Services
+                .GetRequiredService<RulesIngestModeCommand>()
+                .Invoke(playtestArguments, Console.Out, Console.Error, CancellationToken.None),
+            RuntimeMode.BanlistIngest => await app.Services
+                .GetRequiredService<BanlistIngestModeCommand>()
+                .Invoke(playtestArguments, Console.Out, Console.Error, CancellationToken.None),
+            _ => await app.Services
+                .GetRequiredService<PlaytestCoverageModeCommand>()
+                .Invoke(playtestArguments, Console.Out, Console.Error, CancellationToken.None)
+        };
         return;
     }
 

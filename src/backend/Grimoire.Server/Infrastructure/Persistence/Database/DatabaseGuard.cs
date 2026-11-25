@@ -12,7 +12,14 @@ public enum GuardPolicy
     Migrate,
 
     /// <summary>A writing one-shot mode: a missing marker is refused.</summary>
-    MarkedWriter
+    MarkedWriter,
+
+    /// <summary>
+    /// A read-only one-shot mode: a missing marker is refused, as for a writer, and every
+    /// database session of the mode starts read-only (<c>default_transaction_read_only</c>), so
+    /// PostgreSQL refuses a write unless code explicitly opens a read-write transaction.
+    /// </summary>
+    MarkedReader
 }
 
 /// <summary>
@@ -43,6 +50,13 @@ public static class DatabaseGuardModes
             // Each writes job rows (an enqueue, a retry, or a cancel) as the web role.
             RuntimeMode.CatalogSync => GuardPolicy.MarkedWriter,
             RuntimeMode.Jobs => GuardPolicy.MarkedWriter,
+
+            // Each writes ruleset or banlist rows as the web role.
+            RuntimeMode.RulesIngest => GuardPolicy.MarkedWriter,
+            RuntimeMode.BanlistIngest => GuardPolicy.MarkedWriter,
+
+            // Reads decks, the catalog, rulesets, and banlists as the web role, and writes nothing.
+            RuntimeMode.PlaytestCoverage => GuardPolicy.MarkedReader,
 
             // The worker follows web: its own readiness monitor opens its gate.
             RuntimeMode.Worker => GuardPolicy.Web,

@@ -117,6 +117,8 @@ public sealed class DatabaseGuardContractTests
     [InlineData(RuntimeMode.CatalogBootstrap, "--force", "--restamp-database-marker", Identity)]
     [InlineData(RuntimeMode.CatalogSync, "--force", "--restamp-database-marker", Identity)]
     [InlineData(RuntimeMode.Jobs, "list", "--restamp-database-marker=" + Identity)]
+    [InlineData(RuntimeMode.RulesIngest, "--file", "rules.txt", "--restamp-database-marker", Identity)]
+    [InlineData(RuntimeMode.PlaytestCoverage, "--commander-catalog", "--print-database-identity")]
     public void MigrateFlagsAreRefusedOutsideMigrate(RuntimeMode mode, params string[] arguments)
     {
         var refusal = Assert.Throws<UsageException>(() =>
@@ -152,6 +154,9 @@ public sealed class DatabaseGuardContractTests
     [InlineData(RuntimeMode.CatalogSeedRefresh, null)]
     [InlineData(RuntimeMode.CatalogSync, GuardPolicy.MarkedWriter)]
     [InlineData(RuntimeMode.Jobs, GuardPolicy.MarkedWriter)]
+    [InlineData(RuntimeMode.RulesIngest, GuardPolicy.MarkedWriter)]
+    [InlineData(RuntimeMode.BanlistIngest, GuardPolicy.MarkedWriter)]
+    [InlineData(RuntimeMode.PlaytestCoverage, GuardPolicy.MarkedReader)]
     public void EveryModeHasAnExplicitGuardPolicy(RuntimeMode mode, GuardPolicy? expected)
     {
         Assert.Equal(expected, DatabaseGuardModes.PolicyFor(mode));

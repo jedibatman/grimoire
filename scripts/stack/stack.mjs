@@ -5,7 +5,8 @@
 //   app        grimoire-app: the day-to-day stack, which holds real data (the default)
 //   validate   grimoire-validate: validation, restart gates, host runs, perf, and evidence
 // `--profile validate` picks the second for start, stop, status, reset, verify, logs,
-// catalog-bootstrap, catalog-sync, and jobs. validate and restart-gates always use it.
+// catalog-bootstrap, catalog-sync, jobs, and the playtest commands. validate and restart-gates
+// always use it.
 //
 //   start [--no-build]   build the image (unless --no-build), migrate, serve web, and start
 //                        the worker; creates .tmp/catalog-imports if missing
@@ -51,6 +52,22 @@
 //                        container; run-schedule needs the started worker to run the fire.
 //                        Exits with the container's code: 0 done, 1 not run in time,
 //                        2 bad arguments, an ineligible or missing job, or an unknown schedule
+//   rules-ingest (--file <name> | --url <https-url>) [--rules-version <v>]
+//        [--effective-date <yyyy-mm-dd>] [--no-build]
+//                        build the image (unless --no-build), then store one Comprehensive
+//                        Rules source in a one-shot web container; files come from /imports,
+//                        the read-only mount of .tmp/catalog-imports.
+//                        Exits with the container's code: 0 completed, 1 failed provenance,
+//                        2 bad input or a duplicate, 3 unavailable
+//   banlist-ingest --file <name> [--no-build]
+//                        the same for one banlist snapshot file under /imports: 0 stored,
+//                        2 bad input or a duplicate, 3 unavailable
+//   playtest-coverage (--user-email <e> --human-deck-id <id> --opponent-deck-id <id> x3
+//        | --commander-catalog) [--json <path>] [--no-build]
+//                        the read-only capability coverage report in a one-shot web
+//                        container. With --json the container prints the report JSON on
+//                        stdout, and this script writes it to <path> on the host; the
+//                        container never writes a file
 //
 // Every Compose call names the project, file, and an empty env file explicitly, and gets
 // the profile's variables (PROFILE_VARIABLES) in its own environment only, so neither
@@ -72,6 +89,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -424,6 +442,8 @@ export function checkComposeConfig(config, { root = repositoryRoot, profile = ac
     }
   }
 
+  problems.push(...checkTopology(config))
+
   for (const [serviceName, variables] of Object.entries(FORBIDDEN_CONNECTIONS)) {
     const environment = config?.services?.[serviceName]?.environment ?? {}
     for (const variable of variables) {
@@ -433,6 +453,25 @@ export function checkComposeConfig(config, { root = repositoryRoot, profile = ac
     }
   }
 
+  return problems
+}
+
+/**
+ * Playtest sessions live in the one `web` process's memory, so `web` runs exactly one
+ * instance and `worker` runs only the `worker` mode, which never hosts the session store.
+ */
+export function checkTopology(config) {
+  const problems = []
+  const web = config?.services?.web
+  for (const [field, value] of [['deploy.replicas', web?.deploy?.replicas], ['scale', web?.scale]]) {
+    if (value !== undefined && value !== null && Number(value) !== 1) {
+      problems.push(`service web declares ${field} ${JSON.stringify(value)}; playtest sessions need exactly one web instance`)
+    }
+  }
+  const workerCommand = config?.services?.worker?.command
+  if (config?.services?.worker && JSON.stringify(workerCommand) !== JSON.stringify(['worker'])) {
+    problems.push(`service worker runs ${JSON.stringify(workerCommand ?? null)}, expected only the worker mode`)
+  }
   return problems
 }
 
@@ -674,7 +713,9 @@ export function backupFileName(date = new Date()) {
 }
 
 /** The commands whose arguments, apart from --no-build and --profile, are the mode's own and are forwarded unchecked. */
-export const FORWARDING_COMMANDS = new Set(['catalog-sync', 'jobs'])
+export const FORWARDING_COMMANDS = new Set(['catalog-sync', 'jobs', 'rules-ingest', 'banlist-ingest', 'playtest-coverage'])
+/** Forwarding commands that take `--json <host path>` for themselves and forward a bare `--json`. */
+export const JSON_REPORT_COMMANDS = new Set(['playtest-coverage'])
 /** Commands that always run the validate profile. */
 export const VALIDATE_ONLY_COMMANDS = new Set(['validate', 'validate-lane', 'restart-gates'])
 
@@ -703,6 +744,33 @@ export function takeProfile(args) {
   return { rest, profile, error }
 }
 
+/**
+ * Removes `--json <path>` or `--json=<path>`; answers the remaining arguments, the host path,
+ * and an error. The mode itself gets a bare `--json` in the same place.
+ */
+export function takeJsonPath(args) {
+  const rest = []
+  let jsonPath
+  let error = null
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index]
+    if (argument === '--json' || argument.startsWith('--json=')) {
+      const value = argument === '--json' ? args[++index] : argument.slice('--json='.length)
+      if (value === undefined || value === '' || value.startsWith('--')) {
+        error = '--json needs a host path'
+      } else if (jsonPath !== undefined) {
+        error = '--json may appear once'
+      } else {
+        jsonPath = value
+        rest.push('--json')
+      }
+      continue
+    }
+    rest.push(argument)
+  }
+  return { rest, jsonPath, error }
+}
+
 export function parseArguments(argv) {
   const [command, ...all] = argv
   const { rest, profile: profileName, error } = takeProfile(all)
@@ -714,7 +782,12 @@ export function parseArguments(argv) {
   if (FORWARDING_COMMANDS.has(command)) {
     // The mode validates its own arguments and exits 2 on a bad one.
     const forward = rest.filter((argument) => argument !== '--no-build')
-    return { ...base, noBuild: rest.includes('--no-build'), force: false, discardData: false, noBackup: false, unknown: [], extra: [], forward }
+    const fields = { noBuild: rest.includes('--no-build'), force: false, discardData: false, noBackup: false, unknown: [], extra: [] }
+    if (JSON_REPORT_COMMANDS.has(command)) {
+      const json = takeJsonPath(forward)
+      return { ...base, profileError: base.profileError ?? json.error, ...fields, forward: json.rest, jsonPath: json.jsonPath }
+    }
+    return { ...base, ...fields, forward }
   }
   const flags = new Set(rest.filter((argument) => argument.startsWith('--')))
   const extra = rest.filter((argument) => !argument.startsWith('--'))
@@ -750,15 +823,16 @@ export function catalogBootstrapComposeArgs({ force }) {
 }
 
 /**
- * The Compose arguments of a catalog-sync or jobs run: like catalog-bootstrap, a one-shot,
- * removed web container with its mode overridden and no published port, followed by the
- * mode's own arguments.
+ * The Compose arguments of a forwarding one-shot run (catalog-sync, jobs, and the playtest
+ * commands): like catalog-bootstrap, a one-shot, removed web container with its mode
+ * overridden and no published port, followed by the mode's own arguments. A run whose
+ * stdout is captured gets no TTY (`-T`), so the report arrives byte for byte on stdout.
  */
-export function oneShotComposeArgs(mode, forward) {
+export function oneShotComposeArgs(mode, forward, { captureStdout = false } = {}) {
   if (!FORWARDING_COMMANDS.has(mode)) {
     throw new Error(`${mode} is not a forwarding one-shot mode`)
   }
-  return ['run', '--rm', 'web', mode, ...forward]
+  return ['run', '--rm', ...(captureStdout ? ['-T'] : []), 'web', mode, ...forward]
 }
 
 // ---------------------------------------------------------------------------
@@ -777,12 +851,12 @@ function childEnvironment() {
   return env
 }
 
-function run(command, args, { capture = false, allowFailure = false, env, binary = false } = {}) {
+function run(command, args, { capture = false, captureStdout = false, allowFailure = false, env, binary = false } = {}) {
   const result = spawnSync(command, args, {
     cwd: repositoryRoot,
     env: env ?? childEnvironment(),
     encoding: binary ? 'buffer' : 'utf8',
-    stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
+    stdio: capture ? ['ignore', 'pipe', 'pipe'] : captureStdout ? ['ignore', 'pipe', 'inherit'] : 'inherit',
     maxBuffer: binary ? 16 * 1024 * 1024 * 1024 : 64 * 1024 * 1024,
   })
   if (result.error) {
@@ -948,16 +1022,71 @@ export function catalogBootstrap({ force, noBuild }) {
   process.exitCode = result.status ?? 1
 }
 
-/** catalog-sync and jobs: catalog-bootstrap's guards and image build, then the one-shot run. */
-export function oneShot(mode, { forward, noBuild }) {
+/**
+ * catalog-sync, jobs, and the playtest commands: catalog-bootstrap's guards and image build,
+ * then the one-shot run. With a JSON report path, the container's stdout is captured and
+ * written to that host path when the run succeeds; the container itself never writes a file.
+ */
+export function oneShot(mode, { forward, noBuild, jsonPath }) {
   guardConfiguration()
   // web binds the import directory, so it must exist before Compose runs it.
   ensureImportDirectory()
   if (!noBuild) {
     compose(['build', 'web'])
   }
-  const result = compose(oneShotComposeArgs(mode, forward), { allowFailure: true })
-  process.exitCode = result.status ?? 1
+  if (jsonPath === undefined) {
+    const result = compose(oneShotComposeArgs(mode, forward), { allowFailure: true })
+    process.exitCode = result.status ?? 1
+    return
+  }
+  const result = compose(oneShotComposeArgs(mode, forward, { captureStdout: true }), { allowFailure: true, captureStdout: true })
+  process.exitCode = writeJsonReport(jsonPath, result)
+}
+
+/**
+ * Writes a captured one-shot report to the host path and answers the exit code: the
+ * container's code, or 1 when it succeeded but printed no JSON or the file could not be
+ * written. A relative path resolves against the directory pnpm was run from. The report goes
+ * to a temporary file beside the target and is renamed over it, so a reader never sees a
+ * partial report. A failed run writes no file and passes its stdout through.
+ */
+export function writeJsonReport(
+  jsonPath,
+  { status, stdout },
+  {
+    write = writeFileSync,
+    mkdir = mkdirSync,
+    rename = renameSync,
+    remove = (path) => rmSync(path, { force: true }),
+    print = (text) => process.stdout.write(text),
+    cwd = process.env.INIT_CWD || process.cwd(),
+  } = {},
+) {
+  if (status !== 0) {
+    if (stdout) {
+      print(stdout)
+    }
+    return status ?? 1
+  }
+  try {
+    JSON.parse(stdout)
+  } catch {
+    console.error('the report was not JSON; no file was written')
+    return 1
+  }
+  const target = resolve(cwd, jsonPath)
+  const temporary = `${target}.${process.pid}.tmp`
+  try {
+    mkdir(dirname(target), { recursive: true })
+    write(temporary, stdout.endsWith('\n') ? stdout : `${stdout}\n`)
+    rename(temporary, target)
+  } catch (error) {
+    remove(temporary)
+    console.error(`the report could not be written to ${target}: ${error.code ?? error.message}`)
+    return 1
+  }
+  console.error(`report written to ${target}`)
+  return 0
 }
 
 export function stop() {
@@ -2134,6 +2263,11 @@ export const usage = [
   '                 | catalog-sync [--force] [--from-file <path>] [--sets-from-file <path>] [--no-build] [--profile app|validate]',
   '                 | jobs list [--queue <queue>] [--state <state>] | retry <id> | cancel <id> | run-schedule <name> [--no-build]',
   '                   [--profile app|validate]',
+  '                 | rules-ingest (--file <name> | --url <https-url>) [--rules-version <v>] [--effective-date <yyyy-mm-dd>]',
+  '                   [--no-build] [--profile app|validate]',
+  '                 | banlist-ingest --file <name> [--no-build] [--profile app|validate]',
+  '                 | playtest-coverage (--user-email <e> --human-deck-id <id> --opponent-deck-id <id> x3 | --commander-catalog)',
+  '                   [--json <path>] [--no-build] [--profile app|validate]',
   '                 | restart-gates | validate (validate profile only)',
   '                 | validate-lane dotnet|frontend|stack (internal: one lane of validate)',
   '  The default profile is app (grimoire-app, which holds real data); --profile validate uses grimoire-validate.',
@@ -2144,7 +2278,7 @@ export const usage = [
 ].join('\n')
 
 export async function main(argv) {
-  const { command, profile, profileError, noBuild, force, discardData, noBackup, unknown, extra, forward } = parseArguments(argv)
+  const { command, profile, profileError, noBuild, force, discardData, noBackup, unknown, extra, forward, jsonPath } = parseArguments(argv)
   if (profileError) {
     console.error(`${profileError}\n${usage}`)
     process.exitCode = 2
@@ -2184,7 +2318,10 @@ export async function main(argv) {
       return catalogBootstrap({ force, noBuild })
     case 'catalog-sync':
     case 'jobs':
-      return oneShot(command, { forward, noBuild })
+    case 'rules-ingest':
+    case 'banlist-ingest':
+    case 'playtest-coverage':
+      return oneShot(command, { forward, noBuild, jsonPath })
     default:
       console.error(usage)
       process.exitCode = 2
