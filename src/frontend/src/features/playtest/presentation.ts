@@ -76,6 +76,13 @@ const rejectedReasons: Readonly<Record<string, string>> = {
   mana_color_choice_required: 'Choose a mana color, then try again.',
   invalid_mana_color: 'That color is not available. Choose one of the listed colors.',
   invalid_reveal_card_choice: 'That card cannot be revealed. Choose another, or do not reveal.',
+  invalid_library_card_choice: 'That card cannot be found by this search. Choose another, or find nothing.',
+  duplicate_attacker: 'Each creature can attack only one player.',
+  duplicate_blocker: 'Each creature can block only one attacker.',
+  multiple_blockers_unsupported: 'Only one creature can block each attacker.',
+  attacker_tapped: 'A tapped creature cannot attack.',
+  blocker_tapped: 'A tapped creature cannot block.',
+  blocker_lacks_flying_or_reach: 'Only a creature with flying or reach can block a flying attacker.',
   land_play_limit_reached: 'You have already played a land this turn.',
   not_priority_player: 'It is not your priority.',
   not_main_phase: 'That action is only available in a main phase.',
@@ -243,8 +250,11 @@ export function actionLabel(action: PlaytestLegalAction, session: PlaytestSessio
   return target === null ? label : `${label} targeting ${target}`
 }
 
-/** How a published input is offered: native radios, a select, a number input, or not at all. */
-export type ChoiceControl = 'radio' | 'select' | 'number' | 'none'
+/**
+ * How a published input is offered: native radios, a select, a number input, one radio group per
+ * creature for combat rows, or not at all.
+ */
+export type ChoiceControl = 'radio' | 'select' | 'number' | 'rows' | 'none'
 
 const choiceKeys: ReadonlySet<string> = new Set<PlaytestChoiceKey>([
   'targetObjectId',
@@ -254,6 +264,9 @@ const choiceKeys: ReadonlySet<string> = new Set<PlaytestChoiceKey>([
   'xValue',
   'manaColor',
   'revealCardId',
+  'libraryCardId',
+  'attackers',
+  'blockers',
 ])
 
 export function isChoiceKey(value: string | null): value is PlaytestChoiceKey {
@@ -270,12 +283,20 @@ export function choiceControl(input: PlaytestActionInput): ChoiceControl {
   if (input.choice === 'targetObjectId') {
     return 'select'
   }
+  if (input.choice === 'attackers' || input.choice === 'blockers') {
+    return 'rows'
+  }
   return 'radio'
 }
 
-/** The inputs the browser offers, and whether an undeclarable required input blocks the action. */
+/**
+ * The inputs the browser offers, and whether an undeclarable required input blocks the action.
+ * An optional input with no published option is left out: there is nothing to choose, and
+ * leaving it out is its only answer (a Snarl with no land to reveal, an attack with no creature
+ * able to attack).
+ */
 export function actionChoices(action: PlaytestLegalAction): { inputs: PlaytestActionInput[]; blocked: boolean } {
-  const inputs = action.inputs.filter((input) => choiceControl(input) !== 'none')
+  const inputs = action.inputs.filter((input) => choiceControl(input) !== 'none' && (input.required || input.options.length > 0))
   const blocked = action.inputs.some((input) => input.required && choiceControl(input) === 'none')
   return { inputs, blocked }
 }
@@ -297,6 +318,12 @@ export function choiceLegend(input: PlaytestActionInput): string {
       return 'Mana color'
     case 'revealCardId':
       return 'Card to reveal'
+    case 'libraryCardId':
+      return 'Card to find'
+    case 'attackers':
+      return 'Attackers'
+    case 'blockers':
+      return 'Blockers'
     default:
       return humanize(input.key)
   }
@@ -304,10 +331,111 @@ export function choiceLegend(input: PlaytestActionInput): string {
 
 /**
  * The words of the radio that sends no value, offered first, for an optional choice whose
- * absence is itself a choice: not revealing a card. Null for every other input.
+ * absence is itself a choice: not revealing a card, or a search that finds nothing. Null for
+ * every other input.
  */
 export function noChoiceLabel(input: PlaytestActionInput): string | null {
-  return input.choice === 'revealCardId' && !input.required ? "Don't reveal" : null
+  if (input.required) {
+    return null
+  }
+  switch (input.choice) {
+    case 'revealCardId':
+      return "Don't reveal"
+    case 'libraryCardId':
+      return 'Find nothing'
+    default:
+      return null
+  }
+}
+
+/**
+ * The options a radio group shows. A library search lists one option per distinct card, the
+ * first published copy of each, so twenty Forests read as one Forest; any copy finds the same
+ * card. Every other input shows each published option.
+ */
+export function shownOptions(input: PlaytestActionInput): PlaytestActionInput['options'] {
+  if (input.choice !== 'libraryCardId') {
+    return input.options
+  }
+  const seen = new Set<string>()
+  return input.options.filter((option) => {
+    const details = option.details as Record<string, unknown> | null
+    const cardId = details?.['card_id']
+    const key = typeof cardId === 'string' ? `card:${cardId}` : `label:${option.label ?? option.id}`
+    if (seen.has(key)) {
+      return false
+    }
+    seen.add(key)
+    return true
+  })
+}
+
+/** One creature's radio group in an attack or block declaration: its rows, and the radio that declares none. */
+export interface CombatRowGroup {
+  creatureId: string
+  legend: string
+  noneLabel: string
+  rows: { optionId: string; label: string }[]
+}
+
+/** The two identifiers of a published combat row, or null when its value is not a row. */
+function combatRow(input: PlaytestActionInput, value: unknown): { creatureId: string; otherId: string } | null {
+  if (typeof value !== 'object' || value === null) {
+    return null
+  }
+  const row = value as Record<string, unknown>
+  const [creatureKey, otherKey] = input.choice === 'blockers' ? ['blocker_id', 'attacker_id'] : ['attacker_id', 'defending_player_id']
+  const creatureId = row[creatureKey]
+  const otherId = row[otherKey]
+  return typeof creatureId === 'string' && typeof otherId === 'string' ? { creatureId, otherId } : null
+}
+
+/**
+ * The radio groups of an attack or block declaration, one per creature in published order, so
+ * each creature can take at most one row: attack one player, or block one attacker. A group's
+ * legend is the creature's name, numbered when two creatures share one; an attack row names
+ * the defending seat, and a block row names the attacker and its controller.
+ */
+export function combatRowGroups(input: PlaytestActionInput, session: PlaytestSession | null = null): CombatRowGroup[] {
+  const objects = session === null ? new Map<string, VisibleObject>() : visibleObjects(session)
+  const groups: CombatRowGroup[] = []
+  for (const option of input.options) {
+    const row = combatRow(input, option.value)
+    if (row === null) {
+      continue
+    }
+    let group = groups.find((candidate) => candidate.creatureId === row.creatureId)
+    if (group === undefined) {
+      group = {
+        creatureId: row.creatureId,
+        legend: option.label ?? objects.get(row.creatureId)?.name ?? row.creatureId,
+        noneLabel: input.choice === 'blockers' ? "Don't block" : "Don't attack",
+        rows: [],
+      }
+      groups.push(group)
+    }
+    let label: string
+    if (input.choice === 'blockers') {
+      const attacker = objects.get(row.otherId)
+      label = attacker === undefined ? row.otherId : controlledName(attacker.name, attacker.controllerId)
+    } else {
+      label = seatName(row.otherId)
+    }
+    group.rows.push({ optionId: option.id, label })
+  }
+  const counts = new Map<string, number>()
+  for (const group of groups) {
+    counts.set(group.legend, (counts.get(group.legend) ?? 0) + 1)
+  }
+  const numbered = new Map<string, number>()
+  for (const group of groups) {
+    if ((counts.get(group.legend) ?? 0) > 1) {
+      const index = (numbered.get(group.legend) ?? 0) + 1
+      numbered.set(group.legend, index)
+      group.legend = `${group.legend} (${String(index)})`
+    }
+  }
+  return groups
 }
 
 /**

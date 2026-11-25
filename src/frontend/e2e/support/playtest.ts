@@ -311,8 +311,13 @@ export interface PublishedInput {
   options: InputOption[]
 }
 
-function option(id: string, value: unknown, label: string | null): InputOption {
-  return { id, label, value, details: {} }
+function option(id: string, value: unknown, label: string | null, details: Record<string, unknown> = {}): InputOption {
+  return { id, label, value, details }
+}
+
+/** A declare-attackers row: the attacker and the seat it attacks. */
+function attackRow(attackerId: string, name: string, defendingPlayerId: string): InputOption {
+  return option(`${attackerId}:attacks:${defendingPlayerId}`, { attacker_id: attackerId, defending_player_id: defendingPlayerId }, name)
 }
 
 /** The published inputs, in the shape the session route answers, one per browser choice kind. */
@@ -370,6 +375,47 @@ export const publishedInputs = {
     min: null,
     max: null,
     options: [option('p1:hand:1', 'p1:hand:1', 'Forest'), option('p1:hand:4', 'p1:hand:4', 'Island')],
+  },
+  libraryCard: {
+    key: 'library_card_id',
+    choice: 'libraryCardId',
+    kind: 'library_card',
+    required: false,
+    min: null,
+    max: null,
+    options: [
+      option('p1:library:3', 'p1:library:3', 'Forest', { card_id: 'forest' }),
+      option('p1:library:7', 'p1:library:7', 'Forest', { card_id: 'forest' }),
+      option('p1:library:9', 'p1:library:9', 'Island', { card_id: 'island' }),
+    ],
+  },
+  attackers: {
+    key: 'attackers',
+    choice: 'attackers',
+    kind: 'attackers',
+    required: false,
+    min: 0,
+    max: 2,
+    options: [
+      attackRow('p1:battlefield:7', 'Simic Envoy', 'p2'),
+      attackRow('p1:battlefield:7', 'Simic Envoy', 'p3'),
+      attackRow('p1:battlefield:7', 'Simic Envoy', 'p4'),
+      attackRow('p1:battlefield:8', 'Thornback Grazer', 'p2'),
+      attackRow('p1:battlefield:8', 'Thornback Grazer', 'p3'),
+      attackRow('p1:battlefield:8', 'Thornback Grazer', 'p4'),
+    ],
+  },
+  blockers: {
+    key: 'blockers',
+    choice: 'blockers',
+    kind: 'blockers',
+    required: false,
+    min: 0,
+    max: 1,
+    options: [
+      option('p1:battlefield:7:blocks:p2:battlefield:0', { blocker_id: 'p1:battlefield:7', attacker_id: 'p2:battlefield:0' }, 'Simic Envoy'),
+      option('p1:battlefield:8:blocks:p2:battlefield:0', { blocker_id: 'p1:battlefield:8', attacker_id: 'p2:battlefield:0' }, 'Thornback Grazer'),
+    ],
   },
 } satisfies Record<string, PublishedInput>
 
@@ -466,9 +512,12 @@ export function expectFreshCommandIds(sent: readonly CapturedCommand[]): void {
 }
 
 /**
- * Legal actions offering every browser choice kind, over the real session's objects: pay life,
- * a target permanent, a value of X, a target player, a scry on a pass, a mana color, and a land
- * to reveal; and a bottom-hand action whose card choice the browser cannot offer.
+ * Legal actions offering every browser choice kind: pay life, a target permanent, a value of X,
+ * a target player, a scry on a pass, a mana color, a land to reveal, a library search, attackers,
+ * and blockers; and a bottom-hand action whose card choice the browser cannot offer. Only the
+ * target permanent lists the real session's objects; every other object id is a made-up slot,
+ * each used by one card only. The real engine offers a combat declaration alone; here it shares
+ * the list so one form shows every kind.
  */
 export function choiceActions(session: LiveSession) {
   return [
@@ -478,7 +527,10 @@ export function choiceActions(session: LiveSession) {
     legalAction('cast:p1:hand:2', 'cast_spell', 'Lightning Bolt', [publishedInputs.targetPlayer]),
     legalAction('pass_priority', 'pass_priority', null, [publishedInputs.scryBottom]),
     legalAction('activate_mana:p1:battlefield:0:0', 'activate_mana_ability', 'Command Tower', [publishedInputs.manaColor]),
-    legalAction('play_land:p1:hand:2', 'play_land', 'Vineglimmer Snarl', [publishedInputs.revealCard]),
+    legalAction('play_land:p1:hand:5', 'play_land', 'Vineglimmer Snarl', [publishedInputs.revealCard]),
+    legalAction('activate:p1:battlefield:5:0', 'activate_ability', 'Terramorphic Expanse', [publishedInputs.libraryCard]),
+    legalAction('declare_attackers', 'declare_attackers', null, [publishedInputs.attackers]),
+    legalAction('declare_blockers', 'declare_blockers', null, [publishedInputs.blockers]),
     legalAction('bottom_hand', 'bottom_hand', null, [
       { key: 'object_ids', choice: null, kind: 'object_ids', required: true, min: 1, max: 1, options: [] },
     ]),

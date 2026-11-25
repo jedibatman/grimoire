@@ -185,6 +185,11 @@ function option(
   return { id, label, value: value as Record<string, never>, details: details as Record<string, never> }
 }
 
+/** A declare-attackers row: the attacker and the seat it attacks, as the engine publishes it. */
+function attackRow(attackerId: string, name: string, defendingPlayerId: string): PlaytestActionInput['options'][number] {
+  return option(`${attackerId}:attacks:${defendingPlayerId}`, { attacker_id: attackerId, defending_player_id: defendingPlayerId }, name)
+}
+
 /** The published inputs the rules engine offers, one per browser choice kind. */
 export const inputs = {
   payLife: input({
@@ -240,6 +245,40 @@ export const inputs = {
     options: [
       option('p1:hand:1', 'p1:hand:1', 'Forest', { card_id: 'forest', type_line: 'Basic Land — Forest' }),
       option('p1:hand:4', 'p1:hand:4', 'Island', { card_id: 'island', type_line: 'Basic Land — Island' }),
+    ],
+  }),
+  libraryCard: input({
+    key: 'library_card_id',
+    choice: 'libraryCardId',
+    kind: 'library_card',
+    options: [
+      option('p1:library:3', 'p1:library:3', 'Forest', { card_id: 'forest', type_line: 'Basic Land — Forest' }),
+      option('p1:library:7', 'p1:library:7', 'Forest', { card_id: 'forest', type_line: 'Basic Land — Forest' }),
+      option('p1:library:9', 'p1:library:9', 'Island', { card_id: 'island', type_line: 'Basic Land — Island' }),
+    ],
+  }),
+  attackers: input({
+    key: 'attackers',
+    choice: 'attackers',
+    kind: 'attackers',
+    min: 0,
+    max: 2,
+    options: [
+      attackRow('p1:battlefield:7', 'Grizzly Bears', 'p2'),
+      attackRow('p1:battlefield:7', 'Grizzly Bears', 'p3'),
+      attackRow('p1:battlefield:8', 'Grizzly Bears', 'p2'),
+      attackRow('p1:battlefield:8', 'Grizzly Bears', 'p3'),
+    ],
+  }),
+  blockers: input({
+    key: 'blockers',
+    choice: 'blockers',
+    kind: 'blockers',
+    min: 0,
+    max: 1,
+    options: [
+      option('p1:battlefield:7:blocks:p2:battlefield:0', { blocker_id: 'p1:battlefield:7', attacker_id: 'p2:battlefield:0' }, 'Grizzly Bears'),
+      option('p1:battlefield:7:blocks:p3:battlefield:0', { blocker_id: 'p1:battlefield:7', attacker_id: 'p3:battlefield:0' }, 'Grizzly Bears'),
     ],
   }),
   bottomHand: input({
@@ -329,6 +368,40 @@ export function manaSession(overrides: Partial<PlaytestSession> = {}): PlaytestS
       action({ id: 'activate_mana:p1:battlefield:0:0', type: 'activate_mana_ability', objectName: 'Command Tower', inputs: [inputs.manaColor] }),
       action({ id: 'play_land:p1:hand:2', type: 'play_land', objectName: 'Vineglimmer Snarl', inputs: [inputs.revealCard] }),
       action({ id: 'pass_priority', type: 'pass_priority' }),
+    ],
+    ...overrides,
+  })
+}
+
+/** A permanent on a seat's battlefield, as `p1` sees it. */
+function permanent(id: string, name: string, controllerId: string): PlaytestSession['players'][number]['battlefield'][number] {
+  return {
+    card: card({ id, cardId: name.toLowerCase().replace(/\s+/gu, '-'), name, ownerId: controllerId, controllerId, zone: 'battlefield', typeLine: 'Creature', power: 2, toughness: 2 }),
+    power: 2,
+    toughness: 2,
+    keywords: [],
+    isModified: false,
+  }
+}
+
+/**
+ * Combat and a search: two Grizzly Bears that may each attack Seat 2 or Seat 3, one that may
+ * block either seat's attacking Ember Imp, and a Terramorphic Expanse search of the library.
+ * The real engine offers a declaration alone; the actions share one table here for the form.
+ */
+export function combatSession(overrides: Partial<PlaytestSession> = {}): PlaytestSession {
+  const battlefields: Record<string, PlaytestSession['players'][number]['battlefield']> = {
+    p1: [permanent('p1:battlefield:7', 'Grizzly Bears', 'p1'), permanent('p1:battlefield:8', 'Grizzly Bears', 'p1')],
+    p2: [permanent('p2:battlefield:0', 'Ember Imp', 'p2')],
+    p3: [permanent('p3:battlefield:0', 'Ember Imp', 'p3')],
+  }
+  return mainPhase({
+    stateHash: 'state-combat',
+    players: mainPhase().players.map((player) => ({ ...player, battlefield: battlefields[player.playerId] ?? [] })),
+    legalActions: [
+      action({ id: 'declare_attackers', type: 'declare_attackers', inputs: [inputs.attackers] }),
+      action({ id: 'declare_blockers', type: 'declare_blockers', inputs: [inputs.blockers] }),
+      action({ id: 'activate:p1:battlefield:2:0', type: 'activate_ability', objectName: 'Terramorphic Expanse', inputs: [inputs.libraryCard] }),
     ],
     ...overrides,
   })

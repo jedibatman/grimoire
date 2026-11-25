@@ -172,6 +172,42 @@ public sealed class PlaytestHttpAuthorizationTests
         Assert.Single(bodies.Distinct(StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// A malformed, unknown, or foreign route deck answers deck-not-found even when the body's
+    /// opponent list is missing, null, or not an array: the route deck comes before any opponent
+    /// check, and no table is prepared. The owner's own deck with the same body is still the
+    /// <c>400</c> on <c>opponentDeckIds</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("CheckPlaytestReadiness", "{}")]
+    [InlineData("CheckPlaytestReadiness", "{\"opponentDeckIds\":\"a,b,c\"}")]
+    [InlineData("StartPlaytestSession", "{}")]
+    [InlineData("StartPlaytestSession", "{\"opponentDeckIds\":null}")]
+    public async Task ARouteDeckThatIsNotTheOwnersIsNotFoundBeforeAnInvalidOpponentList(string name, string body)
+    {
+        var operation = Operation(name);
+        using var host = PlaytestHttpTestHost.Create();
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client);
+
+        var bodies = new List<string>();
+        foreach (var deck in new[] { "not-a-deck", PlaytestHttpTestHost.ForeignDeckId.ToString("D"), Guid.NewGuid().ToString("D") })
+        {
+            using var response = await SendAsync(browser, operation.Method, operation.Path(deck), DeckRequests.RawJson(body));
+            using var problem = await ProblemAsync(response, HttpStatusCode.NotFound, PlaytestSharedProblemTypes.DeckNotFound);
+            bodies.Add(WithoutTrace(problem));
+        }
+
+        Assert.Single(bodies.Distinct(StringComparer.Ordinal));
+        using (var owned = await SendAsync(browser, operation.Method, operation.Path(ScriptedPlaytestReadiness.HumanDeck.ToString("D")), DeckRequests.RawJson(body)))
+        {
+            await DeckRequests.ValidationAsync(owned, PlaytestRequestFields.OpponentDeckIds);
+        }
+
+        Assert.Equal(0, host.Readiness.Prepares);
+        Assert.Equal(0, host.Store.LiveCount);
+    }
+
     public static TheoryData<string, string, string[]> OpponentRows()
     {
         var human = ScriptedPlaytestReadiness.HumanDeck.ToString("D");

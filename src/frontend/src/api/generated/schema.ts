@@ -2207,6 +2207,15 @@ export interface components {
                 xValue: null | number;
                 manaColor: null | string;
                 revealCardId: null | string;
+                libraryCardId: null | string;
+                attackers: null | {
+                    attacker_id: string;
+                    defending_player_id: string;
+                }[];
+                blockers: null | {
+                    blocker_id: string;
+                    attacker_id: string;
+                }[];
             };
         };
         PlaytestAdvanceRequestBody: {

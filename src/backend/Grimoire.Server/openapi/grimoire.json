@@ -11223,7 +11223,10 @@
               "payLife",
               "xValue",
               "manaColor",
-              "revealCardId"
+              "revealCardId",
+              "libraryCardId",
+              "attackers",
+              "blockers"
             ],
             "type": "object",
             "properties": {
@@ -11269,6 +11272,54 @@
                   "null",
                   "string"
                 ]
+              },
+              "libraryCardId": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "attackers": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "required": [
+                    "attacker_id",
+                    "defending_player_id"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "attacker_id": {
+                      "type": "string"
+                    },
+                    "defending_player_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "blockers": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "required": [
+                    "blocker_id",
+                    "attacker_id"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "blocker_id": {
+                      "type": "string"
+                    },
+                    "attacker_id": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             }
           }

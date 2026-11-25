@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, useTemplateRef, watch } from 'vue'
 
-import type { PlaytestActionInput, PlaytestChoices, PlaytestLegalAction, PlaytestSession } from '@/api'
+import type { PlaytestActionInput, PlaytestAttackRow, PlaytestBlockRow, PlaytestChoices, PlaytestLegalAction, PlaytestSession } from '@/api'
 import { announce } from '@/shared/announcer'
 
 import {
@@ -9,11 +9,13 @@ import {
   actionLabel,
   choiceControl,
   choiceLegend,
+  combatRowGroups,
   isChoiceKey,
   listWords,
   noChoiceLabel,
   optionLabel,
   publishedNumbers,
+  shownOptions,
   unsupportedChoiceMessage,
 } from './presentation'
 
@@ -24,7 +26,10 @@ const props = defineProps<{
 
 const emit = defineEmits<{ act: [action: PlaytestLegalAction, choices: PlaytestChoices] }>()
 
-/** What the owner picked so far, by action and input key: an option id, or the typed X value. */
+/**
+ * What the owner picked so far, by action and input key: an option id, or the typed X value. A
+ * combat declaration keeps one pick per creature, under `rowKey`.
+ */
 const picked = reactive<Record<string, Record<string, string>>>({})
 const errors = reactive<Record<string, string>>({})
 
@@ -74,12 +79,32 @@ function setPick(actionId: string, key: string, value: string): void {
   Reflect.deleteProperty(errors, actionId)
 }
 
+/** The pick key of one creature's row in a combat declaration. */
+function rowKey(input: PlaytestActionInput, creatureId: string): string {
+  return `${input.key}:${creatureId}`
+}
+
 /** The choices to send, or an error naming the first missing or unpublished value. */
 function resolve(row: ActionRow): { choices: PlaytestChoices } | { error: string; key: string } {
   const choices: PlaytestChoices = {}
   const values = picked[row.action.id] ?? {}
   for (const input of row.inputs) {
     if (!isChoiceKey(input.choice)) {
+      continue
+    }
+    if (choiceControl(input) === 'rows') {
+      // One row at most per creature, by construction; declaring none sends nothing.
+      const rows: (PlaytestAttackRow | PlaytestBlockRow)[] = []
+      for (const group of combatRowGroups(input, props.session)) {
+        const chosen = group.rows.find((candidate) => candidate.optionId === values[rowKey(input, group.creatureId)])
+        const option = chosen === undefined ? undefined : input.options.find((candidate) => candidate.id === chosen.optionId)
+        if (option !== undefined) {
+          rows.push(option.value as unknown as PlaytestAttackRow | PlaytestBlockRow)
+        }
+      }
+      if (rows.length > 0) {
+        choices[input.choice] = rows
+      }
       continue
     }
     const raw = values[input.key] ?? ''
@@ -229,7 +254,7 @@ function numberBounds(input: PlaytestActionInput): { min: number | undefined; ma
                 <span>{{ noChoiceLabel(input) }}</span>
               </label>
               <label
-                v-for="(option, index) in input.options"
+                v-for="(option, index) in shownOptions(input)"
                 :key="option.id"
                 class="choice-option"
               >
@@ -244,6 +269,48 @@ function numberBounds(input: PlaytestActionInput): { min: number | undefined; ma
                 >
                 <span>{{ optionLabel(input, option, session) }}</span>
               </label>
+            </div>
+
+            <div
+              v-else-if="choiceControl(input) === 'rows'"
+              class="choice-rows"
+            >
+              <fieldset
+                v-for="(group, groupIndex) in combatRowGroups(input, session)"
+                :key="group.creatureId"
+                class="choice"
+              >
+                <legend>{{ group.legend }}</legend>
+                <div class="choice-options">
+                  <label class="choice-option">
+                    <input
+                      type="radio"
+                      :name="inputId(row, input, `-${String(groupIndex)}`)"
+                      value=""
+                      :checked="(picked[row.action.id]?.[rowKey(input, group.creatureId)] ?? '') === ''"
+                      :disabled="pending"
+                      :data-input="groupIndex === 0 ? inputId(row, input) : undefined"
+                      @change="setPick(row.action.id, rowKey(input, group.creatureId), '')"
+                    >
+                    <span>{{ group.noneLabel }}</span>
+                  </label>
+                  <label
+                    v-for="choice in group.rows"
+                    :key="choice.optionId"
+                    class="choice-option"
+                  >
+                    <input
+                      type="radio"
+                      :name="inputId(row, input, `-${String(groupIndex)}`)"
+                      :value="choice.optionId"
+                      :checked="picked[row.action.id]?.[rowKey(input, group.creatureId)] === choice.optionId"
+                      :disabled="pending"
+                      @change="setPick(row.action.id, rowKey(input, group.creatureId), choice.optionId)"
+                    >
+                    <span>{{ choice.label }}</span>
+                  </label>
+                </div>
+              </fieldset>
             </div>
 
             <div
@@ -381,6 +448,16 @@ function numberBounds(input: PlaytestActionInput): { min: number | undefined; ma
 
 .choice-field {
   margin-top: 0.5rem;
+}
+
+.choice-rows {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.choice-rows legend {
+  font-weight: 600;
 }
 
 .choice-field input[type="number"] {

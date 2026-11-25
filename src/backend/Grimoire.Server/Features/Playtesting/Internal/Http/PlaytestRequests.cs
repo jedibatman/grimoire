@@ -24,13 +24,17 @@ internal static class PlaytestRequestFields
     public const string XValue = "xValue";
     public const string ManaColor = "manaColor";
     public const string RevealCardId = "revealCardId";
+    public const string LibraryCardId = "libraryCardId";
+    public const string Attackers = "attackers";
+    public const string Blockers = "blockers";
 }
 
 /// <summary>
-/// The browser choices and the engine inputs they carry (design Decision 6). Only these seven
+/// The browser choices and the engine inputs they carry (design Decision 6). Only these ten
 /// keys bind to an engine input; any other key is passed on under a name no legal action
 /// declares, so the engine's own bind answers it as <c>unexpected_action_args</c>, after it
-/// resolves the action identifier.
+/// resolves the action identifier. <c>attackers</c> and <c>blockers</c> carry a list of
+/// published option values, each a row the engine reads as a map.
 /// </summary>
 internal static class PlaytestChoices
 {
@@ -46,6 +50,9 @@ internal static class PlaytestChoices
         (PlaytestRequestFields.XValue, "x_value"),
         (PlaytestRequestFields.ManaColor, "color"),
         (PlaytestRequestFields.RevealCardId, "reveal_card_id"),
+        (PlaytestRequestFields.LibraryCardId, "library_card_id"),
+        (PlaytestRequestFields.Attackers, "attackers"),
+        (PlaytestRequestFields.Blockers, "blockers"),
     ];
 
     /// <summary>The engine input key a choice carries, or null for any other key.</summary>

@@ -8,14 +8,16 @@ import {
   capacityMessage,
   choiceControl,
   choiceLegend,
+  combatRowGroups,
   noChoiceLabel,
   optionLabel,
   publishedNumbers,
   rejectedMessage,
   sessionOpponents,
+  shownOptions,
   stopReasonMessage,
 } from './presentation'
-import { action, card, choiceSession, deckId, inputs, mainPhase, opponentIds, sessionId } from './testing/fixtures'
+import { action, card, choiceSession, combatSession, deckId, input, inputs, mainPhase, opponentIds, sessionId } from './testing/fixtures'
 
 afterEach(() => {
   window.sessionStorage.clear()
@@ -55,6 +57,9 @@ describe('playtest presentation', () => {
     expect(choiceControl(inputs.xValue)).toBe('number')
     expect(choiceControl(inputs.manaColor)).toBe('radio')
     expect(choiceControl(inputs.revealCard)).toBe('radio')
+    expect(choiceControl(inputs.libraryCard)).toBe('radio')
+    expect(choiceControl(inputs.attackers)).toBe('rows')
+    expect(choiceControl(inputs.blockers)).toBe('rows')
     expect(choiceControl(inputs.bottomHand)).toBe('none')
     expect(actionChoices(action({ id: 'bottom_hand', type: 'bottom_hand', inputs: [inputs.bottomHand] }))).toEqual({
       inputs: [],
@@ -81,6 +86,70 @@ describe('playtest presentation', () => {
     for (const other of [inputs.payLife, inputs.scryBottom, inputs.targetPlayer, inputs.targetObject, inputs.xValue]) {
       expect(noChoiceLabel(other)).toBeNull()
     }
+  })
+
+  it('leaves out an optional input with no published option, but keeps a required one', () => {
+    const emptyReveal = { ...inputs.revealCard, options: [] }
+    const snarl = action({ id: 'play_land:p1:hand:2', type: 'play_land', objectName: 'Vineglimmer Snarl', inputs: [emptyReveal] })
+    expect(actionChoices(snarl)).toEqual({ inputs: [], blocked: false })
+    const noAttackers = action({ id: 'declare_attackers', type: 'declare_attackers', inputs: [{ ...inputs.attackers, options: [] }] })
+    expect(actionChoices(noAttackers)).toEqual({ inputs: [], blocked: false })
+    const emptyColor = { ...inputs.manaColor, options: [] }
+    expect(actionChoices(action({ id: 'activate_mana:p1:battlefield:0:0', type: 'activate_mana_ability', inputs: [emptyColor] }))).toEqual({
+      inputs: [emptyColor],
+      blocked: false,
+    })
+  })
+
+  it('offers a library search as an optional choice of distinct cards whose first answer finds nothing', () => {
+    expect(choiceLegend(inputs.libraryCard)).toBe('Card to find')
+    expect(noChoiceLabel(inputs.libraryCard)).toBe('Find nothing')
+    expect(shownOptions(inputs.libraryCard).map((option) => option.id)).toEqual(['p1:library:3', 'p1:library:9'])
+    expect(shownOptions(inputs.libraryCard).map((option) => optionLabel(inputs.libraryCard, option))).toEqual(['Forest', 'Island'])
+    expect(shownOptions(inputs.revealCard)).toEqual(inputs.revealCard.options)
+    expect(noChoiceLabel({ ...inputs.libraryCard, required: true })).toBeNull()
+  })
+
+  it('groups attack rows by attacker, numbering creatures that share a name, so each attacks at most one seat', () => {
+    expect(choiceLegend(inputs.attackers)).toBe('Attackers')
+    expect(combatRowGroups(inputs.attackers, combatSession())).toEqual([
+      {
+        creatureId: 'p1:battlefield:7',
+        legend: 'Grizzly Bears (1)',
+        noneLabel: "Don't attack",
+        rows: [
+          { optionId: 'p1:battlefield:7:attacks:p2', label: 'Seat 2 (p2)' },
+          { optionId: 'p1:battlefield:7:attacks:p3', label: 'Seat 3 (p3)' },
+        ],
+      },
+      {
+        creatureId: 'p1:battlefield:8',
+        legend: 'Grizzly Bears (2)',
+        noneLabel: "Don't attack",
+        rows: [
+          { optionId: 'p1:battlefield:8:attacks:p2', label: 'Seat 2 (p2)' },
+          { optionId: 'p1:battlefield:8:attacks:p3', label: 'Seat 3 (p3)' },
+        ],
+      },
+    ])
+  })
+
+  it('groups block rows by blocker and names each attacker with its controller', () => {
+    expect(choiceLegend(inputs.blockers)).toBe('Blockers')
+    expect(combatRowGroups(inputs.blockers, combatSession())).toEqual([
+      {
+        creatureId: 'p1:battlefield:7',
+        legend: 'Grizzly Bears',
+        noneLabel: "Don't block",
+        rows: [
+          { optionId: 'p1:battlefield:7:blocks:p2:battlefield:0', label: 'Ember Imp, controlled by Seat 2 (p2)' },
+          { optionId: 'p1:battlefield:7:blocks:p3:battlefield:0', label: 'Ember Imp, controlled by Seat 3 (p3)' },
+        ],
+      },
+    ])
+    // Without the table, an attacker is named by its identifier, and a value that is not a row is skipped.
+    const odd = input({ key: 'blockers', choice: 'blockers', kind: 'blockers', options: [...inputs.blockers.options.slice(0, 1), { id: 'x', label: 'X', value: 'x' as never, details: {} }] })
+    expect(combatRowGroups(odd).map((group) => group.rows.map((row) => row.label))).toEqual([['p2:battlefield:0']])
   })
 
   it('names actions, with an engine-bound target', () => {
@@ -132,6 +201,9 @@ describe('playtest presentation', () => {
     expect(rejectedMessage('mana_color_choice_required')).toBe('Choose a mana color, then try again.')
     expect(rejectedMessage('invalid_mana_color')).toBe('That color is not available. Choose one of the listed colors.')
     expect(rejectedMessage('invalid_reveal_card_choice')).toBe('That card cannot be revealed. Choose another, or do not reveal.')
+    expect(rejectedMessage('invalid_library_card_choice')).toBe('That card cannot be found by this search. Choose another, or find nothing.')
+    expect(rejectedMessage('duplicate_attacker')).toBe('Each creature can attack only one player.')
+    expect(rejectedMessage('multiple_blockers_unsupported')).toBe('Only one creature can block each attacker.')
     expect(rejectedMessage(null)).toBe('The rules rejected that action. Review the table and choose again.')
     expect(capacityMessage(null)).toContain('in a minute')
     expect(capacityMessage(60)).toContain('in a minute')

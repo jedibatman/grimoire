@@ -35,9 +35,23 @@ export type PlaytestChoiceKey =
   | 'xValue'
   | 'manaColor'
   | 'revealCardId'
+  | 'libraryCardId'
+  | 'attackers'
+  | 'blockers'
 
-/** The browser's choices for one action: the declared keys only, each with a published option's value. */
-export type PlaytestChoices = Partial<Record<PlaytestChoiceKey, string | boolean | number>>
+type PlaytestChoicesBody = NonNullable<Schemas['PlaytestActionRequestBody']['choices']>
+
+/** One attack row, as a declare-attackers option publishes it: an attacker and the player it attacks. */
+export type PlaytestAttackRow = NonNullable<PlaytestChoicesBody['attackers']>[number]
+
+/** One block row, as a declare-blockers option publishes it: a blocker and the attacker it blocks. */
+export type PlaytestBlockRow = NonNullable<PlaytestChoicesBody['blockers']>[number]
+
+/** A published option's value: one value, or, for attackers and blockers, the chosen rows. */
+export type PlaytestChoiceValue = string | boolean | number | (PlaytestAttackRow | PlaytestBlockRow)[]
+
+/** The browser's choices for one action: the declared keys only, each with published option values. */
+export type PlaytestChoices = Partial<Record<PlaytestChoiceKey, PlaytestChoiceValue>>
 
 /**
  * One action command. Every press mints a fresh `commandId`; nothing is retried automatically,

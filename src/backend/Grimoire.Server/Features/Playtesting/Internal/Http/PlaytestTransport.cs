@@ -147,6 +147,28 @@ internal sealed class PlaytestTransport(
     public void MalformedDeck(string route) =>
         DiagnosticEvents.PlaytestRequestRejected(logger, route, PlaytestReadinessDiagnostics.DeckNotFoundReason, 0);
 
+    /// <summary>
+    /// True when the route deck is not one of the owner's decks, logged on <paramref name="route"/>
+    /// as the same <c>deck_not_found</c> refusal readiness logs. Asked only when the body's
+    /// opponent list is invalid, so that answer still comes before any opponent check; any other
+    /// read, including an unavailable one, answers false and the body's <c>400</c> stands.
+    /// </summary>
+    public async Task<bool> DeckNotFoundAsync(string route, Guid ownerId, Guid deckId, CancellationToken cancellationToken)
+    {
+        var started = Stopwatch.GetTimestamp();
+        if (await readiness.ReadSetupAsync(ownerId, deckId, cancellationToken) is not PlaytestSetupRead.DeckNotFound)
+        {
+            return false;
+        }
+
+        DiagnosticEvents.PlaytestRequestRejected(
+            logger,
+            route,
+            PlaytestReadinessDiagnostics.DeckNotFoundReason,
+            Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        return true;
+    }
+
     public async Task<PlaytestSetupRead> ReadSetupAsync(Guid ownerId, Guid deckId, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();

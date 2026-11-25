@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Playtesting.Internal.Game;
 using Grimoire.Server.Features.Playtesting.Internal.Readiness;
@@ -14,10 +15,12 @@ namespace Grimoire.Server.Features.Playtesting.Internal.Http;
 /// <see cref="AccountsPolicies.AuthenticatedUser"/> policy, so a bearer token without a session
 /// gets the <c>401</c> before any handler runs. Unsafe methods pass the expected-user and
 /// antiforgery filters. Failures are Problem Details with the app-api instance.</item>
-/// <item><b>Order.</b> The rules shape first (<c>503</c> <c>playtest-unavailable</c>); then, for
-/// a body, the 16 KiB limit (<c>413</c>) and request syntax (<c>400</c>); then a route deck
-/// identifier, where a malformed one answers <c>404</c> <c>deck-not-found</c> without calling
-/// readiness; then the operation. A session identifier goes to the store as sent, so a malformed,
+/// <item><b>Order.</b> The rules shape first (<c>503</c> <c>playtest-unavailable</c>); then a
+/// route deck identifier, where a malformed one answers <c>404</c> <c>deck-not-found</c> without
+/// reading the body or calling readiness; then, for a body, the 16 KiB limit (<c>413</c>) and
+/// request syntax (<c>400</c>), where an invalid opponent list first asks whether the route deck
+/// is the owner's, so an unknown or foreign one still answers the <c>404</c> before any opponent
+/// check; then the operation. A session identifier goes to the store as sent, so a malformed,
 /// unknown, expired, ended, or foreign one answers the one <c>404</c> by the same path.</item>
 /// <item><b>Owner.</b> Every call passes the session user's identifier; no request names an
 /// owner, a seat, an actor, or a viewer. The server always acts as <c>p1</c>.</item>
@@ -173,16 +176,16 @@ internal static class PlaytestEndpoints
             return PlaytestAnswers.Unavailable(rules);
         }
 
-        var (refusal, body) = await ReadTableAsync(context, cancellationToken);
-        if (refusal is not null)
-        {
-            return refusal;
-        }
-
         if (PlaytestRequestBodies.Identifier(deckId) is not { } id)
         {
             transport.MalformedDeck(PlaytestRoutes.Readiness);
             return PlaytestAnswers.DeckNotFound();
+        }
+
+        var (refusal, body) = await ReadTableAsync(context, PlaytestRoutes.Readiness, id, cancellationToken);
+        if (refusal is not null)
+        {
+            return refusal;
         }
 
         var preparation = await transport.CheckReadinessAsync(OwnerId(context), id, body!, cancellationToken);
@@ -199,16 +202,16 @@ internal static class PlaytestEndpoints
             return PlaytestAnswers.Unavailable(rules);
         }
 
-        var (refusal, body) = await ReadTableAsync(context, cancellationToken);
-        if (refusal is not null)
-        {
-            return refusal;
-        }
-
         if (PlaytestRequestBodies.Identifier(deckId) is not { } id)
         {
             transport.MalformedDeck(PlaytestRoutes.Start);
             return PlaytestAnswers.DeckNotFound();
+        }
+
+        var (refusal, body) = await ReadTableAsync(context, PlaytestRoutes.Start, id, cancellationToken);
+        if (refusal is not null)
+        {
+            return refusal;
         }
 
         return await transport.StartAsync(OwnerId(context), id, body!, cancellationToken) switch
@@ -334,8 +337,15 @@ internal static class PlaytestEndpoints
     private static PlaytestSessionResponse Session(PlaytestTransport transport, string sessionId, PlaytestSessionState state) =>
         PlaytestSessionResponse.From(sessionId, transport.View(state), state.Table.Assignments);
 
+    /// <summary>
+    /// The 413 or body syntax <c>400</c>, then the opponent list. An invalid list is answered only
+    /// after the route deck is known to be the owner's: an unknown or foreign deck is the
+    /// <c>404</c>, which comes before any opponent check.
+    /// </summary>
     private static async Task<(IResult? Refusal, PlaytestTableBody? Body)> ReadTableAsync(
         HttpContext context,
+        string route,
+        Guid deckId,
         CancellationToken cancellationToken)
     {
         var (refusal, root) = await ReadObjectAsync(context, cancellationToken);
@@ -345,8 +355,13 @@ internal static class PlaytestEndpoints
         }
 
         var errors = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        return PlaytestRequestBodies.Table(root!.Value, errors) is { } body
-            ? (null, body)
+        if (PlaytestRequestBodies.Table(root!.Value, errors) is { } body)
+        {
+            return (null, body);
+        }
+
+        return await Transport(context).DeckNotFoundAsync(route, OwnerId(context), deckId, cancellationToken)
+            ? (PlaytestAnswers.DeckNotFound(), null)
             : (PlaytestAnswers.Invalid(PlaytestRequestBodies.Freeze(errors)), null);
     }
 
@@ -488,7 +503,11 @@ internal sealed record PlaytestActionRequestBody(
     string ActionId,
     PlaytestChoicesRequestBody? Choices);
 
-/// <summary>The choices an action's published inputs may declare; any other member is rejected.</summary>
+/// <summary>
+/// The choices an action's published inputs may declare; any other member is rejected.
+/// <c>attackers</c> and <c>blockers</c> each send published option values, at most one row per
+/// creature.
+/// </summary>
 internal sealed record PlaytestChoicesRequestBody(
     string? TargetObjectId,
     string? TargetPlayerId,
@@ -496,7 +515,20 @@ internal sealed record PlaytestChoicesRequestBody(
     bool? PayLife,
     long? XValue,
     string? ManaColor,
-    string? RevealCardId);
+    string? RevealCardId,
+    string? LibraryCardId,
+    IReadOnlyList<PlaytestAttackRowRequestBody>? Attackers,
+    IReadOnlyList<PlaytestBlockRowRequestBody>? Blockers);
+
+/// <summary>One attack row, as the declare-attackers option's value publishes it.</summary>
+internal sealed record PlaytestAttackRowRequestBody(
+    [property: JsonPropertyName("attacker_id")] string AttackerId,
+    [property: JsonPropertyName("defending_player_id")] string DefendingPlayerId);
+
+/// <summary>One block row, as the declare-blockers option's value publishes it.</summary>
+internal sealed record PlaytestBlockRowRequestBody(
+    [property: JsonPropertyName("blocker_id")] string BlockerId,
+    [property: JsonPropertyName("attacker_id")] string AttackerId);
 
 /// <summary>A continue after <c>budget_exhausted</c>.</summary>
 internal sealed record PlaytestAdvanceRequestBody(Guid CommandId, string ExpectedStateHash);

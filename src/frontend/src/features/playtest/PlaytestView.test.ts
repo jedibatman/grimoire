@@ -15,9 +15,12 @@ import {
   startedMessage,
 } from './presentation'
 import {
+  action,
   blockedReport,
   choiceSession,
+  combatSession,
   deckId,
+  inputs,
   mainPhase,
   manaSession,
   opponentIds,
@@ -497,6 +500,88 @@ describe('taking actions', () => {
     await fireEvent.click(within(actionsRegion()).getByRole('button', { name: 'Play Vineglimmer Snarl' }))
     await waitFor(() => expect(calls('POST', actionsPath)).toHaveLength(1))
     expect(calls('POST', actionsPath)[0]?.body).toMatchObject({ actionId: 'play_land:p1:hand:2', choices: { revealCardId: 'p1:hand:4' } })
+  })
+
+  it('offers attackers as one radio group per creature, each first not attacking, and sends only the chosen rows', async () => {
+    await resumeTable(combatSession())
+    const declaration = within(actionsRegion()).getByRole('group', { name: 'Attackers for Declare attackers (optional)' })
+    const creatures = within(declaration).getAllByRole('group')
+    expect(creatures.map((group) => group.querySelector('legend')?.textContent?.trim())).toEqual(['Grizzly Bears (1)', 'Grizzly Bears (2)'])
+    for (const group of creatures) {
+      const radios = within(group).getAllByRole('radio') as HTMLInputElement[]
+      expect(radios.map((radio) => radio.parentElement?.textContent?.trim())).toEqual(["Don't attack", 'Seat 2 (p2)', 'Seat 3 (p3)'])
+      expect(radios.map((radio) => radio.checked)).toEqual([true, false, false])
+    }
+
+    // A creature takes one row at most: choosing Seat 2 and then Seat 3 leaves only Seat 3.
+    const first = within(declaration).getByRole('group', { name: 'Grizzly Bears (1)' })
+    await fireEvent.click(within(first).getByRole('radio', { name: 'Seat 2 (p2)' }))
+    await fireEvent.click(within(first).getByRole('radio', { name: 'Seat 3 (p3)' }))
+    expect(within(first).getByRole('radio', { name: 'Seat 2 (p2)' })).not.toBeChecked()
+    await fireEvent.click(within(actionsRegion()).getByRole('button', { name: 'Declare attackers' }))
+    await waitFor(() => expect(calls('POST', actionsPath)).toHaveLength(1))
+    expect(calls('POST', actionsPath)[0]?.body).toEqual({
+      commandId: expect.stringMatching(uuid) as unknown,
+      expectedStateHash: 'state-combat',
+      actionId: 'declare_attackers',
+      choices: { attackers: [{ attacker_id: 'p1:battlefield:7', defending_player_id: 'p3' }] },
+    })
+  })
+
+  it('declares no attackers when every creature stays home', async () => {
+    await resumeTable(combatSession())
+    const declaration = within(actionsRegion()).getByRole('group', { name: 'Attackers for Declare attackers (optional)' })
+    const second = within(declaration).getByRole('group', { name: 'Grizzly Bears (2)' })
+    await fireEvent.click(within(second).getByRole('radio', { name: 'Seat 2 (p2)' }))
+    await fireEvent.click(within(second).getByRole('radio', { name: "Don't attack" }))
+    await fireEvent.click(within(actionsRegion()).getByRole('button', { name: 'Declare attackers' }))
+    await waitFor(() => expect(calls('POST', actionsPath)).toHaveLength(1))
+    expect(calls('POST', actionsPath)[0]?.body).toMatchObject({ actionId: 'declare_attackers' })
+    expect(calls('POST', actionsPath)[0]?.body).not.toHaveProperty('choices')
+  })
+
+  it('offers blockers per creature, naming each attacker and its controller, and sends the chosen block', async () => {
+    await resumeTable(combatSession())
+    const declaration = within(actionsRegion()).getByRole('group', { name: 'Blockers for Declare blockers (optional)' })
+    const blocker = within(declaration).getByRole('group', { name: 'Grizzly Bears' })
+    const radios = within(blocker).getAllByRole('radio') as HTMLInputElement[]
+    expect(radios.map((radio) => radio.parentElement?.textContent?.trim())).toEqual([
+      "Don't block",
+      'Ember Imp, controlled by Seat 2 (p2)',
+      'Ember Imp, controlled by Seat 3 (p3)',
+    ])
+    await fireEvent.click(within(blocker).getByRole('radio', { name: 'Ember Imp, controlled by Seat 3 (p3)' }))
+    await fireEvent.click(within(actionsRegion()).getByRole('button', { name: 'Declare blockers' }))
+    await waitFor(() => expect(calls('POST', actionsPath)).toHaveLength(1))
+    expect(calls('POST', actionsPath)[0]?.body).toMatchObject({
+      actionId: 'declare_blockers',
+      choices: { blockers: [{ blocker_id: 'p1:battlefield:7', attacker_id: 'p3:battlefield:0' }] },
+    })
+  })
+
+  it('offers a library search as one radio per distinct card, first finding nothing, and sends the chosen card', async () => {
+    await resumeTable(combatSession())
+    const group = within(actionsRegion()).getByRole('group', { name: 'Card to find for Activate Terramorphic Expanse (optional)' })
+    const radios = within(group).getAllByRole('radio') as HTMLInputElement[]
+    expect(radios.map((radio) => radio.parentElement?.textContent?.trim())).toEqual(['Find nothing', 'Forest', 'Island'])
+    expect(radios.map((radio) => radio.checked)).toEqual([true, false, false])
+    await fireEvent.click(within(group).getByRole('radio', { name: 'Island' }))
+    await fireEvent.click(within(actionsRegion()).getByRole('button', { name: 'Activate Terramorphic Expanse' }))
+    await waitFor(() => expect(calls('POST', actionsPath)).toHaveLength(1))
+    expect(calls('POST', actionsPath)[0]?.body).toMatchObject({
+      actionId: 'activate:p1:battlefield:2:0',
+      choices: { libraryCardId: 'p1:library:9' },
+    })
+  })
+
+  it('offers a Snarl with no land to reveal as a plain action', async () => {
+    await resumeTable(manaSession({
+      legalActions: [action({ id: 'play_land:p1:hand:2', type: 'play_land', objectName: 'Vineglimmer Snarl', inputs: [{ ...inputs.revealCard, options: [] }] })],
+    }))
+    expect(within(actionsRegion()).queryByRole('group')).toBeNull()
+    await fireEvent.click(within(actionsRegion()).getByRole('button', { name: 'Play Vineglimmer Snarl' }))
+    await waitFor(() => expect(calls('POST', actionsPath)).toHaveLength(1))
+    expect(calls('POST', actionsPath)[0]?.body).not.toHaveProperty('choices')
   })
 
   // Earlier: renders engine-bound target choices and ignores forged browser target params

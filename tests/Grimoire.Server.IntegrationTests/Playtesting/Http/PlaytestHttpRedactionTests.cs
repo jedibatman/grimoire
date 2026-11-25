@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Engine;
 using Grimoire.Server.Features.Playtesting.Internal.Game;
 using Grimoire.Server.Features.Playtesting.Internal.Http;
@@ -282,6 +283,9 @@ public sealed class PlaytestHttpRedactionTests
     [InlineData("xValue", "x_value")]
     [InlineData("manaColor", "color")]
     [InlineData("revealCardId", "reveal_card_id")]
+    [InlineData("libraryCardId", "library_card_id")]
+    [InlineData("attackers", "attackers")]
+    [InlineData("blockers", "blockers")]
     public void EachBrowserChoiceNamesOneEngineInput(string choice, string input)
     {
         Assert.Equal(input, PlaytestChoices.InputOf(choice));
@@ -292,6 +296,25 @@ public sealed class PlaytestHttpRedactionTests
         Assert.Contains(input, mapped.Entries.Keys);
         Assert.DoesNotContain("seat", mapped.Entries.Keys);
         Assert.Equal(2, mapped.Entries.Count);
+    }
+
+    /// <summary>
+    /// A combat choice carries its rows as sent: a list of maps whose keys stay the engine's, so a
+    /// published option's value round-trips to the engine unchanged.
+    /// </summary>
+    [Fact]
+    public void ACombatChoiceCarriesItsRowsAsTheEnginePublishesThem()
+    {
+        var mapped = PlaytestChoices.Map(JsonElement.Parse(
+            "{\"attackers\":[{\"attacker_id\":\"p1:battlefield:3\",\"defending_player_id\":\"p2\"}],\"blockers\":[]}"));
+
+        Assert.Equal(
+            RulesValue.Map(
+            [
+                ("attackers", RulesValue.List([RulesValue.Map([("attacker_id", "p1:battlefield:3"), ("defending_player_id", "p2")])])),
+                ("blockers", RulesValue.List([])),
+            ]),
+            mapped);
     }
 
     /// <summary>The names another seat holds in its hand or library that <c>p1</c> cannot see anywhere.</summary>

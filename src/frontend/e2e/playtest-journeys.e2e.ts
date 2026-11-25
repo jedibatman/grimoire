@@ -259,7 +259,53 @@ test.describe('playtest table', () => {
       await group.getByRole('radio', { name: 'Island' }).check()
       await actions.getByRole('button', { name: 'Play Vineglimmer Snarl' }).click()
       await expect.poll(() => sent.length).toBe(7)
-      expect(sent[6]?.body).toMatchObject({ actionId: 'play_land:p1:hand:2', choices: { revealCardId: 'p1:hand:4' } })
+      expect(sent[6]?.body).toMatchObject({ actionId: 'play_land:p1:hand:5', choices: { revealCardId: 'p1:hand:4' } })
+    })
+
+    await test.step('library search: native radios, optional, one per distinct card, first finding nothing', async () => {
+      const group = actions.getByRole('group', { name: 'Card to find for Activate Terramorphic Expanse (optional)' })
+      await expect(group.getByRole('radio')).toHaveCount(3)
+      await expect(group.getByRole('radio', { name: 'Find nothing' })).toBeChecked()
+      await group.getByRole('radio', { name: 'Forest' }).check()
+      await actions.getByRole('button', { name: 'Activate Terramorphic Expanse' }).click()
+      await expect.poll(() => sent.length).toBe(8)
+      expect(sent[7]?.body).toMatchObject({ actionId: 'activate:p1:battlefield:5:0', choices: { libraryCardId: 'p1:library:3' } })
+    })
+
+    await test.step('attackers: one radio group per creature, each first not attacking', async () => {
+      const declaration = actions.getByRole('group', { name: 'Attackers for Declare attackers (optional)' })
+      const envoy = declaration.getByRole('group', { name: 'Simic Envoy' })
+      const grazer = declaration.getByRole('group', { name: 'Thornback Grazer' })
+      await expect(envoy.getByRole('radio', { name: "Don't attack" })).toBeChecked()
+      await expect(grazer.getByRole('radio', { name: "Don't attack" })).toBeChecked()
+      await envoy.getByRole('radio', { name: 'Seat 2 (p2)' }).check()
+      await envoy.getByRole('radio', { name: 'Seat 4 (p4)' }).check()
+      await expect(envoy.getByRole('radio', { name: 'Seat 2 (p2)' })).not.toBeChecked()
+      await grazer.getByRole('radio', { name: 'Seat 3 (p3)' }).check()
+      await actions.getByRole('button', { name: 'Declare attackers' }).click()
+      await expect.poll(() => sent.length).toBe(9)
+      expect(sent[8]?.body).toMatchObject({
+        actionId: 'declare_attackers',
+        choices: {
+          attackers: [
+            { attacker_id: 'p1:battlefield:7', defending_player_id: 'p4' },
+            { attacker_id: 'p1:battlefield:8', defending_player_id: 'p3' },
+          ],
+        },
+      })
+    })
+
+    await test.step('blockers: one radio group per creature, each first not blocking', async () => {
+      const declaration = actions.getByRole('group', { name: 'Blockers for Declare blockers (optional)' })
+      const grazer = declaration.getByRole('group', { name: 'Thornback Grazer' })
+      await expect(grazer.getByRole('radio', { name: "Don't block" })).toBeChecked()
+      await grazer.getByRole('radio', { name: 'p2:battlefield:0' }).check()
+      await actions.getByRole('button', { name: 'Declare blockers' }).click()
+      await expect.poll(() => sent.length).toBe(10)
+      expect(sent[9]?.body).toMatchObject({
+        actionId: 'declare_blockers',
+        choices: { blockers: [{ blocker_id: 'p1:battlefield:8', attacker_id: 'p2:battlefield:0' }] },
+      })
     })
 
     await test.step('a card choice the browser cannot offer stays disabled', async () => {

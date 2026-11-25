@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Net;
 using System.Text.Json;
 using Grimoire.GameRules.Canonical;
@@ -25,7 +26,10 @@ public sealed class PlaytestHttpCommandTests
     /// <summary>The seed of the policy reveal-land scenario, whose first Snarl play has a land to reveal.</summary>
     private const string RevealSeed = "policy-seed";
 
-    private static readonly string[] PassiveOrder = ["keep_hand", "draw", "pass_priority"];
+    /// <summary>The human's commander in the walk fixtures' first deck: a {G} 2/2.</summary>
+    private const string HumanCommander = "Simic Envoy";
+
+    private static readonly string[] PassiveOrder = ["keep_hand", "draw", "declare_attackers", "declare_blockers", "assign_combat_damage", "pass_priority"];
 
     /// <summary>
     /// The old <c>deck_live_test.exs</c> test "rejects forged playtest actions that need browser
@@ -217,6 +221,306 @@ public sealed class PlaytestHttpCommandTests
     }
 
     /// <summary>
+    /// Not revealing: the same Snarl play with no choices, or with an explicit
+    /// <c>revealCardId: null</c>, applies with no engine input and the Snarl enters tapped.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARevealLeftOutPlaysTheSnarlTapped(bool explicitNull)
+    {
+        using var host = LandPlayHost(RevealSeed, "vineglimmer-snarl", "forest");
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client);
+        var session = await StartAsync(browser);
+        var sessionId = SessionId(session);
+        var play = await UntilHumanActionAsync(browser, session, "play_land", "Vineglimmer Snarl");
+        session = play.Session;
+        Assert.NotEmpty(Assert.Single(play.Action.GetProperty("inputs").EnumerateArray()).GetProperty("options").EnumerateArray());
+        var actionId = play.Action.GetProperty("id").GetString()!;
+        var logLength = session.GetProperty("actionLog").GetArrayLength();
+
+        var choices = explicitNull ? new { revealCardId = (string?)null } : null;
+        var applied = await AppliedAsync(await ActAsync(browser, sessionId, StateHash(session), actionId, choices: choices));
+
+        Assert.Equal(actionId, applied.GetProperty("session").GetProperty("actionLog")[logLength].GetProperty("actionId").GetString());
+        Assert.Empty(host.State(sessionId).ActionLog[logLength].EngineInput.Entries);
+        Assert.True(PlaytestDriver.Battlefield(host.Session, host.State(sessionId), "Vineglimmer Snarl").Tapped);
+        AssertReplays(host, sessionId);
+    }
+
+    /// <summary>
+    /// A fetch land's search: after the human plays Terramorphic Expanse, its ability publishes an
+    /// optional <c>library_card_id</c> input carried by <c>libraryCardId</c>, whose options are the
+    /// basic lands in the library. <c>libraryCardId</c> on an action that does not declare it and a
+    /// card outside the options are each rejected with their reason and change nothing; a
+    /// published card applies, and once the ability resolves that Forest is on the battlefield.
+    /// </summary>
+    [Fact]
+    public async Task ALibrarySearchFindsOnlyAPublishedCard()
+    {
+        using var host = LandPlayHost(RevealSeed, "terramorphic-expanse", "forest");
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client);
+        var session = await StartAsync(browser);
+        var sessionId = SessionId(session);
+        var play = await UntilHumanActionAsync(browser, session, "play_land", "Terramorphic Expanse");
+        session = await UntilHumanChoiceAsync(browser, await AppliedAsync(await ActAsync(browser, sessionId, StateHash(play.Session), play.Action.GetProperty("id").GetString()!)));
+        var search = Assert.Single(session.GetProperty("legalActions").EnumerateArray(), static action =>
+            action.GetProperty("type").GetString() == "activate_ability" && action.GetProperty("objectName").GetString() == "Terramorphic Expanse");
+        var input = Assert.Single(search.GetProperty("inputs").EnumerateArray());
+        Assert.Equal("library_card_id", input.GetProperty("key").GetString());
+        Assert.Equal(PlaytestRequestFields.LibraryCardId, input.GetProperty("choice").GetString());
+        Assert.Equal("library_card", input.GetProperty("kind").GetString());
+        Assert.False(input.GetProperty("required").GetBoolean());
+        var options = input.GetProperty("options").EnumerateArray().ToArray();
+        Assert.NotEmpty(options);
+        Assert.All(options, static option => Assert.Equal("Forest", option.GetProperty("label").GetString()));
+        var cardId = options[0].GetProperty("value").GetString()!;
+        var searchId = search.GetProperty("id").GetString()!;
+        var logLength = session.GetProperty("actionLog").GetArrayLength();
+
+        (string ActionId, object Choices, string Reason)[] cases =
+        [
+            ("pass_priority", new { libraryCardId = cardId }, RulesErrorCodes.UnexpectedActionArgs),
+            (searchId, new { libraryCardId = "p1:library:999" }, RulesErrorCodes.InvalidLibraryCardChoice),
+        ];
+        foreach (var (actionId, choices, reason) in cases)
+        {
+            using var response = await ActAsync(browser, sessionId, StateHash(session), actionId, choices: choices);
+            using var problem = await ProblemAsync(response, (HttpStatusCode)422, PlaytestProblemTypes.ActionRejected);
+            Assert.Equal(reason, problem.RootElement.GetProperty(PlaytestProblemTypes.ReasonMember).GetString());
+        }
+
+        Assert.Equal(StateHash(session), host.State(sessionId).StateHash);
+        Assert.Equal(logLength, host.State(sessionId).ActionLog.Count);
+
+        session = await UntilHumanChoiceAsync(browser, await AppliedAsync(await ActAsync(browser, sessionId, StateHash(session), searchId, choices: new { libraryCardId = cardId })));
+        Assert.Equal(RulesValue.Map([("library_card_id", cardId)]), host.State(sessionId).ActionLog[logLength].EngineInput);
+        for (var guard = 0; guard < 4 && session.GetProperty("table").GetProperty("stack").GetArrayLength() > 0; guard++)
+        {
+            session = await UntilHumanChoiceAsync(browser, await AppliedAsync(await ActAsync(browser, sessionId, StateHash(session), "pass_priority")));
+        }
+
+        Assert.Empty(session.GetProperty("table").GetProperty("stack").EnumerateArray());
+        Assert.Equal(
+            ["Forest"],
+            Player(session, "p1").GetProperty("battlefield").EnumerateArray().Select(static permanent => permanent.GetProperty("card").GetProperty("name").GetString()));
+        AssertReplays(host, sessionId);
+    }
+
+    /// <summary>
+    /// An attack: the human, on a library of Forests, casts Simic Envoy from the command zone on
+    /// its first turn, and on its next turn the attack declaration publishes an optional
+    /// <c>attackers</c> input carried by <c>attackers</c>, one row per defending seat. A row
+    /// outside the options, two rows for one creature, a value that is not a list, and
+    /// <c>blockers</c> on this action are each rejected with their reason and change nothing; the
+    /// published row to Seat 2 applies, and combat damage takes 2 life from Seat 2.
+    /// </summary>
+    [Fact]
+    public async Task AnAttackDeclaresOnlyPublishedRowsAndDealsItsDamage()
+    {
+        using var host = LandPlayHost(LandPlaySeed, "forest", "forest");
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client);
+        var session = await StartAsync(browser);
+        var sessionId = SessionId(session);
+        var declare = await UntilCommanderActionAsync(browser, session, "declare_attackers");
+        session = declare.Session;
+        var input = Assert.Single(declare.Action.GetProperty("inputs").EnumerateArray());
+        Assert.Equal("attackers", input.GetProperty("key").GetString());
+        Assert.Equal(PlaytestRequestFields.Attackers, input.GetProperty("choice").GetString());
+        Assert.Equal("attackers", input.GetProperty("kind").GetString());
+        Assert.False(input.GetProperty("required").GetBoolean());
+        var options = input.GetProperty("options").EnumerateArray().ToArray();
+        Assert.Equal(["p2", "p3", "p4"], options.Select(static option => option.GetProperty("value").GetProperty("defending_player_id").GetString()));
+        var envoyId = options[0].GetProperty("value").GetProperty("attacker_id").GetString()!;
+        Assert.All(options, option =>
+        {
+            Assert.Equal(envoyId, option.GetProperty("value").GetProperty("attacker_id").GetString());
+            Assert.Equal(HumanCommander, option.GetProperty("label").GetString());
+        });
+        var actionId = declare.Action.GetProperty("id").GetString()!;
+        var logLength = session.GetProperty("actionLog").GetArrayLength();
+        var lifeBefore = Life(session, "p2");
+
+        (object Choices, string Reason)[] cases =
+        [
+            (new { attackers = new[] { new { attacker_id = envoyId, defending_player_id = "p1" } } }, RulesErrorCodes.SelfAttack),
+            (new { attackers = new[] { options[0].GetProperty("value"), options[1].GetProperty("value") } }, RulesErrorCodes.DuplicateAttacker),
+            (new { attackers = "p2" }, RulesErrorCodes.UnexpectedActionArgs),
+            (new { blockers = Array.Empty<object>() }, RulesErrorCodes.UnexpectedActionArgs),
+        ];
+        foreach (var (choices, reason) in cases)
+        {
+            using var response = await ActAsync(browser, sessionId, StateHash(session), actionId, choices: choices);
+            using var problem = await ProblemAsync(response, (HttpStatusCode)422, PlaytestProblemTypes.ActionRejected);
+            Assert.Equal(reason, problem.RootElement.GetProperty(PlaytestProblemTypes.ReasonMember).GetString());
+        }
+
+        Assert.Equal(StateHash(session), host.State(sessionId).StateHash);
+        Assert.Equal(logLength, host.State(sessionId).ActionLog.Count);
+
+        session = await UntilHumanChoiceAsync(browser, await AppliedAsync(await ActAsync(
+            browser,
+            sessionId,
+            StateHash(session),
+            actionId,
+            choices: new { attackers = new[] { options[0].GetProperty("value") } })));
+        Assert.Equal(
+            RulesValue.Map([("attackers", RulesValue.List([RulesValue.Map([("attacker_id", envoyId), ("defending_player_id", "p2")])]))]),
+            host.State(sessionId).ActionLog[logLength].EngineInput);
+        Assert.True(PlaytestDriver.Battlefield(host.Session, host.State(sessionId), HumanCommander).Tapped);
+
+        var damage = Assert.Single(session.GetProperty("legalActions").EnumerateArray());
+        Assert.Equal("assign_combat_damage", damage.GetProperty("type").GetString());
+        var dealt = await AppliedAsync(await ActAsync(browser, sessionId, StateHash(session), damage.GetProperty("id").GetString()!));
+        Assert.Equal(lifeBefore - 2, Life(dealt.GetProperty("session"), "p2"));
+        AssertReplays(host, sessionId);
+    }
+
+    /// <summary>
+    /// A block: Seat 2 casts Gruul Envoy and, with an opponent policy that attacks the human with
+    /// every creature, attacks on its next turn; the human's block declaration publishes an
+    /// optional <c>blockers</c> input carried by <c>blockers</c>. A row outside the options and
+    /// <c>attackers</c> on this action are each rejected with their reason and change nothing; the
+    /// published block applies, and combat damage leaves the human's life as it was and marks 2
+    /// damage on each Envoy.
+    /// </summary>
+    [Fact]
+    public async Task ABlockDeclaresOnlyAPublishedRow()
+    {
+        using var host = PlaytestHttpTestHost.Create(services: static services => services.AddSingleton<IPlaytestOpponentPolicy>(new AttackingPolicy(new OpponentPolicy())));
+        host.Readiness.PinnedSeed = LandPlaySeed;
+        host.Readiness.Libraries[ScriptedPlaytestReadiness.HumanDeck] = [new("forest", 40)];
+        host.Readiness.Libraries[ScriptedPlaytestReadiness.Opponents[0]] = [new("mountain", 40)];
+        host.Readiness.Libraries[ScriptedPlaytestReadiness.Opponents[1]] = [new("skyline-gull", 40)];
+        host.Readiness.Libraries[ScriptedPlaytestReadiness.Opponents[2]] = [new("ember-imp", 40)];
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client);
+        var session = await StartAsync(browser);
+        var sessionId = SessionId(session);
+        var declare = await UntilCommanderActionAsync(browser, session, "declare_blockers");
+        session = declare.Session;
+        var input = Assert.Single(declare.Action.GetProperty("inputs").EnumerateArray());
+        Assert.Equal("blockers", input.GetProperty("key").GetString());
+        Assert.Equal(PlaytestRequestFields.Blockers, input.GetProperty("choice").GetString());
+        Assert.False(input.GetProperty("required").GetBoolean());
+        var option = Assert.Single(input.GetProperty("options").EnumerateArray());
+        Assert.Equal(HumanCommander, option.GetProperty("label").GetString());
+        var envoyId = option.GetProperty("value").GetProperty("blocker_id").GetString()!;
+        var attackerId = option.GetProperty("value").GetProperty("attacker_id").GetString()!;
+        var actionId = declare.Action.GetProperty("id").GetString()!;
+        var logLength = session.GetProperty("actionLog").GetArrayLength();
+        var lifeBefore = Life(session, "p1");
+
+        (object Choices, string Reason)[] cases =
+        [
+            (new { blockers = new[] { new { blocker_id = envoyId, attacker_id = envoyId } } }, RulesErrorCodes.UnknownAttacker),
+            (new { attackers = Array.Empty<object>() }, RulesErrorCodes.UnexpectedActionArgs),
+        ];
+        foreach (var (choices, reason) in cases)
+        {
+            using var response = await ActAsync(browser, sessionId, StateHash(session), actionId, choices: choices);
+            using var problem = await ProblemAsync(response, (HttpStatusCode)422, PlaytestProblemTypes.ActionRejected);
+            Assert.Equal(reason, problem.RootElement.GetProperty(PlaytestProblemTypes.ReasonMember).GetString());
+        }
+
+        Assert.Equal(StateHash(session), host.State(sessionId).StateHash);
+        Assert.Equal(logLength, host.State(sessionId).ActionLog.Count);
+
+        session = await UntilHumanChoiceAsync(browser, await AppliedAsync(await ActAsync(
+            browser,
+            sessionId,
+            StateHash(session),
+            actionId,
+            choices: new { blockers = new[] { option.GetProperty("value") } })));
+        Assert.Equal(
+            RulesValue.Map([("blockers", RulesValue.List([RulesValue.Map([("blocker_id", envoyId), ("attacker_id", attackerId)])]))]),
+            host.State(sessionId).ActionLog[logLength].EngineInput);
+
+        // Both Envoys are 2/2 commanders: each is dealt 2 damage and stays on the battlefield,
+        // because the rules library defers a commander's death (commander replacement is not
+        // modeled; event `state_based_action_deferred`).
+        Assert.Equal("complete", session.GetProperty("table").GetProperty("combatPhase").GetString());
+        Assert.Equal(lifeBefore, Life(session, "p1"));
+        Assert.Equal(2, BattlefieldDamage(session, "p1", HumanCommander));
+        Assert.Equal(2, BattlefieldDamage(session, "p2", "Gruul Envoy"));
+        AssertReplays(host, sessionId);
+    }
+
+    /// <summary>
+    /// Plays the human on a library of Forests until it has a legal action of
+    /// <paramref name="type"/> with a published option: it plays a land whenever it can, and in
+    /// its own precombat main phase with an empty stack taps a Forest and casts Simic Envoy from
+    /// the command zone; otherwise it acts passively, declaring no attackers or blockers.
+    /// </summary>
+    private static async Task<(JsonElement Session, JsonElement Action)> UntilCommanderActionAsync(
+        AccountBrowser browser,
+        JsonElement session,
+        string type)
+    {
+        for (var guard = 0; guard < 200; guard++)
+        {
+            var actions = session.GetProperty("legalActions").EnumerateArray().ToArray();
+            var wanted = actions.FirstOrDefault(action =>
+                action.GetProperty("type").GetString() == type &&
+                action.GetProperty("inputs").EnumerateArray().Any(static input => input.GetProperty("options").GetArrayLength() > 0));
+            if (wanted.ValueKind == JsonValueKind.Object)
+            {
+                return (session, wanted.Clone());
+            }
+
+            var next = Find(actions, "play_land")
+                ?? Find(actions, "cast_spell", HumanCommander)
+                ?? (CommanderWaits(session) ? Find(actions, "activate_mana_ability", "Forest") : null)
+                ?? PassiveOrder.Select(passiveType => Find(actions, passiveType)).First(static action => action is not null)!.Value;
+            Assert.All(next.GetProperty("inputs").EnumerateArray(), static input => Assert.False(input.GetProperty("required").GetBoolean()));
+            var applied = await AppliedAsync(await ActAsync(browser, SessionId(session), StateHash(session), next.GetProperty("id").GetString()!));
+            session = await UntilHumanChoiceAsync(browser, applied);
+        }
+
+        Assert.Fail($"p1 never had a {type} action with a published option.");
+        return default;
+    }
+
+    /// <summary>The damage marked on the named permanent on <paramref name="playerId"/>'s battlefield.</summary>
+    private static int BattlefieldDamage(JsonElement session, string playerId, string name) =>
+        Player(session, playerId).GetProperty("battlefield").EnumerateArray()
+            .Single(permanent => permanent.GetProperty("card").GetProperty("name").GetString() == name)
+            .GetProperty("card").GetProperty("damage").GetInt32();
+
+    /// <summary>True in the human's own precombat main phase, with an empty stack, while Simic Envoy is still in its command zone.</summary>
+    private static bool CommanderWaits(JsonElement session)
+    {
+        var table = session.GetProperty("table");
+        return table.GetProperty("activePlayerId").GetString() == "p1" &&
+            table.GetProperty("step").GetString() == "precombat_main" &&
+            table.GetProperty("stack").GetArrayLength() == 0 &&
+            Player(session, "p1").GetProperty("command").EnumerateArray().Any(static card => card.GetProperty("name").GetString() == HumanCommander);
+    }
+
+    /// <summary>The first action of <paramref name="type"/>, about <paramref name="objectName"/> when one is given.</summary>
+    private static JsonElement? Find(JsonElement[] actions, string type, string? objectName = null)
+    {
+        foreach (var action in actions)
+        {
+            if (action.GetProperty("type").GetString() == type &&
+                (objectName is null || action.GetProperty("objectName").GetString() == objectName))
+            {
+                return action;
+            }
+        }
+
+        return null;
+    }
+
+    private static JsonElement Player(JsonElement session, string playerId) =>
+        session.GetProperty("players").EnumerateArray().Single(player => player.GetProperty("playerId").GetString() == playerId);
+
+    private static long Life(JsonElement session, string playerId) => Player(session, playerId).GetProperty("life").GetInt64();
+
+    /// <summary>
     /// A host whose human library is <paramref name="land"/> and <paramref name="other"/>, twenty
     /// each, against the session port's land-play opponents, on a pinned seed.
     /// </summary>
@@ -308,6 +612,38 @@ public sealed class PlaytestHttpCommandTests
 
         Assert.Fail($"p1 never had a {type} action about {objectName}.");
         return default;
+    }
+
+    /// <summary>
+    /// The real opponent policy, except that a seat attacks the human with every creature that
+    /// can, so the human has a block to declare.
+    /// </summary>
+    private sealed class AttackingPolicy(IPlaytestOpponentPolicy inner) : IPlaytestOpponentPolicy
+    {
+        public RulesResult<PlaytestAiDecision> Choose(PlaytestAiDecisionContext context)
+        {
+            ArgumentNullException.ThrowIfNull(context);
+            var declare = context.LegalActions.FirstOrDefault(static action => action.Type == "declare_attackers");
+            var rows = declare?.Inputs
+                .Where(static input => input.Key == "attackers")
+                .SelectMany(static input => input.Options)
+                .Where(static option => option.Value is RulesMap map &&
+                    map.Entries.TryGetValue("defending_player_id", out var defender) &&
+                    defender is RulesText { Value: "p1" })
+                .Select(static option => option.Value)
+                .ToImmutableArray() ?? [];
+            if (declare is null || rows.IsEmpty)
+            {
+                return inner.Choose(context);
+            }
+
+            return RulesResult.Success(new PlaytestAiDecision(
+                context.PlayerId,
+                declare.Id,
+                "attack_the_human",
+                450,
+                RulesValue.Map([("attackers", RulesValue.List(rows))])));
+        }
     }
 
     /// <summary>An opponent policy whose first decision keeps the opening hand and whose second fails.</summary>
