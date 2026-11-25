@@ -274,7 +274,7 @@ test('import reports source rows with a missing parent by table and refuses befo
   assert.ok(!raw.calls.some((call) => call.kind === 'stream'))
 })
 
-test('import refuses a rehearsal run into grimoire-app, any other destination, pending groups, and a run that was cleaned up', async () => {
+test('import refuses a rehearsal run into grimoire-app, any other destination, an unknown group, and a run that was cleaned up', async () => {
   const rehearsal = await restored({}, { rehearsal: true, rehearsalUser: 'owner@example.test', destination: 'validate' })
   rehearsal.world.project = 'grimoire-app'
   await assert.rejects(
@@ -285,9 +285,13 @@ test('import refuses a rehearsal run into grimoire-app, any other destination, p
   await refusal(importGroup({ group: 'identity', destination: 'grimoire' }, session(context.world, context.handler, context.root).deps), 'destination_not_allowed')
   await refusal(importGroup({ group: 'identity', destination: 'grimoire-app-db' }, session(context.world, context.handler, context.root).deps), 'destination_not_allowed')
   await assert.rejects(
-    importGroup({ group: 'rules', destination: 'validate' }, session(context.world, context.handler, context.root).deps),
-    /group rules is pending; migrate-commander-playtesting adds it/,
+    importGroup({ group: 'rulings', destination: 'validate' }, session(context.world, context.handler, context.root).deps),
+    /unknown group "rulings"; groups: identity, catalog, collection, decks, banlists, analytics, rules/,
   )
+  // A group a later change will add names its owner.
+  const later = session(context.world, context.handler, context.root).deps
+  later.map = { ...later.map, pending: [{ source: 'trade_offers', group: 'trades', owner: 'migrate-trades' }] }
+  await assert.rejects(importGroup({ group: 'trades', destination: 'validate' }, later), /group trades is pending; migrate-trades adds it/)
   await cleanup({}, session(context.world, context.handler, context.root).deps)
   await assert.rejects(importGroup({ group: 'identity', destination: 'validate' }, session(context.world, context.handler, context.root).deps), /was cleaned up/)
 })
@@ -683,6 +687,10 @@ const ANALYTICS_COUNTS = {
   'public.collection_value_snapshot_positions': 6,
   'public.product_events': 4,
 }
+const RULES_COUNTS = {
+  'public.mtg_rulesets': 3,
+  'public.mtg_rule_entries': 12,
+}
 const REHEARSAL = { rehearsal: true, rehearsalUser: 'owner@example.test', destination: 'validate' }
 /** A call that creates a scratch object or restores into one. */
 const RESTORE_CALLS = (call) =>
@@ -691,7 +699,7 @@ const RESTORE_CALLS = (call) =>
 /** The owner's first run: identity, catalog, and collection imported and verified from one backup, then cleaned up. */
 async function firstGroupsCleaned({ rehearsal = false } = {}) {
   const { world, handler } = fakeWorld()
-  Object.assign(world.counts, DECK_COUNTS, ANALYTICS_COUNTS)
+  Object.assign(world.counts, DECK_COUNTS, ANALYTICS_COUNTS, RULES_COUNTS)
   const first = session(world, handler)
   const raws = [first.raw]
   const next = () => {
@@ -732,7 +740,7 @@ test('a cleaned run is restored again from its kept dump, and the later groups i
   assert.ok(!raw.calls.some(touchesSource), 'restoring again never touches the source')
   assert.ok(logs.some((line) => /Restored again from the kept dump for the groups not yet imported into grimoire-validate/.test(line)))
 
-  for (const group of ['decks', 'banlists', 'analytics']) {
+  for (const group of ['decks', 'banlists', 'analytics', 'rules']) {
     const step = session(context.world, context.handler, context.root)
     const record = await importGroup({ group, destination: 'validate' }, step.deps)
     assert.equal(record.run, STAMP, group)
@@ -746,6 +754,7 @@ test('a cleaned run is restored again from its kept dump, and the later groups i
     collection_value_snapshot_positions: 6,
     product_events: 4,
   })
+  assert.deepEqual(deps.store.readRecord('imported', MARKER_ID, 'rules').rows, { mtg_rulesets: 3, mtg_rule_entries: 12 })
 
   // Restored again, the run is no longer cleaned: restore-test refuses it until cleanup runs.
   await refusal(restoreTest({ destination: 'validate' }, context.next()), 'step_order')
@@ -783,6 +792,7 @@ test('restoring a cleaned run again needs --destination, and each refusal change
         store.writeRecord('imported', MARKER_ID, 'decks', { group: 'decks', run: STAMP, state: 'imported' })
         store.writeRecord('imported', MARKER_ID, 'banlists', { group: 'banlists', run: STAMP, state: 'imported' })
         store.writeRecord('imported', MARKER_ID, 'analytics', { group: 'analytics', run: STAMP, state: 'imported' })
+        store.writeRecord('imported', MARKER_ID, 'rules', { group: 'rules', run: STAMP, state: 'imported' })
       },
       'step_order',
       /every mapped group is already imported into the destination/,
@@ -810,6 +820,7 @@ test('restoring a cleaned run again needs --destination, and each refusal change
   store.removeRecord('imported', MARKER_ID, 'decks')
   store.removeRecord('imported', MARKER_ID, 'banlists')
   store.removeRecord('imported', MARKER_ID, 'analytics')
+  store.removeRecord('imported', MARKER_ID, 'rules')
   writeFileSync(store.runFile(STAMP, 'source.dump'), '')
   const { deps, raw } = session(context.world, context.handler, context.root)
   await refusal(restoreTest({ destination: 'validate' }, deps), 'dump_changed')

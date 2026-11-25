@@ -36,6 +36,12 @@
       "owner": "migrate-analytics",
       "shape": { "from": "shape_versions", "name": "analytics", "version": "v1" },
       "missingParents": "refuse"
+    },
+    "rules": {
+      "parents": [],
+      "owner": "migrate-commander-playtesting",
+      "shape": { "from": "shape_versions", "name": "rules", "version": "v1" },
+      "missingParents": "refuse"
     }
   },
   "tables": [
@@ -491,12 +497,57 @@
       "references": [
         { "column": "user_id", "table": "users", "parentColumn": "id", "deleteAction": "cascade" }
       ]
+    },
+    {
+      "group": "rules",
+      "source": "mtg_rulesets",
+      "app": "mtg_rulesets",
+      "key": ["id"],
+      "columns": [
+        ["id", "id"],
+        ["rules_version", "rules_version"],
+        ["effective_date", "effective_date"],
+        ["source_kind", "source_kind"],
+        ["source_uri", "source_uri"],
+        ["source_sha256", "source_sha256"],
+        ["parser_version", "parser_version"],
+        ["status", "status"],
+        ["rule_count", "rule_count"],
+        ["heading_count", "heading_count"],
+        ["error_summary", "error_summary"],
+        ["ingested_at", "ingested_at"],
+        ["inserted_at", "inserted_at"],
+        ["updated_at", "updated_at"]
+      ],
+      "dropped": [],
+      "appOnly": [],
+      "references": []
+    },
+    {
+      "group": "rules",
+      "source": "mtg_rule_entries",
+      "app": "mtg_rule_entries",
+      "key": ["id"],
+      "columns": [
+        ["id", "id"],
+        ["ruleset_id", "ruleset_id"],
+        ["number", "number"],
+        ["parent_number", "parent_number"],
+        ["title", "title"],
+        ["depth", "depth"],
+        ["order_index", "order_index"],
+        ["entry_digest", "entry_digest"],
+        ["inserted_at", "inserted_at"],
+        ["updated_at", "updated_at"]
+      ],
+      "dropped": [],
+      "appOnly": [],
+      "references": [
+        { "column": "ruleset_id", "table": "mtg_rulesets", "parentColumn": "id", "deleteAction": "cascade" }
+      ]
     }
   ],
-  "pending": [
-    { "source": "mtg_rulesets", "group": "rules", "owner": "migrate-commander-playtesting" },
-    { "source": "mtg_rule_entries", "group": "rules", "owner": "migrate-commander-playtesting" }
-  ],
+  "pending": [],
   "skipped": [
     { "source": "users_tokens", "reason": "sessions and one-time links; users sign in again" },
     { "prefix": "oauth_", "reason": "the app declares its clients from configuration and issues its own tokens" },

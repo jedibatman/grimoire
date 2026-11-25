@@ -55,7 +55,7 @@ test('a cleaned run is restored again only with --destination, for a database ho
   assert.deepEqual(checkStepOrder('restore-test', { run: cleaned, destination: 'app', records: { imported: { ...first, decks: { run: '20261125T100000Z' } } }, map }), [
     'the destination holds group decks from run 20261125T100000Z, not 20261124T100000Z',
   ])
-  const everything = { ...first, decks: { run: cleaned.stamp }, banlists: { run: cleaned.stamp }, analytics: { run: cleaned.stamp } }
+  const everything = { ...first, decks: { run: cleaned.stamp }, banlists: { run: cleaned.stamp }, analytics: { run: cleaned.stamp }, rules: { run: cleaned.stamp } }
   assert.match(checkStepOrder('restore-test', { run: cleaned, destination: 'app', records: { imported: everything }, map })[0], /every mapped group is already imported/)
 
   const rehearsal = { ...cleaned, rehearsal: { email: 'owner@example.test', destination: 'validate' } }

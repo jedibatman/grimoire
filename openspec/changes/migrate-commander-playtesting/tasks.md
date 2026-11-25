@@ -50,7 +50,7 @@ Status: re-scoped 2026-11-24 (design "Re-scope (2026-11-24)"); task 1.6 reviews 
 
 ## 7. One-Time Import Of The `rules` Group (Orchestrator And Owner)
 
-- [ ] 7.1 Orchestrator, after decks task 7.1 and task 3.7: add the `rules` group (`mtg_rulesets`, `mtg_rule_entries`; no parents; shape `rules` v1; every column copied) to `tools/data-import/tables.json` and `README.md`, and pass the tool's tests (design Decision 16)
+- [x] 7.1 Orchestrator, after decks task 7.1 and task 3.7: add the `rules` group (`mtg_rulesets`, `mtg_rule_entries`; no parents; shape `rules` v1; every column copied) to `tools/data-import/tables.json` and `README.md`, and pass the tool's tests (design Decision 16)
 - [ ] 7.2 Orchestrator: rehearse the `rules` import into `grimoire-validate` from a restored copy of the owner's kept backup; counts and digests match
 - [ ] 7.3 Owner-operated, after 7.2, the rules step on `main`, and the owner's explicit go-ahead, and before any `rules-ingest` against `grimoire-app`: import and verify the `rules` group (or record the owner's decision to skip it, design OD-3)
 - [ ] 7.4 Orchestrator (umbrella Decisions 2 and 5): confirm the owner has imported or explicitly skipped the `rules` group before this change archives; nothing is deferred past archive. If this change is the last import-owning change to archive, delete `tools/data-import/`, add the REMOVED "One-Time Data Import" delta, and remove or rewrite the tool's other references: the `delivery-and-operability` naming-guard bullet and stack sentence that name it, its scan entry in `scripts/naming/terms.json`, and its case in `scripts/naming/cases.json`
