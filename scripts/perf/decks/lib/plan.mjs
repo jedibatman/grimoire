@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-import { PROTECTED_PROJECT, VALIDATE_PROFILE } from '../../../stack/stack.mjs'
+import { VALIDATE_PROFILE } from '../../../stack/stack.mjs'
 import { requireTmpOut, selectWorkloads, validateOrigin } from '../../lib/cli.mjs'
 import { PERF_PROJECT } from '../../lib/docker.mjs'
 
@@ -30,7 +30,7 @@ export function loadJson(path) {
 /**
  * Throws unless `project`, and every project variable set in `env`, is `grimoire-validate`.
  * The client signs users in, creates decks, and reads the catalog, so it never reaches the
- * day-to-day `grimoire-app` project or the protected `grimoire` project.
+ * day-to-day `grimoire-app` project, which holds the owner's real data.
  */
 export function requirePerfProject(project, env = {}) {
   const named = [['--project', project], ...PROJECT_VARIABLES.map((name) => [name, env[name]]).filter(([, value]) => value !== undefined && value !== '')]
@@ -38,9 +38,8 @@ export function requirePerfProject(project, env = {}) {
     if (value === PERF_PROJECT) {
       continue
     }
-    const protectedNote = value === PROTECTED_PROJECT ? `; ${PROTECTED_PROJECT} is the protected project and is never used` : ''
     throw new Error(
-      `Refusing Compose project ${JSON.stringify(String(value))} from ${source}: the deck performance client runs only against ${PERF_PROJECT}${protectedNote}.`,
+      `Refusing Compose project ${JSON.stringify(String(value))} from ${source}: the deck performance client runs only against ${PERF_PROJECT}.`,
     )
   }
   return PERF_PROJECT

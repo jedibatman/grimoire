@@ -66,7 +66,7 @@ Request and lifecycle logs SHALL be structured JSON containing UTC time, severit
 - **THEN** the 1500-range completion event carries the audit id, job id, counts, and elapsed time and names the file only by its base name, without its directory or contents
 
 ### Requirement: Local Reset and Recovery Boundaries
-The repository SHALL document a one-command reset, `pnpm reset`, and a non-destructive stop, `pnpm stop`. Reset automation MUST affect only the selected profile's Compose project (by default `grimoire-app`): its containers, including the worker, and its `-pgdata` and `-catalog-cache` volumes (`grimoire-app-pgdata` and `grimoire-app-catalog-cache` by default). It MUST leave the host import directory unchanged and MUST refuse to delete an externally selected volume or any volume of the owner's `grimoire` Compose project, including `grimoire_postgres-data`. The repository SHALL document the recovery commands `pnpm catalog:bootstrap [--force]`, `pnpm catalog:sync [--force] [--from-file …] [--sets-from-file …]`, and `pnpm jobs list|retry|cancel|run-schedule`. Each MUST run against the selected profile's Compose project (by default `grimoire-app`) and its `grimoire` database only, and MUST NOT touch the owner's `grimoire` Compose project, its database, or its volumes. Rolling back a code change SHALL require only checking out the previous revision and running `pnpm start`; when that revision's shape manifests differ, `migrate` refuses the database rather than alter it, and the owner restores a backup taken under that revision instead (the backups that `pnpm reset --discard-data` writes to `.tmp/backups/`). Every write lands in the `grimoire-app-pgdata` volume, so neither path touches the owner's `grimoire` project.
+The repository SHALL document a one-command reset, `pnpm reset`, and a non-destructive stop, `pnpm stop`. Reset automation MUST affect only the selected profile's Compose project (by default `grimoire-app`): its containers, including the worker, and its `-pgdata` and `-catalog-cache` volumes (`grimoire-app-pgdata` and `grimoire-app-catalog-cache` by default). It MUST leave the host import directory unchanged and MUST refuse to delete an externally selected volume or any volume other than the selected profile's own. The repository SHALL document the recovery commands `pnpm catalog:bootstrap [--force]`, `pnpm catalog:sync [--force] [--from-file …] [--sets-from-file …]`, and `pnpm jobs list|retry|cancel|run-schedule`. Each MUST run against the selected profile's Compose project (by default `grimoire-app`) and its `grimoire` database only. Rolling back a code change SHALL require only checking out the previous revision and running `pnpm start`; when that revision's shape manifests differ, `migrate` refuses the database rather than alter it, and the owner restores a backup taken under that revision instead (the backups that `pnpm reset --discard-data` writes to `.tmp/backups/`). Every write lands in the `grimoire-app-pgdata` volume, so neither path touches another Compose project.
 
 A database that holds no user is disposable. In the `app` profile, `pnpm reset` and every other command that deletes the `grimoire-app-pgdata` volume MUST first check for users: a missing volume holds none; otherwise the command MUST start only the `db` service on the existing volume, whether or not the stack was running, and count the rows in `users`, where a missing `grimoire` database or `users` table also counts as none. When there is any row, such as the owner's imported data or a local sign-up, the command MUST refuse before deleting anything unless the run passes `--discard-data`. With that flag, the command MUST first write a `pg_dump` custom-format backup of the `grimoire` database to `.tmp/backups/` with a UTC timestamp in its name, confirm that the file is non-empty, and print its path, and MUST refuse without deleting anything when it cannot. The check MUST fail closed: when `db` cannot start or the count query fails for any other reason, the command MUST refuse, and only `--discard-data --no-backup` MAY delete the volume then, without a backup. The `validate` profile, whose data is always disposable, has no users check. The repository SHALL document restoring a backup into a new volume, followed by the identity preflight and the re-stamp run.
 
@@ -80,7 +80,7 @@ A database that holds no user is disposable. In the `app` profile, `pnpm reset` 
 
 #### Scenario: Run recovery commands against the application project only
 - **WHEN** a developer runs `pnpm catalog:bootstrap`, `pnpm catalog:sync`, or `pnpm jobs` with any documented option
-- **THEN** the command runs in the `grimoire-app` Compose project against the `grimoire` database, and the owner's `grimoire` Compose project, database, and volumes are unchanged
+- **THEN** the command runs in the `grimoire-app` Compose project against the `grimoire` database, and no other Compose project's containers or volumes change
 
 #### Scenario: Fire a registered schedule on demand
 - **WHEN** a developer runs `pnpm jobs run-schedule daily-signal` against a started stack
@@ -116,7 +116,7 @@ A database that holds no user is disposable. In the `app` profile, `pnpm reset` 
 
 #### Scenario: Roll back a code change
 - **WHEN** a developer checks out the previous revision and runs `pnpm start`
-- **THEN** the stack starts on the existing database, or `migrate` refuses a database whose shape that revision does not match without altering it, and the owner's `grimoire_postgres-data` volume is unchanged
+- **THEN** the stack starts on the existing database, or `migrate` refuses a database whose shape that revision does not match without altering it, and no volume outside the `grimoire-app` project is used
 
 ### Requirement: Collection Diagnostics
 
@@ -138,7 +138,7 @@ The application SHALL emit structured collection diagnostics in a reserved event
 - **THEN** the event names the differing object class and no row data
 
 ### Requirement: Repeatable Local Topology
-The repository SHALL provide a Docker Compose topology in `compose.yml`, under the Compose project `grimoire-app`, containing a PostgreSQL 16 service `db`, a one-shot `migrate` service that runs the migration mode as the migration role, a `web` service, and a `worker` service that runs the `worker` mode from the same image as `web`, under the web role's database identity. Its volumes MUST be `grimoire-app-pgdata` for the database and `grimoire-app-catalog-cache` for the catalog cache. The topology MUST NOT reference the owner's existing `grimoire` Compose project or its data volume `grimoire_postgres-data`. The platform, migration, web, and worker connections MUST all use the application database `grimoire`, and the topology MUST configure no second database connection. The worker MUST mount `grimoire-app-catalog-cache` at its configured `Catalog:CacheDirectory`. The web and worker MUST both mount the repository's `./.tmp/catalog-imports` directory read-only at `/imports`, their `Catalog:ImportDirectory`. The worker's health check MUST check its process, and its stop grace period MUST be 30 seconds. `pnpm start` MUST start the worker with the web service. The clean stack SHALL be reachable at `http://localhost:4100`.
+The repository SHALL provide a Docker Compose topology in `compose.yml`, under the Compose project `grimoire-app`, containing a PostgreSQL 16 service `db`, a one-shot `migrate` service that runs the migration mode as the migration role, a `web` service, and a `worker` service that runs the `worker` mode from the same image as `web`, under the web role's database identity. Its volumes MUST be `grimoire-app-pgdata` for the database and `grimoire-app-catalog-cache` for the catalog cache. The topology MUST NOT reference an external volume or a volume of any other Compose project. The platform, migration, web, and worker connections MUST all use the application database `grimoire`, and the topology MUST configure no second database connection. The worker MUST mount `grimoire-app-catalog-cache` at its configured `Catalog:CacheDirectory`. The web and worker MUST both mount the repository's `./.tmp/catalog-imports` directory read-only at `/imports`, their `Catalog:ImportDirectory`. The worker's health check MUST check its process, and its stop grace period MUST be 30 seconds. `pnpm start` MUST start the worker with the web service. The clean stack SHALL be reachable at `http://localhost:4100`.
 
 The stack script SHALL have two profiles: `app`, the default, with the project, volumes, and ports above, database port `55433`, and image `grimoire-app:local`; and `validate`, described by the Compact Validation Gate. For each profile it SHALL set the Compose project name, volume names, host ports, public origin (including `Identity__Issuer`), and image tag, and `compose.yml` MUST take those values only from required variables with no defaults, so running it any other way fails instead of reaching the `app` profile's volumes or any default project. The stack script MUST set those variables itself, pass them only in the environment of each Compose call it makes, and refuse to run when any of them is already set in its inherited environment, unless it was started by the stack script and the inherited values match its own profile exactly. CI MUST run its Compose log and teardown steps through the stack script and MUST NOT override a profile's image tag or ports. Tools that only need to find the stack's containers, such as the performance tools and the operations evidence, SHALL find them by their Compose labels without running Compose. The `grimoire-app` project holds the owner's data: development tools that write, kill, or reset, such as the performance tools and the operations evidence, and the host-run configuration defaults MUST use the `validate` profile.
 
@@ -146,9 +146,9 @@ The stack script SHALL have two profiles: `app`, the default, with the project, 
 - **WHEN** a developer runs `pnpm start` with no `grimoire-app-pgdata` volume present
 - **THEN** PostgreSQL becomes healthy, the migrations complete once, `web` becomes ready with catalog state `not_ready`, `worker` is running, and the shell is reachable on port 4100
 
-#### Scenario: Leave the owner's existing data alone
+#### Scenario: Use only the project's own volumes
 - **WHEN** the Compose topology starts with default configuration
-- **THEN** it creates or reuses only the `grimoire-app` volumes and does not attach to, delete, migrate, or reset the owner's `grimoire` Compose project, its database, or its `grimoire_postgres-data` volume
+- **THEN** it creates or reuses only the `grimoire-app` volumes and attaches to no external volume or volume of another Compose project
 
 #### Scenario: Start the worker with the web service
 - **WHEN** `pnpm start` brings up the `grimoire-app` project
@@ -196,7 +196,7 @@ The command SHALL print each step's elapsed time and a closing summary of every 
 
 #### Scenario: Verify a clean started stack
 - **WHEN** validation starts the `grimoire-validate` project on clean volumes and runs its stack verification
-- **THEN** readiness reports catalog state `not_ready`, the worker service is running, no database inspection mode exists, and the owner's existing data volume `grimoire_postgres-data` is unchanged
+- **THEN** readiness reports catalog state `not_ready`, the worker service is running, and no database inspection mode exists
 
 #### Scenario: Validate while the application is running
 - **WHEN** `pnpm validate` runs while the `grimoire-app` project is started and its database holds users
@@ -315,3 +315,4 @@ The Compose topology SHALL run exactly one `web` instance, because playtest sess
 #### Scenario: Run a coverage report through the wrapper
 - **WHEN** the operator runs `pnpm playtest:coverage --commander-catalog --json <path>`
 - **THEN** the wrapper writes the report to the host path, and the container writes no file and no database row
+

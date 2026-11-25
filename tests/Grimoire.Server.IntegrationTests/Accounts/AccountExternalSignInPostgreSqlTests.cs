@@ -1278,6 +1278,78 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
     }
 
     /// <summary>
+    /// Renaming a provider's slug while keeping its authority strands the identities stored
+    /// under the old slug: they neither sign in nor link through the new slug, and the stored
+    /// row is left alone. Settings list the identity under its old slug, and once its owner
+    /// unlinks it, the same upstream account links through the new slug.
+    /// </summary>
+    [Fact]
+    public async Task RenamingAProviderSlugStrandsItsLinksUntilUnlinked()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var issuer = await TestOidcIssuer.StartAsync(cancellationToken);
+        const string ownerEmail = "renamed-owner@example.test";
+        issuer.Email = ownerEmail;
+        Guid ownerId;
+        await using (var before = await StartAsync([("alpha", issuer, null)], cancellationToken))
+        {
+            var first = before.Browser();
+            Assert.Equal("/", await RunAsync(before, first, "alpha", cancellationToken));
+            ownerId = Assert.NotNull(await first.SessionUserAsync(cancellationToken));
+        }
+
+        var rowSql = "SELECT concat_ws('|', id, user_id, provider, floor(extract(epoch FROM last_used_at))::bigint) FROM public.external_identities";
+        var stored = await ScalarAsync<string>(rowSql, cancellationToken);
+        Assert.Contains($"|{ownerId}|alpha|", stored, StringComparison.Ordinal);
+
+        // Two minutes on, so a refreshed row would show a later last_used_at.
+        _time.Frozen = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 120);
+        await using var host = await StartAsync([("beta", issuer, null)], settings: null, cancellationToken, reset: false);
+
+        // Sign-in through the renamed slug is refused and creates nothing.
+        var stranger = host.Browser();
+        Assert.Equal("/users/log-in?reason=external-failed", await RunAsync(host, stranger, "beta", cancellationToken));
+        Assert.Null(await stranger.SessionUserAsync(cancellationToken));
+        Assert.Equal(1L, await ScalarAsync<long>("SELECT count(*) FROM public.users", cancellationToken));
+        Assert.Equal(stored, await ScalarAsync<string>(rowSql, cancellationToken));
+
+        // The owner signs in another way; settings list the identity under its old slug.
+        var owner = host.Browser();
+        Assert.Equal(ownerId, await owner.SignInAsync(_mailer, ownerEmail, cancellationToken));
+        Guid identityId;
+        using (var settings = await SendAsync(owner, HttpMethod.Get, SettingsPath, cancellationToken))
+        {
+            using var json = JsonDocument.Parse(await settings.Content.ReadAsStringAsync(cancellationToken));
+            var identity = Assert.Single(json.RootElement.GetProperty("identities").EnumerateArray().ToArray());
+            Assert.Equal("alpha", identity.GetProperty("provider").GetString());
+            Assert.Equal("alpha", identity.GetProperty("label").GetString());
+            identityId = identity.GetProperty("id").GetGuid();
+            Assert.Equal(
+                ["beta"],
+                json.RootElement.GetProperty("linkableProviders").EnumerateArray().Select(static provider => provider.GetProperty("slug").GetString()));
+        }
+
+        // Linking the same upstream account through the renamed slug is refused.
+        await owner.FetchAntiforgeryAsync(cancellationToken);
+        Assert.Equal("/users/settings?reason=external-link-failed", await RunAsync(host, owner, "beta", cancellationToken, link: true));
+        Assert.Equal(stored, await ScalarAsync<string>(rowSql, cancellationToken));
+        Assert.Equal(2, _logs.Entries.Count(static entry => entry.EventId.Id == 1416 && Equals(entry.Properties["outcome"], "provider_mismatch")));
+
+        // After the owner unlinks it, the same upstream account links through the new slug.
+        using (var unlinked = await SendAsync(owner, HttpMethod.Delete, $"/app-api/account/external-identities/{identityId}", cancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, unlinked.StatusCode);
+        }
+
+        await owner.FetchAntiforgeryAsync(cancellationToken);
+        Assert.Equal("/users/settings?reason=external-linked", await RunAsync(host, owner, "beta", cancellationToken, link: true));
+        Assert.Equal(1L, await ScalarAsync<long>(
+            $"SELECT count(*) FROM public.external_identities WHERE user_id = '{ownerId}' AND provider = 'beta' AND issuer = '{issuer.Authority}'",
+            cancellationToken));
+        Assert.Equal(1L, await ScalarAsync<long>("SELECT count(*) FROM public.external_identities", cancellationToken));
+    }
+
+    /// <summary>
     /// The handler redeems the code and validates the token response for every client
     /// authentication method: a wrong nonce, a wrong <c>azp</c> on a multi-audience token,
     /// and a wrong <c>at_hash</c> all fail.

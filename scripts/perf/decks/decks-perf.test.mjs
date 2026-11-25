@@ -67,7 +67,7 @@ describe('arguments and the project refusal', () => {
     assert.equal(requirePerfProject('grimoire-validate', {}), 'grimoire-validate')
     assert.equal(requirePerfProject('grimoire-validate', { COMPOSE_PROJECT_NAME: 'grimoire-validate', GRIMOIRE_PROJECT: '' }), 'grimoire-validate')
     assert.throws(() => requirePerfProject('grimoire-app', {}), /Refusing Compose project "grimoire-app" from --project/u)
-    assert.throws(() => requirePerfProject('grimoire', {}), /protected project/u)
+    assert.throws(() => requirePerfProject('grimoire', {}), /runs only against grimoire-validate/u)
     assert.throws(() => requirePerfProject('other', {}), /runs only against grimoire-validate/u)
     assert.throws(() => requirePerfProject('grimoire-validate', { COMPOSE_PROJECT_NAME: 'grimoire-app' }), /from COMPOSE_PROJECT_NAME/u)
     assert.throws(() => requirePerfProject('grimoire-validate', { GRIMOIRE_PROJECT: 'grimoire-app' }), /from GRIMOIRE_PROJECT/u)
@@ -133,7 +133,7 @@ describe('arguments and the project refusal', () => {
     try {
       for (const [args, extra, pattern] of [
         [['--out', '.tmp/x.json', '--project', 'grimoire-app'], {}, /Refusing Compose project "grimoire-app"/u],
-        [['--out', '.tmp/x.json'], { COMPOSE_PROJECT_NAME: 'grimoire' }, /protected project/u],
+        [['--out', '.tmp/x.json'], { COMPOSE_PROJECT_NAME: 'grimoire' }, /runs only against grimoire-validate/u],
         [['--out', '.tmp/x.json', '--base-url', 'http://localhost:4100'], {}, /grimoire-validate web origin/u],
         [['--out', 'x.json'], {}, /outside .*\.tmp/u],
         [[], {}, /usage: perf\.mjs/u],

@@ -75,9 +75,8 @@
 // set in this process's environment is refused unless a parent stack.mjs set it for the
 // same profile. Reset and validate also require the local default Docker context, and
 // every start checks that the resolved configuration still names only the profile's
-// project, volumes, ports, image, and database. The owner's Compose project `grimoire`
-// (volume grimoire_postgres-data) is never touched; verify only reads its volume metadata.
-// Nothing here deletes or rewrites the host import directory.
+// project, volumes, ports, image, and database. Nothing here deletes or rewrites the host
+// import directory.
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -197,10 +196,6 @@ export function stackVolumes(profile = activeProfile) {
 /** Host directory, relative to the repository, that web and worker mount read-only. */
 export const IMPORT_DIRECTORY = join('.tmp', 'catalog-imports')
 export const IMPORT_MOUNT_PATH = '/imports'
-/** The owner's own Compose project, its database container, and its data volume. */
-export const PROTECTED_PROJECT = 'grimoire'
-export const PROTECTED_CONTAINER = 'grimoire-db-1'
-export const PROTECTED_VOLUME = 'grimoire_postgres-data'
 /** Where `reset --discard-data` writes its pg_dump backups. */
 export const BACKUP_DIRECTORY = join('.tmp', 'backups')
 export const RUNTIME_UID = '1654'
@@ -284,19 +279,17 @@ export function compareSeedBundles(committed, inImage) {
   }
   return problems
 }
-const STATE_DIRECTORY = join(repositoryRoot, '.tmp', 'stack')
-const PROTECTED_BASELINE = join(STATE_DIRECTORY, 'protected-volume-baseline.json')
 
 // ---------------------------------------------------------------------------
 // Pure guards (unit-tested in stack.test.mjs)
 // ---------------------------------------------------------------------------
 
 /**
- * Volume names a reset must never delete, whatever the configuration says: the owner's
- * `grimoire_` volumes always, and in the validate profile every `grimoire-app-` volume too.
+ * Volume names a reset must never delete, whatever the configuration says: a missing name
+ * always, and in the validate profile every `grimoire-app-` volume, which holds the owner's data.
  */
 export function isDeniedVolumeName(name, profile = activeProfile) {
-  if (typeof name !== 'string' || name === PROTECTED_VOLUME || name.startsWith('grimoire_')) {
+  if (typeof name !== 'string') {
     return true
   }
   return profile.name === VALIDATE_PROFILE.name && name.startsWith(`${PROFILES.app.project}-`)
@@ -405,9 +398,6 @@ export function checkComposeConfig(config, { root = repositoryRoot, profile = ac
   for (const [serviceName, service] of Object.entries(config?.services ?? {})) {
     for (const mount of service?.volumes ?? []) {
       problems.push(...checkServiceMount(serviceName, mount, root))
-      if (typeof mount?.source === 'string' && mount.source.includes(PROTECTED_VOLUME)) {
-        problems.push(`service ${serviceName} references ${PROTECTED_VOLUME}`)
-      }
     }
   }
 
@@ -963,14 +953,6 @@ function psql(database, query, options = {}) {
 // Commands
 // ---------------------------------------------------------------------------
 
-// Read-only snapshot of the owner's volume identity at each start, so verify can prove
-// the start/verify window left it alone.
-function recordProtectedBaseline() {
-  const identity = volumeIdentity(inspectVolume(PROTECTED_VOLUME))
-  mkdirSync(STATE_DIRECTORY, { recursive: true })
-  writeFileSync(PROTECTED_BASELINE, `${JSON.stringify(identity, null, 2)}\n`)
-}
-
 /**
  * Creates the host import directory before Compose binds it, so it exists and stays owned
  * by the developer (Docker would otherwise create it as root). Refuses a symbolic link
@@ -999,7 +981,6 @@ export function ensureImportDirectory(root = repositoryRoot) {
 export async function start({ noBuild }) {
   guardConfiguration()
   ensureImportDirectory()
-  recordProtectedBaseline()
   if (!noBuild) {
     compose(['build', 'web'])
   }
@@ -1456,7 +1437,6 @@ export async function verify() {
   }
 
   guardConfiguration()
-  const protectedBefore = volumeIdentity(inspectVolume(PROTECTED_VOLUME))
   const { baseUrl, image, cacheVolume } = activeProfile
   const web = containerId('web')
   const worker = containerId('worker')
@@ -1824,29 +1804,6 @@ export async function verify() {
     const rerun = compose(['run', '--rm', '--no-deps', 'migrate'], { capture: true, allowFailure: true })
     expect(rerun.status === 0, `rerun exited ${rerun.status}`)
   })
-
-  await check(
-    `owner volume ${PROTECTED_VOLUME} keeps its name, mountpoint, and CreatedAt, and no stack container mounts it (metadata only)`,
-    () => {
-      const after = volumeIdentity(inspectVolume(PROTECTED_VOLUME))
-      if (!protectedBefore && !after) {
-        return 'not present on this machine'
-      }
-      expect(JSON.stringify(after) === JSON.stringify(protectedBefore), 'changed during verify')
-      if (existsSync(PROTECTED_BASELINE)) {
-        const baseline = JSON.parse(readFileSync(PROTECTED_BASELINE, 'utf8'))
-        expect(JSON.stringify(after) === JSON.stringify(baseline), 'changed since start recorded it')
-      }
-      const projects = new Set(Object.values(PROFILES).map((profile) => profile.project))
-      const users = parseJsonLines(
-        docker(['ps', '--all', '--filter', `volume=${PROTECTED_VOLUME}`, '--format', '{{json .}}'], {
-          capture: true,
-        }).stdout,
-      ).filter((container) => projects.has(parseLabels(container.Labels)['com.docker.compose.project']))
-      expect(users.length === 0, `a stack container mounts ${PROTECTED_VOLUME}`)
-      return `CreatedAt ${after.CreatedAt}`
-    },
-  )
 
   const failed = results.filter((result) => !result.ok)
   console.log(`\n${results.length - failed.length}/${results.length} checks passed.`)

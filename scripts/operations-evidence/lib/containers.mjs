@@ -1,12 +1,10 @@
 // Docker wrappers for the evidence harness. Every call names a container by its ID after a
 // fresh `docker inspect` proves it belongs to the grimoire-validate Compose project, so a kill,
 // start, stop, restart, or resource update can never reach the day-to-day grimoire-app project,
-// which holds the owner's data, the owner's protected `grimoire` project (grimoire-db-1), or any
-// other container. Containers are found by their Compose labels, never by `docker compose`.
+// which holds the owner's data, or any other container. Containers are found by their Compose
+// labels, never by `docker compose`.
 import {
   PROFILES,
-  PROTECTED_CONTAINER,
-  PROTECTED_PROJECT,
   SERVICES,
   VALIDATE_PROFILE,
   parseJsonLines,
@@ -21,10 +19,8 @@ export const ONEOFF_LABEL = 'com.docker.compose.oneoff'
 export const PROJECT = VALIDATE_PROFILE.project
 /** The services of compose.yml. */
 export const APP_SERVICES = SERVICES
-/** Containers the harness refuses whatever their labels say. */
-export const DENIED_CONTAINER_NAMES = [PROTECTED_CONTAINER]
-/** The owner's protected project and the day-to-day app project, which holds real data. */
-export const DENIED_PROJECTS = [PROTECTED_PROJECT, PROFILES.app.project]
+/** The day-to-day app project, which holds the owner's real data. */
+export const DENIED_PROJECTS = [PROFILES.app.project]
 export const CONTAINER_PREFIX = `${PROJECT}-`
 
 /** Docker inspect `Name` carries a leading slash. */
@@ -35,7 +31,7 @@ export function containerName(inspect) {
 /**
  * Problems that make `inspect` (one element of `docker inspect` output) unusable for the
  * harness: it must be a long-lived (not one-off) container of service `service` in the
- * grimoire-validate project, named with the project prefix, and never a denied name or project.
+ * grimoire-validate project, named with the project prefix, and never a denied project.
  */
 export function checkAppContainer(inspect, { service } = {}) {
   const problems = []
@@ -44,9 +40,6 @@ export function checkAppContainer(inspect, { service } = {}) {
   }
   const labels = parseLabels(inspect.Config?.Labels)
   const name = containerName(inspect)
-  if (DENIED_CONTAINER_NAMES.includes(name)) {
-    problems.push(`container ${name} is denied`)
-  }
   if (DENIED_PROJECTS.includes(labels[PROJECT_LABEL])) {
     problems.push(`container ${name} belongs to denied project ${labels[PROJECT_LABEL]}`)
   }
