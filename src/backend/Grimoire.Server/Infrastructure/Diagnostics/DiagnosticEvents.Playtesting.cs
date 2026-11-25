@@ -72,10 +72,12 @@ internal static partial class DiagnosticEvents
     private static readonly string[] PlaytestAiPolicyVersions = ["playtester-ai-policy-v1"];
     private static readonly string[] PlaytestCapabilityVersions = ["initial-capabilities-v1"];
     private static readonly string[] RulesIngestSourceKinds = ["file", "url"];
-    private static readonly string[] RulesIngestFailures =
-        ["parse_failed", "fetch_failed", "fetch_timeout", "response_too_large", "http_status"];
+    private static readonly string[] RulesIngestFailures = ["parse_failed"];
     private static readonly string[] RulesIngestRefusals =
-        ["invalid_input", "path_refused", "insecure_url", "duplicate", "unavailable"];
+    [
+        "invalid_input", "path_refused", "insecure_url", "fetch_failed", "fetch_timeout", "response_too_large",
+        "http_status", "duplicate", "unavailable"
+    ];
     private static readonly string[] BanlistIngestRefusals = ["invalid_input", "path_refused", "duplicate", "unavailable"];
     private static readonly string[] PlaytestCoverageModes = ["table", "catalog"];
     private static readonly string[] PlaytestCoverageRefusals =
@@ -433,7 +435,7 @@ internal static partial class DiagnosticEvents
             elapsedMs);
     }
 
-    /// <summary><c>rules-ingest</c> stored nothing: invalid input, a refused path or URL, a duplicate, or unavailable.</summary>
+    /// <summary><c>rules-ingest</c> stored nothing: invalid input, a refused path or URL, a failed fetch, a duplicate, or unavailable.</summary>
     public static void RulesIngestRefused(ILogger logger, string sourceKind, string reason, double elapsedMs)
     {
         var safeSourceKind = OneOf(sourceKind, RulesIngestSourceKinds);

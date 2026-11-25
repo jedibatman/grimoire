@@ -369,6 +369,9 @@ Every deliberate difference from the old app. Everything not listed keeps the ol
 | Capability bundle instant | the epoch at second precision | `DateTimeOffset.UnixEpoch`; same meaning |
 | Ruleset and banlist ingestion | code only | `rules-ingest` and `banlist-ingest`; banlist rows inserted once with precomputed counts |
 | Ruleset URL fetch | no response size limit, `http` allowed, library default timeouts | HTTPS only, 30 seconds, 10 MiB |
+| Repeated rule numbers | a source that repeats a rule number (the contents list of the published rules) fails the insert on the unique `(ruleset_id, number)` index | each number is stored once, from its first line in the source |
+| Ruleset URL with user info | accepted and stored in `source_uri` | refused before any fetch, exit `2` |
+| Unstorable rule entry (a NUL character, or a number or parent over 255 characters) | the insert fails and nothing is stored | failed provenance with the summary `unstorable_rule_entry`, exit `1` |
 | Opponent request messages | a count, duplicate, or non-Commander mistake showed "The selected table cannot be checked." | the specific messages of Decision 6 |
 | Human deck in the start request | checked among the opponent checks | the route's deck, checked first, `404` `deck-not-found` |
 | Banlist fingerprint | a digest whose key order depended on the runtime | the same four inputs in canonical key-sorted JSON, SHA-256, opaque |
