@@ -38,5 +38,8 @@ venv/
 vendor/
 *.log
 coverage/
+# The playtest coverage command's source and tests are code, not coverage output.
+!src/backend/Grimoire.Server/Features/Playtesting/Internal/Coverage/
+!tests/Grimoire.Server.IntegrationTests/Playtesting/Coverage/
 .cache/
 tmp/

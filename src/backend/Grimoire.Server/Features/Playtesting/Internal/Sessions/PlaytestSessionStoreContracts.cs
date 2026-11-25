@@ -141,7 +141,9 @@ internal abstract record PlaytestCommandOutcome<TState, TResult>
 
     /// <summary>
     /// The same command identifier with the same digest was applied before; nothing ran,
-    /// whatever the expected hash. <see cref="Current"/> is the published state.
+    /// whatever the expected hash. <see cref="Current"/> is the published state. It carries
+    /// no result: the replay answer is the current read model with <c>replayed: true</c> and
+    /// no AI steps, built from <see cref="Current"/>.
     /// </summary>
     public sealed record Replayed(TState Current) : PlaytestCommandOutcome<TState, TResult>;
 
@@ -189,7 +191,9 @@ internal interface IPlaytestSessionStore<TState>
     /// gate (a timeout answers <see cref="PlaytestCommandOutcome{TState,TResult}.GateTimeout"/>),
     /// a live entry, the idempotency ledger of the last 16 applied commands, and the expected
     /// state hash; then <paramref name="body"/> runs the remaining checks and decides. A
-    /// result is published only while the entry is still live.
+    /// result is published only while the entry is still live. The session status check
+    /// (check 3) runs inside the body, after the hash: a stale session is removed when it is
+    /// found stale, so a live entry is never stale and the order changes no answer.
     /// </summary>
     Task<PlaytestCommandOutcome<TState, TResult>> ExecuteAsync<TResult>(
         Guid ownerId,

@@ -216,7 +216,7 @@ The AI acts only in response to the human: after each human command and after an
   - **Catalog:** snapshots sorted by case-folded name and then identifier, in a `CatalogManifest` with version `deck-playtest-catalog-v1`.
   - **Capabilities:** `CapabilityBundle.Build(snapshots, "initial-capabilities-v1", includeInitialCapabilities: true, builtAt: DateTimeOffset.UnixEpoch)`. The fixed instant keeps the bundle digest a function of the inputs, so equal tables get equal digests.
   - **Manifests:** the latest ruleset and banlist as `RulesetManifest` and `BanlistManifest`, null when absent.
-- **Fingerprints:** `CanonicalHash.Compute("playtest-deck", …)` over a `RulesValue` map of the deck identifier, format, second-precision `updated_at` as ISO 8601 text, the ordered commanders (Oracle card, exact print or null, position, role), and the positive-quantity mainboard (Oracle card, exact print or null, quantity) in sort-key order; `CanonicalHash.Compute("playtest-session", …)` over the seed, the policy settings (an empty map), the AI policy version, `SnapshotBundle.Digest()`, and the deck fingerprints ordered by deck identifier. Task 2.1 freezes the exact member names in the `Internal/Adapter` contract. The values differ from the old app's term hashes; nothing persisted depends on them (Decision 14).
+- **Fingerprints:** `CanonicalHash.Compute("playtest-deck", …)` over a `RulesValue` map of the deck identifier, format, second-precision `updated_at` as ISO 8601 text, the ordered commanders (Oracle card, exact print or null, position, role), and the positive-quantity mainboard (Oracle card, exact print or null, quantity) in sort-key order; `CanonicalHash.Compute("playtest-session", …)` over the seed, the policy settings (an empty map), the AI policy version, `SnapshotBundle.Digest()`, and the deck fingerprints in seat order (`p1`, then the opponents in request order), so a table with the same decks in other seats gets another fingerprint. Task 2.1 freezes the exact member names in the `Internal/Adapter` contract. The values differ from the old app's term hashes; nothing persisted depends on them (Decision 14).
 - **Why not the Decks content fingerprint:** it covers sideboard and maybeboard and leaves out `updated_at` and `format`, so sideboard edits would stale a session and metadata edits would slip through. The adapter fingerprint keeps the baseline's "relevant mainboard" meaning.
 - **Seed:** 128 bits from `RandomNumberGenerator`, unpadded base64url, generated at start; no request field chooses it (Open Decision OD-2). The rules library's design requires this, because the state hash is public and a guessable seed would reveal every library order.
 
@@ -381,7 +381,7 @@ Every deliberate difference from the old app. Everything not listed keeps the ol
 | --- | --- | --- |
 | 2100–2119 | store: started, ended by reason (`deleted`, `idle_expired`, `lifetime_expired`, `evicted`, `stale`), capacity refusal, sweep; the live count is a field of each, not an event of its own | lane S |
 | 2120–2149 | commands: applied, rejected by reason, state conflict or gate timeout, stale, reused command, replayed, AI advance with steps and stop reason | lanes G and T |
-| 2150–2169 | readiness and start: outcome with blocker counts by scope, request refusal by reason, and playtest unavailable (`PlaytestDependencyUnavailable`, naming the `decks`, `catalog`, or `rules` dependency and its state) | lane R |
+| 2150–2169 | readiness and start: outcome with blocker counts by scope, request refusal by reason, and playtest unavailable (`PlaytestDependencyUnavailable`, naming the browser route, the `decks`, `catalog`, or `rules` dependency, and its state; the ingest and coverage commands report unavailability through their own refusal events instead) | lanes R and T |
 | 2170–2179 | rules shape step: created, verified, refused, ownership refused | lane P |
 | 2180–2189 | `rules-ingest` completed, failed, refused; `banlist-ingest` completed, refused | lane B |
 | 2190–2199 | `playtest-coverage` completed, refused | lane C |
@@ -523,6 +523,8 @@ Each is decided here with its reason; none needs the owner.
 | D-26 | ingest files from the existing `/imports` directory, no new mount | the directory is already mounted read-only on `web`; one less topology change |
 | D-27 | playtesting paths under `rulesPaths`, not an exemption | the code talks about MTG targets for good; every other banned term still applies |
 | D-28 | closed-list deltas ("Explicit Persistence Ownership", "Release-Shaped Image") at archive time | decks and analytics change the same lists first |
+| D-29 | the freeze review (task 2.2) settles: `IPlaytestAdapter.MapFacts` is the one Playtesting facts mapping, used by the adapter and by readiness; a preparation answers `CatalogUnavailable` when the catalog facts or readiness cannot be read; a replayed command answers the current read model with no AI steps; the rules shape events carry the manifest version as an integer | one mapping, one place for every unavailable dependency, and a closed numeric field |
+| D-30 | the AI decision context keeps the session seed | Decision 9 keys every AI tie-break on `SeededRank.Compute(seed, …)`; the policy is server code that never answers the browser, so the seed reaches no viewer |
 
 ## Risks / Trade-offs
 

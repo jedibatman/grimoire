@@ -66,7 +66,7 @@ internal static partial class DiagnosticEvents
     private static readonly string[] PlaytestDependencyRoutes =
     [
         "playtest_setup", "playtest_readiness", "playtest_start", "playtest_read", "playtest_action", "playtest_advance",
-        "playtest_delete", "rules_ingest", "banlist_ingest", "playtest_coverage"
+        "playtest_delete"
     ];
     private static readonly string[] PlaytestUnavailableStates = ["absent", "incompatible"];
     private static readonly string[] PlaytestAiPolicyVersions = ["playtester-ai-policy-v1"];

@@ -30,6 +30,7 @@ internal sealed class PlaytestingModule : IFeatureModule
         services.AddPlaytestReadiness();
         services.AddPlaytestCommands();
         services.AddPlaytestCoverage();
+        services.AddPlaytestHttp();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

@@ -165,4 +165,11 @@ internal interface IPlaytestAdapter
     /// ISO 8601 text, the ordered commanders, and the ordered positive-quantity mainboard.
     /// </summary>
     string DeckFingerprint(PlaytestDeck deck);
+
+    /// <summary>
+    /// The library facts of one catalog facts record: the one Playtesting mapping, which
+    /// <see cref="Build"/> uses for the bundle and readiness uses for the explicit-input
+    /// validation form. Its member-completeness and Decks-equality tests live with it.
+    /// </summary>
+    CatalogCardFacts MapFacts(DeckCatalogCardFacts facts);
 }

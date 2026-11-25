@@ -10,6 +10,7 @@ using ArchUnitNET.Loader;
 using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.Extensions.DependencyInjection;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
 using MisplacedFeatureImplementation = Grimoire.Server.Features.ArchitectureProbe.MisplacedFeatureImplementation;
@@ -73,6 +74,8 @@ public sealed class ArchitectureBoundaryTests
 
     /// <summary>The members the banlist writer may call on a banlist entity type's context and sets.</summary>
     private static readonly string[] BanlistInsertMethods = ["Add", "AddAsync", "AddRange", "AddRangeAsync", "Set"];
+    private static readonly string[] ChangeTrackingMethods =
+        ["Update", "UpdateRange", "Remove", "RemoveRange", "Attach", "AttachRange", "Entry"];
 
     /// <summary>The Collection internal areas.</summary>
     private static readonly string[] CollectionInternalAreas = ["Http", "Mutation", "Persistence", "Reading", "Rules"];
@@ -736,6 +739,27 @@ public sealed class ArchitectureBoundaryTests
         Assert.Empty(registered);
     }
 
+    /// <summary>
+    /// Once the session store exists, the <c>web</c> mode registers it, so the rule above is
+    /// never satisfied by a store that no mode registers.
+    /// </summary>
+    [Fact]
+    public void TheWebModeRegistersThePlaytestSessionStoreOnceItExists()
+    {
+        var storeContract = ServerAssembly.GetType($"{PlaytestingInternal}.Sessions.IPlaytestSessionStore`1", throwOnError: true)!;
+        var stores = ServerAssembly
+            .GetTypes()
+            .Where(type => type is { IsClass: true, IsAbstract: false } &&
+                           type.GetInterfaces().Any(contract => contract.IsGenericType &&
+                                                                contract.GetGenericTypeDefinition() == storeContract))
+            .Select(static type => (type.IsGenericType ? type.GetGenericTypeDefinition() : type).FullName!)
+            .ToArray();
+
+        var registered = PlaytestSessionsServices(new RuntimeModeRegistration(RuntimeMode.Web, DocumentGeneration: false));
+
+        Assert.All(stores, store => Assert.Contains(store, registered));
+    }
+
     public static TheoryData<RuntimeMode> NonWebRuntimeModes() =>
         [.. System.Enum.GetValues<RuntimeMode>().Where(static mode => mode != RuntimeMode.Web)];
 
@@ -800,7 +824,7 @@ public sealed class ArchitectureBoundaryTests
             playtestingTypes,
             entityTypes,
             static owner => IsNamespaceWithin(owner.Namespace, $"{PlaytestingInternal}.Banlists"),
-            static owner => IsNamespaceWithin(owner.Namespace, $"{PlaytestingInternal}.Persistence"));
+            static owner => IsNamespaceWithin(owner.Namespace, $"{PlaytestingInternal}.Persistence") && IsEntityMapping(owner));
 
         Assert.Empty(violations);
     }
@@ -814,11 +838,21 @@ public sealed class ArchitectureBoundaryTests
             probeTypes,
             [typeof(BanlistUseProbe.ProbeBanlistRow)],
             static owner => owner.Name.EndsWith("Writer", StringComparison.Ordinal),
-            static owner => owner == typeof(BanlistUseProbe.ProbeContext));
+            IsEntityMapping);
 
         Assert.Equal(
             [
+                "DetachedWriter calls DbContext.Find",
+                "DetachedWriter calls DbContext.Remove",
+                "DetachedWriter calls DbContext.Update",
                 "FindingWriter calls DbSet`1.Find",
+                "ListingWriter calls Enumerable.ToList",
+                "ListingWriter calls List`1..ctor",
+                "ListingWriter calls List`1.AddRange",
+                "MappingNeighbour calls Expression.Lambda",
+                "MappingNeighbour calls ProbeContext.get_Rows",
+                "MappingNeighbour calls Queryable.Any",
+                "MappingNeighbour calls Queryable.Where",
                 "QueryingWriter calls Expression.Lambda",
                 "QueryingWriter calls Queryable.Count",
                 "QueryingWriter calls Queryable.Where",
@@ -1322,7 +1356,7 @@ public sealed class ArchitectureBoundaryTests
             .OfType<ReflectionType>()
             .SelectMany(ExpandType)
             .Where(static type => IsNamespaceWithin(type.Namespace, $"{PlaytestingInternal}.Sessions"))
-            .Select(static type => type.FullName ?? type.Name)
+            .Select(static type => (type.IsGenericType ? type.GetGenericTypeDefinition() : type).FullName ?? type.Name)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToArray();
@@ -1351,6 +1385,35 @@ public sealed class ArchitectureBoundaryTests
             .GetEntityTypes()
             .Where(static entity => BanlistTables.Contains(entity.GetTableName(), StringComparer.Ordinal))
             .Select(static entity => entity.ClrType);
+
+    /// <summary>A context or an entity type configuration: the only mapping code.</summary>
+    private static bool IsEntityMapping(ReflectionType owner) =>
+        typeof(DbContext).IsAssignableFrom(owner) ||
+        owner.GetInterfaces().Any(static contract => contract.IsGenericType &&
+                                                     contract.GetGenericTypeDefinition() == typeof(IEntityTypeConfiguration<>));
+
+    /// <summary>
+    /// A member of <see cref="List{T}"/> the writer may build rows with: the empty or sized
+    /// constructor, <c>Add</c>, <c>Count</c>, and enumeration. Members that take a sequence,
+    /// which could drain a context's set, are not among them.
+    /// </summary>
+    private static bool IsRowListBuild(ReflectionType declaring, MethodBase callee)
+    {
+        if (!declaring.IsGenericType)
+        {
+            return false;
+        }
+
+        if (declaring.DeclaringType is { IsGenericType: true } outer && outer.GetGenericTypeDefinition() == typeof(List<>))
+        {
+            return true;
+        }
+
+        return declaring.GetGenericTypeDefinition() == typeof(List<>) &&
+               (callee is ConstructorInfo constructor
+                   ? constructor.GetParameters().All(static parameter => parameter.ParameterType == typeof(int))
+                   : callee.Name is "Add" or "get_Count" or "GetEnumerator");
+    }
 
     /// <summary>
     /// Every use of a banlist entity type outside the mapping and the insert-only writer:
@@ -1413,6 +1476,16 @@ public sealed class ArchitectureBoundaryTests
                         continue;
                     }
 
+                    var tracks = typeof(DbContext).IsAssignableFrom(declaring) ||
+                                 declaring is { IsGenericType: true } && declaring.GetGenericTypeDefinition() == typeof(DbSet<>);
+                    if (tracks && !callee.IsGenericMethod &&
+                        (ChangeTrackingMethods.Contains(callee.Name, StringComparer.Ordinal) ||
+                         callee.Name is "Find" or "FindAsync" && typeof(DbContext).IsAssignableFrom(declaring)))
+                    {
+                        violations.Add($"{owner.Name} calls {declaring.Name}.{callee.Name}");
+                        continue;
+                    }
+
                     var involved = ExpandType(declaring)
                         .Concat(callee.IsGenericMethod ? callee.GetGenericArguments().SelectMany(ExpandType) : [])
                         .Concat(callee is MethodInfo info ? ExpandType(info.ReturnType) : []);
@@ -1428,7 +1501,7 @@ public sealed class ArchitectureBoundaryTests
                     var adds = BanlistInsertMethods.Contains(callee.Name, StringComparer.Ordinal) &&
                                (typeof(DbContext).IsAssignableFrom(declaring) ||
                                 declaring is { IsGenericType: true } && declaring.GetGenericTypeDefinition() == typeof(DbSet<>));
-                    if (!isWriter(owner) || !(builds || readsSet || adds))
+                    if (!isWriter(owner) || !(builds || readsSet || adds || IsRowListBuild(declaring, callee)))
                     {
                         violations.Add($"{owner.Name} calls {declaring.Name}.{callee.Name}");
                     }
@@ -1951,6 +2024,18 @@ public sealed class ArchitectureBoundaryTests
             {
                 context.Rows.Add(new ProbeBanlistRow { Id = Guid.Empty });
                 context.AddRange(new ProbeBanlistRow(), new ProbeBanlistRow());
+                var rows = new List<ProbeBanlistRow>();
+                foreach (var id in (Guid[])[Guid.Empty])
+                {
+                    rows.Add(new ProbeBanlistRow { Id = id });
+                }
+
+                foreach (var row in rows)
+                {
+                    context.Rows.Add(row);
+                }
+
+                context.Rows.AddRange(rows);
                 await context.SaveChangesAsync();
             }
 
@@ -1960,6 +2045,38 @@ public sealed class ArchitectureBoundaryTests
         internal static class QueryingWriter
         {
             public static int Count(ProbeContext context) => context.Rows.Where(static row => row.Id != Guid.Empty).Count();
+        }
+
+        internal static class ListingWriter
+        {
+            public static List<ProbeBanlistRow> List(ProbeContext context) => context.Rows.ToList();
+
+            public static List<ProbeBanlistRow> Copy(ProbeContext context)
+            {
+                var rows = new List<ProbeBanlistRow>(context.Rows);
+                rows.AddRange(context.Rows);
+                return rows;
+            }
+        }
+
+        internal static class DetachedWriter
+        {
+            public static void Change(ProbeContext context, object row, ReflectionType rowType)
+            {
+                context.Update(row);
+                context.Remove(row);
+                _ = context.Find(rowType, Guid.Empty);
+            }
+        }
+
+        internal sealed class ProbeRowConfiguration : IEntityTypeConfiguration<ProbeBanlistRow>
+        {
+            public void Configure(EntityTypeBuilder<ProbeBanlistRow> builder) => builder.HasKey(static row => row.Id);
+        }
+
+        internal static class MappingNeighbour
+        {
+            public static bool Any(ProbeContext context) => context.Rows.Where(static row => row.Id != Guid.Empty).Any();
         }
 
         internal static class FindingWriter

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Grimoire.GameRules.Canonical;
+using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Decks.Contracts;
 using Grimoire.Server.Features.Playtesting.Internal.Adapter;
 using Grimoire.Server.Features.Playtesting.Internal.Persistence;
@@ -126,6 +127,9 @@ internal abstract record PlaytestPreparation
     public sealed record RequestInvalid(string Reason, string Message) : PlaytestPreparation;
 
     public sealed record DecksUnavailable(DecksState State) : PlaytestPreparation;
+
+    /// <summary>The catalog card facts or the catalog's Commander readiness could not be read.</summary>
+    public sealed record CatalogUnavailable(CatalogState State) : PlaytestPreparation;
 
     public sealed record RulesUnavailable(PlaytestingState State) : PlaytestPreparation;
 }
