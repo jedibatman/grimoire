@@ -30,6 +30,8 @@ public sealed class AppOpenApiDocumentTests
         "/app-api/admin/operations/jobs/{id}",
         "/app-api/admin/operations/jobs/{id}/cancel",
         "/app-api/admin/operations/jobs/{id}/retry",
+        "/app-api/admin/product-access/lookup",
+        "/app-api/admin/product-access/users/{userId}",
         "/app-api/catalog/mtg/cards",
         "/app-api/catalog/mtg/cards/{id}",
         "/app-api/catalog/mtg/cards/{id}/prints",
@@ -152,8 +154,9 @@ public sealed class AppOpenApiDocumentTests
 
     /// <summary>
     /// The account operations and transport shapes the browser schema is generated from.
-    /// Anonymous session status omits the user members, so only three are required:
-    /// <c>authenticated</c>, <c>isAdministrator</c>, and <c>providers</c>.
+    /// Anonymous session status omits the user members, so only four are required:
+    /// <c>authenticated</c>, <c>isAdministrator</c>, <c>hasAnalyticsCapability</c>, and
+    /// <c>providers</c>.
     /// </summary>
     [Fact]
     public void AccountOperationsDocumentTheBrowserContract()
@@ -218,9 +221,9 @@ public sealed class AppOpenApiDocumentTests
         string[] Required(string schema) =>
             [.. schemas.GetProperty(schema).GetProperty("required").EnumerateArray().Select(static name => name.GetString()!)];
 
-        Assert.Equal(["authenticated", "isAdministrator", "providers"], Required("AccountSessionStatus"));
+        Assert.Equal(["authenticated", "isAdministrator", "hasAnalyticsCapability", "providers"], Required("AccountSessionStatus"));
         Assert.Equal(
-            ["authenticated", "email", "isAdministrator", "providers", "recentAuthenticationExpiresAt", "userId"],
+            ["authenticated", "email", "hasAnalyticsCapability", "isAdministrator", "providers", "recentAuthenticationExpiresAt", "userId"],
             schemas.GetProperty("AccountSessionStatus").GetProperty("properties").EnumerateObject()
                 .Select(static property => property.Name).Order(StringComparer.Ordinal));
         Assert.Equal(["slug", "label"], Required("AccountExternalProvider"));
@@ -359,6 +362,20 @@ public sealed class AppOpenApiDocumentTests
             ["post /app-api/admin/operations/jobs/{id}/retry 404"] = ["urn:grimoire:problem:job-not-found"],
             ["post /app-api/admin/operations/jobs/{id}/retry 409"] = ["urn:grimoire:problem:job-ineligible", "urn:grimoire:problem:principal-changed"],
             ["post /app-api/admin/operations/jobs/{id}/retry 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["post /app-api/admin/product-access/lookup 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
+            ["post /app-api/admin/product-access/lookup 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["post /app-api/admin/product-access/lookup 403"] = ["urn:grimoire:problem:forbidden"],
+            ["post /app-api/admin/product-access/lookup 404"] = ["urn:grimoire:problem:account-not-found"],
+            ["post /app-api/admin/product-access/lookup 409"] = ["urn:grimoire:problem:principal-changed"],
+            ["post /app-api/admin/product-access/lookup 413"] = ["urn:grimoire:problem:payload-too-large"],
+            ["post /app-api/admin/product-access/lookup 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["patch /app-api/admin/product-access/users/{userId} 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
+            ["patch /app-api/admin/product-access/users/{userId} 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["patch /app-api/admin/product-access/users/{userId} 403"] = ["urn:grimoire:problem:forbidden"],
+            ["patch /app-api/admin/product-access/users/{userId} 404"] = ["urn:grimoire:problem:account-not-found"],
+            ["patch /app-api/admin/product-access/users/{userId} 409"] = ["urn:grimoire:problem:principal-changed"],
+            ["patch /app-api/admin/product-access/users/{userId} 413"] = ["urn:grimoire:problem:payload-too-large"],
+            ["patch /app-api/admin/product-access/users/{userId} 503"] = ["urn:grimoire:problem:identity-unavailable"],
             ["get /app-api/catalog/mtg/cards 400"] = ["urn:grimoire:problem:validation"],
             ["get /app-api/catalog/mtg/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
             ["get /app-api/catalog/mtg/cards 503"] =

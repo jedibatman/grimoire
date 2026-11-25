@@ -13,7 +13,7 @@ namespace Grimoire.Server.IntegrationTests.Persistence;
 
 /// <summary>
 /// In every runtime mode that opens the platform connection, the Accounts, Catalog,
-/// Operations, Collection, and Decks contexts resolve the mode's database connection (the
+/// Operations, Collection, Decks, and Analytics contexts resolve the mode's database connection (the
 /// migration role in <c>migrate</c>, the web role elsewhere).
 /// </summary>
 [Collection(PersistencePostgreSqlTestGroup.Name)]
@@ -29,7 +29,8 @@ public sealed class FeatureContextConnectionPostgreSqlTests(PostgreSqlFixture fi
         RuntimeMode.Worker,
         RuntimeMode.CatalogBootstrap,
         RuntimeMode.CatalogSync,
-        RuntimeMode.Jobs
+        RuntimeMode.Jobs,
+        RuntimeMode.GrantAnalytics
     ];
 
     [Theory]

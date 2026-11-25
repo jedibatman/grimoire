@@ -68,6 +68,7 @@ public sealed class OperationsModeRegistrationTests
     [Theory]
     [InlineData(RuntimeMode.Migrate)]
     [InlineData(RuntimeMode.PromoteAdmin)]
+    [InlineData(RuntimeMode.GrantAnalytics)]
     [InlineData(RuntimeMode.CatalogBootstrap)]
     [InlineData(RuntimeMode.CatalogSync)]
     [InlineData(RuntimeMode.Jobs)]

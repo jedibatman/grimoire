@@ -629,6 +629,7 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
     /// <summary>Each marked-writer one-shot mode refuses an unmarked database before writing.</summary>
     [Theory]
     [InlineData(RuntimeMode.PromoteAdmin)]
+    [InlineData(RuntimeMode.GrantAnalytics)]
     [InlineData(RuntimeMode.CatalogBootstrap)]
     [InlineData(RuntimeMode.CatalogSync)]
     [InlineData(RuntimeMode.Jobs)]

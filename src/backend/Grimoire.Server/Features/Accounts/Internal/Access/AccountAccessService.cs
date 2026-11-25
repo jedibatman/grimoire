@@ -171,7 +171,10 @@ internal sealed class AccountAccessService(
     }
 }
 
-/// <summary>The access service and the <c>promote-admin</c> command, registered in every mode.</summary>
+/// <summary>
+/// The access service, the access directory, the <c>promote-admin</c> command, and the
+/// product-tier grant behind <c>grant-analytics</c>, registered in every mode.
+/// </summary>
 internal static class AccountsAccessRegistration
 {
     public static IServiceCollection AddAccountsAccess(this IServiceCollection services)
@@ -180,6 +183,8 @@ internal static class AccountsAccessRegistration
 
         services.AddSingleton<IAccountAccessService, AccountAccessService>();
         services.AddSingleton<IAdministratorPromotionCommand, AdministratorPromotionCommand>();
+        services.AddSingleton<IAccountAccessDirectory, AccountAccessDirectory>();
+        services.AddSingleton<IProductTierGrantCommand, ProductTierGrantCommand>();
         return services;
     }
 }

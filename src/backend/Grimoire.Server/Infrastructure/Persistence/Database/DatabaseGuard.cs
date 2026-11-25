@@ -34,6 +34,9 @@ public static class DatabaseGuardModes
             RuntimeMode.Migrate => GuardPolicy.Migrate,
             RuntimeMode.PromoteAdmin => GuardPolicy.MarkedWriter,
 
+            // Writes the product tier on public.users as the web role.
+            RuntimeMode.GrantAnalytics => GuardPolicy.MarkedWriter,
+
             // Writes the catalog and its import audits as the web role.
             RuntimeMode.CatalogBootstrap => GuardPolicy.MarkedWriter,
 

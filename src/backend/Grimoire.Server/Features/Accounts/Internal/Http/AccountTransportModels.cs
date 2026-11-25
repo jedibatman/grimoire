@@ -7,17 +7,21 @@ namespace Grimoire.Server.Features.Accounts.Internal.Http;
 
 /// <summary>
 /// <c>GET /app-api/account/session</c>. Anonymous: only <c>authenticated</c> (false),
-/// <c>isAdministrator</c> (false), and <c>providers</c>; the user members are omitted.
-/// Signed in: the user ID, the user's own current email (the read-only reauthentication
-/// prefill, never a server-side equality check), and when the ten-minute settings window
-/// ends. <c>isAdministrator</c> is always present: the persisted user's current
-/// internal-administrator status, read with the session on every request (never a claim).
-/// It only routes the browser; the server still authorizes every administrator call.
-/// Providers are listed by slug and label only.
+/// <c>isAdministrator</c> (false), <c>hasAnalyticsCapability</c> (false), and
+/// <c>providers</c>; the user members are omitted. Signed in: the user ID, the user's own
+/// current email (the read-only reauthentication prefill, never a server-side equality
+/// check), and when the ten-minute settings window ends. <c>isAdministrator</c> and
+/// <c>hasAnalyticsCapability</c> are always present: the persisted user's current
+/// internal-administrator status, and whether its persisted product tier grants the
+/// analytics capability by the rule the capability policy applies, both read with the
+/// session on every request (never a claim). They only route the browser; the server still
+/// authorizes every administrator and analytics call. Providers are listed by slug and
+/// label only.
 /// </summary>
 internal sealed record AccountSessionStatus(
     bool Authenticated,
     bool IsAdministrator,
+    bool HasAnalyticsCapability,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? UserId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Email,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? RecentAuthenticationExpiresAt,

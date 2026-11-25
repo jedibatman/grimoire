@@ -326,6 +326,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/app-api/admin/product-access/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Find an account's product access by email */
+        post: operations["LookupAdminProductAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/admin/product-access/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set an account's product tier and internal-administrator status */
+        patch: operations["UpdateAdminProductAccess"];
+        trace?: never;
+    };
     "/app-api/catalog/mtg/cards": {
         parameters: {
             query?: never;
@@ -757,6 +791,7 @@ export interface components {
         AccountSessionStatus: {
             authenticated: boolean;
             isAdministrator: boolean;
+            hasAnalyticsCapability: boolean;
             /** Format: uuid */
             userId?: null | string;
             email?: null | string;
@@ -1009,6 +1044,30 @@ export interface components {
             /** Format: int32 */
             setCount: null | number;
             warningSummary: null | string;
+        };
+        AnalyticsProductAccessLookupRequest: {
+            email: null | string;
+        };
+        AnalyticsProductAccessSubject: {
+            /** Format: uuid */
+            userId: string;
+            email: string;
+            productTier: string;
+            capabilities: string[];
+            isAdministrator: boolean;
+        };
+        AnalyticsProductAccessUpdateRequest: {
+            productTier: null | string;
+            isAdministrator: null | boolean;
+        };
+        AnalyticsProductAccessUpdateResponse: {
+            /** Format: uuid */
+            userId: string;
+            email: string;
+            productTier: string;
+            capabilities: string[];
+            isAdministrator: boolean;
+            actorAdministratorRemoved: boolean;
         };
         CatalogCardFace: {
             /** Format: int32 */
@@ -3031,6 +3090,183 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["AdminJobIneligibleProblem"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    LookupAdminProductAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalyticsProductAccessLookupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsProductAccessSubject"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"] | components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden. Problem types: urn:grimoire:problem:forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: urn:grimoire:problem:account-not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict. Problem types: urn:grimoire:problem:principal-changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateAdminProductAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User UUID, in its 36-character hyphenated form. Any other value is account-not-found. */
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalyticsProductAccessUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsProductAccessUpdateResponse"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"] | components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden. Problem types: urn:grimoire:problem:forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: urn:grimoire:problem:account-not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict. Problem types: urn:grimoire:problem:principal-changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */

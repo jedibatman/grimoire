@@ -32,6 +32,7 @@ try
     var hostArguments = RuntimeModeParser.HostArguments(args);
     var migration = MigrationArguments.None;
     PromoteAdminArguments? promotion = null;
+    PromoteAdminArguments? grant = null;
     CatalogBootstrapArguments? bootstrap = null;
     CatalogSyncArguments? sync = null;
     CatalogJobsArguments? jobs = null;
@@ -44,6 +45,11 @@ try
         // Removed before the host sees its arguments, so the address never becomes a
         // configuration value.
         promotion = PromoteAdminArguments.Parse(hostArguments, out hostArguments);
+    }
+    else if (runtimeMode == RuntimeMode.GrantAnalytics)
+    {
+        // The same flag as promote-admin, removed the same way.
+        grant = PromoteAdminArguments.Parse(PromoteAdminArguments.GrantAnalyticsCommand, hostArguments, out hostArguments);
     }
     else if (runtimeMode == RuntimeMode.CatalogBootstrap)
     {
@@ -158,6 +164,20 @@ try
             Environment.ExitCode = 2;
         }
 
+        return;
+    }
+
+    if (grant is not null)
+    {
+        // grant-analytics writes public.users as the web role, behind the same guard as
+        // promote-admin. It exits 0 when granted or already premium and 2 for no such user.
+        await app.Services
+            .GetRequiredService<OneShotGuard>()
+            .RunAsync(CancellationToken.None);
+
+        Environment.ExitCode = await app.Services
+            .GetRequiredService<GrantAnalyticsModeCommand>()
+            .Invoke(grant.Email, CancellationToken.None);
         return;
     }
 

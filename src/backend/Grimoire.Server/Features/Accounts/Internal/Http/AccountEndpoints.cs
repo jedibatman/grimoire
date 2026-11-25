@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Accounts.Internal.Access;
+using Grimoire.Server.Features.Accounts.Internal.Authorization;
 using Grimoire.Server.Features.Accounts.Internal.External;
 using Grimoire.Server.Features.Accounts.Internal.Sessions;
 using Grimoire.Server.Http;
@@ -118,10 +119,14 @@ internal static class AccountEndpoints
         var session = AccountSessionContext.Current(context);
 
         return session is null
-            ? new AccountSessionStatus(false, false, null, null, null, providers)
+            ? new AccountSessionStatus(false, false, false, null, null, null, providers)
             : new AccountSessionStatus(
                 true,
                 session.IsAdministrator,
+                string.Equals(
+                    session.ProductTier,
+                    ProductCapabilityRequirement.Analytics.RequiredTier,
+                    StringComparison.Ordinal),
                 session.UserId,
                 session.Email,
                 session.AuthenticatedAt + AccountSessionDefaults.RecentAuthentication,

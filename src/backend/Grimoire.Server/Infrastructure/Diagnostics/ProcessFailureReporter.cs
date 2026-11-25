@@ -25,6 +25,7 @@ internal static class ProcessFailureReporter
             _ when exception is DatabaseRefusedException => "database_refused",
             RuntimeMode.Migrate => "migration_failed",
             RuntimeMode.PromoteAdmin => "promotion_failed",
+            RuntimeMode.GrantAnalytics => "grant_failed",
             _ when exception is OptionsValidationException or InvalidOperationException =>
                 "configuration_invalid",
             _ => "startup_failed"

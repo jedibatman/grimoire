@@ -20,6 +20,8 @@ public sealed class RuntimeModeParserTests
     [InlineData("web", RuntimeMode.Web)]
     [InlineData("migrate", RuntimeMode.Migrate)]
     [InlineData("promote-admin", RuntimeMode.PromoteAdmin)]
+    [InlineData("grant-analytics", RuntimeMode.GrantAnalytics)]
+    [InlineData("Grant-Analytics", RuntimeMode.GrantAnalytics)]
     [InlineData("worker", RuntimeMode.Worker)]
     [InlineData("catalog-bootstrap", RuntimeMode.CatalogBootstrap)]
     [InlineData("catalog-seed-refresh", RuntimeMode.CatalogSeedRefresh)]
@@ -45,13 +47,15 @@ public sealed class RuntimeModeParserTests
     [InlineData("unknown-mode")]
     [InlineData("inspect")]
     [InlineData("inspect-identity")]
+    [InlineData("grant-analytic")]
+    [InlineData("grant_analytics")]
     public void UnknownPositionalModeFailsClosed(string token)
     {
         var exception = Assert.Throws<InvalidOperationException>(() =>
             RuntimeModeParser.Parse([token]));
 
         Assert.Contains(
-            "web, migrate, worker, promote-admin, catalog-bootstrap, catalog-seed-refresh, catalog-sync, or jobs",
+            "web, migrate, worker, promote-admin, grant-analytics, catalog-bootstrap, catalog-seed-refresh, catalog-sync, or jobs",
             exception.Message);
     }
 }

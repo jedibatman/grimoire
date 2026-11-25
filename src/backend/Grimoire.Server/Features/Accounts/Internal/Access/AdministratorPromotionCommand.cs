@@ -1,10 +1,6 @@
-using System.Data;
 using Grimoire.Server.Features.Accounts.Contracts;
-using Grimoire.Server.Features.Accounts.Internal.Persistence;
-using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.Database;
-using Npgsql;
 
 namespace Grimoire.Server.Features.Accounts.Internal.Access;
 
@@ -21,9 +17,6 @@ internal sealed class AdministratorPromotionCommand(
     PlatformConnection platform,
     ILogger<AdministratorPromotionCommand> logger) : IAdministratorPromotionCommand
 {
-    private const string ManifestVersionSql =
-        $"SELECT manifest_version FROM grimoire_platform.{DatabaseMarker.TableName}";
-
     public async Task<AdministratorPromotionResult> RunAsync(string email, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(email);
@@ -34,59 +27,8 @@ internal sealed class AdministratorPromotionCommand(
                 "promote-admin runs only in its own mode, after the database guard opens the write gate.");
         }
 
-        try
-        {
-            await VerifyIdentityShapeAsync(cancellationToken);
-        }
-        catch (DatabaseRefusedException refusal)
-        {
-            DiagnosticEvents.DatabaseRefused(
-                logger,
-                DiagnosticEvents.RouteFor(platform.Mode),
-                refusal.Reason,
-                refusal.ObjectClass);
-            throw;
-        }
+        await IdentityShapeVerification.VerifyAsync(platform, logger, cancellationToken);
 
         return await access.PromoteAdministratorAsync(email, cancellationToken);
-    }
-
-    private async Task VerifyIdentityShapeAsync(CancellationToken cancellationToken)
-    {
-        await using var connection = new NpgsqlConnection(platform.ConnectionString);
-        await connection.OpenAsync(cancellationToken);
-
-        await using (var transaction = await connection.BeginTransactionAsync(
-            IsolationLevel.RepeatableRead,
-            cancellationToken))
-        {
-            await using (var readOnly = new NpgsqlCommand("SET TRANSACTION READ ONLY", connection, transaction))
-            {
-                await readOnly.ExecuteNonQueryAsync(cancellationToken);
-            }
-
-            var reader = new ReadOnlyStatementExecutor(connection, transaction);
-            var manifestVersion = await reader.QuerySingleAsync(
-                ManifestVersionSql,
-                static row => row.GetString(0),
-                cancellationToken);
-            if (!string.Equals(manifestVersion, IdentityShape.ManifestVersion, StringComparison.Ordinal))
-            {
-                throw new DatabaseRefusedException(DatabaseRefusalReasons.MarkerVersionUnsupported, "marker");
-            }
-
-            var shape = await IdentityShape.CompareAsync(reader, cancellationToken);
-            if (!shape.Matches)
-            {
-                throw new DatabaseRefusedException(
-                    DatabaseRefusalReasons.IdentityShapeMismatch,
-                    shape.MismatchedObjectClass ?? "unknown");
-            }
-
-            await transaction.RollbackAsync(cancellationToken);
-        }
-
-        // The type cache is per connection string; citext must be known before EF reads users.
-        await connection.ReloadTypesAsync(cancellationToken);
     }
 }

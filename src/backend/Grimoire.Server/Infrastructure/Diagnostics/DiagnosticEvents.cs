@@ -100,6 +100,7 @@ internal static partial class DiagnosticEvents
         {
             RuntimeMode.Migrate => "migrate",
             RuntimeMode.PromoteAdmin => "promote_admin",
+            RuntimeMode.GrantAnalytics => "grant_analytics",
             RuntimeMode.Worker => "worker",
             RuntimeMode.CatalogBootstrap => "catalog_bootstrap",
             RuntimeMode.CatalogSeedRefresh => "catalog_seed_refresh",

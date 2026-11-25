@@ -50,7 +50,13 @@ public enum RuntimeMode
     /// schedule through Quartz's <c>TriggerJob</c> for a worker to run, behind the database
     /// guard, as the web role. It never starts the job scheduler.
     /// </summary>
-    Jobs
+    Jobs,
+
+    /// <summary>
+    /// <c>grant-analytics --email &lt;address&gt;</c>: sets the <c>premium</c> product tier on
+    /// an existing user in any confirmation state, behind the database guard, as the web role.
+    /// </summary>
+    GrantAnalytics
 }
 
 public static class RuntimeModeParser
@@ -79,6 +85,11 @@ public static class RuntimeModeParser
             return RuntimeMode.PromoteAdmin;
         }
 
+        if (arguments[0].Equals("grant-analytics", StringComparison.OrdinalIgnoreCase))
+        {
+            return RuntimeMode.GrantAnalytics;
+        }
+
         if (arguments[0].Equals("worker", StringComparison.OrdinalIgnoreCase))
         {
             return RuntimeMode.Worker;
@@ -105,7 +116,7 @@ public static class RuntimeModeParser
         }
 
         throw new InvalidOperationException(
-            "The first positional argument must be web, migrate, worker, promote-admin, catalog-bootstrap, catalog-seed-refresh, catalog-sync, or jobs.");
+            "The first positional argument must be web, migrate, worker, promote-admin, grant-analytics, catalog-bootstrap, catalog-seed-refresh, catalog-sync, or jobs.");
     }
 
     public static string[] HostArguments(IReadOnlyList<string> arguments)
@@ -123,22 +134,34 @@ public static class RuntimeModeParser
 }
 
 /// <summary>
-/// The <c>promote-admin</c> flags. <c>--email</c> is parsed and removed before the host
-/// sees its arguments, so the address never becomes a configuration value. Usage
-/// errors name only the flag, never the value.
+/// The <c>--email</c> flag of the user one-shot modes, <c>promote-admin</c> and
+/// <c>grant-analytics</c>. It is parsed and removed before the host sees its arguments, so
+/// the address never becomes a configuration value. Usage errors name only the command and
+/// the flag, never the value.
 /// </summary>
 public sealed record PromoteAdminArguments(string Email)
 {
     public const string EmailFlag = "--email";
+    public const string PromoteAdminCommand = "promote-admin";
+    public const string GrantAnalyticsCommand = "grant-analytics";
+
+    /// <summary>The <c>promote-admin</c> flags; see <see cref="Parse(string, IReadOnlyList{string}, out string[])"/>.</summary>
+    public static PromoteAdminArguments Parse(
+        IReadOnlyList<string> arguments,
+        out string[] hostArguments) =>
+        Parse(PromoteAdminCommand, arguments, out hostArguments);
 
     /// <summary>
     /// Splits <c>--email &lt;address&gt;</c> or <c>--email=&lt;address&gt;</c> from the
-    /// host arguments. The flag is required, takes a non-blank value, and may appear once.
+    /// host arguments of <paramref name="command"/>. The flag is required, takes a non-blank
+    /// value, and may appear once.
     /// </summary>
     public static PromoteAdminArguments Parse(
+        string command,
         IReadOnlyList<string> arguments,
         out string[] hostArguments)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(command);
         ArgumentNullException.ThrowIfNull(arguments);
 
         string? email = null;
@@ -184,7 +207,7 @@ public sealed record PromoteAdminArguments(string Email)
 
         hostArguments = [.. remaining];
         return email is null
-            ? throw new UsageException($"promote-admin requires {EmailFlag} <address>.")
+            ? throw new UsageException($"{command} requires {EmailFlag} <address>.")
             : new PromoteAdminArguments(email);
     }
 
@@ -194,3 +217,11 @@ public sealed record PromoteAdminArguments(string Email)
         return nameof(PromoteAdminArguments);
     }
 }
+
+/// <summary>
+/// The <c>grant-analytics</c> mode's work, run after the database guard has opened the write
+/// gate: the exit code for the user <paramref name="email"/> names (<c>0</c> granted or already
+/// premium, <c>2</c> no such user). Analytics registers it, so the composition root runs the
+/// mode without reaching a feature's internals.
+/// </summary>
+public delegate Task<int> GrantAnalyticsModeCommand(string email, CancellationToken cancellationToken);
