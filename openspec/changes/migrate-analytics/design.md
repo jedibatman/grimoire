@@ -340,6 +340,8 @@ When it is true, the latest-value tile adds "Prices were refreshed after this sn
 - `acquisitionContext` normalizes to `single_card`, `pack`, `manual`, or none; `valueIntent` to `collection_overview`, `highest_value_sort`, `card_detail`, or none.
 - `400` validation, naming the field and storing nothing: an unknown `eventName`, a surface not allowed for the event, a missing required context, or an invalid known metadata value (identifiers must be 8-4-4-4-12 hex UUIDs).
 - Unknown metadata members are dropped. A body over 4 KiB answers `413`.
+- Validation errors, and the rejected event's field keys, name the wire member: top-level members by name (`surface`), metadata members by their bare name (`setCode`), never the stored key or a `metadata.` prefix.
+- The transport keeps `metadata` as raw JSON members and validates them per event, so an unknown member never fails binding.
 
 **After persistence**, one diagnostic event records the event name, surface, device class, acquisition context, and value intent, and nothing else. A rejected event logs its failing field keys only.
 
@@ -474,12 +476,14 @@ Block 2000–2099; the freeze (task 3.1) rewrites the reservation in `Diagnostic
 | --- | --- |
 | 2000–2009 | shape step: created (2000), verified (2001), refused by object class (2002), ownership refused (2003) |
 | 2010–2029 | capture: captured, deduplicated, failed (stage `lock`, `read`, `collection-unavailable`, `write`, or `cancelled`), skipped (analytics unavailable), retry enqueued, retry enqueue failed, retry expired, retry user missing; each with source, outcome, snapshot date, group count, and elapsed time |
-| 2030–2039 | dashboard: loaded (snapshot status, history length), load failed (stage), capability denied |
+| 2030–2039 | dashboard: loaded (snapshot status, history length), load failed (stage) |
 | 2040–2049 | product events: recorded (categorical fields only), rejected (field keys), unavailable |
-| 2050–2059 | product access: lookup outcome, update outcome (actor and affected user's internal identifiers, tier, administrator status), denied |
+| 2050–2059 | product access: lookup outcome, update outcome (actor and affected user's internal identifiers, tier, administrator status; tier logs as none and status as empty when no user was found: user not found or invalid) |
 | 2060–2069 | usage: source failed or timed out, with the source name |
 | 2070–2079 | `grant-analytics`: granted, unchanged, not found, with the internal identifier when one exists |
 | 2080–2099 | reserved |
+
+A request its authorization policy refuses runs no endpoint, so it has no analytics event; the request log (`1000`) records its route template and outcome. The freeze dropped the draft's capability-denied and product-access-denied rows for that reason.
 
 **Never logged:** emails, card names, set codes, collector numbers, notes, print, card, or owner identifiers (outside the product-access rows), monetary amounts, event metadata values, request bodies, or connection details.
 

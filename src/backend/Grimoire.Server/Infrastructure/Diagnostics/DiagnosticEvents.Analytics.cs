@@ -12,12 +12,10 @@ namespace Grimoire.Server.Infrastructure.Diagnostics;
 /// deduplicated, failed by stage, skipped while analytics is unavailable, retry enqueued,
 /// retry enqueue failed, retry expired, and retry user missing. Each carries the capture
 /// source, the outcome, the snapshot date, the group count, and the elapsed time.</item>
-/// <item><c>2030</c>–<c>2039</c>, the dashboard: loaded, load failed by stage, and
-/// capability denied.</item>
+/// <item><c>2030</c>–<c>2039</c>, the dashboard: loaded and load failed by stage.</item>
 /// <item><c>2040</c>–<c>2049</c>, product events: recorded (categorical fields only),
 /// rejected (field keys only), and unavailable.</item>
-/// <item><c>2050</c>–<c>2059</c>, product access: lookup outcome, update outcome, and
-/// denied.</item>
+/// <item><c>2050</c>–<c>2059</c>, product access: lookup outcome and update outcome.</item>
 /// <item><c>2060</c>–<c>2069</c>, usage: a source failed or timed out.</item>
 /// <item><c>2070</c>–<c>2079</c>, the <c>grant-analytics</c> command: granted, unchanged,
 /// and not found.</item>
@@ -29,7 +27,8 @@ namespace Grimoire.Server.Infrastructure.Diagnostics;
 /// identifier, a monetary amount, an event metadata value, a request body, or connection
 /// details. The only identifiers are internal user identifiers: the actor and the affected
 /// user of a product-access update, and the user a <c>grant-analytics</c> run changed or
-/// found.
+/// found. A request its authorization policy refuses runs no endpoint, so it has no
+/// analytics event; the request log (<c>1000</c>) records its route template and outcome.
 /// </summary>
 internal static partial class DiagnosticEvents
 {
@@ -78,15 +77,13 @@ internal static partial class DiagnosticEvents
     private static readonly string[] AnalyticsEventRejectionReasons = ["validation", "malformed", "too_large"];
     private static readonly string[] AnalyticsEventFieldKeys =
     [
-        "body", "eventName", "surface", "deviceClass", "acquisitionContext", "valueIntent", "metadata", "metadata.from",
-        "metadata.setCode", "metadata.cardId", "metadata.catalogPrintId", "metadata.quantity", "metadata.saveMode",
-        "metadata.sort"
+        "body", "eventName", "surface", "deviceClass", "acquisitionContext", "valueIntent", "metadata", "from",
+        "setCode", "cardId", "catalogPrintId", "quantity", "saveMode", "sort"
     ];
     private static readonly string[] AnalyticsLookupOutcomes = ["found", "not_found", "invalid"];
     private static readonly string[] AnalyticsAccessUpdateOutcomes =
         ["updated", "unchanged", "unknown_product_tier", "final_administrator", "user_not_found", "invalid"];
     private static readonly string[] AnalyticsProductTiers = ["free", "premium"];
-    private static readonly string[] AnalyticsProductAccessOperations = ["lookup", "update"];
     private static readonly string[] AnalyticsUsageSources = ["product_events", "analytics_snapshots"];
     private static readonly string[] AnalyticsUsageFailures = ["failed", "timed_out"];
 
@@ -205,7 +202,10 @@ internal static partial class DiagnosticEvents
             elapsedMs);
     }
 
-    /// <summary>A post-mutation capture skipped because analytics is unavailable, by state.</summary>
+    /// <summary>
+    /// A capture skipped because analytics is unavailable, by state: after a collection
+    /// mutation, or when the retry job finds the gate closed and fails the attempt so the job retries.
+    /// </summary>
     public static void AnalyticsSnapshotCaptureSkipped(
         ILogger logger,
         string source,
@@ -325,13 +325,6 @@ internal static partial class DiagnosticEvents
         LogAnalyticsDashboardLoadFailed(logger, traceId, "analytics_dashboard", "failed", safeStage, elapsedMs);
     }
 
-    /// <summary>A signed-in caller without the analytics capability was refused the dashboard.</summary>
-    public static void AnalyticsCapabilityDenied(ILogger logger)
-    {
-        var traceId = AnalyticsTraceId;
-        LogAnalyticsCapabilityDenied(logger, traceId, "analytics_dashboard", "denied");
-    }
-
     /// <summary>An event stored, by its normalized categorical fields only; an absent context or intent is <c>none</c>.</summary>
     public static void AnalyticsProductEventRecorded(
         ILogger logger,
@@ -410,22 +403,23 @@ internal static partial class DiagnosticEvents
     /// <summary>
     /// A console product-access update: the actor's and the affected user's internal
     /// identifiers (the affected one <see langword="null"/> for a malformed identifier), the
-    /// resulting tier and administrator status, whether the actor removed their own
-    /// administrator status, and the outcome; never an email.
+    /// resulting tier and administrator status (<see langword="null"/> when the outcome found no
+    /// user: <c>user_not_found</c> or <c>invalid</c>; the tier logs as <c>none</c> and the status as empty), whether the actor
+    /// removed their own administrator status, and the outcome; never an email.
     /// </summary>
     public static void AnalyticsProductAccessUpdated(
         ILogger logger,
         string outcome,
         Guid actorUserId,
         Guid? userId,
-        string productTier,
-        bool isAdministrator,
+        string? productTier,
+        bool? isAdministrator,
         bool actorAdministratorRemoved,
         double elapsedMs)
     {
         var traceId = AnalyticsTraceId;
         var safeOutcome = OneOf(outcome, AnalyticsAccessUpdateOutcomes);
-        var safeTier = OneOf(productTier, AnalyticsProductTiers);
+        var safeTier = productTier is null ? AnalyticsNone : OneOf(productTier, AnalyticsProductTiers);
         LogAnalyticsProductAccessUpdated(
             logger,
             traceId,
@@ -437,14 +431,6 @@ internal static partial class DiagnosticEvents
             isAdministrator,
             actorAdministratorRemoved,
             elapsedMs);
-    }
-
-    /// <summary>A caller who is not an internal administrator was refused a product-access operation.</summary>
-    public static void AnalyticsProductAccessDenied(ILogger logger, string operation)
-    {
-        var traceId = AnalyticsTraceId;
-        var safeOperation = OneOf(operation, AnalyticsProductAccessOperations);
-        LogAnalyticsProductAccessDenied(logger, traceId, "admin_product_access", "denied", safeOperation);
     }
 
     /// <summary>
@@ -570,10 +556,6 @@ internal static partial class DiagnosticEvents
     private static partial void LogAnalyticsDashboardLoadFailed(
         ILogger logger, string traceId, string route, string outcome, string stage, double elapsedMs);
 
-    [LoggerMessage(EventId = 2032, EventName = "AnalyticsCapabilityDenied", Level = LogLevel.Information,
-        Message = "Analytics capability denied traceId={traceId} route={route} outcome={outcome}")]
-    private static partial void LogAnalyticsCapabilityDenied(ILogger logger, string traceId, string route, string outcome);
-
     [LoggerMessage(EventId = 2040, EventName = "AnalyticsProductEventRecorded", Level = LogLevel.Information,
         Message = "Analytics product event recorded traceId={traceId} route={route} outcome={outcome} eventName={eventName} surface={surface} deviceClass={deviceClass} acquisitionContext={acquisitionContext} valueIntent={valueIntent} elapsedMs={elapsedMs}")]
     private static partial void LogAnalyticsProductEventRecorded(
@@ -599,12 +581,7 @@ internal static partial class DiagnosticEvents
         Message = "Analytics product access update traceId={traceId} route={route} outcome={outcome} actorUserId={actorUserId} userId={userId} productTier={productTier} isAdministrator={isAdministrator} actorAdministratorRemoved={actorAdministratorRemoved} elapsedMs={elapsedMs}")]
     private static partial void LogAnalyticsProductAccessUpdated(
         ILogger logger, string traceId, string route, string outcome, Guid actorUserId, Guid? userId, string productTier,
-        bool isAdministrator, bool actorAdministratorRemoved, double elapsedMs);
-
-    [LoggerMessage(EventId = 2052, EventName = "AnalyticsProductAccessDenied", Level = LogLevel.Information,
-        Message = "Analytics product access denied traceId={traceId} route={route} outcome={outcome} operation={operation}")]
-    private static partial void LogAnalyticsProductAccessDenied(
-        ILogger logger, string traceId, string route, string outcome, string operation);
+        bool? isAdministrator, bool actorAdministratorRemoved, double elapsedMs);
 
     [LoggerMessage(EventId = 2060, EventName = "AnalyticsUsageSourceFailed", Level = LogLevel.Warning,
         Message = "Analytics usage source failed traceId={traceId} route={route} outcome={outcome} source={source} elapsedMs={elapsedMs}")]

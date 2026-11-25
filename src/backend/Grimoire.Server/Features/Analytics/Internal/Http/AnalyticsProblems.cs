@@ -1,4 +1,6 @@
 using System.Text.Json.Serialization;
+using Grimoire.Server.Features.Analytics.Internal.Persistence;
+using Grimoire.Server.Http;
 
 namespace Grimoire.Server.Features.Analytics.Internal.Http;
 
@@ -59,4 +61,55 @@ internal sealed record AnalyticsUnavailableProblem(
 {
     /// <summary>Present only on the analytics <c>503</c>.</summary>
     public AnalyticsUnavailableStateToken AnalyticsState { get; init; }
+}
+
+/// <summary>
+/// The analytics routes' shared Problem answers, so the dashboard, events, usage, and
+/// product-access routes all answer the same title, type, and members.
+/// </summary>
+internal static class AnalyticsProblems
+{
+    /// <summary>The analytics-unavailable title.</summary>
+    public const string UnavailableTitle = "Analytics is unavailable.";
+
+    /// <summary>The account-not-found title.</summary>
+    public const string AccountNotFoundTitle = "No account matches.";
+
+    /// <summary>The <c>503</c> for a closed analytics gate: <c>absent</c> or <c>incompatible</c>.</summary>
+    public static IResult Unavailable(AnalyticsState state) =>
+        Unavailable(state switch
+        {
+            AnalyticsState.Absent => AnalyticsUnavailableStateToken.Absent,
+            AnalyticsState.Incompatible => AnalyticsUnavailableStateToken.Incompatible,
+            _ => throw new ArgumentOutOfRangeException(nameof(state), state, "An available gate has no unavailable answer.")
+        });
+
+    /// <summary>The <c>503</c> with a given state token, including the dashboard's capture failures.</summary>
+    public static IResult Unavailable(AnalyticsUnavailableStateToken token) =>
+        ProblemResults.Problem(
+            StatusCodes.Status503ServiceUnavailable,
+            UnavailableTitle,
+            AnalyticsProblemTypes.Unavailable,
+            ProblemDetailsInstances.AppApi,
+            new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                [AnalyticsProblemTypes.StateMember] = Token(token)
+            });
+
+    /// <summary>The <c>404</c> for a product-access lookup or update that matches no account.</summary>
+    public static IResult AccountNotFound() =>
+        ProblemResults.Problem(
+            StatusCodes.Status404NotFound,
+            AccountNotFoundTitle,
+            AnalyticsProblemTypes.AccountNotFound,
+            ProblemDetailsInstances.AppApi);
+
+    private static string Token(AnalyticsUnavailableStateToken token) => token switch
+    {
+        AnalyticsUnavailableStateToken.Absent => "absent",
+        AnalyticsUnavailableStateToken.Incompatible => "incompatible",
+        AnalyticsUnavailableStateToken.CollectionUnavailable => "collection-unavailable",
+        AnalyticsUnavailableStateToken.CaptureFailed => "capture-failed",
+        _ => throw new ArgumentOutOfRangeException(nameof(token), token, null)
+    };
 }

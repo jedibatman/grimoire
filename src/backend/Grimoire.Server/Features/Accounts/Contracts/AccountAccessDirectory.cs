@@ -51,8 +51,9 @@ public sealed record ProductTierGrantResult(ProductTierGrantOutcome Outcome, Gui
 /// </summary>
 public interface IProductTierGrantCommand
 {
-    /// <param name="email">The account's email, normalized with the Accounts email rules.</param>
+    /// <param name="email">The account's email as typed; the command normalizes it with the Accounts email rules.</param>
     /// <param name="productTier">The tier to grant, one of <see cref="ProductTiers"/>.</param>
     /// <param name="cancellationToken">Ends the run.</param>
+    /// <exception cref="ArgumentException"><paramref name="productTier"/> is not one of <see cref="ProductTiers"/>; nothing is read or written.</exception>
     Task<ProductTierGrantResult> RunAsync(string email, string productTier, CancellationToken cancellationToken);
 }

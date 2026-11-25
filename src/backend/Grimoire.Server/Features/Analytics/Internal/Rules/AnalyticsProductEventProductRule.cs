@@ -82,8 +82,9 @@ internal abstract record AnalyticsProductEventResult
     public sealed record Accepted(AnalyticsNormalizedProductEvent Event) : AnalyticsProductEventResult;
 
     /// <summary>
-    /// The failing wire paths, in field order: <c>eventName</c>, <c>surface</c>,
-    /// <c>acquisitionContext</c>, <c>valueIntent</c>, then <c>metadata.&lt;member&gt;</c>.
+    /// The failing wire members, in field order: <c>eventName</c>, <c>surface</c>,
+    /// <c>acquisitionContext</c>, <c>valueIntent</c>, then each metadata member by its bare name
+    /// (<c>setCode</c>).
     /// </summary>
     public sealed record Rejected(IReadOnlyList<string> FieldKeys) : AnalyticsProductEventResult;
 }
@@ -115,7 +116,6 @@ internal sealed class AnalyticsProductEventProductRule : IProductRule
     public const string SurfaceField = "surface";
     public const string AcquisitionContextField = "acquisitionContext";
     public const string ValueIntentField = "valueIntent";
-    public const string MetadataFieldPrefix = "metadata.";
 
     public const string FromMember = "from";
     public const string SetCodeMember = "setCode";
@@ -329,7 +329,7 @@ internal sealed class AnalyticsProductEventProductRule : IProductRule
             }
             else
             {
-                Errors.Add(MetadataFieldPrefix + member);
+                Errors.Add(member);
             }
         }
 
@@ -356,7 +356,7 @@ internal sealed class AnalyticsProductEventProductRule : IProductRule
         {
             if (value is null)
             {
-                Errors.Add(MetadataFieldPrefix + member);
+                Errors.Add(member);
             }
             else
             {

@@ -402,13 +402,11 @@ public sealed class DiagnosticEventRegistryTests
                 (2017, "AnalyticsSnapshotRetryUserMissing"),
                 (2030, "AnalyticsDashboardLoaded"),
                 (2031, "AnalyticsDashboardLoadFailed"),
-                (2032, "AnalyticsCapabilityDenied"),
                 (2040, "AnalyticsProductEventRecorded"),
                 (2041, "AnalyticsProductEventRejected"),
                 (2042, "AnalyticsProductEventsUnavailable"),
                 (2050, "AnalyticsProductAccessLookedUp"),
                 (2051, "AnalyticsProductAccessUpdated"),
-                (2052, "AnalyticsProductAccessDenied"),
                 (2060, "AnalyticsUsageSourceFailed"),
                 (2070, "AnalyticsGrantGranted"),
                 (2071, "AnalyticsGrantUnchanged"),
@@ -432,9 +430,9 @@ public sealed class DiagnosticEventRegistryTests
         [
             "traceId", "route", "outcome", "reason", "objectClass", "manifestVersion", "source", "stage", "state",
             "snapshotDate", "errorType", "snapshotStatus", "eventName", "surface", "deviceClass", "acquisitionContext",
-            "valueIntent", "fieldKeys", "productTier", "operation"
+            "valueIntent", "fieldKeys", "productTier"
         ];
-        Type[] valueTypes = [typeof(bool), typeof(int), typeof(double)];
+        Type[] valueTypes = [typeof(bool), typeof(bool?), typeof(int), typeof(double)];
         (string Event, string Parameter)[] identifiers =
         [
             ("AnalyticsProductAccessUpdated", "actorUserId"),
@@ -446,7 +444,7 @@ public sealed class DiagnosticEventRegistryTests
             .GetMethods(BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly)
             .Where(static method => method.GetCustomAttribute<LoggerMessageAttribute>() is { EventId: >= 2000 and <= 2099 })
             .ToList();
-        Assert.Equal(25, methods.Count);
+        Assert.Equal(23, methods.Count);
 
         var seenIdentifiers = new List<(string Event, string Parameter)>();
         foreach (var method in methods)
@@ -501,13 +499,12 @@ public sealed class DiagnosticEventRegistryTests
         DiagnosticEvents.AnalyticsSnapshotRetryUserMissing(logger, "collection_update", date, 0, 1.5);
         DiagnosticEvents.AnalyticsDashboardLoaded(logger, "present", 30, 1.5);
         DiagnosticEvents.AnalyticsDashboardLoadFailed(logger, Hostile, 1.5);
-        DiagnosticEvents.AnalyticsCapabilityDenied(logger);
         DiagnosticEvents.AnalyticsProductEventRecorded(logger, "pack_set_selected", "catalog_index", Hostile, "pack", null, 1.5);
-        DiagnosticEvents.AnalyticsProductEventRejected(logger, "validation", ["surface", Hostile, "metadata.setCode", "surface"], 1.5);
+        DiagnosticEvents.AnalyticsProductEventRejected(logger, "validation", ["surface", Hostile, "setCode", "surface"], 1.5);
         DiagnosticEvents.AnalyticsProductEventsUnavailable(logger, "absent", 1.5);
         DiagnosticEvents.AnalyticsProductAccessLookedUp(logger, Hostile, 1.5);
         DiagnosticEvents.AnalyticsProductAccessUpdated(logger, "updated", actor, user, Hostile, false, true, 1.5);
-        DiagnosticEvents.AnalyticsProductAccessDenied(logger, "update");
+        DiagnosticEvents.AnalyticsProductAccessUpdated(logger, "user_not_found", actor, null, null, null, false, 1.5);
         DiagnosticEvents.AnalyticsUsageSourceFailed(logger, "product_events", "timed_out", 250.5);
         DiagnosticEvents.AnalyticsGrantGranted(logger, user, 1.5);
         DiagnosticEvents.AnalyticsGrantUnchanged(logger, user, 1.5);
@@ -515,8 +512,8 @@ public sealed class DiagnosticEventRegistryTests
 
         Assert.Equal(
             [
-                2000, 2001, 2002, 2003, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2030, 2031, 2032, 2040, 2041, 2042,
-                2050, 2051, 2052, 2060, 2070, 2071, 2072
+                2000, 2001, 2002, 2003, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2030, 2031, 2040, 2041, 2042,
+                2050, 2051, 2051, 2060, 2070, 2071, 2072
             ],
             logs.Entries.Select(static entry => entry.EventId.Id));
         Assert.All(logs.Entries, static entry =>
@@ -543,19 +540,22 @@ public sealed class DiagnosticEventRegistryTests
         Assert.Contains("outcome=failed stage=unknown", logs.Entries[13].Message, StringComparison.Ordinal);
         Assert.Contains(
             "eventName=pack_set_selected surface=catalog_index deviceClass=unknown acquisitionContext=pack valueIntent=none",
-            logs.Entries[15].Message,
+            logs.Entries[14].Message,
             StringComparison.Ordinal);
-        Assert.Contains("reason=validation fieldKeys=metadata.setCode,surface,unknown", logs.Entries[16].Message, StringComparison.Ordinal);
-        Assert.Contains("outcome=unavailable state=absent", logs.Entries[17].Message, StringComparison.Ordinal);
-        Assert.Contains("route=admin_product_access outcome=unknown", logs.Entries[18].Message, StringComparison.Ordinal);
+        Assert.Contains("reason=validation fieldKeys=setCode,surface,unknown", logs.Entries[15].Message, StringComparison.Ordinal);
+        Assert.Contains("outcome=unavailable state=absent", logs.Entries[16].Message, StringComparison.Ordinal);
+        Assert.Contains("route=admin_product_access outcome=unknown", logs.Entries[17].Message, StringComparison.Ordinal);
         Assert.Contains(
             $"outcome=updated actorUserId={actor} userId={user} productTier=unknown isAdministrator=False actorAdministratorRemoved=True",
+            logs.Entries[18].Message,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            $"outcome=user_not_found actorUserId={actor} userId= productTier=none isAdministrator= actorAdministratorRemoved=False",
             logs.Entries[19].Message,
             StringComparison.Ordinal);
-        Assert.Contains("outcome=denied operation=update", logs.Entries[20].Message, StringComparison.Ordinal);
-        Assert.Contains("outcome=timed_out source=product_events", logs.Entries[21].Message, StringComparison.Ordinal);
-        Assert.Contains($"route=grant_analytics outcome=granted userId={user}", logs.Entries[22].Message, StringComparison.Ordinal);
-        Assert.Contains("route=grant_analytics outcome=user_not_found", logs.Entries[24].Message, StringComparison.Ordinal);
+        Assert.Contains("outcome=timed_out source=product_events", logs.Entries[20].Message, StringComparison.Ordinal);
+        Assert.Contains($"route=grant_analytics outcome=granted userId={user}", logs.Entries[21].Message, StringComparison.Ordinal);
+        Assert.Contains("route=grant_analytics outcome=user_not_found", logs.Entries[23].Message, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -91,7 +91,7 @@ public sealed class AnalyticsProductEventRuleTests
     [InlineData("""{"from":1}""")]
     public void RefusesAnInvalidFrom(string metadata)
     {
-        AssertRejected(Body("collection_add_context_selected", "catalog_index", acquisitionContext: "pack", metadata: metadata), "metadata.from");
+        AssertRejected(Body("collection_add_context_selected", "catalog_index", acquisitionContext: "pack", metadata: metadata), "from");
     }
 
     [Theory]
@@ -102,7 +102,7 @@ public sealed class AnalyticsProductEventRuleTests
     [InlineData("""{"setCode":42}""")]
     public void RefusesAnInvalidSetCode(string metadata)
     {
-        AssertRejected(Body("pack_set_selected", "catalog_index", metadata: metadata), "metadata.setCode");
+        AssertRejected(Body("pack_set_selected", "catalog_index", metadata: metadata), "setCode");
     }
 
     [Theory]
@@ -133,7 +133,7 @@ public sealed class AnalyticsProductEventRuleTests
     [InlineData("repeat_maintenance_saved", "card_form", "quantity", "0")]
     public void RefusesAnInvalidCardSaveMember(string eventName, string surface, string member, string value)
     {
-        AssertRejected(Body(eventName, surface, metadata: $$"""{"{{member}}":{{value}}}"""), $"metadata.{member}");
+        AssertRejected(Body(eventName, surface, metadata: $$"""{"{{member}}":{{value}}}"""), member);
     }
 
     [Theory]
@@ -144,17 +144,17 @@ public sealed class AnalyticsProductEventRuleTests
     public void RefusesAnInvalidValueEngagementMember(string valueIntent, string member, string value)
     {
         var surface = valueIntent == "card_detail" ? "card_show" : "collection_index";
-        AssertRejected(Body("value_surface_engaged", surface, valueIntent: valueIntent, metadata: $$"""{"{{member}}":{{value}}}"""), $"metadata.{member}");
+        AssertRejected(Body("value_surface_engaged", surface, valueIntent: valueIntent, metadata: $$"""{"{{member}}":{{value}}}"""), member);
     }
 
     [Fact]
     public void NamesEveryFailingFieldInWireOrder()
     {
-        AssertRejected(Body("pack_set_selected", "card_show", metadata: """{"setCode":""}"""), "surface", "metadata.setCode");
+        AssertRejected(Body("pack_set_selected", "card_show", metadata: """{"setCode":""}"""), "surface", "setCode");
         AssertRejected(Body("collection_add_context_selected", "card_form", acquisitionContext: "bulk"), "surface", "acquisitionContext");
         AssertRejected(
             Body("collection_card_created", "card_form", metadata: """{"saveMode":"x","quantity":0,"catalogPrintId":1,"cardId":"x"}"""),
-            "metadata.cardId", "metadata.catalogPrintId", "metadata.quantity", "metadata.saveMode");
+            "cardId", "catalogPrintId", "quantity", "saveMode");
     }
 
     [Theory]
