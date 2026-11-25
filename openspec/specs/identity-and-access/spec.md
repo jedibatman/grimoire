@@ -340,7 +340,7 @@ The web process MUST keep the platform readiness contract. While the platform da
 - **THEN** the `public` schema still has no relation and no marker exists, and the next `migrate` run creates the identity shape and stamps the marker
 
 #### Scenario: Run a writing one-shot mode against an unmarked database
-- **WHEN** the administrator promotion, `catalog-bootstrap`, `catalog-sync`, or `jobs` mode runs against a database whose marker is missing or does not match
+- **WHEN** the administrator promotion, `grant-analytics`, `catalog-bootstrap`, `catalog-sync`, or `jobs` mode runs against a database whose marker is missing or does not match
 - **THEN** it refuses before writing
 
 #### Scenario: Start the web process before the database is ready

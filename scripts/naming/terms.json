@@ -142,17 +142,6 @@
   },
   "exemptions": [
     {
-      "change": "migrate-analytics",
-      "paths": [
-        "src/backend/Grimoire.Server/Features/Analytics/**",
-        "tests/**/Analytics/**",
-        "tests/Fixtures/analytics/**",
-        "scripts/perf/analytics/**",
-        "src/backend/Grimoire.Server/Infrastructure/Diagnostics/*DiagnosticEvents.Analytics.cs"
-      ],
-      "reason": "In-flight analytics paths."
-    },
-    {
       "change": "migrate-commander-playtesting",
       "paths": [],
       "reason": "Playtesting paths are added once they exist."

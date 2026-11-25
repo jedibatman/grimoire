@@ -71,7 +71,7 @@ The device class SHALL be `mobile` below 640 CSS pixels, `tablet` below 1024, `d
 
 The admin console SHALL add a product-access section and a usage section, each loading through its own request with its own loading and degraded states, inside the `admin` route group.
 
-- **Product access:** the section SHALL provide an email lookup, an empty state, a subject summary showing tier, capabilities, and administrator status, and an update form with "Product tier" (Free or Premium) and "Internal admin" (Standard user or Internal admin) selects. Validation and not-found errors SHALL appear beside their fields and be announced.
+- **Product access:** the section SHALL provide an email lookup, an empty state, a subject summary showing tier, capabilities, and administrator status, and an update form with "Product tier" (Free or Premium) and "Internal admin" (Standard user or Internal admin) selects. The lookup and the update MUST send only policy-protected requests through the generated-client adapter, and the section MUST branch on the Problem Details `type` (`validation` under `email`, `productTier`, or `isAdministrator`, and `account-not-found`), never on the status alone. Validation and not-found errors SHALL appear beside their fields and be announced.
 - **Self-demotion:** when an update reports that the actor removed their own administrator status, the console MUST announce "Updated product access for {email}. Your admin access was removed, so the admin console is closing.", invalidate the session status, and redirect to `/`.
 - **Usage:** the section SHALL show the product-event and analytics-snapshot sources with status badges, the merged recent-activity feed, and the waiting and abandoned snapshot retries. A source reporting `error` MUST be named as degraded and MUST NOT be shown as zero activity.
 - The sections MUST pass the accessibility matrix in light, dark, and system color schemes for results, empty, degraded, and validation states, and MUST NOT receive push updates.
@@ -94,11 +94,11 @@ The admin console SHALL add a product-access section and a usage section, each l
 ## MODIFIED Requirements
 
 ### Requirement: Bounded Frontend Payload And Browser Storage
-The production frontend build SHALL keep initial JavaScript at or below 250 KiB gzip, the lazy catalog route group at or below 150 KiB gzip, the lazy accounts route group at or below 60 KiB gzip, the lazy `admin` route group at or below 60 KiB gzip, the lazy `collection` route group at or below 60 KiB gzip, and the lazy `analytics` route group at or below 60 KiB gzip, excluding images. The browser application MUST NOT place tokens, passwords, client secrets, or session material in Local Storage, Session Storage, IndexedDB, or URLs. The only permitted persistent browser-storage entry is the Local Storage theme preference `grimoire:theme`, holding `light` or `dark`; system mode removes it.
+The production frontend build SHALL keep initial JavaScript at or below 250 KiB gzip, the lazy catalog route group at or below 150 KiB gzip, the lazy accounts route group at or below 60 KiB gzip, the lazy `admin` route group at or below 60 KiB gzip, the lazy `collection` route group at or below 60 KiB gzip, the lazy `decks` route group at or below 120 KiB gzip, and the lazy `analytics` route group at or below 60 KiB gzip, excluding images. The browser application MUST NOT place tokens, passwords, client secrets, or session material in Local Storage, Session Storage, IndexedDB, or URLs. The only permitted persistent browser-storage entry is the Local Storage theme preference `grimoire:theme`, holding `light` or `dark`; system mode removes it.
 
 #### Scenario: Check release bundle budgets
 - **WHEN** the production bundle report is evaluated in validation
-- **THEN** initial, catalog, accounts, admin, collection, and analytics JavaScript remain within their gzip budgets, and every emitted analytics chunk belongs to a budgeted group
+- **THEN** initial, catalog, accounts, admin, collection, decks, and analytics JavaScript remain within their gzip budgets, and every emitted deck and analytics chunk belongs to a budgeted group
 
 #### Scenario: Inspect browser storage
 - **WHEN** any release browser test completes

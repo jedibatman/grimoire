@@ -352,7 +352,7 @@ describe('the measurement loop', () => {
   /**
    * A fake app answering every timed route and logging one capture per mutation, of
    * `groupCount` groups. With `clocks`, events carry its wall time; with `traced` false, they
-   * carry no trace, as if the host had not adopted the request's `traceparent`.
+   * carry no trace, as if the host had ignored the request's `traceparent`.
    */
   function fakeServer({ captureFor = () => ({ eventId: 2011 }), status = {}, groupCount = 60, clocks = null, traced = true } = {}) {
     const events = []

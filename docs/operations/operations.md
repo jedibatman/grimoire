@@ -195,7 +195,7 @@ The `worker` service runs the `worker` mode from the same image as web, as the w
 
 ## Diagnostics
 
-Logs are single-line JSON on the console with UTC timestamps and fixed event IDs. Specs: [Structured Redacted Local Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-structured-redacted-local-diagnostics) and, for the collection events (`1700`–`1799`), [Collection Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-collection-diagnostics). The deck events (`1800`–`1899`) follow [Deck Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-deck-diagnostics), and the analytics events (`2000`–`2099`) the Analytics Diagnostics requirement in the active [`migrate-analytics`](../../openspec/changes/migrate-analytics/specs/delivery-and-operability/spec.md) change.
+Logs are single-line JSON on the console with UTC timestamps and fixed event IDs. Specs: [Structured Redacted Local Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-structured-redacted-local-diagnostics) and, for the collection events (`1700`–`1799`), [Collection Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-collection-diagnostics). The deck events (`1800`–`1899`) follow [Deck Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-deck-diagnostics), and the analytics events (`2000`–`2099`) [Analytics Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-analytics-diagnostics).
 
 | Event ID | Event |
 | --- | --- |
