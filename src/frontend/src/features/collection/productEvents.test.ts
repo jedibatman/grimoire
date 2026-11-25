@@ -420,7 +420,7 @@ describe('premium analytics panel', () => {
 
     expect(
       within(panel).getByText(
-        'Analytics access is granted manually per account in this phase. Ask an operator to grant access to unlock the paid analytics surface.',
+        'Analytics access is granted manually per account. Ask an operator to grant access to unlock the paid analytics surface.',
       ),
     ).toBeTruthy()
     expect(within(panel).getByText('Locked for this account')).toBeTruthy()

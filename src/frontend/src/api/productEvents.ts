@@ -54,8 +54,8 @@ export type ProductEvent =
     }
 
 /**
- * Off until analytics is switched on for the app: while `false`, submitting makes no request.
- * Only tests change it, through `setProductEventsEnabled`.
+ * On in the app. While `false`, submitting makes no request; only tests turn it off, through
+ * `setProductEventsEnabled`.
  */
 let productEventsEnabled = true
 

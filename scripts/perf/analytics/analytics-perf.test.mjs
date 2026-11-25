@@ -617,6 +617,11 @@ describe('the run lifecycle', () => {
         capture('collection_delete')
         return { status: 204, body: null }
       }
+      // A quantity update can move the group's representative copy, so its listed id changes.
+      const updated = groups.find((group) => request.path.endsWith(group.id))
+      if (updated !== undefined) {
+        updated.id = uuid((nextId += 1))
+      }
       capture('collection_update')
       return { status: 200, body: {} }
     }

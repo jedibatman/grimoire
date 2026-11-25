@@ -6,12 +6,13 @@ TL;DR: Grimoire is a personal trading-card collection manager, with Magic: The G
 
 | Area | Implemented |
 | --- | --- |
-| Accounts | Magic-link, password (JSON endpoint only), and external OIDC sign-in; account settings for email, locale, and linked identities; administrator promotion |
+| Accounts | Magic-link, password (JSON endpoint only), and external OIDC sign-in; account settings for email, locale, and linked identities; administrator promotion and the premium product-tier grant |
 | API access | Grimoire's own OAuth2/OIDC provider, the versioned `/api/v1` catalog reads and collection operations, and the interactive API docs at `/api/docs` |
 | Catalog | Search and detail in the browser and over `/api/v1`, with the catalog data date on card detail and a notice when legality may predate a card's release; import from the committed seed, Scryfall, or a server-local file; weekly snapshot, daily pricing, and daily refresh-signal jobs run by the worker |
 | Collection | The collection in the browser at `/cards`, including the add, pack, and re-identification controls on the catalog pages, and over `/api/v1/cards` |
 | Decks | Decks in the browser at `/decks`: sections and commanders, a pasted or uploaded deck list previewed before it is saved in one of three modes, and a report of owned copies, value, mana curve, colors, and legality. Browser routes only; there is no `/api/v1` deck API |
-| Operations | The administrator import API and the catalog and pricing operator console at `/admin` |
+| Analytics | A daily collection value snapshot captured after every collection change, the premium dashboard at `/analytics` (value history, movers, losers, and concentration), the analytics panel on `/cards`, and product events from the collection and catalog pages. Browser routes only; there is no `/api/v1` analytics API |
+| Operations | The administrator import API and the operator console at `/admin`: catalog and pricing, product access, and usage |
 
 Grimoire is local-only: there is no hosted environment, deployment pipeline, or external user, and CI validates without deploying anything. Work in progress is scoped by the [`modernize-grimoire-platform`](openspec/changes/modernize-grimoire-platform/) umbrella change and its child changes under [`openspec/changes/`](openspec/changes/).
 
@@ -32,11 +33,11 @@ pnpm catalog:bootstrap
 
 `pnpm start` builds the image, migrates the database, starts `web` and `worker` (the job runner), and serves the app on `http://localhost:4100`, ready with catalog state `not_ready`. `pnpm catalog:bootstrap` then imports the committed seed bundle, and the catalog becomes `available`. The collection at `/cards` works as soon as `migrate` has run, though adding an MTG card needs the imported catalog to pick its print. After that, `pnpm catalog:sync` queues a Scryfall snapshot refresh for the worker, and `pnpm jobs` lists, retries, and cancels jobs or runs a schedule now. You need Docker with Compose, Node 24.11 or later, and pnpm 10.17.1.
 
-This day-to-day stack is the `grimoire-app` Compose project, and it holds your real data: `pnpm reset` refuses to delete a database with users unless you pass `--discard-data`, which writes a backup first. Validation and tests use a separate, disposable `grimoire-validate` project on `http://localhost:4110`, so `pnpm validate` never touches your data. [Development](docs/development/development.md) covers both profiles, the native loop, catalog data, and validation. [Operations](docs/operations/operations.md) covers health, the catalog, collection, and deck states, the worker, diagnostics, reset, backups and restore, identity credentials, and administrator promotion.
+This day-to-day stack is the `grimoire-app` Compose project, and it holds your real data: `pnpm reset` refuses to delete a database with users unless you pass `--discard-data`, which writes a backup first. Validation and tests use a separate, disposable `grimoire-validate` project on `http://localhost:4110`, so `pnpm validate` never touches your data. [Development](docs/development/development.md) covers both profiles, the native loop, catalog data, and validation. [Operations](docs/operations/operations.md) covers health, the catalog, collection, deck, and analytics states, the worker, diagnostics, reset, backups and restore, identity credentials, administrator promotion, and the analytics grant.
 
 ## Identity
 
-Users sign in with emailed magic links from `/users/log-in`, or with a configured external OpenID Connect provider (none is configured by default). A JSON endpoint also accepts passwords, with no browser form. Browser sessions live server-side in the database. Signed-in users manage their email, locale, and linked identities at `/users/settings`, and the one-shot `promote-admin` mode grants administrator status, which opens the operator console at `/admin`.
+Users sign in with emailed magic links from `/users/log-in`, or with a configured external OpenID Connect provider (none is configured by default). A JSON endpoint also accepts passwords, with no browser form. Browser sessions live server-side in the database. Signed-in users manage their email, locale, and linked identities at `/users/settings`, and the one-shot `promote-admin` mode grants administrator status, which opens the operator console at `/admin`. The premium product tier opens the analytics dashboard at `/analytics`; an administrator grants it in the console's product-access section, or the one-shot `grant-analytics` mode grants it from the command line. Administrator status and the premium tier are independent: neither implies the other.
 
 `User` is the canonical principal, and an external identity is never linked to an existing account by email alone. Authorization stays internal: scopes, ownership, and administrator status decide access, never upstream provider roles.
 
@@ -65,7 +66,7 @@ When a current document conflicts with a synced main spec or a generated OpenAPI
 
 ## Known Gaps
 
-- Analytics (including the collection page's analytics panel and product events), the Commander playtester, and the console's product-access and usage sections are not built. The rules library, `src/backend/Grimoire.GameRules`, has one consumer so far, deck Commander validation; the playtester will be the second. Active changes cover them: [`migrate-analytics`](openspec/changes/migrate-analytics/) and [`migrate-commander-playtesting`](openspec/changes/migrate-commander-playtesting/).
+- The Commander playtester is not built. The rules library, `src/backend/Grimoire.GameRules`, has one consumer so far, deck Commander validation; the playtester will be the second. The active [`migrate-commander-playtesting`](openspec/changes/migrate-commander-playtesting/) change covers it.
 - There is no mail delivery outside the Development preview ([OD-7](openspec/changes/archive/2026-11-17-establish-dotnet-identity/design.md#open-decisions) in the archived identity design).
 - Scryfall is the only catalog source for metadata, prices, and images; there are no provider-specific boundaries ([decision record 0001](docs/decisions/0001-scryfall-current-catalog-source.md)). Pricing covers the daily refresh and freshness reporting only, with no wider market intelligence and no public pricing API.
 - There is no billing-backed plan catalog, self-serve plan change, checkout, or subscription synchronization.

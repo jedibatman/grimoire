@@ -64,10 +64,10 @@ Repository checks that need no stack:
 
 - the image runs as non-root UID 1654 and holds no .NET SDK, Node, npm, pnpm, Corepack, or Yarn, and its copy of the seed bundle matches the committed one;
 - the Vue shell, a direct refresh of a client route, and the assets are served on the same origin, with the shell's CSP, framing, and referrer headers, and account responses are `no-store`;
-- every browser and public catalog and collection route answers an anonymous caller `401` without revealing catalog or collection state;
+- every browser and public catalog and collection route, and the analytics dashboard route, answers an anonymous caller `401` without revealing catalog, collection, or analytics state;
 - `/api/health`, `/api/openapi` (OpenAPI 3.1 with only `/api/health` and `/api/v1` paths and the OAuth2 scheme), and the `/api/docs` page, callback, and guard, with the documentation CSP;
 - `404` responses for unknown `/api` and `/app-api` paths;
-- readiness with catalog state `not_ready`, and the `catalog` and `collection` shape rows the collection gate needs;
+- readiness with catalog state `not_ready`, the `catalog` and `collection` shape rows the collection gate needs, and the `analytics` shape row the analytics gate needs;
 - a running, healthy worker whose scheduler has a current check-in in `qrtz_scheduler_state`;
 - read-only `/imports` mounts on web and worker, with the cache volume on the worker only;
 - one image digest for `migrate`, `web`, and `worker`, a `migrate` that exited `0`, and a rerun that changes nothing;
@@ -165,7 +165,7 @@ To test settings and email change:
 
 - If the confirm page sends you to sign in first, it drops the token without using it; after signing in, open the same link again. The link stays valid for 7 days.
 - The SPA has no password form. To exercise password sign-in or replacement, call `POST /app-api/account/password-sessions` or `POST /app-api/account/password` directly, keeping a cookie jar. `GET /app-api/account/antiforgery` sets the `grimoire_antiforgery` cookie and returns the token to send as `X-XSRF-TOKEN`; the token is bound to the current user, so fetch a new one after signing in. Replacement also needs the `grimoire_session` cookie, `X-Grimoire-Expected-User` set to the `userId` from `GET /app-api/account/session`, and a sign-in from the last 20 minutes. The generated OpenAPI document has the request shapes.
-- To make an administrator, see [Identity Administration](../operations/operations.md#identity-administration).
+- To make an administrator, see [Identity Administration](../operations/operations.md#identity-administration). To open the analytics dashboard at `/analytics`, give the account the premium tier with `grant-analytics` ([Analytics Grant](../operations/operations.md#analytics-grant)) or from the console's product-access section. Administrator status alone does not open it.
 - The header's theme control is the only thing the app keeps in browser storage: the Local Storage key `grimoire:theme`, holding `light` or `dark`. Choosing the system theme removes it, so clear that key to reset the theme.
 
 ### API Documentation In Development
@@ -315,6 +315,25 @@ Deck fixtures live in `tests/Fixtures/decks/`:
   ```
 
 - **`deck-catalog.supplement.sql`** adds the cards deck tests need on top of the catalog fixture; the browser suite loads it after the catalog fixture. **`banlists.sql`** holds banlist rows the tests load as the migration role.
+
+### Analytics Tests
+
+`pnpm validate` runs every analytics test. To run only them while iterating:
+
+| Tests | Where | Command |
+| --- | --- | --- |
+| Backend | `tests/Grimoire.Server.IntegrationTests/Analytics/**`: the rule tests over the committed vectors, and the PostgreSQL tests of the shape step, grants, state probe, context, and lock (`Persistence`), the capture, its subscriber, and the retry job (`Capture`), the dashboard (`Dashboard`), product access, the session flag, and `grant-analytics` (`Entitlement`), product events (`ProductEvents`), and usage (`Usage`) | `dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --filter-namespace 'Grimoire.Server.IntegrationTests.Analytics*'` |
+| Vitest | `src/frontend/src/features/analytics/**`, `src/frontend/src/app/analytics.test.ts` (the route guard and denial), `src/frontend/src/features/admin/adminAnalytics.test.ts`, `src/frontend/src/features/collection/productEvents.test.ts`, `src/frontend/src/shared/deviceClass.test.ts`, and the `analytics`, `productEvents`, `productAccess`, and `usage` adapter tests in `src/frontend/src/api/` | `pnpm --filter @grimoire/frontend exec vitest run src/features/analytics src/app/analytics.test.ts src/features/admin/adminAnalytics.test.ts src/features/collection/productEvents.test.ts src/shared/deviceClass.test.ts src/api/analytics.test.ts src/api/productEvents.test.ts src/api/productAccess.test.ts src/api/usage.test.ts` |
+| Browser | `src/frontend/e2e/analytics-dashboard.e2e.ts`, `collection-analytics.e2e.ts`, and `admin-analytics.e2e.ts`, plus the analytics rows of `accessibility-matrix.e2e.ts` | `pnpm --filter @grimoire/frontend run release:prepare`, then `pnpm --filter @grimoire/frontend exec playwright test analytics`; the matrix rows need `pnpm --filter @grimoire/frontend exec playwright test accessibility-matrix -g 'analytics|product access|usage'` |
+
+The PostgreSQL tests start their own database containers, so Docker must be running. The browser run starts its own disposable stack, as `pnpm frontend:e2e` does. The performance measurements are separate: [`scripts/perf/README.md`](../../scripts/perf/README.md) has the analytics client.
+
+Analytics fixtures live in `tests/Fixtures/analytics/`:
+
+- **`position-keys.json`**, **`dashboard-vectors.json`**, and **`event-vectors.json`** are the expected values the rule tests read through `AnalyticsVectors.cs`: stable position keys, capture assembly, movement, concentration, decimal division, percent and delta display, the usage merge, and product-event normalization. Each family's case count is pinned, so a shrunk file fails. Imported snapshot positions carry keys made the same way, so change a key vector only with a reviewed rule change.
+- **`analytics.data.sql`** is the browser suite's read fixture: four premium users (one with a snapshot history, one with a single snapshot, one with no priced position, and one with an empty collection), their cards, snapshots, and positions, and a few product events inside and outside the usage window. `src/frontend/e2e/support/stack.ts` loads it as the migration role after `migrate`, the catalog fixture, and the collection fixture. Its dates are relative to the UTC day it loads, so a run that crosses midnight UTC can fail the dashboard journeys.
+
+The Vitest dashboard bodies in `src/frontend/src/features/analytics/testing/fixtures.ts` follow that fixture's history user, and `src/frontend/src/features/admin/analyticsFixtures.ts` holds the console's product-access and usage bodies.
 
 ## Contract Regeneration
 

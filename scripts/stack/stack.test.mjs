@@ -7,10 +7,13 @@ import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import {
+  ANALYTICS_DASHBOARD_PROBE,
+  ANALYTICS_GATE_SQL,
   CACHE_VOLUME_KEY,
   COLLECTION_BROWSER_PROBES,
   COLLECTION_GATE_SQL,
   COLLECTION_PUBLIC_PROBES,
+  EXPECTED_ANALYTICS_GATE_SHAPES,
   EXPECTED_COLLECTION_GATE_SHAPES,
   EXPECTED_CONNECTIONS,
   FORBIDDEN_CONNECTIONS,
@@ -46,6 +49,7 @@ import {
   SEED_MANIFEST,
   WORKER_CHECKIN_SQL,
   catalogBootstrapComposeArgs,
+  checkAnalyticsGateShapes,
   checkCollectionGateShapes,
   collectionProbeRequest,
   oneShotComposeArgs,
@@ -2007,5 +2011,57 @@ describe('verify collection checks', () => {
     assert.match(gate, /psql\('grimoire', COLLECTION_GATE_SQL\)/)
 
     assert.match(checkBody('GET /api/openapi'), /paths\.includes\('\/api\/v1\/cards'\) && paths\.includes\('\/api\/v1\/cards\/\{id\}'\)/)
+  })
+})
+
+describe('verify analytics checks', () => {
+  const source = readFileSync(join(repositoryRoot, 'scripts', 'stack', 'stack.mjs'), 'utf8')
+  const verifyStart = source.indexOf('export async function verify(')
+  const verifyBody = source.slice(verifyStart, source.indexOf('\n}\n', verifyStart))
+  const checkBody = (name) => {
+    const start = verifyBody.indexOf(`await check('${name}`)
+    assert.notEqual(start, -1, `verify has no check named ${name}`)
+    return verifyBody.slice(start, verifyBody.indexOf('\n  })\n', start))
+  }
+  const backend = join(repositoryRoot, 'src', 'backend', 'Grimoire.Server')
+
+  test('the dashboard probe is the documented dashboard operation', () => {
+    const document = JSON.parse(readFileSync(join(backend, 'openapi', 'grimoire.json'), 'utf8'))
+    const [method, path] = ANALYTICS_DASHBOARD_PROBE
+    assert.equal(method, 'POST')
+    assert.deepEqual(Object.keys(document.paths[path] ?? {}), ['post'])
+    assert.ok(document.paths[path].post.responses['401'], 'the dashboard documents no 401')
+  })
+
+  test('the expected analytics shape is the manifest this build expects', () => {
+    const analytics = JSON.parse(
+      readFileSync(join(backend, 'Features', 'Analytics', 'Internal', 'Persistence', 'AnalyticsShape.v1.json'), 'utf8'),
+    )
+    assert.deepEqual(EXPECTED_ANALYTICS_GATE_SHAPES, { analytics: analytics.version })
+    assert.match(ANALYTICS_GATE_SQL, /FROM grimoire_platform\.shape_versions/)
+    assert.match(ANALYTICS_GATE_SQL, /WHERE shape = 'analytics'/)
+  })
+
+  test('the analytics shape check accepts exactly the analytics v1 row', () => {
+    assert.deepEqual(checkAnalyticsGateShapes('analytics|v1\n'), [])
+    assert.deepEqual(checkAnalyticsGateShapes('analytics|v1\r\n'), [])
+    assert.deepEqual(checkAnalyticsGateShapes(''), ['no analytics shape row'])
+    assert.deepEqual(checkAnalyticsGateShapes('analytics|v2'), ['analytics shape is "v2", expected "v1"'])
+    assert.deepEqual(checkAnalyticsGateShapes('analytics|v1\ncollection|v1'), ['unexpected collection shape row'])
+    assert.deepEqual(checkAnalyticsGateShapes('analytics|v1\nanalytics|v1'), ['unexpected shape row "analytics|v1"'])
+    assert.deepEqual(checkAnalyticsGateShapes('analytics v1'), ['unexpected shape row "analytics v1"'])
+  })
+
+  test('verify probes the dashboard anonymously and proves the analytics gate is open', () => {
+    const dashboard = checkBody('the anonymous analytics dashboard route is a 401 unauthenticated problem')
+    assert.match(dashboard, /ANALYTICS_DASHBOARD_PROBE/)
+    assert.match(dashboard, /fetch\(`\$\{baseUrl\}\$\{path\}`, \{ method \}\)/)
+    assert.match(dashboard, /response\.status === 401/)
+    assert.match(dashboard, /urn:grimoire:problem:unauthenticated/)
+    assert.match(dashboard, /analyticsState/)
+
+    const gate = checkBody('the migrated stack stamps the analytics shape version the analytics gate requires')
+    assert.match(gate, /psql\('grimoire', ANALYTICS_GATE_SQL\)/)
+    assert.match(gate, /checkAnalyticsGateShapes\(rows\)/)
   })
 })

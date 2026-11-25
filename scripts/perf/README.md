@@ -1,11 +1,11 @@
 # Performance Tools
 
-TL;DR: four clients time the application's catalog reads, collection operations, deck operations, and analytics against the `grimoire-validate` Compose project, on containers limited to 2 CPUs and 2 GiB, and judge each workload's concurrency-1 p95 against a fixed budget. Two more catalog tools capture query plans and decide whether a candidate index earns its place. The catalog and collection runs passed every budget. The deck run missed two import budgets, which the owner accepted as a recorded limitation.
+TL;DR: four clients time the application's catalog reads, collection operations, deck operations, and analytics against the `grimoire-validate` Compose project, on containers limited to 2 CPUs and 2 GiB, and judge each workload's concurrency-1 p95 against a fixed budget. Two more catalog tools capture query plans and decide whether a candidate index earns its place. The catalog, collection, and analytics runs passed every budget. The deck run missed two import budgets, which the owner accepted as a recorded limitation.
 
 - **Catalog reads, 2026-11-21:** every workload passed at every concurrency-1 repetition with zero errors. The tightest margin was filter-browse at 3,212 ms against 3,913 ms.
 - **Collection, 2026-11-23:** every workload passed at every concurrency-1 repetition with zero errors. The worst concurrency-1 p95 was 32.3 ms against a 500 ms list budget.
 - **Decks, 2026-11-24:** three of five workloads passed with zero errors. The 100-line import preview (1,471.8 ms against 500 ms) and the 100-line replace-all apply (1,479.1 ms against 750 ms) missed, and the miss is recorded, not tuned away.
-- **Analytics:** not run yet. Task 8.1 of the `migrate-analytics` change records the first run.
+- **Analytics, 2026-11-25:** every workload passed at every concurrency-1 repetition with zero errors. The tightest margin was the dashboard load at 138.8 ms against 750 ms.
 
 The tools never touch the day-to-day `grimoire-app` project. They find their containers by Compose labels in `grimoire-validate`, refuse any other project, and always refuse the protected `grimoire` project, its `grimoire-db-1` container, and anything that mounts `grimoire_postgres-data`. The collection client inserts and deletes rows, the deck client creates and deletes decks through `/app-api/decks`, the analytics client inserts and deletes collection, snapshot, and product-event rows and grants its own fresh user premium with `grant-analytics` in the `grimoire-validate` web container, and the plan capture changes the web role's settings, so they must only ever reach disposable data. All output goes under the ignored `.tmp/` directory; the deck and analytics clients refuse any project or origin but `grimoire-validate`'s, and an `--out` that resolves anywhere else, symbolic links followed, before they reach Docker (exit 64).
 
@@ -202,3 +202,16 @@ Every request at both concurrencies must also answer its expected status; each d
 **Capture evidence.** Every timed request carries its own `traceparent`. After each workload the client reads the web container's log with `docker logs` and matches the capture events (`2010`–`2015`) to requests by trace. Each repetition records how many captures completed or failed, their sources and group counts, and their own elapsed time. A mutation passes only when every request made exactly one completed capture with the expected source (`collection_update`, `collection_create`, or `collection_delete`) and, for the two quantity updates, the expected group count (1,000 or 5,000), all matched by trace. A read passes only when it captured nothing. When no event carries one of the client's traces, events are matched to the phase windows instead, as a diagnostic only: such a mutation workload does not pass.
 
 A miss is recorded, never tuned away, and the exit code is 1. A miss stops for the owner's decision; the recorded fallback is to always enqueue the snapshot retry job instead of capturing inline. A run that crosses midnight UTC fails the dashboard check, because the load then captures the new day instead of finding a present snapshot; run it again.
+
+**Last result (2026-11-25).** Release image, `web` and `db` each limited to 2 CPUs and 2 GiB (no extra swap), 1,000 groups (5,000 copies) grown to 5,000 groups, and 30 snapshots of 5,000 positions. Each cell is p50/p95/p99 in ms for repetitions 1, 2, and 3, with 50 requests each after 10 warm-ups. Errors and capture problems were 0 everywhere, every mutation's capture was matched by trace, and cleanup left no rows.
+
+| Workload | Budget | Concurrency 1 | Capture p95 | Verdict |
+| --- | --- | --- | --- | --- |
+| `update-quantity` | 600 | 24.3/30.2/32.0 · 24.9/28.4/28.7 · 24.2/27.0/27.8 | 20.9 · 20.9 · 20.4 | Pass |
+| `create-one` | 600 | 23.1/26.3/33.7 · 24.2/31.4/64.8 · 24.1/27.7/33.9 | 20.8 · 24.3 · 22.6 | Pass |
+| `delete` | 600 | 29.5/34.3/36.9 · 25.1/30.0/42.7 · 24.9/30.6/38.2 | 29.1 · 24.4 · 25.1 | Pass |
+| `capture-5000` | 1,500 (capture) | 80.0/102.5/153.0 · 78.8/98.2/104.5 · 79.5/93.1/94.7 | 96.7 · 91.2 · 82.0 | Pass |
+| `dashboard-load` | 750 | 116.2/138.8/147.4 · 116.5/127.3/128.2 · 25.0/121.8/125.5 | | Pass |
+| `event-post` | 50 | 2.7/3.7/4.5 · 2.0/2.9/4.2 · 2.5/3.7/6.3 | | Pass |
+
+At concurrency 5 the worst p95 was 1,495.4 ms for `capture-5000`'s request, which waits on five 5,000-group captures of one owner; budgets judge concurrency 1 only.

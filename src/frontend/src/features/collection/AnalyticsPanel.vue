@@ -39,8 +39,8 @@ const entitled = computed(() => {
         v-else
         class="analytics-panel-message"
       >
-        Analytics access is granted manually per account in this phase. Ask an operator to grant
-        access to unlock the paid analytics surface.
+        Analytics access is granted manually per account. Ask an operator to grant access to unlock
+        the paid analytics surface.
       </p>
     </div>
     <RouterLink

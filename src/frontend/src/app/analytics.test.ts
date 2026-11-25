@@ -14,8 +14,8 @@ import AppShell from './AppShell.vue'
 import { listResponse } from './collectionFixtures'
 import { createAppRouter } from './router'
 
-// The analytics route guard and denial handling. The app registers no analytics route yet, so
-// each test adds a stand-in route with the analytics route meta.
+// The analytics route guard and denial handling. Each test replaces the analytics route with a
+// stand-in that has the same route meta, so no dashboard view loads.
 
 const userId = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
 const otherUserId = '9b2c4d6e-8f0a-4b1c-9d2e-3f4a5b6c7d8e'

@@ -1,6 +1,6 @@
 # Operations
 
-TL;DR: `/health/ready` tells you whether the app can serve, and the catalog, collection, and deck states tell you what to run next. The `grimoire-app` stack on `http://localhost:4100` holds your real data: `pnpm reset` refuses to delete a database with users unless you pass `--discard-data`, which writes a backup to `.tmp/backups` first. The `grimoire-validate` stack on `http://localhost:4110` is always disposable. Start, stop, and validation commands are in [Development](../development/development.md). The normative behavior is in the `delivery-and-operability` main spec, especially [Separate Liveness, Readiness, and Catalog Compatibility](../../openspec/specs/delivery-and-operability/spec.md#requirement-separate-liveness-readiness-and-catalog-compatibility).
+TL;DR: `/health/ready` tells you whether the app can serve, and the catalog, collection, deck, and analytics states tell you what to run next. The `grimoire-app` stack on `http://localhost:4100` holds your real data: `pnpm reset` refuses to delete a database with users unless you pass `--discard-data`, which writes a backup to `.tmp/backups` first. The `grimoire-validate` stack on `http://localhost:4110` is always disposable. Start, stop, and validation commands are in [Development](../development/development.md). The normative behavior is in the `delivery-and-operability` main spec, especially [Separate Liveness, Readiness, and Catalog Compatibility](../../openspec/specs/delivery-and-operability/spec.md#requirement-separate-liveness-readiness-and-catalog-compatibility).
 
 Commands below use the default `app` profile. Add `--profile validate` to any `pnpm` stack command to act on `grimoire-validate` instead, and replace `grimoire-app` with `grimoire-validate` in container, image, and network names (`grimoire-validate_default`) and port 4100 with 4110, including in `Identity__Issuer`.
 
@@ -99,6 +99,57 @@ Catalog readiness does not matter here: with the catalog `not_ready`, decks stil
 
 The recovery matches [Collection Shape Refusals](#collection-shape-refusals): undo the hand change (`\d public.decks` and the other four tables in `psql`), transfer ownership to `grimoire_migrator` or grant it `REFERENCES`, or rename or drop the colliding relation or type, then rerun `migrate`. On the `validate` profile, `pnpm reset --profile validate` is quicker.
 
+## Analytics States
+
+The analytics state comes from the database on every dashboard, product-event, and usage request, and on every capture, with no cache, and is never a readiness input ([Analytics Routes](../architecture.md#analytics-routes)). The session, policy, and request protection are checked first, so an anonymous request gets `401` without the state. Past that, while analytics is unavailable:
+
+- `POST /app-api/analytics/dashboard`, `POST /app-api/analytics/events`, and the console's `GET /app-api/admin/analytics/usage` answer `503` Problem Details (`urn:grimoire:problem:analytics-unavailable`) with an `analyticsState` member, `absent` or `incompatible`. The dashboard sends the browser back to `/cards` with "Premium analytics could not be loaded right now. Please try again from your collection page.", and the console's usage section renders degraded.
+- The capture after a collection write is skipped (event `2013`, with the state) and no retry is queued; the collection write itself succeeds. A queued retry's attempt fails with `analytics-unavailable` and retries ([Analytics Snapshot Retries](#analytics-snapshot-retries)).
+- The product-access routes and `grant-analytics` do not depend on it: they touch only users.
+
+The dashboard logs `2031` with the state as its stage, and product events log `2042` with the state. No log names which cause below made the state `incompatible`.
+
+| State | Cause | Remedy |
+| --- | --- | --- |
+| `available` | The database marker matches this server and database, and the `analytics` row of `grimoire_platform.shape_versions` names `v1`. | None. |
+| `absent` | There is no `analytics` row: `migrate` has not run the analytics shape step on this database. | Run `migrate` (`pnpm start` runs it). |
+| `incompatible` | The `analytics` row names a version other than `v1`. | Run `migrate`. It restamps the row when the three tables match v1 and refuses otherwise (below). |
+| `incompatible` | The database marker has not been verified for this server and database, so the readiness gate is shut, or the shape row could not be read, for example after a lost grant. | Check `/health/ready` and follow its `reasonCode` ([Health Endpoints](#health-endpoints)); run `migrate`, which reapplies the web-role grants. |
+
+Catalog and collection readiness do not gate analytics. A dashboard load that captures needs the collection, though: while the collection is unavailable, the load answers `503` with `analyticsState` `collection-unavailable` and writes nothing, and a load whose capture fails for any other reason answers `capture-failed`. `pnpm verify` checks that the dashboard route answers an anonymous caller with `401` and no state, and that the `analytics` row names `v1`.
+
+## Analytics Shape Refusals
+
+`migrate`'s analytics shape step creates `collection_value_snapshots`, `collection_value_snapshot_positions`, and `product_events` on a database with none of them, or verifies all three exactly against `AnalyticsShape.v1.json`, then stamps the `analytics` row ([Persistence And Database Roles](../architecture.md#persistence-and-database-roles)). It never alters a table it finds, and has no upgrade path. Its checks also run in the read-only preflight, so a refusal comes before any step writes. Each refusal logs `2002` or `2003`, then `1205` with the same `reason` and `objectClass`, then `1900` `database_refused`, and `migrate` exits `1`.
+
+| Event | Reason | Object Class | Cause |
+| --- | --- | --- | --- |
+| `2002` | `analytics_shape_mismatch` | The differing object class, or `table` for a partial set | Some but not all three tables exist, or an existing table differs from v1, such as an extra index, a changed column, or a foreign key that does not cascade. |
+| `2002` | `analytics_name_collision` | `index` or `type` | Before a create, another relation in `public` holds the name of an index the create would add, or a standalone type holds a table's name. |
+| `2003` | `analytics_ownership` | `ownership` | The migration role does not own an existing analytics table, or, before a create, it neither owns nor holds `REFERENCES` on `users`. |
+
+The recovery matches [Collection Shape Refusals](#collection-shape-refusals): undo the hand change (`\d public.collection_value_snapshots` and the other two tables in `psql`), transfer ownership to `grimoire_migrator` or grant it `REFERENCES` on `users`, or rename or drop the colliding relation or type, then rerun `migrate`. The three tables hold the owner's snapshot history and product events, so on the `app` profile take a backup before dropping anything; on the `validate` profile, `pnpm reset --profile validate` is quicker.
+
+## Analytics Snapshot Retries
+
+After every committed collection create, update, or delete, the app captures the owner's snapshot for the current UTC day inline. When that capture fails, it rolls back, logs `2012` (warning) with the source and a fixed `stage` (`lock`, `read`, `collection-unavailable`, `write`, or `cancelled`), and queues one `analytics.snapshot_capture` job on the `analytics` queue for that owner and day (`2014`). A second failure the same day shares the job already waiting. If queueing fails too, it logs `2015` (error) and no retry is queued for that failure. Neither failure changes the collection write or its response.
+
+The worker runs the job like any other ([Worker](#worker)), with five attempts and the usual backoff:
+
+| Outcome | Events | Meaning |
+| --- | --- | --- |
+| Captured | `2010` or `2011`, then `1603` | The day's snapshot was written, and the job completed in the same transaction. |
+| Expired | `2016`, then `1603` | The snapshot date is no longer the current UTC day, so it completed without capturing. Missed days are never caught up. |
+| User missing | `2017`, then `1603` | The user was deleted, so it completed without capturing. |
+| Attempt failed | `1604`, or `1605` after the fifth | The capture failed, or the analytics gate was shut (`2013`). The job's error is `AnalyticsSnapshotRetryException: <stage>`, with `analytics-unavailable` as the stage for a shut gate. |
+
+To see them:
+
+- `pnpm jobs list --queue analytics` lists the jobs with their state and attempt. It prints no job's arguments or partition. No console view lists these jobs, because their arguments and partition name the owner.
+- The console's usage section counts **Waiting retries** (`available`, `scheduled`, or `retryable`) and **Abandoned retries** (`discarded`).
+
+Retry and cancel do not apply to these jobs: `pnpm jobs retry` and `pnpm jobs cancel` exit `2` for them, and the console has no job page for them. Nothing needs to be run by hand. A discarded or expired retry leaves that day's snapshot as it was; the owner's next collection change captures again, and a dashboard load captures when the owner has no snapshot dated today. While the worker is down, the jobs wait as `available`, and any whose day has passed when it starts complete as expired. The daily prune deletes finished jobs after seven days; snapshots are never pruned.
+
 ## Catalog Replacement And Collection Copies
 
 An import that drops a print that collection copies reference completes as usual; collection rows never make it refuse or warn. In its finalize transaction, `ON DELETE SET NULL` clears `catalog_print_id` on every affected copy of every owner ([Collection Mutations And Concurrency](../architecture.md#collection-mutations-and-concurrency)). No collection event is logged; the logs show only the import's own events, such as `1560` for a completed import.
@@ -144,7 +195,7 @@ The `worker` service runs the `worker` mode from the same image as web, as the w
 
 ## Diagnostics
 
-Logs are single-line JSON on the console with UTC timestamps and fixed event IDs. Specs: [Structured Redacted Local Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-structured-redacted-local-diagnostics) and, for the collection events (`1700`–`1799`), [Collection Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-collection-diagnostics). The deck events (`1800`–`1899`) follow [Deck Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-deck-diagnostics).
+Logs are single-line JSON on the console with UTC timestamps and fixed event IDs. Specs: [Structured Redacted Local Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-structured-redacted-local-diagnostics) and, for the collection events (`1700`–`1799`), [Collection Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-collection-diagnostics). The deck events (`1800`–`1899`) follow [Deck Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-deck-diagnostics), and the analytics events (`2000`–`2099`) the Analytics Diagnostics requirement in the active [`migrate-analytics`](../../openspec/changes/migrate-analytics/specs/delivery-and-operability/spec.md) change.
 
 | Event ID | Event |
 | --- | --- |
@@ -173,7 +224,7 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1410` | `AccountEmailChange`: outcome `requested`, `confirmed`, `invalid`, or `session_gone` |
 | `1411` | `AccountLocaleChanged`: a locale preference was saved |
 | `1412` | `AccountAdministratorPromoted`: a `promote-admin` outcome, `promoted` or `already_administrator`, or `user_not_found` as a warning |
-| `1413` | `AccountAccessUpdated`: an administrator-status or product-tier update (no route or runtime mode makes one yet), with the user ID and outcome `updated`, `unchanged`, `user_not_found`, `final_administrator`, or `unknown_product_tier` |
+| `1413` | `AccountAccessUpdated`: an administrator-status or product-tier update, from the console's product-access section or `grant-analytics`, with the user ID and outcome `updated`, `unchanged`, `user_not_found`, `final_administrator`, or `unknown_product_tier` |
 | `1414` | `AccountExternalStart`: an external sign-in or link start, with the provider slug, the intent (`login` or `link`), and an outcome such as `redirected`, `unknown_provider`, `antiforgery`, `reauthentication_required`, or `provider_unreachable` |
 | `1415` | `AccountExternalCallbackFailed` (warning): a provider callback or discovery document was refused, with a fixed reason: `failed`, `issuer_mismatch` (the discovery issuer is not the configured `Authority`), `response_invalid` (not a GET with only a `code` or `error`), `state_replayed`, `state_expired`, `state_unconsumed`, `state_store_full`, `claims_too_large`, `ticket_invalid`, or `ticket_store_full`. The underlying error is never logged. |
 | `1416` | `AccountExternalCompleted`: a completed external ceremony, with an outcome such as `signed_in`, `provisioned`, `approval_sent`, `approval_suppressed` (the approval mail cap), `linked`, or a refusal such as `email_unverified`, `owned_elsewhere`, or `provider_mismatch` (an identity stored under another provider) |
@@ -198,6 +249,13 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1804` | Deck feature unavailable (warning), with the transport (`app_api` or `contract`, a published Decks contract), the state (`absent` or `incompatible`), and the object class that failed: `decks_shape`, `catalog_shape`, `database_marker`, or `probe`. The browser gets `503` `decks-unavailable` with the same state |
 | `1820`–`1825` | Deck editing: a deck created, with whether it imported a list (`1820`), updated (`1821`), or deleted (`1822`); an entry added, updated, or removed, with its section (`1823`); a commander designated or removed, with the commander count (`1824`); and a deadlock retried once, with the mutation kind and the retry's outcome, `committed`, `stale`, or `conflict` (`1825`, warning) |
 | `1850`–`1853` | Deck import: a preview, with the mode, the source (`text`, `file`, or `create`), completeness, row count, and error and warning counts (`1850`); an apply or create-with-import committed, with the mode and the inserted, updated, and deleted counts (`1851`); an apply or create-with-import rejected as stale, with the reason `deck_fingerprint`, `preview_fingerprint`, `catalog_reference`, or `deadlock` (`1852`); and one rejected as incomplete, with the error count (`1853`). `1854`–`1879` stay reserved for import events, and `1880`–`1899` are unused |
+| `2000`–`2003` | Analytics shape step, with the expected `manifestVersion`: created (`2000`), verified (`2001`), refused with a fixed `reason` (`analytics_shape_mismatch` or `analytics_name_collision`) and the differing `objectClass` (`2002`), and refused for `analytics_ownership` (`2003`). A refusal precedes the `1205` for the same refusal ([Analytics Shape Refusals](#analytics-shape-refusals)) |
+| `2010`–`2017` | Snapshot capture, each with the capture source, snapshot date, group count, and elapsed time: captured (`2010`), refreshed an existing day (`2011`), failed with a `stage` and exception type (`2012`, warning), skipped because analytics is unavailable, with the state (`2013`, warning), a retry queued (`2014`) or its queueing failed (`2015`, error), and a retry that expired (`2016`) or found its user missing (`2017`) ([Analytics Snapshot Retries](#analytics-snapshot-retries)) |
+| `2030`, `2031` | Dashboard loaded, with the snapshot status and history length (`2030`); load failed, with the stage (`2031`, warning) |
+| `2040`–`2042` | Product events: recorded, with only the event name, surface, device class, acquisition context, and value intent (`2040`); rejected, with the reason and failing field keys only (`2041`); refused because analytics is unavailable, with the state (`2042`, warning) |
+| `2050`, `2051` | Console product access: a lookup outcome, `found`, `not_found`, or `invalid` (`2050`); an update outcome, with the actor's and the affected user's internal identifiers, the resulting tier and administrator status, and whether the actor removed their own administrator status (`2051`) |
+| `2060` | A usage source failed or timed out, with the source name (warning) |
+| `2070`–`2072` | `grant-analytics`: granted (`2070`) or already premium (`2071`), with the internal user ID, or no such user (`2072`, warning) ([Analytics Grant](#analytics-grant)) |
 | `1900` | Process failure, written to standard error |
 
 - Identity events (`1400`–`1420` and `1430`–`1434`) log under the `Grimoire.Server.Identity` category at information level unless marked as warnings; `1419` is written by `migrate` under its client step's own category. They never carry an email, token, code, cookie, key material, or request parameter apart from the validated client ID. The OpenID Connect handler's own log category is silenced, because its errors carry upstream exception text, and the `OpenIddict` and `Microsoft.IdentityModel` categories log only warnings and errors.
@@ -205,6 +263,7 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 - Request events carry `traceId`, the route template, an outcome (`success`, `client_error`, `server_error`, or `cancelled`), `elapsedMs`, `catalogState`, and `collectionState`. A catalog read on either transport, refused or not, logs only this one event, with the catalog state it saw; nothing logs the search text, filter values, identifiers, or catalog payloads. A collection request records the collection state once its gate has been consulted, so a request refused for its credentials carries none.
 - Collection events never carry a card name, set code, collector number, note, card, print, or owner identifier, a submitted value, or a request body.
 - Deck events (in `src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.Decks.cs`) carry the trace identifier, a fixed outcome, the elapsed time, and otherwise only counts, flags, and tokens from closed sets. They never carry import text, a file name or its contents, a card, deck, or note text, an Oracle card, print, deck, or owner identifier, or a fingerprint.
+- Analytics events (in `src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.Analytics.cs`) never carry an email, a card name, set code, collector number, note, card, print, or owner identifier, a monetary amount, an event metadata value, or a request body. The only user identifiers they carry are the actor and affected user of a product-access update (`2051`) and the user a `grant-analytics` run granted (`2070`, `2071`).
 - Every `/api/v1/**` and `/api/health` response carries an `X-Trace-Id` header holding the request event's `traceId`, so a public client can quote it while the `errors` envelope stays free of diagnostics.
 - A process failure (`1900`) carries a fixed reason: `migration_connection_missing`, `migration_web_role_missing` (`migrate` without `Platform:WebRole`), `database_refused` (the database guard, the identity shape, or the credential audit refused the database, at startup or after it), `migration_failed`, `promotion_failed` (any other `promote-admin` failure, such as an unreachable database), `grant_failed` (any other `grant-analytics` failure), `configuration_invalid` (including a `migrate` flag such as `--restamp-database-marker` passed to another mode, and any `migrate` argument that is neither one of its flags nor a configuration key, such as a retired flag), `client_manifest_invalid` (`migrate` found no usable `Identity:Issuer`, a malformed client, or an unset secret variable, before any change, or a stored confidential client declared public, before writing any client), or `startup_failed`.
 - A credential-audit refusal (`1205` with reason `credential_audit_failed`) names the failed check as its object class, for example `signing_unprotect`, `encryption_key_size`, or `jwks_key_id`, never key material.
@@ -345,6 +404,28 @@ dotnet run --project src/backend/Grimoire.Server --launch-profile http -- promot
 
 Logs never include the email. There is no demotion command.
 
+## Analytics Grant
+
+`grant-analytics` grants the `premium` product tier, which opens the analytics dashboard at `/analytics`, to an existing account. It is the recovery path when no administrator can use the console's product-access section. It runs as the web role behind the database guard, then checks the marker's manifest version and the identity shape before it writes, exactly as `promote-admin` does. Unlike `promote-admin`, it finds the account in any confirmation state. It never creates a user or changes administrator status. With the stack running, run it in the web container:
+
+```bash
+docker exec grimoire-app-web-1 dotnet Grimoire.Server.dll grant-analytics --email <address>
+```
+
+In the native loop, with the database up and `migrate` run:
+
+```bash
+dotnet run --project src/backend/Grimoire.Server --launch-profile http -- grant-analytics --email <address>
+```
+
+| Exit Code | Meaning |
+| --- | --- |
+| `0` | The tier was granted (events `1413` `updated` and `2070`), or the account was already premium and nothing was written (`1413` `unchanged` and `2071`). |
+| `2` | No account has that email; nothing changed (`2072`). |
+| `1` | A process failure (`1900`): `configuration_invalid` for a missing or repeated `--email`, `database_refused` when the guard, marker version, or identity shape refuses the database, or `grant_failed` otherwise. Nothing changed. |
+
+Logs carry the internal user ID, never the email. The tier applies on the user's next request: the dashboard's policy and the session status both read it from the stored user. To take the tier away, an administrator sets it to `free` in the console's product-access section; no command does.
+
 ## Catalog Bootstrap
 
 `catalog-bootstrap` imports the committed seed bundle (`src/catalog-seed/mtg`) into the catalog inline. It runs as the web role behind the database guard and writes import audits but no job row. It is a no-op when the latest completed import is a full `default_cards` snapshot or a seed whose provenance matches the bundle; `--force` reimports.
@@ -435,18 +516,19 @@ Retry and cancel work the same from a console job page (`/admin/jobs/:id`) and f
 - **Bootstrap gave up on the write lock.** `catalog-bootstrap` exits `1` after waiting 15 minutes for the catalog write lock (event `1562`) while a worker import or pricing refresh holds it. Wait for that job to finish (`pnpm jobs list --state executing`), then rerun.
 - **Start over.** A reset deletes the database, with every job, audit, and account, and the catalog cache, then starts clean ([Reset And Recovery](#reset-and-recovery)). Run `pnpm catalog:bootstrap` afterward.
 
-## Deck And Banlist Import
+## Deck, Banlist, And Analytics Import
 
-The owner's decks and banlists were imported into `grimoire-app` once, on 2026-11-24, with the one-time import tool in [`tools/data-import/`](../../tools/data-import/README.md). Two table groups carried them, each mapped in `tools/data-import/tables.json` against the deck manifest (`DeckShape.v1.json`):
+The owner's decks and banlists were imported into `grimoire-app` once, on 2026-11-24, and their analytics history on 2026-11-25, with the one-time import tool in [`tools/data-import/`](../../tools/data-import/README.md). Three table groups carried them, each mapped in `tools/data-import/tables.json` against its manifest (`DeckShape.v1.json`, `AnalyticsShape.v1.json`):
 
 | Group | Tables | Parent Groups |
 | --- | --- | --- |
 | `decks` | `decks`, `deck_entries`, `deck_commanders` | `identity`, `catalog` |
 | `banlists` | `mtg_banlist_snapshots`, `mtg_banlist_entries` | `catalog` |
+| `analytics` | `collection_value_snapshots`, `collection_value_snapshot_positions`, `product_events` | `identity` |
 
-Both came from the same backup run as the owner's `identity`, `catalog`, and `collection` groups, restored again from that run's kept dump. Both passed `verify` with matching row counts and digests, and no row was dropped or cleared for a catalog row the app no longer had.
+All three came from the same backup run as the owner's `identity`, `catalog`, and `collection` groups, restored again from that run's kept dump. Each passed `verify` with matching row counts and digests (`analytics`: 3 snapshots, 631 positions, 607 product events), and no row was dropped or cleared for a catalog row or user the app no longer had.
 
-There is nothing left to run. The tool refuses a group whose tables already hold rows (`group_not_empty`), so it cannot import these groups again over the app's decks. It stays in the repository only for the groups other active changes still own, and the last of them to finish deletes it. Its README has the commands and refusals.
+There is nothing left to run. The tool refuses a group whose tables already hold rows (`group_not_empty`), so it cannot import these groups again over the app's data. It stays in the repository only for the groups other active changes still own, and the last of them to finish deletes it. Its README has the commands and refusals.
 
 ## Local Security Boundary
 

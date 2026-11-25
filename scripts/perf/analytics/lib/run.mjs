@@ -140,6 +140,9 @@ export async function runAnalyticsPerf({ plan, workloads, ownerId, ownerEmail, f
   // Grows the owner to the capture size. Groups create left behind go first, and the owner's
   // snapshots too, because SQL bypasses the subscriber: the next capture starts clean.
   async function extend() {
+    // A quantity update can move a group's representative copy, so the ids listed at seeding may
+    // be stale; the groups listed now, before the insert, are the ones the extension is not.
+    const before = new Set((await listGroups(deps.send)).map((group) => group.id))
     const script = [
       `DELETE FROM cards WHERE user_id = ${owner} AND set_code = ${quoteLiteral(CREATED_SET_CODE)} AND name LIKE ${quoteLiteral(`${CREATED_NAME_PREFIX} %`)};`,
       `DELETE FROM collection_value_snapshots WHERE user_id = ${owner};`,
@@ -153,10 +156,12 @@ export async function runAnalyticsPerf({ plan, workloads, ownerId, ownerEmail, f
     }
     dataset.created.length = 0
     const groups = await listGroups(deps.send)
-    const baseIds = new Set(dataset.groups.base)
-    dataset.groups.extension = groups.map((group) => group.id).filter((id) => !baseIds.has(id))
+    dataset.groups.base = groups.map((group) => group.id).filter((id) => before.has(id))
+    dataset.groups.extension = groups.map((group) => group.id).filter((id) => !before.has(id))
     if (groups.length !== fixture.captureGroups || dataset.groups.extension.length !== fixture.captureGroups - fixture.baseGroups) {
-      throw new Error(`The collection lists ${String(groups.length)} groups after the extension; expected ${String(fixture.captureGroups)}.`)
+      throw new Error(
+        `The collection lists ${String(groups.length)} groups after the extension, ${String(dataset.groups.extension.length)} of them new; expected ${String(fixture.captureGroups)} and ${String(fixture.captureGroups - fixture.baseGroups)}.`,
+      )
     }
     report.fixture.captureGroups = groups.length
     state.extended = true
