@@ -8,6 +8,7 @@ using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.Reading;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Decks.Internal.Persistence;
+using Grimoire.Server.Features.Playtesting.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.Database;
 using Microsoft.Extensions.DependencyInjection;
@@ -81,7 +82,8 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
             table == CollectionShape.QualifiedTableName ||
             CatalogShape.QualifiedTableNames.Contains(table) ||
             DeckShape.QualifiedTableNames.Contains(table) ||
-            AnalyticsShape.QualifiedTableNames.Contains(table),
+            AnalyticsShape.QualifiedTableNames.Contains(table) ||
+            RulesShape.QualifiedTableNames.Contains(table),
             table));
         Assert.Contains("grimoire_platform.shape_versions", ownedTables);
         Assert.Contains("grimoire_platform.database_marker", ownedTables);

@@ -1,4 +1,3 @@
-using Grimoire.Server.Features.Playtesting.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.IntegrationTests.Diagnostics;
@@ -21,9 +20,9 @@ public sealed class PlaytestingPersistencePostgreSqlTestGroup : ICollectionFixtu
 }
 
 /// <summary>
-/// Arrangements the playtesting persistence tests share. Every host here registers the rules
-/// shape step itself, beside the production steps, so the tests hold whether or not the
-/// feature registers it.
+/// Arrangements the playtesting persistence tests share. Every host here is the production
+/// registration, in which the feature registers the rules shape step, so every test proves
+/// the step as production runs it.
 /// </summary>
 internal static class PlaytestingPersistenceTestSupport
 {
@@ -36,18 +35,14 @@ internal static class PlaytestingPersistenceTestSupport
 
     public const string SentinelSourceUri = "https://rules.example.test/sentinel-rules.txt";
 
-    /// <summary>The provider for <paramref name="mode"/> with the rules shape step registered.</summary>
+    /// <summary>The production provider for <paramref name="mode"/>.</summary>
     public static ServiceProvider CreateServices(
         PostgreSqlFixture fixture,
         RuntimeMode mode,
         TestLogCollectorProvider? logs = null) =>
-        ServerServices.Create(
-            mode,
-            fixture.ServerSettings(),
-            logs,
-            configure: static services => services.AddRulesShapeStep());
+        ServerServices.Create(mode, fixture.ServerSettings(), logs);
 
-    /// <summary>Runs the full <c>migrate</c> with the rules shape step registered.</summary>
+    /// <summary>Runs the full production <c>migrate</c>.</summary>
     public static async Task MigrateAsync(
         PostgreSqlFixture fixture,
         CancellationToken cancellationToken,
@@ -60,8 +55,8 @@ internal static class PlaytestingPersistenceTestSupport
     }
 
     /// <summary>
-    /// A provider for the guarded web-role one-shot mode with the rules shape step registered,
-    /// after its one-shot guard opened the readiness gate.
+    /// A production provider for the guarded web-role one-shot mode, after its one-shot guard
+    /// opened the readiness gate.
     /// </summary>
     public static async Task<ServiceProvider> CreateGuardedAsync(
         PostgreSqlFixture fixture,

@@ -96,14 +96,16 @@ public sealed class PlaytestingAvailabilityPostgreSqlTests(PostgreSqlFixture fix
     }
 
     /// <summary>
-    /// A database migrated without the rules step has the deck and catalog shapes but no
+    /// A database with the deck and catalog shapes but neither ruleset table nor the
     /// <c>rules</c> row: ruleset reads are absent and banlist writes are refused.
     /// </summary>
     [Fact]
-    public async Task ADatabaseMigratedWithoutTheRulesStepIsRulesAbsent()
+    public async Task ADatabaseWithoutTheRulesTablesIsRulesAbsent()
     {
         await fixture.ResetAsync(Cancellation);
-        await fixture.MigrateAsync(Cancellation);
+        await MigrateAsync(fixture, Cancellation);
+        await fixture.ExecuteMigratorAsync("DROP TABLE public.mtg_rule_entries, public.mtg_rulesets;", Cancellation);
+        await SetShapeRowAsync(fixture, RulesShape.ShapeName, null, Cancellation);
         await using var guarded = await CreateGuardedAsync(fixture, Cancellation);
 
         var availability = await guarded.GetRequiredService<IPlaytestingAvailabilityProbe>().ProbeAsync(Cancellation);

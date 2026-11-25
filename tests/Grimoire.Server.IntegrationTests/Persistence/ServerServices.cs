@@ -23,7 +23,8 @@ internal static class ServerServices
         IReadOnlyDictionary<string, string?> settings,
         TestLogCollectorProvider? logs = null,
         TimeProvider? timeProvider = null,
-        Action<IServiceCollection>? configure = null)
+        Action<IServiceCollection>? configure = null,
+        Action<IServiceCollection>? afterProduction = null)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection();
@@ -49,6 +50,9 @@ internal static class ServerServices
         configure?.Invoke(services);
         services.AddPersistence(configuration, mode);
         services.AddFeatureModules();
+
+        // After the production registrations, so a test can take one of them back out.
+        afterProduction?.Invoke(services);
         return services.BuildServiceProvider(validateScopes: true);
     }
 

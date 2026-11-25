@@ -17,7 +17,9 @@ namespace Grimoire.Server.IntegrationTests.Decks.Persistence;
 /// The <c>migrate</c> deck shape step and its grants and facts, through the production
 /// <c>migrate</c> against a real PostgreSQL 16 server: create, exact verify with rows, every
 /// refusal by object class and by ownership, the step order, the shape events, and the web
-/// role's privileges on the five tables while no Commander rules shape step is registered.
+/// role's privileges on the five tables with the Commander rules shape step the playtesting
+/// feature registers at <see cref="MigrationStepOrder.RulesShape"/>, which adds the banlist
+/// <c>INSERT</c>.
 /// </summary>
 [Collection(DecksPersistencePostgreSqlTestGroup.Name)]
 public sealed class DeckShapePostgreSqlTests(PostgreSqlFixture fixture)
@@ -374,17 +376,18 @@ public sealed class DeckShapePostgreSqlTests(PostgreSqlFixture fixture)
     // Grants and facts.
 
     /// <summary>
-    /// The web role has full DML on the deck tables and only <c>SELECT</c> on the banlist
-    /// tables, and can truncate, alter, reference, or own none of them.
+    /// The web role has full DML on the deck tables and only <c>SELECT</c> and the rules step's
+    /// <c>INSERT</c> on the banlist tables, and can truncate, alter, reference, or own none of
+    /// them.
     /// </summary>
     [Fact]
-    public async Task TheWebRoleHasDeckDmlAndBanlistSelectOnly()
+    public async Task TheWebRoleHasDeckDmlAndBanlistReadAndInsertOnly()
     {
         await fixture.ResetAsync(Cancellation);
         await fixture.MigrateAsync(Cancellation);
 
         const string Dml = "SELECT=True,INSERT=True,UPDATE=True,DELETE=True,TRUNCATE=False,REFERENCES=False,TRIGGER=False";
-        const string ReadOnly = "SELECT=True,INSERT=False,UPDATE=False,DELETE=False,TRUNCATE=False,REFERENCES=False,TRIGGER=False";
+        const string ReadAndInsert = "SELECT=True,INSERT=True,UPDATE=False,DELETE=False,TRUNCATE=False,REFERENCES=False,TRIGGER=False";
         foreach (var table in DeckShape.DeckTables)
         {
             Assert.Equal(Dml, await PrivilegesAsync(fixture, table, Cancellation));
@@ -392,7 +395,7 @@ public sealed class DeckShapePostgreSqlTests(PostgreSqlFixture fixture)
 
         foreach (var table in DeckShape.BanlistTables)
         {
-            Assert.Equal(ReadOnly, await PrivilegesAsync(fixture, table, Cancellation));
+            Assert.Equal(ReadAndInsert, await PrivilegesAsync(fixture, table, Cancellation));
         }
 
         Assert.Empty(await ViolationsAsync(fixture, Facts(), Cancellation));
@@ -423,9 +426,6 @@ public sealed class DeckShapePostgreSqlTests(PostgreSqlFixture fixture)
 
     public static TheoryData<string, string> ForbiddenPrivileges() => new()
     {
-        { "GRANT INSERT ON TABLE public.mtg_banlist_entries TO PUBLIC;", DeckShapeStep.BanlistInsertViolation },
-        { "GRANT INSERT ON TABLE public.mtg_banlist_snapshots TO PUBLIC;", DeckShapeStep.BanlistInsertViolation },
-        { "GRANT INSERT (source_name) ON TABLE public.mtg_banlist_entries TO PUBLIC;", DeckShapeStep.BanlistInsertViolation },
         { "GRANT DELETE ON TABLE public.mtg_banlist_entries TO PUBLIC;", DeckShapeStep.BanlistUpdateOrDeleteViolation },
         { "GRANT DELETE ON TABLE public.mtg_banlist_snapshots TO PUBLIC;", DeckShapeStep.BanlistUpdateOrDeleteViolation },
         { "GRANT UPDATE ON TABLE public.mtg_banlist_snapshots TO PUBLIC;", DeckShapeStep.BanlistUpdateOrDeleteViolation },
@@ -440,7 +440,7 @@ public sealed class DeckShapePostgreSqlTests(PostgreSqlFixture fixture)
     };
 
     /// <summary>
-    /// With no Commander rules shape step registered, each forbidden privilege that
+    /// With the Commander rules shape step registered, each forbidden privilege that
     /// <c>migrate</c>'s own revokes cannot remove fails the fact check by object class, and
     /// the failed run rolls its grants back.
     /// </summary>
@@ -495,7 +495,7 @@ public sealed class DeckShapePostgreSqlTests(PostgreSqlFixture fixture)
 
     private static IReadOnlyList<PrivilegeFact> Facts() =>
         new DeckShapeStep(NullLogger<DeckShapeStep>.Instance).PrivilegeFactsFor(
-            new HashSet<int> { MigrationStepOrder.CollectionShape, MigrationStepOrder.DeckShape });
+            new HashSet<int> { MigrationStepOrder.CollectionShape, MigrationStepOrder.DeckShape, MigrationStepOrder.RulesShape });
 
     private async Task AssertRefusedWithoutChangesAsync(string reason, string objectClass)
     {

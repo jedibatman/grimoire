@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Text;
 using Grimoire.Server.Features.Decks.Internal.Persistence;
+using Grimoire.Server.Features.Playtesting.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.IntegrationTests.Diagnostics;
@@ -27,9 +28,6 @@ public sealed class DecksPersistencePostgreSqlTestGroup : ICollectionFixture<Pos
 /// <summary>Arrangements the deck persistence tests share.</summary>
 internal static class DecksPersistenceTestSupport
 {
-    public const string RulesetsTable = "public.mtg_rulesets";
-    public const string RuleEntriesTable = "public.mtg_rule_entries";
-
     private static readonly Lazy<string> BanlistsSql = new(static () =>
         File.ReadAllText(PostgreSqlFixture.FixturePath("decks", "banlists.sql"), Encoding.UTF8));
 
@@ -69,25 +67,27 @@ internal static class DecksPersistenceTestSupport
     }
 
     /// <summary>
-    /// Runs the full <c>migrate</c> with <paramref name="rulesStep"/> registered beside the
-    /// production steps, and the two ruleset tables registered as owned, as the Commander
-    /// rules shape step will be.
+    /// Runs the full <c>migrate</c> with the production registrations minus the Commander
+    /// rules shape step and its two owned ruleset tables, the world the deck fact check's
+    /// no-rules-step branch covers.
     /// </summary>
-    public static async Task MigrateWithRulesStepAsync(
-        PostgreSqlFixture fixture,
-        TestRulesShapeStep rulesStep,
-        CancellationToken cancellationToken,
-        TestLogCollectorProvider? logs = null)
+    public static async Task MigrateWithoutRulesStepAsync(PostgreSqlFixture fixture, CancellationToken cancellationToken)
     {
         await using var services = ServerServices.Create(
             RuntimeMode.Migrate,
             fixture.ServerSettings(),
-            logs,
-            configure: services =>
+            afterProduction: static services =>
             {
-                services.AddSingleton<IMigrationStep>(rulesStep);
-                services.AddSingleton(new OwnedTable("public", "mtg_rulesets"));
-                services.AddSingleton(new OwnedTable("public", "mtg_rule_entries"));
+                var rules = services
+                    .Where(static descriptor =>
+                        descriptor.ImplementationType == typeof(RulesShapeStep) ||
+                        (descriptor.ImplementationInstance is OwnedTable table && RulesShape.OwnedTables.Contains(table)))
+                    .ToArray();
+                Assert.Equal(1 + RulesShape.OwnedTables.Count, rules.Length);
+                foreach (var descriptor in rules)
+                {
+                    services.Remove(descriptor);
+                }
             });
         await services
             .GetRequiredService<IPlatformMigrationRunner>()
@@ -156,49 +156,6 @@ internal static class DecksPersistenceTestSupport
             Assert.DoesNotContain(text, entry.SearchableText, StringComparison.OrdinalIgnoreCase);
         }
     }
-}
-
-/// <summary>
-/// A stand-in for the Commander rules shape step at <see cref="MigrationStepOrder.RulesShape"/>:
-/// it creates the two ruleset tables and grants the web role <paramref name="grants"/>, by
-/// default the step's four-entry list.
-/// </summary>
-internal sealed class TestRulesShapeStep(IReadOnlyList<string>? grants = null) : IMigrationStep
-{
-    public static IReadOnlyList<string> FourEntryList { get; } =
-    [
-        $"GRANT SELECT, INSERT ON TABLE {DecksPersistenceTestSupport.RulesetsTable} TO {{0}}",
-        $"GRANT SELECT, INSERT ON TABLE {DecksPersistenceTestSupport.RuleEntriesTable} TO {{0}}",
-        $"GRANT INSERT ON TABLE {DeckShape.BanlistSnapshots} TO {{0}}",
-        $"GRANT INSERT ON TABLE {DeckShape.BanlistEntries} TO {{0}}"
-    ];
-
-    public int Order => MigrationStepOrder.RulesShape;
-
-    public IReadOnlyList<PrivilegeFact> PrivilegeFacts { get; } = [];
-
-    public Task PreflightAsync(MigrationRun run, CancellationToken cancellationToken) => Task.CompletedTask;
-
-    public async Task RunAsync(MigrationRun run, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(run);
-
-        await using var command = new NpgsqlCommand(
-            """
-            CREATE TABLE IF NOT EXISTS public.mtg_rulesets (id uuid PRIMARY KEY);
-            CREATE TABLE IF NOT EXISTS public.mtg_rule_entries (
-                id uuid PRIMARY KEY,
-                ruleset_id uuid NOT NULL REFERENCES public.mtg_rulesets (id) ON DELETE CASCADE);
-            """,
-            run.LockConnection);
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
-
-    public IReadOnlyList<string> GrantStatements(string quotedWebRole) =>
-    [
-        $"REVOKE ALL ON TABLE {DecksPersistenceTestSupport.RulesetsTable}, {DecksPersistenceTestSupport.RuleEntriesTable} FROM {quotedWebRole}",
-        .. (grants ?? FourEntryList).Select(grant => string.Format(System.Globalization.CultureInfo.InvariantCulture, grant, quotedWebRole))
-    ];
 }
 
 /// <summary>A Decks context factory over the web role whose contexts record each command's text.</summary>

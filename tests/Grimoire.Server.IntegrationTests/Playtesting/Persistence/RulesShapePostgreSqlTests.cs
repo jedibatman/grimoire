@@ -15,8 +15,7 @@ namespace Grimoire.Server.IntegrationTests.Playtesting.Persistence;
 
 /// <summary>
 /// The <c>migrate</c> rules shape step and its grants and facts, through the production
-/// <c>migrate</c> with the step registered by the test host, against a real PostgreSQL 16
-/// server: create, exact verify with rows, every refusal by object class and by ownership, the
+/// <c>migrate</c> with the step the feature registers, against a real PostgreSQL 16 server: create, exact verify with rows, every refusal by object class and by ownership, the
 /// step order, the shape events <c>2170</c>–<c>2173</c>, and the web role's privileges on the
 /// two ruleset and two banlist tables.
 /// </summary>
@@ -397,8 +396,9 @@ public sealed class RulesShapePostgreSqlTests(PostgreSqlFixture fixture)
     // Order and registration.
 
     /// <summary>
-    /// The rules step runs at 900, after the deck step at 800 and the analytics step at 850, and
-    /// owns the two ruleset tables in the fact check.
+    /// In the production step list the rules step runs at 900, right after the analytics step at
+    /// 850, which follows the deck step at 800, and owns each of the two ruleset tables once in
+    /// the fact check.
     /// </summary>
     [Fact]
     public async Task TheRulesStepRunsAfterTheDeckAndAnalyticsSteps()
@@ -421,18 +421,24 @@ public sealed class RulesShapePostgreSqlTests(PostgreSqlFixture fixture)
             services.GetServices<OwnedTable>()
                 .Where(static table => RulesShape.QualifiedTableNames.Contains(table.QualifiedName))
                 .Select(static table => table.Name)
-                .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal));
     }
 
-    /// <summary>Registering the step or the persistence twice adds each registration once.</summary>
+    /// <summary>
+    /// The persistence registers the step and its two owned tables itself, and registering the
+    /// step or the persistence twice adds each registration once.
+    /// </summary>
     [Fact]
     public async Task RegisteringTwiceChangesNothing()
     {
         var services = new ServiceCollection();
         services.AddPlaytestPersistence();
-        services.AddRulesShapeStep();
         var count = services.Count;
+        Assert.Single(services, static descriptor =>
+            descriptor.ServiceType == typeof(IMigrationStep) && descriptor.ImplementationType == typeof(RulesShapeStep));
+
+        services.AddRulesShapeStep();
+        Assert.Equal(count, services.Count);
 
         services.AddPlaytestPersistence();
         services.AddRulesShapeStep();

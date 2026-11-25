@@ -199,18 +199,6 @@ public sealed class DeckCommanderBanlistReaderTests(PostgreSqlFixture fixture)
 
     public static TheoryData<string> WebRoleWrites() => new()
     {
-        """
-        INSERT INTO public.mtg_banlist_snapshots (id, format, source_kind, source_uri, source_version, source_sha256,
-            status, ingested_at, inserted_at, updated_at)
-        VALUES ('b9000000-0000-4000-8000-000000000001', 'commander', 'manual', 'manual', 'v', 'sha', 'completed',
-            now(), now(), now())
-        """,
-        """
-        INSERT INTO public.mtg_banlist_entries (id, banlist_snapshot_id, format, source_name, normalized_name,
-            restriction_kind, resolution_status, inserted_at, updated_at)
-        VALUES ('b9000000-0000-4000-8000-000000000002', 'b1000000-0000-4000-8000-000000000001', 'commander', 'Sol Ring',
-            'sol ring', 'banned', 'unresolved', now(), now())
-        """,
         "UPDATE public.mtg_banlist_snapshots SET status = 'failed' WHERE id = 'b1000000-0000-4000-8000-000000000001'",
         "UPDATE public.mtg_banlist_entries SET oracle_card_id = NULL",
         "DELETE FROM public.mtg_banlist_entries",
@@ -219,8 +207,10 @@ public sealed class DeckCommanderBanlistReaderTests(PostgreSqlFixture fixture)
     };
 
     /// <summary>
-    /// Before a rules shape step is registered, PostgreSQL refuses every banlist write by the
-    /// web role for lack of privilege, and no banlist row changes.
+    /// PostgreSQL refuses every banlist update, delete, and truncate by the web role for lack of
+    /// privilege, and no banlist row changes. The rules shape step grants the web role
+    /// <c>INSERT</c> on both banlist tables; the refused insert without that step is proven by
+    /// <see cref="Persistence.DeckRulesStepPostgreSqlTests"/>.
     /// </summary>
     [Theory]
     [MemberData(nameof(WebRoleWrites))]

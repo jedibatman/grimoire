@@ -8,6 +8,7 @@ using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Decks.Internal.Persistence;
 using Grimoire.Server.Features.Operations.Internal.Persistence;
+using Grimoire.Server.Features.Playtesting.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.IntegrationTests.Diagnostics;
@@ -374,6 +375,8 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             GRANT SELECT, INSERT, UPDATE ON TABLE public.collection_value_snapshots TO grimoire_web;
             GRANT SELECT, INSERT, DELETE ON TABLE public.collection_value_snapshot_positions TO grimoire_web;
             GRANT SELECT, INSERT ON TABLE public.product_events TO grimoire_web;
+            GRANT SELECT, INSERT ON TABLE public.mtg_rulesets, public.mtg_rule_entries TO grimoire_web;
+            GRANT INSERT ON TABLE public.mtg_banlist_snapshots, public.mtg_banlist_entries TO grimoire_web;
             """;
 
         await ExecuteAdminAsync(sql, cancellationToken);
@@ -438,8 +441,8 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     /// <summary>
     /// Builds every target object without <c>migrate</c>: the platform migrations, the
     /// identity shape's create DDL, the identity and Operations migrations, and
-    /// the v1 catalog, collection, and deck shapes' create DDL, as the migration role, with no marker, no
-    /// shape-version row, and no grant.
+    /// the v1 catalog, collection, deck, analytics, and rules shapes' create DDL, as the migration
+    /// role, with no marker, no shape-version row, and no grant.
     /// </summary>
     public async Task ApplyMigrationsDirectlyAsync(CancellationToken cancellationToken)
     {
@@ -464,6 +467,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         await ExecuteMigratorAsync(CollectionShapeDdl.CreateSql, cancellationToken);
         await ExecuteMigratorAsync(DeckShapeDdl.CreateSql, cancellationToken);
         await ExecuteMigratorAsync(AnalyticsShapeDdl.CreateSql, cancellationToken);
+        await ExecuteMigratorAsync(RulesShapeDdl.CreateSql, cancellationToken);
     }
 
     /// <summary>
