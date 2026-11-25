@@ -24,6 +24,11 @@ import { problemTypes } from './problem'
 
 const appApiPrefix = '/app-api/'
 const sessionStatusPath = '/app-api/account/session'
+/**
+ * Fire-and-forget product events: a refusal must never change or announce anything on the page,
+ * so their answers raise neither the principal-changed nor the session-expired signal.
+ */
+const quietPath = '/app-api/analytics/events'
 const antiforgeryPath = '/app-api/account/antiforgery'
 const unsafeMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
@@ -174,7 +179,11 @@ export async function sessionFetch(request: Request): Promise<Response> {
       forgetAntiforgeryToken()
       response = await globalThis.fetch(await protect(pristine, expectedUser))
     }
-    if (response.status === 409 && (await isProblemOfType(response, problemTypes.principalChanged))) {
+    if (
+      response.status === 409 &&
+      url.pathname !== quietPath &&
+      (await isProblemOfType(response, problemTypes.principalChanged))
+    ) {
       signal(principalChangedListeners)
     }
   } else {
@@ -184,6 +193,7 @@ export async function sessionFetch(request: Request): Promise<Response> {
   if (
     response.status === 401 &&
     url.pathname !== sessionStatusPath &&
+    url.pathname !== quietPath &&
     !(await isProblemOfType(response, problemTypes.invalidCredentials))
   ) {
     signal(sessionExpiredListeners)

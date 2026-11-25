@@ -12,6 +12,7 @@ import CollectionCardForm, { type SaveMode } from './CollectionCardForm.vue'
 import CollectionProblem from './CollectionProblem.vue'
 import { catalogCreateValues, sameValues, summaryFromCatalogPrint, toWrite, type CardFormValues } from './formState'
 import { conflictMessage } from './presentation'
+import { emitProductEvent, savedGroup } from './productEvents'
 import { catalogPrintQuery, useInvalidateCollection } from './queries'
 import { packListQuery, reidentifiedEditQuery, withoutKeys } from './urlState'
 
@@ -194,9 +195,16 @@ async function save(mode: SaveMode): Promise<void> {
   if (outcome.ok) {
     // Saved: nothing is unsaved any more.
     initial.value = current
+    const addAnother = mode === 'save_and_add_another' && saveAndAddAnother.value
+    emitProductEvent({
+      eventName: 'collection_card_created',
+      surface: 'catalog_show',
+      acquisitionContext: context.value.acquisition_context,
+      metadata: { ...savedGroup(outcome.data), saveMode: addAnother ? 'save_and_add_another' : 'save' },
+    })
     await invalidate()
     void announce('Card created successfully')
-    if (mode === 'save_and_add_another' && saveAndAddAnother.value) {
+    if (addAnother) {
       await router.push({ name: 'catalog', query: packListQuery(route.query) })
     } else {
       requestClose()

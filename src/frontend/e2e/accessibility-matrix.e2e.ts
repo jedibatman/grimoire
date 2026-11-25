@@ -25,7 +25,7 @@ import {
   uniqueEmail,
   withLock,
 } from './support/fixtures'
-import type { ServerName } from './support/stack'
+import { administratorEmail, type ServerName } from './support/stack'
 
 // Accessibility matrix (design Decision 9). Every Vue route and state, in three color schemes
 // (light, dark, and a stored choice that contradicts the operating system), at both viewport
@@ -70,6 +70,11 @@ import type { ServerName } from './support/stack'
 // | Operator console, loading           | accounts   | admin    | console read held by `page.route`                        |
 // | Operator console                    | accounts   | admin    | `/admin`                                                 |
 // | Operator console, degraded section  | accounts   | admin    | the real console body with Card Data marked degraded     |
+// | Product access, subject loaded      | accounts   | admin    | Load Product Access for the administrator                |
+// | Product access, field errors        | accounts   | admin    | lookup `not-an-email`: refused beside the email field    |
+// | Product access, not found           | accounts   | admin    | lookup an unused `uniqueEmail` address                   |
+// | Usage, degraded source              | accounts   | admin    | the real usage body with product events marked `error`   |
+// | Usage, unavailable                  | accounts   | admin    | usage answered 503 analytics-unavailable                 |
 // | Refresh job not found               | accounts   | admin    | `/admin/jobs/999999999`                                  |
 // | Cancel confirmation open            | accounts   | admin    | Queue Seed Refresh, then Cancel Job on that queued job   |
 // | Retry confirmation open             | accounts   | admin    | that job reshaped as discarded in the real console body  |
@@ -494,6 +499,16 @@ const deniedRow: Row = {
   },
 }
 
+const adminUsagePath = '/app-api/admin/analytics/usage'
+
+/** Opens the console and looks up one account's product access. */
+async function lookUpProductAccess(page: Page, email: string): Promise<void> {
+  await page.goto(at('accounts', '/admin'))
+  const section = page.getByTestId('admin-section-product-access')
+  await section.getByLabel('User email').fill(email)
+  await section.getByRole('button', { name: 'Load Product Access' }).click()
+}
+
 const adminRows: Row[] = [
   {
     name: 'operator console, loading',
@@ -602,6 +617,74 @@ const adminRows: Row[] = [
       await expect(page.getByTestId('admin-alert')).toHaveText(
         new RegExp(`^Cancel is only available for queued or scheduled jobs\\. .+ job #${id} is currently cancelled\\.$`, 'u'),
       )
+    },
+  },
+  {
+    name: 'product access, subject loaded',
+    heading: 'Operator Console',
+    open: async (page) => {
+      await lookUpProductAccess(page, administratorEmail)
+      await expect(page.getByTestId('admin-product-access-subject')).toContainText('Internal admin access enabled.')
+    },
+  },
+  {
+    name: 'product access, field errors',
+    heading: 'Operator Console',
+    open: async (page) => {
+      await lookUpProductAccess(page, 'not-an-email')
+      await expect(page.locator('#admin-product-access-email-error')).toHaveText('must have the @ sign and no spaces')
+      await expect(page.getByLabel('User email')).toBeFocused()
+    },
+  },
+  {
+    name: 'product access, not found',
+    heading: 'Operator Console',
+    open: async (page) => {
+      const missing = uniqueEmail('matrix-product-access')
+      await lookUpProductAccess(page, missing)
+      await expect(page.locator('#admin-product-access-email-error')).toHaveText(`No user was found for ${missing}.`)
+    },
+  },
+  {
+    name: 'usage, degraded source',
+    heading: 'Operator Console',
+    open: async (page) => {
+      await page.route(
+        (url) => url.pathname === adminUsagePath,
+        async (route: Route) => {
+          const response = await route.fetch()
+          const body = (await response.json()) as Record<string, unknown>
+          await route.fulfill({
+            response,
+            body: JSON.stringify({
+              ...body,
+              productEvents: { status: 'error', count: 0, distinctUsers: 0, latestAt: null, recent: [] },
+              recentActivity: (body['recentActivity'] as { source: string }[]).filter((row) => row.source !== 'product_event'),
+            }),
+          })
+        },
+      )
+      await page.goto(at('accounts', '/admin'))
+      await expect(page.getByTestId('admin-usage-degraded')).toBeVisible()
+    },
+  },
+  {
+    name: 'usage, unavailable',
+    heading: 'Operator Console',
+    open: async (page) => {
+      const unavailable = JSON.stringify({
+        ...(await realProblem(page.request, at('accounts', '/app-api/nope'), 404)),
+        status: 503,
+        title: 'Analytics is unavailable.',
+        type: 'urn:grimoire:problem:analytics-unavailable',
+        analyticsState: 'absent',
+      })
+      await page.route(
+        (url) => url.pathname === adminUsagePath,
+        (route) => route.fulfill({ status: 503, contentType: 'application/problem+json', body: unavailable }),
+      )
+      await page.goto(at('accounts', '/admin'))
+      await expect(page.getByTestId('admin-usage-failed')).toBeVisible()
     },
   },
 ]

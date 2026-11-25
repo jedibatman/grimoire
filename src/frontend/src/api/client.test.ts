@@ -264,6 +264,28 @@ describe('expected user', () => {
     expect(signals).toBe(0)
   })
 
+  it('raises neither signal for a refused product event', async () => {
+    serve((_, index) =>
+      index === 0 ? problem(409, 'urn:grimoire:problem:principal-changed') : problem(401, 'urn:grimoire:problem:unauthenticated'),
+    )
+    setExpectedUser(userA)
+    let signals = 0
+    const stopChanged = onPrincipalChanged(() => {
+      signals += 1
+    })
+    const stopExpired = onSessionExpired(() => {
+      signals += 1
+    })
+
+    const refused = await sessionFetch(post('/app-api/analytics/events'))
+    const expired = await sessionFetch(post('/app-api/analytics/events'))
+    stopChanged()
+    stopExpired()
+
+    expect([refused.status, expired.status]).toEqual([409, 401])
+    expect(signals).toBe(0)
+  })
+
   it('never retries principal-changed and does not refetch the token for it', async () => {
     serve(() => problem(409, 'urn:grimoire:problem:principal-changed'))
     setExpectedUser(userId)

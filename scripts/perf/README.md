@@ -1,12 +1,13 @@
 # Performance Tools
 
-TL;DR: three clients time the application's catalog reads, collection operations, and deck operations against the `grimoire-validate` Compose project, on containers limited to 2 CPUs and 2 GiB, and judge each workload's concurrency-1 p95 against a fixed budget. Two more catalog tools capture query plans and decide whether a candidate index earns its place. The catalog and collection runs passed every budget. The deck run missed two import budgets, which the owner accepted as a recorded limitation.
+TL;DR: four clients time the application's catalog reads, collection operations, deck operations, and analytics against the `grimoire-validate` Compose project, on containers limited to 2 CPUs and 2 GiB, and judge each workload's concurrency-1 p95 against a fixed budget. Two more catalog tools capture query plans and decide whether a candidate index earns its place. The catalog and collection runs passed every budget. The deck run missed two import budgets, which the owner accepted as a recorded limitation.
 
 - **Catalog reads, 2026-11-21:** every workload passed at every concurrency-1 repetition with zero errors. The tightest margin was filter-browse at 3,212 ms against 3,913 ms.
 - **Collection, 2026-11-23:** every workload passed at every concurrency-1 repetition with zero errors. The worst concurrency-1 p95 was 32.3 ms against a 500 ms list budget.
 - **Decks, 2026-11-24:** three of five workloads passed with zero errors. The 100-line import preview (1,471.8 ms against 500 ms) and the 100-line replace-all apply (1,479.1 ms against 750 ms) missed, and the miss is recorded, not tuned away.
+- **Analytics:** not run yet. Task 8.1 of the `migrate-analytics` change records the first run.
 
-The tools never touch the day-to-day `grimoire-app` project. They find their containers by Compose labels in `grimoire-validate`, refuse any other project, and always refuse the protected `grimoire` project, its `grimoire-db-1` container, and anything that mounts `grimoire_postgres-data`. The collection client inserts and deletes rows, the deck client creates and deletes decks through `/app-api/decks`, and the plan capture changes the web role's settings, so they must only ever reach disposable data. All output goes under the ignored `.tmp/` directory; the deck client refuses an `--out` that resolves anywhere else, symbolic links followed, before it reaches Docker (exit 64).
+The tools never touch the day-to-day `grimoire-app` project. They find their containers by Compose labels in `grimoire-validate`, refuse any other project, and always refuse the protected `grimoire` project, its `grimoire-db-1` container, and anything that mounts `grimoire_postgres-data`. The collection client inserts and deletes rows, the deck client creates and deletes decks through `/app-api/decks`, the analytics client inserts and deletes collection, snapshot, and product-event rows and grants its own fresh user premium with `grant-analytics` in the `grimoire-validate` web container, and the plan capture changes the web role's settings, so they must only ever reach disposable data. All output goes under the ignored `.tmp/` directory; the deck and analytics clients refuse any project or origin but `grimoire-validate`'s, and an `--out` that resolves anywhere else, symbolic links followed, before they reach Docker (exit 64).
 
 ## Files
 
@@ -25,9 +26,14 @@ The tools never touch the day-to-day `grimoire-app` project. They find their con
 | `decks/workloads.json` | The five deck workloads, their budgets, the client shape, and the fixture sizes. |
 | `decks/fixture.sql` | A read-only query for commander and card names that resolve by name alone and are legal in Commander. |
 | `decks/lib/` | `run.mjs` (fixture lifecycle and cleanup), `workloads.mjs` (request sources and verdicts), `plan.mjs` (options and the project guard), `fixture.mjs` (deck lists and checks), and `session.mjs` (magic-link sign-in for `/app-api`). |
-| `lib/limits.mjs` | The container limit policy every client shares: `containerLimits` reads each container's CPU, memory, and PID limits with `docker inspect`, and `limitProblems` requires 2 CPUs and 2 GiB without extra swap. The collection and deck clients refuse on its problems; the catalog client records the limits. |
+| `analytics/perf.mjs` | Analytics client. It refuses unlimited containers and any project or origin but `grimoire-validate`'s, signs in one fresh user, seeds and grows its collection, grants it premium, seeds its snapshot history, runs the workloads, reads the capture events from the web container's log, and deletes the user's rows afterwards, also on SIGINT or SIGTERM. |
+| `analytics/workloads.json` | The six analytics workloads, their budgets, what each budget judges, the capture sources and group counts each mutation must log, the client shape, and the fixture sizes. |
+| `analytics/extension.sql` | Grows the owner from the collection fixture's 1,000 groups to 5,000 with one-copy groups, up to half on priced catalog prints. |
+| `analytics/history.sql` | Copies the owner's current-day snapshot into 29 earlier days with moved values, in one transaction. |
+| `analytics/lib/` | `run.mjs` (fixture lifecycle and cleanup), `workloads.mjs` (request sources, the measurement loop, and verdicts), `captures.mjs` (capture events from the web log, matched to requests), `plan.mjs` (options and the project guard), and `session.mjs` (magic-link sign-in for `/app-api` that returns its address). |
+| `lib/limits.mjs` | The container limit policy every client shares: `containerLimits` reads each container's CPU, memory, and PID limits with `docker inspect`, and `limitProblems` requires 2 CPUs and 2 GiB without extra swap. The collection, deck, and analytics clients refuse on its problems; the catalog client records the limits. |
 | `lib/` | Other shared helpers: `docker` (the container guard, the label lookup, and the `docker exec … psql` runner), `http-client` (the bearer-token flow), `request`, `corpus`, `stats`, `cli` (origin, workload, and `--out` checks), `explain`, and `admission`. |
-| `lib/*.test.mjs`, `collection/collection-perf.test.mjs`, `decks/decks-perf.test.mjs` | `node:test` coverage of the pure helpers and the checked-in workloads, run by `pnpm test:scripts`. None of them calls Docker. |
+| `lib/*.test.mjs`, `collection/collection-perf.test.mjs`, `decks/decks-perf.test.mjs`, `analytics/analytics-perf.test.mjs` | `node:test` coverage of the pure helpers and the checked-in workloads, run by `pnpm test:scripts`. None of them calls Docker. |
 
 ## Prerequisites
 
@@ -169,3 +175,30 @@ It refuses unless `web` and `db` are each limited to 2 CPUs and 2 GiB (`--allow-
 | `entry-change` | 200 | 22.9/24.2/25.3 · 23.7/31.9/38.3 · 22.6/24.8/26.4 | Pass |
 
 **Accepted limitation.** The two 100-line import workloads miss their budgets, and the owner accepted the miss on 2026-11-24 rather than changing the budgets or the resolver. Name resolution (`CatalogImportResolver.NameSql`) normalizes every Oracle card name and face name on each request (37,474 cards in the seed), a cost that does not grow with the list's length. That explains the cause only in part: it does not explain why the 100-line preview is about twice as slow as the 1,000-line one, and a different query plan at the smaller key count is likely but unconfirmed. Two fixes were considered and not taken: prefiltering through the existing trigram index on `search_text`, which collapses whitespace differently from the import's name key, and an expression index on the normalized name, which changes the catalog shape that `migrate` only creates or verifies.
+
+## Analytics
+
+After the prerequisites:
+
+```sh
+node scripts/perf/analytics/perf.mjs --out .tmp/perf/analytics/perf.json
+```
+
+`--only id,id` limits the workloads (`delete` needs `create-one`), `--allow-unlimited` records a run on unlimited containers, marked unlimited, and `--keep-fixture` leaves the user's rows in place. `--project` and `--base-url` accept only `grimoire-validate` and its origin. Each workload runs 10 warm-ups, then 3 repetitions of 50 requests at concurrency 1 and 5, on one browser session, with a 1-second idle gap between phases. The report records `workloadsPath`, the container limits, the fixture, every repetition's p50, p95, and p99, and its captures.
+
+The four measurements of design Decision 18 in the `migrate-analytics` change, each judged on every concurrency-1 repetition's p95:
+
+| Workload | Measurement | Budget | Judged on |
+| --- | --- | --- | --- |
+| `update-quantity`, `create-one`, `delete` | Collection create, quantity update, and delete at 1,000 groups (5,000 copies), each followed inline by the capture subscriber | 600 ms each | The request |
+| `capture-5000` | A quantity update whose capture covers 5,000 groups | 1,500 ms | The elapsed time the capture itself logs |
+| `dashboard-load` | `POST /app-api/analytics/dashboard` over 30 snapshots of 5,000 positions, with the current day's snapshot present | 750 ms | The request |
+| `event-post` | `POST /app-api/analytics/events` with one valid event | 50 ms | The request |
+
+Every request at both concurrencies must also answer its expected status; each dashboard answer must say `present` with 30 snapshots and 5,000 unique cards.
+
+**Fixture lifecycle.** The run signs in one fresh user, checks it holds no rows, and seeds the collection client's `collection/fixture.sql` (1,000 groups, 5,000 copies) through `docker exec … psql`. The three collection workloads run on it. `extend()` in `lib/run.mjs` then removes the groups `create-one` left and clears the user's snapshots, and `extension.sql` adds 4,000 one-copy groups, for 5,000 groups, before `capture-5000`. Before `dashboard-load`, `grant-analytics --email <address>` runs in the `grimoire-validate` web container for the exact address the run signed in with; an untimed load captures or finds the current day's snapshot, and `history.sql` copies it into 29 earlier days in one transaction. Afterwards, unless `--keep-fixture`, the run deletes the user's cards, snapshots (positions cascade), product events, and `analytics.snapshot_capture` retry jobs not being executed, also on SIGINT (exit 130) or SIGTERM (exit 143), then counts again; `cleanup` in the report holds what was removed and what remained, and anything remaining fails the run (exit 1, or the signal's exit code). The user itself stays, with the premium tier.
+
+**Capture evidence.** Every timed request carries its own `traceparent`. After each workload the client reads the web container's log with `docker logs` and matches the capture events (`2010`–`2015`) to requests by trace. Each repetition records how many captures completed or failed, their sources and group counts, and their own elapsed time. A mutation passes only when every request made exactly one completed capture with the expected source (`collection_update`, `collection_create`, or `collection_delete`) and, for the two quantity updates, the expected group count (1,000 or 5,000), all matched by trace. A read passes only when it captured nothing. When no event carries one of the client's traces, events are matched to the phase windows instead, as a diagnostic only: such a mutation workload does not pass.
+
+A miss is recorded, never tuned away, and the exit code is 1. A miss stops for the owner's decision; the recorded fallback is to always enqueue the snapshot retry job instead of capturing inline. A run that crosses midnight UTC fails the dashboard check, because the load then captures the new day instead of finding a present snapshot; run it again.

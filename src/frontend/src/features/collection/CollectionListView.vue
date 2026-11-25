@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
-import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type LocationQuery } from 'vue-router'
 
 import { deleteCollectionCard, type CollectionCardSummary } from '@/api'
@@ -8,6 +8,7 @@ import { announce } from '@/shared/announcer'
 import { normalizeCollectionQuery } from '@/shared/collectionUrlContext'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
+import AnalyticsPanel from './AnalyticsPanel.vue'
 import CollectionDeleteDialog from './CollectionDeleteDialog.vue'
 import CollectionProblem from './CollectionProblem.vue'
 import {
@@ -22,6 +23,7 @@ import {
   valueCaption,
   valueLabel,
 } from './presentation'
+import { emitProductEvent } from './productEvents'
 import { collectionListQuery, useInvalidateCollection, useOwner } from './queries'
 import { sameQuery } from './urlState'
 
@@ -43,6 +45,11 @@ watch(
   },
   { immediate: true },
 )
+
+// Entering the route, not a query change on it.
+onMounted(() => {
+  emitProductEvent({ eventName: 'value_surface_engaged', surface: 'collection_index', valueIntent: 'collection_overview' })
+})
 
 const list = useQuery(() => ({
   ...collectionListQuery(owner.value, sort.value),
@@ -74,6 +81,14 @@ const statusText = computed(() => {
 })
 
 function setSort(next: 'name_identity' | 'value_desc'): void {
+  if (next === 'value_desc') {
+    emitProductEvent({
+      eventName: 'value_surface_engaged',
+      surface: 'collection_index',
+      valueIntent: 'highest_value_sort',
+      metadata: { sort: 'value_desc' },
+    })
+  }
   void router.replace({ name: 'collection', query: next === 'value_desc' ? { sort: 'value_desc' } : {} })
 }
 
@@ -146,6 +161,7 @@ const addActions = [
     lead: 'Find one card, then lock the print.',
     body: 'Search the MTG catalog for a specific card and continue into the full collection form.',
     to: { name: 'catalog', query: { acquisition_context: 'single_card' } },
+    context: 'single_card',
   },
   {
     key: 'pack',
@@ -153,6 +169,7 @@ const addActions = [
     lead: 'Start from the opened set.',
     body: 'Narrow the same catalog flow by set, then confirm the exact print before saving copies.',
     to: { name: 'catalog', query: { acquisition_context: 'pack' } },
+    context: 'pack',
   },
   {
     key: 'manual',
@@ -160,8 +177,14 @@ const addActions = [
     lead: 'Capture a fallback record.',
     body: 'Use the manual form for non-MTG entries or unsupported catalog cases.',
     to: { name: 'collection-new', query: { game: 'other', acquisition_context: 'manual' } },
+    context: 'manual',
   },
 ] as const
+
+/** Every add tile records the context it starts. */
+function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
+  emitProductEvent({ eventName: 'collection_add_context_selected', surface: 'collection_index', acquisitionContext: context })
+}
 </script>
 
 <template>
@@ -243,6 +266,8 @@ const addActions = [
         </article>
       </section>
 
+      <AnalyticsPanel />
+
       <section
         class="add-actions"
         aria-label="Add cards"
@@ -252,6 +277,7 @@ const addActions = [
           :key="action.key"
           class="add-tile"
           :to="action.to"
+          @click="chooseAddTile(action.context)"
         >
           <span class="add-title">{{ action.title }}</span>
           {{ ' ' }}

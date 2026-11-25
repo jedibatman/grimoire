@@ -5,6 +5,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { normalize } from '@/shared/collectionUrlContext'
 
+import { emitProductEvent } from './productEvents'
 import { catalogSetOptionsQuery } from './queries'
 
 /**
@@ -36,6 +37,12 @@ const setsUnavailable = computed(
 )
 
 async function chooseContext(next: 'single_card' | 'pack'): Promise<void> {
+  emitProductEvent({
+    eventName: 'collection_add_context_selected',
+    surface: 'catalog_index',
+    acquisitionContext: next,
+    metadata: { from: 'catalog_index' },
+  })
   // Only this parameter changes here; the catalog canonicalizes the rest.
   await router.replace({ query: { ...route.query, acquisition_context: next } })
   if (next === 'single_card') {
@@ -45,6 +52,9 @@ async function chooseContext(next: 'single_card' | 'pack'): Promise<void> {
 
 function chooseSet(event: Event): void {
   const code = event.target instanceof HTMLSelectElement ? event.target.value : ''
+  if (code !== '') {
+    emitProductEvent({ eventName: 'pack_set_selected', surface: 'catalog_index', metadata: { setCode: code } })
+  }
   props.selectOpenedSet(code === '' ? null : code)
 }
 </script>

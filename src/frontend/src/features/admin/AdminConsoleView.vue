@@ -14,7 +14,9 @@ import { useFocusRecovery } from '@/shared/focusRecovery'
 
 import AdminConfirmDialog from './AdminConfirmDialog.vue'
 import AdminJobList from './AdminJobList.vue'
+import AdminProductAccessSection from './AdminProductAccessSection.vue'
 import AdminStateBadge from './AdminStateBadge.vue'
+import AdminUsageSection from './AdminUsageSection.vue'
 import { handledElsewhere, useJobActions, useOutcomeMessages, useUnconfirmedSignOut } from './outcomes'
 import {
   decisionLabel,
@@ -257,8 +259,8 @@ useFocusRecovery(() => [data.value, failed.value], page, heading)
       Operator Console
     </h1>
     <p class="lede">
-      Domain-grouped internal controls for catalog refresh and pricing work. The console shows
-      its last read; reload it, or take an action, to read it again.
+      Domain-grouped internal controls for catalog refresh, pricing, product access, and usage. Each
+      section shows its last read; reload it, or take an action, to read it again.
     </p>
 
     <p
@@ -753,6 +755,12 @@ useFocusRecovery(() => [data.value, failed.value], page, heading)
           />
         </template>
       </section>
+    </template>
+
+    <!-- Product access and usage: each loads through its own request, apart from the console read. -->
+    <template v-if="!denied">
+      <AdminProductAccessSection :deny="denyIfForbidden" />
+      <AdminUsageSection :deny="denyIfForbidden" />
     </template>
 
     <AdminConfirmDialog ref="dialog" />

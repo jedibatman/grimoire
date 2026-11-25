@@ -14,7 +14,7 @@ import { normalizeCollectionQuery, normalizeUuid } from '@/shared/collectionUrlC
 import { useFocusRecovery } from '@/shared/focusRecovery'
 import { useUnsavedWork } from '@/shared/unsavedWork'
 
-import CollectionCardForm from './CollectionCardForm.vue'
+import CollectionCardForm, { type SaveMode } from './CollectionCardForm.vue'
 import CollectionProblem from './CollectionProblem.vue'
 import {
   editValues,
@@ -27,6 +27,7 @@ import {
   type PrintSummary,
 } from './formState'
 import { conflictMessage, entryContextCopy, entryContextTitles, formSubtitle } from './presentation'
+import { emitProductEvent, savedGroup } from './productEvents'
 import { catalogPrintQuery, collectionItemQuery, useInvalidateCollection, useOwner } from './queries'
 import { reidentifyQuery, sameQuery } from './urlState'
 
@@ -209,7 +210,7 @@ const changePrintTo = computed<RouteLocationRaw | null>(() =>
     : null,
 )
 
-async function save(): Promise<void> {
+async function save(mode: SaveMode): Promise<void> {
   if (saving.value) {
     return
   }
@@ -223,6 +224,17 @@ async function save(): Promise<void> {
 
   if (outcome.ok) {
     saved.value = true
+    const acquisitionContext = params.value.acquisition_context
+    emitProductEvent(
+      editing.value
+        ? { eventName: 'repeat_maintenance_saved', surface: 'card_form', acquisitionContext, metadata: savedGroup(outcome.data) }
+        : {
+            eventName: 'collection_card_created',
+            surface: 'card_form',
+            acquisitionContext,
+            metadata: { ...savedGroup(outcome.data), saveMode: mode },
+          },
+    )
     await invalidate()
     void announce(editing.value ? 'Card updated successfully' : 'Card created successfully')
     await router.push(editing.value ? afterEdit(outcome.data) : { name: 'collection' })

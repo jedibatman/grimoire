@@ -1,0 +1,17 @@
+{
+  "description": "Analytics performance workloads (design Decision 18), run by perf.mjs against the release image in the grimoire-validate project with web and db each limited to 2 CPUs and 2 GiB. Client shape: 10 warm-ups, then 3 repetitions of 50 requests at concurrency 1 and 5, over one browser session, with gapMs of idle time between phases. One fresh owner holds the collection performance fixture (1,000 groups of five copies); the collection mutations run on it first, each followed inline by the capture subscriber. The owner then gains captureGroups minus baseGroups one-copy groups, and capture-5000 changes one of them per request, so every request captures 5,000 groups. The owner is granted premium, the history gains snapshots minus one earlier days copied from the current day's 5,000 positions, and dashboard-load reads the 30 snapshots with the current day's present. event-post records one valid product event per request. A workload passes when every concurrency-1 repetition is complete with its measured p95 within budgetMs, and every request at either concurrency answers expectStatus with its check, and the capture events the web log records, matched to the requests by traceparent, show exactly one completed capture per mutation with one of its captureSources (and, where given, captureGroupCounts), and none for the others. measure 'request' judges the request's own latency; measure 'capture' judges the elapsed time the capture itself logs. Every workload records both.",
+  "warmups": 10,
+  "repetitions": 3,
+  "requestsPerRepetition": 50,
+  "concurrency": [1, 5],
+  "gapMs": 1000,
+  "fixture": { "baseGroups": 1000, "baseCopies": 5000, "captureGroups": 5000, "snapshots": 30 },
+  "workloads": [
+    { "id": "update-quantity", "kind": "update-quantity", "groups": "base", "quantity": 6, "captureSources": ["collection_update"], "captureGroupCounts": [1000], "measure": "request", "expectStatus": 200, "budgetMs": 600 },
+    { "id": "create-one", "kind": "create", "captureSources": ["collection_create"], "measure": "request", "expectStatus": 201, "budgetMs": 600 },
+    { "id": "delete", "kind": "delete", "captureSources": ["collection_delete"], "measure": "request", "expectStatus": 204, "budgetMs": 600 },
+    { "id": "capture-5000", "kind": "update-quantity", "groups": "extension", "quantity": 2, "captureSources": ["collection_update"], "captureGroupCounts": [5000], "measure": "capture", "expectStatus": 200, "budgetMs": 1500 },
+    { "id": "dashboard-load", "kind": "dashboard", "measure": "request", "expectStatus": 200, "budgetMs": 750 },
+    { "id": "event-post", "kind": "event", "measure": "request", "expectStatus": 204, "budgetMs": 50 }
+  ]
+}

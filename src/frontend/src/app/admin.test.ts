@@ -14,6 +14,14 @@ import { createAppRouter } from './router'
 
 const sessionUrl = '/app-api/account/session'
 const consoleUrl = '/app-api/admin/operations/console'
+/** The usage section's own read, answered empty and kept out of `adminRequests`; its own tests live with the feature. */
+const usageUrl = '/app-api/admin/analytics/usage'
+const emptySource = { status: 'ok', count: 0, distinctUsers: 0, latestAt: null, recent: [] }
+const emptyUsage = {
+  productEvents: emptySource,
+  analyticsSnapshots: { ...emptySource, captureRetries: { waiting: 0, abandoned: 0 } },
+  recentActivity: [],
+}
 const userId = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
 const traceId = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
 const deniedMessage = 'You do not have access to that page.'
@@ -26,6 +34,8 @@ let signedInUserId = userId
 let sessionReads = 0
 /** Every admin request, as `METHOD path body`. */
 let adminRequests: string[] = []
+/** Usage reads, answered with an empty body and kept apart from the console's exact request lists. */
+let usageReads = 0
 
 function sessionBody(current: Who) {
   return current === 'anonymous'
@@ -48,6 +58,7 @@ const server = setupServer(
   http.get('/app-api/account/antiforgery', () =>
     HttpResponse.json({ token: 'token-1', headerName: 'X-XSRF-TOKEN', formFieldName: '__RequestVerificationToken' }),
   ),
+  http.get(usageUrl, () => HttpResponse.json(emptyUsage)),
 )
 const histories: RouterHistory[] = []
 
@@ -64,6 +75,7 @@ afterEach(() => {
   signedInUserId = userId
   sessionReads = 0
   adminRequests = []
+  usageReads = 0
 })
 afterAll(() => server.close())
 
@@ -81,6 +93,10 @@ function serveAdmin(respond: (endpoint: string, body: string) => Response | unde
       const path = new URL(request.url).pathname
       const body = await request.text()
       const endpoint = `${request.method} ${path}`
+      if (endpoint === `GET ${usageUrl}`) {
+        usageReads += 1
+        return HttpResponse.json(emptyUsage)
+      }
       adminRequests.push(body === '' ? endpoint : `${endpoint} ${body}`)
       return respond(endpoint, body) ?? problem(500, 'https://www.rfc-editor.org/rfc/rfc9110#section-15.6.1')
     }),
@@ -173,6 +189,7 @@ describe('administrator routing', () => {
     expect(currentUrl()).toBe('/')
     expect(screen.getByRole('heading', { level: 1 }).textContent?.trim()).toBe('Build from the cards you own.')
     expect(adminRequests).toEqual([])
+    expect(usageReads).toBe(0)
   })
 
   it('sends an anonymous visitor to sign-in with the job path kept', async () => {
@@ -185,6 +202,7 @@ describe('administrator routing', () => {
     expect(query.get('returnUrl')).toBe('/admin/jobs/42')
     expect(query.get('reason')).toBe('sign-in-required')
     expect(adminRequests).toEqual([])
+    expect(usageReads).toBe(0)
   })
 
   it('on a focus recheck that finds the same user no longer an administrator, leaves the console with the denial', async () => {
@@ -273,8 +291,10 @@ describe('operator console', () => {
     const pricingJobs = screen.getByRole('list', { name: 'Recent pricing jobs' })
     expect(within(pricingJobs).getByRole('button', { name: 'Retry Job #30' })).toBeTruthy()
     expect(within(pricingJobs).getByText('0 updated • 0 matched • 0 missing')).toBeTruthy()
-    // Product access and usage are absent.
-    expect(document.body.textContent).not.toMatch(/product access|usage|analytics/i)
+    // The console read carries no product access or usage: those sections read on their own.
+    for (const section of ['admin-section-refresh-health', 'admin-section-pricing', 'admin-section-card-data']) {
+      expect(screen.getByTestId(section).textContent).not.toMatch(/product access|usage|analytics/i)
+    }
     expect(consoleReads()).toBe(1)
   })
 
@@ -716,6 +736,7 @@ describe('job detail', () => {
     await screen.findByRole('heading', { level: 2, name: 'Job Not Found' })
     expect(screen.getByRole('link', { name: 'Return To Operator Console' }).getAttribute('href')).toBe('/admin')
     expect(adminRequests).toEqual([])
+    expect(usageReads).toBe(0)
   })
 
   it('renders a job-not-found answer as not found, in place', async () => {

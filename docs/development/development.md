@@ -139,7 +139,7 @@ dotnet run --project src/backend/Grimoire.Server --no-launch-profile -- \
 
 Two tool sets exercise a started `grimoire-validate` stack and never touch `grimoire-app`. Each README has its prerequisites, commands, and pass conditions:
 
-- [`scripts/perf/README.md`](../../scripts/perf/README.md): catalog read, collection, and deck timing against fixed budgets, query plan capture, and index admission.
+- [`scripts/perf/README.md`](../../scripts/perf/README.md): catalog read, collection, deck, and analytics timing against fixed budgets, query plan capture, and index admission.
 - [`scripts/operations-evidence/README.md`](../../scripts/operations-evidence/README.md): worker fault injection, the limited live Scryfall import and signal check, and the recovery rehearsal.
 
 `pnpm test:scripts` runs their own tests along with the stack-script tests.

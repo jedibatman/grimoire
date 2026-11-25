@@ -40,6 +40,18 @@ export {
   type AdminSnapshotFreshness,
 } from './admin'
 export {
+  loadAnalyticsDashboard,
+  type AnalyticsDashboard,
+  type AnalyticsDashboardConcentration,
+  type AnalyticsDashboardMovement,
+  type AnalyticsDashboardPricing,
+  type AnalyticsDashboardSnapshot,
+  type AnalyticsDashboardValuation,
+  type AnalyticsOutcome,
+  type AnalyticsProblem,
+  type AnalyticsSnapshotStatus,
+} from './analytics'
+export {
   getCatalogCard,
   getCatalogFilterOptions,
   getCatalogPrint,
@@ -141,6 +153,21 @@ export {
   type DecksState,
 } from './problem'
 export {
+  lookupProductAccess,
+  updateProductAccess,
+  type ProductAccessField,
+  type ProductAccessSubject,
+  type ProductAccessUpdate,
+  type ProductAccessUpdateResult,
+  type ProductTier,
+} from './productAccess'
+export {
+  submitProductEvent,
+  type ProductEvent,
+  type ProductEventAcquisitionContext,
+  type ProductEventDeviceClass,
+} from './productEvents'
+export {
   accountLocales,
   confirmEmailChange,
   getAccountSettings,
@@ -163,3 +190,14 @@ export {
   type LinkTokenRoute,
   type NextNavigation,
 } from './returnPath'
+export {
+  loadAdminUsage,
+  type AdminUsage,
+  type AdminUsageActivity,
+  type AdminUsageCaptureRetries,
+  type AdminUsageProductEvent,
+  type AdminUsageProductEvents,
+  type AdminUsageSnapshot,
+  type AdminUsageSnapshots,
+  type AdminUsageSourceStatus,
+} from './usage'

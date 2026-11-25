@@ -9,6 +9,7 @@ import { useFocusRecovery } from '@/shared/focusRecovery'
 
 import CollectionProblem from './CollectionProblem.vue'
 import { conditionLabel, finishLabel, gameLabel, sourceLabel, valueLabel } from './presentation'
+import { emitProductEvent } from './productEvents'
 import { collectionItemQuery, useOwner } from './queries'
 
 const route = useRoute()
@@ -25,6 +26,17 @@ watch(
   (query) => {
     if (route.name === 'collection-card' && Object.keys(query).length > 0) {
       void router.replace({ name: 'collection-card', params: { id: rawId.value } })
+    }
+  },
+  { immediate: true },
+)
+
+// Entering the route for a card, not a query change on it.
+watch(
+  id,
+  (cardId) => {
+    if (cardId !== null) {
+      emitProductEvent({ eventName: 'value_surface_engaged', surface: 'card_show', valueIntent: 'card_detail', metadata: { cardId } })
     }
   },
   { immediate: true },

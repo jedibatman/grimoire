@@ -126,7 +126,7 @@ function adminProblem(payload: unknown, shared: ApiProblem): AdminProblem {
  * The shared outcome rules (`settle`), with the admin Problem types classified from the error
  * body and the success body checked by `readable`.
  */
-async function settleAdmin<T>(
+export async function settleAdmin<T>(
   call: () => Promise<TransportResult<T>>,
   signal: AbortSignal | undefined,
   readable: (data: unknown) => data is T,

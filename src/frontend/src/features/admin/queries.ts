@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/vue-query'
 
-import { getAdminJob, loadAdminConsole, type AdminProblem } from '@/api'
+import { getAdminJob, loadAdminConsole, loadAdminUsage, type AdminProblem } from '@/api'
 import { reportAdministratorDenied } from '@/shared/session'
 
 export const adminQueryKeys = {
   all: ['admin'] as const,
   console: ['admin', 'console'] as const,
   job: (id: string) => ['admin', 'jobs', id] as const,
+  usage: ['admin', 'usage'] as const,
 }
 
 /**
@@ -26,6 +27,15 @@ export function adminConsoleQuery() {
   return {
     queryKey: adminQueryKeys.console,
     queryFn: ({ signal }: { signal: AbortSignal }) => loadAdminConsole({ signal }),
+    ...readOnlyOnRequest,
+  }
+}
+
+/** The usage section's own read, apart from the console's, so each loads and degrades on its own. */
+export function adminUsageQuery() {
+  return {
+    queryKey: adminQueryKeys.usage,
+    queryFn: ({ signal }: { signal: AbortSignal }) => loadAdminUsage({ signal }),
     ...readOnlyOnRequest,
   }
 }
