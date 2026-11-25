@@ -37,6 +37,6 @@ Among repository files, a record links only main specs (`openspec/specs/`), arch
 | Record | Title | Status | Current State |
 | --- | --- | --- | --- |
 | [0001](0001-scryfall-current-catalog-source.md) | Scryfall as the current catalog source | Accepted | Current |
-| [0002](0002-rules-provenance-without-verbatim-text.md) | Rules provenance without verbatim text | Accepted | Not current |
+| [0002](0002-rules-provenance-without-verbatim-text.md) | Rules provenance without verbatim text | Accepted | Current |
 | [0003](0003-vue-frontend.md) | Vue 3 frontend | Accepted | Current |
 | [0004](0004-dotnet-feature-first-modular-monolith.md) | .NET 11 feature-first modular monolith | Accepted | Current |

@@ -244,7 +244,7 @@ The `worker` service runs the `worker` mode from the same image as web, as the w
 
 ## Diagnostics
 
-Logs are single-line JSON on the console with UTC timestamps and fixed event IDs. Specs: [Structured Redacted Local Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-structured-redacted-local-diagnostics) and, for the collection events (`1700`–`1799`), [Collection Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-collection-diagnostics). The deck events (`1800`–`1899`) follow [Deck Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-deck-diagnostics), the analytics events (`2000`–`2099`) [Analytics Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-analytics-diagnostics), and the playtest events (`2100`–`2199`) the Playtest Diagnostics requirement in the active change's [`delivery-and-operability`](../../openspec/changes/migrate-commander-playtesting/specs/delivery-and-operability/spec.md) delta.
+Logs are single-line JSON on the console with UTC timestamps and fixed event IDs. Specs: [Structured Redacted Local Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-structured-redacted-local-diagnostics) and, for the collection events (`1700`–`1799`), [Collection Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-collection-diagnostics). The deck events (`1800`–`1899`) follow [Deck Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-deck-diagnostics), the analytics events (`2000`–`2099`) [Analytics Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-analytics-diagnostics), and the playtest events (`2100`–`2199`) [Playtest Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-playtest-diagnostics).
 
 | Event ID | Event |
 | --- | --- |
@@ -629,7 +629,7 @@ The owner's data was imported into `grimoire-app` once, one table group at a tim
 | `analytics` | `collection_value_snapshots`, `collection_value_snapshot_positions`, `product_events` |
 | `rules` | `mtg_rulesets`, `mtg_rule_entries` |
 
-Nothing is left to import. The tool's run directories and dumps under `.tmp/data-import/` are the owner's backup of the old database; keep them, and restore one with `pg_restore` into a scratch PostgreSQL 16 container if it is ever needed. The tool itself is in Git history, removed by the [`migrate-commander-playtesting`](../../openspec/changes/migrate-commander-playtesting/) change.
+Nothing is left to import. The tool's run directories and dumps under `.tmp/data-import/` are the owner's backup of the old database; keep them, and restore one with `pg_restore` into a scratch PostgreSQL 16 container if it is ever needed. The tool itself is in Git history, removed by the [`migrate-commander-playtesting`](../../openspec/changes/archive/2026-11-25-migrate-commander-playtesting/) change.
 
 ## Local Security Boundary
 

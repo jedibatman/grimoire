@@ -36,10 +36,11 @@ The app has no Commander playtester. The old app (readable at the `phoenix-final
 
 - `commander-playtesting`: adds the single-process session store, its expiry and caps, command ordering and idempotency, the browser transport and ownership boundary, readiness inputs and the adapter, deterministic fingerprints with AI tie-breaks and replay, reload resume, wire redaction, and the resource budget. It modifies the baseline "Ephemeral Viewer-Scoped Session With Deterministic Legal-Action AI" so a reload resumes a live session while a restart still discards it.
 - `mtg-rules-capabilities`: adds ruleset persistence with the `rules-ingest` command, the `banlist-ingest` command, and both coverage modes.
-- `modern-dotnet-platform`: adds the `Playtesting` feature's ownership of sessions, the ruleset tables, and the banlist write path, and modifies the decks change's "Decks Feature Owns Deck Persistence" so the banlist `INSERT` comes from this change's rules shape step.
+- `modern-dotnet-platform`: adds the `Playtesting` feature's ownership of sessions, the ruleset tables, and the banlist write path, modifies the decks change's "Decks Feature Owns Deck Persistence" so the banlist `INSERT` comes from this change's rules shape step, and adds `PlaytestingDbContext`, the ruleset tables, and the three modes to "Explicit Persistence Ownership" (task 9.1).
 - `deck-management-and-import`: modifies the decks change's "Commander Banlist Read Access" so banlist writing belongs to the `banlist-ingest` mode, while the `Decks` feature still never writes either table.
 - `vue-frontend-application`: adds the playtester experience and modifies the bundle-budget and browser-storage requirement to add the `playtest` group and the one Session Storage entry.
-- `delivery-and-operability`: adds playtest diagnostics, the single-web-process rule, and the three operator commands; removes "One-Time Data Import" and drops the tool from "Repeatable Local Topology" and "Canonical Naming Guard" (task 7.4).
+- `delivery-and-operability`: adds playtest diagnostics, the single-web-process rule, and the three operator commands; removes "One-Time Data Import" and drops the tool from "Repeatable Local Topology", "Canonical Naming Guard", and "Local Reset and Recovery Boundaries" (task 7.4); adds the three playtest modes, and the account modes it omitted, to "Release-Shaped Image" (task 9.1).
+- `identity-and-access`: adds `rules-ingest` and `banlist-ingest` to the writing one-shot modes of "Identity Persistence And Database Guard", and rewords its data-import scenario now that the tool is gone (task 9.1).
 
 The MODIFIED deltas of requirements the decks change adds are valid only because `migrate-decks-and-import` archives first.
 

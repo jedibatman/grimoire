@@ -246,7 +246,7 @@ Specs: [`analytics-and-operations`](../openspec/specs/analytics-and-operations/s
 
 ## Playtest Routes
 
-The Playtesting feature runs four-seat Commander games: the signed-in user's deck in seat `p1` against three of their other Commander decks, each played by the deterministic AI policy, under the latest completed ruleset and Commander banlist. Every route serves the browser only: there is no bearer `/api/v1` playtest API, and the public document lists none of these operations. The routes live under `/app-api/playtests/**` rather than `/app-api/decks/**`, so the deck gate never answers for a session route. The active [`migrate-commander-playtesting`](../openspec/changes/migrate-commander-playtesting/design.md) change has the design, and the application document has the wire shapes.
+The Playtesting feature runs four-seat Commander games: the signed-in user's deck in seat `p1` against three of their other Commander decks, each played by the deterministic AI policy, under the latest completed ruleset and Commander banlist. Every route serves the browser only: there is no bearer `/api/v1` playtest API, and the public document lists none of these operations. The routes live under `/app-api/playtests/**` rather than `/app-api/decks/**`, so the deck gate never answers for a session route. The archived [`migrate-commander-playtesting`](../openspec/changes/archive/2026-11-25-migrate-commander-playtesting/design.md) change has the design, and the application document has the wire shapes.
 
 | Routes | Pipeline And Authentication Boundary | Failures |
 | --- | --- | --- |
@@ -263,7 +263,7 @@ The Playtesting feature runs four-seat Commander games: the signed-in user's dec
 - **Restart loss.** Stopping, restarting, or crashing `web`, a `dotnet watch` reload included, ends every session. The next request with an old handle gets the uniform `404`. Because of this the stack runs exactly one `web` instance ([Local Topology](#local-topology)).
 - **Browser app.** The lazy `playtest` route group serves `/decks/:id/playtest` ("Playtest"), a sibling of the deck workspace reached from its **Playtest** link; it sends an anonymous visitor to sign-in. The URL holds only the deck identifier. A started session's handle is kept in the Session Storage entry `grimoire:playtest`, JSON with exactly `deckId` and `sessionId`, so a reload resumes the same game; a second tab starts at setup. A `404` for the stored handle removes it, returns to setup, and announces "This playtest has ended. Check readiness and start again." Leaving the route sends `DELETE` and removes the entry, and so do sign-out, a stale answer, and `principal-changed`. A non-Commander deck shows "The playtester supports Commander decks only." Lint keeps `src/frontend/src/features/playtest/index.ts` to the route record, and the browser reaches the routes through `src/frontend/src/api/playtest.ts`.
 
-Specs: the baseline [`commander-playtesting`](../openspec/specs/commander-playtesting/spec.md) main spec and the active change's [`commander-playtesting`](../openspec/changes/migrate-commander-playtesting/specs/commander-playtesting/spec.md), [`modern-dotnet-platform`](../openspec/changes/migrate-commander-playtesting/specs/modern-dotnet-platform/spec.md), and [`vue-frontend-application`](../openspec/changes/migrate-commander-playtesting/specs/vue-frontend-application/spec.md) deltas.
+Specs: the [`commander-playtesting`](../openspec/specs/commander-playtesting/spec.md), [`modern-dotnet-platform`](../openspec/specs/modern-dotnet-platform/spec.md), and [`vue-frontend-application`](../openspec/specs/vue-frontend-application/spec.md) main specs.
 
 ## Playtest Commands
 
@@ -275,7 +275,7 @@ Three one-shot modes run as removed `web` containers through `scripts/stack/stac
 
 Both ingest commands read files only from `Playtesting:ImportDirectory`, `/imports` on `web` (the same read-only mount as the catalog import directory), under the catalog's path confinement rules, with a 10 MiB limit. With the setting unset, every `--file` is refused.
 
-Spec: the active change's [`mtg-rules-capabilities`](../openspec/changes/migrate-commander-playtesting/specs/mtg-rules-capabilities/spec.md) and [`delivery-and-operability`](../openspec/changes/migrate-commander-playtesting/specs/delivery-and-operability/spec.md) deltas.
+Specs: the [`mtg-rules-capabilities`](../openspec/specs/mtg-rules-capabilities/spec.md) and [`delivery-and-operability`](../openspec/specs/delivery-and-operability/spec.md) main specs.
 
 ## Operations And Jobs
 

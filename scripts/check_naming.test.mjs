@@ -9,9 +9,11 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  TERMS_FILE,
   compileTerms,
   exemptionFor,
   loadTerms,
+  runNamingCheck,
   scanFile,
   scanMode,
   staleExemptions,
@@ -96,10 +98,48 @@ test("command exits non-zero on hits and expired exemptions, zero when clean", (
     assert.equal(result.status, 1, "a symlinked entry point still runs the check");
 
     rmSync(path.join(root, seeded.path));
+    if (allChanges.length === 0) {
+      // No change holds an exemption, so there is none to expire here; the exemption
+      // cases cover the expiry rule itself.
+      result = run();
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      return;
+    }
     rmSync(path.join(root, "openspec/changes", allChanges[0]), { recursive: true });
     result = run();
     assert.equal(result.status, 1);
     assert.match(result.stdout, new RegExp(`exemption for ${allChanges[0]} has expired`));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an exemption hides hits while its change is active and expires when it is gone", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "naming-check-"));
+  try {
+    git(root, "init", "--quiet");
+    const seeded = CASES.scan.find((entry) => entry.name === "backend type name");
+    const write = (file, text) => {
+      mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      writeFileSync(path.join(root, file), text);
+    };
+    write("README.md", "# Fixture\n\nThe application.\n");
+    write(seeded.path, `${seeded.text}\n`);
+    write("openspec/changes/fixture-change/proposal.md", "# Proposal\n");
+    const config = JSON.parse(readFileSync(TERMS_FILE, "utf8"));
+    const exempted = compileTerms({
+      ...config,
+      exemptions: [{ change: "fixture-change", paths: [seeded.path], reason: "fixture" }],
+    });
+
+    let result = runNamingCheck({ root, terms: exempted });
+    assert.deepEqual(result.hits, []);
+    assert.deepEqual(result.stale, []);
+
+    rmSync(path.join(root, "openspec/changes/fixture-change"), { recursive: true });
+    result = runNamingCheck({ root, terms: exempted });
+    assert.deepEqual(result.stale.map((entry) => entry.change), ["fixture-change"]);
+    assert.deepEqual(result.hits.map((hit) => hit.term), seeded.hits);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

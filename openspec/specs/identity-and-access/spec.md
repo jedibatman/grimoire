@@ -103,7 +103,7 @@ The system SHALL record a fresh authentication time after successful sign-in. En
 - **THEN** the application changes nothing and returns the reauthentication-required problem, or for the link start redirects with `303` to the reauthentication entry
 
 ### Requirement: Password Compatibility Boundary
-The system SHALL authenticate an existing user who has a stored password when valid email-and-password credentials are submitted to the password session endpoint. Invalid credentials MUST produce one generic outcome that does not disclose whether the email or password was wrong. A user whose stored password hash is absent MUST NOT authenticate with any password. A valid password replacement MUST contain 12 through 72 characters and no more than 72 bytes, MUST require authentication within the preceding 20 minutes, MUST revoke every existing session for the user, and MUST establish a new session. The application MUST verify stored bcrypt hashes with `$2a$`, `$2b$`, or `$2y$` prefixes, the format of hashes copied in by the data import. After a successful verification it MUST replace any bcrypt or outdated hash with the ASP.NET Core password-hasher format in the same transaction. It MUST treat an absent, malformed, or unknown-format hash, or an unknown email, as a generic failure after exactly one dummy ASP.NET Core password-hasher verification at the framework iteration count. A password replacement MUST also revoke the user's provider authorizations and OAuth tokens.
+The system SHALL authenticate an existing user who has a stored password when valid email-and-password credentials are submitted to the password session endpoint. Invalid credentials MUST produce one generic outcome that does not disclose whether the email or password was wrong. A user whose stored password hash is absent MUST NOT authenticate with any password. A valid password replacement MUST contain 12 through 72 characters and no more than 72 bytes, MUST require authentication within the preceding 20 minutes, MUST revoke every existing session for the user, and MUST establish a new session. The application MUST verify stored bcrypt hashes with `$2a$`, `$2b$`, or `$2y$` prefixes, the format of hashes copied in from the earlier database. After a successful verification it MUST replace any bcrypt or outdated hash with the ASP.NET Core password-hasher format in the same transaction. It MUST treat an absent, malformed, or unknown-format hash, or an unknown email, as a generic failure after exactly one dummy ASP.NET Core password-hasher verification at the framework iteration count. A password replacement MUST also revoke the user's provider authorizations and OAuth tokens.
 
 #### Scenario: Use an existing password credential
 - **WHEN** a user with a stored password submits the matching normalized email and password to the password endpoint
@@ -340,7 +340,7 @@ The web process MUST keep the platform readiness contract. While the platform da
 - **THEN** the `public` schema still has no relation and no marker exists, and the next `migrate` run creates the identity shape and stamps the marker
 
 #### Scenario: Run a writing one-shot mode against an unmarked database
-- **WHEN** the administrator promotion, `grant-analytics`, `catalog-bootstrap`, `catalog-sync`, or `jobs` mode runs against a database whose marker is missing or does not match
+- **WHEN** the administrator promotion, `grant-analytics`, `catalog-bootstrap`, `catalog-sync`, `jobs`, `rules-ingest`, or `banlist-ingest` mode runs against a database whose marker is missing or does not match
 - **THEN** it refuses before writing
 
 #### Scenario: Start the web process before the database is ready
@@ -371,8 +371,8 @@ The web process MUST keep the platform readiness contract. While the platform da
 - **WHEN** the re-stamp command runs against a database with no marker, names an identity other than the one the preflight prints, or runs while another session is connected
 - **THEN** it refuses with `restamp_marker_missing`, `restamp_identity_mismatch`, or `database_busy` and writes nothing
 
-#### Scenario: Keep a user's identifier through the data import
-- **WHEN** the data import has copied a user with an identifier, email, administrator flag, tier, locale, password hash, and external identity into a freshly created database
+#### Scenario: Keep a user's identifier across a database copy
+- **WHEN** a user with an identifier, email, administrator flag, tier, locale, password hash, and external identity has been copied, identifier included, into a freshly created database
 - **THEN** the application signs that user in under the same identifier, and the copied rows that reference that identifier remain the user's
 
 ### Requirement: Browser Session Protection
@@ -607,7 +607,7 @@ The application SHALL register first-party clients only from a checked-in local 
 - all seven scopes;
 - implicit first-party consent.
 
-A confidential client MUST take its secret from a named environment variable, and the provider MUST store only a hash of it. When that variable changes, reconciliation MUST replace the stored hash and revoke the client's authorizations and tokens; an unset variable MUST fail reconciliation. Every client comes from the manifest: the data import MUST NOT copy any client row, client secret, signing key, or token.
+A confidential client MUST take its secret from a named environment variable, and the provider MUST store only a hash of it. When that variable changes, reconciliation MUST replace the stored hash and revoke the client's authorizations and tokens; an unset variable MUST fail reconciliation. Every client comes from the manifest: no client row, client secret, signing key, or token is ever copied into the database.
 
 #### Scenario: Register the documentation client
 - **WHEN** the migration role reconciles the manifest on a clean database
@@ -645,7 +645,7 @@ The application SHALL authorize through named server-side policies: authenticate
 - **THEN** at most one succeeds and at least one internal administrator remains
 
 ### Requirement: Foreign Identity Artifact Rejection
-The application SHALL authenticate only artifacts it issued from its own records. It MUST NOT read, map, copy, introspect, or honor any session or remember-me cookie, one-time-token row, bearer token, refresh token, authorization code, client secret, or signing key that it did not issue. The data import copies none of these, so every imported user signs in again and every client uses its registration from the client manifest. The web role MUST hold no privilege on any `public` table the application does not own.
+The application SHALL authenticate only artifacts it issued from its own records. It MUST NOT read, map, copy, introspect, or honor any session or remember-me cookie, one-time-token row, bearer token, refresh token, authorization code, client secret, or signing key that it did not issue. None of these was ever copied into the database, so every imported user signs in again and every client uses its registration from the client manifest. The web role MUST hold no privilege on any `public` table the application does not own.
 
 #### Scenario: Present foreign browser artifacts
 - **WHEN** a browser sends a session or remember-me cookie the application did not issue, or opens a magic link whose digest exists in no application record

@@ -24,6 +24,59 @@ The Compose topology SHALL run exactly one `web` instance, because playtest sess
 
 ## MODIFIED Requirements
 
+### Requirement: Local Reset and Recovery Boundaries
+The repository SHALL document a one-command reset, `pnpm reset`, and a non-destructive stop, `pnpm stop`. Reset automation MUST affect only the selected profile's Compose project (by default `grimoire-app`): its containers, including the worker, and its `-pgdata` and `-catalog-cache` volumes (`grimoire-app-pgdata` and `grimoire-app-catalog-cache` by default). It MUST leave the host import directory unchanged and MUST refuse to delete an externally selected volume or any volume of the owner's `grimoire` Compose project, including `grimoire_postgres-data`. The repository SHALL document the recovery commands `pnpm catalog:bootstrap [--force]`, `pnpm catalog:sync [--force] [--from-file …] [--sets-from-file …]`, and `pnpm jobs list|retry|cancel|run-schedule`. Each MUST run against the selected profile's Compose project (by default `grimoire-app`) and its `grimoire` database only, and MUST NOT touch the owner's `grimoire` Compose project, its database, or its volumes. Rolling back a code change SHALL require only checking out the previous revision and running `pnpm start`; when that revision's shape manifests differ, `migrate` refuses the database rather than alter it, and the owner restores a backup taken under that revision instead (the backups that `pnpm reset --discard-data` writes to `.tmp/backups/`). Every write lands in the `grimoire-app-pgdata` volume, so neither path touches the owner's `grimoire` project.
+
+A database that holds no user is disposable. In the `app` profile, `pnpm reset` and every other command that deletes the `grimoire-app-pgdata` volume MUST first check for users: a missing volume holds none; otherwise the command MUST start only the `db` service on the existing volume, whether or not the stack was running, and count the rows in `users`, where a missing `grimoire` database or `users` table also counts as none. When there is any row, such as the owner's imported data or a local sign-up, the command MUST refuse before deleting anything unless the run passes `--discard-data`. With that flag, the command MUST first write a `pg_dump` custom-format backup of the `grimoire` database to `.tmp/backups/` with a UTC timestamp in its name, confirm that the file is non-empty, and print its path, and MUST refuse without deleting anything when it cannot. The check MUST fail closed: when `db` cannot start or the count query fails for any other reason, the command MUST refuse, and only `--discard-data --no-backup` MAY delete the volume then, without a backup. The `validate` profile, whose data is always disposable, has no users check. The repository SHALL document restoring a backup into a new volume, followed by the identity preflight and the re-stamp run.
+
+#### Scenario: Reset disposable state
+- **WHEN** a developer runs `pnpm reset` against the default Compose project while it has no database volume or its database holds no user, whether the stack is started or stopped
+- **THEN** only the `grimoire-app` containers, including the worker, the database volume, and the catalog cache volume are removed and recreated
+
+#### Scenario: Stop safely
+- **WHEN** a developer runs `pnpm stop`
+- **THEN** the web and worker processes stop without dropping a schema or deleting a volume, and the next start resumes from the same data
+
+#### Scenario: Run recovery commands against the application project only
+- **WHEN** a developer runs `pnpm catalog:bootstrap`, `pnpm catalog:sync`, or `pnpm jobs` with any documented option
+- **THEN** the command runs in the `grimoire-app` Compose project against the `grimoire` database, and the owner's `grimoire` Compose project, database, and volumes are unchanged
+
+#### Scenario: Fire a registered schedule on demand
+- **WHEN** a developer runs `pnpm jobs run-schedule daily-signal` against a started stack
+- **THEN** the schedule's job is queued through the same enqueue and partition rules as its cron fire, an incomplete job in the same partition is reused instead of duplicated, the schedule's next cron fire is unchanged, and an unknown schedule name exits `2` without queueing anything
+
+#### Scenario: Run a schedule with no worker or a failing enqueue
+- **WHEN** a developer runs `pnpm jobs run-schedule daily-signal` while no worker runs the fire within 60 seconds, or while the worker's enqueue fails
+- **THEN** the command exits `1` and names the cause, a fire no worker ran is withdrawn so it never runs later, no job is reported as queued, and a reuse is reported only for an incomplete job that held the partition before the fire
+
+#### Scenario: Re-bootstrap after a reset
+- **WHEN** a developer runs `pnpm reset` (with `--discard-data` if the database holds users), starts the stack, and runs `pnpm catalog:bootstrap`
+- **THEN** readiness reports catalog state `not_ready` after the start and `available` after the bootstrap
+
+#### Scenario: Refuse to reset a database that holds users
+- **WHEN** a developer runs `pnpm reset` while the database has at least one row in `users` and the run does not pass `--discard-data`
+- **THEN** the command refuses, names the flag, and deletes no container or volume
+
+#### Scenario: Reset a database that holds users on purpose
+- **WHEN** a developer runs `pnpm reset --discard-data` while the database has rows in `users`
+- **THEN** the command writes a non-empty backup under `.tmp/backups/`, prints its path, and only then removes and recreates the volumes
+
+#### Scenario: Refuse when users cannot be counted
+- **WHEN** a developer runs `pnpm reset`, with or without `--discard-data`, and the `db` service cannot start on the existing volume or the `users` count cannot be read
+- **THEN** the command refuses, names `--discard-data --no-backup`, and deletes no container or volume
+
+#### Scenario: Discard an unreadable database on purpose
+- **WHEN** a developer runs `pnpm reset --discard-data --no-backup` and the database cannot start
+- **THEN** the command removes and recreates the `grimoire-app` volumes without writing a backup
+
+#### Scenario: Reset the validation project
+- **WHEN** the validation gate or a developer runs `pnpm reset --profile validate` while the `grimoire-validate` database holds users
+- **THEN** only the `grimoire-validate` containers and volumes are removed and recreated, without a users check, and the `grimoire-app` project is unchanged
+
+#### Scenario: Roll back a code change
+- **WHEN** a developer checks out the previous revision and runs `pnpm start`
+- **THEN** the stack starts on the existing database, or `migrate` refuses a database whose shape that revision does not match without altering it, and the owner's `grimoire_postgres-data` volume is unchanged
+
 ### Requirement: Repeatable Local Topology
 The repository SHALL provide a Docker Compose topology in `compose.yml`, under the Compose project `grimoire-app`, containing a PostgreSQL 16 service `db`, a one-shot `migrate` service that runs the migration mode as the migration role, a `web` service, and a `worker` service that runs the `worker` mode from the same image as `web`, under the web role's database identity. Its volumes MUST be `grimoire-app-pgdata` for the database and `grimoire-app-catalog-cache` for the catalog cache. The topology MUST NOT reference the owner's existing `grimoire` Compose project or its data volume `grimoire_postgres-data`. The platform, migration, web, and worker connections MUST all use the application database `grimoire`, and the topology MUST configure no second database connection. The worker MUST mount `grimoire-app-catalog-cache` at its configured `Catalog:CacheDirectory`. The web and worker MUST both mount the repository's `./.tmp/catalog-imports` directory read-only at `/imports`, their `Catalog:ImportDirectory`. The worker's health check MUST check its process, and its stop grace period MUST be 30 seconds. `pnpm start` MUST start the worker with the web service. The clean stack SHALL be reachable at `http://localhost:4100`.
 
@@ -90,6 +143,21 @@ The repository SHALL describe one application in its own terms and SHALL keep th
 #### Scenario: Data and history stay untouched
 - **WHEN** a fixture, an archived change, or a decision record body names a banned term
 - **THEN** the scan reports nothing for it
+
+### Requirement: Release-Shaped Image
+The repository `Dockerfile` SHALL build the Vue application and .NET server in separate build stages and produce one runtime image containing only published output. The runtime image MUST run as a non-root user, include no .NET SDK or Node runtime, and support the migration, web, and worker modes and the one-shot `promote-admin`, `grant-analytics`, `catalog-bootstrap`, `catalog-sync`, `jobs`, `rules-ingest`, `banlist-ingest`, and `playtest-coverage` command modes from the same immutable image. The image MUST contain a copy of the committed seed bundle from `src/catalog-seed/mtg` at `/app/catalog-seed/mtg`, its default `Catalog:SeedDirectory`. The host-only `catalog-seed-refresh` command is not an image mode. The build context MUST exclude the repository's `.tmp` directory, so server-local import files never enter the image.
+
+#### Scenario: Inspect the runtime image
+- **WHEN** validation starts the built image and inspects its user and installed executables
+- **THEN** the process is non-root, ASP.NET Core serves the Vue build, and SDK and Node build tools are absent
+
+#### Scenario: Reuse one image for every runtime role
+- **WHEN** Compose runs the migration, web, and worker roles and the catalog, job, and playtest commands for the same source revision
+- **THEN** each uses the same image digest with a different explicit command
+
+#### Scenario: Bootstrap from the image's seed copy
+- **WHEN** `pnpm catalog:bootstrap` runs from the image with no repository directory mounted
+- **THEN** it reads the bundle at `/app/catalog-seed/mtg`, whose files are byte-identical to the committed bundle under `src/catalog-seed/mtg`
 
 ## REMOVED Requirements
 

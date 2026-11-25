@@ -148,11 +148,5 @@
       "src/frontend/e2e/support/playtest.ts"
     ]
   },
-  "exemptions": [
-    {
-      "change": "migrate-commander-playtesting",
-      "paths": [],
-      "reason": "Playtesting paths are added once they exist."
-    }
-  ]
+  "exemptions": []
 }
