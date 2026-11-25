@@ -22,6 +22,9 @@ public sealed class WalkCoverageTests(ITestOutputHelper output)
             KeyValuePair.Create(
                 "begin_combat",
                 "Combat begins when the precombat main phase ends; begin_combat is a trusted action only, so LegalActions never lists it."),
+            KeyValuePair.Create(
+                "choose_commander_zone",
+                "No fixture walk kills a commander; CommanderZoneChoiceTests and the combat walk past lethal commander damage take it."),
         ]);
 
     /// <summary>Every input kind the engine publishes.</summary>

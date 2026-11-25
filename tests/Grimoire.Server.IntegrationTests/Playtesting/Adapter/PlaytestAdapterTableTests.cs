@@ -27,12 +27,12 @@ public sealed class PlaytestAdapterTableTests
         Assert.Equal(
             [
                 new PlaytestSeatAssignment("p1", HumanDeck.Id, "Human Deck", PlaytestSeatController.Human, null),
-                new PlaytestSeatAssignment("p2", OpponentDecks[0].Id, "Opponent A", PlaytestSeatController.Ai, "playtester-ai-policy-v1"),
-                new PlaytestSeatAssignment("p3", OpponentDecks[1].Id, "Opponent B", PlaytestSeatController.Ai, "playtester-ai-policy-v1"),
-                new PlaytestSeatAssignment("p4", OpponentDecks[2].Id, "Opponent C", PlaytestSeatController.Ai, "playtester-ai-policy-v1"),
+                new PlaytestSeatAssignment("p2", OpponentDecks[0].Id, "Opponent A", PlaytestSeatController.Ai, "playtester-ai-policy-v2"),
+                new PlaytestSeatAssignment("p3", OpponentDecks[1].Id, "Opponent B", PlaytestSeatController.Ai, "playtester-ai-policy-v2"),
+                new PlaytestSeatAssignment("p4", OpponentDecks[2].Id, "Opponent C", PlaytestSeatController.Ai, "playtester-ai-policy-v2"),
             ],
             table.Assignments);
-        Assert.Equal("playtester-ai-policy-v1", table.AiPolicyVersion);
+        Assert.Equal("playtester-ai-policy-v2", table.AiPolicyVersion);
         Assert.Equal(Seed, table.Seed);
     }
 

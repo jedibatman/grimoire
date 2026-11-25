@@ -155,6 +155,82 @@ internal static class PolicyShapes
             [],
             null);
 
+    /// <summary>A creature permanent as a seat's view shows it.</summary>
+    public static PermanentView Creature(
+        string id,
+        string controllerId,
+        long power,
+        long toughness,
+        long damage = 0,
+        bool tapped = false,
+        ImmutableArray<string> keywords = default,
+        bool indestructible = false,
+        string? commanderDesignationId = null) =>
+        Build<PermanentView>(
+            (nameof(PermanentView.Card), Build<GameObject>(
+                (nameof(GameObject.Id), id),
+                (nameof(GameObject.OwnerId), controllerId),
+                (nameof(GameObject.ControllerId), controllerId),
+                (nameof(GameObject.Zone), Zone.Battlefield),
+                (nameof(GameObject.Damage), damage),
+                (nameof(GameObject.Tapped), tapped),
+                (nameof(GameObject.CommanderDesignationId), commanderDesignationId!),
+                (nameof(GameObject.Characteristics), Build<ObjectCharacteristics>(
+                    (nameof(ObjectCharacteristics.CardTypes), ImmutableArray.Create("Creature")),
+                    (nameof(ObjectCharacteristics.IsCreature), true),
+                    (nameof(ObjectCharacteristics.IsIndestructible), indestructible))))),
+            (nameof(PermanentView.Power), (long?)power),
+            (nameof(PermanentView.Toughness), (long?)toughness),
+            (nameof(PermanentView.Keywords), keywords.IsDefault ? [] : keywords));
+
+    /// <summary>
+    /// <paramref name="table"/> with the given life totals and battlefields, the attackers in
+    /// combat (attacker to defending player), and the commander damage each player has taken.
+    /// </summary>
+    public static GameView Table(
+        GameView table,
+        IReadOnlyDictionary<string, long> life,
+        IEnumerable<PermanentView> battlefield,
+        IEnumerable<(string AttackerId, string DefenderId)>? attackers = null,
+        IEnumerable<(string PlayerId, string DesignationId, long Damage)>? commanderDamage = null)
+    {
+        var permanents = battlefield.ToImmutableArray();
+        var players = table.Players.ToImmutableSortedDictionary(
+            static entry => entry.Key,
+            entry => With(entry.Value,
+                (nameof(PlayerView.Life), life.TryGetValue(entry.Key, out var total) ? total : entry.Value.Life),
+                (nameof(PlayerView.Zones), With(entry.Value.Zones,
+                    (nameof(PlayerZonesView.Battlefield), permanents.Where(permanent => permanent.Card.ControllerId == entry.Key).ToImmutableArray())))),
+            StringComparer.Ordinal);
+        var attacks = (attackers ?? []).ToImmutableArray();
+        var combat = With(table.Combat,
+            (nameof(CombatState.Attackers), attacks.ToImmutableSortedDictionary(static attack => attack.AttackerId, static attack => attack.DefenderId, StringComparer.Ordinal)),
+            (nameof(CombatState.AttackOrder), attacks.Select(static attack => attack.AttackerId).ToImmutableArray()));
+        var damage = (commanderDamage ?? [])
+            .GroupBy(static entry => entry.PlayerId, StringComparer.Ordinal)
+            .ToImmutableSortedDictionary(
+                static group => group.Key,
+                static group => group.ToImmutableSortedDictionary(static entry => entry.DesignationId, static entry => entry.Damage, StringComparer.Ordinal),
+                StringComparer.Ordinal);
+        return With(table,
+            (nameof(GameView.Players), players),
+            (nameof(GameView.Combat), combat),
+            (nameof(GameView.Commander), With(table.Commander, (nameof(CommanderState.Damage), damage))));
+    }
+
+    /// <summary>A copy of a record with some properties replaced.</summary>
+    private static T With<T>(T value, params (string Name, object Value)[] properties)
+        where T : class
+    {
+        var copy = (T)typeof(T).GetMethod("<Clone>$")!.Invoke(value, null)!;
+        foreach (var (name, replacement) in properties)
+        {
+            typeof(T).GetProperty(name, BindingFlags.Public | BindingFlags.Instance)!.SetValue(copy, replacement);
+        }
+
+        return copy;
+    }
+
     private static T Build<T>(params (string Name, object Value)[] properties)
         where T : class
     {

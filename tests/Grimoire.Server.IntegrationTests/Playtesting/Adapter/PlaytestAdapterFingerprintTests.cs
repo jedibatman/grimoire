@@ -114,7 +114,7 @@ public sealed class PlaytestAdapterFingerprintTests
             RulesValue.Map(
                 ("seed", Seed),
                 ("policy_settings", RulesValue.EmptyMap),
-                ("ai_policy_version", "playtester-ai-policy-v1"),
+                ("ai_policy_version", "playtester-ai-policy-v2"),
                 ("snapshot_digest", table.Bundle.Digest()),
                 ("deck_fingerprints", RulesValue.List(
                     new[] { HumanDeck }.Concat(OpponentDecks)

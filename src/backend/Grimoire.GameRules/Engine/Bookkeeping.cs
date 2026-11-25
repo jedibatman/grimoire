@@ -129,9 +129,36 @@ public sealed record CommanderState : ICanonicalRecord
     public ImmutableSortedDictionary<string, ImmutableSortedDictionary<string, long>> Damage { get; internal init; } =
         SortedKeyed.Empty<ImmutableSortedDictionary<string, long>>();
 
+    /// <summary>
+    /// Commanders a state-based action put into a graveyard whose owners have yet to choose whether
+    /// to return them to the command zone (rule 903.9a), in the order they died.
+    /// </summary>
+    public ImmutableArray<CommanderZoneChoice> ZoneChoices { get; internal init; } = [];
+
     void ICanonicalRecord.WriteCanonical(CanonicalWriter writer) => writer.BeginObject()
         .Field("tax", Tax)
         .Field("casts", Casts)
         .FieldMap("damage", Damage, static (inner, byCommander) => inner.WriteMap(byCommander, static (value, damage) => value.WriteInteger(damage)))
+        .FieldRecords("zoneChoices", ZoneChoices)
+        .EndObject();
+}
+
+/// <summary>A pending command-zone choice: the dead commander's object in its owner's graveyard.</summary>
+public sealed record CommanderZoneChoice : ICanonicalRecord
+{
+    internal CommanderZoneChoice()
+    {
+    }
+
+    public string ObjectId { get; internal init; } = string.Empty;
+
+    public string OwnerId { get; internal init; } = string.Empty;
+
+    public string CommanderDesignationId { get; internal init; } = string.Empty;
+
+    void ICanonicalRecord.WriteCanonical(CanonicalWriter writer) => writer.BeginObject()
+        .Field("objectId", ObjectId)
+        .Field("ownerId", OwnerId)
+        .Field("commanderDesignationId", CommanderDesignationId)
         .EndObject();
 }

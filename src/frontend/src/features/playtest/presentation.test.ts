@@ -6,6 +6,7 @@ import {
   actionLabel,
   canContinue,
   capacityMessage,
+  cardCountMessage,
   choiceControl,
   choiceLegend,
   combatRowGroups,
@@ -60,8 +61,13 @@ describe('playtest presentation', () => {
     expect(choiceControl(inputs.libraryCard)).toBe('radio')
     expect(choiceControl(inputs.attackers)).toBe('rows')
     expect(choiceControl(inputs.blockers)).toBe('rows')
-    expect(choiceControl(inputs.bottomHand)).toBe('none')
+    expect(choiceControl(inputs.bottomHand)).toBe('cards')
     expect(actionChoices(action({ id: 'bottom_hand', type: 'bottom_hand', inputs: [inputs.bottomHand] }))).toEqual({
+      inputs: [inputs.bottomHand],
+      blocked: false,
+    })
+    expect(choiceControl(inputs.unoffered)).toBe('none')
+    expect(actionChoices(action({ id: 'activate:p1:battlefield:5:0', type: 'activate_ability', inputs: [inputs.unoffered] }))).toEqual({
       inputs: [],
       blocked: true,
     })
@@ -160,8 +166,21 @@ describe('playtest presentation', () => {
       'Cast Stroke of Genius',
       'Cast Lightning Bolt targeting Seat 2 (p2)',
       'Put cards from your hand on the bottom',
+      'Activate Puzzle Box',
       'Pass priority',
     ])
+  })
+
+  it('offers the cards owed to the bottom as a checkbox group, and names the commander choices', () => {
+    expect(choiceLegend(inputs.bottomHand)).toBe('Cards to put on the bottom')
+    expect(inputs.bottomHand.options.map((option) => optionLabel(inputs.bottomHand, option))).toEqual(['Island', 'Forest', 'Plains'])
+    expect(cardCountMessage(1)).toBe('Choose exactly 1 card.')
+    expect(cardCountMessage(2)).toBe('Choose exactly 2 cards.')
+    const table = mainPhase()
+    const back = action({ id: 'choose_commander_zone:p1:battlefield:0:command', type: 'choose_commander_zone', objectName: 'Simic Envoy' })
+    const leave = action({ id: 'choose_commander_zone:p1:battlefield:0:graveyard', type: 'choose_commander_zone', objectName: 'Simic Envoy' })
+    expect(actionLabel(back, table)).toBe('Return Simic Envoy to the command zone')
+    expect(actionLabel(leave, table)).toBe('Leave Simic Envoy in the graveyard')
   })
 
   it('names a bound target permanent with its controller', () => {
@@ -204,6 +223,8 @@ describe('playtest presentation', () => {
     expect(rejectedMessage('invalid_library_card_choice')).toBe('That card cannot be found by this search. Choose another, or find nothing.')
     expect(rejectedMessage('duplicate_attacker')).toBe('Each creature can attack only one player.')
     expect(rejectedMessage('multiple_blockers_unsupported')).toBe('Only one creature can block each attacker.')
+    expect(rejectedMessage('invalid_bottom_count')).toBe('Choose exactly as many cards as you owe to the bottom.')
+    expect(rejectedMessage('duplicate_bottom_cards')).toBe('Choose each card only once.')
     expect(rejectedMessage(null)).toBe('The rules rejected that action. Review the table and choose again.')
     expect(capacityMessage(null)).toContain('in a minute')
     expect(capacityMessage(60)).toContain('in a minute')

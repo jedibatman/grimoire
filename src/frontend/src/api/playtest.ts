@@ -38,6 +38,7 @@ export type PlaytestChoiceKey =
   | 'libraryCardId'
   | 'attackers'
   | 'blockers'
+  | 'objectIds'
 
 type PlaytestChoicesBody = NonNullable<Schemas['PlaytestActionRequestBody']['choices']>
 
@@ -47,8 +48,11 @@ export type PlaytestAttackRow = NonNullable<PlaytestChoicesBody['attackers']>[nu
 /** One block row, as a declare-blockers option publishes it: a blocker and the attacker it blocks. */
 export type PlaytestBlockRow = NonNullable<PlaytestChoicesBody['blockers']>[number]
 
-/** A published option's value: one value, or, for attackers and blockers, the chosen rows. */
-export type PlaytestChoiceValue = string | boolean | number | (PlaytestAttackRow | PlaytestBlockRow)[]
+/**
+ * A published option's value: one value; for attackers and blockers, the chosen rows; for the
+ * bottom-of-hand choice, the chosen card identifiers.
+ */
+export type PlaytestChoiceValue = string | boolean | number | (PlaytestAttackRow | PlaytestBlockRow)[] | string[]
 
 /** The browser's choices for one action: the declared keys only, each with published option values. */
 export type PlaytestChoices = Partial<Record<PlaytestChoiceKey, PlaytestChoiceValue>>

@@ -18,8 +18,11 @@ internal sealed record PlaytestWalkResult(PlaytestSessionState Final, ImmutableA
 /// </summary>
 internal sealed class PlaytestWalker(IPlaytestSession session)
 {
-    /// <summary>Applied actions after which a walk stops, so walks stay fast.</summary>
-    public const int ActionLimit = 120;
+    /// <summary>
+    /// Applied actions after which a walk stops: long enough that the walks together reach AI
+    /// attacks, blocks, and a commander's return, short enough that they stay fast.
+    /// </summary>
+    public const int ActionLimit = 300;
 
     public PlaytestWalkResult Walk(PlaytestSessionState start, int actionLimit = ActionLimit)
     {

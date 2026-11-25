@@ -20,7 +20,7 @@ import {
 } from '@/api'
 import { announce } from '@/shared/announcer'
 import { useFocusRecovery } from '@/shared/focusRecovery'
-import { onUserStateDropped } from '@/shared/session'
+import { onBeforeSignOut, onUserStateDropped } from '@/shared/session'
 
 import { readHandle, removeHandle, writeHandle } from './handle'
 import PlaytestProblem from './PlaytestProblem.vue'
@@ -197,15 +197,23 @@ function isCurrent(token: number): boolean {
   return token === generation
 }
 
-/** Ends the session this page holds: removes the entry and, best effort, deletes it on the server. */
-function endHere(): void {
+/**
+ * Ends the session this page holds: removes the entry and clears the table, then deletes the
+ * session on the server; the returned promise settles with that request.
+ */
+async function endSession(): Promise<void> {
   const handle = readHandle()
   const sessionId = handle?.sessionId ?? session.value?.sessionId ?? null
   removeHandle()
   session.value = null
   if (sessionId !== null) {
-    void endPlaytestSession(sessionId)
+    await endPlaytestSession(sessionId)
   }
+}
+
+/** Ends the session this page holds, best effort, without waiting for the server. */
+function endHere(): void {
+  void endSession()
 }
 
 // A route leave ends the session; a reload is not a leave, so the handle survives it.
@@ -229,9 +237,25 @@ const stopListening = onUserStateDropped(() => {
   session.value = null
   pending.value = false
 })
+
+// A sign-out started from this page's shell: end the session while the browser is still signed
+// in, so it does not hold one of the user's slots until it idles out. Sign-out waits for this,
+// within its own bound, before it signs the browser out.
+// Start stays disabled meanwhile, and a start already in flight is waited for, so it ends what
+// it opened instead of leaving it behind the sign-out.
+const stopBeforeSignOut = onBeforeSignOut(async () => {
+  generation += 1
+  pending.value = true
+  try {
+    await Promise.all([endSession(), startRun])
+  } finally {
+    pending.value = false
+  }
+})
 onBeforeUnmount(() => {
   generation += 1
   stopListening()
+  stopBeforeSignOut()
 })
 
 function reset(): void {
@@ -334,7 +358,25 @@ function showEnded(ended: PlaytestSession | null, message = endedMessage): void 
   void focusSetup()
 }
 
+/** The start in flight, which a sign-out from this page waits for. */
+let startRun: Promise<void> | null = null
+
 async function start(): Promise<void> {
+  if (pending.value) {
+    return
+  }
+  const run = runStart()
+  startRun = run
+  try {
+    await run
+  } finally {
+    if (startRun === run) {
+      startRun = null
+    }
+  }
+}
+
+async function runStart(): Promise<void> {
   const deckId = id.value
   if (deckId === null || pending.value) {
     return
@@ -347,7 +389,7 @@ async function start(): Promise<void> {
   if (!isCurrent(token)) {
     // The owner left while the start was in flight: end what it started, and store nothing.
     if (outcome.ok) {
-      void endPlaytestSession(outcome.data.sessionId)
+      await endPlaytestSession(outcome.data.sessionId)
     }
     return
   }

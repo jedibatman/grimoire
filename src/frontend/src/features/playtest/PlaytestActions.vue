@@ -7,6 +7,7 @@ import { announce } from '@/shared/announcer'
 import {
   actionChoices,
   actionLabel,
+  cardCountMessage,
   choiceControl,
   choiceLegend,
   combatRowGroups,
@@ -28,7 +29,8 @@ const emit = defineEmits<{ act: [action: PlaytestLegalAction, choices: PlaytestC
 
 /**
  * What the owner picked so far, by action and input key: an option id, or the typed X value. A
- * combat declaration keeps one pick per creature, under `rowKey`.
+ * combat declaration keeps one pick per creature, under `rowKey`; a card checkbox keeps `'on'`
+ * under `cardKey` while it is checked.
  */
 const picked = reactive<Record<string, Record<string, string>>>({})
 const errors = reactive<Record<string, string>>({})
@@ -84,6 +86,11 @@ function rowKey(input: PlaytestActionInput, creatureId: string): string {
   return `${input.key}:${creatureId}`
 }
 
+/** The pick key of one card's checkbox in a bottom-of-hand choice. */
+function cardKey(input: PlaytestActionInput, optionId: string): string {
+  return `${input.key}:${optionId}`
+}
+
 /** The choices to send, or an error naming the first missing or unpublished value. */
 function resolve(row: ActionRow): { choices: PlaytestChoices } | { error: string; key: string } {
   const choices: PlaytestChoices = {}
@@ -105,6 +112,16 @@ function resolve(row: ActionRow): { choices: PlaytestChoices } | { error: string
       if (rows.length > 0) {
         choices[input.choice] = rows
       }
+      continue
+    }
+    if (choiceControl(input) === 'cards') {
+      // Exactly the owed count of distinct published cards; the engine sets min and max to it.
+      const owed = input.min ?? input.max ?? 0
+      const cards = input.options.filter((option) => values[cardKey(input, option.id)] === 'on').map((option) => option.value as unknown)
+      if (cards.length !== owed || !cards.every((value): value is string => typeof value === 'string')) {
+        return { error: cardCountMessage(owed), key: input.key }
+      }
+      choices[input.choice] = cards
       continue
     }
     const raw = values[input.key] ?? ''
@@ -311,6 +328,28 @@ function numberBounds(input: PlaytestActionInput): { min: number | undefined; ma
                   </label>
                 </div>
               </fieldset>
+            </div>
+
+            <div
+              v-else-if="choiceControl(input) === 'cards'"
+              class="choice-options"
+            >
+              <label
+                v-for="(option, index) in input.options"
+                :key="option.id"
+                class="choice-option"
+              >
+                <input
+                  type="checkbox"
+                  :name="inputId(row, input)"
+                  :value="option.id"
+                  :checked="picked[row.action.id]?.[cardKey(input, option.id)] === 'on'"
+                  :disabled="pending"
+                  :data-input="index === 0 ? inputId(row, input) : undefined"
+                  @change="setPick(row.action.id, cardKey(input, option.id), ($event.target as HTMLInputElement).checked ? 'on' : '')"
+                >
+                <span>{{ optionLabel(input, option, session) }}</span>
+              </label>
             </div>
 
             <div

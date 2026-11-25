@@ -314,8 +314,8 @@ public sealed partial record GameState
 
     /// <summary>
     /// Applies the state-based actions a resolved item's effects call for (damage, destruction,
-    /// exile, life loss, or an attachment). A commander that would die stays with a state-based
-    /// deferral, and every other action applies.
+    /// exile, life loss, or an attachment). A commander that dies goes to its owner's graveyard and
+    /// leaves its owner a pending command-zone choice, as after any other action.
     /// </summary>
     private GameState ApplyResolutionStateBasedActions(StackItem item) =>
         item.Payload.Effects.Any(RequiresStateBasedActions) ? CheckStateBasedActions() : this;

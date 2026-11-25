@@ -323,7 +323,7 @@ public sealed class PlaytestSessionStoreLifecycleTests
             (Field<string>(started, "route"), Field<string>(started, "outcome"), Field<int>(started, "liveCount"),
                 Field<int>(started, "userLiveCount"), Field<bool>(started, "evicted")));
         Assert.Equal(
-            ("playtester-ai-policy-v1", "initial-capabilities-v1", FakeStoredState.FingerprintPrefix),
+            ("playtester-ai-policy-v2", "initial-capabilities-v1", FakeStoredState.FingerprintPrefix),
             (Field<string>(started, "aiPolicyVersion"), Field<string>(started, "capabilityVersion"),
                 Field<string>(started, "fingerprint")));
         Field<double>(started, "elapsedMs");

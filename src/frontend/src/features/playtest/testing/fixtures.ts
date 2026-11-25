@@ -283,12 +283,20 @@ export const inputs = {
   }),
   bottomHand: input({
     key: 'object_ids',
-    choice: null,
+    choice: 'objectIds',
     kind: 'object_ids',
     required: true,
-    min: 1,
-    max: 1,
-    options: [option('p1:hand:0', 'p1:hand:0', 'Island')],
+    min: 2,
+    max: 2,
+    options: [option('p1:hand:0', 'p1:hand:0', 'Island'), option('p1:hand:1', 'p1:hand:1', 'Forest'), option('p1:hand:2', 'p1:hand:2', 'Plains')],
+  }),
+  // A required input no browser choice carries, as a future engine input would arrive.
+  unoffered: input({
+    key: 'secret_choice',
+    choice: null,
+    kind: 'secret_choice',
+    required: true,
+    options: [],
   }),
 }
 
@@ -354,6 +362,7 @@ export function choiceSession(overrides: Partial<PlaytestSession> = {}): Playtes
       action({ id: 'cast:p1:hand:6', type: 'cast_spell', objectName: 'Stroke of Genius', inputs: [inputs.xValue] }),
       action({ id: 'cast:p1:hand:2:target:p2', type: 'cast_spell', objectName: 'Lightning Bolt' }),
       action({ id: 'bottom_hand', type: 'bottom_hand', inputs: [inputs.bottomHand] }),
+      action({ id: 'activate:p1:battlefield:5:0', type: 'activate_ability', objectName: 'Puzzle Box', inputs: [inputs.unoffered] }),
       action({ id: 'pass_priority', type: 'pass_priority' }),
     ],
     ...overrides,

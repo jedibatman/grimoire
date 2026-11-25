@@ -896,6 +896,7 @@ sealed class Grimoire.GameRules.Engine.CombatState : System.IEquatable<Grimoire.
 sealed class Grimoire.GameRules.Engine.CommanderState : System.IEquatable<Grimoire.GameRules.Engine.CommanderState>
   Grimoire.GameRules.Engine.CommanderState <Clone>$()
   System.Boolean Equals(Grimoire.GameRules.Engine.CommanderState other)
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Engine.CommanderZoneChoice> ZoneChoices { get; }
   System.Collections.Immutable.ImmutableSortedDictionary<System.String, System.Collections.Immutable.ImmutableSortedDictionary<System.String, System.Int64>> Damage { get; }
   System.Collections.Immutable.ImmutableSortedDictionary<System.String, System.Int64> Casts { get; }
   System.Collections.Immutable.ImmutableSortedDictionary<System.String, System.Int64> Tax { get; }
@@ -904,6 +905,17 @@ sealed class Grimoire.GameRules.Engine.CommanderState : System.IEquatable<Grimoi
   override System.String ToString()
   static System.Boolean op_Equality(Grimoire.GameRules.Engine.CommanderState left, Grimoire.GameRules.Engine.CommanderState right)
   static System.Boolean op_Inequality(Grimoire.GameRules.Engine.CommanderState left, Grimoire.GameRules.Engine.CommanderState right)
+sealed class Grimoire.GameRules.Engine.CommanderZoneChoice : System.IEquatable<Grimoire.GameRules.Engine.CommanderZoneChoice>
+  Grimoire.GameRules.Engine.CommanderZoneChoice <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Engine.CommanderZoneChoice other)
+  System.String CommanderDesignationId { get; }
+  System.String ObjectId { get; }
+  System.String OwnerId { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Engine.CommanderZoneChoice left, Grimoire.GameRules.Engine.CommanderZoneChoice right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Engine.CommanderZoneChoice left, Grimoire.GameRules.Engine.CommanderZoneChoice right)
 sealed class Grimoire.GameRules.Engine.Cost : System.IEquatable<Grimoire.GameRules.Engine.Cost>
   Grimoire.GameRules.Engine.Cost <Clone>$()
   System.Boolean Equals(Grimoire.GameRules.Engine.Cost other)
@@ -1279,6 +1291,8 @@ static class Grimoire.GameRules.Engine.RulesErrorCodes
   const System.String CombatDamageUnavailable = combat_damage_unavailable
   const System.String CombatDeclarationPending = combat_declaration_pending
   const System.String CommanderInLibrary = commander_in_library
+  const System.String CommanderZoneChoiceNotPending = commander_zone_choice_not_pending
+  const System.String CommanderZoneChoicePending = commander_zone_choice_pending
   const System.String ConditionNotMet = condition_not_met
   const System.String DefenderCannotAttack = defender_cannot_attack
   const System.String DefendingPlayerLost = defending_player_lost

@@ -38,7 +38,7 @@ public sealed class CombatTests
         game.Commander.Damage.TryGetValue(playerId, out var byCommander) && byCommander.TryGetValue(designationId, out var damage) ? damage : 0;
 
     [Fact]
-    public void LethalCommanderCombatDamageLeavesTheCommanderInPlaceWithADeferral()
+    public void LethalCommanderCombatDamageSendsTheCommanderToTheGraveyardAndOffersTheChoice()
     {
         var seats = ImmutableArray.Create(
             Seat("p1", battlefield: [Card("test-commander", Creature(2, 2), commanderDesignationId: P1Commander)], commanders: [TestCards.Card("test-commander") with { CommanderDesignationId = P1Commander }]),
@@ -52,13 +52,19 @@ public sealed class CombatTests
 
         game = AssertSuccess(ApplyLegal(game, "p1", "assign_combat_damage"));
 
-        var commander = Assert.Single(game.Players["p1"].Zones.Battlefield);
-        Assert.Equal(("test-commander", 2L), (commander.CardId, commander.Damage));
+        Assert.Empty(game.Players["p1"].Zones.Battlefield);
+        Assert.Equal("test-commander", Assert.Single(game.Players["p1"].Zones.Graveyard).CardId);
         Assert.Equal("test-bear", Assert.Single(game.Players["p2"].Zones.Graveyard).CardId);
-        var deferred = Assert.Single(Events(game, "state_based_action_deferred"));
-        Assert.Equal((RulesValue)DeferredEffectReasons.CommanderReplacementRequired, Detail(deferred, "reason"));
-        Assert.Equal((RulesValue)P1Commander, Detail(deferred, "commander_designation_id"));
+        Assert.Empty(Events(game, "state_based_action_deferred"));
         Assert.Equal(CombatPhase.Complete, game.Combat.Phase);
+        Assert.Equal(
+            ["choose_commander_zone:p1:battlefield:0:command", "choose_commander_zone:p1:battlefield:0:graveyard"],
+            LegalActionIds(game, "p1"));
+        Assert.Empty(LegalActionIds(game, "p2"));
+
+        game = AssertSuccess(ApplyLegal(game, "p1", "choose_commander_zone:p1:battlefield:0:command"));
+        var returned = Assert.Single(game.Players["p1"].Zones.Command, static card => card.Id == "p1:battlefield:0");
+        Assert.Equal(("test-commander", 0L), (returned.CardId, returned.Damage));
     }
 
     [Fact]
@@ -77,6 +83,7 @@ public sealed class CombatTests
 
         Assert.Null(walk.Failure);
         Assert.Equal("assign_combat_damage", walk.Log[0].ActionId);
+        Assert.StartsWith("choose_commander_zone:p1:battlefield:0:", walk.Log[1].ActionId, StringComparison.Ordinal);
         Assert.Equal(40, walk.Log.Length);
     }
 

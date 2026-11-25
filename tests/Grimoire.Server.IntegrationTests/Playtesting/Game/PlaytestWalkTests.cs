@@ -33,11 +33,7 @@ public abstract class PlaytestWalkTests
         Assert.All(first.Advances, static advance => Assert.Null(advance.Failure));
         Assert.True(first.Final.ActionLog.Count >= PlaytestWalker.ActionLimit);
 
-        var reasons = first.Final.ActionLog
-            .Select(static entry => entry.Public.Entries.TryGetValue("reason", out var reason) ? ((RulesText)reason).Value : null)
-            .OfType<string>()
-            .ToImmutableHashSet(StringComparer.Ordinal);
-        Assert.Superset(Required, reasons);
+        Assert.Superset(Required, Reasons(first));
 
         // The log chains: each entry starts where the one before it ended.
         for (var index = 1; index < first.Final.ActionLog.Count; index++)
@@ -60,7 +56,14 @@ public abstract class PlaytestWalkTests
         "develop_mana",
         "pass_no_useful_action");
 
-    private static PlaytestWalkResult Run(FixtureWalk walk)
+    /// <summary>The reasons of the AI decisions in a walk's log.</summary>
+    internal static ImmutableHashSet<string> Reasons(PlaytestWalkResult walk) =>
+        walk.Final.ActionLog
+            .Select(static entry => entry.Public.Entries.TryGetValue("reason", out var reason) ? ((RulesText)reason).Value : null)
+            .OfType<string>()
+            .ToImmutableHashSet(StringComparer.Ordinal);
+
+    internal static PlaytestWalkResult Run(FixtureWalk walk)
     {
         using var services = PlaytestGameFixtures.NewServices();
         var session = services.GetRequiredService<IPlaytestSession>();
@@ -107,6 +110,20 @@ public sealed class PlaytestWalkRakdosTests : PlaytestWalkTests
 /// <summary>The curated walk fixtures themselves.</summary>
 public sealed class PlaytestWalkFixtureTests
 {
+    [Fact]
+    public void TheWalksTogetherReachAiAttacksBlocksAndACommanderReturn()
+    {
+        var reasons = PlaytestGameFixtures.Walks
+            .AsParallel()
+            .SelectMany(static walk => PlaytestWalkTests.Reasons(PlaytestWalkTests.Run(walk)))
+            .ToImmutableHashSet(StringComparer.Ordinal);
+
+        Assert.Superset(
+            ImmutableHashSet.Create(StringComparer.Ordinal, "declare_attacks", "declare_blocks", "assign_combat_damage", "return_commander_to_command_zone"),
+            reasons);
+        Assert.DoesNotContain("unknown_action_type", reasons);
+    }
+
     [Fact]
     public void EveryFixtureCardIsSupported()
     {

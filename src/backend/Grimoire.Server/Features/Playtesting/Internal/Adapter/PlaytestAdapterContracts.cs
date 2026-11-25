@@ -120,7 +120,7 @@ internal sealed record PlaytestTable(
 /// <summary>The fixed versions and seat values of a table.</summary>
 internal static class PlaytestTableVersions
 {
-    public const string AiPolicy = "playtester-ai-policy-v1";
+    public const string AiPolicy = "playtester-ai-policy-v2";
     public const string Capabilities = "initial-capabilities-v1";
     public const string Catalog = "deck-playtest-catalog-v1";
     public const string Format = "commander";

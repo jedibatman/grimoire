@@ -14,18 +14,15 @@ public sealed partial record GameState
     /// detaching before and after player losses, zero-life and empty-library losses, game end, and
     /// priority normalization. Each pass applies every action that applies at once and ends with a
     /// <c>state_based_actions_checked</c> event; another pass follows while the last one applied
-    /// something and another action applies. A commander that would die stays where it is, because
-    /// commander replacement choices are not modeled: the check records a
-    /// <c>state_based_action_deferred</c> event with reason <c>commander_replacement_required</c>
-    /// for it once, and every other action still applies.
+    /// something and another action applies. A commander that dies goes to its owner's graveyard
+    /// like any creature and leaves its owner a pending command-zone choice (rule 903.9a).
     /// </summary>
     internal GameState CheckStateBasedActions()
     {
         var game = this;
-        var deferredCommanderIds = SortedKeyed.EmptySet();
         while (true)
         {
-            (game, var applied, deferredCommanderIds) = game.ApplyStateBasedActionsOnce(deferredCommanderIds);
+            (game, var applied) = game.ApplyStateBasedActionsOnce();
             if (!applied || game.Status != GameStatus.Waiting || !game.StateBasedActionsPending())
             {
                 return game;
@@ -43,41 +40,18 @@ public sealed partial record GameState
     internal GameState CheckStateBasedActionsBeforePriority() =>
         Status != GameStatus.Waiting || SetupOpen || !StateBasedActionsPending() ? this : CheckStateBasedActions();
 
-    /// <summary>
-    /// True when a state-based check would apply at least one action. A commander that would die is
-    /// not counted, because the check leaves it in place.
-    /// </summary>
+    /// <summary>True when a state-based check would apply at least one action.</summary>
     private bool StateBasedActionsPending() =>
         !Turn.EmptyLibraryDrawPlayerIds.IsEmpty ||
         Players.Values.Any(static player => !player.HasLost && player.Life <= 0) ||
-        BattlefieldObjects().Any(card => !IsCommander(card) && HasLethalDamage(card)) ||
+        BattlefieldObjects().Any(HasLethalDamage) ||
         !DetachInvalidAttachments().Actions.IsEmpty;
 
-    /// <summary>
-    /// One pass of state-based actions, all applied at once; reports whether any applied, and the
-    /// commanders deferred so far in this check.
-    /// </summary>
-    private (GameState Game, bool Applied, ImmutableSortedSet<string> DeferredCommanderIds) ApplyStateBasedActionsOnce(
-        ImmutableSortedSet<string> deferredCommanderIds)
+    /// <summary>One pass of state-based actions, all applied at once; reports whether any applied.</summary>
+    private (GameState Game, bool Applied) ApplyStateBasedActionsOnce()
     {
         var destroyed = DestroyLethalCreatures();
         var game = destroyed.Game;
-        foreach (var commander in destroyed.Commanders.Where(card => !deferredCommanderIds.Contains(card.Id)))
-        {
-            game = game.AppendEvent(
-                "state_based_action_deferred",
-                commander.OwnerId,
-                commander.Id,
-                Zone.Battlefield,
-                RulesValue.Map(
-                [
-                    ("action", game.CurrentToughness(commander) <= 0 ? "creature_zero_toughness" : "creature_lethal_damage"),
-                    ("card_id", commander.CardId),
-                    ("commander_designation_id", commander.CommanderDesignationId!),
-                    ("reason", DeferredEffectReasons.CommanderReplacementRequired),
-                ]));
-        }
-
         (game, var preLossAttachmentActions) = game.DetachInvalidAttachments();
         var emptyLibraryDraws = game.Turn.EmptyLibraryDrawPlayerIds;
         ImmutableArray<string> losingPlayerIds =
@@ -107,10 +81,10 @@ public sealed partial record GameState
                 ("creature_actions", RulesValue.List(destroyed.Actions)),
                 ("attachment_actions", RulesValue.List(preLossAttachmentActions.Concat(postLossAttachmentActions))),
             ]));
-        return (game, applied, deferredCommanderIds.Union(destroyed.Commanders.Select(static card => card.Id)));
+        return (game, applied);
     }
 
-    /// <summary>Moves lethally damaged and zero-toughness creatures, other than commanders, to their owners' graveyards.</summary>
+    /// <summary>Moves lethally damaged and zero-toughness creatures to their owners' graveyards, recording any commander choice.</summary>
     internal GameState DestroyLethallyDamagedCreatures() => DestroyLethalCreatures().Game;
 
     /// <summary>
@@ -134,30 +108,33 @@ public sealed partial record GameState
         {
             Players = players,
             Stack = [.. Stack.Where(item => !IsPlayer(item.ControllerId, playerId) && !IsPlayer(item.OwnerId, playerId))],
+            Commander = Commander with { ZoneChoices = [.. Commander.ZoneChoices.Where(choice => !IsPlayer(choice.OwnerId, playerId))] },
         };
         game = game with { Combat = game.CombatWithout(playerId) };
 
         return game.AppendEvent(StateBasedActionApplied, playerId, null, null, RulesValue.Map(details.Entries.SetItem("action", lossType)));
     }
 
-    /// <summary>Finishes the game when at most one player has not lost.</summary>
+    /// <summary>Finishes the game when at most one player has not lost; a finished game holds no command-zone choice.</summary>
     internal GameState FinishIfDecided() =>
-        Players.Values.Count(static player => !player.HasLost) <= 1 ? this with { Status = GameStatus.Finished } : this;
+        Players.Values.Count(static player => !player.HasLost) <= 1
+            ? this with { Status = GameStatus.Finished, Commander = Commander with { ZoneChoices = [] } }
+            : this;
 
     /// <summary>
     /// Moves lethal creatures to their owners' graveyards, player by player in turn order, and emits
-    /// one applied action for each; returns the actions as event details. A commander that would die
-    /// stays on the battlefield and is returned instead, because its replacement is not modeled.
+    /// one applied action for each; returns the actions as event details. Each commander among them
+    /// also leaves its owner a pending command-zone choice, in the order the creatures moved.
     /// </summary>
-    private (GameState Game, ImmutableArray<RulesValue> Actions, ImmutableArray<GameObject> Commanders) DestroyLethalCreatures()
+    private (GameState Game, ImmutableArray<RulesValue> Actions) DestroyLethalCreatures()
     {
-        ImmutableArray<GameObject> commanders = [.. BattlefieldObjects().Where(card => IsCommander(card) && HasLethalDamage(card))];
         var game = this;
+        var choices = ImmutableArray.CreateBuilder<CommanderZoneChoice>();
         var actions = ImmutableArray.CreateBuilder<RulesMap>();
         foreach (var playerId in TurnOrder)
         {
             var player = game.Players[playerId];
-            var lethal = player.Zones.Battlefield.Where(card => !IsCommander(card) && game.HasLethalDamage(card)).ToImmutableArray();
+            var lethal = player.Zones.Battlefield.Where(game.HasLethalDamage).ToImmutableArray();
             if (lethal.IsEmpty)
             {
                 continue;
@@ -170,6 +147,12 @@ public sealed partial record GameState
                 ("object_id", card.Id),
                 ("card_id", card.CardId),
             ])));
+            choices.AddRange(lethal.Where(IsCommander).Select(static card => new CommanderZoneChoice
+            {
+                ObjectId = card.Id,
+                OwnerId = card.OwnerId,
+                CommanderDesignationId = card.CommanderDesignationId!,
+            }));
             var lethalIds = SortedKeyed.SetFrom(lethal.Select(static card => card.Id));
             var zones = player.Zones with
             {
@@ -189,7 +172,12 @@ public sealed partial record GameState
                 RulesValue.Map([("action", action.Entries["type"]), ("card_id", action.Entries["card_id"])]));
         }
 
-        return (game, actions.Select(static action => (RulesValue)action).ToImmutableArray(), commanders);
+        if (choices.Count > 0)
+        {
+            game = game with { Commander = game.Commander with { ZoneChoices = game.Commander.ZoneChoices.AddRange(choices) } };
+        }
+
+        return (game, actions.Select(static action => (RulesValue)action).ToImmutableArray());
     }
 
     /// <summary>A creature with toughness 0 or less, or with damage at least its toughness unless it is indestructible.</summary>

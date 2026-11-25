@@ -71,8 +71,8 @@ const rejectedReasons: Readonly<Record<string, string>> = {
   invalid_pay_life_choice: 'Choose whether to pay life.',
   insufficient_life: 'You do not have enough life to pay that cost.',
   insufficient_mana: 'You do not have enough mana for that action.',
-  invalid_bottom_count: 'That action needs an additional choice before it can be applied.',
-  duplicate_bottom_cards: 'That action needs an additional choice before it can be applied.',
+  invalid_bottom_count: 'Choose exactly as many cards as you owe to the bottom.',
+  duplicate_bottom_cards: 'Choose each card only once.',
   mana_color_choice_required: 'Choose a mana color, then try again.',
   invalid_mana_color: 'That color is not available. Choose one of the listed colors.',
   invalid_reveal_card_choice: 'That card cannot be revealed. Choose another, or do not reveal.',
@@ -243,6 +243,9 @@ export function actionLabel(action: PlaytestLegalAction, session: PlaytestSessio
     case 'assign_combat_damage':
       label = 'Assign combat damage'
       break
+    case 'choose_commander_zone':
+      label = action.id.endsWith(':command') ? `Return ${name} to the command zone` : `Leave ${name} in the graveyard`
+      break
     default:
       label = action.objectName ? `${humanize(action.type)}: ${action.objectName}` : humanize(action.type)
   }
@@ -252,9 +255,9 @@ export function actionLabel(action: PlaytestLegalAction, session: PlaytestSessio
 
 /**
  * How a published input is offered: native radios, a select, a number input, one radio group per
- * creature for combat rows, or not at all.
+ * creature for combat rows, a checkbox group for cards put on the bottom, or not at all.
  */
-export type ChoiceControl = 'radio' | 'select' | 'number' | 'rows' | 'none'
+export type ChoiceControl = 'radio' | 'select' | 'number' | 'rows' | 'cards' | 'none'
 
 const choiceKeys: ReadonlySet<string> = new Set<PlaytestChoiceKey>([
   'targetObjectId',
@@ -267,6 +270,7 @@ const choiceKeys: ReadonlySet<string> = new Set<PlaytestChoiceKey>([
   'libraryCardId',
   'attackers',
   'blockers',
+  'objectIds',
 ])
 
 export function isChoiceKey(value: string | null): value is PlaytestChoiceKey {
@@ -286,7 +290,15 @@ export function choiceControl(input: PlaytestActionInput): ChoiceControl {
   if (input.choice === 'attackers' || input.choice === 'blockers') {
     return 'rows'
   }
+  if (input.choice === 'objectIds') {
+    return 'cards'
+  }
   return 'radio'
+}
+
+/** The error for a checkbox group with the wrong number of cards checked: "Choose exactly 1 card." */
+export function cardCountMessage(count: number): string {
+  return `Choose exactly ${plural(count, 'card', 'cards')}.`
 }
 
 /**
@@ -324,6 +336,8 @@ export function choiceLegend(input: PlaytestActionInput): string {
       return 'Attackers'
     case 'blockers':
       return 'Blockers'
+    case 'objectIds':
+      return 'Cards to put on the bottom'
     default:
       return humanize(input.key)
   }

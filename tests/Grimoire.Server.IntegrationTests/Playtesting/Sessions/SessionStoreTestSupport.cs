@@ -14,7 +14,7 @@ internal sealed record FakeStoredState(string StateHash, int Turn) : IPlaytestSt
 
     public string SessionFingerprint => Fingerprint;
 
-    public string AiPolicyVersion => "playtester-ai-policy-v1";
+    public string AiPolicyVersion => "playtester-ai-policy-v2";
 
     public string CapabilityVersion => "initial-capabilities-v1";
 
