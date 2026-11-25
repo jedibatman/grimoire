@@ -243,7 +243,7 @@ public sealed class PlaytestHttpRedactionTests
 
     /// <summary>
     /// The old input-metadata assertion on the wire: after two mulligans the human's only action is
-    /// <c>bottom_hand</c>, whose required <c>object_ids</c> input has no browser choice.
+    /// <c>bottom_hand</c>, whose required <c>object_ids</c> input the <c>objectIds</c> choice carries.
     /// </summary>
     [Fact]
     public async Task LegalActionInputsCarryTheirMetadataAndBrowserChoice()
@@ -262,7 +262,7 @@ public sealed class PlaytestHttpRedactionTests
         Assert.Equal("bottom_hand", action.GetProperty("id").GetString());
         var input = Assert.Single(action.GetProperty("inputs").EnumerateArray());
         Assert.Equal("object_ids", input.GetProperty("key").GetString());
-        Assert.Equal(JsonValueKind.Null, input.GetProperty("choice").ValueKind);
+        Assert.Equal("objectIds", input.GetProperty("choice").GetString());
         Assert.Equal("object_ids", input.GetProperty("kind").GetString());
         Assert.True(input.GetProperty("required").GetBoolean());
         Assert.Equal(1, input.GetProperty("min").GetInt32());
@@ -272,8 +272,8 @@ public sealed class PlaytestHttpRedactionTests
     }
 
     /// <summary>
-    /// The choice mapping of design Decision 6: each browser choice names one engine input, and an
-    /// input the browser cannot supply has no choice.
+    /// The choice mapping of design Decision 6: each browser choice names one engine input, an
+    /// engine name is not a choice, and a key the engine never publishes as an input has no choice.
     /// </summary>
     [Theory]
     [InlineData("targetObjectId", "target_object_id")]
@@ -286,12 +286,13 @@ public sealed class PlaytestHttpRedactionTests
     [InlineData("libraryCardId", "library_card_id")]
     [InlineData("attackers", "attackers")]
     [InlineData("blockers", "blockers")]
+    [InlineData("objectIds", "object_ids")]
     public void EachBrowserChoiceNamesOneEngineInput(string choice, string input)
     {
         Assert.Equal(input, PlaytestChoices.InputOf(choice));
         Assert.Equal(choice, PlaytestChoices.ChoiceOf(input));
-        Assert.Null(PlaytestChoices.ChoiceOf("object_ids"));
-        Assert.Null(PlaytestChoices.InputOf("objectIds"));
+        Assert.Null(PlaytestChoices.ChoiceOf("required_count"));
+        Assert.Null(PlaytestChoices.InputOf("object_ids"));
         var mapped = PlaytestChoices.Map(JsonElement.Parse($"{{\"{choice}\":1,\"seat\":\"p2\"}}"));
         Assert.Contains(input, mapped.Entries.Keys);
         Assert.DoesNotContain("seat", mapped.Entries.Keys);

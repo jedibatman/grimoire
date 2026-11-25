@@ -506,7 +506,8 @@ internal sealed record PlaytestActionRequestBody(
 /// <summary>
 /// The choices an action's published inputs may declare; any other member is rejected.
 /// <c>attackers</c> and <c>blockers</c> each send published option values, at most one row per
-/// creature.
+/// creature. <c>objectIds</c> sends the published hand cards a mulligan puts on the bottom, each
+/// once, exactly as many as are owed.
 /// </summary>
 internal sealed record PlaytestChoicesRequestBody(
     string? TargetObjectId,
@@ -518,7 +519,8 @@ internal sealed record PlaytestChoicesRequestBody(
     string? RevealCardId,
     string? LibraryCardId,
     IReadOnlyList<PlaytestAttackRowRequestBody>? Attackers,
-    IReadOnlyList<PlaytestBlockRowRequestBody>? Blockers);
+    IReadOnlyList<PlaytestBlockRowRequestBody>? Blockers,
+    IReadOnlyList<string>? ObjectIds);
 
 /// <summary>One attack row, as the declare-attackers option's value publishes it.</summary>
 internal sealed record PlaytestAttackRowRequestBody(

@@ -27,14 +27,16 @@ internal static class PlaytestRequestFields
     public const string LibraryCardId = "libraryCardId";
     public const string Attackers = "attackers";
     public const string Blockers = "blockers";
+    public const string ObjectIds = "objectIds";
 }
 
 /// <summary>
-/// The browser choices and the engine inputs they carry (design Decision 6). Only these ten
+/// The browser choices and the engine inputs they carry (design Decision 6). Only these eleven
 /// keys bind to an engine input; any other key is passed on under a name no legal action
 /// declares, so the engine's own bind answers it as <c>unexpected_action_args</c>, after it
 /// resolves the action identifier. <c>attackers</c> and <c>blockers</c> carry a list of
-/// published option values, each a row the engine reads as a map.
+/// published option values, each a row the engine reads as a map; <c>objectIds</c> carries a
+/// list of published object identifiers, the hand cards a mulligan puts on the bottom.
 /// </summary>
 internal static class PlaytestChoices
 {
@@ -53,6 +55,7 @@ internal static class PlaytestChoices
         (PlaytestRequestFields.LibraryCardId, "library_card_id"),
         (PlaytestRequestFields.Attackers, "attackers"),
         (PlaytestRequestFields.Blockers, "blockers"),
+        (PlaytestRequestFields.ObjectIds, "object_ids"),
     ];
 
     /// <summary>The engine input key a choice carries, or null for any other key.</summary>

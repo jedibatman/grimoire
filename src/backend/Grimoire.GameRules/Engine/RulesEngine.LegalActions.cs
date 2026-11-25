@@ -31,6 +31,12 @@ public static partial class RulesEngine
             return SetupActions(game, playerId);
         }
 
+        // A dead commander's zone choice comes before everything else (rule 903.9a).
+        if (game.CommanderZoneChoicePending)
+        {
+            return CommanderZoneActions(game, playerId);
+        }
+
         var combat = CombatDeclarationActions(game, playerId);
         if (!combat.IsEmpty)
         {

@@ -33,13 +33,14 @@ public sealed class PlaytestHttpCommandTests
 
     /// <summary>
     /// The old <c>deck_live_test.exs</c> test "rejects forged playtest actions that need browser
-    /// input": after two mulligans the human's only action is <c>bottom_hand</c>, whose
-    /// <c>object_ids</c> input no browser choice carries. Posting it without choices, or with a
-    /// choice the browser does not have, is rejected with the engine's reason, and the state hash
-    /// and the log stay as they were.
+    /// input", now with the browser input: after two mulligans the human's only action is
+    /// <c>bottom_hand</c>, whose <c>object_ids</c> input the <c>objectIds</c> choice carries.
+    /// Posting it without choices, with no cards, or under a choice the browser does not have is
+    /// rejected with the engine's reason, and the state hash and the log stay as they were; the
+    /// owed hand card then goes to the bottom.
     /// </summary>
     [Fact]
-    public async Task ABottomHandWithoutItsBrowserInputIsRejected()
+    public async Task ABottomHandTakesExactlyThePublishedHandCards()
     {
         using var host = PlaytestHttpTestHost.Create();
         using var client = host.CreateClient();
@@ -58,7 +59,8 @@ public sealed class PlaytestHttpCommandTests
         [
             (null, RulesErrorCodes.InvalidBottomCount),
             (new { }, RulesErrorCodes.InvalidBottomCount),
-            (new { objectIds = new[] { hand } }, RulesErrorCodes.UnexpectedActionArgs),
+            (new { objectIds = Array.Empty<string>() }, RulesErrorCodes.InvalidBottomCount),
+            (new { cards = new[] { hand } }, RulesErrorCodes.UnexpectedActionArgs),
         ];
         foreach (var (choices, reason) in cases)
         {
@@ -73,6 +75,12 @@ public sealed class PlaytestHttpCommandTests
         Assert.Equal(logLength, after.RootElement.GetProperty("actionLog").GetArrayLength());
         Assert.Equal(["bottom_hand"], ActionIds(after.RootElement));
         Assert.Equal(logLength, host.State(sessionId).ActionLog.Count);
+
+        var bottomed = await AppliedAsync(await ActAsync(browser, sessionId, StateHash(current), "bottom_hand", choices: new { objectIds = new[] { hand } }));
+        Assert.Equal(RulesValue.Map([("object_ids", RulesValue.List([hand]))]), host.State(sessionId).ActionLog[logLength].EngineInput);
+        Assert.DoesNotContain(
+            bottomed.GetProperty("session").GetProperty("players")[0].GetProperty("hand").EnumerateArray(),
+            card => card.GetProperty("id").GetString() == hand);
         AssertReplays(host, sessionId);
     }
 
@@ -439,13 +447,24 @@ public sealed class PlaytestHttpCommandTests
             RulesValue.Map([("blockers", RulesValue.List([RulesValue.Map([("blocker_id", envoyId), ("attacker_id", attackerId)])]))]),
             host.State(sessionId).ActionLog[logLength].EngineInput);
 
-        // Both Envoys are 2/2 commanders: each is dealt 2 damage and stays on the battlefield,
-        // because the rules library defers a commander's death (commander replacement is not
-        // modeled; event `state_based_action_deferred`).
+        // Both Envoys are 2/2 commanders, so both die. Seat 2 is active and chooses first: the
+        // policy returns its Envoy to the command zone. Then the human owes the same choice, and
+        // it is the human's only choice.
         Assert.Equal("complete", session.GetProperty("table").GetProperty("combatPhase").GetString());
         Assert.Equal(lifeBefore, Life(session, "p1"));
-        Assert.Equal(2, BattlefieldDamage(session, "p1", HumanCommander));
-        Assert.Equal(2, BattlefieldDamage(session, "p2", "Gruul Envoy"));
+        Assert.Contains(Player(session, "p2").GetProperty("command").EnumerateArray(), static card => card.GetProperty("name").GetString() == "Gruul Envoy");
+        Assert.Contains(Player(session, "p1").GetProperty("graveyard").EnumerateArray(), static card => card.GetProperty("name").GetString() == HumanCommander);
+        var zoneChoices = session.GetProperty("legalActions").EnumerateArray().ToArray();
+        Assert.Equal(["choose_commander_zone", "choose_commander_zone"], zoneChoices.Select(static action => action.GetProperty("type").GetString()));
+        Assert.All(zoneChoices, static action => Assert.Equal(HumanCommander, action.GetProperty("objectName").GetString()));
+        var returnId = zoneChoices[0].GetProperty("id").GetString()!;
+        Assert.EndsWith(":command", returnId, StringComparison.Ordinal);
+
+        session = await UntilHumanChoiceAsync(browser, await AppliedAsync(await ActAsync(browser, sessionId, StateHash(session), returnId)));
+        var returned = Player(session, "p1").GetProperty("command").EnumerateArray()
+            .Single(static card => card.GetProperty("name").GetString() == HumanCommander);
+        Assert.Equal(0, returned.GetProperty("damage").GetInt32());
+        Assert.DoesNotContain(Player(session, "p1").GetProperty("graveyard").EnumerateArray(), static card => card.GetProperty("name").GetString() == HumanCommander);
         AssertReplays(host, sessionId);
     }
 
@@ -483,12 +502,6 @@ public sealed class PlaytestHttpCommandTests
         Assert.Fail($"p1 never had a {type} action with a published option.");
         return default;
     }
-
-    /// <summary>The damage marked on the named permanent on <paramref name="playerId"/>'s battlefield.</summary>
-    private static int BattlefieldDamage(JsonElement session, string playerId, string name) =>
-        Player(session, playerId).GetProperty("battlefield").EnumerateArray()
-            .Single(permanent => permanent.GetProperty("card").GetProperty("name").GetString() == name)
-            .GetProperty("card").GetProperty("damage").GetInt32();
 
     /// <summary>True in the human's own precombat main phase, with an empty stack, while Simic Envoy is still in its command zone.</summary>
     private static bool CommanderWaits(JsonElement session)

@@ -39,6 +39,7 @@ import {
   setupNotice,
   setupRegion,
   signInPlaytestUser,
+  signInPlaytestUserAgain,
   solRingCardId,
   startPlaytest,
   startReadyTable,
@@ -308,10 +309,17 @@ test.describe('playtest table', () => {
       })
     })
 
-    await test.step('a card choice the browser cannot offer stays disabled', async () => {
+    await test.step('cards to the bottom: native checkboxes, exactly the owed count', async () => {
+      const group = actions.getByRole('group', { name: 'Cards to put on the bottom for Put cards from your hand on the bottom' })
       const bottom = actions.getByRole('button', { name: 'Put cards from your hand on the bottom' })
-      await expect(bottom).toBeDisabled()
-      await expect(bottom).toHaveAccessibleDescription('This action needs a choice the playtester cannot offer yet.')
+      await group.getByRole('checkbox', { name: 'Forest' }).check()
+      await bottom.click()
+      await expect(actions.getByText('Choose exactly 2 cards.')).toBeVisible()
+      expect(sent).toHaveLength(10)
+      await group.getByRole('checkbox', { name: 'Island' }).check()
+      await bottom.click()
+      await expect.poll(() => sent.length).toBe(11)
+      expect(sent[10]?.body).toMatchObject({ actionId: 'bottom_hand', choices: { objectIds: ['p1:hand:0', 'p1:hand:1'] } })
     })
 
     expectFreshCommandIds(sent)
@@ -322,7 +330,7 @@ test.describe('playtest table', () => {
 
   // Earlier: rejects forged playtest actions that need browser input
   // Earlier: renders engine-bound target choices and ignores forged browser target params
-  test('forged commands for input the browser cannot give are rejected and change nothing', async ({ page }) => {
+  test('forged commands are rejected and change nothing, and the owed card goes to the bottom', async ({ page }) => {
     test.slow()
     await signInPlaytestUser(page, 'forged')
     const table = await createReadyTable(page)
@@ -338,31 +346,41 @@ test.describe('playtest table', () => {
     expect(forgedKeep.status).toBe(422)
     expect(forgedKeep.body).toMatchObject({ type: 'urn:grimoire:problem:playtest-action-rejected', reason: 'unexpected_action_args' })
 
-    // Two mulligans owe a card to the bottom, a choice the browser does not offer.
+    // Two mulligans owe a card to the bottom.
     expect((await pressAction(page, 'Take a mulligan')).status).toBe(200)
     expect((await pressAction(page, 'Take a mulligan')).status).toBe(200)
     if (await legalActions(page).getByRole('button', { name: 'Keep hand', exact: true }).count() > 0) {
       expect((await pressAction(page, 'Keep hand')).status).toBe(200)
     }
-    const bottom = legalActions(page).getByRole('button', { name: 'Put cards from your hand on the bottom' })
-    await expect(bottom).toBeDisabled()
-    await expect(bottom).toHaveAccessibleDescription('This action needs a choice the playtester cannot offer yet.')
+    const cards = legalActions(page).getByRole('group', { name: 'Cards to put on the bottom for Put cards from your hand on the bottom' })
+    await expect(cards.getByRole('checkbox').first()).toBeVisible()
 
+    // Forged lists of the wrong length are rejected by reason and change nothing.
     const before = await readSession(page, started.sessionId)
     const hash = (before.body as LiveSession).stateHash
-    const forgedBottom = await sendDeckRequest(page, 'POST', `/app-api/playtests/sessions/${started.sessionId}/actions`, {
-      commandId: randomUUID(),
-      expectedStateHash: hash,
-      actionId: 'bottom_hand',
-    })
-    expect(forgedBottom.status).toBe(422)
-    expect(forgedBottom.body).toMatchObject({ type: 'urn:grimoire:problem:playtest-action-rejected' })
+    const players = (before.body as LiveSession)['players'] as { hand: { id: string }[] | null }[]
+    const hand = players[0]?.hand ?? []
+    expect(hand.length).toBeGreaterThan(2)
+    for (const choices of [undefined, { objectIds: [] }, { objectIds: hand.map((card) => card.id) }]) {
+      const forgedBottom = await sendDeckRequest(page, 'POST', `/app-api/playtests/sessions/${started.sessionId}/actions`, {
+        commandId: randomUUID(),
+        expectedStateHash: hash,
+        actionId: 'bottom_hand',
+        ...(choices === undefined ? {} : { choices }),
+      })
+      expect(forgedBottom.status).toBe(422)
+      expect(forgedBottom.body).toMatchObject({ type: 'urn:grimoire:problem:playtest-action-rejected', reason: 'invalid_bottom_count' })
+    }
 
     const after = await readSession(page, started.sessionId)
     expect((after.body as LiveSession).stateHash).toBe(hash)
     await page.reload()
-    await expect(bottom).toBeDisabled()
     await expect(actionLog(page)).not.toContainText('Bottom hand')
+
+    // The browser sends exactly the owed card.
+    await cards.getByRole('checkbox').first().check()
+    expect((await pressAction(page, 'Put cards from your hand on the bottom')).status).toBe(200)
+    await expect(actionLog(page)).toContainText('Bottom hand')
   })
 
   // Earlier: clears stale playtest sessions after selected opponent deck changes
@@ -500,18 +518,35 @@ test.describe('playtest table', () => {
     expect((await readSession(page, started.sessionId)).status).toBe(404)
   })
 
-  test('signing out removes the handle', async ({ page }) => {
-    await signInPlaytestUser(page, 'sign-out')
+  test('signing out ends the session first and removes the handle', async ({ page }) => {
+    const email = await signInPlaytestUser(page, 'sign-out')
     const table = await createReadyTable(page)
     const started = await startReadyTable(page, table)
-    // Ended out of band first, so a signed-out session does not hold the shared cap until expiry;
-    // the page still holds the handle until the sign-out drops it.
-    expect(await deleteSession(page, started.sessionId)).toBe(204)
     expect(await storedHandle(page)).not.toBeNull()
+    const order: string[] = []
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname
+      if (request.method() === 'DELETE' && (path === '/app-api/account/session' || path.startsWith('/app-api/playtests/sessions/'))) {
+        order.push(path)
+      }
+    })
 
-    await page.getByRole('button', { name: 'Sign Out' }).click()
+    const [ended] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'DELETE' &&
+          new URL(response.url()).pathname === `/app-api/playtests/sessions/${started.sessionId}`,
+      ),
+      page.getByRole('button', { name: 'Sign Out' }).click(),
+    ])
+    expect(ended.status()).toBe(204)
     await expect(page.getByRole('button', { name: 'Sign Out' })).toHaveCount(0)
+    expect(order).toEqual([`/app-api/playtests/sessions/${started.sessionId}`, '/app-api/account/session'])
     expect(await storedHandle(page)).toBeNull()
+
+    // Signed in again, the owner finds the session gone rather than idling toward its expiry.
+    await signInPlaytestUserAgain(page, email, 2)
+    expect((await readSession(page, started.sessionId)).status).toBe(404)
   })
 
   test('a server restart loses the session, and the next action returns to setup ended', async ({ page }) => {

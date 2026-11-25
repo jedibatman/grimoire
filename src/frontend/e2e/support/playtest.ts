@@ -27,6 +27,11 @@ export function playtestAt(path: string, name: PlaytestServer = 'playtest'): str
   return new URL(path, server(name)).href
 }
 
+/** Signs an existing playtest user in again, reading their `message`th sign-in link. */
+export async function signInPlaytestUserAgain(page: Page, email: string, message: number, name: PlaytestServer = 'playtest'): Promise<void> {
+  await signIn(page, server(name), { email, message })
+}
+
 /** Signs a fresh user in on a playtest server and returns their address. */
 export async function signInPlaytestUser(page: Page, label: string, name: PlaytestServer = 'playtest'): Promise<string> {
   const email = uniqueEmail(`playtest-${label}`)
@@ -532,7 +537,15 @@ export function choiceActions(session: LiveSession) {
     legalAction('declare_attackers', 'declare_attackers', null, [publishedInputs.attackers]),
     legalAction('declare_blockers', 'declare_blockers', null, [publishedInputs.blockers]),
     legalAction('bottom_hand', 'bottom_hand', null, [
-      { key: 'object_ids', choice: null, kind: 'object_ids', required: true, min: 1, max: 1, options: [] },
+      {
+        key: 'object_ids',
+        choice: 'objectIds',
+        kind: 'object_ids',
+        required: true,
+        min: 2,
+        max: 2,
+        options: [option('p1:hand:0', 'p1:hand:0', 'Island'), option('p1:hand:1', 'p1:hand:1', 'Forest'), option('p1:hand:2', 'p1:hand:2', 'Plains')],
+      },
     ]),
   ]
 }

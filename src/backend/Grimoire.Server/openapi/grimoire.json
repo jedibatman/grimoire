@@ -11226,7 +11226,8 @@
               "revealCardId",
               "libraryCardId",
               "attackers",
-              "blockers"
+              "blockers",
+              "objectIds"
             ],
             "type": "object",
             "properties": {
@@ -11319,6 +11320,15 @@
                       "type": "string"
                     }
                   }
+                }
+              },
+              "objectIds": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
                 }
               }
             }

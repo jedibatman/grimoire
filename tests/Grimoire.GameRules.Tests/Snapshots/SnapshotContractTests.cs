@@ -91,7 +91,7 @@ public sealed class SnapshotContractTests
         Assert.Equal(bundle.Digest(), new SnapshotBundle { Ruleset = Ruleset("rules-1") }.Digest());
         Assert.NotEqual(bundle.Digest(), new SnapshotBundle { Ruleset = Ruleset("rules-2") }.Digest());
         Assert.NotEqual(bundle.Digest(), new SnapshotBundle().Digest());
-        Assert.Equal("rules-engine-1", bundle.EngineVersion);
+        Assert.Equal("rules-engine-2", bundle.EngineVersion);
         Assert.Equal("sha256-rank-v1", bundle.ShuffleAlgorithm);
     }
 
@@ -103,9 +103,9 @@ public sealed class SnapshotContractTests
         string DigestOf(string bundleJson) =>
             Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("[\"bundle\"," + bundleJson + "]")));
 
-        Assert.EndsWith(",\"engineVersion\":\"rules-engine-1\",\"shuffleAlgorithm\":\"sha256-rank-v1\"}", canonical, StringComparison.Ordinal);
+        Assert.EndsWith(",\"engineVersion\":\"rules-engine-2\",\"shuffleAlgorithm\":\"sha256-rank-v1\"}", canonical, StringComparison.Ordinal);
         Assert.Equal(bundle.Digest(), DigestOf(canonical));
-        Assert.NotEqual(bundle.Digest(), DigestOf(canonical.Replace("\"rules-engine-1\"", "\"rules-engine-2\"", StringComparison.Ordinal)));
+        Assert.NotEqual(bundle.Digest(), DigestOf(canonical.Replace("\"rules-engine-2\"", "\"rules-engine-3\"", StringComparison.Ordinal)));
         Assert.NotEqual(bundle.Digest(), DigestOf(canonical.Replace("\"sha256-rank-v1\"", "\"sha256-rank-v2\"", StringComparison.Ordinal)));
     }
 

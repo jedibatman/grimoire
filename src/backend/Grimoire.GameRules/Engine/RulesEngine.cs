@@ -51,8 +51,14 @@ public static partial class RulesEngine
     {
         var playerId = action.PlayerId;
         var args = action.Args;
+        if (game.Status == GameStatus.Waiting && game.CommanderZoneChoicePending && action.Type != ActionTypes.ChooseCommanderZone)
+        {
+            return RulesResult.Failure<GameState>(RulesErrorCodes.CommanderZoneChoicePending);
+        }
+
         return action.Type switch
         {
+            ActionTypes.ChooseCommanderZone => game.ChooseCommanderZone(playerId, args),
             ActionTypes.Draw => game.Draw(playerId),
             ActionTypes.CastSpell => game.CastSpell(playerId, args),
             ActionTypes.PlayLand => game.PlayLand(playerId, args),
@@ -173,4 +179,5 @@ internal static class ActionTypes
     public const string KeepHand = "keep_hand";
     public const string BottomHand = "bottom_hand";
     public const string PassPriority = "pass_priority";
+    public const string ChooseCommanderZone = "choose_commander_zone";
 }

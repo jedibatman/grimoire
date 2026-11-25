@@ -35,7 +35,8 @@ public sealed class OpponentPolicyTests : IDisposable
     [InlineData("activate_ability", 550L, "activate_supported_ability")]
     [InlineData("cast_spell", 600L, "cast_supported_spell")]
     [InlineData("pass_priority", 0L, "pass_no_useful_action")]
-    [InlineData("assign_combat_damage", -1L, "unknown_action_type")]
+    [InlineData("assign_combat_damage", 450L, "assign_combat_damage")]
+    [InlineData("begin_combat", -1L, "unknown_action_type")]
     public void ScoresEachActionTypeWithoutInputs(string type, long score, string reason)
     {
         var decision = Choose(Action(type + ":p2:x", type));
@@ -58,8 +59,8 @@ public sealed class OpponentPolicyTests : IDisposable
     }
 
     [Theory]
-    [InlineData("declare_attackers", "decline_unmodeled_attacks", "attackers")]
-    [InlineData("declare_blockers", "decline_unmodeled_blocks", "blockers")]
+    [InlineData("declare_attackers", "decline_attacks", "attackers")]
+    [InlineData("declare_blockers", "decline_blocks", "blockers")]
     public void DeclinesCombatDeclarationsWithAnEmptyList(string type, string reason, string key)
     {
         var decision = Choose(Action(type, type));

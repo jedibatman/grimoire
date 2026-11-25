@@ -69,7 +69,7 @@ internal static partial class DiagnosticEvents
         "playtest_delete"
     ];
     private static readonly string[] PlaytestUnavailableStates = ["absent", "incompatible"];
-    private static readonly string[] PlaytestAiPolicyVersions = ["playtester-ai-policy-v1"];
+    private static readonly string[] PlaytestAiPolicyVersions = ["playtester-ai-policy-v2"];
     private static readonly string[] PlaytestCapabilityVersions = ["initial-capabilities-v1"];
     private static readonly string[] RulesIngestSourceKinds = ["file", "url"];
     private static readonly string[] RulesIngestFailures = ["parse_failed"];

@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import './testing/matchers'
 
 import { announcement } from '@/shared/announcer'
-import { reportPrincipalChanged, resetSession } from '@/shared/session'
+import { reportPrincipalChanged, resetSession, signOut } from '@/shared/session'
 
 import {
   commandUnconfirmedMessage,
@@ -597,13 +597,32 @@ describe('taking actions', () => {
     })
   })
 
-  // Earlier: rejects forged playtest actions that need browser input (the page half; the
-  // forged request itself is the e2e journey's)
   it('renders an action whose required input has no browser choice as disabled, with why', async () => {
     await resumeTable(choiceSession())
+    const box = within(actionsRegion()).getByRole('button', { name: 'Activate Puzzle Box' })
+    expect(box).toBeDisabled()
+    expect(box).toHaveAccessibleDescription('This action needs a choice the playtester cannot offer yet.')
+  })
+
+  // Earlier: rejects forged playtest actions that need browser input (the page half; the
+  // forged request itself is the e2e journey's)
+  it('puts exactly the owed hand cards on the bottom, and sends nothing for a wrong count', async () => {
+    await resumeTable(choiceSession())
+    const group = within(actionsRegion()).getByRole('group', { name: 'Cards to put on the bottom for Put cards from your hand on the bottom' })
+    const boxes = within(group).getAllByRole('checkbox') as HTMLInputElement[]
+    expect(boxes.map((box) => box.parentElement?.textContent?.trim())).toEqual(['Island', 'Forest', 'Plains'])
     const bottom = within(actionsRegion()).getByRole('button', { name: 'Put cards from your hand on the bottom' })
-    expect(bottom).toBeDisabled()
-    expect(bottom).toHaveAccessibleDescription('This action needs a choice the playtester cannot offer yet.')
+
+    await fireEvent.click(within(group).getByRole('checkbox', { name: 'Forest' }))
+    await fireEvent.click(bottom)
+    expect(await within(actionsRegion()).findByText('Choose exactly 2 cards.')).toBeInTheDocument()
+    await waitFor(() => expect(announcement.value).toBe('Choose exactly 2 cards.'))
+    expect(calls('POST', actionsPath)).toHaveLength(0)
+
+    await fireEvent.click(within(group).getByRole('checkbox', { name: 'Island' }))
+    await fireEvent.click(bottom)
+    await waitFor(() => expect(calls('POST', actionsPath)).toHaveLength(1))
+    expect(calls('POST', actionsPath)[0]?.body).toMatchObject({ actionId: 'bottom_hand', choices: { objectIds: ['p1:hand:0', 'p1:hand:1'] } })
   })
 
   it('offers Continue only after budget_exhausted, and sends it as an advance', async () => {
@@ -791,6 +810,26 @@ describe('the stored handle', () => {
     expect(calls('DELETE')).toHaveLength(0)
   })
 
+  it('ends the session with its own DELETE before signing out from this page', async () => {
+    const order: string[] = []
+    server.use(
+      http.delete('/app-api/playtests/sessions/:sessionId', ({ params }) => {
+        order.push(`playtest ${String(params['sessionId'])}`)
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.delete('/app-api/account/session', () => {
+        order.push('sign-out')
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    await startTable()
+
+    await expect(signOut()).resolves.toBe(true)
+
+    expect(order).toEqual([`playtest ${sessionId}`, 'sign-out'])
+    expect(storedHandle()).toBeNull()
+  })
+
   it('removes the handle when a principal change is reported', async () => {
     await startTable()
     await reportPrincipalChanged()
@@ -840,6 +879,38 @@ describe('leaving mid-request, lost answers, focus, and announcements', () => {
     await waitFor(() => expect(calls('DELETE', sessionPath)).toHaveLength(1))
     expect(storedHandle()).toBeNull()
     expect(announcement.value).not.toBe(startedMessage)
+  })
+
+  it('a sign-out waits for a start in flight and ends what it opened before signing out', async () => {
+    const { gate, wait } = held()
+    const order: string[] = []
+    server.use(
+      http.post('/app-api/playtests/decks/:deckId/sessions', async () => {
+        await wait()
+        store.sessions.set(sessionId, session())
+        return HttpResponse.json(session(), { status: 201 })
+      }),
+      http.delete('/app-api/playtests/sessions/:sessionId', ({ params }) => {
+        order.push(`playtest ${String(params['sessionId'])}`)
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.delete('/app-api/account/session', () => {
+        order.push('sign-out')
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    await openSetup()
+    await selectTable()
+    await checkReadiness()
+    await fireEvent.click(screen.getByRole('button', { name: 'Start Playtest' }))
+    await waitFor(() => expect(gate.arrived).toBe(true))
+
+    const signingOut = signOut()
+    gate.release()
+
+    await expect(signingOut).resolves.toBe(true)
+    expect(order).toEqual([`playtest ${sessionId}`, 'sign-out'])
+    expect(storedHandle()).toBeNull()
   })
 
   it('announces nothing for a command that answers after the owner left', async () => {

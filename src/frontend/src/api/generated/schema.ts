@@ -2216,6 +2216,7 @@ export interface components {
                     blocker_id: string;
                     attacker_id: string;
                 }[];
+                objectIds: null | string[];
             };
         };
         PlaytestAdvanceRequestBody: {

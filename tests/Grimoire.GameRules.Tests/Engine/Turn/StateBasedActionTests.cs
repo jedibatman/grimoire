@@ -81,47 +81,6 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
-    public void ACommanderThatWouldDieStaysWithADeferralWhileOtherActionsApply()
-    {
-        var game = TestGames.CompleteSetup(TestGames.New("seed-commander-sba"));
-        game = WithBattlefield(
-            game,
-            "p1",
-            [
-                new SeatCard { CardId = "niv", CommanderDesignationId = "p1:commander:0", Characteristics = TestCards.Creature(2, 2) },
-                TestCards.Card("damaged-creature", characteristics: TestCards.Creature(2, 2)),
-            ],
-            static card => card with { Damage = 2 });
-        game = WithPlayer(game, "p2", static player => player with { Life = 0 });
-        var eventCount = game.Events.Count;
-
-        game = game.CheckStateBasedActions();
-
-        Assert.Equal(
-            ["state_based_action_applied", "state_based_action_deferred", "state_based_action_applied", "state_based_actions_checked"],
-            game.Events.Skip(eventCount).Select(static e => e.Type));
-        var deferred = Assert.Single(game.Events, static e => e.Type == "state_based_action_deferred");
-        Assert.Equal(("p1", "p1:battlefield:0"), (deferred.PlayerId, deferred.ObjectId));
-        Assert.Equal(
-            RulesValue.Map(
-            [
-                ("action", "creature_lethal_damage"),
-                ("card_id", "niv"),
-                ("commander_designation_id", "p1:commander:0"),
-                ("reason", DeferredEffectReasons.CommanderReplacementRequired),
-            ]),
-            deferred.Details);
-        Assert.Equal("niv", Assert.Single(game.Players["p1"].Zones.Battlefield).CardId);
-        Assert.Equal("damaged-creature", Assert.Single(game.Players["p1"].Zones.Graveyard).CardId);
-        Assert.True(game.Players["p2"].HasLost);
-
-        // A later check reports the commander again, once.
-        eventCount = game.Events.Count;
-        game = game.CheckStateBasedActions();
-        Assert.Equal(["state_based_action_deferred", "state_based_actions_checked"], game.Events.Skip(eventCount).Select(static e => e.Type));
-    }
-
-    [Fact]
     public void StateBasedActionsRepeatUntilNoneApplies()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-sba-repeat"));
@@ -305,7 +264,7 @@ public sealed class StateBasedActionTests
     [InlineData("activate_mana:p1:battlefield:1:0")]
     [InlineData("activate:p1:battlefield:2:0")]
     [InlineData("play_land")]
-    public void ACommanderWithLethalDamageDoesNotBlockTheNextAction(string actionId)
+    public void AnActionThatLetsACommanderDieLeavesItsOwnerTheCommandZoneChoice(string actionId)
     {
         var tapToDraw = new ActivatedAbility(new ActivationCost(true, false, false, null, null, false), [new DrawCardsEffect(1, false, "controller", null)], Zone.Battlefield);
         var game = WithBattlefield(
@@ -324,9 +283,12 @@ public sealed class StateBasedActionTests
 
         Assert.True(game.Players["p2"].HasLost);
         Assert.Equal("state_based_actions_checked", game.Events[^1].Type);
-        Assert.Equal("niv", game.Players["p1"].Zones.Battlefield.Single(static card => card.CommanderDesignationId is not null).CardId);
-        Assert.Equal(2, game.Players["p1"].Zones.Battlefield.Single(static card => card.CardId == "niv").Damage);
-        Assert.Single(game.Events, static e => e.Type == "state_based_action_deferred");
+        Assert.DoesNotContain(game.Players["p1"].Zones.Battlefield, static card => card.CardId == "niv");
+        Assert.Contains(game.Players["p1"].Zones.Graveyard, static card => card.CardId == "niv");
+        Assert.Equal(
+            ["choose_commander_zone:p1:battlefield:0:command", "choose_commander_zone:p1:battlefield:0:graveyard"],
+            LegalActionIds(game, "p1"));
+        Assert.DoesNotContain(game.Events, static e => e.Type == "state_based_action_deferred");
     }
 
     [Fact]

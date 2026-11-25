@@ -116,6 +116,44 @@ export function onUserStateDropped(listener: () => void): () => void {
   return () => userStateListeners.delete(listener)
 }
 
+const beforeSignOutTasks = new Set<() => Promise<unknown>>()
+
+/** How long sign-out waits for registered work before it signs out anyway. */
+export const beforeSignOutTimeoutMs = 2_000
+
+/**
+ * Registers work to finish while this browser is still signed in, before a sign-out this page
+ * starts (such as ending a playtest session the server holds for the user). Sign-out waits for
+ * every task to settle, or for {@link beforeSignOutTimeoutMs}, whichever comes first; a failed
+ * or slow task never blocks it. Returns the function that removes the task.
+ */
+export function onBeforeSignOut(task: () => Promise<unknown>): () => void {
+  beforeSignOutTasks.add(task)
+  return () => beforeSignOutTasks.delete(task)
+}
+
+/** Runs every registered pre-sign-out task and waits for them to settle, bounded by the timeout. */
+async function runBeforeSignOut(): Promise<void> {
+  const tasks = [...beforeSignOutTasks]
+  if (tasks.length === 0) {
+    return
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, beforeSignOutTimeoutMs)
+  })
+  const settled = Promise.allSettled(
+    tasks.map(async (task) => {
+      await task()
+    }),
+  )
+  try {
+    await Promise.race([settled, timeout])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 function dropUserMemory(): void {
   for (const listener of [...userStateListeners]) {
     listener()
@@ -475,10 +513,14 @@ async function recheckThenLeave(leave: (controller: SessionController) => Promis
   await leave(current)
 }
 
-/** Signs this browser out and returns to sign-in. Resolves false when sign-out failed. */
+/**
+ * Signs this browser out and returns to sign-in, after the registered pre-sign-out work settles
+ * or times out. Resolves false when sign-out failed.
+ */
 export async function signOut(): Promise<boolean> {
   const current = controller()
   void announce('Signing out…')
+  await runBeforeSignOut()
   const outcome = await signOutSession()
   if (!outcome.ok) {
     void announce('Sign-out did not complete. Try again.')

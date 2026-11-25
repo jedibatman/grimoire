@@ -32,6 +32,10 @@ public static class RulesErrorCodes
 
     public const string CommanderInLibrary = "commander_in_library";
 
+    public const string CommanderZoneChoiceNotPending = "commander_zone_choice_not_pending";
+
+    public const string CommanderZoneChoicePending = "commander_zone_choice_pending";
+
     public const string ConditionNotMet = "condition_not_met";
 
     public const string DefenderCannotAttack = "defender_cannot_attack";
@@ -214,6 +218,8 @@ public static class RulesErrorCodes
         CombatDamageUnavailable,
         CombatDeclarationPending,
         CommanderInLibrary,
+        CommanderZoneChoiceNotPending,
+        CommanderZoneChoicePending,
         ConditionNotMet,
         DefenderCannotAttack,
         DefendingPlayerLost,

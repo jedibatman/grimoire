@@ -825,7 +825,7 @@ public sealed class DiagnosticEventRegistryTests
         const string Hostile = "Host=db;Password=secret Lightning Bolt";
         const string Fingerprint = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-        DiagnosticEvents.PlaytestSessionStarted(logger, 3, 1, true, "playtester-ai-policy-v1", Hostile, Fingerprint, 1.5);
+        DiagnosticEvents.PlaytestSessionStarted(logger, 3, 1, true, "playtester-ai-policy-v2", Hostile, Fingerprint, 1.5);
         DiagnosticEvents.PlaytestSessionEnded(logger, Hostile, 2, 60.5, Hostile);
         DiagnosticEvents.PlaytestSessionCapacityRefused(logger, 16, 16);
         DiagnosticEvents.PlaytestSessionSweepCompleted(logger, 1, 2, 1.5);
@@ -837,7 +837,7 @@ public sealed class DiagnosticEventRegistryTests
         DiagnosticEvents.PlaytestCommandReused(logger, Hostile, 1.5);
         DiagnosticEvents.PlaytestCommandReplayed(logger, "playtest_action", 1.5);
         DiagnosticEvents.PlaytestAiAdvanced(logger, "ai_failed", 3, Hostile, Hostile, 1.5);
-        DiagnosticEvents.PlaytestAiAdvanced(logger, "budget_exhausted", 25, "playtester-ai-policy-v1", null, 1.5);
+        DiagnosticEvents.PlaytestAiAdvanced(logger, "budget_exhausted", 25, "playtester-ai-policy-v2", null, 1.5);
         DiagnosticEvents.PlaytestReadinessEvaluated(logger, "playtest_start", Hostile, 1, 2, 1.5);
         DiagnosticEvents.PlaytestRequestRejected(logger, "playtest_readiness", Hostile, 1.5);
         DiagnosticEvents.PlaytestDependencyUnavailable(logger, "playtest_read", "rules", Hostile, 1.5);
@@ -866,7 +866,7 @@ public sealed class DiagnosticEventRegistryTests
             Assert.DoesNotContain("0123456789abcdef0", entry.SearchableText, StringComparison.Ordinal);
         });
         Assert.Contains(
-            "liveCount=3 userLiveCount=1 evicted=True aiPolicyVersion=playtester-ai-policy-v1 capabilityVersion=unknown fingerprint=0123456789ab",
+            "liveCount=3 userLiveCount=1 evicted=True aiPolicyVersion=playtester-ai-policy-v2 capabilityVersion=unknown fingerprint=0123456789ab",
             logs.Entries[0].Message,
             StringComparison.Ordinal);
         Assert.Contains("outcome=ended reason=unknown liveCount=2 ageSeconds=60.5 fingerprint=unknown", logs.Entries[1].Message, StringComparison.Ordinal);
@@ -882,7 +882,7 @@ public sealed class DiagnosticEventRegistryTests
             logs.Entries[11].Message,
             StringComparison.Ordinal);
         Assert.Contains(
-            "outcome=advanced stopReason=budget_exhausted steps=25 aiPolicyVersion=playtester-ai-policy-v1 errorCode=none",
+            "outcome=advanced stopReason=budget_exhausted steps=25 aiPolicyVersion=playtester-ai-policy-v2 errorCode=none",
             logs.Entries[12].Message,
             StringComparison.Ordinal);
         Assert.Contains("route=playtest_start outcome=unknown tableBlockerCount=1 deckBlockerCount=2", logs.Entries[13].Message, StringComparison.Ordinal);
