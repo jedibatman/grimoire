@@ -33,11 +33,10 @@ internal sealed record AnalyticsPositionIdentity(
 }
 
 /// <summary>
-/// Phoenix <c>Grimoire.Analytics.position_key/1</c> (migrate-analytics design Decision 7):
-/// <c>v1</c>, the print id as lowercase hyphenated text or <c>manual</c>, game, name, set
-/// code, collector number, notes, finish, and condition, each absent value empty and each
-/// value trimmed as <c>String.trim/1</c> does, joined with U+0000, hashed with SHA-256 over
-/// UTF-8, and written as lowercase hex. Phoenix trims twice; trimming is idempotent.
+/// The stable position key: <c>v1</c>, the print id as lowercase hyphenated text or <c>manual</c>,
+/// game, name, set code, collector number, notes, finish, and condition, each absent value empty
+/// and each value trimmed by <see cref="AnalyticsText.Trim"/>, joined with U+0000, hashed with
+/// SHA-256 over UTF-8, and written as lowercase hex.
 /// </summary>
 internal sealed class AnalyticsPositionKeyProductRule : IProductRule
 {

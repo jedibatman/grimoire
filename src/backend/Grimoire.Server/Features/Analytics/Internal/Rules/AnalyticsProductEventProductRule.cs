@@ -4,7 +4,7 @@ using Grimoire.Server.Features.Contracts;
 
 namespace Grimoire.Server.Features.Analytics.Internal.Rules;
 
-/// <summary>The stored product-event vocabulary, Phoenix's <c>ProductEvent</c> enum values.</summary>
+/// <summary>The stored product-event vocabulary.</summary>
 internal static class AnalyticsProductEventVocabulary
 {
     public const string CollectionAddContextSelected = "collection_add_context_selected";
@@ -61,7 +61,7 @@ internal sealed record AnalyticsProductEventBody(
 
 /// <summary>
 /// An accepted event as stored: the snake_case vocabulary values and the metadata under
-/// Phoenix's snake_case keys, each value a <see cref="string"/>, a <see cref="long"/>, or
+/// snake_case keys, each value a <see cref="string"/>, a <see cref="long"/>, or
 /// <see langword="null"/> (an explicit null <c>catalog_print_id</c>).
 /// </summary>
 internal sealed record AnalyticsNormalizedProductEvent(
@@ -90,23 +90,21 @@ internal abstract record AnalyticsProductEventResult
 }
 
 /// <summary>
-/// The product-event vocabulary and validation (migrate-analytics design Decision 10).
-/// Phoenix's <c>Instrumentation.track_*</c> functions and their callers define the shapes:
+/// The product-event vocabulary and validation:
 /// <list type="bullet">
-/// <item>The event name must be known and the surface allowed for it; the device class
-/// normalizes to <c>unknown</c>; the acquisition context and value intent normalize to their
-/// vocabulary or none, as Phoenix's <c>normalize_*</c> functions do.</item>
+/// <item>The event name must be known and the surface allowed for it; an unknown device
+/// class normalizes to <c>unknown</c>; the acquisition context and value intent normalize to
+/// their vocabulary or none.</item>
 /// <item><c>collection_add_context_selected</c> requires a context; <c>pack_set_selected</c>
 /// stores <c>pack</c> whatever was sent; <c>value_surface_engaged</c> requires a value
 /// intent. Other events take an optional context and store no value intent.</item>
-/// <item>Each event reads only its own metadata members, and a member applies only where
-/// Phoenix sends it: <c>from</c> on <c>catalog_index</c>, <c>sort</c> with
+/// <item>Each event reads only its own metadata members, and a member applies only in its
+/// own context: <c>from</c> on <c>catalog_index</c>, <c>sort</c> with
 /// <c>highest_value_sort</c>, and <c>cardId</c> with <c>card_detail</c>. Every other
 /// member is dropped. An applicable member with an invalid value refuses the event.</item>
 /// <item>A member the body omits is omitted from the stored metadata, except
 /// <c>save_mode</c>, which defaults to <c>save</c>. A <see langword="null"/>
-/// <c>catalogPrintId</c> is stored as JSON null, where Phoenix stores the text <c>nil</c>
-/// (design Decision 16, "Absent print on an event").</item>
+/// <c>catalogPrintId</c> is stored as JSON null.</item>
 /// </list>
 /// The 4 KiB body limit belongs to the transport.
 /// </summary>
@@ -217,7 +215,7 @@ internal sealed class AnalyticsProductEventProductRule : IProductRule
             metadata.Stored));
     }
 
-    /// <summary><c>normalize_device_class/1</c>: any other value, or none, is <c>unknown</c>.</summary>
+    /// <summary>A known device class, or <c>unknown</c> for any other value or none.</summary>
     public static string NormalizeDeviceClass(string? value) => value switch
     {
         AnalyticsProductEventVocabulary.Mobile => AnalyticsProductEventVocabulary.Mobile,
@@ -226,7 +224,7 @@ internal sealed class AnalyticsProductEventProductRule : IProductRule
         _ => AnalyticsProductEventVocabulary.UnknownDevice
     };
 
-    /// <summary><c>normalize_acquisition_context/1</c>: any other value is none.</summary>
+    /// <summary>A known acquisition context, or none for any other value.</summary>
     public static string? NormalizeAcquisitionContext(string? value) => value switch
     {
         AnalyticsProductEventVocabulary.SingleCard => AnalyticsProductEventVocabulary.SingleCard,
@@ -235,7 +233,7 @@ internal sealed class AnalyticsProductEventProductRule : IProductRule
         _ => null
     };
 
-    /// <summary><c>normalize_value_intent/1</c>: any other value is none.</summary>
+    /// <summary>A known value intent, or none for any other value.</summary>
     public static string? NormalizeValueIntent(string? value) => value switch
     {
         AnalyticsProductEventVocabulary.CollectionOverview => AnalyticsProductEventVocabulary.CollectionOverview,

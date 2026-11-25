@@ -6,16 +6,15 @@ using static Grimoire.Server.IntegrationTests.Analytics.AnalyticsVectors;
 namespace Grimoire.Server.IntegrationTests.Analytics;
 
 /// <summary>
-/// The position key (migrate-analytics design Decision 7) and capture assembly (Decision 5)
-/// against Phoenix's <c>position_key/1</c>, <c>collection_stats_from_summaries/1</c>, and
-/// <c>snapshot_position_attrs/2</c> golden vectors.
+/// The position key and capture assembly against the position-key and capture-assembly
+/// vectors.
 /// </summary>
 public sealed class AnalyticsPositionRuleTests
 {
     private static readonly Guid RepresentativeId = Guid.Parse("33333333-3333-4333-8333-333333333333");
 
     [Fact]
-    public void PositionKeysMatchPhoenix()
+    public void PositionKeysMatchTheVectors()
     {
         var mismatches = new List<string>();
         foreach (var vector in Cases(PositionKeys, PositionKeyCases))
@@ -53,7 +52,7 @@ public sealed class AnalyticsPositionRuleTests
     }
 
     [Fact]
-    public void CaptureAssemblyMatchesPhoenix()
+    public void CaptureAssemblyMatchesTheVectors()
     {
         foreach (var vector in Cases(Dashboard("captureAssembly"), CaptureAssemblyCases))
         {
@@ -81,7 +80,7 @@ public sealed class AnalyticsPositionRuleTests
         }
     }
 
-    /// <summary>A collection group from a vector's summary; a missing status stays null, as Phoenix's nil.</summary>
+    /// <summary>A collection group from a vector's summary; a missing status stays null.</summary>
     private static CollectionGroup Group(JsonElement summary) => new(
         RepresentativeId,
         Text(summary, "catalogPrintId") is { } printId ? Guid.Parse(printId) : null,

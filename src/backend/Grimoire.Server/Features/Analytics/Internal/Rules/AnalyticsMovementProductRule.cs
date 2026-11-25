@@ -21,14 +21,13 @@ internal sealed record AnalyticsMovementRow(
     DateOnly? PreviousSnapshotDate);
 
 /// <summary>
-/// Phoenix <c>Analytics.compare_latest_positions/2</c> and the dashboard's filter
-/// (migrate-analytics design Decision 8). <see cref="Query"/> takes the latest snapshot's
+/// The dashboard's movers and losers. <see cref="Query"/> takes the latest snapshot's
 /// priced positions in SQL order (<c>estimated_value_usd DESC NULLS FIRST, position_key</c>),
 /// compares each with the prior snapshot's priced position of the same key (a new position
 /// moves by its whole value), sorts stably by delta then current value, and takes 15.
 /// <see cref="Shown"/> keeps rows with a prior snapshot and a positive (movers) or negative
-/// (losers) delta, and takes 5. Both sorts are stable, as Elixir's <c>Enum.sort/2</c> is
-/// with the <c>!= :lt</c> and <c>!= :gt</c> comparators.
+/// (losers) delta, and takes 5. Both sorts are stable, so rows with equal sort keys keep
+/// their SQL order.
 /// </summary>
 internal sealed class AnalyticsMovementProductRule : IProductRule
 {
@@ -46,7 +45,7 @@ internal sealed class AnalyticsMovementProductRule : IProductRule
         ArgumentNullException.ThrowIfNull(priorPositions);
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
 
-        // Map.new/2: a repeated key keeps its last position.
+        // A repeated key keeps its last position.
         var priorByKey = new Dictionary<string, AnalyticsPositionValues>(StringComparer.Ordinal);
         foreach (var prior in priorPositions)
         {
@@ -88,7 +87,7 @@ internal sealed class AnalyticsMovementProductRule : IProductRule
         ];
     }
 
-    /// <summary><c>priced_position?/1</c>: status <c>priced</c> with an estimate.</summary>
+    /// <summary>A priced position: status <c>priced</c> with an estimate.</summary>
     public static bool IsPriced(AnalyticsPositionValues position)
     {
         ArgumentNullException.ThrowIfNull(position);

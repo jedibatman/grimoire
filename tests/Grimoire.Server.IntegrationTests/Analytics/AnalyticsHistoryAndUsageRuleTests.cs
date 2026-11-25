@@ -6,9 +6,8 @@ using static Grimoire.Server.IntegrationTests.Analytics.AnalyticsVectors;
 namespace Grimoire.Server.IntegrationTests.Analytics;
 
 /// <summary>
-/// History ordering (migrate-analytics design Decision 8), which the vectors leave to the
-/// database differential, and the usage merge (Decision 12) against Phoenix's
-/// <c>AdminLive.Index.load_usage_state/0</c> golden vectors.
+/// History ordering, which the vectors do not cover, and the usage merge against the
+/// usage-merge vectors.
 /// </summary>
 public sealed class AnalyticsHistoryAndUsageRuleTests
 {
@@ -72,7 +71,7 @@ public sealed class AnalyticsHistoryAndUsageRuleTests
     }
 
     [Fact]
-    public void LatestAndPriorFollowPhoenix()
+    public void LatestAndPriorPickTheNewestAndTheNewestEarlierDate()
     {
         Assert.Null(AnalyticsHistoryProductRule.Latest([]));
 
@@ -92,7 +91,7 @@ public sealed class AnalyticsHistoryAndUsageRuleTests
     }
 
     [Fact]
-    public void UsageMergeMatchesPhoenix()
+    public void UsageMergeMatchesTheVectors()
     {
         foreach (var vector in Cases(Dashboard("usageMerge"), UsageMergeCases))
         {

@@ -5,9 +5,8 @@ using static Grimoire.Server.IntegrationTests.Analytics.AnalyticsVectors;
 namespace Grimoire.Server.IntegrationTests.Analytics;
 
 /// <summary>
-/// The product-event vocabulary and validation (migrate-analytics design Decision 10): every
-/// shape Phoenix's <c>Instrumentation.track_*</c> functions store is accepted exactly, and
-/// every refusal rule names its field.
+/// The product-event vocabulary and validation: every stored shape in the event vectors is
+/// accepted exactly, and every refusal rule names its field.
 /// </summary>
 public sealed class AnalyticsProductEventRuleTests
 {
@@ -15,7 +14,7 @@ public sealed class AnalyticsProductEventRuleTests
     private const string PrintId = "0b0c8a3e-6f2d-4c47-9a3e-1d2f3a4b5c6d";
 
     [Fact]
-    public void AcceptedShapesMatchPhoenix()
+    public void AcceptedShapesMatchTheVectors()
     {
         foreach (var vector in Cases(Events, EventCases))
         {
@@ -206,7 +205,7 @@ public sealed class AnalyticsProductEventRuleTests
     }
 
     [Fact]
-    public void NormalizesCategoricalFieldsAsPhoenixDoes()
+    public void NormalizesCategoricalFields()
     {
         var watch = AssertAccepted(Body("value_surface_engaged", "collection_index", deviceClass: "watch", valueIntent: "collection_overview"));
         Assert.Equal("unknown", watch.DeviceClass);
@@ -256,9 +255,9 @@ public sealed class AnalyticsProductEventRuleTests
         Assert.IsType<AnalyticsProductEventResult.Accepted>(AnalyticsProductEventProductRule.Normalize(body)).Event;
 
     /// <summary>
-    /// Phoenix's stored metadata as raw JSON per key. Phoenix stores a nil
-    /// <c>catalog_print_id</c> as the text <c>"nil"</c>; the target stores JSON null (design
-    /// Decision 16, "Absent print on an event"), so only that member maps <c>"nil"</c> to null.
+    /// A vector's stored metadata as raw JSON per key. The vectors spell an absent
+    /// <c>catalog_print_id</c> as the text <c>"nil"</c>, a spelling kept so the fixture files stay
+    /// unchanged, while the rule stores JSON null; so only that member maps <c>"nil"</c> to null.
     /// </summary>
     private static SortedDictionary<string, string> StoredMetadata(JsonElement metadata) =>
         new(

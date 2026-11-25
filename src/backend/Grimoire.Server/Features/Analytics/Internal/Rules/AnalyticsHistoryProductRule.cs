@@ -11,11 +11,10 @@ internal sealed record AnalyticsSnapshotHeader(
     string CaptureSource);
 
 /// <summary>
-/// Phoenix <c>Analytics.list_recent_history/2</c>, <c>latest_snapshot/1</c>, and
-/// <c>prior_snapshot/2</c> (migrate-analytics design Decision 8) over headers already read:
-/// newest first by <c>snapshot_date</c>, then <c>updated_at</c>, then <c>id</c>, all
-/// descending, where <c>id</c> compares as PostgreSQL's <c>uuid</c> does (its 16 bytes in
-/// text order, as <see cref="ComparePostgreSqlUuid"/>).
+/// The dashboard's snapshot history, latest snapshot, and prior snapshot over headers already read:
+/// newest first by <c>snapshot_date</c>, then <c>updated_at</c>, then <c>id</c>, all descending,
+/// where <c>id</c> compares as PostgreSQL's <c>uuid</c> does (its 16 bytes in text order, as
+/// <see cref="ComparePostgreSqlUuid"/>).
 /// </summary>
 internal sealed class AnalyticsHistoryProductRule : IProductRule
 {
@@ -56,7 +55,7 @@ internal sealed class AnalyticsHistoryProductRule : IProductRule
     /// <summary>
     /// PostgreSQL <c>uuid_cmp</c>: <c>memcmp</c> of the 16 bytes in RFC 4122 order, the
     /// order of their lowercase text. <see cref="Guid.CompareTo(Guid)"/> is not documented to
-    /// follow it, so the port compares big-endian bytes itself.
+    /// follow it, so this compares big-endian bytes itself.
     /// </summary>
     public static int ComparePostgreSqlUuid(Guid left, Guid right)
     {

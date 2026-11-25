@@ -147,7 +147,6 @@
         "src/backend/Grimoire.Server/Features/Analytics/**",
         "tests/**/Analytics/**",
         "tests/Fixtures/analytics/**",
-        "scripts/target/analytics-parity/**",
         "scripts/perf/analytics/**",
         "src/backend/Grimoire.Server/Infrastructure/Diagnostics/*DiagnosticEvents.Analytics.cs"
       ],

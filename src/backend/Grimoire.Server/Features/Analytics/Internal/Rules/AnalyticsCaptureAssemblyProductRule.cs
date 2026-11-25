@@ -3,7 +3,7 @@ using Grimoire.Server.Features.Contracts;
 
 namespace Grimoire.Server.Features.Analytics.Internal.Rules;
 
-/// <summary>The stored valuation statuses, Phoenix's <c>valuation_status</c> atoms.</summary>
+/// <summary>The stored <c>valuation_status</c> values.</summary>
 internal static class AnalyticsValuationStatuses
 {
     public const string Priced = "priced";
@@ -11,7 +11,7 @@ internal static class AnalyticsValuationStatuses
     public const string MissingPrice = "missing_price";
 }
 
-/// <summary>A snapshot header's six aggregates, with Phoenix's names.</summary>
+/// <summary>A snapshot header's six aggregates, named as their stored columns.</summary>
 internal sealed record AnalyticsSnapshotHeaderValues(
     decimal TotalValueUsd,
     int TotalCopies,
@@ -42,13 +42,10 @@ internal sealed record AnalyticsCaptureAssembly(
     IReadOnlyList<AnalyticsPositionValues> Positions);
 
 /// <summary>
-/// Phoenix <c>Collection.collection_stats_from_summaries/1</c> and
-/// <c>Analytics.snapshot_position_attrs/2</c> (migrate-analytics design Decision 5): the
-/// header and the positions from the same groups. The total adds the present estimates from
-/// <c>0</c>, keeping the scale <see cref="decimal"/> addition produces exactly as
-/// <c>Decimal.add/2</c> does (<c>4.9500 + 0.25</c> is <c>5.2000</c>). A group without a
-/// status counts in no status aggregate, while its position stores <c>missing_price</c>, as
-/// Phoenix does.
+/// A capture's header and positions, both from the same collection groups. The total adds
+/// the present estimates from <c>0</c>, keeping the larger scale as <see cref="decimal"/>
+/// addition does (<c>4.9500 + 0.25</c> is <c>5.2000</c>). A group without a status counts in
+/// no status aggregate, while its position stores <c>missing_price</c>.
 /// </summary>
 internal sealed class AnalyticsCaptureAssemblyProductRule : IProductRule
 {

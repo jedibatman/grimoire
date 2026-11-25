@@ -5,41 +5,41 @@ using System.Text;
 namespace Grimoire.Server.Features.Analytics.Internal.Rules;
 
 /// <summary>
-/// An Elixir <c>Decimal</c> value: a signed coefficient and a base-10 exponent, so it holds
-/// results beyond .NET <see cref="decimal"/>'s scale of 28 (<c>0.01 ÷ 7000</c> is
-/// <c>0.000001428571428571428571428571429</c>). The arithmetic ports Decimal 2.4's default
-/// context: precision 28, rounding <c>:half_up</c>, and no normalization of results, so an
-/// ideal exponent survives (<c>4.9500 ÷ 1</c> is <c>4.9500</c>). Equality is structural, as
-/// for Elixir's struct: <c>0.25</c> and <c>0.250</c> differ. A negative zero, which Elixir can
-/// hold and PostgreSQL <c>numeric</c> cannot, is not represented.
+/// A decimal in a 28-significant-digit context: a signed coefficient and a base-10 exponent,
+/// so it holds results beyond .NET <see cref="decimal"/>'s scale of 28 (<c>0.01 ÷ 7000</c> is
+/// <c>0.000001428571428571428571428571429</c>). Every arithmetic result is rounded half up to 28
+/// significant digits and is not otherwise normalized, so an ideal exponent survives
+/// (<c>4.9500 ÷ 1</c> is <c>4.9500</c>). Equality compares coefficient and exponent:
+/// <c>0.25</c> and <c>0.250</c> differ. There is no negative zero, as PostgreSQL
+/// <c>numeric</c> has none.
 /// </summary>
-internal readonly record struct ElixirDecimal(BigInteger Coefficient, int Exponent)
+internal readonly record struct ContextDecimal(BigInteger Coefficient, int Exponent)
 {
-    /// <summary>The default context's precision, in significant digits.</summary>
+    /// <summary>The context's precision, in significant digits.</summary>
     public const int Precision = 28;
 
-    /// <summary><c>Decimal.new("0")</c>.</summary>
-    public static ElixirDecimal Zero { get; } = new(BigInteger.Zero, 0);
+    /// <summary>Zero with exponent 0.</summary>
+    public static ContextDecimal Zero { get; } = new(BigInteger.Zero, 0);
 
-    private static readonly ElixirDecimal OneHundred = new(new BigInteger(100), 0);
+    private static readonly ContextDecimal OneHundred = new(new BigInteger(100), 0);
 
     public bool IsZero => Coefficient.IsZero;
 
     /// <summary>The same coefficient and exponent as the .NET value: its scale is kept.</summary>
-    public static ElixirDecimal FromDecimal(decimal value)
+    public static ContextDecimal FromDecimal(decimal value)
     {
         Span<int> bits = stackalloc int[4];
         _ = decimal.GetBits(value, bits);
         var magnitude = (new BigInteger((uint)bits[2]) << 64) | (new BigInteger((uint)bits[1]) << 32) | (uint)bits[0];
         var scale = (bits[3] >> 16) & 0xFF;
-        return new ElixirDecimal(bits[3] < 0 ? -magnitude : magnitude, -scale);
+        return new ContextDecimal(bits[3] < 0 ? -magnitude : magnitude, -scale);
     }
 
     /// <summary>
-    /// <c>Decimal.new/1</c> for finite text: an optional sign, digits with an optional
+    /// Parses finite text exactly, keeping its scale: an optional sign, digits with an optional
     /// fraction, and an optional exponent (<c>1.50</c>, <c>-0.125</c>, <c>1E+3</c>).
     /// </summary>
-    public static ElixirDecimal Parse(string text)
+    public static ContextDecimal Parse(string text)
     {
         ArgumentException.ThrowIfNullOrEmpty(text);
 
@@ -85,20 +85,19 @@ internal readonly record struct ElixirDecimal(BigInteger Coefficient, int Expone
         }
 
         var coefficient = BigInteger.Parse(digits.ToString(), NumberStyles.None, CultureInfo.InvariantCulture);
-        return new ElixirDecimal(negative ? -coefficient : coefficient, exponent);
+        return new ContextDecimal(negative ? -coefficient : coefficient, exponent);
     }
 
     /// <summary>
-    /// <c>Decimal.div/2</c> in the default context, step for step: align the coefficients,
-    /// long-divide until the dividend is exhausted at a non-negative adjustment or the
-    /// quotient reaches 29 digits, then round to 28 significant digits half up. The divisor
-    /// must not be zero.
+    /// Divides in the context: align the coefficients, long-divide until the dividend is
+    /// exhausted at a non-negative adjustment or the quotient reaches 29 digits, then round to
+    /// 28 significant digits half up. The divisor must not be zero.
     /// </summary>
-    public static ElixirDecimal Divide(ElixirDecimal numerator, ElixirDecimal denominator)
+    public static ContextDecimal Divide(ContextDecimal numerator, ContextDecimal denominator)
     {
         if (denominator.IsZero)
         {
-            throw new DivideByZeroException("Decimal.div/2 signals division_by_zero for a zero divisor.");
+            throw new DivideByZeroException("The divisor is zero.");
         }
 
         var negative = numerator.Coefficient.Sign * denominator.Coefficient.Sign < 0;
@@ -111,7 +110,7 @@ internal readonly record struct ElixirDecimal(BigInteger Coefficient, int Expone
         var divisor = BigInteger.Abs(denominator.Coefficient);
         var adjust = 0;
 
-        // div_adjust/3
+        // Scale the dividend and divisor so the first quotient digit is between 1 and 9.
         while (dividend < divisor)
         {
             dividend *= 10;
@@ -124,7 +123,7 @@ internal readonly record struct ElixirDecimal(BigInteger Coefficient, int Expone
             adjust--;
         }
 
-        // div_calc/5: repeated subtraction is a quotient and remainder.
+        // Long division, one quotient digit per step.
         var precisionLimit = BigInteger.Pow(10, Precision);
         var quotient = BigInteger.Zero;
         while (true)
@@ -148,25 +147,25 @@ internal readonly record struct ElixirDecimal(BigInteger Coefficient, int Expone
         return Context(quotient, numerator.Exponent - denominator.Exponent - adjust, negative);
     }
 
-    /// <summary><c>Decimal.mult/2</c> in the default context.</summary>
-    public static ElixirDecimal Multiply(ElixirDecimal left, ElixirDecimal right)
+    /// <summary>Multiplies in the context.</summary>
+    public static ContextDecimal Multiply(ContextDecimal left, ContextDecimal right)
     {
         var product = left.Coefficient * right.Coefficient;
         return Context(BigInteger.Abs(product), left.Exponent + right.Exponent, product.Sign < 0);
     }
 
     /// <summary>
-    /// <c>Decimal.round(value, places)</c> with the default <c>:half_up</c> mode: normalize
-    /// (strip trailing zeros, then apply the default context), round the magnitude half up (or pad with zeros) to exactly <paramref name="places"/>
-    /// fractional digits, then apply the default context.
+    /// Rounds half up to exactly <paramref name="places"/> fractional digits: strip trailing
+    /// zeros and apply the context, round the magnitude half up (or pad it with zeros) to the
+    /// places, then apply the context again.
     /// </summary>
-    public ElixirDecimal Round(int places)
+    public ContextDecimal Round(int places)
     {
         var negative = Coefficient.Sign < 0;
         var magnitude = BigInteger.Abs(Coefficient);
         var exponent = Exponent;
 
-        // normalize/1
+        // Strip trailing zeros.
         if (magnitude.IsZero)
         {
             exponent = 0;
@@ -179,8 +178,8 @@ internal readonly record struct ElixirDecimal(BigInteger Coefficient, int Expone
                 exponent++;
             }
 
-            // normalize/1 also applies the default context, so a coefficient over 28 digits
-            // is rounded half up to 28 before rounding to the places.
+            // A coefficient over 28 digits is rounded half up to 28 before rounding to the
+            // places.
             var contexted = Context(magnitude, exponent, negative);
             magnitude = BigInteger.Abs(contexted.Coefficient);
             exponent = contexted.Exponent;
@@ -199,10 +198,10 @@ internal readonly record struct ElixirDecimal(BigInteger Coefficient, int Expone
         return Context(magnitude, target, negative);
     }
 
-    /// <summary><c>Decimal.mult(value, Decimal.new("100"))</c>, the percent's scaling.</summary>
-    public ElixirDecimal TimesOneHundred() => Multiply(this, OneHundred);
+    /// <summary>The value times 100 in the context, the percent's scaling.</summary>
+    public ContextDecimal TimesOneHundred() => Multiply(this, OneHundred);
 
-    /// <summary><c>Decimal.to_string(value, :normal)</c>: plain notation, never an exponent.</summary>
+    /// <summary>Plain notation, never an exponent, with every digit of the scale.</summary>
     public override string ToString()
     {
         var digits = BigInteger.Abs(Coefficient).ToString(CultureInfo.InvariantCulture);
@@ -233,11 +232,11 @@ internal readonly record struct ElixirDecimal(BigInteger Coefficient, int Expone
     }
 
     /// <summary>
-    /// <c>context/2</c>'s precision step: a coefficient longer than 28 digits keeps its first
-    /// 28, incremented when the first dropped digit is 5 or more, and the exponent grows by
-    /// the dropped count. As in Decimal, an increment that carries to 29 digits stays.
+    /// Applies the precision: a coefficient longer than 28 digits keeps its first 28,
+    /// incremented when the first dropped digit is 5 or more, and the exponent grows by the
+    /// dropped count. An increment that carries to 29 digits stays.
     /// </summary>
-    private static ElixirDecimal Context(BigInteger magnitude, int exponent, bool negative)
+    private static ContextDecimal Context(BigInteger magnitude, int exponent, bool negative)
     {
         var digitCount = magnitude.IsZero ? 1 : magnitude.ToString(CultureInfo.InvariantCulture).Length;
         if (digitCount > Precision)
@@ -246,12 +245,12 @@ internal readonly record struct ElixirDecimal(BigInteger Coefficient, int Expone
             exponent += digitCount - Precision;
         }
 
-        return new ElixirDecimal(negative ? -magnitude : magnitude, exponent);
+        return new ContextDecimal(negative ? -magnitude : magnitude, exponent);
     }
 
     /// <summary>
     /// Drops <paramref name="dropped"/> trailing digits, adding one when the first dropped
-    /// digit is 5 or more (<c>increment?(:half_up, ...)</c>).
+    /// digit is 5 or more.
     /// </summary>
     private static BigInteger RoundHalfUp(BigInteger magnitude, int dropped)
     {

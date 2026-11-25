@@ -1,8 +1,8 @@
 namespace Grimoire.Server.Features.Analytics.Internal.Rules;
 
 /// <summary>
-/// Elixir's <c>String.trim/1</c>: the 25 Unicode <c>White_Space</c> characters. Unlike
-/// .NET's parameterless <see cref="string.Trim()"/>, it keeps U+001C through U+001F, U+180E,
+/// Trims the 25 Unicode <c>White_Space</c> characters from both ends. Unlike .NET's
+/// parameterless <see cref="string.Trim()"/>, it keeps U+001C through U+001F, U+180E,
 /// U+200B, and U+FEFF. The position-key vectors pin every member of the set and every
 /// near miss.
 /// </summary>

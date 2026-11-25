@@ -6,8 +6,7 @@ using Grimoire.Server.IntegrationTests.Persistence;
 namespace Grimoire.Server.IntegrationTests.Analytics;
 
 /// <summary>
-/// The golden vectors that <c>scripts/target/analytics-parity/reference.exs</c> writes from
-/// Phoenix's own functions into <c>tests/Fixtures/analytics</c>, and the readers the rule
+/// The expected-value vectors in <c>tests/Fixtures/analytics</c> and the readers the rule
 /// tests share. Every family's case count is pinned, so a shrunk fixture fails.
 /// </summary>
 internal static class AnalyticsVectors
@@ -53,18 +52,18 @@ internal static class AnalyticsVectors
         TryExactDecimal(text, out var value) ? value : throw new FormatException($"{text} is not an exact decimal.");
 
     /// <summary>
-    /// The decimal that holds exactly the Elixir value of <paramref name="text"/>, coefficient
-    /// and exponent, or false when .NET <see cref="decimal"/> cannot.
+    /// The decimal that holds exactly the value of <paramref name="text"/>, coefficient and
+    /// exponent, or false when .NET <see cref="decimal"/> cannot.
     /// </summary>
     public static bool TryExactDecimal(string text, out decimal value)
     {
-        var parsed = ElixirDecimal.Parse(text);
+        var parsed = ContextDecimal.Parse(text);
         return decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
-            && ElixirDecimal.FromDecimal(value) == parsed;
+            && ContextDecimal.FromDecimal(value) == parsed;
     }
 
-    /// <summary>The value as Elixir's <c>Decimal.to_string(:normal)</c> writes it, or null.</summary>
-    public static string? Normal(decimal? value) => value is { } amount ? ElixirDecimal.FromDecimal(amount).ToString() : null;
+    /// <summary>The value in plain notation with its full scale, as the vectors write it, or null.</summary>
+    public static string? Normal(decimal? value) => value is { } amount ? ContextDecimal.FromDecimal(amount).ToString() : null;
 
     private static JsonElement Load(string name)
     {

@@ -9,11 +9,10 @@ internal sealed record AnalyticsUsageMerge<T>(
     IReadOnlyList<string> ErrorSources);
 
 /// <summary>
-/// Phoenix <c>AdminLive.Index.load_usage_state/0</c>'s merge (migrate-analytics design
-/// Decision 12): product-event rows, then snapshot rows, sorted stably newest first by
-/// whole microseconds since the Unix epoch, a missing time sorting as <c>0</c>, taking 8. A
-/// <see langword="null"/> source failed: it contributes no rows, marks the merge degraded,
-/// and is named in <c>product_events</c>, <c>analytics_snapshots</c> order.
+/// The operator usage feed's merge: product-event rows, then snapshot rows, sorted stably newest
+/// first by whole microseconds since the Unix epoch, a missing time sorting as <c>0</c>, taking 8.
+/// A <see langword="null"/> source failed: it contributes no rows, marks the merge degraded, and is
+/// named in <c>product_events</c>, <c>analytics_snapshots</c> order.
 /// </summary>
 internal sealed class AnalyticsUsageMergeProductRule : IProductRule
 {
@@ -51,7 +50,7 @@ internal sealed class AnalyticsUsageMergeProductRule : IProductRule
         return new AnalyticsUsageMerge<T>(recent, errorSources.Count > 0, errorSources);
     }
 
-    /// <summary><c>DateTime.to_unix(occurred_at, :microsecond)</c>, or <c>0</c> without a time.</summary>
+    /// <summary>Whole microseconds since the Unix epoch, or <c>0</c> without a time.</summary>
     public static long SortKey(DateTimeOffset? occurredAt)
     {
         if (occurredAt is not { } value)
@@ -59,7 +58,7 @@ internal sealed class AnalyticsUsageMergeProductRule : IProductRule
             return 0;
         }
 
-        // Elixir times carry whole microseconds; drop finer ticks toward the past.
+        // Stored times carry whole microseconds; drop finer ticks toward the past.
         var ticks = value.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks;
         var (quotient, remainder) = long.DivRem(ticks, TimeSpan.TicksPerMicrosecond);
         return remainder < 0 ? quotient - 1 : quotient;
