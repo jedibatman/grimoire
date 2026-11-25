@@ -256,7 +256,7 @@ describe('analytics problem classification', () => {
 describe('playtest problem classification', () => {
   const playtest = (name: string) => `urn:grimoire:problem:playtest-${name}`
   const readiness = { ready: false, blockers: [{ code: 'ruleset_missing' }], decks: [], facts: {} }
-  const current = { sessionId: 'AAAAAAAAAAAAAAAAAAAAAA', stateHash: 'h', table: {} }
+  const current = { sessionId: 'AAAAAAAAAAAAAAAAAAAAAA', stateHash: 'h', table: {}, players: [], legalActions: [], actionLog: [] }
 
   it('classifies each playtest Problem with its members', () => {
     expect(classifyProblem(404, { type: playtest('session-not-found'), traceId })).toMatchObject({
@@ -309,6 +309,9 @@ describe('playtest problem classification', () => {
     expect(classifyProblem(422, { type: playtest('not-ready'), readiness: { ready: false } }).kind).toBe('unexpected')
     expect(classifyProblem(409, { type: playtest('stale'), staleDeckIds: [1] }).kind).toBe('unexpected')
     expect(classifyProblem(409, { type: playtest('state-conflict'), current: { sessionId: 'x' } }).kind).toBe('unexpected')
+    expect(
+      classifyProblem(409, { type: playtest('state-conflict'), current: { ...current, players: undefined } }).kind,
+    ).toBe('unexpected')
   })
 
   it('never reads a playtest 404 or 503 through the shared fallbacks', () => {

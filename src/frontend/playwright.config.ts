@@ -18,7 +18,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env['CI']),
   // Files run in parallel, each file's tests in order in one worker. Tests that share a known
   // account or a singleton job take a cross-worker lock (`withLock` in e2e/support/fixtures.ts).
-  // CI runners also host the seven servers on fewer cores; external mode is one stack this
+  // CI runners also host the nine servers on fewer cores; external mode is one stack this
   // harness cannot reconfigure, so it stays on one worker.
   fullyParallel: false,
   workers: externalMode ? 1 : process.env['CI'] ? 2 : 4,

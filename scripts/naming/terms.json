@@ -141,7 +141,12 @@
       "src/backend/Grimoire.Server/Features/Playtesting/**",
       "tests/**/Playtesting/**",
       "tests/Fixtures/playtest/**",
-      "scripts/perf/playtest/**"
+      "scripts/perf/playtest/**",
+      "src/frontend/src/features/playtest/**",
+      "src/frontend/src/api/playtest.ts",
+      "src/frontend/src/api/playtest.test.ts",
+      "src/frontend/e2e/playtest-*.e2e.ts",
+      "src/frontend/e2e/support/playtest.ts"
     ]
   },
   "exemptions": [

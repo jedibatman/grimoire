@@ -228,13 +228,16 @@ function isReadiness(value: unknown): value is PlaytestNotReadyReadiness {
   )
 }
 
-/** Enough of a session to re-render the table: its identity, state hash, and table. */
+/** Enough of a session to re-render the table: its identity, state hash, table, players, actions, and log. */
 function isConflictSession(value: unknown): value is PlaytestConflictSession {
   return (
     isRecord(value) &&
     typeof value['sessionId'] === 'string' &&
     typeof value['stateHash'] === 'string' &&
-    isRecord(value['table'])
+    isRecord(value['table']) &&
+    Array.isArray(value['players']) &&
+    Array.isArray(value['legalActions']) &&
+    Array.isArray(value['actionLog'])
   )
 }
 

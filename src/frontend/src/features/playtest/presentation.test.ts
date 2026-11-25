@@ -1,0 +1,116 @@
+import { afterEach, describe, expect, it } from 'vitest'
+
+import { playtestStorageKey, readHandle, removeHandle, writeHandle } from './handle'
+import {
+  actionChoices,
+  actionLabel,
+  canContinue,
+  capacityMessage,
+  choiceControl,
+  publishedNumbers,
+  rejectedMessage,
+  sessionOpponents,
+  stopReasonMessage,
+} from './presentation'
+import { action, card, choiceSession, deckId, inputs, mainPhase, opponentIds, sessionId } from './testing/fixtures'
+
+afterEach(() => {
+  window.sessionStorage.clear()
+})
+
+describe('playtest handle', () => {
+  it('stores exactly the deck and the session handle, and reads it back', () => {
+    writeHandle({ deckId, sessionId })
+    expect(JSON.parse(window.sessionStorage.getItem(playtestStorageKey) ?? '')).toEqual({ deckId, sessionId })
+    expect(readHandle()).toEqual({ deckId, sessionId })
+    removeHandle()
+    expect(window.sessionStorage.length).toBe(0)
+  })
+
+  it('removes an entry that is not exactly a deck UUID and a 22-character handle', () => {
+    for (const value of [
+      'not json',
+      JSON.stringify([deckId, sessionId]),
+      JSON.stringify({ deckId }),
+      JSON.stringify({ deckId, sessionId: 'short' }),
+      JSON.stringify({ deckId: 'deck', sessionId }),
+      JSON.stringify({ deckId, sessionId, opponents: [] }),
+    ]) {
+      window.sessionStorage.setItem(playtestStorageKey, value)
+      expect(readHandle()).toBeNull()
+      expect(window.sessionStorage.getItem(playtestStorageKey)).toBeNull()
+    }
+  })
+})
+
+describe('playtest presentation', () => {
+  it('maps each browser choice to its native control, and blocks a required input it cannot offer', () => {
+    expect(choiceControl(inputs.payLife)).toBe('radio')
+    expect(choiceControl(inputs.scryBottom)).toBe('radio')
+    expect(choiceControl(inputs.targetPlayer)).toBe('radio')
+    expect(choiceControl(inputs.targetObject)).toBe('select')
+    expect(choiceControl(inputs.xValue)).toBe('number')
+    expect(choiceControl(inputs.bottomHand)).toBe('none')
+    expect(actionChoices(action({ id: 'bottom_hand', type: 'bottom_hand', inputs: [inputs.bottomHand] }))).toEqual({
+      inputs: [],
+      blocked: true,
+    })
+    expect(publishedNumbers(inputs.xValue)).toEqual([0, 1, 2])
+  })
+
+  it('names actions, with an engine-bound target', () => {
+    const labels = choiceSession().legalActions.map((candidate) => actionLabel(candidate, choiceSession()))
+    expect(labels).toEqual([
+      'Play Hallowed Fountain',
+      'Activate Voltaic Key',
+      'Cast Stroke of Genius',
+      'Cast Lightning Bolt targeting Seat 2 (p2)',
+      'Put cards from your hand on the bottom',
+      'Pass priority',
+    ])
+  })
+
+  it('names a bound target permanent with its controller', () => {
+    const base = mainPhase()
+    const ring = (id: string, controllerId: string) => ({
+      card: card({ id, name: 'Sol Ring', controllerId, ownerId: controllerId, zone: 'battlefield' }),
+      power: null,
+      toughness: null,
+      keywords: [],
+      isModified: false,
+    })
+    const table = {
+      ...base,
+      players: base.players.map((player) =>
+        player.playerId === 'p2' ? { ...player, battlefield: [ring('p2:battlefield:1', 'p2')] } : player.playerId === 'p1' ? { ...player, battlefield: [ring('p1:battlefield:5', 'p1')] } : player,
+      ),
+    }
+    const bolt = action({ id: 'cast:p1:hand:2:target:p2:battlefield:1', type: 'cast_spell', objectName: 'Lightning Bolt' })
+    expect(actionLabel(bolt, table)).toBe('Cast Lightning Bolt targeting Sol Ring, controlled by Seat 2 (p2)')
+  })
+
+  it('says each stop reason, and offers Continue only after budget_exhausted', () => {
+    expect(stopReasonMessage('human_choice', 0)).toBe('Your action was applied. Your choice is next.')
+    expect(stopReasonMessage('game_over', 4)).toBe('The game is over.')
+    expect(stopReasonMessage('no_legal_actions', 1)).toBe('No seat has a legal action, so the game cannot continue.')
+    expect(stopReasonMessage('budget_exhausted', 25)).toContain('Choose Continue')
+    expect(stopReasonMessage('ai_failed', 2, 'illegal_target')).toContain('(Illegal target)')
+    expect(canContinue(mainPhase({ stopReason: 'budget_exhausted' }))).toBe(true)
+    for (const stopReason of ['human_choice', 'game_over', 'no_legal_actions', 'ai_failed', null]) {
+      expect(canContinue(mainPhase({ stopReason }))).toBe(false)
+    }
+    expect(canContinue(mainPhase({ stopReason: 'budget_exhausted', status: 'finished' }))).toBe(false)
+  })
+
+  it('words rejected reasons and capacity waits', () => {
+    expect(rejectedMessage('unexpected_action_args')).toBe('That action rejected an unexpected input.')
+    expect(rejectedMessage(null)).toBe('The rules rejected that action. Review the table and choose again.')
+    expect(capacityMessage(null)).toContain('in a minute')
+    expect(capacityMessage(60)).toContain('in a minute')
+    expect(capacityMessage(300)).toContain('in 5 minutes')
+  })
+
+  it('reads a session opponents in seat order', () => {
+    expect(sessionOpponents(mainPhase())).toEqual([...opponentIds])
+  })
+})

@@ -6,16 +6,30 @@
 // `available`, followed there by the deck catalog supplement tests/Fixtures/decks/deck-catalog.supplement.sql
 // and the collection fixture tests/Fixtures/collection/collection.v1.data.sql
 // with its two harness users, then the analytics fixture tests/Fixtures/analytics/analytics.data.sql
-// with its four premium harness users), then seven web servers: one per catalog state (absent, available, incompatible,
+// with its four premium harness users), then nine web servers: one per catalog state (absent, available, incompatible,
 // not_ready) for read-only catalog checks, one for account journeys with raised rate limits and a
-// seeded administrator, one with a low limit for `429`, and one that configures a loopback
-// upstream provider for the seeded approval journey.
+// seeded administrator, one with a low limit for `429`, one that configures a loopback
+// upstream provider for the seeded approval journey, and two for playtest journeys, which also
+// load the playtest deck supplement and the rules and banlist rows the real ingest modes write:
+// `playtest`, never restarted, and `playtest-restart`, which a test can restart (`restartServer`).
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+
+import { test } from '@playwright/test'
 
 export const repositoryRoot = resolve(import.meta.dirname, '..', '..', '..', '..')
 export const outputRoot = join(repositoryRoot, '.tmp', 'e2e')
@@ -37,14 +51,27 @@ const collectionDataFixture = join(repositoryRoot, 'tests', 'Fixtures', 'collect
  * fixture's prints.
  */
 const analyticsDataFixture = join(repositoryRoot, 'tests', 'Fixtures', 'analytics', 'analytics.data.sql')
+/**
+ * The playtest servers' own fixtures: the deck supplement (the synthetic legendary Grizzly Bears
+ * that ready decks import), loaded after the shared `available` fixtures, and the import directory
+ * the real `rules-ingest` and `banlist-ingest` modes read their files from.
+ */
+const playtestDecksSupplement = join(repositoryRoot, 'tests', 'Fixtures', 'playtest', 'playtest-decks.supplement.sql')
+const playtestImportDirectory = join(repositoryRoot, 'tests', 'Fixtures', 'playtest', 'e2e-ingest')
 const logsRoot = join(outputRoot, 'logs')
 const stateFile = join(outputRoot, 'stack.json')
 /** Cross-worker locks (`withLock` in fixtures.ts); `startStack` empties it before any test runs. */
 export const locksRoot = join(outputRoot, 'locks')
+/** Restart requests from test workers and their answers (`restartServer`); emptied by `startStack`. */
+const restartRoot = join(outputRoot, 'restart')
+/** Names the process running the restart watcher, while it runs. */
+const restartWatcherFile = join(restartRoot, 'watcher.json')
 
 const postgresImage = 'postgres:16.14-alpine'
 const containerLabel = 'grimoire.e2e=true'
 const readinessTimeoutMs = 90_000
+// The worker outwaits the stop (up to 5 s) plus readiness, so a slow restart reports its real error.
+const restartTimeoutMs = readinessTimeoutMs + 10_000
 
 export type CatalogState = 'absent' | 'available' | 'incompatible' | 'not_ready'
 
@@ -54,10 +81,15 @@ export type CatalogState = 'absent' | 'available' | 'incompatible' | 'not_ready'
  * the session a shared `storageState` would hold, and holds the seeded administrator
  * (`administratorEmail`). `rate-limited` has its own low limit for the `429` test. `providers`
  * is the only server with an upstream provider (see `loopbackProvider`), so every other server
- * keeps the default of none. The account servers do not depend on any catalog state. Each is a
- * separate origin with its own issuer and its own browser contexts.
+ * keeps the default of none. The account servers do not depend on any catalog state. `playtest`
+ * and `playtest-restart` serve playtest journeys on the `available` fixtures plus their own;
+ * only `playtest-restart` is ever restarted, so a restart ends no session a parallel test on
+ * `playtest` holds. Each is a separate origin with its own issuer and its own browser contexts.
  */
-export type ServerName = CatalogState | 'accounts' | 'rate-limited' | 'providers'
+export type ServerName = CatalogState | 'accounts' | 'rate-limited' | 'providers' | 'playtest' | 'playtest-restart'
+
+/** The one server a test can restart (`restartServer`). */
+export type RestartableServer = 'playtest-restart'
 
 export const serverEnvironment = {
   absent: 'GRIMOIRE_E2E_ABSENT_URL',
@@ -67,6 +99,8 @@ export const serverEnvironment = {
   accounts: 'GRIMOIRE_E2E_ACCOUNTS_URL',
   'rate-limited': 'GRIMOIRE_E2E_RATE_LIMITED_URL',
   providers: 'GRIMOIRE_E2E_PROVIDERS_URL',
+  playtest: 'GRIMOIRE_E2E_PLAYTEST_URL',
+  'playtest-restart': 'GRIMOIRE_E2E_PLAYTEST_RESTART_URL',
 } as const satisfies Record<ServerName, string>
 
 /**
@@ -110,6 +144,18 @@ interface ServerPlan {
   accessRequestMailsPerEmail: number | null
   approvalPreviewsPerMinute: number | null
   externalProvider: boolean
+}
+
+/** The restart-loss journey's server: `playtest`'s setup on its own database. */
+const playtestRestartPlan: ServerPlan = {
+  name: 'playtest-restart',
+  catalog: 'available',
+  database: 'grimoire_e2e_playtest_restart',
+  administrator: false,
+  accessRequestsPerMinute: raisedAccessRequestLimit,
+  accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
+  approvalPreviewsPerMinute: null,
+  externalProvider: false,
 }
 
 const serverPlans: readonly ServerPlan[] = [
@@ -183,6 +229,17 @@ const serverPlans: readonly ServerPlan[] = [
     approvalPreviewsPerMinute: raisedApprovalPreviewLimit,
     externalProvider: true,
   },
+  {
+    name: 'playtest',
+    catalog: 'available',
+    database: 'grimoire_e2e_playtest',
+    administrator: false,
+    accessRequestsPerMinute: raisedAccessRequestLimit,
+    accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
+    approvalPreviewsPerMinute: null,
+    externalProvider: false,
+  },
+  playtestRestartPlan,
 ]
 
 interface Credentials {
@@ -394,13 +451,13 @@ function connectionString(
 /**
  * The host environment minus anything that could redirect the server's configuration: no
  * inherited connection strings, `Platform__` keys (the web role and readiness poll),
- * `Catalog__` keys, `Identity__` keys (each server gets its own issuer), or hosting
- * environment.
+ * `Catalog__` keys, `Identity__` keys (each server gets its own issuer), `Playtesting__` keys
+ * (the import directory and session limits), or hosting environment.
  */
 function processEnvironment(settings: Record<string, string>): NodeJS.ProcessEnv {
   const inherited = Object.fromEntries(
     Object.entries(process.env).filter(
-      ([name]) => !/^(ConnectionStrings__|Platform__|Catalog__|Identity__|ASPNETCORE_|DOTNET_ENVIRONMENT$)/i.test(name),
+      ([name]) => !/^(ConnectionStrings__|Platform__|Catalog__|Identity__|Playtesting__|ASPNETCORE_|DOTNET_ENVIRONMENT$)/i.test(name),
     ),
   )
   // The mail preview at /dev/mailbox is Development-only, so the release build runs as Development.
@@ -408,7 +465,7 @@ function processEnvironment(settings: Record<string, string>): NodeJS.ProcessEnv
 }
 
 async function runServer(
-  mode: 'migrate' | 'promote-admin',
+  mode: 'migrate' | 'promote-admin' | 'rules-ingest' | 'banlist-ingest',
   logName: string,
   env: NodeJS.ProcessEnv,
   args: readonly string[] = [],
@@ -651,21 +708,14 @@ export function seedExternalApproval(
   return token.toString('base64url')
 }
 
-/**
- * Prepares one server on its own database and starts it: `migrate`, the catalog-state,
- * collection, and analytics fixture SQL, `promote-admin` where planned, then the web server,
- * waiting for readiness. The spawned server joins `servers` at once, so teardown stops it on any
- * failure.
- */
-async function startServer(
-  plan: ServerPlan,
-  baseUrl: string,
-  container: string,
-  port: number,
-  credentials: Credentials,
-  servers: ChildProcess[],
-): Promise<void> {
-  const settings: Record<string, string> = {
+/** The log the named server's web process writes; a restart appends to it. */
+function webLog(name: ServerName): string {
+  return join(logsRoot, `web-${name}.log`)
+}
+
+/** The settings every mode of the named server runs with: its own database as the web role, and its issuer. */
+function serverSettings(plan: ServerPlan, baseUrl: string, port: number, credentials: Credentials): Record<string, string> {
+  return {
     ConnectionStrings__Platform: connectionString(
       port,
       plan.database,
@@ -674,6 +724,101 @@ async function startServer(
     ),
     Identity__Issuer: baseUrl,
   }
+}
+
+/** The web process's settings: the server's settings plus its mail preview, rate limits, and provider. */
+function webSettings(plan: ServerPlan, settings: Record<string, string>): Record<string, string> {
+  const web: Record<string, string> = {
+    ...settings,
+    // Tests read sign-in links from the Development mail preview.
+    Identity__MailPreview__Enabled: 'true',
+  }
+  if (plan.accessRequestsPerMinute !== null) {
+    web['Identity__RateLimits__AccessRequestsPerMinute'] = String(plan.accessRequestsPerMinute)
+  }
+  if (plan.accessRequestMailsPerEmail !== null) {
+    web['Identity__RateLimits__AccessRequestMailsPerEmail'] = String(plan.accessRequestMailsPerEmail)
+  }
+  if (plan.approvalPreviewsPerMinute !== null) {
+    web['Identity__RateLimits__ExternalApprovalPreviewsPerMinute'] = String(plan.approvalPreviewsPerMinute)
+  }
+  if (plan.externalProvider) {
+    const provider = `Identity__ExternalProviders__${loopbackProvider.slug}__`
+    web[`${provider}Authority`] = loopbackProvider.authority
+    web[`${provider}ClientId`] = loopbackProvider.clientId
+    web[`${provider}Label`] = loopbackProvider.label
+  }
+  return web
+}
+
+/**
+ * Spawns the named server's web process and waits for readiness. The process takes the server's
+ * entry in `servers` at once, replacing a stopped one on a restart, so teardown stops it on any
+ * failure. A restart appends to the server's log.
+ */
+async function launchWeb(
+  plan: ServerPlan,
+  baseUrl: string,
+  settings: Record<string, string>,
+  servers: Map<ServerName, ChildProcess>,
+): Promise<void> {
+  const log = webLog(plan.name)
+  const output = openSync(log, servers.has(plan.name) ? 'a' : 'w')
+  const child = spawn('dotnet', [serverAssembly, 'web', '--urls', baseUrl], {
+    cwd: releaseRoot,
+    env: processEnvironment(webSettings(plan, settings)),
+    stdio: ['ignore', output, output],
+  })
+  closeSync(output)
+  servers.set(plan.name, child)
+
+  await waitForReadiness(baseUrl, plan.catalog, () =>
+    child.exitCode !== null || child.signalCode !== null
+      ? `The ${plan.name} server exited (${child.exitCode ?? child.signalCode}); see ${log}.`
+      : null,
+  )
+}
+
+/**
+ * Loads a playtest server's own data after the shared `available` fixtures: the playtest deck
+ * supplement as the migration role, then rules and banlist rows through the real one-shot modes.
+ * Those run as the web role, as `promote-admin` does: each runs the database guard first, and
+ * the migrate-mode rules step grants the web role its inserts on the ruleset and banlist tables.
+ */
+async function loadPlaytestData(
+  plan: ServerPlan,
+  container: string,
+  settings: Record<string, string>,
+): Promise<void> {
+  await psqlAsync(container, plan.database, 'SET ROLE e2e_migrator;\n' + readFileSync(playtestDecksSupplement, 'utf8'))
+  const env = processEnvironment({ ...settings, Playtesting__ImportDirectory: playtestImportDirectory })
+  const ingests = [
+    ['rules-ingest', ['--file', 'rules.txt', '--rules-version', 'e2e-1', '--effective-date', '2026-01-01']],
+    ['banlist-ingest', ['--file', 'banlist.json']],
+  ] as const
+  for (const [mode, args] of ingests) {
+    const ingest = await runServer(mode, `${mode}-${plan.name}`, env, args)
+    if (ingest.status !== 0) {
+      throw new Error(`${mode} for ${plan.name} exited with ${ingest.status}; see ${ingest.log}.`)
+    }
+  }
+}
+
+/**
+ * Prepares one server on its own database and starts it: `migrate`, the catalog-state,
+ * collection, and analytics fixture SQL, the playtest data on the playtest servers,
+ * `promote-admin` where planned, then the web server, waiting for readiness. The spawned server
+ * joins `servers` at once, so teardown stops it on any failure.
+ */
+async function startServer(
+  plan: ServerPlan,
+  baseUrl: string,
+  container: string,
+  port: number,
+  credentials: Credentials,
+  servers: Map<ServerName, ChildProcess>,
+): Promise<void> {
+  const settings = serverSettings(plan, baseUrl, port, credentials)
   const migrate = await runServer(
     'migrate',
     `migrate-${plan.name}`,
@@ -707,6 +852,10 @@ async function startServer(
     await psqlAsync(container, plan.database, 'SET ROLE e2e_migrator;\n' + readFileSync(analyticsDataFixture, 'utf8'))
   }
 
+  if (plan.name === 'playtest' || plan.name === 'playtest-restart') {
+    await loadPlaytestData(plan, container, settings)
+  }
+
   if (plan.administrator) {
     // A confirmed account, as a completed magic-link sign-in would leave it, promoted by the
     // real one-shot mode as the web role behind the database guard.
@@ -727,41 +876,131 @@ async function startServer(
     }
   }
 
-  const webSettings: Record<string, string> = {
-    ...settings,
-    // Tests read sign-in links from the Development mail preview.
-    Identity__MailPreview__Enabled: 'true',
-  }
-  if (plan.accessRequestsPerMinute !== null) {
-    webSettings['Identity__RateLimits__AccessRequestsPerMinute'] = String(plan.accessRequestsPerMinute)
-  }
-  if (plan.accessRequestMailsPerEmail !== null) {
-    webSettings['Identity__RateLimits__AccessRequestMailsPerEmail'] = String(plan.accessRequestMailsPerEmail)
-  }
-  if (plan.approvalPreviewsPerMinute !== null) {
-    webSettings['Identity__RateLimits__ExternalApprovalPreviewsPerMinute'] = String(plan.approvalPreviewsPerMinute)
-  }
-  if (plan.externalProvider) {
-    const provider = `Identity__ExternalProviders__${loopbackProvider.slug}__`
-    webSettings[`${provider}Authority`] = loopbackProvider.authority
-    webSettings[`${provider}ClientId`] = loopbackProvider.clientId
-    webSettings[`${provider}Label`] = loopbackProvider.label
-  }
-  const log = join(logsRoot, `web-${plan.name}.log`)
-  const output = openSync(log, 'w')
-  const child = spawn('dotnet', [serverAssembly, 'web', '--urls', baseUrl], {
-    cwd: releaseRoot,
-    env: processEnvironment(webSettings),
-    stdio: ['ignore', output, output],
-  })
-  closeSync(output)
-  servers.push(child)
+  await launchWeb(plan, baseUrl, settings, servers)
+}
 
-  await waitForReadiness(baseUrl, plan.catalog, () =>
-    child.exitCode !== null || child.signalCode !== null
-      ? `The ${plan.name} server exited (${child.exitCode ?? child.signalCode}); see ${log}.`
-      : null,
-  )
+interface RestartOutcome {
+  ok: boolean
+  message: string
+}
+
+interface RestartWatcher {
+  /** Stops polling and waits for a restart in progress, which then fails any queued request. */
+  stop: () => Promise<void>
+}
+
+/**
+ * Runs in global setup, which owns the server processes: polls `restartRoot` for the
+ * `<nonce>.request` files `restartServer` writes, runs `restart` for each, one at a time, and
+ * answers each with a `<nonce>.done` file holding a `RestartOutcome`. While it runs,
+ * `restartWatcherFile` names its process, so a request with no live watcher fails at once.
+ */
+function watchRestarts(server: RestartableServer, restart: () => Promise<void>): RestartWatcher {
+  let queue = Promise.resolve()
+  let stopping = false
+  const answer = (nonce: string, outcome: RestartOutcome) => {
+    const done = join(restartRoot, `${nonce}.done`)
+    writeFileSync(`${done}.part`, JSON.stringify(outcome))
+    renameSync(`${done}.part`, done)
+  }
+  const handle = async (nonce: string, requested: string) => {
+    if (stopping) {
+      answer(nonce, { ok: false, message: 'the stack is stopping' })
+    } else if (requested !== server) {
+      answer(nonce, { ok: false, message: `only the ${server} server can restart (asked for "${requested}")` })
+    } else {
+      try {
+        await restart()
+        answer(nonce, { ok: true, message: `restarted ${server}` })
+      } catch (error) {
+        answer(nonce, { ok: false, message: error instanceof Error ? error.message : String(error) })
+      }
+    }
+  }
+  const poll = () => {
+    let names: string[]
+    try {
+      names = readdirSync(restartRoot)
+    } catch {
+      return
+    }
+    for (const name of names.filter((candidate) => candidate.endsWith('.request')).sort()) {
+      const path = join(restartRoot, name)
+      let requested: string
+      try {
+        requested = readFileSync(path, 'utf8').trim()
+        rmSync(path)
+      } catch {
+        continue
+      }
+      const nonce = name.slice(0, -'.request'.length)
+      queue = queue.then(() => handle(nonce, requested))
+    }
+  }
+  mkdirSync(restartRoot, { recursive: true })
+  writeFileSync(restartWatcherFile, JSON.stringify({ pid: process.pid }))
+  const timer = setInterval(poll, 200)
+  timer.unref()
+  return {
+    stop: async () => {
+      stopping = true
+      clearInterval(timer)
+      rmSync(restartWatcherFile, { force: true })
+      await queue
+    },
+  }
+}
+
+/** True when this run's restart watcher is running: its file exists and names a live process. */
+function restartWatcherRunning(): boolean {
+  try {
+    const { pid } = JSON.parse(readFileSync(restartWatcherFile, 'utf8')) as { pid: number }
+    // Signal 0 checks only that the process exists.
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Restarts the named server from a test worker, for the restart-loss journey: global setup stops
+ * its web process and starts a fresh one with the same settings, port, and database, then waits
+ * for readiness. Every in-process playtest session on it is lost; the database, and so the
+ * browser's sign-in, is kept. Requests from several workers run one at a time. Call it only inside
+ * a test: it raises the test's timeout by the longest a restart may take, as `withLock` does for
+ * its wait. Fails at once without this suite's own running stack (external mode, or a stale one).
+ */
+export async function restartServer(name: RestartableServer): Promise<void> {
+  if (!process.env[serverEnvironment[name]] || !restartWatcherRunning()) {
+    throw new Error(`No running e2e stack with a ${name} server; restartServer needs the suite's own stack.`)
+  }
+  const info = test.info()
+  if (info.timeout > 0) {
+    info.setTimeout(info.timeout + restartTimeoutMs)
+  }
+
+  const nonce = randomUUID()
+  const request = join(restartRoot, `${nonce}.request`)
+  const done = join(restartRoot, `${nonce}.done`)
+  // Written beside the request name and renamed, so the watcher never reads a partial file.
+  writeFileSync(`${request}.part`, name)
+  renameSync(`${request}.part`, request)
+
+  const deadline = Date.now() + restartTimeoutMs
+  while (Date.now() < deadline) {
+    if (existsSync(done)) {
+      const outcome = JSON.parse(readFileSync(done, 'utf8')) as RestartOutcome
+      rmSync(done, { force: true })
+      if (!outcome.ok) {
+        throw new Error(`Restarting the ${name} server failed: ${outcome.message}; see ${webLog(name)}.`)
+      }
+      return
+    }
+    await delay(250)
+  }
+  rmSync(request, { force: true })
+  throw new Error(`The ${name} server did not restart within ${String(restartTimeoutMs / 1000)} s; see ${webLog(name)}.`)
 }
 
 /** Builds the full stack and returns the teardown. On any failure it cleans up and rethrows. */
@@ -777,12 +1016,14 @@ export async function startStack(): Promise<Teardown> {
 
   mkdirSync(logsRoot, { recursive: true })
   rmSync(locksRoot, { recursive: true, force: true })
+  rmSync(restartRoot, { recursive: true, force: true })
   removeStaleContainer()
 
-  const servers: ChildProcess[] = []
+  const servers = new Map<ServerName, ChildProcess>()
   let container: string | null = null
+  let watcher: RestartWatcher | null = null
   const cleanUpSync = () => {
-    for (const child of servers) {
+    for (const child of servers.values()) {
       child.kill('SIGKILL')
     }
     if (container) {
@@ -793,7 +1034,9 @@ export async function startStack(): Promise<Teardown> {
 
   const teardown: Teardown = async () => {
     process.removeListener('exit', cleanUpSync)
-    await Promise.all(servers.map(stopServer))
+    // First, so no restart spawns a server after the others are stopped.
+    await watcher?.stop()
+    await Promise.all([...servers.values()].map(stopServer))
     if (container && !removeContainer(container)) {
       // Keep stack.json so the next run removes the container before starting.
       throw new Error(`Could not remove the e2e container ${container}; it is recorded in ${stateFile}.`)
@@ -853,7 +1096,7 @@ export async function startStack(): Promise<Teardown> {
       baseUrls.set(plan.name, baseUrl)
     }
 
-    // Each server has its own database, so the seven set up and start at once. Every task runs
+    // Each server has its own database, so the nine set up and start at once. Every task runs
     // to its end before the first failure is rethrown, so none spawns a server after teardown.
     const started = await Promise.allSettled(
       serverPlans.map((plan) => startServer(plan, baseUrls.get(plan.name) ?? '', running, port, credentials, servers)),
@@ -868,6 +1111,17 @@ export async function startStack(): Promise<Teardown> {
     for (const plan of serverPlans) {
       process.env[serverEnvironment[plan.name]] = baseUrls.get(plan.name)
     }
+
+    // The restart-loss journey's server: stop its process, then start a fresh one in its place.
+    const restartUrl = baseUrls.get(playtestRestartPlan.name) ?? ''
+    const restartSettings = serverSettings(playtestRestartPlan, restartUrl, port, credentials)
+    watcher = watchRestarts('playtest-restart', async () => {
+      const previous = servers.get(playtestRestartPlan.name)
+      if (previous !== undefined) {
+        await stopServer(previous)
+      }
+      await launchWeb(playtestRestartPlan, restartUrl, restartSettings, servers)
+    })
   } catch (error) {
     // Report the setup failure even when cleanup also fails.
     await teardown().catch((cleanupError: unknown) => console.error(cleanupError))
