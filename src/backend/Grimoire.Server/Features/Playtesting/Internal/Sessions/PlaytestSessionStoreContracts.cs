@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Grimoire.Server.Features.Playtesting.Internal.Sessions;
 
 /// <summary>
@@ -75,7 +77,16 @@ internal sealed record PlaytestSessionSnapshot<TState>(
     TState State,
     DateTimeOffset CreatedAt,
     DateTimeOffset LastTouchedAt)
-    where TState : class, IPlaytestStoredState;
+    where TState : class, IPlaytestStoredState
+{
+    /// <summary>Prints only the two times: the handle, the owner, and the state never reach a string.</summary>
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append("CreatedAt = ").Append(CreatedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture))
+            .Append(", LastTouchedAt = ").Append(LastTouchedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        return true;
+    }
+}
 
 /// <summary>The answer of a registration.</summary>
 internal abstract record PlaytestRegistration<TState>

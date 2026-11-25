@@ -1,4 +1,6 @@
 using Grimoire.Server.Infrastructure.Persistence;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Grimoire.Server.Features.Playtesting.Internal.Sessions;
 
@@ -17,6 +19,18 @@ internal static class PlaytestSessionsRegistration
         {
             return services;
         }
+
+        services.TryAddSingleton(TimeProvider.System);
+        services
+            .AddOptions<PlaytestSessionOptions>()
+            .BindConfiguration(PlaytestSessionOptions.SectionName)
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<PlaytestSessionOptions>, PlaytestSessionOptionsValidator>();
+
+        // By implementation type, never a factory, so the registration names the store.
+        services.AddSingleton<PlaytestSessionSweepTargets>();
+        services.AddSingleton(typeof(IPlaytestSessionStore<>), typeof(PlaytestSessionStore<>));
+        services.AddHostedService<PlaytestSessionSweeper>();
 
         return services;
     }
