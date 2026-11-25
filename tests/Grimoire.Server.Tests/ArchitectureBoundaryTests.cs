@@ -10,6 +10,8 @@ using ArchUnitNET.Loader;
 using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.Extensions.DependencyInjection;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
 using MisplacedFeatureImplementation = Grimoire.Server.Features.ArchitectureProbe.MisplacedFeatureImplementation;
 using MisplacedProbeProductRule = Grimoire.Server.Features.ArchitectureProbe.Contracts.MisplacedProbeProductRule;
@@ -56,6 +58,25 @@ public sealed class ArchitectureBoundaryTests
     private static readonly string[] AnalyticsInternalAreas =
         ["Capture", "Dashboard", "Entitlement", "Events", "Http", "Jobs", "Persistence", "Rules", "Usage"];
 
+    private const string PlaytestingNamespace = $"{FeatureNamespace}.Playtesting";
+    private const string PlaytestingInternal = $"{PlaytestingNamespace}.Internal";
+
+    /// <summary>The Playtesting internal areas.</summary>
+    private static readonly string[] PlaytestingInternalAreas =
+        ["Adapter", "Banlists", "Commands", "Coverage", "Game", "Http", "Persistence", "Readiness", "Sessions", "Start"];
+
+    /// <summary>The two banlist tables: the one pair two feature contexts may both map.</summary>
+    private static readonly string[] BanlistTables = ["mtg_banlist_entries", "mtg_banlist_snapshots"];
+
+    /// <summary>The contexts that may map the banlist tables: Decks owns them and reads; Playtesting only inserts.</summary>
+    private static readonly string[] BanlistContexts =
+        [$"{FeatureNamespace}.Decks.Internal.Persistence.DecksDbContext", $"{PlaytestingInternal}.Persistence.PlaytestingDbContext"];
+
+    /// <summary>The members the banlist writer may call on a banlist entity type's context and sets.</summary>
+    private static readonly string[] BanlistInsertMethods = ["Add", "AddAsync", "AddRange", "AddRangeAsync", "Set"];
+    private static readonly string[] ChangeTrackingMethods =
+        ["Update", "UpdateRange", "Remove", "RemoveRange", "Attach", "AttachRange", "Entry"];
+
     /// <summary>The Collection internal areas.</summary>
     private static readonly string[] CollectionInternalAreas = ["Http", "Mutation", "Persistence", "Reading", "Rules"];
 
@@ -64,8 +85,8 @@ public sealed class ArchitectureBoundaryTests
     /// </summary>
     private static readonly string[] CatalogInternalAreas =
         [
-            "Admin", "DeckSupport", "Http", "Ingestion", "Jobs", "Persistence", "Pricing", "Reading", "Rules", "Scryfall", "Seed",
-            "Signals", "Summaries", "Symbology"
+            "Admin", "DeckSupport", "Http", "Ingestion", "Jobs", "Persistence", "Pricing", "PlaytestSupport", "Reading", "Rules", "Scryfall",
+            "Seed", "Signals", "Summaries", "Symbology"
         ];
 
     /// <summary>Ambient clock reads that bypass the injected <see cref="TimeProvider"/>.</summary>
@@ -254,6 +275,7 @@ public sealed class ArchitectureBoundaryTests
     [InlineData("Collection")]
     [InlineData("Analytics")]
     [InlineData("Decks")]
+    [InlineData("Playtesting")]
     public void FeatureInternalsNeverUseTheReadOnlyConnection(string feature)
     {
         const string readOnlyConnectionType = "Grimoire.Server.Infrastructure.Persistence.ReadOnlyConnection";
@@ -622,6 +644,227 @@ public sealed class ArchitectureBoundaryTests
             .Because("no other feature reads analytics data");
 
         Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
+    }
+
+    [Fact]
+    public void PlaytestingInternalsFollowTheDesignLayout()
+    {
+        var playtestingTypes = ServerAssembly
+            .GetTypes()
+            .Where(static type => !type.IsNested && IsNamespaceWithin(type.Namespace, PlaytestingNamespace))
+            .ToArray();
+
+        Assert.NotEmpty(playtestingTypes);
+        Assert.Empty(playtestingTypes
+            .Where(static type => !IsPlaytestingLayoutPlacement(
+                type.Namespace,
+                typeof(IFeatureModule).IsAssignableFrom(type)))
+            .Select(static type => type.FullName));
+        Assert.False(IsPlaytestingLayoutPlacement(PlaytestingInternal, isFeatureModule: false));
+        Assert.False(IsPlaytestingLayoutPlacement($"{PlaytestingNamespace}.Contracts", isFeatureModule: false));
+        Assert.False(IsPlaytestingLayoutPlacement($"{PlaytestingInternal}.Simulation", isFeatureModule: false));
+        Assert.True(IsPlaytestingLayoutPlacement($"{PlaytestingInternal}.Sessions", isFeatureModule: false));
+        Assert.Empty(FindProductRuleConventionViolations(ServerAssembly
+            .GetTypes()
+            .Where(static type => IsNamespaceWithin(type.Namespace, PlaytestingNamespace))));
+    }
+
+    /// <summary>
+    /// Playtesting reaches the caller, decks, and the catalog only through their published
+    /// contracts, and never reads another feature's tables through its context.
+    /// </summary>
+    [Theory]
+    [InlineData("Accounts")]
+    [InlineData("Analytics")]
+    [InlineData("Catalog")]
+    [InlineData("Collection")]
+    [InlineData("Decks")]
+    [InlineData("Operations")]
+    public void PlaytestingNeverDependsOnAnotherFeaturesInternals(string feature)
+    {
+        var playtesting = Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern(PlaytestingNamespace));
+        Assert.NotEmpty(playtesting.GetObjects(ServerArchitecture));
+        Assert.NotEmpty(FeatureInternals(feature).GetObjects(ServerArchitecture));
+
+        var rule = Types()
+            .That()
+            .Are(playtesting)
+            .Should()
+            .NotDependOnAny(FeatureInternals(feature))
+            .Because($"Playtesting reaches {feature} only through its contracts");
+
+        Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
+    }
+
+    /// <summary>
+    /// Playtesting publishes no contract and nothing depends on it: the composition root
+    /// reaches its module only through reflection.
+    /// </summary>
+    [Fact]
+    public void NothingDependsOnPlaytesting()
+    {
+        var playtesting = Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern(PlaytestingNamespace));
+        Assert.NotEmpty(playtesting.GetObjects(ServerArchitecture));
+        Assert.DoesNotContain(
+            ServerAssembly.GetTypes(),
+            static type => IsNamespaceWithin(type.Namespace, $"{PlaytestingNamespace}.Contracts"));
+
+        var rule = Types()
+            .That()
+            .AreNot(playtesting)
+            .Should()
+            .NotDependOnAny(playtesting)
+            .Because("no other feature reads playtesting state");
+
+        Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
+    }
+
+    /// <summary>
+    /// Sessions live in the memory of the one <c>web</c> process: the worker, <c>migrate</c>,
+    /// and every one-shot mode register neither the session store nor anything else of the
+    /// sessions area, so none of them can host a session.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(NonWebRuntimeModes))]
+    public void OnlyTheWebModeRegistersThePlaytestSessionStore(RuntimeMode mode)
+    {
+        Assert.NotNull(ServerAssembly.GetType($"{PlaytestingInternal}.Sessions.IPlaytestSessionStore`1"));
+
+        var registered = PlaytestSessionsServices(new RuntimeModeRegistration(mode, DocumentGeneration: false));
+
+        Assert.Empty(registered);
+    }
+
+    /// <summary>
+    /// Once the session store exists, the <c>web</c> mode registers it, so the rule above is
+    /// never satisfied by a store that no mode registers.
+    /// </summary>
+    [Fact]
+    public void TheWebModeRegistersThePlaytestSessionStoreOnceItExists()
+    {
+        var storeContract = ServerAssembly.GetType($"{PlaytestingInternal}.Sessions.IPlaytestSessionStore`1", throwOnError: true)!;
+        var stores = ServerAssembly
+            .GetTypes()
+            .Where(type => type is { IsClass: true, IsAbstract: false } &&
+                           type.GetInterfaces().Any(contract => contract.IsGenericType &&
+                                                                contract.GetGenericTypeDefinition() == storeContract))
+            .Select(static type => (type.IsGenericType ? type.GetGenericTypeDefinition() : type).FullName!)
+            .ToArray();
+
+        var registered = PlaytestSessionsServices(new RuntimeModeRegistration(RuntimeMode.Web, DocumentGeneration: false));
+
+        Assert.All(stores, store => Assert.Contains(store, registered));
+    }
+
+    public static TheoryData<RuntimeMode> NonWebRuntimeModes() =>
+        [.. System.Enum.GetValues<RuntimeMode>().Where(static mode => mode != RuntimeMode.Web)];
+
+    /// <summary>
+    /// A feature context maps only its own tables, with one exception: the two banlist tables,
+    /// which the Decks context (their owner, which reads them) and the Playtesting context (the
+    /// insert-only writer) both map, and no other context does. Once the Playtesting context
+    /// exists it maps exactly the two ruleset tables and the two banlist tables.
+    /// </summary>
+    [Fact]
+    public void FeatureContextsShareOnlyTheBanlistTablesBetweenDecksAndPlaytesting()
+    {
+        var contexts = ServerAssembly
+            .GetTypes()
+            .Where(static type => typeof(DbContext).IsAssignableFrom(type) && !type.IsAbstract &&
+                                  GetFeatureName(type.Namespace) is not null)
+            .ToArray();
+        Assert.Contains(contexts, static context => context.FullName == BanlistContexts[0]);
+
+        var tablesByContext = contexts.ToDictionary(static context => context.FullName!, MappedTables, StringComparer.Ordinal);
+        var shared = tablesByContext
+            .SelectMany(static pair => pair.Value.Select(table => (Table: table, Context: pair.Key)))
+            .GroupBy(static entry => entry.Table, StringComparer.Ordinal)
+            .Where(static group => group.Count() > 1)
+            .ToDictionary(
+                static group => group.Key,
+                static group => group.Select(static entry => entry.Context).Order(StringComparer.Ordinal).ToArray(),
+                StringComparer.Ordinal);
+
+        Assert.Subset(BanlistTables.ToHashSet(StringComparer.Ordinal), shared.Keys.ToHashSet(StringComparer.Ordinal));
+        Assert.All(shared.Values, static sharers => Assert.Equal(BanlistContexts, sharers));
+        Assert.Superset(BanlistTables.ToHashSet(StringComparer.Ordinal), tablesByContext[BanlistContexts[0]].ToHashSet(StringComparer.Ordinal));
+
+        if (tablesByContext.TryGetValue(BanlistContexts[1], out var playtestingTables))
+        {
+            Assert.Equal(
+                ["mtg_banlist_entries", "mtg_banlist_snapshots", "mtg_rule_entries", "mtg_rulesets"],
+                playtestingTables.Order(StringComparer.Ordinal));
+        }
+    }
+
+    /// <summary>
+    /// Playtesting only ever inserts banlist rows: outside the context's own mapping, only a
+    /// type in the <c>Banlists</c> area touches a banlist entity type, and only by building
+    /// rows and adding them to the context; no LINQ query, <c>Find</c>, <c>Update</c>,
+    /// <c>Remove</c>, attach, or raw SQL reaches either banlist table. Every banlist read goes
+    /// through the published Decks reader.
+    /// </summary>
+    [Fact]
+    public void PlaytestingOnlyInsertsBanlistRows()
+    {
+        var playtestingTypes = ServerAssembly
+            .GetTypes()
+            .Where(static type => IsNamespaceWithin(type.Namespace, PlaytestingNamespace))
+            .ToArray();
+        var entityTypes = playtestingTypes
+            .Where(static type => typeof(DbContext).IsAssignableFrom(type) && !type.IsAbstract)
+            .SelectMany(BanlistEntityTypes)
+            .ToHashSet();
+
+        var violations = FindBanlistUseViolations(
+            playtestingTypes,
+            entityTypes,
+            static owner => IsNamespaceWithin(owner.Namespace, $"{PlaytestingInternal}.Banlists"),
+            static owner => IsNamespaceWithin(owner.Namespace, $"{PlaytestingInternal}.Persistence") && IsEntityMapping(owner));
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void BanlistUseProbesAreRejected()
+    {
+        var probeTypes = NestedTypes(typeof(BanlistUseProbe)).Prepend(typeof(BanlistUseProbe)).ToArray();
+
+        var violations = FindBanlistUseViolations(
+            probeTypes,
+            [typeof(BanlistUseProbe.ProbeBanlistRow)],
+            static owner => owner.Name.EndsWith("Writer", StringComparison.Ordinal),
+            IsEntityMapping);
+
+        Assert.Equal(
+            [
+                "DetachedWriter calls DbContext.Find",
+                "DetachedWriter calls DbContext.Remove",
+                "DetachedWriter calls DbContext.Update",
+                "FindingWriter calls DbSet`1.Find",
+                "ListingWriter calls Enumerable.ToList",
+                "ListingWriter calls List`1..ctor",
+                "ListingWriter calls List`1.AddRange",
+                "MappingNeighbour calls Expression.Lambda",
+                "MappingNeighbour calls ProbeContext.get_Rows",
+                "MappingNeighbour calls Queryable.Any",
+                "MappingNeighbour calls Queryable.Where",
+                "QueryingWriter calls Expression.Lambda",
+                "QueryingWriter calls Queryable.Count",
+                "QueryingWriter calls Queryable.Where",
+                "RawSqlWriter queries mtg_banlist_entries",
+                "RemovingWriter calls DbContext.Remove",
+                "UpdatingWriter calls DbSet`1.Update",
+                "Viewer calls DbSet`1.Add",
+                "Viewer calls ProbeBanlistRow..ctor",
+                "Viewer calls ProbeBanlistRow.get_Id",
+                "Viewer calls ProbeContext.get_Rows"
+            ],
+            violations);
     }
 
     /// <summary>Catalog never depends on Collection: the dependency runs one way.</summary>
@@ -1080,6 +1323,224 @@ public sealed class ArchitectureBoundaryTests
         return AnalyticsInternalAreas.Any(area => IsNamespaceWithin(namespaceName, $"{AnalyticsInternal}.{area}"));
     }
 
+    private static bool IsPlaytestingLayoutPlacement(string? namespaceName, bool isFeatureModule)
+    {
+        if (namespaceName is not null && namespaceName.Equals(PlaytestingInternal, StringComparison.Ordinal))
+        {
+            return isFeatureModule;
+        }
+
+        return PlaytestingInternalAreas.Any(area => IsNamespaceWithin(namespaceName, $"{PlaytestingInternal}.{area}"));
+    }
+
+    /// <summary>
+    /// The service registrations of the playtesting sessions area that the playtesting module
+    /// makes for <paramref name="mode"/>: any service or implementation in that area.
+    /// </summary>
+    private static string[] PlaytestSessionsServices(RuntimeModeRegistration mode)
+    {
+        var moduleType = ServerAssembly.GetType($"{PlaytestingInternal}.PlaytestingModule", throwOnError: true)!;
+        var module = (IFeatureModule)Activator.CreateInstance(moduleType, nonPublic: true)!;
+        var services = new ServiceCollection();
+        services.AddSingleton(mode);
+        module.AddServices(services);
+
+        return services
+            .Where(static descriptor => descriptor.ServiceType != typeof(RuntimeModeRegistration))
+            .SelectMany(static descriptor => new[]
+            {
+                descriptor.ServiceType,
+                descriptor.IsKeyedService ? descriptor.KeyedImplementationType : descriptor.ImplementationType,
+                descriptor.IsKeyedService ? descriptor.KeyedImplementationInstance?.GetType() : descriptor.ImplementationInstance?.GetType()
+            })
+            .OfType<ReflectionType>()
+            .SelectMany(ExpandType)
+            .Where(static type => IsNamespaceWithin(type.Namespace, $"{PlaytestingInternal}.Sessions"))
+            .Select(static type => (type.IsGenericType ? type.GetGenericTypeDefinition() : type).FullName ?? type.Name)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    /// <summary>A context's model, built on the PostgreSQL provider without connecting.</summary>
+    private static Microsoft.EntityFrameworkCore.Metadata.IModel BuildModel(ReflectionType contextType)
+    {
+        var builder = (DbContextOptionsBuilder)Activator.CreateInstance(typeof(DbContextOptionsBuilder<>).MakeGenericType(contextType))!;
+        builder.UseNpgsql("Host=architecture.invalid;Database=architecture");
+        using var context = (DbContext)Activator.CreateInstance(contextType, builder.Options)!;
+        return context.Model;
+    }
+
+    /// <summary>The unqualified names of the tables a context maps.</summary>
+    private static string[] MappedTables(ReflectionType contextType) =>
+        [.. BuildModel(contextType)
+            .GetEntityTypes()
+            .Select(static entity => entity.GetTableName())
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)];
+
+    /// <summary>The entity types a context maps onto the two banlist tables.</summary>
+    private static IEnumerable<ReflectionType> BanlistEntityTypes(ReflectionType contextType) =>
+        BuildModel(contextType)
+            .GetEntityTypes()
+            .Where(static entity => BanlistTables.Contains(entity.GetTableName(), StringComparer.Ordinal))
+            .Select(static entity => entity.ClrType);
+
+    /// <summary>A context or an entity type configuration: the only mapping code.</summary>
+    private static bool IsEntityMapping(ReflectionType owner) =>
+        typeof(DbContext).IsAssignableFrom(owner) ||
+        owner.GetInterfaces().Any(static contract => contract.IsGenericType &&
+                                                     contract.GetGenericTypeDefinition() == typeof(IEntityTypeConfiguration<>));
+
+    /// <summary>
+    /// A member of <see cref="List{T}"/> the writer may build rows with: the empty or sized
+    /// constructor, <c>Add</c>, <c>Count</c>, and enumeration. Members that take a sequence,
+    /// which could drain a context's set, are not among them.
+    /// </summary>
+    private static bool IsRowListBuild(ReflectionType declaring, MethodBase callee)
+    {
+        if (!declaring.IsGenericType)
+        {
+            return false;
+        }
+
+        if (declaring.DeclaringType is { IsGenericType: true } outer && outer.GetGenericTypeDefinition() == typeof(List<>))
+        {
+            return true;
+        }
+
+        return declaring.GetGenericTypeDefinition() == typeof(List<>) &&
+               (callee is ConstructorInfo constructor
+                   ? constructor.GetParameters().All(static parameter => parameter.ParameterType == typeof(int))
+                   : callee.Name is "Add" or "get_Count" or "GetEnumerator");
+    }
+
+    /// <summary>
+    /// Every use of a banlist entity type outside the mapping and the insert-only writer:
+    /// each member a method body references whose declaring type or generic arguments involve
+    /// an entity type, unless the owner is the mapping, or the owner is the writer and the
+    /// member builds a row, reads a context's set, or adds to it; and each string literal that
+    /// names a banlist table where a statement queries it, other than a grant.
+    /// </summary>
+    private static string[] FindBanlistUseViolations(
+        IEnumerable<ReflectionType> types,
+        IReadOnlyCollection<ReflectionType> entityTypes,
+        Func<ReflectionType, bool> isWriter,
+        Func<ReflectionType, bool> isMapping)
+    {
+        const BindingFlags declared = BindingFlags.Public | BindingFlags.NonPublic |
+                                      BindingFlags.Instance | BindingFlags.Static |
+                                      BindingFlags.DeclaredOnly;
+        var violations = new SortedSet<string>(StringComparer.Ordinal);
+        var typeList = types.ToArray();
+
+        foreach (var type in typeList)
+        {
+            var owner = type;
+            while (owner.DeclaringType is not null && IsCompilerGenerated(owner))
+            {
+                owner = owner.DeclaringType;
+            }
+
+            if (isMapping(owner) || entityTypes.Contains(owner))
+            {
+                continue;
+            }
+
+            var methods = type.GetMethods(declared).Cast<MethodBase>().Concat(type.GetConstructors(declared));
+            foreach (var method in methods)
+            {
+                var il = method.GetMethodBody()?.GetILAsByteArray();
+                if (il is null)
+                {
+                    continue;
+                }
+
+                foreach (var token in MethodTokens(il))
+                {
+                    MethodBase? callee;
+                    try
+                    {
+                        callee = method.Module.ResolveMethod(
+                            token,
+                            type.IsGenericType ? type.GetGenericArguments() : null,
+                            method.IsGenericMethod ? method.GetGenericArguments() : null);
+                    }
+                    catch (ArgumentException)
+                    {
+                        continue;
+                    }
+
+                    if (callee?.DeclaringType is not { } declaring)
+                    {
+                        continue;
+                    }
+
+                    var tracks = typeof(DbContext).IsAssignableFrom(declaring) ||
+                                 declaring is { IsGenericType: true } && declaring.GetGenericTypeDefinition() == typeof(DbSet<>);
+                    if (tracks && !callee.IsGenericMethod &&
+                        (ChangeTrackingMethods.Contains(callee.Name, StringComparer.Ordinal) ||
+                         callee.Name is "Find" or "FindAsync" && typeof(DbContext).IsAssignableFrom(declaring)))
+                    {
+                        violations.Add($"{owner.Name} calls {declaring.Name}.{callee.Name}");
+                        continue;
+                    }
+
+                    var involved = ExpandType(declaring)
+                        .Concat(callee.IsGenericMethod ? callee.GetGenericArguments().SelectMany(ExpandType) : [])
+                        .Concat(callee is MethodInfo info ? ExpandType(info.ReturnType) : []);
+                    if (!involved.Any(entityTypes.Contains))
+                    {
+                        continue;
+                    }
+
+                    var builds = entityTypes.Contains(declaring);
+                    var readsSet = callee is MethodInfo { IsSpecialName: true } getter &&
+                                   getter.Name.StartsWith("get_", StringComparison.Ordinal) &&
+                                   typeof(DbContext).IsAssignableFrom(declaring);
+                    var adds = BanlistInsertMethods.Contains(callee.Name, StringComparer.Ordinal) &&
+                               (typeof(DbContext).IsAssignableFrom(declaring) ||
+                                declaring is { IsGenericType: true } && declaring.GetGenericTypeDefinition() == typeof(DbSet<>));
+                    if (!isWriter(owner) || !(builds || readsSet || adds || IsRowListBuild(declaring, callee)))
+                    {
+                        violations.Add($"{owner.Name} calls {declaring.Name}.{callee.Name}");
+                    }
+                }
+            }
+        }
+
+        foreach (var (type, _, text) in StringLiterals(typeList))
+        {
+            var statement = text.TrimStart();
+            if (statement.StartsWith("GRANT ", StringComparison.OrdinalIgnoreCase) ||
+                statement.StartsWith("REVOKE ", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var owner = type;
+            while (owner.DeclaringType is not null && IsCompilerGenerated(owner))
+            {
+                owner = owner.DeclaringType;
+            }
+
+            foreach (Match match in QueriedTable.Matches(text))
+            {
+                var table = match.Groups["table"].Value;
+                if (BanlistTables.Contains(table, StringComparer.OrdinalIgnoreCase))
+                {
+                    violations.Add($"{owner.Name} queries {table}");
+                }
+            }
+        }
+
+        return [.. violations];
+    }
+
+    private static bool IsCompilerGenerated(ReflectionType type) =>
+        type.Name.StartsWith('<') ||
+        type.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), inherit: false);
+
     private static bool IsCatalogLayoutPlacement(string? namespaceName, bool isFeatureModule)
     {
         if (namespaceName is not null && namespaceName.Equals(CatalogInternal, StringComparison.Ordinal))
@@ -1536,5 +1997,120 @@ public sealed class ArchitectureBoundaryTests
         }
 
         public static DateTimeOffset Injected(TimeProvider time) => time.GetUtcNow();
+    }
+
+    /// <summary>
+    /// Deliberate banlist uses for the insert-only rule to find, beside the inserts it allows;
+    /// never run.
+    /// </summary>
+    private static class BanlistUseProbe
+    {
+        internal sealed class ProbeBanlistRow
+        {
+            public Guid Id { get; set; }
+        }
+
+        internal sealed class ProbeContext(DbContextOptions<ProbeContext> options) : DbContext(options)
+        {
+            public DbSet<ProbeBanlistRow> Rows => Set<ProbeBanlistRow>();
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+                modelBuilder.Entity<ProbeBanlistRow>().ToTable("mtg_banlist_entries");
+        }
+
+        internal static class InsertingWriter
+        {
+            public static async Task InsertAsync(ProbeContext context)
+            {
+                context.Rows.Add(new ProbeBanlistRow { Id = Guid.Empty });
+                context.AddRange(new ProbeBanlistRow(), new ProbeBanlistRow());
+                var rows = new List<ProbeBanlistRow>();
+                foreach (var id in (Guid[])[Guid.Empty])
+                {
+                    rows.Add(new ProbeBanlistRow { Id = id });
+                }
+
+                foreach (var row in rows)
+                {
+                    context.Rows.Add(row);
+                }
+
+                context.Rows.AddRange(rows);
+                await context.SaveChangesAsync();
+            }
+
+            public static string Grant() => "GRANT INSERT ON TABLE public.mtg_banlist_entries TO \"web\"";
+        }
+
+        internal static class QueryingWriter
+        {
+            public static int Count(ProbeContext context) => context.Rows.Where(static row => row.Id != Guid.Empty).Count();
+        }
+
+        internal static class ListingWriter
+        {
+            public static List<ProbeBanlistRow> List(ProbeContext context) => context.Rows.ToList();
+
+            public static List<ProbeBanlistRow> Copy(ProbeContext context)
+            {
+                var rows = new List<ProbeBanlistRow>(context.Rows);
+                rows.AddRange(context.Rows);
+                return rows;
+            }
+        }
+
+        internal static class DetachedWriter
+        {
+            public static void Change(ProbeContext context, object row, ReflectionType rowType)
+            {
+                context.Update(row);
+                context.Remove(row);
+                _ = context.Find(rowType, Guid.Empty);
+            }
+        }
+
+        internal sealed class ProbeRowConfiguration : IEntityTypeConfiguration<ProbeBanlistRow>
+        {
+            public void Configure(EntityTypeBuilder<ProbeBanlistRow> builder) => builder.HasKey(static row => row.Id);
+        }
+
+        internal static class MappingNeighbour
+        {
+            public static bool Any(ProbeContext context) => context.Rows.Where(static row => row.Id != Guid.Empty).Any();
+        }
+
+        internal static class FindingWriter
+        {
+            public static ProbeBanlistRow? Find(ProbeContext context) => context.Rows.Find(Guid.Empty);
+        }
+
+        internal static class UpdatingWriter
+        {
+            public static void Update(ProbeContext context, ProbeBanlistRow row) => context.Rows.Update(row);
+        }
+
+        internal static class RemovingWriter
+        {
+            public static void Remove(ProbeContext context, ProbeBanlistRow row) => context.Remove(row);
+        }
+
+        internal static class RawSqlWriter
+        {
+            public static async Task<string> Deferred()
+            {
+                await Task.Yield();
+                return "SELECT e.id FROM public.mtg_banlist_entries AS e";
+            }
+        }
+
+        internal static class Viewer
+        {
+            public static Guid Insert(ProbeContext context)
+            {
+                var row = new ProbeBanlistRow();
+                context.Rows.Add(row);
+                return row.Id;
+            }
+        }
     }
 }

@@ -32,7 +32,7 @@ At the same time, `port-mtg-rules-kernel` archived on 2026-11-24 with a differen
 | Seed | an optional owner-entered seed, else a UUID | 128 server-generated random bits, no owner seed, per the rules library's seed risk (Decision 8, Open Decision OD-2) |
 | Sequencing | Slices 2 to 7 gated on kernel and decks slice commits | gated only on named decks tasks: 3.1, 4.2, 4.3, 5.2, 6.2/6.3, and 7.1 (Decision 2) |
 
-**What stays.** The single-process session store, request and response JSON with no push, the per-session gate and check order, the idempotency ledger, expiry and caps, removal without the gate, reload resume from Session Storage (OD-1), the ownership and opponent-check rules, the `/app-api/playtests/**` prefix, readiness through the explicit-input validation form with one load per start, the adapter's fingerprint fields, the two ingest commands and their inputs, both coverage modes, the browser transport and Problem types, the Vue feature, step order 900, event block 2100–2199, the single four-entry grant list, the two-context banlist exception, and the resource budgets.
+**What stays.** The single-process session store, request and response JSON with no push, the per-session gate and check order, the idempotency ledger, expiry and caps, removal without the gate, reload resume from Session Storage (OD-1), the ownership and opponent-check rules, the `/app-api/playtests/**` prefix, readiness through the explicit-input validation form with one load per start, the two ingest commands and their inputs, both coverage modes, the browser transport and Problem types, the Vue feature, step order 900, event block 2100–2199, the single four-entry grant list, the two-context banlist exception, and the resource budgets.
 
 **Tasks.** Tasks 1.1 to 1.5 stay done as history. Task 1.6 runs an independent plan review of this re-scope before any apply work; the remaining tasks are re-sliced in Decision 20.
 
@@ -216,7 +216,7 @@ The AI acts only in response to the human: after each human command and after an
   - **Catalog:** snapshots sorted by case-folded name and then identifier, in a `CatalogManifest` with version `deck-playtest-catalog-v1`.
   - **Capabilities:** `CapabilityBundle.Build(snapshots, "initial-capabilities-v1", includeInitialCapabilities: true, builtAt: DateTimeOffset.UnixEpoch)`. The fixed instant keeps the bundle digest a function of the inputs, so equal tables get equal digests.
   - **Manifests:** the latest ruleset and banlist as `RulesetManifest` and `BanlistManifest`, null when absent.
-- **Fingerprints:** `CanonicalHash.Compute("playtest-deck", …)` over a `RulesValue` map of the deck identifier, format, second-precision `updated_at` as ISO 8601 text, the ordered commanders (Oracle card, exact print or null, position, role), and the positive-quantity mainboard (Oracle card, exact print or null, quantity) in sort-key order; `CanonicalHash.Compute("playtest-session", …)` over the seed, the policy settings (an empty map), the AI policy version, `SnapshotBundle.Digest()`, and the deck fingerprints ordered by deck identifier. Task 2.1 freezes the exact member names in the `Internal/Adapter` contract. The values differ from the old app's term hashes; nothing persisted depends on them (Decision 14).
+- **Fingerprints:** `CanonicalHash.Compute("playtest-deck", …)` over a `RulesValue` map of the deck identifier, format, second-precision `updated_at` as ISO 8601 text, the ordered commanders (Oracle card, exact print or null, position, role), and the positive-quantity mainboard (Oracle card, exact print or null, quantity) in sort-key order; `CanonicalHash.Compute("playtest-session", …)` over the seed, the policy settings (an empty map), the AI policy version, `SnapshotBundle.Digest()`, and the deck fingerprints in seat order (`p1`, then the opponents in request order), so a table with the same decks in other seats gets another fingerprint. Task 2.1 freezes the exact member names in the `Internal/Adapter` contract. The values differ from the old app's term hashes; nothing persisted depends on them (Decision 14).
 - **Why not the Decks content fingerprint:** it covers sideboard and maybeboard and leaves out `updated_at` and `format`, so sideboard edits would stale a session and metadata edits would slip through. The adapter fingerprint keeps the baseline's "relevant mainboard" meaning.
 - **Seed:** 128 bits from `RandomNumberGenerator`, unpadded base64url, generated at start; no request field chooses it (Open Decision OD-2). The rules library's design requires this, because the state hash is public and a guessable seed would reveal every library order.
 
@@ -224,7 +224,7 @@ The AI acts only in response to the human: after each human command and after an
 
 - **Session:** `PlaytestSessionState` over `RulesEngine`: new game, apply a human action with its check order, the `p1` view, the internal public view (tests only), the viewer-scoped AI decision context, AI advancement, replay, the action view (inputs, options, and costs from `GameAction`, `ActionInput`, `CostRequest`, and `ActivationCostRequest`), and the object-name lookup.
 - **Action log:** `ActionLogEntry` keeps the redacted log: public metadata for every viewer, private metadata only for the matching seat.
-- **AI:** `OpponentPolicy` keeps the old score table (`opponent_policy.ex`) and input derivations: bottom-hand from the AI's own visible hand, reveal land, scry keep-top, no optional life payment, target player and target object from published options, and the largest X. Decisions order by descending score, then by `SeededRank.Compute(seed, playerId, actionId)`; option ties use the same rank over the option identifier. The policy accepts only the viewer-scoped context type and has no overload that takes a `GameState`.
+- **AI:** `OpponentPolicy` keeps the old score table (`opponent_policy.ex`) and input derivations: bottom-hand from the AI's own visible hand, reveal land, scry keep-top, no optional life payment, target player and target object from published options, the largest X, and a required mana color by the same seeded rank as option ties (the engine now publishes that input; the old app supplied none). An action that publishes a library-card input still scores as unsupported, as before. Decisions order by descending score, then by `SeededRank.Compute(seed, playerId, actionId)`; option ties use the same rank over the option identifier. The policy accepts only the viewer-scoped context type and has no overload that takes a `GameState`.
 - **Replay:** every session keeps its inputs and the bound `GameAction` list, so `RulesEngine.Replay(RulesEngine.ReplayFromGame(…), bundle)` reproduces it; an integration test replays every journey and walk session and checks every retained hash.
 
 ### 10. Ruleset persistence and the two ingest commands
@@ -349,7 +349,7 @@ The existing `deck-not-found`, `decks-unavailable`, `validation`, `antiforgery`,
 
 ### 14. Behavior Changes
 
-Every deliberate difference from the old app. Everything not listed keeps the old behavior: seat mapping, adapter fingerprint fields, readiness blockers and facts, AI scores and input derivations, the 25-step budget, choice mapping and its errors, choice mapping before freshness, log redaction, stale semantics, start without AI advancement, the opponent check order and the messages for rows 1, 4, and 5, the banlist ingestion defaults, and replay.
+Every deliberate difference from the old app. Everything not listed keeps the old behavior: seat mapping, readiness blockers and facts, AI scores and input derivations, the 25-step budget, choice mapping and its errors, choice mapping before freshness, log redaction, stale semantics, start without AI advancement, the opponent check order and the messages for rows 1, 4, and 5, the banlist ingestion defaults, and replay.
 
 | Item | Old app | App |
 | --- | --- | --- |
@@ -360,8 +360,11 @@ Every deliberate difference from the old app. Everything not listed keeps the ol
 | Duplicate submit | not possible in one page process | `commandId` ledger, checked first, so an applied retry replays |
 | AI failure after a human action | the whole result discarded; the pre-action state kept | the applied human action and earlier AI steps kept; the failure reported |
 | Budget exhausted with an AI choice pending | dead end | Continue |
+| Budget stop reason | `budget_exhausted` at step 25 even when the human or nobody was next | `budget_exhausted` only while an AI choice is still pending; otherwise the real reason (`human_choice`, `game_over`, `no_legal_actions`) |
 | Start loads | twice | once, with explicit validation inputs |
 | Fingerprints and AI tie-breaks | SHA-256 over Erlang term encodings | `CanonicalHash` (`playtest-deck`, `playtest-session`) and `SeededRank`; different values, same inputs; nothing persisted depends on them |
+| Fingerprint fields | deck rows carried the commander designation identifier and the entry section; the session hashed deck fingerprints by deck | deck rows carry only what changes play (Decision 8); the session hashes the deck fingerprints in seat order, so moving a deck to another seat gives another fingerprint |
+| Missing ruleset or banlist | placeholder `ruleset-missing-v1` and `banlist-missing-v1` manifests in the bundle | no manifest (null); readiness blocks a missing ruleset |
 | Seed | optional owner-entered text, else a UUID | 128 server-generated random bits; no owner seed (OD-2) |
 | Capability bundle instant | the epoch at second precision | `DateTimeOffset.UnixEpoch`; same meaning |
 | Ruleset and banlist ingestion | code only | `rules-ingest` and `banlist-ingest`; banlist rows inserted once with precomputed counts |
@@ -379,10 +382,12 @@ Every deliberate difference from the old app. Everything not listed keeps the ol
 
 | IDs | Events | Emitted by |
 | --- | --- | --- |
-| 2100–2119 | store: started, ended by reason (`deleted`, `idle_expired`, `lifetime_expired`, `evicted`, `stale`), capacity refusal, sweep, live count | lane S |
-| 2120–2149 | commands: applied, rejected by reason, state conflict, stale, reused command, replayed, AI advance with steps and stop reason | lanes G and T |
-| 2150–2169 | readiness and start: outcome, blocker counts by scope, elapsed time | lane R |
-| 2170–2199 | rules shape step (created, verified, refused, ownership refused), playtest unavailable, `rules-ingest`, `banlist-ingest`, `playtest-coverage` | lanes P, B, and C |
+| 2100–2119 | store: started, ended by reason (`deleted`, `idle_expired`, `lifetime_expired`, `evicted`, `stale`), capacity refusal, sweep; the live count is a field of each, not an event of its own | lane S |
+| 2120–2149 | commands: applied, rejected by reason, state conflict or gate timeout, stale, reused command, replayed, AI advance with steps and stop reason | lanes G and T |
+| 2150–2169 | readiness and start: outcome with blocker counts by scope, request refusal by reason, and playtest unavailable (`PlaytestDependencyUnavailable`, naming the browser route, the `decks`, `catalog`, or `rules` dependency, and its state; the ingest and coverage commands report unavailability through their own refusal events instead) | lanes R and T |
+| 2170–2179 | rules shape step: created, verified, refused, ownership refused | lane P |
+| 2180–2189 | `rules-ingest` completed, failed, refused; `banlist-ingest` completed, refused | lane B |
+| 2190–2199 | `playtest-coverage` completed, refused | lane C |
 
 - **Fields:** event identifier, elapsed time, outcome codes, counts, the AI policy and capability versions, and a 12-hex-character prefix of the session fingerprint.
 - **Never logged:** session identifiers, deck identifiers or names, seeds, card names or identifiers, action identifiers, choice values, state hashes, read models, rules text, URLs beyond the host, and file paths beyond the base name. Request logs keep the route-template-only rule.
@@ -521,6 +526,10 @@ Each is decided here with its reason; none needs the owner.
 | D-26 | ingest files from the existing `/imports` directory, no new mount | the directory is already mounted read-only on `web`; one less topology change |
 | D-27 | playtesting paths under `rulesPaths`, not an exemption | the code talks about MTG targets for good; every other banned term still applies |
 | D-28 | closed-list deltas ("Explicit Persistence Ownership", "Release-Shaped Image") at archive time | decks and analytics change the same lists first |
+| D-29 | the freeze review (task 2.2) settles: `IPlaytestAdapter.MapFacts` is the one Playtesting facts mapping, used by the adapter and by readiness; a preparation answers `CatalogUnavailable` when the catalog facts or readiness cannot be read; a replayed command answers the current read model with no AI steps; the rules shape events carry the manifest version as an integer | one mapping, one place for every unavailable dependency, and a closed numeric field |
+| D-30 | the AI decision context keeps the session seed | Decision 9 keys every AI tie-break on `SeededRank.Compute(seed, …)`; the policy is server code that never answers the browser, so the seed reaches no viewer |
+| D-31 | the session port and the policy obtain their own `RulesError` values (`illegal_action_id`, `unexpected_action_args`, `stale_game_state`, `invalid_seed`) from the engine's public boundary failing on purpose, pinned by a test of each code | `RulesError` has no public constructor; this keeps every reason in the library's closed code set without changing the library |
+| D-32 | session, snapshot, table, and AI-context records print only non-secret members | a stray interpolation must never put a seed, a handle, a hidden card, or a game into a log |
 
 ## Risks / Trade-offs
 
