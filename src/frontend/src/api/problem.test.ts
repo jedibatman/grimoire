@@ -194,3 +194,61 @@ describe('deck problem classification', () => {
     ).toMatchObject({ kind: 'validation', errors: { importText: ['is invalid'], mode: ['must be merge_add'] } })
   })
 })
+
+describe('analytics problem classification', () => {
+  it('classifies the analytics-unavailable Problem with each analytics state', () => {
+    for (const analyticsState of ['absent', 'incompatible', 'collection-unavailable', 'capture-failed'] as const) {
+      expect(
+        classifyProblem(503, {
+          type: 'urn:grimoire:problem:analytics-unavailable',
+          title: 'Analytics is unavailable.',
+          traceId,
+          analyticsState,
+        }),
+      ).toEqual({ kind: 'analytics-unavailable', status: 503, title: 'Analytics is unavailable.', traceId, analyticsState })
+    }
+  })
+
+  it('classifies an untyped 503 with an analytics state as analytics-unavailable', () => {
+    expect(classifyProblem(503, { analyticsState: 'capture-failed' })).toMatchObject({
+      kind: 'analytics-unavailable',
+      analyticsState: 'capture-failed',
+    })
+  })
+
+  it('does not trust a missing or unknown analytics state', () => {
+    expect(classifyProblem(503, { type: 'urn:grimoire:problem:analytics-unavailable' }).kind).toBe('unexpected')
+    expect(classifyProblem(503, { type: 'urn:grimoire:problem:analytics-unavailable', analyticsState: 'not_ready' }).kind).toBe(
+      'unexpected',
+    )
+    expect(classifyProblem(503, { analyticsState: 'bogus' }).kind).toBe('unexpected')
+  })
+
+  it('keeps analytics unavailability apart from the other unavailable Problems', () => {
+    expect(
+      classifyProblem(503, { type: 'urn:grimoire:problem:analytics-unavailable', analyticsState: 'absent', collectionState: 'absent' }).kind,
+    ).toBe('analytics-unavailable')
+    expect(
+      classifyProblem(503, { type: 'urn:grimoire:problem:collection-unavailable', collectionState: 'absent', analyticsState: 'absent' }).kind,
+    ).toBe('collection-unavailable')
+    // The identity gate's 503 on an analytics route carries no analytics state.
+    expect(classifyProblem(503, { type: 'urn:grimoire:problem:identity-unavailable', analyticsState: 'absent' }).kind).toBe(
+      'identity-unavailable',
+    )
+  })
+
+  it('classifies account-not-found as not-found, by type first', () => {
+    expect(classifyProblem(404, { type: 'urn:grimoire:problem:account-not-found', title: 'No account matches.', traceId })).toEqual({
+      kind: 'not-found',
+      status: 404,
+      title: 'No account matches.',
+      traceId,
+    })
+    // The type wins over an unusual status.
+    expect(classifyProblem(400, { type: 'urn:grimoire:problem:account-not-found' }).kind).toBe('not-found')
+  })
+
+  it('never reads a typed analytics-unavailable 404 as not-found', () => {
+    expect(classifyProblem(404, { type: 'urn:grimoire:problem:analytics-unavailable' }).kind).toBe('unexpected')
+  })
+})

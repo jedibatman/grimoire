@@ -8,6 +8,13 @@ export type CollectionState = 'absent' | 'incompatible'
 /** Why the deck feature is unavailable: its shape row is missing, or names another version. */
 export type DecksState = components['schemas']['DecksUnavailableStateToken']
 
+/**
+ * Why analytics is unavailable: its shape row is missing (`absent`) or names another version
+ * (`incompatible`), or the dashboard's load capture found the collection unavailable
+ * (`collection-unavailable`) or failed (`capture-failed`).
+ */
+export type AnalyticsState = components['schemas']['AnalyticsUnavailableStateToken']
+
 /** `T` with every member and array read-only at every depth, so a `readonly()` session ref still fits. */
 type Immutable<T> = T extends readonly (infer U)[]
   ? readonly Immutable<U>[]
@@ -38,6 +45,8 @@ export type ApiProblem =
   | (ProblemBase & { kind: 'collection-conflict' })
   /** The deck feature cannot be used (`503`); `decksState` says why. */
   | (ProblemBase & { kind: 'decks-unavailable'; decksState: DecksState })
+  /** Analytics cannot be used (`503`); `analyticsState` says why. */
+  | (ProblemBase & { kind: 'analytics-unavailable'; analyticsState: AnalyticsState })
   /** An import apply or create-with-import found the deck or catalog changed since the preview (`409`). */
   | (ProblemBase & { kind: 'deck-import-stale' })
   /** A manual deck change met a concurrent change and was not applied (`409`); it can be retried. */
@@ -100,6 +109,8 @@ export const problemTypes = {
   deckImportIncomplete: 'urn:grimoire:problem:deck-import-incomplete',
   deckConflict: 'urn:grimoire:problem:deck-conflict',
   payloadTooLarge: 'urn:grimoire:problem:payload-too-large',
+  analyticsUnavailable: 'urn:grimoire:problem:analytics-unavailable',
+  accountNotFound: 'urn:grimoire:problem:account-not-found',
 } as const
 
 /** Whole seconds from a `Retry-After` header; an HTTP-date or garbage reads as unknown. */
@@ -135,6 +146,17 @@ const decksStates: Readonly<Record<DecksState, true>> = {
 
 function isDecksState(value: string | null): value is DecksState {
   return value !== null && Object.hasOwn(decksStates, value)
+}
+
+const analyticsStates: Readonly<Record<AnalyticsState, true>> = {
+  absent: true,
+  incompatible: true,
+  'collection-unavailable': true,
+  'capture-failed': true,
+}
+
+function isAnalyticsState(value: string | null): value is AnalyticsState {
+  return value !== null && Object.hasOwn(analyticsStates, value)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -188,6 +210,7 @@ export function classifyProblem(status: number, payload: unknown, headers?: Head
   const catalogState = stringMember(body, 'catalogState')
   const collectionState = stringMember(body, 'collectionState')
   const decksState = stringMember(body, 'decksState')
+  const analyticsState = stringMember(body, 'analyticsState')
 
   // Account problem types come first: the identity gate's 503 is not a catalog state, the
   // antiforgery and invalid-link 400s must not read as validation failures, and the
@@ -236,6 +259,12 @@ export function classifyProblem(status: number, payload: unknown, headers?: Head
   ) {
     return { ...base, kind: 'decks-unavailable', decksState }
   }
+  if (
+    (type === problemTypes.analyticsUnavailable || (type === null && status === 503)) &&
+    isAnalyticsState(analyticsState)
+  ) {
+    return { ...base, kind: 'analytics-unavailable', analyticsState }
+  }
   // Only the typed Problems: a bare 409 has no agreed meaning, so it stays unexpected.
   if (type === problemTypes.collectionConflict) {
     return { ...base, kind: 'collection-conflict' }
@@ -263,10 +292,13 @@ export function classifyProblem(status: number, payload: unknown, headers?: Head
     type === problemTypes.printNotFound ||
     type === problemTypes.collectionCardNotFound ||
     type === problemTypes.deckNotFound ||
+    // A product-access lookup or update that matches no account.
+    type === problemTypes.accountNotFound ||
     (status === 404 &&
       type !== problemTypes.unavailable &&
       type !== problemTypes.collectionUnavailable &&
-      type !== problemTypes.decksUnavailable)
+      type !== problemTypes.decksUnavailable &&
+      type !== problemTypes.analyticsUnavailable)
   ) {
     return { ...base, kind: 'not-found' }
   }

@@ -11,10 +11,12 @@ import { deckRoutes } from '@/features/decks'
 import { dropHeldLinkToken, signInRedirect } from '@/shared/returnNavigation'
 import {
   administratorDeniedRedirect,
+  analyticsDeniedRedirect,
   ensureSession,
   installSession,
   isRecentlyAuthenticated,
   requiresAdministrator,
+  requiresAnalytics,
 } from '@/shared/session'
 
 function isLinkTokenLocation(location: RouteLocation | undefined): boolean {
@@ -76,7 +78,9 @@ export function createAppRouter(history: RouterHistory, queryClient: QueryClient
   // drops its token unconsumed.
   //
   // Administrator routes send a signed-in non-administrator home with the denial announced, so no
-  // console request is ever made for them. The status only routes; the server authorizes.
+  // console request is ever made for them. Analytics routes likewise send a signed-in user without
+  // the analytics capability to the collection with the denial announced, before any dashboard
+  // request. The status only routes; the server authorizes.
   router.beforeResolve(async (to) => {
     if (!to.matched.some((record) => record.meta['requiresSession'] === true)) {
       return true
@@ -93,6 +97,9 @@ export function createAppRouter(history: RouterHistory, queryClient: QueryClient
     }
     if (requiresAdministrator(to) && !session.data.isAdministrator) {
       return administratorDeniedRedirect()
+    }
+    if (requiresAnalytics(to) && !session.data.hasAnalyticsCapability) {
+      return analyticsDeniedRedirect()
     }
     return true
   })

@@ -5,7 +5,8 @@
 // role (the shared data-only read fixture tests/Fixtures/catalog/catalog.v1.data.sql for
 // `available`, followed there by the deck catalog supplement tests/Fixtures/decks/deck-catalog.supplement.sql
 // and the collection fixture tests/Fixtures/collection/collection.v1.data.sql
-// with its two harness users), then seven web servers: one per catalog state (absent, available, incompatible,
+// with its two harness users, then the analytics fixture tests/Fixtures/analytics/analytics.data.sql
+// with its four premium harness users), then seven web servers: one per catalog state (absent, available, incompatible,
 // not_ready) for read-only catalog checks, one for account journeys with raised rate limits and a
 // seeded administrator, one with a low limit for `429`, and one that configures a loopback
 // upstream provider for the seeded approval journey.
@@ -30,6 +31,12 @@ const deckCatalogSupplement = join(repositoryRoot, 'tests', 'Fixtures', 'decks',
  * and the catalog fixture, whose prints its catalog-backed rows reference.
  */
 const collectionDataFixture = join(repositoryRoot, 'tests', 'Fixtures', 'collection', 'collection.v1.data.sql')
+/**
+ * The data-only analytics fixture (its premium harness users, their cards, snapshots, and product
+ * events), loaded after the collection fixture; its catalog-backed cards reference the catalog
+ * fixture's prints.
+ */
+const analyticsDataFixture = join(repositoryRoot, 'tests', 'Fixtures', 'analytics', 'analytics.data.sql')
 const logsRoot = join(outputRoot, 'logs')
 const stateFile = join(outputRoot, 'stack.json')
 /** Cross-worker locks (`withLock` in fixtures.ts); `startStack` empties it before any test runs. */
@@ -645,9 +652,10 @@ export function seedExternalApproval(
 }
 
 /**
- * Prepares one server on its own database and starts it: `migrate`, the catalog-state and
- * collection fixture SQL, `promote-admin` where planned, then the web server, waiting for
- * readiness. The spawned server joins `servers` at once, so teardown stops it on any failure.
+ * Prepares one server on its own database and starts it: `migrate`, the catalog-state,
+ * collection, and analytics fixture SQL, `promote-admin` where planned, then the web server,
+ * waiting for readiness. The spawned server joins `servers` at once, so teardown stops it on any
+ * failure.
  */
 async function startServer(
   plan: ServerPlan,
@@ -690,12 +698,13 @@ async function startServer(
     await psqlAsync(container, plan.database, catalogSql)
   }
 
-  // The deck catalog supplement and the collection fixture's catalog-backed rows need the
-  // catalog fixture's prints, so they load only where that fixture did, as the migration role
-  // in the same way.
+  // The deck catalog supplement and the collection and analytics fixtures' catalog-backed rows
+  // need the catalog fixture's prints, so they load only where that fixture did, as the migration
+  // role in the same way.
   if (plan.catalog === 'available') {
     await psqlAsync(container, plan.database, 'SET ROLE e2e_migrator;\n' + readFileSync(deckCatalogSupplement, 'utf8'))
     await psqlAsync(container, plan.database, 'SET ROLE e2e_migrator;\n' + readFileSync(collectionDataFixture, 'utf8'))
+    await psqlAsync(container, plan.database, 'SET ROLE e2e_migrator;\n' + readFileSync(analyticsDataFixture, 'utf8'))
   }
 
   if (plan.administrator) {

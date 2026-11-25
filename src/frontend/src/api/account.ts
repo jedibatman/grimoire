@@ -29,6 +29,12 @@ export type AccountSession =
        * user (the Admin link, the admin route guard); the server authorizes every admin call.
        */
       isAdministrator: boolean
+      /**
+       * Whether the user's product tier included premium analytics when the status was read. It
+       * only routes the user (the analytics route guard, the header link, the collection panel);
+       * the server authorizes every analytics call.
+       */
+      hasAnalyticsCapability: boolean
       providers: readonly AccountProvider[]
     }
 
@@ -64,6 +70,8 @@ function toSession(
       recentAuthenticationDeadline: recencyDeadline(status.recentAuthenticationExpiresAt, serverDate, receivedAt),
       // Anything but `true` is not an administrator.
       isAdministrator: status.isAdministrator === true,
+      // Likewise, anything but `true` is no analytics capability.
+      hasAnalyticsCapability: status.hasAnalyticsCapability === true,
       providers,
     },
   }

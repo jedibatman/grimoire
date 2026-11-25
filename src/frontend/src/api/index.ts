@@ -132,6 +132,7 @@ export {
 export { forgetAntiforgeryToken, onPrincipalChanged, onSessionExpired, setExpectedUser } from './client'
 export {
   classifyProblem,
+  type AnalyticsState,
   type ApiOutcome,
   type ApiProblem,
   type CatalogState,

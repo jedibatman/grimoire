@@ -52,6 +52,25 @@ export const collectionFixture = {
 } as const
 
 /**
+ * The premium harness users of the analytics fixture (tests/Fixtures/analytics/analytics.data.sql),
+ * loaded where the collection fixture is. Each user's latest snapshot is dated the day the stack
+ * started, so a dashboard load reports it present without capturing. `history` has four snapshots
+ * with one mover and one loser against yesterday; `single` has one snapshot, so no movers or
+ * losers; `unpriced` has no priced position; `empty` has no cards and an empty snapshot. Every
+ * other user is on the free tier. All four are read-only across the suite; journeys that change
+ * data or the tier use a fresh `uniqueEmail` user.
+ */
+export const analyticsFixture = {
+  history: { id: '72000000-0000-4000-8000-00000000000a', email: 'analytics-fixture-history@example.test' },
+  single: { id: '72000000-0000-4000-8000-00000000000b', email: 'analytics-fixture-single@example.test' },
+  unpriced: { id: '72000000-0000-4000-8000-00000000000c', email: 'analytics-fixture-unpriced@example.test' },
+  empty: { id: '72000000-0000-4000-8000-00000000000d', email: 'analytics-fixture-empty@example.test' },
+} as const
+
+/** The premium analytics fixture users a stored session can belong to (see `analyticsFixture`). */
+export type AnalyticsFixtureUser = keyof typeof analyticsFixture
+
+/**
  * The redirect URI of the stub authorization clients the e2e suite registers. The page there is
  * the client's own (answered locally by the test), and its URL carries the authorization code
  * the client is meant to receive, so the end-of-test URL check skips that one path.
@@ -102,10 +121,16 @@ function isMainFrameNavigation(request: Request, page: Page): boolean {
 /**
  * Who a stored session belongs to. `member` is a fresh `uniqueEmail` user. `administrator` is the
  * seeded administrator (`administratorEmail`), which only the `accounts` server holds. The
- * `collection-*` accounts are the read-only collection fixture users (`collectionFixture`), whose
- * data is loaded only where the catalog fixture is (`available` and `accounts`).
+ * `collection-*` accounts are the read-only collection fixture users (`collectionFixture`), and
+ * the `analytics-*` accounts the read-only premium analytics fixture users (`analyticsFixture`);
+ * both fixtures are loaded only where the catalog fixture is (`available` and `accounts`).
  */
-export type StoredAccount = 'member' | 'administrator' | 'collection-owner' | 'collection-other'
+export type StoredAccount =
+  | 'member'
+  | 'administrator'
+  | 'collection-owner'
+  | 'collection-other'
+  | `analytics-${AnalyticsFixtureUser}`
 
 /** Signed-in storage states, one per project, server, and account. */
 const storedSessions = new Map<string, StorageState>()
@@ -113,10 +138,10 @@ const storedSessions = new Map<string, StorageState>()
 /**
  * The signed-in storage state for `account` on `serverName`, signing in once per worker, project,
  * server, and account and reusing it after that. A known address (the administrator and the
- * collection fixture users) collects one sign-in mail per sign-in, and the server caps mails per
- * address in its window (`Identity:RateLimits:AccessRequestMailsPerEmail`, raised on every e2e
- * server except `rate-limited`), so those accounts sign in once per worker and project, not once
- * per test. The cache lives in the worker, so a worker restarted after a failure signs in again.
+ * collection and analytics fixture users) collects one sign-in mail per sign-in, and the server
+ * caps mails per address in its window (`Identity:RateLimits:AccessRequestMailsPerEmail`, raised
+ * on every e2e server except `rate-limited`), so those accounts sign in once per worker and
+ * project, not once per test. The cache lives in the worker, so a worker restarted after a failure signs in again.
  */
 export async function storedSession(
   browser: Browser,
@@ -138,6 +163,10 @@ export async function storedSession(
         await signInAsKnownUser(page, baseUrl, collectionFixture.owner.email)
       } else if (account === 'collection-other') {
         await signInAsKnownUser(page, baseUrl, collectionFixture.other.email)
+      } else if (account.startsWith('analytics-')) {
+        // `StoredAccount` allows only `analytics-` followed by a fixture user's name.
+        const user = account.slice('analytics-'.length) as AnalyticsFixtureUser
+        await signInAsKnownUser(page, baseUrl, analyticsFixture[user].email)
       } else {
         await signIn(page, baseUrl, { email: uniqueEmail(`catalog-${serverName}`) })
       }

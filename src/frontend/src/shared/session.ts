@@ -188,6 +188,43 @@ function leaveAdministratorRoute(controller: SessionController): Promise<void> {
   return leavingAdministratorRoute
 }
 
+/** Said when an analytics route turns away a signed-in user without the analytics capability. */
+export const analyticsDeniedMessage =
+  'Premium analytics are not enabled for your account yet. Ask an operator to grant analytics access.'
+
+/** Whether `route` is an analytics route (`meta.requiresAnalytics`). */
+export function requiresAnalytics(route: Pick<RouteLocationNormalizedGeneric, 'matched'>): boolean {
+  return route.matched.some((record) => record.meta['requiresAnalytics'] === true)
+}
+
+/**
+ * Where the guard sends a signed-in user without the analytics capability who opens an analytics
+ * route: the collection, with the denial announced. No analytics request is made for them.
+ */
+export function analyticsDeniedRedirect(): RouteLocationRaw {
+  void announce(analyticsDeniedMessage)
+  return { name: 'collection', replace: true }
+}
+
+let leavingAnalyticsRoute: Promise<void> | null = null
+
+/**
+ * On an analytics route without the analytics capability: go to the collection and announce the
+ * denial. Calls that overlap (a status refetch and the `403` that caused it) share one redirect.
+ */
+function leaveAnalyticsRoute(controller: SessionController): Promise<void> {
+  leavingAnalyticsRoute ??= (async () => {
+    if (!requiresAnalytics(controller.router.currentRoute.value)) {
+      return
+    }
+    await controller.router.replace({ name: 'collection' })
+    void announce(analyticsDeniedMessage)
+  })().finally(() => {
+    leavingAnalyticsRoute = null
+  })
+  return leavingAnalyticsRoute
+}
+
 async function handleUserChange(
   controller: SessionController,
   previous: string | null,
@@ -211,6 +248,9 @@ async function handleUserChange(
   if (session.authenticated && !session.isAdministrator && requiresAdministrator(router.currentRoute.value)) {
     // The new user is not an administrator: leave the console rather than remount it.
     await router.replace({ name: 'home' })
+  } else if (session.authenticated && !session.hasAnalyticsCapability && requiresAnalytics(router.currentRoute.value)) {
+    // The new user has no analytics capability: leave the dashboard rather than remount it.
+    await router.replace({ name: 'collection' })
   }
   void announce(changeMessage(unsaved, previous, session))
   generation.value += 1
@@ -241,9 +281,15 @@ function observe(controller: SessionController, outcome: SessionOutcome | undefi
   controller.knownUserId = userId
   if (previous !== undefined && previous !== userId) {
     void handleUserChange(controller, previous, outcome.data, controller.cause)
-  } else if (outcome.data.authenticated && !outcome.data.isAdministrator) {
-    // The same user, no longer an administrator (a recheck on focus, or after a `403`).
-    void leaveAdministratorRoute(controller)
+  } else if (outcome.data.authenticated) {
+    // The same user, perhaps no longer an administrator or without the analytics capability (a
+    // recheck on focus, or after a `403`).
+    if (!outcome.data.isAdministrator) {
+      void leaveAdministratorRoute(controller)
+    }
+    if (!outcome.data.hasAnalyticsCapability) {
+      void leaveAnalyticsRoute(controller)
+    }
   }
 }
 
@@ -390,13 +436,30 @@ let administratorCheck: Promise<void> | null = null
  * left to the usual user-change handling. Overlapping `403`s share one check.
  */
 export function reportAdministratorDenied(): Promise<void> {
-  administratorCheck ??= checkAdministrator().finally(() => {
+  administratorCheck ??= recheckThenLeave(leaveAdministratorRoute).finally(() => {
     administratorCheck = null
   })
   return administratorCheck
 }
 
-async function checkAdministrator(): Promise<void> {
+let analyticsCheck: Promise<void> | null = null
+
+/**
+ * A `403` from an analytics call: the server no longer grants this user the analytics capability.
+ * Refetch session status, so views that read the flag update once the status says so, then leave
+ * the analytics route for the collection with the denial announced, even when the recheck still
+ * reports the capability or fails, because the server refused. A changed or signed-out user is
+ * left to the usual user-change handling. Overlapping `403`s share one check.
+ */
+export function reportAnalyticsDenied(): Promise<void> {
+  analyticsCheck ??= recheckThenLeave(leaveAnalyticsRoute).finally(() => {
+    analyticsCheck = null
+  })
+  return analyticsCheck
+}
+
+/** Refetches session status after a `403`, then leaves the refused route with `leave`. */
+async function recheckThenLeave(leave: (controller: SessionController) => Promise<void>): Promise<void> {
   const current = controller()
   const before = current.knownUserId
   await fetchSession(current, 0)
@@ -409,7 +472,7 @@ async function checkAdministrator(): Promise<void> {
     // Signed out with no earlier status to compare: the shell takes the route to sign-in.
     return
   }
-  await leaveAdministratorRoute(current)
+  await leave(current)
 }
 
 /** Signs this browser out and returns to sign-in. Resolves false when sign-out failed. */

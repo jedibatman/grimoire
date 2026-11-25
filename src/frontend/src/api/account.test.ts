@@ -125,6 +125,33 @@ describe('session status', () => {
     expect(outcome.ok && outcome.data.authenticated ? outcome.data.recentAuthenticationDeadline : 'missing').toBeNull()
   })
 
+  it.each([
+    ['true', true, { isAdministrator: false, hasAnalyticsCapability: true }],
+    ['false', false, { isAdministrator: true, hasAnalyticsCapability: false }],
+    ['missing', false, { isAdministrator: false }],
+    ['not a boolean', false, { isAdministrator: false, hasAnalyticsCapability: 'true' }],
+  ])('reads the analytics capability apart from administrator status when it is %s', async (_label, expected, flags) => {
+    server.use(
+      http.get('/app-api/account/session', () =>
+        HttpResponse.json({ authenticated: true, userId, email: null, recentAuthenticationExpiresAt: null, providers: [], ...flags }),
+      ),
+    )
+
+    const outcome = await getAccountSession()
+    expect(outcome.ok && outcome.data.authenticated ? outcome.data.hasAnalyticsCapability : 'missing').toBe(expected)
+    expect(outcome.ok && outcome.data.authenticated ? outcome.data.isAdministrator : 'missing').toBe(flags.isAdministrator)
+  })
+
+  it('carries no analytics capability on an anonymous status', async () => {
+    server.use(
+      http.get('/app-api/account/session', () =>
+        HttpResponse.json({ authenticated: false, isAdministrator: false, hasAnalyticsCapability: false, providers: [] }),
+      ),
+    )
+
+    expect(await getAccountSession()).toEqual({ ok: true, data: { authenticated: false, providers: [] } })
+  })
+
   it('treats a signed-in status without a user id as unreadable', async () => {
     server.use(http.get('/app-api/account/session', () => HttpResponse.json({ authenticated: true, providers: [] })))
 
