@@ -98,7 +98,6 @@
     { "name": "fixtures directory", "path": "src/frontend/e2e/fixtures/cards.ts", "text": "const parity = 1", "hits": [] },
     { "name": "active changes are not scanned", "path": "openspec/changes/some-change/design.md", "text": "Phoenix", "hits": [] },
     { "name": "archived changes are not scanned", "path": "openspec/changes/archive/2026-07-20-old/design.md", "text": "Phoenix", "hits": [] },
-    { "name": "import tool is not scanned", "path": "tools/data-import/import.mjs", "text": "// Phoenix source", "hits": [] },
     { "name": "agent configuration is not scanned", "path": ".codex/notes.md", "text": "Phoenix", "hits": [] },
     { "name": "dependencies are not scanned", "path": "src/frontend/node_modules/pkg/index.js", "text": "legacy", "hits": [] },
     { "name": "generated browser schema is not scanned", "path": "src/frontend/src/api/generated/schema.ts", "text": "TargetSettings", "hits": [] },

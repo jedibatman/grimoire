@@ -21,7 +21,7 @@ The app has no Commander playtester. The old app (readable at the `phoenix-final
   - a `banlist-ingest` command over a documented JSON file format;
   - latest-completed ruleset selection;
   - one grant list on the rules shape step: `SELECT` and `INSERT` on the ruleset tables and `INSERT` on the banlist tables, beside the deck step's banlist `SELECT`.
-- Import the owner's ruleset rows once through a `rules` table group in `tools/data-import/`; the banlist tables import in the decks change's `banlists` group.
+- Import the owner's ruleset rows once through a `rules` table group in `tools/data-import/`; the banlist tables import in the decks change's `banlists` group. This is the last change that imports a group, so it then deletes the tool (task 7.4).
 - Add both coverage modes (selected table and Commander catalog) as a read-only `playtest-coverage` runtime mode. The catalog mode reads a new Catalog stream of Commander-legal card facts.
 - Add a lazy Vue `playtest` feature at `/decks/:id/playtest`, a sibling of the deck workspace, which links to it, with an 80 KiB lazy bundle budget.
 - Add playtest diagnostics in event block 2100–2199 and a configuration check that Compose runs exactly one `web` instance.
@@ -39,7 +39,7 @@ The app has no Commander playtester. The old app (readable at the `phoenix-final
 - `modern-dotnet-platform`: adds the `Playtesting` feature's ownership of sessions, the ruleset tables, and the banlist write path, and modifies the decks change's "Decks Feature Owns Deck Persistence" so the banlist `INSERT` comes from this change's rules shape step.
 - `deck-management-and-import`: modifies the decks change's "Commander Banlist Read Access" so banlist writing belongs to the `banlist-ingest` mode, while the `Decks` feature still never writes either table.
 - `vue-frontend-application`: adds the playtester experience and modifies the bundle-budget and browser-storage requirement to add the `playtest` group and the one Session Storage entry.
-- `delivery-and-operability`: adds playtest diagnostics, the single-web-process rule, and the three operator commands.
+- `delivery-and-operability`: adds playtest diagnostics, the single-web-process rule, and the three operator commands; removes "One-Time Data Import" and drops the tool from "Repeatable Local Topology" and "Canonical Naming Guard" (task 7.4).
 
 The MODIFIED deltas of requirements the decks change adds are valid only because `migrate-decks-and-import` archives first.
 

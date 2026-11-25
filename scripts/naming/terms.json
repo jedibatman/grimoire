@@ -20,7 +20,6 @@
       "**/node_modules/**",
       "src/frontend/src/api/generated/schema.ts",
       "openspec/changes/**",
-      "tools/data-import/**",
       ".codex/**"
     ],
     "pathOnly": ["**/Fixtures/**", "**/fixtures/**"],

@@ -594,7 +594,7 @@ pnpm banlist:ingest --file <name>
 | `2` | Nothing written: a malformed argument, a file or URL refused, a failed fetch, or a duplicate (`2182`). | Nothing written: a malformed argument, a refused file, an invalid snapshot, or a duplicate (`2184`). |
 | `3` | Nothing read or written: the database guard refused the database, or the `rules` row is not `v1` ([Playtest States](#playtest-states)). | Nothing read or written: the guard refused the database, or the `rules`, `decks`, or `catalog` row is not current. |
 
-**Import before ingest.** The import tool refuses a table group whose tables already hold rows (`group_not_empty`), so the owner's ruleset rows and banlists were imported into `grimoire-app` before any ingest ran there ([Deck, Banlist, Analytics, And Rules Import](#deck-banlist-analytics-and-rules-import)). Both commands now add rows beside the imported ones.
+**Imported rows.** The owner's ruleset rows and banlists were imported into `grimoire-app` before any ingest ran there ([Owner Data Import](#owner-data-import)). Both commands add rows beside the imported ones.
 
 ## Playtest Coverage
 
@@ -615,22 +615,21 @@ pnpm playtest:coverage --commander-catalog [--json <path>]
 | `2` | Nothing printed: a malformed argument, no user with that email (the message never repeats it), the human deck not found, or an opponent check failed (`2191`). |
 | `3` | The database guard refused the database, or the `decks`, `catalog`, or `rules` shape is unavailable (`2191`). |
 
-## Deck, Banlist, Analytics, And Rules Import
+## Owner Data Import
 
-The owner's decks and banlists were imported into `grimoire-app` once, on 2026-11-24, and their analytics history and ruleset rows on 2026-11-25, with the one-time import tool in [`tools/data-import/`](../../tools/data-import/README.md). Four table groups carried them, each mapped in `tools/data-import/tables.json` against its manifest (`DeckShape.v1.json`, `AnalyticsShape.v1.json`, `RulesShape.v1.json`):
+The owner's data was imported into `grimoire-app` once, one table group at a time, by a one-time import tool that has since been deleted: `identity`, `catalog`, `collection`, `decks`, and `banlists` on 2026-11-24, and `analytics` and `rules` on 2026-11-25. Every group came from the same backup of the owner's old database and passed its verification with matching row counts and digests, and no group was skipped. The old database's sessions, sign-in links, OAuth tables, job tables, and migration ledger were left out by design: users signed in again, and the app declares its own clients and runs its own jobs.
 
-| Group | Tables | Parent Groups |
-| --- | --- | --- |
-| `decks` | `decks`, `deck_entries`, `deck_commanders` | `identity`, `catalog` |
-| `banlists` | `mtg_banlist_snapshots`, `mtg_banlist_entries` | `catalog` |
-| `analytics` | `collection_value_snapshots`, `collection_value_snapshot_positions`, `product_events` | `identity` |
-| `rules` | `mtg_rulesets`, `mtg_rule_entries` | none |
+| Group | Tables |
+| --- | --- |
+| `identity` | `users`, `external_identities` |
+| `catalog` | `catalog_imports`, `catalog_sets`, `catalog_oracle_cards`, `catalog_prints`, `catalog_pricing_refreshes`, `catalog_refresh_signal_evaluations` |
+| `collection` | `cards` |
+| `decks` | `decks`, `deck_entries`, `deck_commanders` |
+| `banlists` | `mtg_banlist_snapshots`, `mtg_banlist_entries` |
+| `analytics` | `collection_value_snapshots`, `collection_value_snapshot_positions`, `product_events` |
+| `rules` | `mtg_rulesets`, `mtg_rule_entries` |
 
-All four came from the same backup run as the owner's `identity`, `catalog`, and `collection` groups, restored again from that run's kept dump. Each passed `verify` with matching row counts and digests (`analytics`: 3 snapshots, 631 positions, 607 product events; `rules`: 3 rulesets, 12 rule entries), and no row was dropped or cleared for a catalog row or user the app no longer had.
-
-There is nothing left to run. The tool refuses a group whose tables already hold rows (`group_not_empty`), so it cannot import these groups again over the app's data. No group is left to import, so the active [`migrate-commander-playtesting`](../../openspec/changes/migrate-commander-playtesting/) change deletes the tool. Its README has the commands and refusals.
-
-One group is still open: `rules` (`mtg_rulesets` and `mtg_rule_entries`, no parent group), owned by the active [`migrate-commander-playtesting`](../../openspec/changes/migrate-commander-playtesting/) change, waits for its rehearsal and the owner's go-ahead, or the owner's decision to skip it. Until then, keep `grimoire-app`'s ruleset tables empty ([Rules And Banlist Ingest](#rules-and-banlist-ingest)).
+Nothing is left to import. The tool's run directories and dumps under `.tmp/data-import/` are the owner's backup of the old database; keep them, and restore one with `pg_restore` into a scratch PostgreSQL 16 container if it is ever needed. The tool itself is in Git history, removed by the [`migrate-commander-playtesting`](../../openspec/changes/migrate-commander-playtesting/) change.
 
 ## Local Security Boundary
 

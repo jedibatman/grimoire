@@ -567,7 +567,7 @@ Fix forward. On an existing database, `migrate` creates `mtg_rulesets` and `mtg_
 None blocking; the plan proceeds on each default.
 
 - **OD-2, owner-entered seed.** The old playtester let the owner type a seed to replay a shuffle. The rules library's design requires game seeds of at least 128 cryptographic bits that no player chooses, because the state hash is public and a known seed reveals every library order. **Default:** drop the seed field; the server generates the seed (Decision 8, Behavior Changes). The owner could instead keep an owner-entered seed for reproducible games, accepting that it reveals opponents' libraries; that would need a spec and UI change.
-- **OD-3, the owner's ruleset rows.** The owner may skip the `rules` group and regenerate instead (`tools/data-import/README.md`, "Skipping a group"). **Default:** import it (Decision 16): it keeps the owner's provenance and makes readiness work at once without re-sourcing the rules text. Skipping means the owner runs `rules-ingest` after the feature lands.
+- **OD-3, the owner's ruleset rows.** Resolved 2026-11-25: the owner imported the group (task 7.3), and task 7.4 then deleted the tool. The owner could have skipped the `rules` group and regenerated instead (the tool's README, "Skipping a group", now in Git history). **Default:** import it (Decision 16): it keeps the owner's provenance and makes readiness work at once without re-sourcing the rules text. Skipping means the owner runs `rules-ingest` after the feature lands.
 
 ## Repository Owner Decisions
 
