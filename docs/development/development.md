@@ -244,6 +244,7 @@ No external provider is configured by default, and none ships with the repositor
 - Open the app at `http://localhost:5173`, not `http://127.0.0.1:5173`. Cookies are scoped by host, not port, so a start from `127.0.0.1` reaches the callback without its correlation cookie and fails with event `1415`.
 - The provider returns the browser to `http://localhost:4110`, which shows only the placeholder. Reopen the same path and query on `http://localhost:5173` to see the outcome. A session started at `127.0.0.1` does not carry over to `localhost`, so sign in again there before linking.
 - A new account needs a verified email from the provider. A verified email that an existing user owns sends that user an approval link instead, which appears in `/dev/mailbox`.
+- Treat a slug as permanent once anyone has linked through it. A linked identity is stored with its provider's slug and works only through that slug, even if another slug names the same `Authority`. After a rename, its links can no longer sign in or link again, and pending approval links for the old slug stop working. Settings still list each such link under the old slug, so its owner can usually sign in by magic link, unlink it, and link the same account again through the new slug; the relink fails if the account already links another identity through the new slug.
 
 ### Configuring Local Clients
 

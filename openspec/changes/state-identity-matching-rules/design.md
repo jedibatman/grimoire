@@ -98,4 +98,22 @@ Plan review closed at Round 2 with no further material feedback.
 
 ## Implementation Review Evidence
 
+### Round 1 (2026-11-25)
+
+Independent reviewer (general-purpose subagent, read-only). No material findings: the test covers Decision 3's six steps, every assertion can fail (the shared `ShiftedTimeProvider` freezes the second host's clock, so an unwanted `Touch` would move `last_used_at`; the `alpha` label assertion proves the settings fallback to the stored slug, since the helper configures "alpha label"; the `1416` count of 2 is scoped to this test's collector), both doc additions match `ExternalIdentityService` and `AccountSettingsEndpoints`, and every rule in the delta has a test. Minor findings:
+
+- `docs/development/development.md` promised the unlink-and-relink without the spec's exceptions → it now says "usually" and names the `provider_already_linked` case (fixed);
+- the cross-slug approval path does not assert the stored row's `last_used_at` → accepted: the code returns before `Touch`, and the approval path already asserts no link and an unconsumed token;
+- the row-capture query relies on there being one row → accepted: the final total-count assertion catches any extra row.
+
+Implementation review closed at Round 1 with no material findings.
+
 ## Verification Evidence
+
+### Targeted Run (2026-11-25, task 2.1)
+
+`RenamingAProviderSlugStrandsItsLinksUntilUnlinked`, `AnIdentityStoredUnderAnotherProviderIsNeverUsedThroughThisOne`, `AnApprovalForARemovedProviderIsInvalid`, and `UnlinkFollowsTheBaselineLastMethodGuard` passed, 4 tests.
+
+### Whole Gate (2026-11-25, task 3.1)
+
+`pnpm validate` passed in 9m40s: Grimoire.Server.IntegrationTests 4244 passed (one more than before this change), Grimoire.Server.Tests 437 passed, Grimoire.GameRules.Tests 808 passed, none failed; Playwright e2e, script tests, the image build, the stack verify (29/29), and the restart gates (31/31) passed. `pnpm check:naming`, `check:openspec`, and `check:docs` pass. The review fix after it changed one sentence of `docs/development/development.md`, and `check:docs` passes after it.

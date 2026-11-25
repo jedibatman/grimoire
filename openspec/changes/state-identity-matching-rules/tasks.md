@@ -7,11 +7,13 @@
 
 ## 2. Test And Docs
 
-- [ ] 2.1 Add `RenamingAProviderSlugStrandsItsLinksUntilUnlinked` per design Decision 3, and run it with the existing slug-mismatch and bcrypt cost tests.
-- [ ] 2.2 Add the renamed-slug consequence to `docs/architecture.md` (External identities), and the slug match and renamed-slug consequence to `docs/development/development.md` (Configuring A Local Provider).
+- [x] 2.1 Add `RenamingAProviderSlugStrandsItsLinksUntilUnlinked` per design Decision 3, and run it with the existing slug-mismatch and bcrypt cost tests.
+- [x] 2.2 Add the renamed-slug consequence to `docs/architecture.md` (External identities), and the slug match and renamed-slug consequence to `docs/development/development.md` (Configuring A Local Provider).
 
 ## 3. Validation, Review, And Closeout
 
-- [ ] 3.1 Run `pnpm validate` and `pnpm check:naming`, and record the results in the design's Verification Evidence.
-- [ ] 3.2 Complete independent implementation review until no material findings remain, and record each round in the design's Implementation Review Evidence.
-- [ ] 3.3 Commit the test, docs, task state, and evidence, then archive with normal spec sync.
+- [x] 3.1 Run `pnpm validate` and `pnpm check:naming`, and record the results in the design's Verification Evidence.
+- [x] 3.2 Complete independent implementation review until no material findings remain, and record each round in the design's Implementation Review Evidence.
+
+  Evidence (2026-11-25): `pnpm validate` passed (design, Verification Evidence). Implementation review closed at Round 1 with no material findings (design, Implementation Review Evidence).
+- [x] 3.3 Commit the test, docs, task state, and evidence, then archive with normal spec sync.
