@@ -137,7 +137,10 @@
       "src/backend/Grimoire.GameRules*/**",
       "tests/Grimoire.GameRules*/**",
       "openspec/specs/mtg-rules-capabilities/spec.md",
-      "openspec/specs/commander-playtesting/spec.md"
+      "openspec/specs/commander-playtesting/spec.md",
+      "src/backend/Grimoire.Server/Features/Playtesting/**",
+      "tests/**/Playtesting/**",
+      "tests/Fixtures/playtest/**"
     ]
   },
   "exemptions": [

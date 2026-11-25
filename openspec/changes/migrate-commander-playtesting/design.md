@@ -379,10 +379,12 @@ Every deliberate difference from the old app. Everything not listed keeps the ol
 
 | IDs | Events | Emitted by |
 | --- | --- | --- |
-| 2100–2119 | store: started, ended by reason (`deleted`, `idle_expired`, `lifetime_expired`, `evicted`, `stale`), capacity refusal, sweep, live count | lane S |
-| 2120–2149 | commands: applied, rejected by reason, state conflict, stale, reused command, replayed, AI advance with steps and stop reason | lanes G and T |
-| 2150–2169 | readiness and start: outcome, blocker counts by scope, elapsed time | lane R |
-| 2170–2199 | rules shape step (created, verified, refused, ownership refused), playtest unavailable, `rules-ingest`, `banlist-ingest`, `playtest-coverage` | lanes P, B, and C |
+| 2100–2119 | store: started, ended by reason (`deleted`, `idle_expired`, `lifetime_expired`, `evicted`, `stale`), capacity refusal, sweep; the live count is a field of each, not an event of its own | lane S |
+| 2120–2149 | commands: applied, rejected by reason, state conflict or gate timeout, stale, reused command, replayed, AI advance with steps and stop reason | lanes G and T |
+| 2150–2169 | readiness and start: outcome with blocker counts by scope, request refusal by reason, and playtest unavailable (`PlaytestDependencyUnavailable`, naming the `decks`, `catalog`, or `rules` dependency and its state) | lane R |
+| 2170–2179 | rules shape step: created, verified, refused, ownership refused | lane P |
+| 2180–2189 | `rules-ingest` completed, failed, refused; `banlist-ingest` completed, refused | lane B |
+| 2190–2199 | `playtest-coverage` completed, refused | lane C |
 
 - **Fields:** event identifier, elapsed time, outcome codes, counts, the AI policy and capability versions, and a 12-hex-character prefix of the session fingerprint.
 - **Never logged:** session identifiers, deck identifiers or names, seeds, card names or identifiers, action identifiers, choice values, state hashes, read models, rules text, URLs beyond the host, and file paths beyond the base name. Request logs keep the route-template-only rule.
