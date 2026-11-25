@@ -16,8 +16,9 @@ const dynamicImportSourceMessage =
 const collectionEntrypoint = 'src/features/collection/index.ts'
 const deckEntrypoint = 'src/features/decks/index.ts'
 const analyticsEntrypoint = 'src/features/analytics/index.ts'
+const playtestEntrypoint = 'src/features/playtest/index.ts'
 const collectionEntrypointMessage =
-  'The collection, deck, and analytics entrypoints are initial JavaScript: use only `import type` and `import()` here, never a static value import or re-export.'
+  'The collection, deck, analytics, and playtest entrypoints are initial JavaScript: use only `import type` and `import()` here, never a static value import or re-export.'
 
 async function lint(source, relativeFilePath) {
   const [result] = await eslint.lintText(source, {
@@ -208,6 +209,18 @@ try {
     'current analytics entrypoint',
     await readFile(join(frontendRoot, analyticsEntrypoint), 'utf8'),
     analyticsEntrypoint,
+  )
+
+  // And the playtest entrypoint.
+  await expectCollectionEntrypointViolation(
+    'playtest entrypoint importing a .vue component by value',
+    "import PlaytestView from './PlaytestView.vue'\nexport const view = PlaytestView\n",
+    playtestEntrypoint,
+  )
+  await expectAllowed(
+    'current playtest entrypoint',
+    await readFile(join(frontendRoot, playtestEntrypoint), 'utf8'),
+    playtestEntrypoint,
   )
 
   // The catalog slot seam: the catalog renders what src/shared/catalogExtensions.ts keys carry and

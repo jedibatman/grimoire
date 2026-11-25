@@ -151,6 +151,9 @@ export {
   type CollectionState,
   type DeckImportIncompletePreview,
   type DecksState,
+  type PlaytestConflictSession,
+  type PlaytestNotReadyReadiness,
+  type PlaytestState,
 } from './problem'
 export {
   lookupProductAccess,

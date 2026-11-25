@@ -472,8 +472,7 @@ test.describe('deck workspace', () => {
   })
 
   // Old: Show "renders non-Commander decks as outside the current playtester target". The
-  // Playtest half cannot fail today and is not counted as coverage: no playtest route exists, so
-  // no deck shows the link. The command-zone half is real.
+  // playtest route is registered, so a Commander deck shows the link and this one must not.
   test('a non-Commander deck has no command zone and no Playtest link', async ({ page }) => {
     await signInDeckUser(page, 'modern')
     const id = await createDeck(page, { name: 'Modern Burn', format: 'modern' })

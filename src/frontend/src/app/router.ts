@@ -9,6 +9,7 @@ import { analyticsRoutes } from '@/features/analytics'
 import { catalogRoutes } from '@/features/catalog'
 import { collectionRoutes } from '@/features/collection'
 import { deckRoutes } from '@/features/decks'
+import { playtestRoutes } from '@/features/playtest'
 import { dropHeldLinkToken, signInRedirect } from '@/shared/returnNavigation'
 import {
   administratorDeniedRedirect,
@@ -47,6 +48,7 @@ export function createAppRouter(history: RouterHistory, queryClient: QueryClient
       ...collectionRoutes,
       ...deckRoutes,
       ...analyticsRoutes,
+      ...playtestRoutes,
       {
         path: '/:pathMatch(.*)*',
         name: 'not-found',

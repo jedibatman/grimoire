@@ -79,6 +79,10 @@ export const clientCallbackPath = '/e2e/authorize-callback'
 
 /** The browser-local theme key, the one storage entry the app may write. */
 export const themeStorageKey = 'grimoire:theme'
+/** The one Session Storage entry the app may write: the playtest page's deck and session handle. */
+export const playtestStorageKey = 'grimoire:playtest'
+const playtestDeckIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
+const playtestSessionIdPattern = /^[A-Za-z0-9_-]{22}$/u
 
 /** Hosts the seeded catalog points images at; requests to them are answered locally. */
 const fixtureImageHosts = new Set(['cards.scryfall.io', 'svgs.scryfall.io'])
@@ -417,23 +421,45 @@ export function expectNoTokenInUrl(href: string): void {
 }
 
 /**
- * Browser storage holds nothing but the theme choice: Local Storage may hold only
- * `grimoire:theme` set to `light` or `dark`; Session Storage and IndexedDB stay empty.
+ * Browser storage holds nothing but the theme choice and the playtest handle: Local Storage may
+ * hold only `grimoire:theme` set to `light` or `dark`; Session Storage may hold only
+ * `grimoire:playtest` (see `expectPlaytestHandle`); IndexedDB stays empty.
  */
 export async function expectStorageAllowlist(page: Page): Promise<void> {
   const storage = await page.evaluate(async () => ({
     localStorage: Object.entries(window.localStorage),
-    sessionStorage: Object.keys(window.sessionStorage),
+    sessionStorage: Object.entries(window.sessionStorage),
     indexedDb: (await window.indexedDB.databases()).map((database) => database.name ?? ''),
   }))
   for (const [key, value] of storage.localStorage) {
     expect(key, 'Local Storage key outside the allowlist').toBe(themeStorageKey)
     expect(['light', 'dark'], `Local Storage ${themeStorageKey} value`).toContain(value)
   }
-  expect({ sessionStorage: storage.sessionStorage, indexedDb: storage.indexedDb }).toEqual({
-    sessionStorage: [],
-    indexedDb: [],
-  })
+  for (const [key, value] of storage.sessionStorage) {
+    expect(key, 'Session Storage key outside the allowlist').toBe(playtestStorageKey)
+    expectPlaytestHandle(value)
+  }
+  expect(storage.indexedDb).toEqual([])
+}
+
+/** The `grimoire:playtest` value: JSON with exactly a UUID `deckId` and a 22-character base64url `sessionId`. */
+function expectPlaytestHandle(value: string): void {
+  let handle: unknown
+  try {
+    handle = JSON.parse(value)
+  } catch {
+    throw new Error(`Session Storage ${playtestStorageKey} is not JSON`)
+  }
+  expect(typeof handle === 'object' && handle !== null && !Array.isArray(handle), `${playtestStorageKey} is an object`).toBe(true)
+  const entry = handle as Record<string, unknown>
+  expect(Object.keys(entry).sort(), `${playtestStorageKey} members`).toEqual(['deckId', 'sessionId'])
+  const { deckId, sessionId } = entry
+  // Boolean checks with fixed messages, so a failure never prints the handle itself.
+  expect(typeof deckId === 'string' && playtestDeckIdPattern.test(deckId), `${playtestStorageKey} deckId is a UUID`).toBe(true)
+  expect(
+    typeof sessionId === 'string' && playtestSessionIdPattern.test(sessionId),
+    `${playtestStorageKey} sessionId is 22 base64url characters`,
+  ).toBe(true)
 }
 
 /**

@@ -15,6 +15,8 @@
 //            entries, minus anything already in the initial closure      <= 122880 bytes
 //   analytics the static-import closure of the lazy src/features/analytics/
 //            entries, minus anything already in the initial closure      <=  61440 bytes
+//   playtest the static-import closure of the lazy src/features/playtest/
+//            entries, minus anything already in the initial closure      <=  81920 bytes
 //
 // The session guard and session-status query are statically imported by the router, so they
 // are part of the initial closure and count against the initial budget, not the accounts one.
@@ -23,8 +25,9 @@
 // adapters it re-exports, admin and analytics ones included, are initial). The collection route records and
 // slot loaders in src/features/collection/index.ts are initial for the same reason; lint keeps
 // that module free of static value imports, so everything else of the collection is lazy. The deck
-// route records in src/features/decks/index.ts, and the analytics ones in
-// src/features/analytics/index.ts, are initial in the same way.
+// route records in src/features/decks/index.ts, the analytics ones in
+// src/features/analytics/index.ts, and the playtest ones in src/features/playtest/index.ts, are
+// initial in the same way.
 // A chunk shared by two lazy groups (but not initial) counts against both.
 //
 // Every emitted JavaScript file must belong to one of these groups, so a new lazy import
@@ -49,6 +52,7 @@ const budgets = {
   collection: 61_440,
   decks: 122_880,
   analytics: 61_440,
+  playtest: 81_920,
 }
 const htmlEntry = 'index.html'
 const defaultRouteSourcePrefix = 'src/features/home/'
@@ -62,6 +66,7 @@ const lazyGroups = [
   ['collection', 'src/features/collection/'],
   ['decks', 'src/features/decks/'],
   ['analytics', 'src/features/analytics/'],
+  ['playtest', 'src/features/playtest/'],
 ]
 
 function readManifest() {

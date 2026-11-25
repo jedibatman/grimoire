@@ -252,3 +252,79 @@ describe('analytics problem classification', () => {
     expect(classifyProblem(404, { type: 'urn:grimoire:problem:analytics-unavailable' }).kind).toBe('unexpected')
   })
 })
+
+describe('playtest problem classification', () => {
+  const playtest = (name: string) => `urn:grimoire:problem:playtest-${name}`
+  const readiness = { ready: false, blockers: [{ code: 'ruleset_missing' }], decks: [], facts: {} }
+  const current = { sessionId: 'AAAAAAAAAAAAAAAAAAAAAA', stateHash: 'h', table: {} }
+
+  it('classifies each playtest Problem with its members', () => {
+    expect(classifyProblem(404, { type: playtest('session-not-found'), traceId })).toMatchObject({
+      kind: 'playtest-session-not-found',
+      status: 404,
+      traceId,
+    })
+    expect(classifyProblem(422, { type: playtest('not-ready'), readiness })).toMatchObject({
+      kind: 'playtest-not-ready',
+      readiness,
+    })
+    expect(classifyProblem(409, { type: playtest('stale'), staleDeckIds: ['a', 'b'] })).toMatchObject({
+      kind: 'playtest-stale',
+      staleDeckIds: ['a', 'b'],
+    })
+    expect(classifyProblem(409, { type: playtest('state-conflict'), current })).toMatchObject({
+      kind: 'playtest-state-conflict',
+      current,
+    })
+    expect(classifyProblem(409, { type: playtest('command-reused') }).kind).toBe('playtest-command-reused')
+    expect(classifyProblem(422, { type: playtest('action-rejected'), reason: 'nothing_to_advance' })).toMatchObject({
+      kind: 'playtest-action-rejected',
+      reason: 'nothing_to_advance',
+    })
+  })
+
+  it('reads the capacity Retry-After header', () => {
+    expect(
+      classifyProblem(503, { type: playtest('capacity') }, new Headers({ 'Retry-After': '60' })),
+    ).toMatchObject({ kind: 'playtest-capacity', retryAfterSeconds: 60 })
+    expect(classifyProblem(503, { type: playtest('capacity') })).toMatchObject({
+      kind: 'playtest-capacity',
+      retryAfterSeconds: null,
+    })
+  })
+
+  it('classifies playtest-unavailable with each playtest state, and distrusts any other', () => {
+    for (const playtestState of ['absent', 'incompatible'] as const) {
+      expect(classifyProblem(503, { type: playtest('unavailable'), playtestState })).toMatchObject({
+        kind: 'playtest-unavailable',
+        playtestState,
+      })
+    }
+    expect(classifyProblem(503, { type: playtest('unavailable'), playtestState: 'not_ready' }).kind).toBe('unexpected')
+    expect(classifyProblem(503, { type: playtest('unavailable') }).kind).toBe('unexpected')
+  })
+
+  it('leaves a typed playtest Problem without its required member unexpected', () => {
+    expect(classifyProblem(422, { type: playtest('not-ready') }).kind).toBe('unexpected')
+    expect(classifyProblem(422, { type: playtest('not-ready'), readiness: { ready: false } }).kind).toBe('unexpected')
+    expect(classifyProblem(409, { type: playtest('stale'), staleDeckIds: [1] }).kind).toBe('unexpected')
+    expect(classifyProblem(409, { type: playtest('state-conflict'), current: { sessionId: 'x' } }).kind).toBe('unexpected')
+  })
+
+  it('never reads a playtest 404 or 503 through the shared fallbacks', () => {
+    expect(classifyProblem(404, { type: playtest('session-not-found') }).kind).toBe('playtest-session-not-found')
+    expect(
+      classifyProblem(503, { type: playtest('unavailable'), playtestState: 'absent', catalogState: 'absent' }).kind,
+    ).toBe('playtest-unavailable')
+  })
+
+  it('keeps the shared deck and catalog Problems a playtest route also answers', () => {
+    expect(classifyProblem(404, { type: 'urn:grimoire:problem:deck-not-found' }).kind).toBe('not-found')
+    expect(
+      classifyProblem(503, { type: 'urn:grimoire:problem:decks-unavailable', decksState: 'absent' }).kind,
+    ).toBe('decks-unavailable')
+    expect(
+      classifyProblem(503, { type: 'urn:grimoire:problem:catalog-unavailable', catalogState: 'not_ready' }).kind,
+    ).toBe('unavailable')
+  })
+})

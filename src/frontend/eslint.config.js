@@ -11,7 +11,7 @@ const appTypeScriptConfig = fileURLToPath(new URL('./tsconfig.app.json', import.
 const dynamicImportSourceMessage =
   'Dynamic import sources must be ordinary string literals so architecture boundaries remain analyzable.'
 const collectionEntrypointMessage =
-  'The collection, deck, and analytics entrypoints are initial JavaScript: use only `import type` and `import()` here, never a static value import or re-export.'
+  'The collection, deck, analytics, and playtest entrypoints are initial JavaScript: use only `import type` and `import()` here, never a static value import or re-export.'
 
 export default tseslint.config(
   {
@@ -142,7 +142,12 @@ export default tseslint.config(
     // The app router imports this entrypoint statically, so whatever it imports by value would be
     // initial. Flat config replaces the `src/**` options for this rule, so the dynamic-import
     // selector is repeated.
-    files: ['src/features/collection/index.ts', 'src/features/decks/index.ts', 'src/features/analytics/index.ts'],
+    files: [
+      'src/features/collection/index.ts',
+      'src/features/decks/index.ts',
+      'src/features/analytics/index.ts',
+      'src/features/playtest/index.ts',
+    ],
     rules: {
       'no-restricted-syntax': [
         'error',

@@ -15,6 +15,9 @@ export type DecksState = components['schemas']['DecksUnavailableStateToken']
  */
 export type AnalyticsState = components['schemas']['AnalyticsUnavailableStateToken']
 
+/** Why playtesting is unavailable: its shape row is missing, or names another version. */
+export type PlaytestState = 'absent' | 'incompatible'
+
 /** `T` with every member and array read-only at every depth, so a `readonly()` session ref still fits. */
 type Immutable<T> = T extends readonly (infer U)[]
   ? readonly Immutable<U>[]
@@ -24,6 +27,12 @@ type Immutable<T> = T extends readonly (infer U)[]
 
 /** The preview a `deck-import-incomplete` Problem carries, as the import preview answers it. */
 export type DeckImportIncompletePreview = Immutable<components['schemas']['DeckImportPreviewResponse']>
+
+/** The readiness report a `playtest-not-ready` Problem carries, as the readiness route answers it. */
+export type PlaytestNotReadyReadiness = Immutable<components['schemas']['PlaytestReadinessResponse']>
+
+/** The current session a `playtest-state-conflict` Problem carries, as the session route answers it. */
+export type PlaytestConflictSession = Immutable<components['schemas']['PlaytestSessionResponse']>
 
 interface ProblemBase {
   /** HTTP status, or `null` when no HTTP response was received. */
@@ -55,6 +64,22 @@ export type ApiProblem =
   | (ProblemBase & { kind: 'deck-import-incomplete'; preview: DeckImportIncompletePreview })
   /** An entry or commander that is no longer in the addressed deck (`404`). */
   | (ProblemBase & { kind: 'deck-item-not-found' })
+  /** The playtest session is unknown, ended, evicted, or not the caller's (`404`), indistinguishably. */
+  | (ProblemBase & { kind: 'playtest-session-not-found' })
+  /** The table cannot start (`422`); `readiness` holds the blockers. */
+  | (ProblemBase & { kind: 'playtest-not-ready'; readiness: PlaytestNotReadyReadiness })
+  /** A selected deck changed since the session started (`409`); `staleDeckIds` names them, sorted. */
+  | (ProblemBase & { kind: 'playtest-stale'; staleDeckIds: readonly string[] })
+  /** The command named an older state (`409`); `current` is the session as it is now. */
+  | (ProblemBase & { kind: 'playtest-state-conflict'; current: PlaytestConflictSession })
+  /** The command identifier was already used for a different request (`409`). */
+  | (ProblemBase & { kind: 'playtest-command-reused' })
+  /** The rules refused the action (`422`); `reason` is a closed rules code, or `nothing_to_advance`. */
+  | (ProblemBase & { kind: 'playtest-action-rejected'; reason: string | null })
+  /** Too many playtests are running (`503`); `retryAfterSeconds` comes from `Retry-After`. */
+  | (ProblemBase & { kind: 'playtest-capacity'; retryAfterSeconds: number | null })
+  /** Playtesting cannot be used (`503`); `playtestState` says why. */
+  | (ProblemBase & { kind: 'playtest-unavailable'; playtestState: PlaytestState })
   /** The request body was over the server's limit (`413`). */
   | (ProblemBase & { kind: 'payload-too-large' })
   | (ProblemBase & { kind: 'not-found' })
@@ -111,6 +136,14 @@ export const problemTypes = {
   payloadTooLarge: 'urn:grimoire:problem:payload-too-large',
   analyticsUnavailable: 'urn:grimoire:problem:analytics-unavailable',
   accountNotFound: 'urn:grimoire:problem:account-not-found',
+  playtestSessionNotFound: 'urn:grimoire:problem:playtest-session-not-found',
+  playtestNotReady: 'urn:grimoire:problem:playtest-not-ready',
+  playtestStale: 'urn:grimoire:problem:playtest-stale',
+  playtestStateConflict: 'urn:grimoire:problem:playtest-state-conflict',
+  playtestCommandReused: 'urn:grimoire:problem:playtest-command-reused',
+  playtestActionRejected: 'urn:grimoire:problem:playtest-action-rejected',
+  playtestCapacity: 'urn:grimoire:problem:playtest-capacity',
+  playtestUnavailable: 'urn:grimoire:problem:playtest-unavailable',
 } as const
 
 /** Whole seconds from a `Retry-After` header; an HTTP-date or garbage reads as unknown. */
@@ -159,6 +192,15 @@ function isAnalyticsState(value: string | null): value is AnalyticsState {
   return value !== null && Object.hasOwn(analyticsStates, value)
 }
 
+const playtestStates: Readonly<Record<PlaytestState, true>> = {
+  absent: true,
+  incompatible: true,
+}
+
+function isPlaytestState(value: string | null): value is PlaytestState {
+  return value !== null && Object.hasOwn(playtestStates, value)
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -173,6 +215,71 @@ function isIncompletePreview(value: unknown): value is DeckImportIncompletePrevi
     typeof value['complete'] === 'boolean' &&
     typeof value['mode'] === 'string'
   )
+}
+
+/** Enough of a readiness report to render it: its verdict, blockers, decks, and facts. */
+function isReadiness(value: unknown): value is PlaytestNotReadyReadiness {
+  return (
+    isRecord(value) &&
+    typeof value['ready'] === 'boolean' &&
+    Array.isArray(value['blockers']) &&
+    Array.isArray(value['decks']) &&
+    isRecord(value['facts'])
+  )
+}
+
+/** Enough of a session to re-render the table: its identity, state hash, and table. */
+function isConflictSession(value: unknown): value is PlaytestConflictSession {
+  return (
+    isRecord(value) &&
+    typeof value['sessionId'] === 'string' &&
+    typeof value['stateHash'] === 'string' &&
+    isRecord(value['table'])
+  )
+}
+
+function isStringArray(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string')
+}
+
+/**
+ * The playtest Problem types, or `null` for any other. A typed playtest Problem whose required
+ * member is unreadable cannot be acted on, so it is unexpected.
+ */
+function classifyPlaytestProblem(
+  type: string | null,
+  body: Record<string, unknown>,
+  base: ProblemBase,
+  headers: Headers | undefined,
+): ApiProblem | null {
+  switch (type) {
+    case problemTypes.playtestSessionNotFound:
+      return { ...base, kind: 'playtest-session-not-found' }
+    case problemTypes.playtestNotReady: {
+      const readiness = body['readiness']
+      return isReadiness(readiness) ? { ...base, kind: 'playtest-not-ready', readiness } : { ...base, kind: 'unexpected' }
+    }
+    case problemTypes.playtestStale: {
+      const staleDeckIds = body['staleDeckIds']
+      return isStringArray(staleDeckIds) ? { ...base, kind: 'playtest-stale', staleDeckIds } : { ...base, kind: 'unexpected' }
+    }
+    case problemTypes.playtestStateConflict: {
+      const current = body['current']
+      return isConflictSession(current) ? { ...base, kind: 'playtest-state-conflict', current } : { ...base, kind: 'unexpected' }
+    }
+    case problemTypes.playtestCommandReused:
+      return { ...base, kind: 'playtest-command-reused' }
+    case problemTypes.playtestActionRejected:
+      return { ...base, kind: 'playtest-action-rejected', reason: stringMember(body, 'reason') }
+    case problemTypes.playtestCapacity:
+      return { ...base, kind: 'playtest-capacity', retryAfterSeconds: retryAfterSeconds(headers) }
+    case problemTypes.playtestUnavailable: {
+      const playtestState = stringMember(body, 'playtestState')
+      return isPlaytestState(playtestState) ? { ...base, kind: 'playtest-unavailable', playtestState } : { ...base, kind: 'unexpected' }
+    }
+    default:
+      return null
+  }
 }
 
 function stringMember(body: Record<string, unknown>, key: string): string | null {
@@ -239,6 +346,12 @@ export function classifyProblem(status: number, payload: unknown, headers?: Head
   }
   if (status === 429) {
     return { ...base, kind: 'rate-limited', retryAfterSeconds: retryAfterSeconds(headers) }
+  }
+  // Playtest types come before the status fallbacks: their 404, 409, 422, and 503 each carry
+  // their own meaning, and a playtest 503 has no catalog, collection, or decks state.
+  const playtest = classifyPlaytestProblem(type, body, base, headers)
+  if (playtest !== null) {
+    return playtest
   }
 
   if (
