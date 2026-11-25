@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text;
 using Grimoire.GameRules.Engine;
 using Grimoire.GameRules.Snapshots;
 using Grimoire.Server.Features.Catalog.Contracts;
@@ -106,7 +107,15 @@ internal sealed record PlaytestTable(
     ImmutableSortedDictionary<Guid, string> DeckFingerprints,
     string SessionFingerprint,
     string Seed,
-    string AiPolicyVersion);
+    string AiPolicyVersion)
+{
+    /// <summary>Prints only the AI policy version: never the seed, the decks, or the bundle.</summary>
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append("AiPolicyVersion = ").Append(AiPolicyVersion);
+        return true;
+    }
+}
 
 /// <summary>The fixed versions and seat values of a table.</summary>
 internal static class PlaytestTableVersions
