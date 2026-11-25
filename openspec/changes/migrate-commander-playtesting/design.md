@@ -376,6 +376,9 @@ Every deliberate difference from the old app. Everything not listed keeps the ol
 | Human deck in the start request | checked among the opponent checks | the route's deck, checked first, `404` `deck-not-found` |
 | Banlist fingerprint | a digest whose key order depended on the runtime | the same four inputs in canonical key-sorted JSON, SHA-256, opaque |
 | Coverage `--json` | wrote a file | the report on stdout, written to the host path by the wrapper |
+| Coverage summary | each seat line names the deck and its identifier | each seat line names the seat (`p1 (human)`, `p2`, ...), so no deck name reaches stderr beside the logs |
+| Coverage report JSON | `ready?`; requirement `text`; a null `support_status`; catalog cards without reasons | `ready`, a `report_type` member, and a `readiness` section with the facts and blockers; no requirement text (the rules library has none); `"unknown"` for a missing status; catalog cards carry `reasons` |
+| Coverage unknown email | an error naming the email, exit `1` | a fixed message without the email, exit `2` |
 | Not-ready start | flash plus blockers | `422` with the readiness report |
 | Policy input guard | a runtime refusal of raw game state | a compile-time context type |
 

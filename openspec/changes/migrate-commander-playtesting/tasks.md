@@ -35,7 +35,7 @@ Status: re-scoped 2026-11-24 (design "Re-scope (2026-11-24)"); task 1.6 reviews 
 ## 5. Wave C (After Lane R)
 
 - [ ] 5.1 Lane T (`Internal/Http/**`, `tests/**/Playtesting/Http/**`): compose checks 5 to 7 of design Decision 5, AI advancement, and publish through the interfaces frozen in task 2.1, editing no other lane's files; the seven `/app-api/playtests/**` operations, DTOs mapped only from the `p1` projection, the choice mapping of design Decision 6, and the Problem mapping; pass the authorization, concurrency (including the forged-choice-on-a-stale-deck check-order test), wire-redaction, in-process restart-loss, and diagnostics rows of design Decision 17
-- [ ] 5.2 Lane C, after lanes R and K (`Internal/Coverage/**`, `tests/**/Playtesting/Coverage/**`): both `playtest-coverage` modes on `CoverageGrouping` and `CapabilityClassifier`, `--json` to stdout; pass the coverage row of design Decision 17, including unchanged row counts
+- [x] 5.2 Lane C, after lanes R and K (`Internal/Coverage/**`, `tests/**/Playtesting/Coverage/**`): both `playtest-coverage` modes on `CoverageGrouping` and `CapabilityClassifier`, `--json` to stdout; pass the coverage row of design Decision 17, including unchanged row counts
 - [ ] 5.3 Orchestrator, after lane T: regenerate both OpenAPI documents and `schema.ts`, and prove the public document is unchanged
 - [ ] 5.4 Implementation review of each wave C lane with a targeted security lane for T; fix and rereview; commit each on its own
 

@@ -186,7 +186,7 @@ internal abstract record PlaytestCoverageArguments
 /// <summary>
 /// The <c>playtest-coverage</c> mode, run behind the one-shot guard with read-only database
 /// sessions. Exit codes: <c>0</c> the report was printed; <c>2</c> the table request was
-/// refused (no such confirmed user, the human deck not found, or an opponent check failed);
+/// refused (no user with that email, the human deck not found, or an opponent check failed);
 /// <c>3</c> a dependency (the <c>decks</c>, <c>catalog</c>, or <c>rules</c> shape) is
 /// unavailable. It writes no database row and no file.
 /// </summary>
