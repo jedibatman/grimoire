@@ -68,7 +68,7 @@ async function reshapeUsage(page: Page, change: (body: Record<string, unknown>) 
 test.describe('product access and usage, administrator', () => {
   test.use({ catalogServer: 'accounts', catalogAccount: 'administrator' })
 
-  test('a lookup by email loads the subject, and saving Premium grants the analytics capability', async ({ page }) => {
+  test('a lookup by email loads the subject, and saving Premium grants the analytics capability', async ({ page, browser }) => {
     const email = uniqueEmail('product-access-tier')
     seedConfirmedUser('accounts', email)
 
@@ -97,6 +97,23 @@ test.describe('product access and usage, administrator', () => {
     await lookUp(page, email)
     await expect(subject.locator('dt', { hasText: 'Capabilities' }).locator('xpath=following-sibling::dd[1]')).toHaveText('Analytics')
     await expectNoClientSecrets(page, 'signed-in')
+
+    // That user's next visit to `/analytics` loads the dashboard. Their collection is empty, so the
+    // load captures today's empty snapshot.
+    // A context made here inherits the test's stored administrator session; start this one empty.
+    const user = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+    try {
+      const userPage = await user.newPage()
+      await signIn(userPage, server('accounts'), { email })
+      await userPage.goto(at('/analytics'))
+      await expect(userPage.getByRole('heading', { level: 1 })).toHaveText('Premium Analytics')
+      await expect(userPage.getByRole('table', { name: 'Daily snapshots, newest first' })).toBeVisible()
+      // The first load today captures the snapshot.
+      await expect(userPage.locator('.analytics-status')).toHaveText("Premium analytics loaded. Today's snapshot: Captured now.")
+      await expect(userPage).toHaveURL(at('/analytics'))
+    } finally {
+      await user.close()
+    }
   })
 
   test('lookup validation and an unknown email stay beside the email field, announced', async ({ page }) => {

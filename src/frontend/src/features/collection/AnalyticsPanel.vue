@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
 
 import { currentSession } from '@/shared/session'
 
@@ -42,8 +43,15 @@ const entitled = computed(() => {
         access to unlock the paid analytics surface.
       </p>
     </div>
+    <RouterLink
+      v-if="entitled"
+      class="button"
+      :to="{ name: 'analytics' }"
+    >
+      Open analytics
+    </RouterLink>
     <p
-      v-if="!entitled"
+      v-else
       class="analytics-panel-locked"
     >
       Locked for this account

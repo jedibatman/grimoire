@@ -15,8 +15,9 @@ const dynamicImportSourceMessage =
   'Dynamic import sources must be ordinary string literals so architecture boundaries remain analyzable.'
 const collectionEntrypoint = 'src/features/collection/index.ts'
 const deckEntrypoint = 'src/features/decks/index.ts'
+const analyticsEntrypoint = 'src/features/analytics/index.ts'
 const collectionEntrypointMessage =
-  'The collection and deck entrypoints are initial JavaScript: use only `import type` and `import()` here, never a static value import or re-export.'
+  'The collection, deck, and analytics entrypoints are initial JavaScript: use only `import type` and `import()` here, never a static value import or re-export.'
 
 async function lint(source, relativeFilePath) {
   const [result] = await eslint.lintText(source, {
@@ -195,6 +196,18 @@ try {
     'current deck entrypoint',
     await readFile(join(frontendRoot, deckEntrypoint), 'utf8'),
     deckEntrypoint,
+  )
+
+  // So is the analytics entrypoint.
+  await expectCollectionEntrypointViolation(
+    'analytics entrypoint re-exporting the dashboard queries',
+    "export * from './queries'\n",
+    analyticsEntrypoint,
+  )
+  await expectAllowed(
+    'current analytics entrypoint',
+    await readFile(join(frontendRoot, analyticsEntrypoint), 'utf8'),
+    analyticsEntrypoint,
   )
 
   // The catalog slot seam: the catalog renders what src/shared/catalogExtensions.ts keys carry and

@@ -5,6 +5,7 @@ import { createRouter, type RouteLocation, type RouterHistory } from 'vue-router
 import NotFoundView from '@/app/NotFoundView.vue'
 import { accountRoutes } from '@/features/accounts'
 import { adminRoutes } from '@/features/admin'
+import { analyticsRoutes } from '@/features/analytics'
 import { catalogRoutes } from '@/features/catalog'
 import { collectionRoutes } from '@/features/collection'
 import { deckRoutes } from '@/features/decks'
@@ -45,6 +46,7 @@ export function createAppRouter(history: RouterHistory, queryClient: QueryClient
       ...adminRoutes,
       ...collectionRoutes,
       ...deckRoutes,
+      ...analyticsRoutes,
       {
         path: '/:pathMatch(.*)*',
         name: 'not-found',

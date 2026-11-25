@@ -166,6 +166,8 @@ const server = setupServer(
       providers: [],
     }),
   ),
+  // Product events are on; answer them like the server does so they never count as unhandled.
+  http.post('/app-api/analytics/events', () => new HttpResponse(null, { status: 204 })),
 )
 const histories: RouterHistory[] = []
 

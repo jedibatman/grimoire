@@ -57,7 +57,7 @@ export type ProductEvent =
  * Off until analytics is switched on for the app: while `false`, submitting makes no request.
  * Only tests change it, through `setProductEventsEnabled`.
  */
-let productEventsEnabled = false
+let productEventsEnabled = true
 
 /** For tests only: turns product-event submission on or off. */
 export function setProductEventsEnabled(enabled: boolean): void {

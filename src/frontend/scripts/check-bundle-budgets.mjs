@@ -13,14 +13,18 @@
 //            entries, minus anything already in the initial closure      <=  61440 bytes
 //   decks    the static-import closure of the lazy src/features/decks/
 //            entries, minus anything already in the initial closure      <= 122880 bytes
+//   analytics the static-import closure of the lazy src/features/analytics/
+//            entries, minus anything already in the initial closure      <=  61440 bytes
 //
 // The session guard and session-status query are statically imported by the router, so they
 // are part of the initial closure and count against the initial budget, not the accounts one.
-// The same holds for the admin route records and the administrator guard; only the admin views,
-// their adapter calls, and their copy are in the admin group. The collection route records and
+// The same holds for the admin route records and the administrator guard; only the admin views
+// and their copy are in the admin group (the session code imports the `@/api` barrel, so the
+// adapters it re-exports, admin and analytics ones included, are initial). The collection route records and
 // slot loaders in src/features/collection/index.ts are initial for the same reason; lint keeps
 // that module free of static value imports, so everything else of the collection is lazy. The deck
-// route records in src/features/decks/index.ts are initial in the same way.
+// route records in src/features/decks/index.ts, and the analytics ones in
+// src/features/analytics/index.ts, are initial in the same way.
 // A chunk shared by two lazy groups (but not initial) counts against both.
 //
 // Every emitted JavaScript file must belong to one of these groups, so a new lazy import
@@ -44,6 +48,7 @@ const budgets = {
   admin: 61_440,
   collection: 61_440,
   decks: 122_880,
+  analytics: 61_440,
 }
 const htmlEntry = 'index.html'
 const defaultRouteSourcePrefix = 'src/features/home/'
@@ -56,6 +61,7 @@ const lazyGroups = [
   ['admin', 'src/features/admin/'],
   ['collection', 'src/features/collection/'],
   ['decks', 'src/features/decks/'],
+  ['analytics', 'src/features/analytics/'],
 ]
 
 function readManifest() {

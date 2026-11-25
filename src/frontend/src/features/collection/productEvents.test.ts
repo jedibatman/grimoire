@@ -404,13 +404,14 @@ describe('event delivery', () => {
 })
 
 describe('premium analytics panel', () => {
-  it('tells an entitled user analytics are available, with no lock', async () => {
+  it('tells an entitled user analytics are available, with a link to the dashboard and no lock', async () => {
     premium = true
     await renderApp('/cards')
     const panel = await screen.findByRole('region', { name: 'Premium analytics' })
 
     expect(within(panel).getByText('Your account can open the premium analytics dashboard right now.')).toBeTruthy()
     expect(within(panel).queryByText('Locked for this account')).toBeNull()
+    expect(within(panel).getByRole('link', { name: 'Open analytics' }).getAttribute('href')).toBe('/analytics')
   })
 
   it('tells a free user analytics are locked, without a control or a link to the dashboard', async () => {

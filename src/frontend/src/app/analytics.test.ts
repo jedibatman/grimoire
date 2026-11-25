@@ -1,5 +1,5 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/vue'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/vue'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -51,6 +51,7 @@ const server = setupServer(
     HttpResponse.json({ token: 'token-1', headerName: 'X-XSRF-TOKEN', formFieldName: '__RequestVerificationToken' }),
   ),
   http.get('/app-api/collection/cards', () => HttpResponse.json(listResponse([]))),
+  http.post('/app-api/analytics/events', () => new HttpResponse(null, { status: 204 })),
   http.all('/app-api/analytics/*', ({ request }) => {
     analyticsRequests.push(`${request.method} ${new URL(request.url).pathname}`)
     return HttpResponse.json({}, { status: 500 })
@@ -111,6 +112,19 @@ async function standInReady() {
 }
 
 describe('analytics routing', () => {
+  it('shows the header Analytics link only with the analytics capability', async () => {
+    await renderApp('/cards')
+    const premiumNavigation = await screen.findByRole('navigation', { name: 'Primary Navigation' })
+    expect((await within(premiumNavigation).findByRole('link', { name: 'Analytics' })).getAttribute('href')).toBe('/analytics')
+    cleanup()
+
+    who = 'free'
+    await renderApp('/cards')
+    const freeNavigation = await screen.findByRole('navigation', { name: 'Primary Navigation' })
+    await within(freeNavigation).findByRole('link', { name: 'Collection' })
+    expect(within(freeNavigation).queryByRole('link', { name: 'Analytics' })).toBeNull()
+  })
+
   it('opens an analytics route for a user with the analytics capability', async () => {
     await renderApp('/analytics')
 

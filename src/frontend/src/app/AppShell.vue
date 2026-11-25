@@ -38,6 +38,11 @@ provide(catalogListBannerSlotKey, defineAsyncComponent(loadCatalogListBanner))
 provide(catalogPrintActionSlotKey, defineAsyncComponent(loadCatalogPrintAction))
 
 const signedIn = computed(() => currentSession.value?.ok === true && currentSession.value.data.authenticated)
+// Only routes the user: the server authorizes every analytics call.
+const analytics = computed(
+  () =>
+    currentSession.value?.ok === true && currentSession.value.data.authenticated && currentSession.value.data.hasAnalyticsCapability,
+)
 // Only routes the user: the server authorizes every admin call.
 const administrator = computed(
   () => currentSession.value?.ok === true && currentSession.value.data.authenticated && currentSession.value.data.isAdministrator,
@@ -215,6 +220,12 @@ async function recheck(): Promise<void> {
           :to="{ name: 'decks' }"
         >
           Decks
+        </RouterLink>
+        <RouterLink
+          v-if="analytics"
+          :to="{ name: 'analytics' }"
+        >
+          Analytics
         </RouterLink>
         <!-- Admin sits before API Docs and Settings. -->
         <RouterLink

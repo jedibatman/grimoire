@@ -132,6 +132,8 @@ const server = setupServer(
       : problem(404, { type: 'urn:grimoire:problem:catalog-print-not-found' })
   }),
   http.get(filterOptionsUrl, () => HttpResponse.json({ data: filterOptions() })),
+  // Product events are on; answer them like the server does so they never count as unhandled.
+  http.post('/app-api/analytics/events', () => new HttpResponse(null, { status: 204 })),
 )
 const histories: RouterHistory[] = []
 

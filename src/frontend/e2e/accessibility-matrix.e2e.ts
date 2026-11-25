@@ -24,6 +24,7 @@ import {
   themeStorageKey,
   uniqueEmail,
   withLock,
+  type StoredAccount,
 } from './support/fixtures'
 import { administratorEmail, type ServerName } from './support/stack'
 
@@ -862,6 +863,7 @@ for (const scheme of schemes) {
 // | ------------------------------------- | --------- | -------------- | ------------------------------------------------------- |
 // | List                                  | available | fixture owner  | `/cards`                                                |
 // | List, value-sorted                    | available | fixture owner  | `/cards?sort=value_desc`                                |
+// | List, analytics panel locked          | available | fixture owner  | `/cards` (free tier)                                    |
 // | Detail                                | available | fixture owner  | `/cards/{catalog-backed}`                               |
 // | Card not found                        | available | fixture owner  | `/cards/{unknown}`                                      |
 // | Form, manual                          | available | fixture owner  | `/cards/new?game=other&acquisition_context=manual`      |
@@ -961,6 +963,13 @@ const fixtureCollectionRows: Row[] = [
       await expect(page.getByRole('combobox', { name: 'Opened set' })).toHaveValue('TLE')
       await expect(page.locator('.catalog-status')).toHaveText(/^Showing \d+ cards? on page 1\.$/u)
     }),
+  },
+  {
+    name: 'collection list, analytics panel locked',
+    heading: 'Collection',
+    open: openAt('/cards', (page) =>
+      expect(page.getByRole('region', { name: 'Premium analytics' }).getByText('Locked for this account')).toBeVisible(),
+    ),
   },
 ]
 
@@ -1127,5 +1136,151 @@ for (const scheme of schemes) {
       await expect(appAnnouncer(page)).toHaveText('Deleted 1 copy of Matrix Alpha.')
       await expectRow(page, { name: 'after delete', heading: 'Collection', open: async () => undefined }, scheme)
     })
+  })
+}
+
+// Analytics rows (design Decisions 14 and 18), in the same three schemes and both viewport projects.
+//
+// | Route or state                      | Server    | Session            | How it is reached                                        |
+// | ----------------------------------- | --------- | ------------------ | -------------------------------------------------------- |
+// | Dashboard, results                  | available | analytics-history  | `/analytics`                                             |
+// | List, analytics panel entitled      | available | analytics-history  | `/cards`: "Open analytics" in the panel                  |
+// | Dashboard, loading                  | available | analytics-history  | dashboard read held by `page.route`                      |
+// | Analytics load-failure redirect     | available | analytics-history  | dashboard answered 503 from a real problem body          |
+// | Dashboard, single snapshot          | available | analytics-single   | `/analytics`                                             |
+// | Dashboard, unpriced only            | available | analytics-unpriced | `/analytics`                                             |
+// | Dashboard, empty history            | available | analytics-empty    | `/analytics`                                             |
+// | Analytics denial redirect           | available | stored (member)    | `/analytics` as a free member: `/cards`, announced       |
+//
+// The premium fixture users sign in once per project through their own stored sessions and never
+// change their collections: each one's latest snapshot is dated the day the stack started, so a
+// dashboard load captures nothing (a `/cards` visit still records a product event).
+
+const analyticsDashboardPath = '/app-api/analytics/dashboard'
+const analyticsWaitingMessage = 'Need at least two daily snapshots before movers and losers can stabilize.'
+
+const analyticsRows: { account: StoredAccount; rows: Row[] }[] = [
+  {
+    account: 'analytics-history',
+    rows: [
+      {
+        name: 'analytics dashboard',
+        heading: 'Premium Analytics',
+        open: openAt('/analytics', async (page) => {
+          await expect(page.getByRole('table', { name: 'Largest priced gains since the prior snapshot' })).toBeVisible()
+          await expect(page.getByRole('table', { name: 'Largest positions by share of the latest priced total' })).toBeVisible()
+        }),
+      },
+      {
+        name: 'collection list, analytics panel entitled',
+        heading: 'Collection',
+        open: openAt('/cards', (page) =>
+          expect(page.getByRole('region', { name: 'Premium analytics' }).getByRole('link', { name: 'Open analytics' })).toBeVisible(),
+        ),
+      },
+      {
+        name: 'analytics dashboard, loading',
+        heading: 'Premium Analytics',
+        open: async (page) => {
+          // Held for the rest of the test; the page is discarded after the checks.
+          await page.route((url) => url.pathname === analyticsDashboardPath, () => new Promise<void>(() => undefined))
+          await page.goto(at('available', '/analytics'))
+          await expect(page.locator('.analytics-status')).toHaveText('Loading premium analytics…')
+        },
+      },
+      {
+        name: 'analytics load-failure redirect',
+        heading: 'Collection',
+        open: async (page) => {
+          const body = await problemFrom(page, 'available', {
+            status: 503,
+            title: 'Analytics is unavailable.',
+            type: 'urn:grimoire:problem:analytics-unavailable',
+            analyticsState: 'capture-failed',
+          })
+          await page.route(
+            (url) => url.pathname === analyticsDashboardPath,
+            (route) => route.fulfill({ status: 503, contentType: 'application/problem+json', body }),
+          )
+          await page.goto(at('available', '/analytics'))
+          await expect(page).toHaveURL(at('available', '/cards'))
+          await expect(appAnnouncer(page)).toHaveText(
+            'Premium analytics could not be loaded right now. Please try again from your collection page.',
+          )
+        },
+      },
+    ],
+  },
+  {
+    account: 'analytics-single',
+    rows: [
+      {
+        name: 'analytics dashboard, single snapshot',
+        heading: 'Premium Analytics',
+        open: openAt('/analytics', (page) =>
+          expect(page.getByRole('region', { name: 'Top Movers' }).getByText(analyticsWaitingMessage)).toBeVisible(),
+        ),
+      },
+    ],
+  },
+  {
+    account: 'analytics-unpriced',
+    rows: [
+      {
+        name: 'analytics dashboard, unpriced only',
+        heading: 'Premium Analytics',
+        open: openAt('/analytics', (page) =>
+          expect(page.getByText('Add priced positions to see concentration share instead of an empty state.')).toBeVisible(),
+        ),
+      },
+    ],
+  },
+  {
+    account: 'analytics-empty',
+    rows: [
+      {
+        name: 'analytics dashboard, empty history',
+        heading: 'Premium Analytics',
+        open: openAt('/analytics', (page) =>
+          expect(page.getByRole('table', { name: 'Daily snapshots, newest first' })).toBeVisible(),
+        ),
+      },
+    ],
+  },
+  {
+    account: 'member',
+    rows: [
+      {
+        name: 'analytics denial redirect',
+        heading: 'Collection',
+        open: async (page) => {
+          await page.goto(at('available', '/analytics'))
+          await expect(page).toHaveURL(at('available', '/cards'))
+          await expect(appAnnouncer(page)).toHaveText(
+            'Premium analytics are not enabled for your account yet. Ask an operator to grant analytics access.',
+          )
+        },
+      },
+    ],
+  },
+]
+
+for (const scheme of schemes) {
+  test.describe(`accessibility matrix, ${scheme.name}, analytics`, () => {
+    test.beforeEach(async ({ page }) => {
+      await applyScheme(page, scheme)
+    })
+
+    for (const { account, rows } of analyticsRows) {
+      test.describe(`${account}, catalog available`, () => {
+        test.use({ catalogServer: 'available', catalogAccount: account })
+        for (const row of rows) {
+          test(row.name, async ({ page }) => {
+            await row.open(page)
+            await expectRow(page, row, scheme)
+          })
+        }
+      })
+    }
   })
 }
