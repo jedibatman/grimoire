@@ -629,7 +629,7 @@ The owner's data was imported into `grimoire-app` once, one table group at a tim
 | `analytics` | `collection_value_snapshots`, `collection_value_snapshot_positions`, `product_events` |
 | `rules` | `mtg_rulesets`, `mtg_rule_entries` |
 
-Nothing is left to import. The tool's run directories and dumps under `.tmp/data-import/` are the owner's backup of the old database; keep them, and restore one with `pg_restore` into a scratch PostgreSQL 16 container if it is ever needed. The tool itself is in Git history, removed by the [`migrate-commander-playtesting`](../../openspec/changes/archive/2026-11-25-migrate-commander-playtesting/) change.
+Nothing is left to import, and nothing here can restore the old data: by the owner's decision on 2026-11-25, the old database, its volume, and the import dumps were deleted. The only remaining copies are backups the owner holds outside the repository. The tool is in Git history, removed by the [`migrate-commander-playtesting`](../../openspec/changes/archive/2026-11-25-migrate-commander-playtesting/) change.
 
 ## Local Security Boundary
 

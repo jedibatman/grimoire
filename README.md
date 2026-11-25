@@ -15,7 +15,7 @@ TL;DR: Grimoire is a personal trading-card collection manager, with Magic: The G
 | Playtesting | The Commander playtester at `/decks/:id/playtest`: a deck and three opponent decks at a four-seat table, three seats played by a deterministic AI, after a readiness check of the ruleset, banlist, catalog, and decks. Sessions live in the one `web` process's memory: a browser reload resumes one, and a `web` restart ends them all. The `pnpm rules:ingest`, `pnpm banlist:ingest`, and `pnpm playtest:coverage` commands load rulesets and banlists and report card capability coverage. Browser routes only; there is no `/api/v1` playtest API |
 | Operations | The administrator import API and the operator console at `/admin`: catalog and pricing, product access, and usage |
 
-Grimoire is local-only: there is no hosted environment, deployment pipeline, or external user, and CI validates without deploying anything. Work in progress is scoped by the [`modernize-grimoire-platform`](openspec/changes/modernize-grimoire-platform/) umbrella change and its child changes under [`openspec/changes/`](openspec/changes/).
+Grimoire is local-only: there is no hosted environment, deployment pipeline, or external user, and CI validates without deploying anything. New work starts as a bounded change under [`openspec/changes/`](openspec/changes/); the move to .NET and Vue finished with the archived [`modernize-grimoire-platform`](openspec/changes/archive/2026-11-25-modernize-grimoire-platform/) program.
 
 ## Stack
 
@@ -42,7 +42,7 @@ Users sign in with emailed magic links from `/users/log-in`, or with a configure
 
 `User` is the canonical principal, and an external identity is never linked to an existing account by email alone. Authorization stays internal: scopes, ownership, and administrator status decide access, never upstream provider roles.
 
-Grimoire is also its own OAuth2/OIDC provider. `migrate` registers its clients, today only the API documentation client, from a checked-in manifest. Access tokens with `catalog:read` call the `/api/v1` catalog reads, and those with `cards:read` or `cards:write` the `/api/v1/cards` collection operations, including from the `/api/docs` page.
+Grimoire is also its own OAuth2/OIDC provider. `migrate` registers its clients, today only the API documentation client, from a checked-in manifest. Access tokens with `catalog:read` call the `/api/v1` catalog reads, and those with `cards:read` or `cards:write` the `/api/v1/cards` collection operations, including from the `/api/docs` page. A token with `catalog:admin`, for an administrator, starts a catalog import through `POST /api/v1/admin/catalog/mtg/import`.
 
 No mail adapter ships: in Development, account mail goes to an in-memory preview at `/dev/mailbox`. [Identity](docs/architecture.md#identity) and [Identity Provider](docs/architecture.md#identity-provider) have the model, and the [`identity-and-access`](openspec/specs/identity-and-access/spec.md) main spec has the rules.
 

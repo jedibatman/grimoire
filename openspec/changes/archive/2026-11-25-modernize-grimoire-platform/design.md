@@ -45,9 +45,9 @@ This umbrella keeps the program's child boundaries, program-wide rules, and owne
 - `migrate` creates a shape or verifies it exactly against a checked-in manifest, records it in `grimoire_platform.shape_versions`, and never alters a shape it finds. The database guard refuses a database whose marker names another server or database, or an unmarked database whose `public` schema is not empty.
 - `tools/data-import/` imported `identity`, `catalog`, and `collection` from run `20261124T153545Z`, and the later groups restored that run's kept `source.dump` again. Every group was imported by 2026-11-25; the last import-owning change deleted the tool, and the owner had the kept dumps deleted (P-OD-1).
 - Main specs are canonical: thirteen capabilities under `openspec/specs/**`.
-- The Phoenix source is at the annotated tag `phoenix-final` (commit `84e170d`), checked out read-only at `.claude/worktrees/phoenix-reference` for agents to read.
+- The Phoenix source is at the annotated tag `phoenix-final` (commit `84e170d`). Its read-only worktree `.claude/worktrees/phoenix-reference` was removed on 2026-11-25 (task 8.4); the tag stays.
 
-**Retained owner stores.** The owner keeps, and nothing in the program touches: `grimoire-db-1` (exited) and its volume `grimoire_postgres-data`; `grimoire-oidc-1` (exited, the old development identity provider); the import runs' `source.dump` files under `.tmp/data-import/` (the owner's run and two rehearsal runs); `tmp/backups/collection-export-20260404T112706Z.json`; and `.env`. The old database and the dumps hold the owner's data plus the old sign-in material: password hashes, session token hashes, the OAuth client rows, and signing keys. `.env` holds one third-party API key variable that nothing reads; the stack passes Compose an empty env file.
+**Owner stores (deleted 2026-11-25, task 8.3).** Until the owner's P-OD-1 decision, the program left these untouched: `grimoire-db-1` (exited) and its volume `grimoire_postgres-data`; `grimoire-oidc-1` (exited, the old development identity provider); the import runs' `source.dump` files under `.tmp/data-import/` (the owner's run and two rehearsal runs); `tmp/backups/collection-export-20260404T112706Z.json`; and `.env`. The old database and the dumps hold the owner's data plus the old sign-in material: password hashes, session token hashes, the OAuth client rows, and signing keys. `.env` held one third-party API key variable that nothing read; the stack passes Compose an empty env file. On 2026-11-25 the owner had every one of them deleted, and the deletions were read back.
 
 Copies also exist outside these stores:
 
@@ -374,6 +374,25 @@ Recorded in the terms used at the time. The framing of a separate target, a cuto
 The current Compose configuration publishes web, PostgreSQL, and development Keycloak ports beyond loopback while using local default credentials and an unauthenticated dev mailbox. The approved program therefore relies on a trusted-machine/firewall boundary today; target local Compose must bind sensitive development services deliberately and must not represent this as hosted security.
 
 **Original program shape (2026-07-20 to 2026-11-23).** The plan built a separate .NET and Vue app on port 4100 beside the Phoenix reference on port 4000, against disposable databases, with an optional read-only connection to the canonical database. Feature children were to compare outputs offline, and one owner-run cutover was to stop Phoenix, take a fresh restore-tested backup, adopt the canonical tables in place, start the new image on the default port, force reauthentication, keep a bounded rollback window, and then purge the old auth secrets. The section-level traceability of the retired planning corpus was closed by `baseline-grimoire-current-capabilities` and `curate-current-state-documentation`; its deferred-intent rows are kept in Decision 6. The full pre-re-scope design is in Git history before the re-scope commit.
+
+### Final Program Review (2026-11-25, task 8.6)
+
+An independent broad reviewer checked the program against Decision 11 on `3d5d8d04`. Two helper lanes worked alongside it: one checked the identity and auth specs against the code, the other the docs against the code and specs. Criteria 1 to 5 were met; criterion 6 was met once task 8.5's `pnpm validate` passed. API scope policies, grants, ownership checks, about 25 identity and public-API requirements, the CI commands, and orphaned files all checked clean.
+
+- **Material (fixed):** `docs/operations/operations.md` still told the reader to keep the import dumps, which task 8.3 had deleted. It now says the old database, its volume, and the dumps are gone by the owner's decision, and that only the owner's backups outside the repository remain.
+- **Minor (fixed):**
+  - `docs/architecture.md` said the playtester "will consume" its contracts.
+  - The CI line in `AGENTS.md` now names the governance checks the main specs require.
+  - `README.md` now covers the `catalog:admin` import and, in the 8.7 commit, no longer mentions active child changes.
+  - A decks e2e comment used old-stack wording.
+  - A stack test name claimed every context.
+  - This design's Context still described the deleted stores and the removed worktree.
+- **Kept on purpose:** the `// Old: …` comments in `src/frontend/e2e/decks-journeys.e2e.ts` that trace each journey to the old test it replaces.
+- **Follow-ups (each needs its own OpenSpec change, because it changes requirement text):**
+  1. The `delivery-and-operability` guard text, and the docs and scripts that follow it (`scripts/stack/stack.mjs` `PROTECTED_*`, `scripts/perf`, `scripts/operations-evidence`), still protect the owner's `grimoire` project and `grimoire_postgres-data` volume, which no longer exist. The guard reports "not present on this machine", so nothing is at risk; retire it or word it as "if present".
+  2. `identity-and-access` should state two rules the code already enforces: verifying bcrypt hashes only at cost 04 to 14 (`AccountPasswords.cs`), and matching an external identity on its provider slug as well as its issuer and subject (`ExternalIdentityService.cs`).
+
+The rereview of the fixes found no material findings, and no material feedback remains.
 
 ### Review Closeout (2026-07-20 and 2026-07-21)
 

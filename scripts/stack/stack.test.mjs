@@ -1379,7 +1379,7 @@ describe('restart gates wiring', () => {
     assert.match(manifest.scripts['test:scripts'], /scripts\/stack\/restart-gates\.test\.mjs/)
   })
 
-  test('validate and CI check pending model changes for every context, including CatalogDbContext', () => {
+  test('validate and CI check pending model changes for the same contexts', () => {
     const workflow = readFileSync(join(repositoryRoot, '.github', 'workflows', 'ci.yml'), 'utf8')
     const loop = /for context in ([A-Za-z ]+); do/.exec(workflow)?.[1]?.trim().split(/\s+/)
     assert.deepEqual(loop, EF_CONTEXTS)

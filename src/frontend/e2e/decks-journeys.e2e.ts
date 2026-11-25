@@ -31,8 +31,8 @@ import {
 // Deck journeys (design Decision 16). Each test signs in a fresh user on the `accounts` server
 // and makes its own decks. The 19 non-playtest cases of the old `deck_live_test.exs` are named
 // in a comment above the test that carries them ("Old: ..."); the rest are the journeys the
-// design adds. Where the old app redirected with a flash, the new one shows a state in place
-// (Decision 13), and the old right-click menu is now a card menu button.
+// design adds. Where a flash redirect was used before, the app shows a state in place
+// (Decision 13), and the right-click menu became a card menu button.
 
 test.describe.configure({ mode: 'parallel' })
 
