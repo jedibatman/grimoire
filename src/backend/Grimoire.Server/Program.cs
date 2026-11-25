@@ -264,7 +264,16 @@ try
         // No middleware or endpoints: the gated Operations hosted service starts the
         // scheduler once the readiness gate opens, and host shutdown stops it.
         var workerReadiness = app.Services.GetRequiredService<ReadinessMonitor>();
-        await app.RunAsync();
+        try
+        {
+            await app.RunAsync();
+        }
+        catch (OperationCanceledException) when (workerReadiness.RefusalAfterStartup is not null)
+        {
+            // The refusal stopped the host while later hosted services were still
+            // starting; it is reported below, not as a startup failure.
+        }
+
         if (workerReadiness.RefusalAfterStartup is { } workerRefusal)
         {
             ProcessFailureReporter.Write(runtimeMode, workerRefusal);
@@ -298,9 +307,19 @@ try
 
     // Resolved before RunAsync, which disposes the host and its service provider.
     var readinessMonitor = app.Services.GetRequiredService<ReadinessMonitor>();
-    await app.RunAsync();
+    try
+    {
+        await app.RunAsync();
+    }
+    catch (OperationCanceledException) when (readinessMonitor.RefusalAfterStartup is not null)
+    {
+        // A poll can find the refusal while later hosted services (Kestrel among them) are
+        // still starting; stopping the host then cancels its start, which RunAsync throws.
+        // The refusal is the cause, so it is reported below, not as a startup failure.
+    }
 
-    // A refusal found after startup stops the host normally, so the exit code is set here.
+    // A refusal found after startup stops the host (normally, or by cancelling a start still
+    // in progress), so the exit code is set here.
     if (readinessMonitor.RefusalAfterStartup is { } refusal)
     {
         ProcessFailureReporter.Write(runtimeMode, refusal);
