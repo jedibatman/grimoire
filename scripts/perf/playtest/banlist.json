@@ -1,0 +1,10 @@
+{
+  "format": "commander",
+  "sourceKind": "manual",
+  "sourceUri": "manual",
+  "sourceVersion": "playtest-perf-1",
+  "effectiveDate": "2026-01-01",
+  "entries": [
+    { "sourceName": "Black Lotus", "restrictionKind": "banned" }
+  ]
+}

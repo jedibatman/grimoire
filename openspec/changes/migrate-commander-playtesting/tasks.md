@@ -45,7 +45,7 @@ Status: re-scoped 2026-11-24 (design "Re-scope (2026-11-24)"); task 1.6 reviews 
 - [ ] 6.2 Lane V (`src/frontend/src/features/playtest/**`, `src/frontend/src/api/playtest.ts` and its test): setup, readiness, the table, choice controls, the action log, every Problem branch, the Session Storage handle with resume on reload and removal on leave, sign-out, `principal-changed`, ended, and stale, and the route-leave `DELETE`
 - [ ] 6.3 Lane V (`tests/Fixtures/playtest/playtest-decks.supplement.sql`, the playtest rows of `accessibility-matrix.e2e.ts`, `src/frontend/e2e/playtest-*.e2e.ts`): the fixture supplement, matrix rows, and journeys of design Decision 18, porting the 15 playtest tests of `deck_live_test.exs`
 - [ ] 6.4 After decks tasks 6.2 and 6.3: confirm the workspace "Playtest" link renders and pass the entry-point journey. A missing or wrong link is routed to `migrate-decks-and-import`; this change does not edit `src/frontend/src/features/decks/**`
-- [ ] 6.5 Lane F (`scripts/perf/playtest/**`, added to `rulesPaths` by the orchestrator in the commit that lands it): the resource suite of design Decision 17 against `grimoire-validate`
+- [x] 6.5 Lane F (`scripts/perf/playtest/**`, added to `rulesPaths` by the orchestrator in the commit that lands it): the resource suite of design Decision 17 against `grimoire-validate`
 - [ ] 6.6 Implementation review of each wave D lane with a targeted accessibility lane for V; fix and rereview; commit each on its own
 
 ## 7. One-Time Import Of The `rules` Group (Orchestrator And Owner)

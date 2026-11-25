@@ -140,7 +140,8 @@
       "openspec/specs/commander-playtesting/spec.md",
       "src/backend/Grimoire.Server/Features/Playtesting/**",
       "tests/**/Playtesting/**",
-      "tests/Fixtures/playtest/**"
+      "tests/Fixtures/playtest/**",
+      "scripts/perf/playtest/**"
     ]
   },
   "exemptions": [

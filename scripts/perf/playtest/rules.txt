@@ -1,0 +1,5 @@
+100. General
+100.1. These synthetic rules exist only for the playtest resource suite.
+100.1a A synthetic subrule keeps hierarchy parseable.
+903. Commander
+903.1. A synthetic Commander rule keeps format coverage traceable.

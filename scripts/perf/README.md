@@ -1,11 +1,12 @@
 # Performance Tools
 
-TL;DR: four clients time the application's catalog reads, collection operations, deck operations, and analytics against the `grimoire-validate` Compose project, on containers limited to 2 CPUs and 2 GiB, and judge each workload's concurrency-1 p95 against a fixed budget. Two more catalog tools capture query plans and decide whether a candidate index earns its place. The catalog, collection, and analytics runs passed every budget. The deck run missed two import budgets, which the owner accepted as a recorded limitation.
+TL;DR: five clients time the application's catalog reads, collection operations, deck operations, analytics, and playtesting against the `grimoire-validate` Compose project, on containers limited to 2 CPUs and 2 GiB, and judge each workload's concurrency-1 p95 against a fixed budget. Two more catalog tools capture query plans and decide whether a candidate index earns its place. The catalog, collection, analytics, and playtest runs passed every budget. The deck run missed two import budgets, which the owner accepted as a recorded limitation.
 
 - **Catalog reads, 2026-11-21:** every workload passed at every concurrency-1 repetition with zero errors. The tightest margin was filter-browse at 3,212 ms against 3,913 ms.
 - **Collection, 2026-11-23:** every workload passed at every concurrency-1 repetition with zero errors. The worst concurrency-1 p95 was 32.3 ms against a 500 ms list budget.
 - **Decks, 2026-11-24:** three of five workloads passed with zero errors. The 100-line import preview (1,471.8 ms against 500 ms) and the 100-line replace-all apply (1,479.1 ms against 750 ms) missed, and the miss is recorded, not tuned away.
 - **Analytics, 2026-11-25:** every workload passed at every concurrency-1 repetition with zero errors. The tightest margin was the dashboard load at 138.8 ms against 750 ms.
+- **Playtesting, 2026-11-25:** every workload passed with zero errors. The worst p95 was an action with AI at 29.7 ms against 400 ms, and 16 sessions at 500 log steps added no measurable memory (−8.2 MiB, within garbage-collector noise) against 512 MiB.
 
 The tools never touch the day-to-day `grimoire-app` project. They find their containers by Compose labels in `grimoire-validate`, refuse any other project, and always refuse the protected `grimoire` project, its `grimoire-db-1` container, and anything that mounts `grimoire_postgres-data`. The collection client inserts and deletes rows, the deck client creates and deletes decks through `/app-api/decks`, the analytics client inserts and deletes collection, snapshot, and product-event rows and grants its own fresh user premium with `grant-analytics` in the `grimoire-validate` web container, and the plan capture changes the web role's settings, so they must only ever reach disposable data. All output goes under the ignored `.tmp/` directory; the deck and analytics clients refuse any project or origin but `grimoire-validate`'s, and an `--out` that resolves anywhere else, symbolic links followed, before they reach Docker (exit 64).
 
@@ -31,9 +32,13 @@ The tools never touch the day-to-day `grimoire-app` project. They find their con
 | `analytics/extension.sql` | Grows the owner from the collection fixture's 1,000 groups to 5,000 with one-copy groups, up to half on priced catalog prints. |
 | `analytics/history.sql` | Copies the owner's current-day snapshot into 29 earlier days with moved values, in one transaction. |
 | `analytics/lib/` | `run.mjs` (fixture lifecycle and cleanup), `workloads.mjs` (request sources, the measurement loop, and verdicts), `captures.mjs` (capture events from the web log, matched to requests), `plan.mjs` (options and the project guard), and `session.mjs` (magic-link sign-in for `/app-api` that returns its address). |
+| `playtest/perf.mjs` | Playtest client. It refuses unlimited containers and any project or origin but `grimoire-validate`'s, adds one synthetic legendary commander to the catalog (`commander.sql`), ingests `rules.txt` and `banlist.json` through the real `rules-ingest` and `banlist-ingest` modes when no completed ruleset or banlist exists, signs in six fresh users with four ready Commander decks each, runs the workloads, then ends every session and deletes the decks and the synthetic card, also on SIGINT or SIGTERM. |
+| `playtest/workloads.json` | The memory workload and the four latency workloads, their budgets, and the client shape. Memory runs first. |
+| `playtest/fixture.sql`, `playtest/commander.sql` | A read-only check of the catalog rows the decks need, and the synthetic commander row. |
+| `playtest/lib/` | `run.mjs` (fixture lifecycle, ordering, and cleanup), `workloads.mjs` (request sources, the measurement loop, and verdicts), `plan.mjs` (options and the project guard), and `fixture.mjs` (deck lists and readiness checks). |
 | `lib/limits.mjs` | The container limit policy every client shares: `containerLimits` reads each container's CPU, memory, and PID limits with `docker inspect`, and `limitProblems` requires 2 CPUs and 2 GiB without extra swap. The collection, deck, and analytics clients refuse on its problems; the catalog client records the limits. |
 | `lib/` | Other shared helpers: `docker` (the container guard, the label lookup, and the `docker exec … psql` runner), `http-client` (the bearer-token flow), `request`, `corpus`, `stats`, `cli` (origin, workload, and `--out` checks), `explain`, and `admission`. |
-| `lib/*.test.mjs`, `collection/collection-perf.test.mjs`, `decks/decks-perf.test.mjs`, `analytics/analytics-perf.test.mjs` | `node:test` coverage of the pure helpers and the checked-in workloads, run by `pnpm test:scripts`. None of them calls Docker. |
+| `lib/*.test.mjs`, `collection/collection-perf.test.mjs`, `decks/decks-perf.test.mjs`, `analytics/analytics-perf.test.mjs`, `playtest/playtest-perf.test.mjs` | `node:test` coverage of the pure helpers and the checked-in workloads, run by `pnpm test:scripts`. None of them calls Docker. |
 
 ## Prerequisites
 
@@ -215,3 +220,25 @@ A miss is recorded, never tuned away, and the exit code is 1. A miss stops for t
 | `event-post` | 50 | 2.7/3.7/4.5 · 2.0/2.9/4.2 · 2.5/3.7/6.3 | | Pass |
 
 At concurrency 5 the worst p95 was 1,495.4 ms for `capture-5000`'s request, which waits on five 5,000-group captures of one owner; budgets judge concurrency 1 only.
+
+## Playtesting
+
+After the prerequisites, on a `web` freshly restarted by step 2:
+
+```sh
+node scripts/perf/playtest/perf.mjs --out .tmp/perf/playtest/perf.json
+```
+
+The budgets are design Decision 17 of the `migrate-commander-playtesting` change: at concurrency 1, five warm-ups, then three repetitions of 20 requests, each repetition's p95 at or below the budget; and 16 live sessions advanced to 500 action-log steps adding at most 512 MiB to `web`. A miss exits 1 and stops for the owner.
+
+- **Memory runs first.** Its baseline comes after the decks are built and before the run starts any session, and the run refuses if one already exists. It reads `docker stats` memory usage, which is not the .NET working set and includes uncollected garbage, so a small negative growth is noise. Sessions are capped at 3 per user and 16 in all, so it signs in six users.
+- **Action samples are commands with AI work.** Every command is timed, but only an answer with `aiSteps` above 0 enters the action percentile; the others are counted as `withoutAi`. A repetition that cannot collect 20 such samples is incomplete, which is a miss.
+- **The synthetic commander.** No legendary creature in the committed seed is supported by the rules engine, so the client adds a "Grizzly Bears" legendary catalog row. Deck rows reference catalog cards with `ON DELETE CASCADE`, so a catalog import or manual delete that removes that row also deletes the deck rows naming it, `--keep-fixture` decks included.
+
+| Workload | Budget (ms) | Concurrency-1 p50/p95/p99 per repetition | Verdict |
+| --- | --- | --- | --- |
+| `readiness` | 1,500 | 7.8/8.1/8.2 · 8.2/9.5/9.8 · 7.6/9.2/10.2 | Pass |
+| `start` | 2,000 | 12.4/16.4/19.0 · 10.9/12.1/13.0 · 11.4/13.3/13.9 | Pass |
+| `action` (with AI) | 400 | 17.9/27.2/34.9 · 17.4/27.9/31.8 · 20.0/29.7/33.2 | Pass |
+| `read` | 50 | 3.2/3.9/4.2 · 2.7/4.0/5.7 · 2.4/3.4/5.4 | Pass |
+| `memory` | 512 MiB | 16 of 16 sessions at 500 steps; −8.2 MiB | Pass |
