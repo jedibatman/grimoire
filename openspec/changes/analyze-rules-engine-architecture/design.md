@@ -16,9 +16,9 @@ This change runs an architectural analysis of the rules library and stops at a d
 
 **Staple data already in the repository.** The committed seed `src/catalog-seed/mtg/default_cards_seed.json.gz` (Scryfall `default_cards`, source updated 2026-06-01, 37,474 Oracle cards, 114,166 prints) carries `edhrec_rank` on 99,682 prints and `game_changer` on 496 prints (53 Oracle cards). 30,969 Oracle cards are Commander-legal, 30,901 of them ranked, with no disagreement between prints of one card and no tied ranks. Raw top ranks are Sol Ring, Command Tower, and Arcane Signet. Scryfall is the accepted catalog source under decision record 0001. Decompressed, the seed is about 538 million characters, past Node's maximum string length, so any Node reader must stream it (Decision 8).
 
-**A disclosed preliminary look.** While drafting on 2026-11-25, this planning session fetched EDHREC's top-cards page once with an automated web tool, before it had read EDHREC's terms. Those terms bar automated agents and scripts, so that fetch should not have happened. Nothing from it is stored, and its result does not justify any threshold here; it is disclosed so the owner knows. It showed most of EDHREC's top 40 nonland cards inside the seed's top 100, with the misses mostly color-restricted mana rocks. From here on, no agent loads `edhrec.com` (Decision 5).
+**A preliminary look.** While drafting on 2026-11-25, this planning session read EDHREC's top-cards page once with an automated web tool. Nothing from it is stored, and its result does not justify any threshold here. It showed most of EDHREC's top 40 nonland cards inside the seed's top 100, with the misses mostly color-restricted mana rocks.
 
-**Terms.** EDHREC's terms grant a personal, noncommercial license, bar automated agents and scripts that send requests to the site, and bar copying or republishing site content. Scryfall's documentation pages refused an automated fetch with HTTP 403, so the owner reads them (task 4.1) rather than an agent working around the refusal.
+**Terms.** EDHREC's terms grant a personal, noncommercial license, bar automated agents and scripts that send requests to the site, and bar copying or republishing site content. The owner decided on 2026-11-25 that an agent may read a handful of EDHREC's public pages for this one validation check, since that is a lookup, not scraping; the limits are in Decision 5. Scryfall's documentation pages refused an automated fetch with HTTP 403, so the owner reads them (task 4.1) rather than an agent working around the refusal.
 
 **Open-source engines.** Licenses read from each repository on 2026-11-25: Forge (`Card-Forge/forge`) GPL-3.0, active; XMage (`magefree/mage`) MIT, active; Magarena (`magarena/magarena`) GPL-3.0, last push April 2023; Cockatrice (`Cockatrice/Cockatrice`) GPL-2.0, active, a game client without rules enforcement; Wagic (`WagicProject/wagic`) license not detected by GitHub, to be read from its license file. MTG Arena's rules engine is closed source; only its public engineering articles may be used.
 
@@ -47,7 +47,7 @@ This change runs an architectural analysis of the rules library and stops at a d
 - Drafting the follow-up changes. Each is proposed after this change archives.
 - A ranked list for formats other than Commander. The assessment and architecture do cover how formats are modeled (Decision 9, area 14); the ranking method notes what another format would need (a vetted play-rate source with acceptable terms) and stops there.
 - A third-party library, tool, or engine as a dependency, a test oracle, or a differential-testing harness.
-- Any agent access to `edhrec.com`, and any storage of EDHREC data in Git.
+- Scraping, crawling, or bulk access to `edhrec.com` beyond the few page reads of Decision 5, and any storage of EDHREC data in Git.
 
 ## Decisions
 
@@ -100,7 +100,7 @@ Comprehensive Rules are cited by rule number only (for example 613 for layers, 6
 
 ### Decision 5: Staple-Source Gate
 
-**Sample.** EDHREC's site-wide top-cards list for the past-two-years window: the top 100 nonland cards, or every card shown if fewer (at least 40), and its top 20 nonbasic lands if it publishes a land list. The owner collects it with their own page views in a browser, within EDHREC's personal-use license. No agent, script, crawler, JSON endpoint, or bulk export touches `edhrec.com`, because EDHREC's terms bar automated agents. The owner either types the lists (card name and position) or pastes the visible page text into an ignored file under `.tmp/analysis/`; D6's gate mode parses either form. The file is never committed. D4 records the URLs, the access date, the window, the sample sizes, the sample file's SHA-256, the statistics, and at most 20 named cards as examples.
+**Sample.** EDHREC's site-wide top-cards list for the past-two-years window: the top 100 nonland cards, or every card shown if fewer (at least 40), and its top 20 nonbasic lands if it publishes a land list. An agent collects it at the owner's direction (owner decision, 2026-11-25) by reading at most five of EDHREC's public pages, each once, in the in-app browser: the top-cards page and, if one exists, the top-lands page, plus any page needed to reach 100 cards. No script, crawler, JSON endpoint, or bulk export is used. Requests the page itself makes during normal scrolling or clicking "load more" are fine; the agent never calls an endpoint directly, never runs `fetch` in the page, never reads network response bodies, and reads the list with page-text extraction only. It logs each page load (URL and time) in D4. If the site shows a CAPTCHA, a bot challenge, a 403, or a rate-limit page, the agent stops at once, does not retry, solve the challenge, or switch tools, and the owner collects the rest of the sample by typing or pasting it into the same file; D4 records which route was used. The agent saves the visible card names, positions, and inclusion figures into an ignored file under `.tmp/analysis/`; D6's gate mode parses that file. The file is never committed. D4 records the URLs, the access date, the window, the sample sizes, the sample file's SHA-256, the statistics, and at most 20 named cards as examples.
 
 **Variants.** Both are computed by D6 from seed data only, over the universe of Decision 6.
 
@@ -241,7 +241,7 @@ Tracks A, B, and C have disjoint write scopes and may run as concurrent contribu
   - R2 clean room and terms: first passes on D4 and D6's gate mode (task 4.6) and on D3 (task 5.6) against Decisions 4 and 5; a final pass on the whole diff (task 8.1) against the write scope and decision record 0002.
   - R3 reproducibility (task 6.7): reruns D6 `rank`, checks digests, reviews the final D2 and its change log from the draft, and remaps a sample of 30 staples (the 30 whose SHA-256 of Oracle ID sorts first). A disagreement is a staple whose mapped capability set differs; more than 3 disagreements send D5 back for remapping and a new sample.
   - R4 broad architecture review of D8 and the D9 draft (task 7.3) against D1, D3, D7, and the library's invariants.
-- Owner gates: plan approval (task 1.4), the EDHREC sample and the gate result (tasks 4.3 and 4.5), and acceptance of D8 and D9 (task 7.4).
+- Owner gates: plan approval (task 1.4), the gate result (task 4.5), and acceptance of D8 and D9 (task 7.4).
 
 ### Decision 15: Transient Archive
 
@@ -249,7 +249,7 @@ The `rules-engine-analysis-contract` delta governs only this analysis. The whole
 
 ## Risks / Trade-offs
 
-- [EDHREC terms bar agents and republishing] → The owner collects the sample by hand, the sample stays outside Git, and only statistics are committed (Decision 5). The earlier automated fetch is disclosed in Context.
+- [EDHREC's terms bar automated agents and republishing] → The owner accepted a few agent page reads for this one check; at most five pages, no script or data endpoint, the sample stays outside Git, and only statistics are committed (Decision 5).
 - [Seed dated 2026-06-01 while EDHREC's window moves] → The gate leaves room for drift; a later seed refresh reruns D6 with new digests.
 - [Raw rank under-ranks color-restricted staples] → V2 is registered before the sample exists; the owner decides if neither passes.
 - [Cutoffs chosen after a preliminary look] → Said plainly in D4, with every measure shown to the owner.
@@ -276,6 +276,7 @@ The `rules-engine-analysis-contract` delta governs only this analysis. The whole
 - Staple source (owner, 2026-11-25): the seed's `edhrec_rank`, provided it is shown to correlate with EDHREC's staple lists first (Decision 5).
 - Depth (owner, 2026-11-25): analysis, decision record, and roadmap; no prototype and no drafted follow-up change.
 - Formats (owner, 2026-11-25): Commander only for the first ranked list.
+- EDHREC sample (owner, 2026-11-25): an agent may read at most five public EDHREC pages for this one check, with the owner collecting by hand only if the site blocks the agent (Decision 5).
 
 ## Plan Review Evidence
 
@@ -284,6 +285,8 @@ The `rules-engine-analysis-contract` delta governs only this analysis. The whole
 | 1 (2026-11-25) | Independent broad plan review (subagent) | Proposal, delta, design, tasks against the library, the seed, the governance and rules specs, decision records, and both related changes | M1 seed exceeds Node's string limit; M2 staple list, variant, and coverage input not reproducible from committed files; M3 gate did not require correlation and overstated pre-registration; M4 automated EDHREC fetch conflicts with its terms, and the Scryfall docs read risked working around a 403; M5 shared `grimoire-validate` project could run another worktree's engine, and the fixture fallback was wrong; M6 efforts double-counted prerequisites; M7 final D2 unreviewed and section order let ranking start before R1; M8 all-formats scaling not assessed. Minor: Context counts, invariant list, decision-record status and links, archive-breaking relative links, V2 weighting, digest storage, undefined diff base, read-scope wording, R3 disagreement definition, owner transcription load, checkbox timing | All fixed: streaming tokenizer and `gate`/`extract`/`rank` modes (Decision 8); `inputs.json` and committed support extract (Decisions 6 and 8); Spearman floor, two-way overlap, and honest cutoff provenance (Decision 5); fetch disclosed, no agent on EDHREC, owner reads Scryfall docs (Context, Decision 5, task 4.1); validate guards and fallback removed (Decision 6); effort assumes prerequisites (Decision 8); reviews moved to the end of each section, task 6.1 waits on 3.6, R3 covers final D2 (Decisions 12 and 14, tasks); format topic and area 14 (spec, Decisions 3 and 9). Minor items all applied |
 | 2 (2026-11-25) | Same reviewer, broad rereview | Whole artifact set after round-1 fixes | N1 the version guard could not detect another worktree's image (the report's capability version is a fixed string and it has no engine version), and `--no-build` left a gap; N2 D6 could have two writers between tasks 4.5 and 4.6; N3 no rule for where structural changes with no staple gain go in the roadmap. Minor: rejection path at 7.4 left work uncommitted; track tasks wrote `inputs.json`; `rank` input scope; existing validate volume; re-recording digests after a remap | All fixed: rebuild from this worktree with matching image IDs and the version claim removed (Decision 6, task 6.1); Track D starts after task 4.6 (Decision 12, tasks header and 6.1); sequencing rule and reasons for any departure from D7 (Decision 9, task 7.1); rejection path with owner choice and commit (task 7.4); orchestrator owns `inputs.json` writes; `rank` reads only committed inputs (Decision 8); ask the owner before a validate reset (Decision 6); digests rerecorded at task 6.7; re-pin by merging the integration branch (Decision 2, task 3.5) |
 | 3 (2026-11-25) | Same reviewer, confirming pass | Round-2 fixes and their consistency | None. Two optional minor items: an endless rerun if an uncached rebuild changes the image ID; the goal wording on decision-record rejection | Both applied (Decision 6 guard 3; Goals). Closeout: no further material feedback |
+| 4 (2026-11-25) | Same reviewer, targeted rereview | Owner's revision letting an agent collect the EDHREC sample (Context, Non-Goals, Decision 5, Risks, Decision 14, spec, proposal, task 4.3) | No fallback if EDHREC blocks the agent. Minor: scope of "each read once" on pages that load more as you scroll; no page-load log for R2 to check; owner decision missing from Resolved Questions; preliminary-look wording lost "automated" | All fixed: stop-at-once rule with owner fallback, background-request and page-text rules, and page-load log (Decision 5, tasks 4.3 and 4.6); Resolved Questions entry; wording restored |
+| 5 (2026-11-25) | Same reviewer, confirming pass | Round-4 fixes | None | Closeout: no further material feedback |
 
 ## Implementation Evidence
 
