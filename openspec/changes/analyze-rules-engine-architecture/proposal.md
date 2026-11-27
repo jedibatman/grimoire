@@ -32,6 +32,6 @@ This change produces analysis, not engine code. It delivers, under `openspec/cha
 
 - **Code, tests, schema, OpenAPI, stack, CI:** unchanged. No file under `src/`, `tests/`, `scripts/`, or `openspec/specs/` is edited, and no package manifest or lockfile changes.
 - **Documentation:** a new decision record and one row in the decision index. The record links only main-spec requirements and, after archive, this change's archive; it names follow-up changes in plain text.
-- **Data:** reads the committed seed bundle under `src/catalog-seed/mtg`, the EDHREC sample and the precon decklists read from the publisher's site (both kept in ignored files), and a coverage report generated in the disposable `grimoire-validate` Compose project. It never reads or writes `grimoire-app`.
+- **Data:** reads the committed seed bundle under `src/catalog-seed/mtg`, the EDHREC sample and MTGJSON's precon deck files (both kept in ignored files), and a coverage report generated in the disposable `grimoire-validate` Compose project. It never reads or writes `grimoire-app`.
 - **Other changes:** none is edited. `surface-card-interactions` (active, plan only) and `close-commander-playtest-gaps` (in progress) are inputs whose landing may refresh parts of the assessment; the design states the rule.
 - **Follow-up:** each roadmap item becomes its own proposed change after this one archives. None is created here.

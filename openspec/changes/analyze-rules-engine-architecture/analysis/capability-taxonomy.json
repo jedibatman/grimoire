@@ -100,6 +100,19 @@
       "present": true
     },
     {
+      "id": "cap.block-multiple-attackers",
+      "kind": "mechanic",
+      "name": "Blocking several attackers",
+      "definition": "One creature blocking more than one attacker, with its combat damage split among them.",
+      "rules": [
+        "509.1a",
+        "510.1d"
+      ],
+      "prerequisites": [],
+      "effort": 3,
+      "present": false
+    },
+    {
       "id": "cap.bounce",
       "kind": "mechanic",
       "name": "Return to hand",
@@ -541,6 +554,20 @@
       "present": false
     },
     {
+      "id": "cap.exile-until-source-leaves",
+      "kind": "mechanic",
+      "name": "Exile until the source leaves",
+      "definition": "An exile that lasts only while its source stays on the battlefield, returning the card when the source leaves.",
+      "rules": [
+        "610.3"
+      ],
+      "prerequisites": [
+        "cap.object-identity"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
       "id": "cap.extra-land-drops",
       "kind": "mechanic",
       "name": "Extra land drops",
@@ -565,6 +592,21 @@
         "cap.turn-structure"
       ],
       "effort": 5,
+      "present": false
+    },
+    {
+      "id": "cap.face-down-exile",
+      "kind": "mechanic",
+      "name": "Face-down exile",
+      "definition": "Cards exiled face down, hidden from other players and linked to the object that exiled them.",
+      "rules": [
+        "406.3",
+        "607"
+      ],
+      "prerequisites": [
+        "cap.object-identity"
+      ],
+      "effort": 2,
       "present": false
     },
     {
@@ -911,6 +953,22 @@
       "present": false
     },
     {
+      "id": "cap.mana-payment-substitutes",
+      "kind": "mechanic",
+      "name": "Mana payment substitutes",
+      "definition": "Paying part of a mana cost with something other than mana, such as tapping creatures or exiling cards from a graveyard.",
+      "rules": [
+        "601.2h",
+        "702.51",
+        "702.66"
+      ],
+      "prerequisites": [
+        "cap.cost-model"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
       "id": "cap.mana-replacement",
       "kind": "mechanic",
       "name": "Mana replacement",
@@ -922,6 +980,32 @@
       "prerequisites": [
         "cap.replacement-pipeline"
       ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.mana-retention",
+      "kind": "mechanic",
+      "name": "Mana that doesn't empty",
+      "definition": "Mana or effects that keep unspent mana in the pool as steps and phases end.",
+      "rules": [
+        "106.4",
+        "500.4"
+      ],
+      "prerequisites": [],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.mana-spent-records",
+      "kind": "framework",
+      "name": "Records of mana spent",
+      "definition": "A record of which mana, and of what color or source, paid for a spell or ability, read by converge and by mana riders other than the can't-be-countered rider, which cap.cant-be-countered owns.",
+      "rules": [
+        "106.6",
+        "601.2h"
+      ],
+      "prerequisites": [],
       "effort": 3,
       "present": false
     },
@@ -1113,6 +1197,20 @@
       "present": false
     },
     {
+      "id": "cap.player-auras",
+      "kind": "mechanic",
+      "name": "Auras on players",
+      "definition": "Auras that enchant a player, including the attachment check and effects that read the enchanted player.",
+      "rules": [
+        "303.4",
+        "702.5",
+        "704.5m"
+      ],
+      "prerequisites": [],
+      "effort": 3,
+      "present": false
+    },
+    {
       "id": "cap.player-group-scopes",
       "kind": "mechanic",
       "name": "Player-group scopes",
@@ -1152,6 +1250,34 @@
         "cap.pending-decisions"
       ],
       "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.regeneration",
+      "kind": "mechanic",
+      "name": "Regeneration",
+      "definition": "Regeneration shields that replace a destruction by tapping the permanent, removing it from combat, and removing damage.",
+      "rules": [
+        "701.19",
+        "614.8"
+      ],
+      "prerequisites": [
+        "cap.remove-from-combat",
+        "cap.replacement-pipeline"
+      ],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.remove-from-combat",
+      "kind": "mechanic",
+      "name": "Remove from combat",
+      "definition": "Taking an attacking or blocking creature out of combat, so it neither deals nor receives combat damage.",
+      "rules": [
+        "506.4"
+      ],
+      "prerequisites": [],
+      "effort": 2,
       "present": false
     },
     {
@@ -1319,7 +1445,7 @@
       "id": "cap.split-and-adventure-cards",
       "kind": "mechanic",
       "name": "Split and adventure cards",
-      "definition": "Split cards and adventurer cards with a second castable characteristic set.",
+      "definition": "Split cards and adventurer cards with a second castable characteristic set, including casting the adventurer later from exile.",
       "rules": [
         "709",
         "716"
@@ -1425,6 +1551,21 @@
       ],
       "prerequisites": [],
       "effort": 8,
+      "present": false
+    },
+    {
+      "id": "cap.text-changing",
+      "kind": "mechanic",
+      "name": "Text-changing effects",
+      "definition": "Effects that replace a word such as a creature type or color in another object's rules text.",
+      "rules": [
+        "612",
+        "613.1c"
+      ],
+      "prerequisites": [
+        "cap.layer-system"
+      ],
+      "effort": 5,
       "present": false
     },
     {
