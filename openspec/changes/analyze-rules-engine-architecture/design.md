@@ -100,7 +100,16 @@ Comprehensive Rules are cited by rule number only (for example 613 for layers, 6
 
 ### Decision 5: Staple-Source Gate
 
-**Sample.** EDHREC's site-wide top-cards list for the past-two-years window: the top 100 nonland cards, or every card shown if fewer (at least 40), and its top 20 nonbasic lands if it publishes a land list. An agent collects it at the owner's direction (owner decision, 2026-11-25) by reading at most five of EDHREC's public pages, each once, in the in-app browser: the top-cards page and, if one exists, the top-lands page, plus any page needed to reach 100 cards. No script, crawler, JSON endpoint, or bulk export is used. Requests the page itself makes during normal scrolling or clicking "load more" are fine; the agent never calls an endpoint directly, never runs `fetch` in the page, never reads network response bodies, and reads the list with page-text extraction only. It logs each page load (URL and time) in D4. If the site shows a CAPTCHA, a bot challenge, a 403, or a rate-limit page, the agent stops at once, does not retry, solve the challenge, or switch tools, and the owner collects the rest of the sample by typing or pasting it into the same file; D4 records which route was used. The agent saves the visible card names, positions, and inclusion figures into an ignored file under `.tmp/analysis/`; D6's gate mode parses that file. The file is never committed. D4 records the URLs, the access date, the window, the sample sizes, the sample file's SHA-256, the statistics, and at most 20 named cards as examples.
+**Sample.** Four EDHREC pages the owner named (owner decisions, 2026-11-25 and 2026-11-27), each in its default time window, which D4 records:
+
+| Page | URL | Sample taken |
+| --- | --- | --- |
+| Top cards | `https://edhrec.com/top` | the top 100 nonland cards, or every nonland card shown if fewer (at least 40); any land shown is set aside |
+| Top lands | `https://edhrec.com/lands` | the top 20 nonbasic lands |
+| Top mana rocks | `https://edhrec.com/mana-rocks` | the top 30 mana rocks, or every one shown if fewer |
+| Top commanders | `https://edhrec.com/commanders` | the top 50 commanders |
+
+An agent collects it at the owner's direction by reading those four pages, each once, in the in-app browser, and no other EDHREC page. No script, crawler, JSON endpoint, or bulk export is used. Requests the page itself makes during normal scrolling or clicking "load more" are fine; the agent never calls an endpoint directly, never runs `fetch` in the page, never reads network response bodies, and reads the list with page-text extraction only. It logs each page load (URL and time) in D4. If the site shows a CAPTCHA, a bot challenge, a 403, or a rate-limit page, the agent stops at once, does not retry, solve the challenge, or switch tools, and the owner collects the rest of the sample by typing or pasting it into the same file; D4 records which route was used. The agent saves the visible card names, positions, and inclusion figures into an ignored file under `.tmp/analysis/`, one section per page: a `## <URL>` header line, then one row per card as `position<TAB>name<TAB>figures`; D6's gate mode parses that layout. The file is never committed. D4 records the URLs, the access date, the window, the sample sizes, the sample file's SHA-256, the statistics, and at most 20 named cards as examples.
 
 **Variants.** Both are computed by D6 from seed data only, over the universe of Decision 6.
 
@@ -117,7 +126,12 @@ Comprehensive Rules are cited by rule number only (for example 613 for layers, 6
 
 Land recall: the share of the land sample within the variant's top 40 nonbasic lands.
 
-**Thresholds.** A variant passes when recall is at least 0.90, Spearman correlation is at least 0.5, and, if a land sample exists, land recall is at least 0.90. V1 is preferred when both pass. If EDHREC publishes no land list, the owner spot-checks the variant's top 20 nonbasic lands instead. All measures, including the overlaps, are shown to the owner at task 4.5 whatever the result.
+Two diagnostics, reported for each variant but not part of the pass rule:
+
+- **Mana rocks:** recall of the rock sample within the variant's top 260 nonland cards, and Spearman correlation over the rock sample between EDHREC position and the variant's nonland position, with rocks outside its top 260 at 261, ties averaged. This shows directly whether the variant under-ranks color-restricted rocks, the bias the preliminary look suggested.
+- **Commanders:** Spearman correlation between EDHREC's commander order and the seed's raw rank order over the sampled commanders that are ranked in the seed. This tests V2's assumption that a commander's seed rank tracks how often it is played; below 0.5, D4 says V2's weights are unreliable, and if V2 is the variant that passes, the owner decides at task 4.5 whether to accept it.
+
+**Thresholds.** A variant passes when recall is at least 0.90, Spearman correlation is at least 0.5, and land recall is at least 0.90. V1 is preferred when both pass. All measures, including the overlaps and both diagnostics, are shown to the owner at task 4.5 whatever the result.
 
 **Failure.** If neither variant passes, D4 offers the owner three options: use the better variant with its bias documented, refresh the seed through its own change and retest, or name another source, which then needs its own terms review. No ranked list is produced until the owner chooses (task 4.5).
 
@@ -249,7 +263,7 @@ The `rules-engine-analysis-contract` delta governs only this analysis. The whole
 
 ## Risks / Trade-offs
 
-- [EDHREC's terms bar automated agents and republishing] → The owner accepted a few agent page reads for this one check; at most five pages, no script or data endpoint, the sample stays outside Git, and only statistics are committed (Decision 5).
+- [EDHREC's terms bar automated agents and republishing] → The owner accepted a few agent page reads for this one check; four named pages, each read once, no script or data endpoint, the sample stays outside Git, and only statistics are committed (Decision 5).
 - [Seed dated 2026-06-01 while EDHREC's window moves] → The gate leaves room for drift; a later seed refresh reruns D6 with new digests.
 - [Raw rank under-ranks color-restricted staples] → V2 is registered before the sample exists; the owner decides if neither passes.
 - [Cutoffs chosen after a preliminary look] → Said plainly in D4, with every measure shown to the owner.
@@ -276,7 +290,8 @@ The `rules-engine-analysis-contract` delta governs only this analysis. The whole
 - Staple source (owner, 2026-11-25): the seed's `edhrec_rank`, provided it is shown to correlate with EDHREC's staple lists first (Decision 5).
 - Depth (owner, 2026-11-25): analysis, decision record, and roadmap; no prototype and no drafted follow-up change.
 - Formats (owner, 2026-11-25): Commander only for the first ranked list.
-- EDHREC sample (owner, 2026-11-25): an agent may read at most five public EDHREC pages for this one check, with the owner collecting by hand only if the site blocks the agent (Decision 5).
+- EDHREC sample (owner, 2026-11-25): an agent may read EDHREC pages for this one check, with the owner collecting by hand only if the site blocks the agent (Decision 5).
+- EDHREC pages (owner, 2026-11-27): exactly four, top cards, top commanders, top lands, and top mana rocks (Decision 5).
 
 ## Plan Review Evidence
 
@@ -287,6 +302,7 @@ The `rules-engine-analysis-contract` delta governs only this analysis. The whole
 | 3 (2026-11-25) | Same reviewer, confirming pass | Round-2 fixes and their consistency | None. Two optional minor items: an endless rerun if an uncached rebuild changes the image ID; the goal wording on decision-record rejection | Both applied (Decision 6 guard 3; Goals). Closeout: no further material feedback |
 | 4 (2026-11-25) | Same reviewer, targeted rereview | Owner's revision letting an agent collect the EDHREC sample (Context, Non-Goals, Decision 5, Risks, Decision 14, spec, proposal, task 4.3) | No fallback if EDHREC blocks the agent. Minor: scope of "each read once" on pages that load more as you scroll; no page-load log for R2 to check; owner decision missing from Resolved Questions; preliminary-look wording lost "automated" | All fixed: stop-at-once rule with owner fallback, background-request and page-text rules, and page-load log (Decision 5, tasks 4.3 and 4.6); Resolved Questions entry; wording restored |
 | 5 (2026-11-25) | Same reviewer, confirming pass | Round-4 fixes | None | Closeout: no further material feedback |
+| 6 (2026-11-27) | Same reviewer, targeted review | Owner naming the four EDHREC pages (Decision 5 sample table and diagnostics, Risks, Resolved Questions, tasks 4.3, 4.4, 4.6, spec, proposal) | None. Minor: mana-rock Spearman positions undefined; no rule when V2 passes with a low commander diagnostic; sample-file layout unstated; spec said "the source URL" | All applied (Decision 5, spec). Closeout: no further material feedback |
 
 ## Implementation Evidence
 
