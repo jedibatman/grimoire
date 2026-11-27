@@ -84,7 +84,13 @@ public sealed class DeckConstructionConcurrencyTests(PostgreSqlFixture fixture)
                  ("sideboard", Island, null, 1), ("maybeboard", Forest, null, 1)],
                 [(1, Thrasios, null)]),
             Shape(after));
-        Assert.NotEqual(applied.Workspace.DeckFingerprint, after.ContentFingerprint);
+        // The answer is the workspace read once the apply commits, so the waiting removal may
+        // already show in it, with Atraxa gone; either way it holds the whole apply.
+        Assert.Contains(applied.Workspace.Commanders, static commander => commander.OracleCardId == Thrasios);
+        Assert.Contains(applied.Workspace.Entries, static entry => entry.OracleCardId == LightningBolt && entry.Quantity == 4);
+        Assert.Contains(
+            applied.Workspace.Entries,
+            static entry => entry.Section == DeckSection.Sideboard && entry.OracleCardId == Island && entry.Quantity == 1);
         Assert.NotEqual(before.ContentFingerprint, applied.Workspace.DeckFingerprint);
     }
 
