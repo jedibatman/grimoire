@@ -1,4 +1,4 @@
-import type { Page, Route } from '@playwright/test'
+import type { APIResponse, Page, Route } from '@playwright/test'
 
 import {
   expect,
@@ -53,13 +53,39 @@ async function saveAccess(page: Page, change: { tier?: 'Free' | 'Premium'; admin
   await subject.getByRole('button', { name: 'Save Product Access' }).click()
 }
 
-/** Answers every usage read with the real body, changed by `change`. */
-async function reshapeUsage(page: Page, change: (body: Record<string, unknown>) => Record<string, unknown>): Promise<void> {
+const usageSources = ['productEvents', 'analyticsSnapshots'] as const
+const steadyAttempts = 5
+
+/**
+ * The real usage answer, read again while a source reports `error`, up to `steadyAttempts`
+ * reads. The server answers a source as `error` when its query runs over a 250 ms bound, which a
+ * busy machine can cause, and the backend tests cover that bound. These journeys check what the
+ * console shows for a real answer, so they tolerate an intermittent source error on purpose; a
+ * degraded source is made by reshaping the steady body, never by waiting for a real timeout. A
+ * source that keeps failing still reaches the page on the last read. Each read is the route's own
+ * fetch, so the page still makes one request.
+ */
+async function fetchSteadyUsage(route: Route): Promise<{ response: APIResponse; body: Record<string, unknown> }> {
+  for (let attempt = 1; ; attempt += 1) {
+    const response = await route.fetch()
+    const body = (await response.json()) as Record<string, unknown>
+    const degraded = usageSources.some((source) => (body?.[source] as { status?: string } | undefined)?.status === 'error')
+    if (!degraded || attempt === steadyAttempts) {
+      return { response, body }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+}
+
+/** Answers every usage read with the steady real body, changed by `change` when given. */
+async function steadyUsage(
+  page: Page,
+  change: (body: Record<string, unknown>) => Record<string, unknown> = (body) => body,
+): Promise<void> {
   await page.route(
     (url) => url.pathname === usagePath,
     async (route: Route) => {
-      const response = await route.fetch()
-      const body = (await response.json()) as Record<string, unknown>
+      const { response, body } = await fetchSteadyUsage(route)
       await route.fulfill({ response, body: JSON.stringify(change(body)) })
     },
   )
@@ -151,6 +177,7 @@ test.describe('product access and usage, administrator', () => {
         reads.push(request.method())
       }
     })
+    await steadyUsage(page)
     await page.goto(at('/admin'))
 
     const events = usage(page).getByTestId('admin-usage-card-product-events')
@@ -174,14 +201,17 @@ test.describe('product access and usage, administrator', () => {
     })
     await page.waitForTimeout(500)
     expect(reads).toEqual(['GET'])
+    // Waiting for the answer, not just the request, lets the route finish before the page closes.
+    const reloaded = page.waitForResponse((response) => new URL(response.url()).pathname === usagePath)
     await usage(page).getByRole('button', { name: 'Reload Usage' }).click()
-    await expect.poll(() => reads.length).toBe(2)
+    await reloaded
+    expect(reads).toEqual(['GET', 'GET'])
   })
 
   test('a failed product-event source is named as degraded, not zero, and the snapshot source and retries remain', async ({
     page,
   }) => {
-    await reshapeUsage(page, (body) => ({
+    await steadyUsage(page, (body) => ({
       ...body,
       productEvents: { status: 'error', count: 0, distinctUsers: 0, latestAt: null, recent: [] },
       recentActivity: (body['recentActivity'] as { source: string }[]).filter((row) => row.source !== 'product_event'),
