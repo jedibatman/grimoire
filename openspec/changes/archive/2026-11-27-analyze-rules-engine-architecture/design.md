@@ -510,6 +510,21 @@ Task numbers in rounds 1 to 6 follow the numbering before the owner's revision o
 
     Closeout: no further material findings.
 - **Owner acceptance and decision record (tasks 8.4 and 8.5, 2026-11-27):** the owner accepted D8 and the draft, accepted the residual risk, and chose the blend with an allowance of 2 (Resolved Questions). `docs/decisions/0005-rules-engine-architecture-direction.md` was written from the accepted draft with `Status: Accepted` and `Current state: Not current`, its links rewritten for its location. Its row was added to `docs/decisions/decision-index.md`.
+- **Lane R2, final pass (task 9.1, 2026-11-27):** an independent reviewer checked the full diff against the merge base.
+  - **Clean:**
+    - Write scope: only the change directory, plus decision record 0005 and the index.
+    - The approved `refresh-catalog-seed` merge: 17 files, all identical to `main`.
+    - No absolute local paths and no "tranche".
+    - No Comprehensive Rules text: rule numbers with our own paraphrase only.
+    - No Oracle text: no notes share 7 or more words with their own card's text. Twelve 7- to 9-word matches against other cards are all generic templating.
+    - No manifest, lockfile, project, or submodule changes of this change's own.
+    - No tracked `.tmp`, MTGJSON, or EDHREC raw files, and no secrets.
+  - **One minor finding (R2F-1), fixed:** D4's Examples table gave each card's EDHREC position, which falls outside the allowed derived statistics. The column was dropped. The table keeps each card's name and V1 positions, and notes that all twelve are in EDHREC's top 100.
+- **Checks (task 9.2, 2026-11-27):** these all pass:
+  - `pnpm exec openspec validate analyze-rules-engine-architecture --strict`
+  - `pnpm run check:openspec`
+  - `pnpm check:naming` (no hits)
+  - `pnpm run check:docs`
 - **Deviation, Track B selection (task 5.2):** D3 covers two research engines in the full matrix. It records the license of three more and excludes three other OSI-licensed engines (one agent built on XMage, two dormant toy engines) and forks of covered projects, each with a reason, to stay inside the two-hour time box. Task 5.2's wording would have included every OSI-licensed engine. The deviation is recorded here, not hidden.
 
 <!-- Filled during apply: pinned commits, input digests, performance record, gate statistics, script digests, review lanes R1 to R4, owner gates. -->

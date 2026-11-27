@@ -75,22 +75,22 @@ The weights matter little to V2. As a sensitivity check on the June seed, V2 was
 
 ## Examples
 
-V1's nonland misses, the same 12 cards on both seeds. Each row gives the EDHREC position, then the card's position in V1's nonland order:
+V1's nonland misses, the same 12 cards on both seeds. All 12 are in EDHREC's top 100 nonland cards. Each row gives the card's position in V1's nonland order:
 
-| EDHREC | Card | V1, June | V1, November |
-| --- | --- | --- | --- |
-| 25 | Ignoble Hierarch | 322 | 336 |
-| 55 | Ruinous Ultimatum | 409 | 430 |
-| 61 | Noble Hierarch | 529 | 519 |
-| 73 | Temur Ascendancy | 600 | 628 |
-| 76 | Void Rend | 506 | 502 |
-| 83 | Leyline of the Guildpact | 1,297 | 1,329 |
-| 89 | Annie Joins Up | 735 | 705 |
-| 93 | Faeburrow Elder | 317 | 296 |
-| 94 | Avacyn's Pilgrim | 315 | 304 |
-| 95 | Morophon, the Boundless | 1,114 | 1,222 |
-| 97 | Talisman of Resilience | 290 | 315 |
-| 99 | Talisman of Curiosity | 276 | 300 |
+| Card | V1, June | V1, November |
+| --- | --- | --- |
+| Ignoble Hierarch | 322 | 336 |
+| Ruinous Ultimatum | 409 | 430 |
+| Noble Hierarch | 529 | 519 |
+| Temur Ascendancy | 600 | 628 |
+| Void Rend | 506 | 502 |
+| Leyline of the Guildpact | 1,297 | 1,329 |
+| Annie Joins Up | 735 | 705 |
+| Faeburrow Elder | 317 | 296 |
+| Avacyn's Pilgrim | 315 | 304 |
+| Morophon, the Boundless | 1,114 | 1,222 |
+| Talisman of Resilience | 290 | 315 |
+| Talisman of Curiosity | 276 | 300 |
 
 Every miss is a card limited to two or more colors, the same color-restriction bias the preliminary look suggested. V2 has no misses on either seed.
 
