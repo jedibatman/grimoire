@@ -306,4 +306,6 @@ The `rules-engine-analysis-contract` delta governs only this analysis. The whole
 
 ## Implementation Evidence
 
+- **Plan approval (task 1.4):** the Repository Owner approved the plan on 2026-11-27, in chat, at commit `23cbd8cc` after six plan review rounds.
+
 <!-- Filled during apply: pinned commits, input digests, performance record, gate statistics, script digests, review lanes R1 to R4, owner gates. -->
