@@ -19,4 +19,6 @@
 - [x] 3.2 Complete independent implementation review until no material findings remain, and record each round in the design's Implementation Review Evidence.
 
   Evidence (2026-11-27): implementation review closed at Round 1 with no material findings (design, Implementation Review Evidence).
-- [ ] 3.3 Commit the implementation with its task state and evidence. Then archive with normal spec sync (Decision 5), committing the archive move and the main-spec mutation together.
+- [x] 3.3 Commit the implementation with its task state and evidence. Then archive with normal spec sync (Decision 5), committing the archive move and the main-spec mutation together.
+
+  Evidence (2026-11-27): implementation committed as `a3dccd07`; archived with normal spec sync, which modified "Reproducible Local Catalog Seed" in `openspec/specs/catalog-management/spec.md`.
