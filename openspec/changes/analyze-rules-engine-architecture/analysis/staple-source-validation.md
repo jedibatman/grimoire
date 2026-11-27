@@ -1,6 +1,6 @@
 # Staple-Source Validation
 
-TL;DR: the gate ran twice on the same EDHREC sample: first on the 2026-06-01 seed, then on the seed refreshed to Scryfall's 2026-11-27 data. Both runs agree. The raw `edhrec_rank` (V1) fails: 88 of EDHREC's top 100 nonland cards fall inside its top 260 nonland cards, and 16 of EDHREC's top 20 nonbasic lands inside its top 40. The eligibility-adjusted rank (V2) passes every measure: all 100 cards and all 20 lands fall inside its cuts, and its order correlates with EDHREC's at 0.956. The commander diagnostic is low (0.28 on the old seed, 0.33 on the new one), but it does not come from seed age, and V2 still passes when commander popularity is ignored entirely. Whether to accept V2 is the owner's decision at task 4.7.
+TL;DR: the gate ran twice on the same EDHREC sample: first on the 2026-06-01 seed, then on the seed refreshed to Scryfall's 2026-11-27 data. Both runs agree. The raw `edhrec_rank` (V1) fails: 88 of EDHREC's top 100 nonland cards fall inside its top 260 nonland cards, and 16 of EDHREC's top 20 nonbasic lands inside its top 40. The eligibility-adjusted rank (V2) passes every measure: all 100 cards and all 20 lands fall inside its cuts, and its order correlates with EDHREC's at 0.956. The commander diagnostic is low (0.28 on the old seed, 0.33 on the new one), but it does not come from seed age, and V2 still passes when commander popularity is ignored entirely. The owner accepted V2 on 2026-11-27 (task 4.7).
 
 ## Sources
 
@@ -104,4 +104,4 @@ The variants, the 260-card and 40-card cuts, and the thresholds were set during 
 
 **First run.** On 2026-11-27, in chat, the owner was shown every June measure and chose to refresh the seed first. The explanation given then for the commander diagnostic was wrong: it said some top commanders were printed after the seed's date. Lane R2 found that the four unmatched names were back faces. The owner was then given the corrected explanation above. The refresh had already landed (the `refresh-catalog-seed` change), and the owner approved merging it into this branch and rerunning the gate (task 4.7).
 
-**Rerun.** The refreshed seed gives the same result: V1 fails and V2 passes. The owner's acknowledgment and the chosen variant are pending at task 4.7. `analysis/inputs.json` records no accepted variant yet.
+**Rerun.** The refreshed seed gives the same result: V1 fails and V2 passes. On 2026-11-27, in chat, the owner acknowledged every measure and accepted V2 for the staple ranking. `analysis/inputs.json` records `V2` as the accepted variant, and the ranking uses the 2026-11-27 seed.
