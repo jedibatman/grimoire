@@ -29,7 +29,7 @@ Status: drafted 2026-11-25 on branch `plan/analyze-rules-engine-architecture`; p
 - [x] 4.4 Run `gate` on the sample; record recall, Spearman correlation, two-way overlap, land recall, the mana-rock and commander diagnostics, the pass or fail result per variant, the note that the cutoffs followed a preliminary look, and at most 20 named example cards
 - [x] 4.5 Present every measure to the owner: on a pass, record the owner's acknowledgment and the chosen variant in D4, and the orchestrator records the variant in `analysis/inputs.json`; on a fail, record the owner's choice among the design Decision 5 options and stop section 6 until it is carried out (2026-11-27: V2 passed, V1 failed, the commander diagnostic was low; the owner chose to refresh the seed first, so no variant is accepted and section 6 waits for task 4.7)
 - [x] 4.6 Lane R2, first pass on D4 and the `gate` mode: the page-load log checked against the design Decision 5 limits (only the four named pages, each once, no endpoint calls), no EDHREC data committed, statistics recomputed from the sample; fix and rereview to closure; record; commit D4, D6, and tasks 4.1 to 4.6 together
-- [ ] 4.7 After the seed-refresh change lands, merge it into this branch (2026-11-27: the owner approved merging branch `data/refresh-catalog-seed` directly, merge commit `3909d30e`), re-pin `analysis/inputs.json` (commit, seed digest, and manifest fields), rerun `gate` on the same ignored sample file (no page is read again), record the new measures beside the 2026-06-01 results in D4, present them to the owner, and record the owner's acknowledgment and chosen variant in D4 and `analysis/inputs.json`; Lane R2 rechecks the rerun; commit D4, `analysis/inputs.json`, and this task together
+- [x] 4.7 After the seed-refresh change lands, merge it into this branch (2026-11-27: the owner approved merging branch `data/refresh-catalog-seed` directly, merge commit `3909d30e`), re-pin `analysis/inputs.json` (commit, seed digest, and manifest fields), rerun `gate` on the same ignored sample file (no page is read again), record the new measures beside the 2026-06-01 results in D4, present them to the owner, and record the owner's acknowledgment and chosen variant in D4 and `analysis/inputs.json`; Lane R2 rechecks the rerun; commit D4, `analysis/inputs.json`, and this task together
 
 ## 5. Track B: Open-Source Comparison (D3)
 
@@ -42,13 +42,13 @@ Status: drafted 2026-11-25 on branch `plan/analyze-rules-engine-architecture`; p
 
 ## 6. Track D: Staple Coverage Ranking (D2 Final, D5, D6, D7)
 
-- [ ] 6.1 After tasks 3.6 and 4.6, generate the catalog coverage report with the four guards of design Decision 6 at the final pinned commit; the orchestrator records its SHA-256, capability version, and the two matching image IDs in `analysis/inputs.json`
-- [ ] 6.2 Add the `extract` mode to D6 and write `analysis/staple-support.json` for the accepted variant's 300-card staple list with its annotations
-- [ ] 6.3 Map every staple to its capabilities or `supported` in `analysis/staple-capability-map.json` (D5), with a note for every judgment call and no Oracle text copied
-- [ ] 6.4 Finalize D2: every capability a staple needs exists, prerequisites are acyclic, and efforts are set; log every change from the draft in `analysis/staple-coverage.md`
-- [ ] 6.5 Add the `rank` mode to D6 per design Decision 8; the orchestrator records the input digests in `analysis/inputs.json`; run it twice and record both output SHA-256 values, which must match
-- [ ] 6.6 Write `analysis/staple-coverage.md`: the method, the unweighted ranking, the rank-weighted and doubled-framework sensitivity runs, the coverage curve at 50, 100, and 300 staples, the support share today, the `game_changer` staples, and what a non-Commander format would need
-- [ ] 6.7 Lane R3: independent rerun of `rank`, digest check, review of the final D2 and its change log, and the 30-staple remap sample (design Decision 14); fix and rereview to closure; if D5 or D2 changed, the orchestrator records their new digests and `rank` is rerun twice before the commit; record; commit D2, D5, D6, D7, and tasks 6.1 to 6.7 together
+- [x] 6.1 After tasks 3.6 and 4.6, generate the catalog coverage report with the four guards of design Decision 6 at the final pinned commit; the orchestrator records its SHA-256, capability version, and the two matching image IDs in `analysis/inputs.json`
+- [x] 6.2 Add the `extract` mode to D6 and write `analysis/staple-support.json` for the accepted variant's 300-card staple list with its annotations
+- [x] 6.3 Map every staple to its capabilities or `supported` in `analysis/staple-capability-map.json` (D5), with a note for every judgment call and no Oracle text copied
+- [x] 6.4 Finalize D2: every capability a staple needs exists, prerequisites are acyclic, and efforts are set; log every change from the draft in `analysis/staple-coverage.md`
+- [x] 6.5 Add the `rank` mode to D6 per design Decision 8; the orchestrator records the input digests in `analysis/inputs.json`; run it twice and record both output SHA-256 values, which must match
+- [x] 6.6 Write `analysis/staple-coverage.md`: the method, the unweighted ranking, the rank-weighted and doubled-framework sensitivity runs, the coverage curve at 50, 100, and 300 staples, the support share today, the `game_changer` staples, and what a non-Commander format would need
+- [x] 6.7 Lane R3: independent rerun of `rank`, digest check, review of the final D2 and its change log, and the 30-staple remap sample (design Decision 14); fix and rereview to closure; if D5 or D2 changed, the orchestrator records their new digests and `rank` is rerun twice before the commit; record; commit D2, D5, D6, D7, and tasks 6.1 to 6.7 together (closed 2026-11-27 after three rounds, on the owner's best-effort decision; design Implementation Evidence)
 
 ## 7. Track E: Target Architecture And Decision Record (D8, D9)
 

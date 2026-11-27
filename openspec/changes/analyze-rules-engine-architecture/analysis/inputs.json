@@ -1,7 +1,20 @@
 {
-  "acceptedVariant": null,
-  "coverageReport": null,
-  "digests": {},
+  "acceptedVariant": "V2",
+  "coverageReport": {
+    "capabilityVersion": "initial-capabilities-v1",
+    "generatedAt": "2026-11-27",
+    "headCommit": "7853a0b1290d1a761ed0ce5563e6518642505f24",
+    "imagePlatformManifestAfterBuild": "sha256:345d051e7036334aa679d4d7e283558e5ccb89eb82603498499f64107d71f940",
+    "imagePlatformManifestAfterReport": "sha256:345d051e7036334aa679d4d7e283558e5ccb89eb82603498499f64107d71f940",
+    "path": ".tmp/analysis/commander-catalog-coverage.json (ignored, not committed)",
+    "sha256": "237c0a8ded483e250e91f3e8fe580fe1a85804f4c21d3c1bbe60304b5a37b1d3",
+    "supportedOfCommanderLegal": "704 of 32643"
+  },
+  "digests": {
+    "capabilityTaxonomy": "5465e74738df6f6f8c1f1d5a2f345d8d48f8d938bdaa9362361f1ae2b6189cd4",
+    "stapleCapabilityMap": "4527d567e1821811267e4261ec17c9e1b8c199d03783d9d78d7495eeaffff46d",
+    "stapleSupport": "ff626bcfab43efc5331302b47f62c27e170e32dc237d92c247400f5f8c787cdd"
+  },
   "pinnedCommit": "3909d30ee6ba89be54d0e8f69eea9d137273f1d4",
   "pinnedCommitNote": "Merge of the refresh-catalog-seed change (branch data/refresh-catalog-seed, archive commit 3b0b7b1a) into this branch on 2026-11-27, approved by the owner for the gate rerun (task 4.7). The rules library and its tests are unchanged from the earlier pin 22d9675d230f38a9f026d6083964e6082688b10b, at which the engine assessment was written (design Decision 2).",
   "previousSeed": {

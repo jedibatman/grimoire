@@ -1,0 +1,3694 @@
+{
+  "curve": {
+    "doubledFrameworks": [
+      {
+        "cumulativeCost": 0,
+        "staples": 50,
+        "step": 0
+      },
+      {
+        "cumulativeCost": 33,
+        "staples": 100,
+        "step": 6
+      },
+      {
+        "cumulativeCost": 188,
+        "staples": 150,
+        "step": 20
+      },
+      {
+        "cumulativeCost": 221,
+        "staples": 200,
+        "step": 29
+      },
+      {
+        "cumulativeCost": 306,
+        "staples": 250,
+        "step": 38
+      },
+      {
+        "cumulativeCost": 488,
+        "staples": 300,
+        "step": 57
+      }
+    ],
+    "rankWeighted": [
+      {
+        "cumulativeCost": 0,
+        "staples": 50,
+        "step": 0
+      },
+      {
+        "cumulativeCost": 16,
+        "staples": 100,
+        "step": 3
+      },
+      {
+        "cumulativeCost": 106,
+        "staples": 150,
+        "step": 12
+      },
+      {
+        "cumulativeCost": 171,
+        "staples": 200,
+        "step": 22
+      },
+      {
+        "cumulativeCost": 224,
+        "staples": 250,
+        "step": 34
+      },
+      {
+        "cumulativeCost": 372,
+        "staples": 300,
+        "step": 57
+      }
+    ],
+    "unweighted": [
+      {
+        "cumulativeCost": 0,
+        "staples": 50,
+        "step": 0
+      },
+      {
+        "cumulativeCost": 17,
+        "staples": 100,
+        "step": 4
+      },
+      {
+        "cumulativeCost": 104,
+        "staples": 150,
+        "step": 11
+      },
+      {
+        "cumulativeCost": 176,
+        "staples": 200,
+        "step": 23
+      },
+      {
+        "cumulativeCost": 221,
+        "staples": 250,
+        "step": 34
+      },
+      {
+        "cumulativeCost": 372,
+        "staples": 300,
+        "step": 57
+      }
+    ]
+  },
+  "demandByCapability": [
+    {
+      "id": "cap.pending-decisions",
+      "staplesNeeding": 134
+    },
+    {
+      "id": "cap.object-identity",
+      "staplesNeeding": 113
+    },
+    {
+      "id": "cap.closed-events-with-causes",
+      "staplesNeeding": 111
+    },
+    {
+      "id": "cap.trigger-system",
+      "staplesNeeding": 100
+    },
+    {
+      "id": "cap.characteristic-model",
+      "staplesNeeding": 99
+    },
+    {
+      "id": "cap.layer-system",
+      "staplesNeeding": 65
+    },
+    {
+      "id": "cap.target-model",
+      "staplesNeeding": 64
+    },
+    {
+      "id": "cap.commander-zone-choice-any-cause",
+      "staplesNeeding": 54
+    },
+    {
+      "id": "cap.cost-model",
+      "staplesNeeding": 45
+    },
+    {
+      "id": "cap.turn-structure",
+      "staplesNeeding": 39
+    },
+    {
+      "id": "cap.tokens",
+      "staplesNeeding": 33
+    },
+    {
+      "id": "cap.alternative-and-additional-costs",
+      "staplesNeeding": 28
+    },
+    {
+      "id": "cap.computed-amounts",
+      "staplesNeeding": 28
+    },
+    {
+      "id": "cap.counters",
+      "staplesNeeding": 25
+    },
+    {
+      "id": "cap.life-gain-and-loss-effects",
+      "staplesNeeding": 23
+    },
+    {
+      "id": "cap.general-activated-abilities",
+      "staplesNeeding": 17
+    },
+    {
+      "id": "cap.until-end-of-turn-effects",
+      "staplesNeeding": 17
+    },
+    {
+      "id": "cap.haste",
+      "staplesNeeding": 15
+    },
+    {
+      "id": "cap.leaves-battlefield-triggers",
+      "staplesNeeding": 15
+    },
+    {
+      "id": "cap.replacement-pipeline",
+      "staplesNeeding": 15
+    },
+    {
+      "id": "cap.ability-granting",
+      "staplesNeeding": 13
+    },
+    {
+      "id": "cap.phase-and-step-triggers",
+      "staplesNeeding": 13
+    },
+    {
+      "id": "cap.player-group-scopes",
+      "staplesNeeding": 12
+    },
+    {
+      "id": "cap.graveyard-recursion",
+      "staplesNeeding": 11
+    },
+    {
+      "id": "cap.modal-spells",
+      "staplesNeeding": 11
+    },
+    {
+      "id": "cap.sacrifice-self-mana-cost",
+      "staplesNeeding": 11
+    },
+    {
+      "id": "cap.tutor-to-hand",
+      "staplesNeeding": 11
+    },
+    {
+      "id": "cap.double-faced-cards",
+      "staplesNeeding": 9
+    },
+    {
+      "id": "cap.general-cost-reduction",
+      "staplesNeeding": 9
+    },
+    {
+      "id": "cap.library-manipulation",
+      "staplesNeeding": 9
+    },
+    {
+      "id": "cap.sacrifice-outlets",
+      "staplesNeeding": 9
+    },
+    {
+      "id": "cap.static-anthems",
+      "staplesNeeding": 9
+    },
+    {
+      "id": "cap.trample",
+      "staplesNeeding": 9
+    },
+    {
+      "id": "cap.cant-be-countered",
+      "staplesNeeding": 8
+    },
+    {
+      "id": "cap.cast-during-resolution",
+      "staplesNeeding": 8
+    },
+    {
+      "id": "cap.commander-zone-replacement",
+      "staplesNeeding": 8
+    },
+    {
+      "id": "cap.discard-effects",
+      "staplesNeeding": 8
+    },
+    {
+      "id": "cap.general-sweepers",
+      "staplesNeeding": 8
+    },
+    {
+      "id": "cap.put-onto-battlefield",
+      "staplesNeeding": 8
+    },
+    {
+      "id": "cap.unless-pays-choices",
+      "staplesNeeding": 8
+    },
+    {
+      "id": "cap.deathtouch",
+      "staplesNeeding": 7
+    },
+    {
+      "id": "cap.edicts",
+      "staplesNeeding": 7
+    },
+    {
+      "id": "cap.library-placement",
+      "staplesNeeding": 7
+    },
+    {
+      "id": "cap.mana-from-effects",
+      "staplesNeeding": 7
+    },
+    {
+      "id": "cap.tap-untap-effects",
+      "staplesNeeding": 7
+    },
+    {
+      "id": "cap.bounce",
+      "staplesNeeding": 6
+    },
+    {
+      "id": "cap.mana-cost-symbols",
+      "staplesNeeding": 6
+    },
+    {
+      "id": "cap.planeswalkers",
+      "staplesNeeding": 5
+    },
+    {
+      "id": "cap.copying",
+      "staplesNeeding": 4
+    },
+    {
+      "id": "cap.delayed-triggers",
+      "staplesNeeding": 4
+    },
+    {
+      "id": "cap.extra-land-drops",
+      "staplesNeeding": 4
+    },
+    {
+      "id": "cap.hexproof-and-ward",
+      "staplesNeeding": 4
+    },
+    {
+      "id": "cap.lifelink",
+      "staplesNeeding": 4
+    },
+    {
+      "id": "cap.reveal-from-library",
+      "staplesNeeding": 4
+    },
+    {
+      "id": "cap.trigger-doubling",
+      "staplesNeeding": 4
+    },
+    {
+      "id": "cap.x-costs",
+      "staplesNeeding": 4
+    },
+    {
+      "id": "cap.equipment",
+      "staplesNeeding": 3
+    },
+    {
+      "id": "cap.first-and-double-strike",
+      "staplesNeeding": 3
+    },
+    {
+      "id": "cap.flash-and-timing-permissions",
+      "staplesNeeding": 3
+    },
+    {
+      "id": "cap.multi-target",
+      "staplesNeeding": 3
+    },
+    {
+      "id": "cap.play-from-exile",
+      "staplesNeeding": 3
+    },
+    {
+      "id": "cap.protection",
+      "staplesNeeding": 3
+    },
+    {
+      "id": "cap.resolution-payments",
+      "staplesNeeding": 3
+    },
+    {
+      "id": "cap.as-enters-choices",
+      "staplesNeeding": 2
+    },
+    {
+      "id": "cap.attack-taxes",
+      "staplesNeeding": 2
+    },
+    {
+      "id": "cap.change-targets",
+      "staplesNeeding": 2
+    },
+    {
+      "id": "cap.enter-attacking",
+      "staplesNeeding": 2
+    },
+    {
+      "id": "cap.flicker",
+      "staplesNeeding": 2
+    },
+    {
+      "id": "cap.menace",
+      "staplesNeeding": 2
+    },
+    {
+      "id": "cap.multiple-blockers",
+      "staplesNeeding": 2
+    },
+    {
+      "id": "cap.play-from-graveyard",
+      "staplesNeeding": 2
+    },
+    {
+      "id": "cap.restrictions",
+      "staplesNeeding": 2
+    },
+    {
+      "id": "cap.sagas",
+      "staplesNeeding": 2
+    },
+    {
+      "id": "cap.triggered-mana-abilities",
+      "staplesNeeding": 2
+    },
+    {
+      "id": "cap.type-changing",
+      "staplesNeeding": 2
+    },
+    {
+      "id": "cap.attack-requirements",
+      "staplesNeeding": 1
+    },
+    {
+      "id": "cap.color-changing",
+      "staplesNeeding": 1
+    },
+    {
+      "id": "cap.command-zone-abilities",
+      "staplesNeeding": 1
+    },
+    {
+      "id": "cap.companion",
+      "staplesNeeding": 1
+    },
+    {
+      "id": "cap.control-change",
+      "staplesNeeding": 1
+    },
+    {
+      "id": "cap.creature-sourced-damage",
+      "staplesNeeding": 1
+    },
+    {
+      "id": "cap.emblems",
+      "staplesNeeding": 1
+    },
+    {
+      "id": "cap.enters-tapped-permanents",
+      "staplesNeeding": 1
+    },
+    {
+      "id": "cap.extra-turns-and-phases",
+      "staplesNeeding": 1
+    },
+    {
+      "id": "cap.face-down-permanents",
+      "staplesNeeding": 1
+    },
+    {
+      "id": "cap.format-boundary",
+      "staplesNeeding": 1
+    },
+    {
+      "id": "cap.game-win-and-loss-effects",
+      "staplesNeeding": 1
+    },
+    {
+      "id": "cap.life-change-locks",
+      "staplesNeeding": 1
+    },
+    {
+      "id": "cap.monarch",
+      "staplesNeeding": 1
+    },
+    {
+      "id": "cap.opening-hand-actions",
+      "staplesNeeding": 1
+    },
+    {
+      "id": "cap.phasing",
+      "staplesNeeding": 1
+    },
+    {
+      "id": "cap.station",
+      "staplesNeeding": 1
+    }
+  ],
+  "gameChangers": [
+    {
+      "group": "nonland",
+      "name": "Rhystic Study",
+      "position": 30,
+      "supported": false,
+      "unlockedAtStep": 19
+    },
+    {
+      "group": "nonland",
+      "name": "Cyclonic Rift",
+      "position": 40,
+      "supported": false,
+      "unlockedAtStep": 43
+    },
+    {
+      "group": "nonland",
+      "name": "Demonic Tutor",
+      "position": 50,
+      "supported": false,
+      "unlockedAtStep": 1
+    },
+    {
+      "group": "nonland",
+      "name": "Smothering Tithe",
+      "position": 56,
+      "supported": false,
+      "unlockedAtStep": 19
+    },
+    {
+      "group": "nonland",
+      "name": "Fierce Guardianship",
+      "position": 58,
+      "supported": false,
+      "unlockedAtStep": 6
+    },
+    {
+      "group": "nonland",
+      "name": "Jeska's Will",
+      "position": 86,
+      "supported": false,
+      "unlockedAtStep": 40
+    },
+    {
+      "group": "nonland",
+      "name": "Vampiric Tutor",
+      "position": 90,
+      "supported": false,
+      "unlockedAtStep": 9
+    },
+    {
+      "group": "nonland",
+      "name": "Teferi's Protection",
+      "position": 91,
+      "supported": false,
+      "unlockedAtStep": 55
+    },
+    {
+      "group": "nonland",
+      "name": "Enlightened Tutor",
+      "position": 108,
+      "supported": false,
+      "unlockedAtStep": 9
+    },
+    {
+      "group": "nonland",
+      "name": "Mystical Tutor",
+      "position": 126,
+      "supported": false,
+      "unlockedAtStep": 9
+    },
+    {
+      "group": "nonland",
+      "name": "Worldly Tutor",
+      "position": 143,
+      "supported": false,
+      "unlockedAtStep": 9
+    },
+    {
+      "group": "nonland",
+      "name": "Force of Will",
+      "position": 155,
+      "supported": false,
+      "unlockedAtStep": 11
+    },
+    {
+      "group": "nonland",
+      "name": "Farewell",
+      "position": 162,
+      "supported": false,
+      "unlockedAtStep": 5
+    },
+    {
+      "group": "nonland",
+      "name": "Crop Rotation",
+      "position": 190,
+      "supported": false,
+      "unlockedAtStep": 6
+    },
+    {
+      "group": "nonland",
+      "name": "Gamble",
+      "position": 235,
+      "supported": false,
+      "unlockedAtStep": 16
+    },
+    {
+      "group": "nonland",
+      "name": "Orcish Bowmasters",
+      "position": 256,
+      "supported": false,
+      "unlockedAtStep": 27
+    }
+  ],
+  "inputs": {
+    "acceptedVariant": "V2",
+    "capabilityTaxonomySha256": "5465e74738df6f6f8c1f1d5a2f345d8d48f8d938bdaa9362361f1ae2b6189cd4",
+    "seedManifestSha256": "7f7ddb5fd3a59c14a3c8b0b00fb9edb3922fd0345126bbfe5a31e74cd7279020",
+    "seedSha256": "9fa16e97b944e6382cb892856acb55ed3a63e1255f356501cae1485b5fb3d555",
+    "stapleCapabilityMapSha256": "4527d567e1821811267e4261ec17c9e1b8c199d03783d9d78d7495eeaffff46d",
+    "stapleSupportSha256": "ff626bcfab43efc5331302b47f62c27e170e32dc237d92c247400f5f8c787cdd"
+  },
+  "runs": {
+    "doubledFrameworks": {
+      "readyAtStart": 82,
+      "remainingWithoutGain": [
+        {
+          "closureCost": 2,
+          "id": "cap.divided-effects"
+        },
+        {
+          "closureCost": 3,
+          "id": "cap.mana-replacement"
+        },
+        {
+          "closureCost": 5,
+          "id": "cap.split-and-adventure-cards"
+        },
+        {
+          "closureCost": 16,
+          "id": "cap.effect-handler-registry"
+        }
+      ],
+      "steps": [
+        {
+          "cost": 2,
+          "cumulativeCost": 2,
+          "cumulativeGain": 86,
+          "cumulativeStaples": 86,
+          "gain": 4,
+          "members": [
+            "cap.tutor-to-hand"
+          ],
+          "staplesUnlocked": [
+            "Cultivate",
+            "Demonic Tutor",
+            "Eladamri's Call",
+            "Kodama's Reach"
+          ],
+          "step": 1
+        },
+        {
+          "cost": 1,
+          "cumulativeCost": 3,
+          "cumulativeGain": 87,
+          "cumulativeStaples": 87,
+          "gain": 1,
+          "members": [
+            "cap.enters-tapped-permanents"
+          ],
+          "staplesUnlocked": [
+            "Timeless Lotus"
+          ],
+          "step": 2
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 5,
+          "cumulativeGain": 89,
+          "cumulativeStaples": 89,
+          "gain": 2,
+          "members": [
+            "cap.life-gain-and-loss-effects"
+          ],
+          "staplesUnlocked": [
+            "Gray Merchant of Asphodel",
+            "Sign in Blood"
+          ],
+          "step": 3
+        },
+        {
+          "cost": 4,
+          "cumulativeCost": 9,
+          "cumulativeGain": 93,
+          "cumulativeStaples": 93,
+          "gain": 4,
+          "members": [
+            "cap.cant-be-countered",
+            "cap.commander-zone-choice-any-cause"
+          ],
+          "staplesUnlocked": [
+            "Delighted Halfling",
+            "Supreme Verdict",
+            "Terminate",
+            "Void Rend"
+          ],
+          "step": 4
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 12,
+          "cumulativeGain": 95,
+          "cumulativeStaples": 95,
+          "gain": 2,
+          "members": [
+            "cap.graveyard-recursion"
+          ],
+          "staplesUnlocked": [
+            "Eternal Witness",
+            "Reanimate"
+          ],
+          "step": 5
+        },
+        {
+          "cost": 21,
+          "cumulativeCost": 33,
+          "cumulativeGain": 108,
+          "cumulativeStaples": 108,
+          "gain": 13,
+          "members": [
+            "cap.general-sweepers",
+            "cap.modal-spells",
+            "cap.target-model"
+          ],
+          "staplesUnlocked": [
+            "Abrade",
+            "Abrupt Decay",
+            "Austere Command",
+            "Bedevil",
+            "Despark",
+            "Dovin's Veto",
+            "Farewell",
+            "Feed the Swarm",
+            "Mortify",
+            "Negate",
+            "Putrefy",
+            "Ruinous Ultimatum",
+            "Withering Torment"
+          ],
+          "step": 6
+        },
+        {
+          "cost": 23,
+          "cumulativeCost": 56,
+          "cumulativeGain": 120,
+          "cumulativeStaples": 120,
+          "gain": 12,
+          "members": [
+            "cap.alternative-and-additional-costs",
+            "cap.cost-model",
+            "cap.sacrifice-outlets"
+          ],
+          "staplesUnlocked": [
+            "Crop Rotation",
+            "Damn",
+            "Deadly Rollick",
+            "Fierce Guardianship",
+            "Fist of Suns",
+            "Force of Negation",
+            "Harrow",
+            "Tear Asunder",
+            "Thrill of Possibility",
+            "Vandalblast",
+            "Village Rites",
+            "Viscera Seer"
+          ],
+          "step": 7
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 59,
+          "cumulativeGain": 122,
+          "cumulativeStaples": 122,
+          "gain": 2,
+          "members": [
+            "cap.attack-taxes"
+          ],
+          "staplesUnlocked": [
+            "Ghostly Prison",
+            "Propaganda"
+          ],
+          "step": 8
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 61,
+          "cumulativeGain": 123,
+          "cumulativeStaples": 123,
+          "gain": 1,
+          "members": [
+            "cap.creature-sourced-damage"
+          ],
+          "staplesUnlocked": [
+            "Rakdos Charm"
+          ],
+          "step": 9
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 63,
+          "cumulativeGain": 124,
+          "cumulativeStaples": 124,
+          "gain": 1,
+          "members": [
+            "cap.deathtouch"
+          ],
+          "staplesUnlocked": [
+            "Baleful Strix"
+          ],
+          "step": 10
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 65,
+          "cumulativeGain": 125,
+          "cumulativeStaples": 125,
+          "gain": 1,
+          "members": [
+            "cap.extra-land-drops"
+          ],
+          "staplesUnlocked": [
+            "Explore"
+          ],
+          "step": 11
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 67,
+          "cumulativeGain": 126,
+          "cumulativeStaples": 126,
+          "gain": 1,
+          "members": [
+            "cap.mana-from-effects"
+          ],
+          "staplesUnlocked": [
+            "Dark Ritual"
+          ],
+          "step": 12
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 69,
+          "cumulativeGain": 127,
+          "cumulativeStaples": 127,
+          "gain": 1,
+          "members": [
+            "cap.x-costs"
+          ],
+          "staplesUnlocked": [
+            "Exsanguinate"
+          ],
+          "step": 13
+        },
+        {
+          "cost": 19,
+          "cumulativeCost": 88,
+          "cumulativeGain": 135,
+          "cumulativeStaples": 135,
+          "gain": 8,
+          "members": [
+            "cap.library-placement",
+            "cap.pending-decisions"
+          ],
+          "staplesUnlocked": [
+            "Assassin's Trophy",
+            "Brainstorm",
+            "Eerie Ultimatum",
+            "Enlightened Tutor",
+            "Mystical Tutor",
+            "Path to Exile",
+            "Vampiric Tutor",
+            "Worldly Tutor"
+          ],
+          "step": 14
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 91,
+          "cumulativeGain": 137,
+          "cumulativeStaples": 137,
+          "gain": 2,
+          "members": [
+            "cap.library-manipulation"
+          ],
+          "staplesUnlocked": [
+            "Ponder",
+            "Preordain"
+          ],
+          "step": 15
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 93,
+          "cumulativeGain": 138,
+          "cumulativeStaples": 138,
+          "gain": 1,
+          "members": [
+            "cap.discard-effects"
+          ],
+          "staplesUnlocked": [
+            "Gamble"
+          ],
+          "step": 16
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 95,
+          "cumulativeGain": 139,
+          "cumulativeStaples": 139,
+          "gain": 1,
+          "members": [
+            "cap.tap-untap-effects"
+          ],
+          "staplesUnlocked": [
+            "Frantic Search"
+          ],
+          "step": 17
+        },
+        {
+          "cost": 4,
+          "cumulativeCost": 99,
+          "cumulativeGain": 141,
+          "cumulativeStaples": 141,
+          "gain": 2,
+          "members": [
+            "cap.computed-amounts",
+            "cap.player-group-scopes"
+          ],
+          "staplesUnlocked": [
+            "Culling Ritual",
+            "Windfall"
+          ],
+          "step": 18
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 104,
+          "cumulativeGain": 144,
+          "cumulativeStaples": 144,
+          "gain": 3,
+          "members": [
+            "cap.edicts",
+            "cap.multi-target"
+          ],
+          "staplesUnlocked": [
+            "Crackling Doom",
+            "Decimate",
+            "Victimize"
+          ],
+          "step": 19
+        },
+        {
+          "cost": 84,
+          "cumulativeCost": 188,
+          "cumulativeGain": 177,
+          "cumulativeStaples": 177,
+          "gain": 33,
+          "members": [
+            "cap.characteristic-model",
+            "cap.closed-events-with-causes",
+            "cap.leaves-battlefield-triggers",
+            "cap.object-identity",
+            "cap.sacrifice-self-mana-cost",
+            "cap.tokens",
+            "cap.trigger-system"
+          ],
+          "staplesUnlocked": [
+            "Aesi, Tyrant of Gyre Strait",
+            "An Offer You Can't Refuse",
+            "Archmage Emeritus",
+            "Beast Whisperer",
+            "Beast Within",
+            "Big Score",
+            "Blood Artist",
+            "Bloom Tender",
+            "Cruel Celebrant",
+            "Deadly Dispute",
+            "Elas il-Kor, Sadistic Pilgrim",
+            "Force of Will",
+            "Generous Gift",
+            "Impact Tremors",
+            "Kykar, Wind's Fury",
+            "Lotho, Corrupt Shirriff",
+            "Mayhem Devil",
+            "Mirkwood Bats",
+            "Moldervine Reclamation",
+            "Morbid Opportunist",
+            "Niv-Mizzet, Parun",
+            "Omnath, Locus of Rage",
+            "Pitiless Plunderer",
+            "Pongify",
+            "Rapid Hybridization",
+            "Solemn Simulacrum",
+            "Stroke of Midnight",
+            "Swan Song",
+            "Tatyova, Benthic Druid",
+            "Teval, the Balanced Scale",
+            "Tiamat",
+            "Whirlwind of Thought",
+            "Zulaport Cutthroat"
+          ],
+          "step": 20
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 191,
+          "cumulativeGain": 181,
+          "cumulativeStaples": 181,
+          "gain": 4,
+          "members": [
+            "cap.general-activated-abilities"
+          ],
+          "staplesUnlocked": [
+            "Go-Shintai of Life's Origin",
+            "Relic of Sauron",
+            "Syr Konrad, the Grim",
+            "Tireless Provisioner"
+          ],
+          "step": 21
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 194,
+          "cumulativeGain": 185,
+          "cumulativeStaples": 185,
+          "gain": 4,
+          "members": [
+            "cap.general-cost-reduction"
+          ],
+          "staplesUnlocked": [
+            "Blasphemous Act",
+            "Goblin Anarchomancer",
+            "Goblin Electromancer",
+            "Temur Battlecrier"
+          ],
+          "step": 22
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 197,
+          "cumulativeGain": 188,
+          "cumulativeStaples": 188,
+          "gain": 3,
+          "members": [
+            "cap.unless-pays-choices"
+          ],
+          "staplesUnlocked": [
+            "Esper Sentinel",
+            "Rhystic Study",
+            "Smothering Tithe"
+          ],
+          "step": 23
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 202,
+          "cumulativeGain": 191,
+          "cumulativeStaples": 191,
+          "gain": 3,
+          "members": [
+            "cap.cast-during-resolution"
+          ],
+          "staplesUnlocked": [
+            "Pantlaza, Sun-Favored",
+            "Rishkar's Expertise",
+            "Villainous Wealth"
+          ],
+          "step": 24
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 204,
+          "cumulativeGain": 192,
+          "cumulativeStaples": 192,
+          "gain": 1,
+          "members": [
+            "cap.flash-and-timing-permissions"
+          ],
+          "staplesUnlocked": [
+            "Faerie Mastermind"
+          ],
+          "step": 25
+        },
+        {
+          "cost": 6,
+          "cumulativeCost": 210,
+          "cumulativeGain": 195,
+          "cumulativeStaples": 195,
+          "gain": 3,
+          "members": [
+            "cap.put-onto-battlefield",
+            "cap.trample"
+          ],
+          "staplesUnlocked": [
+            "Growth Spiral",
+            "Ureni of the Unwritten",
+            "Zacama, Primal Calamity"
+          ],
+          "step": 26
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 212,
+          "cumulativeGain": 196,
+          "cumulativeStaples": 196,
+          "gain": 1,
+          "members": [
+            "cap.command-zone-abilities"
+          ],
+          "staplesUnlocked": [
+            "The Ur-Dragon"
+          ],
+          "step": 27
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 217,
+          "cumulativeGain": 198,
+          "cumulativeStaples": 198,
+          "gain": 2,
+          "members": [
+            "cap.lifelink",
+            "cap.trigger-doubling"
+          ],
+          "staplesUnlocked": [
+            "Isshin, Two Heavens as One",
+            "Yarok, the Desecrated"
+          ],
+          "step": 28
+        },
+        {
+          "cost": 4,
+          "cumulativeCost": 221,
+          "cumulativeGain": 200,
+          "cumulativeStaples": 200,
+          "gain": 2,
+          "members": [
+            "cap.haste",
+            "cap.reveal-from-library"
+          ],
+          "staplesUnlocked": [
+            "Atraxa, Grand Unifier",
+            "Gishath, Sun's Avatar"
+          ],
+          "step": 29
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 223,
+          "cumulativeGain": 201,
+          "cumulativeStaples": 201,
+          "gain": 1,
+          "members": [
+            "cap.enter-attacking"
+          ],
+          "staplesUnlocked": [
+            "Caesar, Legion's Emperor"
+          ],
+          "step": 30
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 228,
+          "cumulativeGain": 203,
+          "cumulativeStaples": 203,
+          "gain": 2,
+          "members": [
+            "cap.play-from-graveyard"
+          ],
+          "staplesUnlocked": [
+            "Faithless Looting",
+            "Muldrotha, the Gravetide"
+          ],
+          "step": 31
+        },
+        {
+          "cost": 8,
+          "cumulativeCost": 236,
+          "cumulativeGain": 206,
+          "cumulativeStaples": 206,
+          "gain": 3,
+          "members": [
+            "cap.equipment",
+            "cap.hexproof-and-ward"
+          ],
+          "staplesUnlocked": [
+            "Lightning Greaves",
+            "Skullclamp",
+            "Swiftfoot Boots"
+          ],
+          "step": 32
+        },
+        {
+          "cost": 57,
+          "cumulativeCost": 293,
+          "cumulativeGain": 227,
+          "cumulativeStaples": 227,
+          "gain": 21,
+          "members": [
+            "cap.ability-granting",
+            "cap.counters",
+            "cap.game-win-and-loss-effects",
+            "cap.layer-system",
+            "cap.phase-and-step-triggers",
+            "cap.turn-structure"
+          ],
+          "staplesUnlocked": [
+            "Animate Dead",
+            "Atraxa, Praetors' Voice",
+            "Betor, Kin to All",
+            "Black Market Connections",
+            "Call the Spirit Dragons",
+            "Garruk's Uprising",
+            "Kilo, Apogee Mind",
+            "Korvold, Fae-Cursed King",
+            "Maelstrom Nexus",
+            "Maelstrom Wanderer",
+            "Orcish Bowmasters",
+            "Phyrexian Arena",
+            "Ramos, Dragon Engine",
+            "Sliver Hivelord",
+            "Temur Ascendancy",
+            "The First Sliver",
+            "The Gitrog Monster",
+            "The Great Henge",
+            "Vivi Ornitier",
+            "Y'shtola, Night's Blessed",
+            "Ziatora, the Incinerator"
+          ],
+          "step": 33
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 295,
+          "cumulativeGain": 239,
+          "cumulativeStaples": 239,
+          "gain": 12,
+          "members": [
+            "cap.until-end-of-turn-effects"
+          ],
+          "staplesUnlocked": [
+            "Aragorn, the Uniter",
+            "Baylen, the Haymaker",
+            "Flawless Maneuver",
+            "Heroic Intervention",
+            "Ignoble Hierarch",
+            "Jeskai Ascendancy",
+            "Kenrith, the Returned King",
+            "Noble Hierarch",
+            "Return of the Wildspeaker",
+            "Stormcatch Mentor",
+            "Toxic Deluge",
+            "Veyran, Voice of Duality"
+          ],
+          "step": 34
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 298,
+          "cumulativeGain": 245,
+          "cumulativeStaples": 245,
+          "gain": 6,
+          "members": [
+            "cap.static-anthems"
+          ],
+          "staplesUnlocked": [
+            "Faeburrow Elder",
+            "Jodah, the Unifier",
+            "Sisay, Weatherlight Captain",
+            "Sliver Legion",
+            "Storm-Kiln Artist",
+            "Warleader's Call"
+          ],
+          "step": 35
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 300,
+          "cumulativeGain": 247,
+          "cumulativeStaples": 247,
+          "gain": 2,
+          "members": [
+            "cap.as-enters-choices"
+          ],
+          "staplesUnlocked": [
+            "Morophon, the Boundless",
+            "Rhythm of the Wild"
+          ],
+          "step": 36
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 303,
+          "cumulativeGain": 249,
+          "cumulativeStaples": 249,
+          "gain": 2,
+          "members": [
+            "cap.resolution-payments"
+          ],
+          "staplesUnlocked": [
+            "Mystic Remora",
+            "Sylvan Library"
+          ],
+          "step": 37
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 306,
+          "cumulativeGain": 251,
+          "cumulativeStaples": 251,
+          "gain": 2,
+          "members": [
+            "cap.triggered-mana-abilities"
+          ],
+          "staplesUnlocked": [
+            "Mirari's Wake",
+            "Wild Growth"
+          ],
+          "step": 38
+        },
+        {
+          "cost": 11,
+          "cumulativeCost": 317,
+          "cumulativeGain": 258,
+          "cumulativeStaples": 258,
+          "gain": 7,
+          "members": [
+            "cap.double-faced-cards",
+            "cap.mana-cost-symbols"
+          ],
+          "staplesUnlocked": [
+            "Deathrite Shaman",
+            "Esika, God of the Tree // The Prismatic Bridge",
+            "Etali, Primal Conqueror // Etali, Primal Sickness",
+            "Fell the Profane // Fell Mire",
+            "Kefka, Court Mage // Kefka, Ruler of Ruin",
+            "Malakir Rebirth // Malakir Mire",
+            "Revitalizing Repast // Old-Growth Grove"
+          ],
+          "step": 39
+        },
+        {
+          "cost": 11,
+          "cumulativeCost": 328,
+          "cumulativeGain": 263,
+          "cumulativeStaples": 263,
+          "gain": 5,
+          "members": [
+            "cap.first-and-double-strike",
+            "cap.planeswalkers"
+          ],
+          "staplesUnlocked": [
+            "Annie Joins Up",
+            "Boros Charm",
+            "Brokers Ascendancy",
+            "Jetmir, Nexus of Revels",
+            "Omnath, Locus of Creation"
+          ],
+          "step": 40
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 333,
+          "cumulativeGain": 265,
+          "cumulativeStaples": 265,
+          "gain": 2,
+          "members": [
+            "cap.play-from-exile"
+          ],
+          "staplesUnlocked": [
+            "Expressive Iteration",
+            "Jeska's Will"
+          ],
+          "step": 41
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 338,
+          "cumulativeGain": 267,
+          "cumulativeStaples": 267,
+          "gain": 2,
+          "members": [
+            "cap.menace",
+            "cap.multiple-blockers"
+          ],
+          "staplesUnlocked": [
+            "Professional Face-Breaker",
+            "Two-Headed Hellkite"
+          ],
+          "step": 42
+        },
+        {
+          "cost": 11,
+          "cumulativeCost": 349,
+          "cumulativeGain": 271,
+          "cumulativeStaples": 271,
+          "gain": 4,
+          "members": [
+            "cap.change-targets",
+            "cap.copying"
+          ],
+          "staplesUnlocked": [
+            "Deflecting Swat",
+            "Miirym, Sentinel Wyrm",
+            "Scute Swarm",
+            "Ulalek, Fused Atrocity"
+          ],
+          "step": 43
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 352,
+          "cumulativeGain": 272,
+          "cumulativeStaples": 272,
+          "gain": 1,
+          "members": [
+            "cap.attack-requirements"
+          ],
+          "staplesUnlocked": [
+            "Kardur, Doomscourge"
+          ],
+          "step": 44
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 355,
+          "cumulativeGain": 273,
+          "cumulativeStaples": 273,
+          "gain": 1,
+          "members": [
+            "cap.emblems"
+          ],
+          "staplesUnlocked": [
+            "Tamiyo, Field Researcher"
+          ],
+          "step": 45
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 358,
+          "cumulativeGain": 274,
+          "cumulativeStaples": 274,
+          "gain": 1,
+          "members": [
+            "cap.monarch"
+          ],
+          "staplesUnlocked": [
+            "Queen Marchesa"
+          ],
+          "step": 46
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 361,
+          "cumulativeGain": 275,
+          "cumulativeStaples": 275,
+          "gain": 1,
+          "members": [
+            "cap.restrictions"
+          ],
+          "staplesUnlocked": [
+            "Kutzil, Malamet Exemplar"
+          ],
+          "step": 47
+        },
+        {
+          "cost": 10,
+          "cumulativeCost": 371,
+          "cumulativeGain": 278,
+          "cumulativeStaples": 278,
+          "gain": 3,
+          "members": [
+            "cap.delayed-triggers"
+          ],
+          "staplesUnlocked": [
+            "Arcane Denial",
+            "Mana Drain",
+            "Zurgo Stormrender"
+          ],
+          "step": 48
+        },
+        {
+          "cost": 55,
+          "cumulativeCost": 426,
+          "cumulativeGain": 291,
+          "cumulativeStaples": 291,
+          "gain": 13,
+          "members": [
+            "cap.bounce",
+            "cap.commander-zone-replacement",
+            "cap.flicker",
+            "cap.replacement-pipeline",
+            "cap.sagas"
+          ],
+          "staplesUnlocked": [
+            "Aetherize",
+            "Chaos Warp",
+            "Chatterfang, Squirrel General",
+            "Chulane, Teller of Tales",
+            "Cyclonic Rift",
+            "Doubling Season",
+            "Hardened Scales",
+            "Hullbreaker Horror",
+            "Inkshield",
+            "Sink into Stupor // Soporific Springs",
+            "Snap",
+            "Terra, Magical Adept // Esper Terra",
+            "The Kami War // O-Kagachi Made Manifest"
+          ],
+          "step": 49
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 431,
+          "cumulativeGain": 293,
+          "cumulativeStaples": 293,
+          "gain": 2,
+          "members": [
+            "cap.protection"
+          ],
+          "staplesUnlocked": [
+            "Akroma's Will",
+            "Animar, Soul of Elements"
+          ],
+          "step": 50
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 436,
+          "cumulativeGain": 294,
+          "cumulativeStaples": 294,
+          "gain": 1,
+          "members": [
+            "cap.control-change"
+          ],
+          "staplesUnlocked": [
+            "Sliver Overlord"
+          ],
+          "step": 51
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 441,
+          "cumulativeGain": 295,
+          "cumulativeStaples": 295,
+          "gain": 1,
+          "members": [
+            "cap.extra-turns-and-phases"
+          ],
+          "staplesUnlocked": [
+            "Aurelia, the Warleader"
+          ],
+          "step": 52
+        },
+        {
+          "cost": 6,
+          "cumulativeCost": 447,
+          "cumulativeGain": 296,
+          "cumulativeStaples": 296,
+          "gain": 1,
+          "members": [
+            "cap.station",
+            "cap.type-changing"
+          ],
+          "staplesUnlocked": [
+            "Hearthhull, the Worldseed"
+          ],
+          "step": 53
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 452,
+          "cumulativeGain": 297,
+          "cumulativeStaples": 297,
+          "gain": 1,
+          "members": [
+            "cap.color-changing",
+            "cap.opening-hand-actions"
+          ],
+          "staplesUnlocked": [
+            "Leyline of the Guildpact"
+          ],
+          "step": 54
+        },
+        {
+          "cost": 7,
+          "cumulativeCost": 459,
+          "cumulativeGain": 298,
+          "cumulativeStaples": 298,
+          "gain": 1,
+          "members": [
+            "cap.life-change-locks",
+            "cap.phasing"
+          ],
+          "staplesUnlocked": [
+            "Teferi's Protection"
+          ],
+          "step": 55
+        },
+        {
+          "cost": 8,
+          "cumulativeCost": 467,
+          "cumulativeGain": 299,
+          "cumulativeStaples": 299,
+          "gain": 1,
+          "members": [
+            "cap.face-down-permanents"
+          ],
+          "staplesUnlocked": [
+            "Reality Shift"
+          ],
+          "step": 56
+        },
+        {
+          "cost": 21,
+          "cumulativeCost": 488,
+          "cumulativeGain": 300,
+          "cumulativeStaples": 300,
+          "gain": 1,
+          "members": [
+            "cap.companion",
+            "cap.format-boundary"
+          ],
+          "staplesUnlocked": [
+            "Jegantha, the Wellspring"
+          ],
+          "step": 57
+        }
+      ],
+      "unreachable": []
+    },
+    "rankWeighted": {
+      "readyAtStart": 82,
+      "remainingWithoutGain": [
+        {
+          "closureCost": 2,
+          "id": "cap.divided-effects"
+        },
+        {
+          "closureCost": 3,
+          "id": "cap.mana-replacement"
+        },
+        {
+          "closureCost": 5,
+          "id": "cap.split-and-adventure-cards"
+        },
+        {
+          "closureCost": 8,
+          "id": "cap.effect-handler-registry"
+        }
+      ],
+      "steps": [
+        {
+          "cost": 2,
+          "cumulativeCost": 2,
+          "cumulativeGain": 21.6079,
+          "cumulativeStaples": 86,
+          "gain": 0.8721,
+          "members": [
+            "cap.tutor-to-hand"
+          ],
+          "staplesUnlocked": [
+            "Cultivate",
+            "Demonic Tutor",
+            "Eladamri's Call",
+            "Kodama's Reach"
+          ],
+          "step": 1
+        },
+        {
+          "cost": 4,
+          "cumulativeCost": 6,
+          "cumulativeGain": 22.26,
+          "cumulativeStaples": 90,
+          "gain": 0.6522,
+          "members": [
+            "cap.cant-be-countered",
+            "cap.commander-zone-choice-any-cause"
+          ],
+          "staplesUnlocked": [
+            "Delighted Halfling",
+            "Supreme Verdict",
+            "Terminate",
+            "Void Rend"
+          ],
+          "step": 2
+        },
+        {
+          "cost": 10,
+          "cumulativeCost": 16,
+          "cumulativeGain": 23.9362,
+          "cumulativeStaples": 101,
+          "gain": 1.6762,
+          "members": [
+            "cap.life-gain-and-loss-effects",
+            "cap.target-model"
+          ],
+          "staplesUnlocked": [
+            "Abrupt Decay",
+            "Bedevil",
+            "Despark",
+            "Dovin's Veto",
+            "Feed the Swarm",
+            "Gray Merchant of Asphodel",
+            "Mortify",
+            "Negate",
+            "Putrefy",
+            "Sign in Blood",
+            "Withering Torment"
+          ],
+          "step": 3
+        },
+        {
+          "cost": 1,
+          "cumulativeCost": 17,
+          "cumulativeGain": 24.0944,
+          "cumulativeStaples": 102,
+          "gain": 0.1582,
+          "members": [
+            "cap.enters-tapped-permanents"
+          ],
+          "staplesUnlocked": [
+            "Timeless Lotus"
+          ],
+          "step": 4
+        },
+        {
+          "cost": 11,
+          "cumulativeCost": 28,
+          "cumulativeGain": 25.5033,
+          "cumulativeStaples": 109,
+          "gain": 1.4089,
+          "members": [
+            "cap.library-placement",
+            "cap.pending-decisions"
+          ],
+          "staplesUnlocked": [
+            "Assassin's Trophy",
+            "Brainstorm",
+            "Enlightened Tutor",
+            "Mystical Tutor",
+            "Path to Exile",
+            "Vampiric Tutor",
+            "Worldly Tutor"
+          ],
+          "step": 5
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 31,
+          "cumulativeGain": 25.9978,
+          "cumulativeStaples": 112,
+          "gain": 0.4945,
+          "members": [
+            "cap.graveyard-recursion"
+          ],
+          "staplesUnlocked": [
+            "Eerie Ultimatum",
+            "Eternal Witness",
+            "Reanimate"
+          ],
+          "step": 6
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 36,
+          "cumulativeGain": 26.5966,
+          "cumulativeStaples": 116,
+          "gain": 0.5988,
+          "members": [
+            "cap.general-sweepers",
+            "cap.modal-spells"
+          ],
+          "staplesUnlocked": [
+            "Abrade",
+            "Austere Command",
+            "Farewell",
+            "Ruinous Ultimatum"
+          ],
+          "step": 7
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 38,
+          "cumulativeGain": 26.8243,
+          "cumulativeStaples": 117,
+          "gain": 0.2277,
+          "members": [
+            "cap.mana-from-effects"
+          ],
+          "staplesUnlocked": [
+            "Dark Ritual"
+          ],
+          "step": 8
+        },
+        {
+          "cost": 15,
+          "cumulativeCost": 53,
+          "cumulativeGain": 28.5178,
+          "cumulativeStaples": 129,
+          "gain": 1.6935,
+          "members": [
+            "cap.alternative-and-additional-costs",
+            "cap.cost-model",
+            "cap.sacrifice-outlets"
+          ],
+          "staplesUnlocked": [
+            "Crop Rotation",
+            "Damn",
+            "Deadly Rollick",
+            "Fierce Guardianship",
+            "Fist of Suns",
+            "Force of Negation",
+            "Harrow",
+            "Tear Asunder",
+            "Thrill of Possibility",
+            "Vandalblast",
+            "Village Rites",
+            "Viscera Seer"
+          ],
+          "step": 9
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 56,
+          "cumulativeGain": 28.8188,
+          "cumulativeStaples": 131,
+          "gain": 0.301,
+          "members": [
+            "cap.attack-taxes"
+          ],
+          "staplesUnlocked": [
+            "Ghostly Prison",
+            "Propaganda"
+          ],
+          "step": 10
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 59,
+          "cumulativeGain": 29.1015,
+          "cumulativeStaples": 133,
+          "gain": 0.2827,
+          "members": [
+            "cap.library-manipulation"
+          ],
+          "staplesUnlocked": [
+            "Ponder",
+            "Preordain"
+          ],
+          "step": 11
+        },
+        {
+          "cost": 47,
+          "cumulativeCost": 106,
+          "cumulativeGain": 33.431,
+          "cumulativeStaples": 162,
+          "gain": 4.3295,
+          "members": [
+            "cap.characteristic-model",
+            "cap.closed-events-with-causes",
+            "cap.leaves-battlefield-triggers",
+            "cap.object-identity",
+            "cap.sacrifice-self-mana-cost",
+            "cap.tokens",
+            "cap.trigger-system"
+          ],
+          "staplesUnlocked": [
+            "An Offer You Can't Refuse",
+            "Archmage Emeritus",
+            "Beast Whisperer",
+            "Beast Within",
+            "Big Score",
+            "Blood Artist",
+            "Cruel Celebrant",
+            "Deadly Dispute",
+            "Force of Will",
+            "Generous Gift",
+            "Kykar, Wind's Fury",
+            "Lotho, Corrupt Shirriff",
+            "Mayhem Devil",
+            "Mirkwood Bats",
+            "Moldervine Reclamation",
+            "Morbid Opportunist",
+            "Niv-Mizzet, Parun",
+            "Omnath, Locus of Rage",
+            "Pitiless Plunderer",
+            "Pongify",
+            "Rapid Hybridization",
+            "Solemn Simulacrum",
+            "Stroke of Midnight",
+            "Swan Song",
+            "Tatyova, Benthic Druid",
+            "Teval, the Balanced Scale",
+            "Tiamat",
+            "Whirlwind of Thought",
+            "Zulaport Cutthroat"
+          ],
+          "step": 12
+        },
+        {
+          "cost": 6,
+          "cumulativeCost": 112,
+          "cumulativeGain": 34.4444,
+          "cumulativeStaples": 168,
+          "gain": 1.0134,
+          "members": [
+            "cap.computed-amounts",
+            "cap.general-cost-reduction"
+          ],
+          "staplesUnlocked": [
+            "Blasphemous Act",
+            "Bloom Tender",
+            "Culling Ritual",
+            "Goblin Anarchomancer",
+            "Goblin Electromancer",
+            "Temur Battlecrier"
+          ],
+          "step": 13
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 115,
+          "cumulativeGain": 34.9837,
+          "cumulativeStaples": 171,
+          "gain": 0.5393,
+          "members": [
+            "cap.unless-pays-choices"
+          ],
+          "staplesUnlocked": [
+            "Esper Sentinel",
+            "Rhystic Study",
+            "Smothering Tithe"
+          ],
+          "step": 14
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 117,
+          "cumulativeGain": 35.2891,
+          "cumulativeStaples": 173,
+          "gain": 0.3054,
+          "members": [
+            "cap.deathtouch"
+          ],
+          "staplesUnlocked": [
+            "Baleful Strix",
+            "Elas il-Kor, Sadistic Pilgrim"
+          ],
+          "step": 15
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 120,
+          "cumulativeGain": 35.6924,
+          "cumulativeStaples": 176,
+          "gain": 0.4033,
+          "members": [
+            "cap.discard-effects",
+            "cap.player-group-scopes"
+          ],
+          "staplesUnlocked": [
+            "Gamble",
+            "Impact Tremors",
+            "Windfall"
+          ],
+          "step": 16
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 123,
+          "cumulativeGain": 36.2228,
+          "cumulativeStaples": 180,
+          "gain": 0.5304,
+          "members": [
+            "cap.general-activated-abilities"
+          ],
+          "staplesUnlocked": [
+            "Go-Shintai of Life's Origin",
+            "Relic of Sauron",
+            "Syr Konrad, the Grim",
+            "Tireless Provisioner"
+          ],
+          "step": 17
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 125,
+          "cumulativeGain": 36.4838,
+          "cumulativeStaples": 182,
+          "gain": 0.261,
+          "members": [
+            "cap.extra-land-drops"
+          ],
+          "staplesUnlocked": [
+            "Aesi, Tyrant of Gyre Strait",
+            "Explore"
+          ],
+          "step": 18
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 127,
+          "cumulativeGain": 36.6505,
+          "cumulativeStaples": 183,
+          "gain": 0.1667,
+          "members": [
+            "cap.creature-sourced-damage"
+          ],
+          "staplesUnlocked": [
+            "Rakdos Charm"
+          ],
+          "step": 19
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 132,
+          "cumulativeGain": 37.0649,
+          "cumulativeStaples": 186,
+          "gain": 0.4144,
+          "members": [
+            "cap.edicts",
+            "cap.multi-target"
+          ],
+          "staplesUnlocked": [
+            "Crackling Doom",
+            "Decimate",
+            "Victimize"
+          ],
+          "step": 20
+        },
+        {
+          "cost": 12,
+          "cumulativeCost": 144,
+          "cumulativeGain": 38.0645,
+          "cumulativeStaples": 193,
+          "gain": 0.9996,
+          "members": [
+            "cap.phase-and-step-triggers",
+            "cap.tap-untap-effects",
+            "cap.turn-structure"
+          ],
+          "staplesUnlocked": [
+            "Betor, Kin to All",
+            "Black Market Connections",
+            "Frantic Search",
+            "Phyrexian Arena",
+            "The Gitrog Monster",
+            "Y'shtola, Night's Blessed",
+            "Ziatora, the Incinerator"
+          ],
+          "step": 21
+        },
+        {
+          "cost": 27,
+          "cumulativeCost": 171,
+          "cumulativeGain": 40.1959,
+          "cumulativeStaples": 208,
+          "gain": 2.1314,
+          "members": [
+            "cap.counters",
+            "cap.haste",
+            "cap.layer-system",
+            "cap.trample",
+            "cap.until-end-of-turn-effects"
+          ],
+          "staplesUnlocked": [
+            "Aragorn, the Uniter",
+            "Baylen, the Haymaker",
+            "Flawless Maneuver",
+            "Ignoble Hierarch",
+            "Jeskai Ascendancy",
+            "Kenrith, the Returned King",
+            "Kilo, Apogee Mind",
+            "Korvold, Fae-Cursed King",
+            "Noble Hierarch",
+            "Ramos, Dragon Engine",
+            "Return of the Wildspeaker",
+            "Stormcatch Mentor",
+            "The Great Henge",
+            "Vivi Ornitier",
+            "Zacama, Primal Calamity"
+          ],
+          "step": 22
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 174,
+          "cumulativeGain": 40.7951,
+          "cumulativeStaples": 212,
+          "gain": 0.5993,
+          "members": [
+            "cap.ability-granting"
+          ],
+          "staplesUnlocked": [
+            "Animate Dead",
+            "Garruk's Uprising",
+            "Sliver Hivelord",
+            "Temur Ascendancy"
+          ],
+          "step": 23
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 177,
+          "cumulativeGain": 41.3335,
+          "cumulativeStaples": 216,
+          "gain": 0.5384,
+          "members": [
+            "cap.static-anthems"
+          ],
+          "staplesUnlocked": [
+            "Faeburrow Elder",
+            "Sliver Legion",
+            "Storm-Kiln Artist",
+            "Warleader's Call"
+          ],
+          "step": 24
+        },
+        {
+          "cost": 7,
+          "cumulativeCost": 184,
+          "cumulativeGain": 42.5756,
+          "cumulativeStaples": 225,
+          "gain": 1.2421,
+          "members": [
+            "cap.cast-during-resolution",
+            "cap.x-costs"
+          ],
+          "staplesUnlocked": [
+            "Exsanguinate",
+            "Jodah, the Unifier",
+            "Maelstrom Nexus",
+            "Maelstrom Wanderer",
+            "Pantlaza, Sun-Favored",
+            "Rishkar's Expertise",
+            "The First Sliver",
+            "Toxic Deluge",
+            "Villainous Wealth"
+          ],
+          "step": 25
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 186,
+          "cumulativeGain": 42.925,
+          "cumulativeStaples": 227,
+          "gain": 0.3494,
+          "members": [
+            "cap.as-enters-choices"
+          ],
+          "staplesUnlocked": [
+            "Morophon, the Boundless",
+            "Rhythm of the Wild"
+          ],
+          "step": 26
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 189,
+          "cumulativeGain": 43.3788,
+          "cumulativeStaples": 230,
+          "gain": 0.4538,
+          "members": [
+            "cap.put-onto-battlefield"
+          ],
+          "staplesUnlocked": [
+            "Growth Spiral",
+            "Sisay, Weatherlight Captain",
+            "Ureni of the Unwritten"
+          ],
+          "step": 27
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 191,
+          "cumulativeGain": 43.6293,
+          "cumulativeStaples": 232,
+          "gain": 0.2505,
+          "members": [
+            "cap.flash-and-timing-permissions"
+          ],
+          "staplesUnlocked": [
+            "Faerie Mastermind",
+            "Orcish Bowmasters"
+          ],
+          "step": 28
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 196,
+          "cumulativeGain": 44.2041,
+          "cumulativeStaples": 236,
+          "gain": 0.5748,
+          "members": [
+            "cap.lifelink",
+            "cap.trigger-doubling"
+          ],
+          "staplesUnlocked": [
+            "Atraxa, Praetors' Voice",
+            "Isshin, Two Heavens as One",
+            "Veyran, Voice of Duality",
+            "Yarok, the Desecrated"
+          ],
+          "step": 29
+        },
+        {
+          "cost": 8,
+          "cumulativeCost": 204,
+          "cumulativeGain": 45.0481,
+          "cumulativeStaples": 240,
+          "gain": 0.844,
+          "members": [
+            "cap.equipment",
+            "cap.hexproof-and-ward"
+          ],
+          "staplesUnlocked": [
+            "Heroic Intervention",
+            "Lightning Greaves",
+            "Skullclamp",
+            "Swiftfoot Boots"
+          ],
+          "step": 30
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 207,
+          "cumulativeGain": 45.3352,
+          "cumulativeStaples": 242,
+          "gain": 0.2871,
+          "members": [
+            "cap.resolution-payments"
+          ],
+          "staplesUnlocked": [
+            "Mystic Remora",
+            "Sylvan Library"
+          ],
+          "step": 31
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 210,
+          "cumulativeGain": 45.6039,
+          "cumulativeStaples": 244,
+          "gain": 0.2687,
+          "members": [
+            "cap.triggered-mana-abilities"
+          ],
+          "staplesUnlocked": [
+            "Mirari's Wake",
+            "Wild Growth"
+          ],
+          "step": 32
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 213,
+          "cumulativeGain": 45.8689,
+          "cumulativeStaples": 246,
+          "gain": 0.265,
+          "members": [
+            "cap.reveal-from-library"
+          ],
+          "staplesUnlocked": [
+            "Atraxa, Grand Unifier",
+            "Gishath, Sun's Avatar"
+          ],
+          "step": 33
+        },
+        {
+          "cost": 11,
+          "cumulativeCost": 224,
+          "cumulativeGain": 46.8323,
+          "cumulativeStaples": 253,
+          "gain": 0.9634,
+          "members": [
+            "cap.double-faced-cards",
+            "cap.mana-cost-symbols"
+          ],
+          "staplesUnlocked": [
+            "Deathrite Shaman",
+            "Esika, God of the Tree // The Prismatic Bridge",
+            "Etali, Primal Conqueror // Etali, Primal Sickness",
+            "Fell the Profane // Fell Mire",
+            "Kefka, Court Mage // Kefka, Ruler of Ruin",
+            "Malakir Rebirth // Malakir Mire",
+            "Revitalizing Repast // Old-Growth Grove"
+          ],
+          "step": 34
+        },
+        {
+          "cost": 7,
+          "cumulativeCost": 231,
+          "cumulativeGain": 47.439,
+          "cumulativeStaples": 257,
+          "gain": 0.6067,
+          "members": [
+            "cap.delayed-triggers",
+            "cap.enter-attacking"
+          ],
+          "staplesUnlocked": [
+            "Arcane Denial",
+            "Caesar, Legion's Emperor",
+            "Mana Drain",
+            "Zurgo Stormrender"
+          ],
+          "step": 35
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 233,
+          "cumulativeGain": 47.5853,
+          "cumulativeStaples": 258,
+          "gain": 0.1464,
+          "members": [
+            "cap.command-zone-abilities"
+          ],
+          "staplesUnlocked": [
+            "The Ur-Dragon"
+          ],
+          "step": 36
+        },
+        {
+          "cost": 11,
+          "cumulativeCost": 244,
+          "cumulativeGain": 48.3261,
+          "cumulativeStaples": 263,
+          "gain": 0.7407,
+          "members": [
+            "cap.first-and-double-strike",
+            "cap.planeswalkers"
+          ],
+          "staplesUnlocked": [
+            "Annie Joins Up",
+            "Boros Charm",
+            "Brokers Ascendancy",
+            "Jetmir, Nexus of Revels",
+            "Omnath, Locus of Creation"
+          ],
+          "step": 37
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 246,
+          "cumulativeGain": 48.4571,
+          "cumulativeStaples": 264,
+          "gain": 0.1311,
+          "members": [
+            "cap.game-win-and-loss-effects"
+          ],
+          "staplesUnlocked": [
+            "Call the Spirit Dragons"
+          ],
+          "step": 38
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 251,
+          "cumulativeGain": 48.7804,
+          "cumulativeStaples": 266,
+          "gain": 0.3233,
+          "members": [
+            "cap.play-from-graveyard"
+          ],
+          "staplesUnlocked": [
+            "Faithless Looting",
+            "Muldrotha, the Gravetide"
+          ],
+          "step": 39
+        },
+        {
+          "cost": 26,
+          "cumulativeCost": 277,
+          "cumulativeGain": 50.2755,
+          "cumulativeStaples": 276,
+          "gain": 1.4951,
+          "members": [
+            "cap.bounce",
+            "cap.commander-zone-replacement",
+            "cap.replacement-pipeline"
+          ],
+          "staplesUnlocked": [
+            "Aetherize",
+            "Chaos Warp",
+            "Chulane, Teller of Tales",
+            "Cyclonic Rift",
+            "Doubling Season",
+            "Hardened Scales",
+            "Hullbreaker Horror",
+            "Inkshield",
+            "Sink into Stupor // Soporific Springs",
+            "Snap"
+          ],
+          "step": 40
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 280,
+          "cumulativeGain": 50.5608,
+          "cumulativeStaples": 278,
+          "gain": 0.2853,
+          "members": [
+            "cap.restrictions"
+          ],
+          "staplesUnlocked": [
+            "Chatterfang, Squirrel General",
+            "Kutzil, Malamet Exemplar"
+          ],
+          "step": 41
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 285,
+          "cumulativeGain": 50.8478,
+          "cumulativeStaples": 280,
+          "gain": 0.287,
+          "members": [
+            "cap.play-from-exile"
+          ],
+          "staplesUnlocked": [
+            "Expressive Iteration",
+            "Jeska's Will"
+          ],
+          "step": 42
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 288,
+          "cumulativeGain": 51.0171,
+          "cumulativeStaples": 281,
+          "gain": 0.1693,
+          "members": [
+            "cap.change-targets"
+          ],
+          "staplesUnlocked": [
+            "Deflecting Swat"
+          ],
+          "step": 43
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 293,
+          "cumulativeGain": 51.2868,
+          "cumulativeStaples": 283,
+          "gain": 0.2696,
+          "members": [
+            "cap.protection"
+          ],
+          "staplesUnlocked": [
+            "Akroma's Will",
+            "Animar, Soul of Elements"
+          ],
+          "step": 44
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 298,
+          "cumulativeGain": 51.5474,
+          "cumulativeStaples": 285,
+          "gain": 0.2606,
+          "members": [
+            "cap.menace",
+            "cap.multiple-blockers"
+          ],
+          "staplesUnlocked": [
+            "Professional Face-Breaker",
+            "Two-Headed Hellkite"
+          ],
+          "step": 45
+        },
+        {
+          "cost": 8,
+          "cumulativeCost": 306,
+          "cumulativeGain": 51.9531,
+          "cumulativeStaples": 288,
+          "gain": 0.4057,
+          "members": [
+            "cap.copying"
+          ],
+          "staplesUnlocked": [
+            "Miirym, Sentinel Wyrm",
+            "Scute Swarm",
+            "Ulalek, Fused Atrocity"
+          ],
+          "step": 46
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 309,
+          "cumulativeGain": 52.0825,
+          "cumulativeStaples": 289,
+          "gain": 0.1294,
+          "members": [
+            "cap.monarch"
+          ],
+          "staplesUnlocked": [
+            "Queen Marchesa"
+          ],
+          "step": 47
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 312,
+          "cumulativeGain": 52.2102,
+          "cumulativeStaples": 290,
+          "gain": 0.1277,
+          "members": [
+            "cap.emblems"
+          ],
+          "staplesUnlocked": [
+            "Tamiyo, Field Researcher"
+          ],
+          "step": 48
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 315,
+          "cumulativeGain": 52.3361,
+          "cumulativeStaples": 291,
+          "gain": 0.1259,
+          "members": [
+            "cap.attack-requirements"
+          ],
+          "staplesUnlocked": [
+            "Kardur, Doomscourge"
+          ],
+          "step": 49
+        },
+        {
+          "cost": 8,
+          "cumulativeCost": 323,
+          "cumulativeGain": 52.5871,
+          "cumulativeStaples": 293,
+          "gain": 0.251,
+          "members": [
+            "cap.flicker",
+            "cap.sagas"
+          ],
+          "staplesUnlocked": [
+            "Terra, Magical Adept // Esper Terra",
+            "The Kami War // O-Kagachi Made Manifest"
+          ],
+          "step": 50
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 328,
+          "cumulativeGain": 52.7179,
+          "cumulativeStaples": 294,
+          "gain": 0.1308,
+          "members": [
+            "cap.extra-turns-and-phases"
+          ],
+          "staplesUnlocked": [
+            "Aurelia, the Warleader"
+          ],
+          "step": 51
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 333,
+          "cumulativeGain": 52.8439,
+          "cumulativeStaples": 295,
+          "gain": 0.126,
+          "members": [
+            "cap.control-change"
+          ],
+          "staplesUnlocked": [
+            "Sliver Overlord"
+          ],
+          "step": 52
+        },
+        {
+          "cost": 7,
+          "cumulativeCost": 340,
+          "cumulativeGain": 52.9972,
+          "cumulativeStaples": 296,
+          "gain": 0.1533,
+          "members": [
+            "cap.life-change-locks",
+            "cap.phasing"
+          ],
+          "staplesUnlocked": [
+            "Teferi's Protection"
+          ],
+          "step": 53
+        },
+        {
+          "cost": 6,
+          "cumulativeCost": 346,
+          "cumulativeGain": 53.1256,
+          "cumulativeStaples": 297,
+          "gain": 0.1284,
+          "members": [
+            "cap.station",
+            "cap.type-changing"
+          ],
+          "staplesUnlocked": [
+            "Hearthhull, the Worldseed"
+          ],
+          "step": 54
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 351,
+          "cumulativeGain": 53.2911,
+          "cumulativeStaples": 298,
+          "gain": 0.1654,
+          "members": [
+            "cap.color-changing",
+            "cap.opening-hand-actions"
+          ],
+          "staplesUnlocked": [
+            "Leyline of the Guildpact"
+          ],
+          "step": 55
+        },
+        {
+          "cost": 8,
+          "cumulativeCost": 359,
+          "cumulativeGain": 53.4163,
+          "cumulativeStaples": 299,
+          "gain": 0.1253,
+          "members": [
+            "cap.face-down-permanents"
+          ],
+          "staplesUnlocked": [
+            "Reality Shift"
+          ],
+          "step": 56
+        },
+        {
+          "cost": 13,
+          "cumulativeCost": 372,
+          "cumulativeGain": 53.5531,
+          "cumulativeStaples": 300,
+          "gain": 0.1367,
+          "members": [
+            "cap.companion",
+            "cap.format-boundary"
+          ],
+          "staplesUnlocked": [
+            "Jegantha, the Wellspring"
+          ],
+          "step": 57
+        }
+      ],
+      "unreachable": []
+    },
+    "unweighted": {
+      "readyAtStart": 82,
+      "remainingWithoutGain": [
+        {
+          "closureCost": 2,
+          "id": "cap.divided-effects"
+        },
+        {
+          "closureCost": 3,
+          "id": "cap.mana-replacement"
+        },
+        {
+          "closureCost": 5,
+          "id": "cap.split-and-adventure-cards"
+        },
+        {
+          "closureCost": 8,
+          "id": "cap.effect-handler-registry"
+        }
+      ],
+      "steps": [
+        {
+          "cost": 2,
+          "cumulativeCost": 2,
+          "cumulativeGain": 86,
+          "cumulativeStaples": 86,
+          "gain": 4,
+          "members": [
+            "cap.tutor-to-hand"
+          ],
+          "staplesUnlocked": [
+            "Cultivate",
+            "Demonic Tutor",
+            "Eladamri's Call",
+            "Kodama's Reach"
+          ],
+          "step": 1
+        },
+        {
+          "cost": 1,
+          "cumulativeCost": 3,
+          "cumulativeGain": 87,
+          "cumulativeStaples": 87,
+          "gain": 1,
+          "members": [
+            "cap.enters-tapped-permanents"
+          ],
+          "staplesUnlocked": [
+            "Timeless Lotus"
+          ],
+          "step": 2
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 5,
+          "cumulativeGain": 89,
+          "cumulativeStaples": 89,
+          "gain": 2,
+          "members": [
+            "cap.life-gain-and-loss-effects"
+          ],
+          "staplesUnlocked": [
+            "Gray Merchant of Asphodel",
+            "Sign in Blood"
+          ],
+          "step": 3
+        },
+        {
+          "cost": 12,
+          "cumulativeCost": 17,
+          "cumulativeGain": 102,
+          "cumulativeStaples": 102,
+          "gain": 13,
+          "members": [
+            "cap.cant-be-countered",
+            "cap.commander-zone-choice-any-cause",
+            "cap.target-model"
+          ],
+          "staplesUnlocked": [
+            "Abrupt Decay",
+            "Bedevil",
+            "Delighted Halfling",
+            "Despark",
+            "Dovin's Veto",
+            "Feed the Swarm",
+            "Mortify",
+            "Negate",
+            "Putrefy",
+            "Supreme Verdict",
+            "Terminate",
+            "Void Rend",
+            "Withering Torment"
+          ],
+          "step": 4
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 22,
+          "cumulativeGain": 106,
+          "cumulativeStaples": 106,
+          "gain": 4,
+          "members": [
+            "cap.general-sweepers",
+            "cap.modal-spells"
+          ],
+          "staplesUnlocked": [
+            "Abrade",
+            "Austere Command",
+            "Farewell",
+            "Ruinous Ultimatum"
+          ],
+          "step": 5
+        },
+        {
+          "cost": 15,
+          "cumulativeCost": 37,
+          "cumulativeGain": 118,
+          "cumulativeStaples": 118,
+          "gain": 12,
+          "members": [
+            "cap.alternative-and-additional-costs",
+            "cap.cost-model",
+            "cap.sacrifice-outlets"
+          ],
+          "staplesUnlocked": [
+            "Crop Rotation",
+            "Damn",
+            "Deadly Rollick",
+            "Fierce Guardianship",
+            "Fist of Suns",
+            "Force of Negation",
+            "Harrow",
+            "Tear Asunder",
+            "Thrill of Possibility",
+            "Vandalblast",
+            "Village Rites",
+            "Viscera Seer"
+          ],
+          "step": 6
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 40,
+          "cumulativeGain": 120,
+          "cumulativeStaples": 120,
+          "gain": 2,
+          "members": [
+            "cap.attack-taxes"
+          ],
+          "staplesUnlocked": [
+            "Ghostly Prison",
+            "Propaganda"
+          ],
+          "step": 7
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 43,
+          "cumulativeGain": 122,
+          "cumulativeStaples": 122,
+          "gain": 2,
+          "members": [
+            "cap.graveyard-recursion"
+          ],
+          "staplesUnlocked": [
+            "Eternal Witness",
+            "Reanimate"
+          ],
+          "step": 8
+        },
+        {
+          "cost": 11,
+          "cumulativeCost": 54,
+          "cumulativeGain": 130,
+          "cumulativeStaples": 130,
+          "gain": 8,
+          "members": [
+            "cap.library-placement",
+            "cap.pending-decisions"
+          ],
+          "staplesUnlocked": [
+            "Assassin's Trophy",
+            "Brainstorm",
+            "Eerie Ultimatum",
+            "Enlightened Tutor",
+            "Mystical Tutor",
+            "Path to Exile",
+            "Vampiric Tutor",
+            "Worldly Tutor"
+          ],
+          "step": 9
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 57,
+          "cumulativeGain": 132,
+          "cumulativeStaples": 132,
+          "gain": 2,
+          "members": [
+            "cap.library-manipulation"
+          ],
+          "staplesUnlocked": [
+            "Ponder",
+            "Preordain"
+          ],
+          "step": 10
+        },
+        {
+          "cost": 47,
+          "cumulativeCost": 104,
+          "cumulativeGain": 161,
+          "cumulativeStaples": 161,
+          "gain": 29,
+          "members": [
+            "cap.characteristic-model",
+            "cap.closed-events-with-causes",
+            "cap.leaves-battlefield-triggers",
+            "cap.object-identity",
+            "cap.sacrifice-self-mana-cost",
+            "cap.tokens",
+            "cap.trigger-system"
+          ],
+          "staplesUnlocked": [
+            "An Offer You Can't Refuse",
+            "Archmage Emeritus",
+            "Beast Whisperer",
+            "Beast Within",
+            "Big Score",
+            "Blood Artist",
+            "Cruel Celebrant",
+            "Deadly Dispute",
+            "Force of Will",
+            "Generous Gift",
+            "Kykar, Wind's Fury",
+            "Lotho, Corrupt Shirriff",
+            "Mayhem Devil",
+            "Mirkwood Bats",
+            "Moldervine Reclamation",
+            "Morbid Opportunist",
+            "Niv-Mizzet, Parun",
+            "Omnath, Locus of Rage",
+            "Pitiless Plunderer",
+            "Pongify",
+            "Rapid Hybridization",
+            "Solemn Simulacrum",
+            "Stroke of Midnight",
+            "Swan Song",
+            "Tatyova, Benthic Druid",
+            "Teval, the Balanced Scale",
+            "Tiamat",
+            "Whirlwind of Thought",
+            "Zulaport Cutthroat"
+          ],
+          "step": 11
+        },
+        {
+          "cost": 1,
+          "cumulativeCost": 105,
+          "cumulativeGain": 162,
+          "cumulativeStaples": 162,
+          "gain": 1,
+          "members": [
+            "cap.player-group-scopes"
+          ],
+          "staplesUnlocked": [
+            "Impact Tremors"
+          ],
+          "step": 12
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 107,
+          "cumulativeGain": 164,
+          "cumulativeStaples": 164,
+          "gain": 2,
+          "members": [
+            "cap.deathtouch"
+          ],
+          "staplesUnlocked": [
+            "Baleful Strix",
+            "Elas il-Kor, Sadistic Pilgrim"
+          ],
+          "step": 13
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 109,
+          "cumulativeGain": 166,
+          "cumulativeStaples": 166,
+          "gain": 2,
+          "members": [
+            "cap.extra-land-drops"
+          ],
+          "staplesUnlocked": [
+            "Aesi, Tyrant of Gyre Strait",
+            "Explore"
+          ],
+          "step": 14
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 112,
+          "cumulativeGain": 169,
+          "cumulativeStaples": 169,
+          "gain": 3,
+          "members": [
+            "cap.general-activated-abilities"
+          ],
+          "staplesUnlocked": [
+            "Go-Shintai of Life's Origin",
+            "Syr Konrad, the Grim",
+            "Tireless Provisioner"
+          ],
+          "step": 15
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 114,
+          "cumulativeGain": 171,
+          "cumulativeStaples": 171,
+          "gain": 2,
+          "members": [
+            "cap.discard-effects"
+          ],
+          "staplesUnlocked": [
+            "Gamble",
+            "Relic of Sauron"
+          ],
+          "step": 16
+        },
+        {
+          "cost": 6,
+          "cumulativeCost": 120,
+          "cumulativeGain": 177,
+          "cumulativeStaples": 177,
+          "gain": 6,
+          "members": [
+            "cap.computed-amounts",
+            "cap.general-cost-reduction"
+          ],
+          "staplesUnlocked": [
+            "Blasphemous Act",
+            "Bloom Tender",
+            "Goblin Anarchomancer",
+            "Goblin Electromancer",
+            "Temur Battlecrier",
+            "Windfall"
+          ],
+          "step": 17
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 122,
+          "cumulativeGain": 179,
+          "cumulativeStaples": 179,
+          "gain": 2,
+          "members": [
+            "cap.mana-from-effects"
+          ],
+          "staplesUnlocked": [
+            "Culling Ritual",
+            "Dark Ritual"
+          ],
+          "step": 18
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 125,
+          "cumulativeGain": 182,
+          "cumulativeStaples": 182,
+          "gain": 3,
+          "members": [
+            "cap.unless-pays-choices"
+          ],
+          "staplesUnlocked": [
+            "Esper Sentinel",
+            "Rhystic Study",
+            "Smothering Tithe"
+          ],
+          "step": 19
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 130,
+          "cumulativeGain": 185,
+          "cumulativeStaples": 185,
+          "gain": 3,
+          "members": [
+            "cap.edicts",
+            "cap.multi-target"
+          ],
+          "staplesUnlocked": [
+            "Crackling Doom",
+            "Decimate",
+            "Victimize"
+          ],
+          "step": 20
+        },
+        {
+          "cost": 12,
+          "cumulativeCost": 142,
+          "cumulativeGain": 192,
+          "cumulativeStaples": 192,
+          "gain": 7,
+          "members": [
+            "cap.phase-and-step-triggers",
+            "cap.tap-untap-effects",
+            "cap.turn-structure"
+          ],
+          "staplesUnlocked": [
+            "Betor, Kin to All",
+            "Black Market Connections",
+            "Frantic Search",
+            "Phyrexian Arena",
+            "The Gitrog Monster",
+            "Y'shtola, Night's Blessed",
+            "Ziatora, the Incinerator"
+          ],
+          "step": 21
+        },
+        {
+          "cost": 7,
+          "cumulativeCost": 149,
+          "cumulativeGain": 196,
+          "cumulativeStaples": 196,
+          "gain": 4,
+          "members": [
+            "cap.cast-during-resolution",
+            "cap.x-costs"
+          ],
+          "staplesUnlocked": [
+            "Exsanguinate",
+            "Pantlaza, Sun-Favored",
+            "Rishkar's Expertise",
+            "Villainous Wealth"
+          ],
+          "step": 22
+        },
+        {
+          "cost": 27,
+          "cumulativeCost": 176,
+          "cumulativeGain": 212,
+          "cumulativeStaples": 212,
+          "gain": 16,
+          "members": [
+            "cap.counters",
+            "cap.haste",
+            "cap.layer-system",
+            "cap.trample",
+            "cap.until-end-of-turn-effects"
+          ],
+          "staplesUnlocked": [
+            "Aragorn, the Uniter",
+            "Baylen, the Haymaker",
+            "Flawless Maneuver",
+            "Ignoble Hierarch",
+            "Jeskai Ascendancy",
+            "Kenrith, the Returned King",
+            "Kilo, Apogee Mind",
+            "Korvold, Fae-Cursed King",
+            "Noble Hierarch",
+            "Ramos, Dragon Engine",
+            "Return of the Wildspeaker",
+            "Stormcatch Mentor",
+            "The Great Henge",
+            "Toxic Deluge",
+            "Vivi Ornitier",
+            "Zacama, Primal Calamity"
+          ],
+          "step": 23
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 179,
+          "cumulativeGain": 219,
+          "cumulativeStaples": 219,
+          "gain": 7,
+          "members": [
+            "cap.ability-granting"
+          ],
+          "staplesUnlocked": [
+            "Animate Dead",
+            "Garruk's Uprising",
+            "Maelstrom Nexus",
+            "Maelstrom Wanderer",
+            "Sliver Hivelord",
+            "Temur Ascendancy",
+            "The First Sliver"
+          ],
+          "step": 24
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 182,
+          "cumulativeGain": 224,
+          "cumulativeStaples": 224,
+          "gain": 5,
+          "members": [
+            "cap.static-anthems"
+          ],
+          "staplesUnlocked": [
+            "Faeburrow Elder",
+            "Jodah, the Unifier",
+            "Sliver Legion",
+            "Storm-Kiln Artist",
+            "Warleader's Call"
+          ],
+          "step": 25
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 184,
+          "cumulativeGain": 226,
+          "cumulativeStaples": 226,
+          "gain": 2,
+          "members": [
+            "cap.as-enters-choices"
+          ],
+          "staplesUnlocked": [
+            "Morophon, the Boundless",
+            "Rhythm of the Wild"
+          ],
+          "step": 26
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 186,
+          "cumulativeGain": 228,
+          "cumulativeStaples": 228,
+          "gain": 2,
+          "members": [
+            "cap.flash-and-timing-permissions"
+          ],
+          "staplesUnlocked": [
+            "Faerie Mastermind",
+            "Orcish Bowmasters"
+          ],
+          "step": 27
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 189,
+          "cumulativeGain": 231,
+          "cumulativeStaples": 231,
+          "gain": 3,
+          "members": [
+            "cap.put-onto-battlefield"
+          ],
+          "staplesUnlocked": [
+            "Growth Spiral",
+            "Sisay, Weatherlight Captain",
+            "Ureni of the Unwritten"
+          ],
+          "step": 28
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 194,
+          "cumulativeGain": 235,
+          "cumulativeStaples": 235,
+          "gain": 4,
+          "members": [
+            "cap.lifelink",
+            "cap.trigger-doubling"
+          ],
+          "staplesUnlocked": [
+            "Atraxa, Praetors' Voice",
+            "Isshin, Two Heavens as One",
+            "Veyran, Voice of Duality",
+            "Yarok, the Desecrated"
+          ],
+          "step": 29
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 197,
+          "cumulativeGain": 237,
+          "cumulativeStaples": 237,
+          "gain": 2,
+          "members": [
+            "cap.resolution-payments"
+          ],
+          "staplesUnlocked": [
+            "Mystic Remora",
+            "Sylvan Library"
+          ],
+          "step": 30
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 200,
+          "cumulativeGain": 239,
+          "cumulativeStaples": 239,
+          "gain": 2,
+          "members": [
+            "cap.reveal-from-library"
+          ],
+          "staplesUnlocked": [
+            "Atraxa, Grand Unifier",
+            "Gishath, Sun's Avatar"
+          ],
+          "step": 31
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 203,
+          "cumulativeGain": 241,
+          "cumulativeStaples": 241,
+          "gain": 2,
+          "members": [
+            "cap.triggered-mana-abilities"
+          ],
+          "staplesUnlocked": [
+            "Mirari's Wake",
+            "Wild Growth"
+          ],
+          "step": 32
+        },
+        {
+          "cost": 11,
+          "cumulativeCost": 214,
+          "cumulativeGain": 248,
+          "cumulativeStaples": 248,
+          "gain": 7,
+          "members": [
+            "cap.double-faced-cards",
+            "cap.mana-cost-symbols"
+          ],
+          "staplesUnlocked": [
+            "Deathrite Shaman",
+            "Esika, God of the Tree // The Prismatic Bridge",
+            "Etali, Primal Conqueror // Etali, Primal Sickness",
+            "Fell the Profane // Fell Mire",
+            "Kefka, Court Mage // Kefka, Ruler of Ruin",
+            "Malakir Rebirth // Malakir Mire",
+            "Revitalizing Repast // Old-Growth Grove"
+          ],
+          "step": 33
+        },
+        {
+          "cost": 7,
+          "cumulativeCost": 221,
+          "cumulativeGain": 252,
+          "cumulativeStaples": 252,
+          "gain": 4,
+          "members": [
+            "cap.delayed-triggers",
+            "cap.enter-attacking"
+          ],
+          "staplesUnlocked": [
+            "Arcane Denial",
+            "Caesar, Legion's Emperor",
+            "Mana Drain",
+            "Zurgo Stormrender"
+          ],
+          "step": 34
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 223,
+          "cumulativeGain": 253,
+          "cumulativeStaples": 253,
+          "gain": 1,
+          "members": [
+            "cap.command-zone-abilities"
+          ],
+          "staplesUnlocked": [
+            "The Ur-Dragon"
+          ],
+          "step": 35
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 225,
+          "cumulativeGain": 254,
+          "cumulativeStaples": 254,
+          "gain": 1,
+          "members": [
+            "cap.creature-sourced-damage"
+          ],
+          "staplesUnlocked": [
+            "Rakdos Charm"
+          ],
+          "step": 36
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 227,
+          "cumulativeGain": 255,
+          "cumulativeStaples": 255,
+          "gain": 1,
+          "members": [
+            "cap.game-win-and-loss-effects"
+          ],
+          "staplesUnlocked": [
+            "Call the Spirit Dragons"
+          ],
+          "step": 37
+        },
+        {
+          "cost": 8,
+          "cumulativeCost": 235,
+          "cumulativeGain": 259,
+          "cumulativeStaples": 259,
+          "gain": 4,
+          "members": [
+            "cap.equipment",
+            "cap.hexproof-and-ward"
+          ],
+          "staplesUnlocked": [
+            "Heroic Intervention",
+            "Lightning Greaves",
+            "Skullclamp",
+            "Swiftfoot Boots"
+          ],
+          "step": 38
+        },
+        {
+          "cost": 11,
+          "cumulativeCost": 246,
+          "cumulativeGain": 264,
+          "cumulativeStaples": 264,
+          "gain": 5,
+          "members": [
+            "cap.first-and-double-strike",
+            "cap.planeswalkers"
+          ],
+          "staplesUnlocked": [
+            "Annie Joins Up",
+            "Boros Charm",
+            "Brokers Ascendancy",
+            "Jetmir, Nexus of Revels",
+            "Omnath, Locus of Creation"
+          ],
+          "step": 39
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 251,
+          "cumulativeGain": 266,
+          "cumulativeStaples": 266,
+          "gain": 2,
+          "members": [
+            "cap.play-from-exile"
+          ],
+          "staplesUnlocked": [
+            "Expressive Iteration",
+            "Jeska's Will"
+          ],
+          "step": 40
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 256,
+          "cumulativeGain": 268,
+          "cumulativeStaples": 268,
+          "gain": 2,
+          "members": [
+            "cap.menace",
+            "cap.multiple-blockers"
+          ],
+          "staplesUnlocked": [
+            "Professional Face-Breaker",
+            "Two-Headed Hellkite"
+          ],
+          "step": 41
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 261,
+          "cumulativeGain": 270,
+          "cumulativeStaples": 270,
+          "gain": 2,
+          "members": [
+            "cap.play-from-graveyard"
+          ],
+          "staplesUnlocked": [
+            "Faithless Looting",
+            "Muldrotha, the Gravetide"
+          ],
+          "step": 42
+        },
+        {
+          "cost": 26,
+          "cumulativeCost": 287,
+          "cumulativeGain": 280,
+          "cumulativeStaples": 280,
+          "gain": 10,
+          "members": [
+            "cap.bounce",
+            "cap.commander-zone-replacement",
+            "cap.replacement-pipeline"
+          ],
+          "staplesUnlocked": [
+            "Aetherize",
+            "Chaos Warp",
+            "Chulane, Teller of Tales",
+            "Cyclonic Rift",
+            "Doubling Season",
+            "Hardened Scales",
+            "Hullbreaker Horror",
+            "Inkshield",
+            "Sink into Stupor // Soporific Springs",
+            "Snap"
+          ],
+          "step": 43
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 290,
+          "cumulativeGain": 282,
+          "cumulativeStaples": 282,
+          "gain": 2,
+          "members": [
+            "cap.restrictions"
+          ],
+          "staplesUnlocked": [
+            "Chatterfang, Squirrel General",
+            "Kutzil, Malamet Exemplar"
+          ],
+          "step": 44
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 295,
+          "cumulativeGain": 284,
+          "cumulativeStaples": 284,
+          "gain": 2,
+          "members": [
+            "cap.protection"
+          ],
+          "staplesUnlocked": [
+            "Akroma's Will",
+            "Animar, Soul of Elements"
+          ],
+          "step": 45
+        },
+        {
+          "cost": 11,
+          "cumulativeCost": 306,
+          "cumulativeGain": 288,
+          "cumulativeStaples": 288,
+          "gain": 4,
+          "members": [
+            "cap.change-targets",
+            "cap.copying"
+          ],
+          "staplesUnlocked": [
+            "Deflecting Swat",
+            "Miirym, Sentinel Wyrm",
+            "Scute Swarm",
+            "Ulalek, Fused Atrocity"
+          ],
+          "step": 46
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 309,
+          "cumulativeGain": 289,
+          "cumulativeStaples": 289,
+          "gain": 1,
+          "members": [
+            "cap.attack-requirements"
+          ],
+          "staplesUnlocked": [
+            "Kardur, Doomscourge"
+          ],
+          "step": 47
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 312,
+          "cumulativeGain": 290,
+          "cumulativeStaples": 290,
+          "gain": 1,
+          "members": [
+            "cap.emblems"
+          ],
+          "staplesUnlocked": [
+            "Tamiyo, Field Researcher"
+          ],
+          "step": 48
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 315,
+          "cumulativeGain": 291,
+          "cumulativeStaples": 291,
+          "gain": 1,
+          "members": [
+            "cap.monarch"
+          ],
+          "staplesUnlocked": [
+            "Queen Marchesa"
+          ],
+          "step": 49
+        },
+        {
+          "cost": 8,
+          "cumulativeCost": 323,
+          "cumulativeGain": 293,
+          "cumulativeStaples": 293,
+          "gain": 2,
+          "members": [
+            "cap.flicker",
+            "cap.sagas"
+          ],
+          "staplesUnlocked": [
+            "Terra, Magical Adept // Esper Terra",
+            "The Kami War // O-Kagachi Made Manifest"
+          ],
+          "step": 50
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 328,
+          "cumulativeGain": 294,
+          "cumulativeStaples": 294,
+          "gain": 1,
+          "members": [
+            "cap.control-change"
+          ],
+          "staplesUnlocked": [
+            "Sliver Overlord"
+          ],
+          "step": 51
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 333,
+          "cumulativeGain": 295,
+          "cumulativeStaples": 295,
+          "gain": 1,
+          "members": [
+            "cap.extra-turns-and-phases"
+          ],
+          "staplesUnlocked": [
+            "Aurelia, the Warleader"
+          ],
+          "step": 52
+        },
+        {
+          "cost": 6,
+          "cumulativeCost": 339,
+          "cumulativeGain": 296,
+          "cumulativeStaples": 296,
+          "gain": 1,
+          "members": [
+            "cap.station",
+            "cap.type-changing"
+          ],
+          "staplesUnlocked": [
+            "Hearthhull, the Worldseed"
+          ],
+          "step": 53
+        },
+        {
+          "cost": 5,
+          "cumulativeCost": 344,
+          "cumulativeGain": 297,
+          "cumulativeStaples": 297,
+          "gain": 1,
+          "members": [
+            "cap.color-changing",
+            "cap.opening-hand-actions"
+          ],
+          "staplesUnlocked": [
+            "Leyline of the Guildpact"
+          ],
+          "step": 54
+        },
+        {
+          "cost": 7,
+          "cumulativeCost": 351,
+          "cumulativeGain": 298,
+          "cumulativeStaples": 298,
+          "gain": 1,
+          "members": [
+            "cap.life-change-locks",
+            "cap.phasing"
+          ],
+          "staplesUnlocked": [
+            "Teferi's Protection"
+          ],
+          "step": 55
+        },
+        {
+          "cost": 8,
+          "cumulativeCost": 359,
+          "cumulativeGain": 299,
+          "cumulativeStaples": 299,
+          "gain": 1,
+          "members": [
+            "cap.face-down-permanents"
+          ],
+          "staplesUnlocked": [
+            "Reality Shift"
+          ],
+          "step": 56
+        },
+        {
+          "cost": 13,
+          "cumulativeCost": 372,
+          "cumulativeGain": 300,
+          "cumulativeStaples": 300,
+          "gain": 1,
+          "members": [
+            "cap.companion",
+            "cap.format-boundary"
+          ],
+          "staplesUnlocked": [
+            "Jegantha, the Wellspring"
+          ],
+          "step": 57
+        }
+      ],
+      "unreachable": []
+    }
+  },
+  "staples": {
+    "lands": 40,
+    "nonland": 260,
+    "total": 300
+  },
+  "today": {
+    "capabilityReadyButUnsupported": [
+      "Arcane Sanctum",
+      "Avacyn's Pilgrim",
+      "Battlefield Forge",
+      "Birds of Paradise",
+      "Canopy Vista",
+      "Cinder Glade",
+      "Commander's Sphere",
+      "Crumbling Necropolis",
+      "Dragonskull Summit",
+      "Drowned Catacomb",
+      "Elves of Deep Shadow",
+      "Farseek",
+      "Fyndhorn Elves",
+      "Jungle Shrine",
+      "Ketria Triome",
+      "Llanowar Elves",
+      "Mind Stone",
+      "Mystic Monastery",
+      "Nomad Outpost",
+      "Opt",
+      "Opulent Palace",
+      "Prairie Stream",
+      "Rampant Growth",
+      "Rootbound Crag",
+      "Shivan Reef",
+      "Smoldering Marsh",
+      "Sunken Hollow",
+      "Talisman of Conviction",
+      "Talisman of Creativity",
+      "Talisman of Curiosity",
+      "Talisman of Dominance",
+      "Talisman of Impulse",
+      "Talisman of Indulgence",
+      "Talisman of Progress",
+      "Talisman of Resilience",
+      "Zagoth Triome"
+    ],
+    "supported": 46
+  }
+}

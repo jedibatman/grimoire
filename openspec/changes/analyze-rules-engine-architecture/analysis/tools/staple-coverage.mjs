@@ -4,7 +4,7 @@
 //
 //   node staple-coverage.mjs gate    --seed <seed.json.gz> [--sample <sample.txt>] --out <result.json>
 //   node staple-coverage.mjs extract --seed <seed.json.gz> --variant V1|V2 --coverage <report.json> --out <staple-support.json>
-//   node staple-coverage.mjs rank    --inputs <inputs.json> --seed <seed.json.gz> --support <staple-support.json>
+//   node staple-coverage.mjs rank    --inputs <inputs.json> --seed <seed.json.gz> --manifest <manifest.json> --support <staple-support.json>
 //                                    --taxonomy <capability-taxonomy.json> --map <staple-capability-map.json> --out <staple-coverage.json>
 
 import { createReadStream, readFileSync, writeFileSync } from "node:fs";
@@ -418,7 +418,7 @@ async function extract(args) {
   const unsupported = unsupportedIndex(report);
   const staples = [...nonland.map((c, i) => [c, "nonland", i + 1]), ...lands.map((c, i) => [c, "land", i + 1])].map(
     ([c, group, position]) => {
-      const entry = unsupported.get(c.oracleId) ?? unsupported.get(c.name);
+      const entry = unsupported.get(c.oracleId);
       return {
         oracleId: c.oracleId,
         name: c.name,
@@ -431,46 +431,275 @@ async function extract(args) {
       };
     },
   );
-  writeFileSync(args.out, stableStringify({ variant: args.variant, coverageSha256: sha256File(args.coverage), staples }));
+  writeFileSync(
+    args.out,
+    stableStringify({
+      variant: args.variant,
+      coverageSha256: sha256File(args.coverage),
+      capabilityVersion: report.versions?.capabilities ?? null,
+      staples,
+    }),
+  );
 }
 
-// The catalog coverage report lists unsupported cards inside its requirement groups. Index them by
-// Oracle ID and by name, collecting the requirement codes of every group a card appears in.
+// The commander-catalog coverage report (`report_type` "commander_catalog_coverage") lists every
+// unsupported Commander-legal card in `unsupported_cards`, keyed by Oracle ID, with its
+// requirement codes. A card absent from that list is supported.
 function unsupportedIndex(report) {
+  if (report.report_type !== "commander_catalog_coverage" || !Array.isArray(report.unsupported_cards))
+    throw new Error("not a commander catalog coverage report");
   const index = new Map();
-  const add = (key, code) => {
-    if (!key) return;
-    if (!index.has(key)) index.set(key, new Set());
-    if (code) index.get(key).add(code);
-  };
-  const visit = (node, code) => {
-    if (Array.isArray(node)) return node.forEach((n) => visit(n, code));
-    if (!node || typeof node !== "object") return;
-    const nextCode = typeof node.code === "string" ? node.code : code;
-    const id = node.oracleId ?? node.oracle_id ?? node.cardId ?? node.card_id;
-    const looksLikeCard = typeof node.name === "string" && (id || node.supportStatus || node.support_status);
-    if (looksLikeCard) {
-      add(id, nextCode);
-      add(node.name, nextCode);
-    }
-    for (const value of Object.values(node)) visit(value, nextCode);
-  };
-  visit(report.unsupported ?? report.unsupportedCards ?? report.unsupported_cards ?? [], null);
-  visit(report.groups ?? report.requirementGroups ?? report.requirement_groups ?? [], null);
+  for (const card of report.unsupported_cards) {
+    if (index.has(card.oracle_card_id)) throw new Error(`report repeats ${card.oracle_card_id}`);
+    index.set(card.oracle_card_id, new Set((card.requirements ?? []).map((r) => r.code)));
+  }
   return index;
+}
+
+// ---------- rank ----------
+
+const CURVE_POINTS = [50, 100, 150, 200, 250, 300];
+
+function checkDigest(label, path, expected) {
+  const actual = sha256File(path);
+  if (!expected) throw new Error(`refusing to rank: analysis/inputs.json pins no digest for ${label}`);
+  if (actual !== expected) throw new Error(`refusing to rank: ${label} digest ${actual} differs from pinned ${expected}`);
+}
+
+function checkTaxonomy(taxonomy) {
+  const byId = new Map();
+  for (const c of taxonomy.capabilities) {
+    if (byId.has(c.id)) throw new Error(`taxonomy: duplicate ${c.id}`);
+    byId.set(c.id, c);
+  }
+  for (const c of taxonomy.capabilities)
+    for (const p of c.prerequisites) if (!byId.has(p)) throw new Error(`taxonomy: ${c.id} needs unknown ${p}`);
+  const state = new Map();
+  const visit = (id, trail) => {
+    if (state.get(id) === 2) return;
+    if (state.get(id) === 1) throw new Error(`taxonomy: prerequisite cycle ${[...trail, id].join(" -> ")}`);
+    state.set(id, 1);
+    for (const p of byId.get(id).prerequisites) visit(p, [...trail, id]);
+    state.set(id, 2);
+  };
+  for (const c of taxonomy.capabilities) visit(c.id, []);
+  return byId;
+}
+
+// Greedy ranking of design Decision 8. `weight` maps an Oracle ID to its gain weight and
+// `effortOf` maps a capability to its effort in this run.
+function rankRun(staples, byId, effortOf, weight) {
+  const done = new Set([...byId.values()].filter((c) => c.present).map((c) => c.id));
+  const closure = (ids) => {
+    const out = new Set();
+    const add = (id) => {
+      if (done.has(id) || out.has(id)) return;
+      out.add(id);
+      for (const p of byId.get(id).prerequisites) add(p);
+    };
+    for (const id of ids) add(id);
+    return [...out].sort(ordinal);
+  };
+  const unlocked = new Set();
+  const refresh = () => {
+    const fresh = [];
+    for (const s of staples) if (!unlocked.has(s.oracleId) && s.requires.every((id) => done.has(id))) fresh.push(s);
+    for (const s of fresh) unlocked.add(s.oracleId);
+    return fresh;
+  };
+  const initial = refresh();
+  const steps = [];
+  let cumulativeCost = 0;
+  let cumulativeGain = initial.reduce((sum, s) => sum + weight(s.oracleId), 0);
+  for (;;) {
+    if (unlocked.size === staples.length) break;
+    const seen = new Map();
+    for (const c of byId.values()) if (!done.has(c.id)) seen.set(closure([c.id]).join(" "), null);
+    for (const s of staples) if (!unlocked.has(s.oracleId)) {
+      const members = closure(s.requires);
+      if (members.length) seen.set(members.join(" "), null);
+    }
+    let best = null;
+    for (const key of seen.keys()) {
+      const members = key.split(" ");
+      const memberSet = new Set(members);
+      const cost = members.reduce((sum, id) => sum + effortOf(byId.get(id)), 0);
+      let gain = 0;
+      let count = 0;
+      for (const s of staples) {
+        if (unlocked.has(s.oracleId)) continue;
+        if (s.requires.every((id) => done.has(id) || memberSet.has(id))) {
+          gain += weight(s.oracleId);
+          count++;
+        }
+      }
+      if (count === 0) continue;
+      const better =
+        !best ||
+        gain * best.cost > best.gain * cost ||
+        (gain * best.cost === best.gain * cost && (cost < best.cost || (cost === best.cost && ordinal(key, best.key) < 0)));
+      if (better) best = { key, members, cost, gain };
+    }
+    if (!best) break;
+    for (const id of best.members) done.add(id);
+    const fresh = refresh();
+    cumulativeCost += best.cost;
+    cumulativeGain += best.gain;
+    steps.push({
+      step: steps.length + 1,
+      members: best.members,
+      cost: best.cost,
+      cumulativeCost,
+      gain: round(best.gain),
+      cumulativeGain: round(cumulativeGain),
+      staplesUnlocked: fresh.map((s) => s.name).sort(ordinal),
+      cumulativeStaples: unlocked.size,
+    });
+  }
+  const unreachable = staples.filter((s) => !unlocked.has(s.oracleId)).map((s) => s.name).sort(ordinal);
+  const remaining = [...byId.values()]
+    .filter((c) => !done.has(c.id))
+    .map((c) => ({ id: c.id, closureCost: closure([c.id]).reduce((sum, id) => sum + effortOf(byId.get(id)), 0) }))
+    .sort((a, b) => a.closureCost - b.closureCost || ordinal(a.id, b.id));
+  return { readyAtStart: initial.length, steps, unreachable, remainingWithoutGain: remaining };
+}
+
+function curveOf(run) {
+  return CURVE_POINTS.map((target) => {
+    if (run.readyAtStart >= target) return { staples: target, step: 0, cumulativeCost: 0 };
+    const step = run.steps.find((s) => s.cumulativeStaples >= target);
+    return { staples: target, step: step ? step.step : null, cumulativeCost: step ? step.cumulativeCost : null };
+  });
+}
+
+async function rank(args) {
+  need(args, "inputs", "seed", "manifest", "support", "taxonomy", "map", "out");
+  const inputs = JSON.parse(readFileSync(args.inputs, "utf8"));
+  checkDigest("seed", args.seed, inputs.seed?.sha256);
+  checkDigest("seed manifest", args.manifest, inputs.seed?.manifestSha256);
+  checkDigest("staple support extract", args.support, inputs.digests?.stapleSupport);
+  checkDigest("capability taxonomy", args.taxonomy, inputs.digests?.capabilityTaxonomy);
+  checkDigest("staple capability map", args.map, inputs.digests?.stapleCapabilityMap);
+  if (!inputs.acceptedVariant) throw new Error("refusing to rank: no accepted variant in analysis/inputs.json");
+
+  const { cards } = await loadUniverse(args.seed);
+  const { shares } = identityShares(cards);
+  const { nonland, lands } = stapleList(orderVariant(cards, inputs.acceptedVariant, shares));
+  const list = [...nonland.map((c, i) => [c, "nonland", i + 1]), ...lands.map((c, i) => [c, "land", i + 1])];
+  const listIds = list.map(([c]) => c.oracleId);
+
+  const support = JSON.parse(readFileSync(args.support, "utf8"));
+  if (support.variant !== inputs.acceptedVariant) throw new Error("support extract was made for another variant");
+  if (support.coverageSha256 !== inputs.coverageReport?.sha256 || support.capabilityVersion !== inputs.coverageReport?.capabilityVersion)
+    throw new Error("support extract was made from another coverage report than analysis/inputs.json records");
+  const supportIds = support.staples.map((s) => s.oracleId);
+  if (supportIds.join() !== listIds.join()) throw new Error("support extract does not match the staple list");
+  const supported = new Map(support.staples.map((s) => [s.oracleId, s.supported]));
+
+  const taxonomy = JSON.parse(readFileSync(args.taxonomy, "utf8"));
+  const byId = checkTaxonomy(taxonomy);
+
+  const map = JSON.parse(readFileSync(args.map, "utf8"));
+  const mapIds = map.staples.map((s) => s.oracleId);
+  if (new Set(mapIds).size !== mapIds.length) throw new Error("staple capability map repeats an Oracle ID");
+  if ([...mapIds].sort(ordinal).join() !== [...listIds].sort(ordinal).join())
+    throw new Error("staple capability map's Oracle IDs differ from the staple list");
+  const mapById = new Map(map.staples.map((s) => [s.oracleId, s]));
+  for (const s of map.staples) {
+    for (const id of s.requires) if (!byId.has(id)) throw new Error(`map: ${s.name} needs unknown ${id}`);
+    if (s.supported !== supported.get(s.oracleId)) throw new Error(`map: ${s.name} support differs from the extract`);
+    if (s.supported && s.requires.length) throw new Error(`map: supported ${s.name} lists requirements`);
+    // Canonical form (D7 "Method"): only absent capabilities, and none that another listed one already needs.
+    const above = new Set();
+    const walk = (id) => {
+      for (const p of byId.get(id).prerequisites) if (!above.has(p)) {
+        above.add(p);
+        walk(p);
+      }
+    };
+    for (const id of s.requires) walk(id);
+    for (const id of s.requires) {
+      if (byId.get(id).present) throw new Error(`map: ${s.name} lists present ${id}; D5 lists absent capabilities only`);
+      if (above.has(id)) throw new Error(`map: ${s.name} lists ${id}, which another listed capability already needs`);
+    }
+    if ([...s.requires].sort(ordinal).join() !== s.requires.join()) throw new Error(`map: ${s.name} requirements are not sorted`);
+  }
+
+  const staples = list.map(([c, group, position]) => ({
+    oracleId: c.oracleId,
+    name: c.name,
+    group,
+    position,
+    gameChanger: c.gameChanger,
+    supported: mapById.get(c.oracleId).supported,
+    requires: [...mapById.get(c.oracleId).requires].sort(ordinal),
+  }));
+  const unit = () => 1;
+  const positionWeight = new Map(staples.map((s) => [s.oracleId, 1 / Math.log2(1 + s.position)]));
+  const effort = (c) => (c.present ? 0 : c.effort);
+  const doubled = (c) => (c.present ? 0 : c.kind === "framework" ? 2 * c.effort : c.effort);
+
+  const runs = {
+    unweighted: rankRun(staples, byId, effort, unit),
+    rankWeighted: rankRun(staples, byId, effort, (id) => positionWeight.get(id)),
+    doubledFrameworks: rankRun(staples, byId, doubled, unit),
+  };
+  const stepOf = new Map();
+  for (const step of runs.unweighted.steps) for (const name of step.staplesUnlocked) stepOf.set(name, step.step);
+  const ready = (s) => s.requires.every((id) => byId.get(id).present);
+  // Demand counts each staple once for every absent capability in its prerequisite closure, so a
+  // framework is credited with every staple that cannot be played without it.
+  const absentClosure = (ids) => {
+    const out = new Set();
+    const add = (id) => {
+      if (byId.get(id).present || out.has(id)) return;
+      out.add(id);
+      for (const p of byId.get(id).prerequisites) add(p);
+    };
+    for (const id of ids) add(id);
+    return out;
+  };
+  const demand = new Map();
+  for (const s of staples) for (const id of absentClosure(s.requires)) demand.set(id, (demand.get(id) ?? 0) + 1);
+
+  const out = {
+    inputs: {
+      acceptedVariant: inputs.acceptedVariant,
+      seedSha256: inputs.seed.sha256,
+      seedManifestSha256: inputs.seed.manifestSha256,
+      stapleSupportSha256: inputs.digests.stapleSupport,
+      capabilityTaxonomySha256: inputs.digests.capabilityTaxonomy,
+      stapleCapabilityMapSha256: inputs.digests.stapleCapabilityMap,
+    },
+    staples: { total: staples.length, nonland: nonland.length, lands: lands.length },
+    today: {
+      supported: staples.filter((s) => s.supported).length,
+      capabilityReadyButUnsupported: staples.filter((s) => !s.supported && ready(s)).map((s) => s.name).sort(ordinal),
+    },
+    demandByCapability: [...demand.entries()]
+      .map(([id, staplesNeeding]) => ({ id, staplesNeeding }))
+      .sort((a, b) => b.staplesNeeding - a.staplesNeeding || ordinal(a.id, b.id)),
+    curve: Object.fromEntries(Object.entries(runs).map(([name, run]) => [name, curveOf(run)])),
+    gameChangers: staples
+      .filter((s) => s.gameChanger)
+      .map((s) => ({ name: s.name, group: s.group, position: s.position, supported: s.supported, unlockedAtStep: s.supported || ready(s) ? 0 : stepOf.get(s.name) ?? null })),
+    runs,
+  };
+  writeFileSync(args.out, stableStringify(out));
 }
 
 // ---------- main ----------
 
 const args = parseArgs(process.argv.slice(2));
-const modes = { gate, extract };
+const modes = { gate, extract, rank };
 if (!modes[args.mode]) {
   console.error(
     [
       "usage:",
       "  node staple-coverage.mjs gate    --seed <seed.json.gz> [--sample <sample.txt>] --out <result.json>",
       "  node staple-coverage.mjs extract --seed <seed.json.gz> --variant V1|V2 --coverage <report.json> --out <staple-support.json>",
-      "  (rank mode is added in section 6)",
+      "  node staple-coverage.mjs rank    --inputs <inputs.json> --seed <seed.json.gz> --manifest <manifest.json> --support <staple-support.json>",
+      "                                   --taxonomy <capability-taxonomy.json> --map <staple-capability-map.json> --out <staple-coverage.json>",
     ].join("\n"),
   );
   process.exit(2);
