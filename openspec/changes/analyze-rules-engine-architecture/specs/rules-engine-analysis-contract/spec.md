@@ -49,18 +49,33 @@ The analysis SHALL define the Commander staple universe, the staple list, a clos
 - **THEN** the ranking scores it together with its unmet prerequisites, so its effort includes theirs exactly once
 
 ### Requirement: Sequenced target architecture
-The analysis SHALL recommend a target architecture, including how formats and variants are modeled, and SHALL sequence it as follow-up changes, each small enough to be its own bounded OpenSpec change. Each follow-up SHALL name its scope, prerequisites, the main-spec requirements it would add or modify, its effect on the engine version and on the playtester's seeded walks, the staples it unlocks from the ranked list, its estimated effort, and its relation to `surface-card-interactions` and `close-commander-playtest-gaps`. The recommendation SHALL keep the library pure and deterministic, keep replay bound to the snapshot bundle digest, keep rules failures as closed typed outcomes, and never infer support from Oracle text, a family name, or registry membership alone. The owner SHALL accept or reject decision record 0005 before the change archives; an accepted record is written as `Accepted` and `Not current`.
+The analysis SHALL recommend a target architecture, including how formats and variants are modeled, and SHALL sequence it as follow-up changes, each small enough to be its own bounded OpenSpec change. Each follow-up SHALL name its scope, prerequisites, the main-spec requirements it would add or modify, its effect on the engine version and on the playtester's seeded walks, the staples it unlocks from the ranked list, the milestone decks it makes playable, its estimated effort, the evidence its change must record, and its relation to `surface-card-interactions` and `close-commander-playtest-gaps`. The roadmap SHALL be grouped into the deck-playability milestones of the milestone-deck requirement. It SHALL present both the staple order and a deck-first order, stating for each which staples are delayed and how much sooner each deck becomes playable, and the owner SHALL choose. The analysis SHALL recommend how progress is tracked from the library's own coverage report and committed mappings without a hand-kept ledger. It SHALL require each follow-up change to record estimated against actual effort, taxonomy and mapping corrections, and predicted against actual staples and decks unlocked. It SHALL define re-plan checkpoints that feed those results back into the effort values and the order of the follow-ups not yet proposed, and SHALL name the maintained home of the tracking tool and its inputs after this change archives. The recommendation SHALL keep the library pure and deterministic, keep replay bound to the snapshot bundle digest, keep rules failures as closed typed outcomes, and never infer support from Oracle text, a family name, or registry membership alone. The owner SHALL accept or reject decision record 0005 before the change archives; an accepted record is written as `Accepted` and `Not current`.
 
 #### Scenario: A follow-up change is listed
 - **WHEN** the roadmap lists a follow-up change
-- **THEN** the entry names its scope, prerequisites, affected main-spec requirements, engine-version effect, staples unlocked, effort, and relation to the active changes
+- **THEN** the entry names its scope, prerequisites, affected main-spec requirements, engine-version effect, staples unlocked, milestone decks reached, effort, required evidence, and relation to the active changes
+
+#### Scenario: The learning loop is defined
+- **WHEN** the roadmap is written
+- **THEN** each entry names the evidence its change must record, the checkpoint rule says when and how efforts and order are updated, and the tracking tool's maintained home is named
 
 #### Scenario: A recommendation would weaken a library invariant
 - **WHEN** a recommended design would add a clock, randomness, I/O, an unversioned behavior change, an untyped rules failure, or support inferred from text
 - **THEN** the recommendation is revised or records the owner's explicit acceptance of the trade-off
 
+### Requirement: Precon deck-playability milestones
+The analysis SHALL pick four Commander precons as milestone decks. It walks EDHREC's sampled commander order, takes each commander's first non-reprint print in a commander-type set from the seed, and confirms on the publisher's decklist article that the commander leads a deck, skipping repeated color identities. It SHALL read each article once with page-text extraction only, keep the raw text in an ignored file, and log each read. A deck SHALL count as playable only when every card is supported, the deck is Commander-legal, and its commander pairing passes current deck construction. It SHALL commit each deck as Oracle IDs and counts resolved by the script against the pinned seed, and a committed support extract for every deck card, with no Oracle, rules, or article text. Every deck card that is neither mapped as a staple nor supported today SHALL be mapped to capabilities in the staple mapping's form. The committed script SHALL compute, from pinned inputs, each deck's status today, the step at which it becomes playable along the staple ranking, and a deck-first order. Two runs SHALL produce byte-identical output.
+
+#### Scenario: A deck's milestone is computed
+- **WHEN** the script's deck mode runs on pinned inputs
+- **THEN** it reports for each deck the absent capabilities and points to make it playable, the staple-ranking step that completes it, and the cards left to author
+
+#### Scenario: Fewer than four precons qualify
+- **WHEN** the sampled commanders yield fewer than four decks with distinct color identities
+- **THEN** the analysis records the shortfall and the owner chooses whether to accept fewer decks or name the rest
+
 ### Requirement: Analysis-only write scope
-The change SHALL write only its own directory, `docs/decisions/0005-rules-engine-architecture-direction.md`, and `docs/decisions/decision-index.md`. Its deliverables SHALL reference Comprehensive Rules by rule number only and SHALL contain no verbatim rules text, as decision record 0002 requires. Its data inputs SHALL be only the committed seed, the owner's ignored EDHREC sample, and reports from the disposable `grimoire-validate` Compose project; it SHALL never read or write the `grimoire-app` project.
+The change SHALL write only its own directory, `docs/decisions/0005-rules-engine-architecture-direction.md`, and `docs/decisions/decision-index.md`. Its deliverables SHALL reference Comprehensive Rules by rule number only and SHALL contain no verbatim rules text, as decision record 0002 requires. Its data inputs SHALL be only the committed seed, the ignored EDHREC sample, the ignored precon decklist sample, and reports from the disposable `grimoire-validate` Compose project; it SHALL never read or write the `grimoire-app` project.
 
 #### Scenario: The archive is prepared
 - **WHEN** the change is ready to archive

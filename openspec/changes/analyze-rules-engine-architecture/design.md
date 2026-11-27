@@ -1,6 +1,6 @@
 ## TL;DR
 
-This change runs an architectural analysis of the rules library and stops at a decision record and a sequenced roadmap. It writes no engine code. Three tracks run in parallel: an engine assessment, an open-source comparison, and a check that the seed's `edhrec_rank` agrees with EDHREC's own staple lists. The ranking of capability work by Commander staples unlocked per unit of effort follows from the reviewed assessment and the passed check, and the target architecture follows from all three. The change is transient: its delta never syncs, and it archives with `--skip-specs`. Its enduring outputs are decision record 0005 and the archived analysis.
+This change runs an architectural analysis of the rules library and stops at a decision record and a sequenced roadmap. It writes no engine code. Three tracks run in parallel: an engine assessment, an open-source comparison, and a check that the seed's `edhrec_rank` agrees with EDHREC's own staple lists. The ranking of capability work by Commander staples unlocked per unit of effort follows from the reviewed assessment and the passed check, and the target architecture follows from all three. The change is transient: its delta never syncs, and it archives with `--skip-specs`. Its enduring outputs are decision record 0005 and the archived analysis. After the owner's revision of 2026-11-27, the roadmap is also grouped into deck-playability milestones: four Commander precons, picked by how often their commanders are played, define when a full playtest table becomes playable. The roadmap also says how progress is tracked and how each follow-up's actual results feed back into the plan (Decisions 16 and 17).
 
 ## Context
 
@@ -39,6 +39,8 @@ This change runs an architectural analysis of the rules library and stops at a d
 - A staple measure the owner can trust, shown to correlate with EDHREC before use.
 - A reproducible ranking of capability work by Commander staples unlocked per unit of effort.
 - A target architecture sequenced into bounded follow-up changes, and a decision record the owner accepts or rejects.
+- Deck-playability milestones that tell the owner when real decks become playable, long before full card coverage (Decision 16).
+- A way to track progress over a long roadmap from the engine's own reports, and a loop that feeds each follow-up's actual cost and findings back into the plan (Decision 17).
 
 **Non-Goals:**
 
@@ -63,10 +65,11 @@ Analysis outputs are change-scoped evidence, so they live in this change and mov
 | D3 | Open-source comparison matrix | `analysis/open-source-comparison.md` | B |
 | D4 | Staple-source validation | `analysis/staple-source-validation.md` | C |
 | D5 | Staple-to-capability mapping | `analysis/staple-capability-map.json` | D |
-| D6 | Analysis script | `analysis/tools/staple-coverage.mjs` | C writes the gate modes, D the rest |
+| D6 | Analysis script | `analysis/tools/staple-coverage.mjs` | C writes the gate modes, D the extract and rank modes, F the deck-extract and deck modes |
 | D7 | Support extract, ranked list, and method | `analysis/staple-support.json`, `analysis/staple-coverage.json`, `analysis/staple-coverage.md` | D |
 | D8 | Target architecture and roadmap | `analysis/target-architecture.md` | E |
 | D9 | Decision record | drafted as `analysis/decision-record-draft.md`; on acceptance, `docs/decisions/0005-rules-engine-architecture-direction.md` and its row in `docs/decisions/decision-index.md` | E |
+| D10 | Milestone decks, deck support, deck mapping, and deck milestones | `analysis/milestone-decks.json`, `analysis/deck-support.json`, `analysis/deck-capability-map.json`, `analysis/deck-milestones.json`, `analysis/deck-milestones.md` | F |
 
 Analysis documents cite repository files as code-formatted paths, not relative links, because relative links break when the folder moves into the archive. External `https:` links are fine.
 
@@ -204,9 +207,11 @@ D8 answers each area with current state (from D1), options (including what the s
 13. Testing at scale: per-card scenarios, rule-number-indexed behavior tests, and property tests. Differential testing against a third-party engine is out of scope (Non-Goals).
 14. Formats and variants: deck construction and zone rules, two-player and multiplayer games, starting life and hand rules, and gathering Commander-specific logic behind a format boundary so another format can be added without editing Commander paths.
 
-The **roadmap** in D8 lists follow-up changes in order. Each entry gives its proposed name, scope, prerequisites, the main-spec requirements it would add or modify, engine-version effect, effect on the 24 seeded walks and the performance budgets, staples unlocked (cumulative), effort, and relation to the two active changes. Each must be small enough for one bounded change with its own plan review.
+15. Progress tracking and the learning loop (Decision 17).
 
-**Sequencing rule.** Structural changes that unlock no staple by themselves (for example areas 1, 5, 10, and 11) are placed by one of two routes, and D8 says which for each: either the change enters D2 as a prerequisite of the capabilities whose touch points or per-card cost it reduces, so the ranking places it, or it goes immediately before the first ranked step it makes cheaper, with the saving stated. Wherever D8's order differs from D7's ranking, D8 gives the reason.
+The **roadmap** in D8 lists follow-up changes in order and groups them into the deck milestones of Decision 16. Each entry gives its proposed name, scope, prerequisites, the main-spec requirements it would add or modify, engine-version effect, effect on the 24 seeded walks and the performance budgets, staples unlocked (cumulative), milestone decks made playable (cumulative), the milestone it belongs to, effort, the evidence its change must record (Decision 17), and relation to the two active changes. Each must be small enough for one bounded change with its own plan review.
+
+**Sequencing rule.** Structural changes that unlock no staple by themselves (for example areas 1, 5, 10, and 11) are placed by one of two routes, and D8 says which for each: either the change enters D2 as a prerequisite of the capabilities whose touch points or per-card cost it reduces, so the ranking places it, or it goes immediately before the first ranked step it makes cheaper, with the saving stated. Wherever D8's order differs from D7's ranking, D8 gives the reason. D8 presents two candidate orders: D7's staple order, and D10's deck-first order. For each, it states the trade: which staples are delayed and by how many points, and how many steps sooner each deck becomes playable. It may recommend a blend. The owner picks at task 8.4.
 
 ### Decision 10: Fit With Existing Work
 
@@ -233,10 +238,11 @@ Drafted as `analysis/decision-record-draft.md` and reviewed there. Only after th
 | B Open-source survey | D3 | task 1.4 | A, C |
 | C Staple-source gate | D4, D6 gate mode, `.tmp/analysis/` | task 1.4 | A, B |
 | D Ranking | D2 final, D5, D6 extract and rank modes, D7 | tasks 3.6 and 4.6 | none |
-| E Architecture | D8, D9 draft, then D9 record | tasks 5.6 and 6.7 | none |
+| F Deck milestones | D10, D6 `deck-extract` and `deck` modes, D2 edits and the D7 regeneration they cause, `.tmp/analysis/precon-sample.txt` | task 7.1 | none |
+| E Architecture | D8, D9 draft, then D9 record | tasks 5.6 and 7.6 | none |
 | Orchestrator | D0, `tasks.md`, this design's evidence sections, commits | none | all |
 
-Tracks A, B, and C have disjoint write scopes and may run as concurrent contributors. D6 is one file: track C writes it and commits it at task 4.6, and track D extends it only after that commit, so it never has two writers. Only the orchestrator edits `tasks.md`, this design, and D0, and only the orchestrator commits. Each track's deliverable is committed with its review evidence and the checkboxes of its section in one commit, as the review task in each section names.
+Tracks A, B, and C have disjoint write scopes and may run as concurrent contributors. D6 is one file: track C writes it and commits it at task 4.6, track D extends it only after that commit, and track F only after task 6.7, so it never has two writers. Only the orchestrator edits `tasks.md`, this design, and D0, and only the orchestrator commits. Each track's deliverable is committed with its review evidence and the checkboxes of its section in one commit, as the review task in each section names.
 
 ### Decision 13: Validation
 
@@ -245,6 +251,7 @@ Tracks A, B, and C have disjoint write scopes and may run as concurrent contribu
 - `git diff --name-only $(git merge-base main HEAD)...HEAD` shows only the paths the spec allows.
 - A search of the change's diff for absolute local paths and for long passages that read like rules text.
 - D6 `rank` run twice with identical SHA-256, recorded in D0.
+- D6 `deck` run twice with identical SHA-256, recorded in D10.
 - `pnpm validate` is not required: no backend, frontend, or stack file changes. The checks above cover every file type the change writes.
 
 ### Decision 14: Reviews
@@ -252,14 +259,112 @@ Tracks A, B, and C have disjoint write scopes and may run as concurrent contribu
 - **Plan review** (task 1.2): independent review of the whole artifact set before apply, repeated after material fixes until none remain.
 - **Implementation and evidence review**, one lane per concern, each fixed and rereviewed to closure:
   - R1 assessment accuracy (task 3.6): checks at least 25 citations in D1 against the pinned commit, the performance record, and the draft D2.
-  - R2 clean room and terms: first passes on D4 and D6's gate mode (task 4.6) and on D3 (task 5.6) against Decisions 4 and 5; a final pass on the whole diff (task 8.1) against the write scope and decision record 0002.
+  - R2 clean room and terms: first passes on D4 and D6's gate mode (task 4.6) and on D3 (task 5.6) against Decisions 4 and 5; a final pass on the whole diff (task 9.1) against the write scope and decision record 0002.
   - R3 reproducibility (task 6.7): reruns D6 `rank`, checks digests, reviews the final D2 and its change log from the draft, and remaps a sample of 30 staples (the 30 whose SHA-256 of Oracle ID sorts first). A disagreement is a staple whose mapped capability set differs; more than 3 disagreements send D5 back for remapping and a new sample.
-  - R4 broad architecture review of D8 and the D9 draft (task 7.3) against D1, D3, D7, and the library's invariants.
-- Owner gates: plan approval (task 1.4), the gate result (task 4.5), and acceptance of D8 and D9 (task 7.4).
+  - R3, deck pass (task 7.6), best effort per the owner's decision of 2026-11-27: reruns D6 `deck` twice and checks digests, diffs any regenerated D7 step list against the version closed at task 6.7, and remaps a spot-check of 20 mapped deck cards (the 20 whose SHA-256 of Oracle ID sorts first). Each difference is adjudicated and fixed; there is no remap threshold.
+  - R2 also checks the precon page-load log against Decision 16's limits at task 7.6.
+  - R4 broad architecture review of D8 and the D9 draft (task 8.3) against D1, D3, D7, D10, and the library's invariants.
+- Owner gates: plan approval (task 1.4), the gate result (task 4.5), approval of the 2026-11-27 revision (task 7.1), a precon shortfall or a terms bar if either arises (task 7.2), and acceptance of D8 and D9 with the choice of roadmap order (task 8.4).
 
 ### Decision 15: Transient Archive
 
 The `rules-engine-analysis-contract` delta governs only this analysis. The whole change is declared transient: it archives with `pnpm exec openspec archive analyze-rules-engine-architecture --skip-specs`, and the archive move, the decision record's archive link, and the final evidence are one commit.
+
+### Decision 16: Deck-Playability Milestones From Commander Precons
+
+The owner chose (2026-11-27) Commander precons as the milestone decks.
+
+**Playable.** A deck is playable when it would pass the playtester's readiness gate. That takes three conditions:
+- every card is supported under the library's support model, meaning the capabilities are present and the card's own definition is authored;
+- the deck is Commander-legal per the seed's `legalities`, so it has no banned card. The seed stands in for the ingested banlist snapshot the gate checks; the two can differ, and D10 says so;
+- its commander, or commander pairing, passes current deck construction (`deck-management-and-import`, "Commander Construction, Command-Zone Separation, And Banlist Readiness").
+
+The four-seat table needs four deck records, not four different lists. So milestone M1, the first precon playable, already allows a four-seat mirror game. M4, all four playable, is a full table of different precons. D10 counts the per-card authoring apart from capabilities.
+
+**Selection.** Four precons:
+1. Walk the 46 sampled EDHREC commanders in the ignored sample's order (Decision 5). No EDHREC page is read again.
+2. Find each commander's candidate product in the seed. Of its prints in sets of `set_type` `commander` with `reprint` false, take the first by `released_at`, then by set code. A commander with no such print is skipped. This misses precons whose sets have another `set_type`, such as the `draft_innovation` and `masters` Commander products. D10 states that gap.
+3. Find that product's decklist article on the publisher's site (`magic.wizards.com`). Use at most one web search per product for its URL, then read the article. A commander qualifies only if the article names it as a deck's commander.
+4. Skip the commander, and say why in D10, in any of these cases:
+   - no article can be found or read;
+   - the deck has a banned card;
+   - its pairing fails current deck construction;
+   - its color identity matches a deck already picked.
+5. Stop at four decks.
+
+If the walk ends with fewer than four decks, D10 records the shortfall, and the owner chooses whether to accept fewer decks or name the rest. The walk also ends at the page cap.
+
+D10 names only the picked commanders and the skipped ones. It gives no EDHREC positions or counts.
+
+**Page limits and terms.** At most eight article reads on `magic.wizards.com`. Using a saved article again for another commander from the same product is not a new read. Each article is read once in the in-app browser with page-text extraction. The rules of Decision 5 apply: no script in the page, no endpoint call, no response reading. If the site blocks the agent, the agent stops at once and the owner finishes by hand. Before the first read, the agent checks the site's terms for a bar on automated agents. If there is one, it stops and the owner decides, as in Decision 5. Grimoire's rules ingestion already relies on the publisher's official pages, and decision record 0002 cites its Fan Content Policy.
+
+D10 logs each URL and access time. The raw page text stays in the ignored `.tmp/analysis/precon-pages.txt`, which is never committed.
+
+**Ignored sample.** `.tmp/analysis/precon-sample.txt` holds one section per candidate deck read, picked or skipped, in walk order:
+- a `## <article URL>` line;
+- `# deck: <deck name>` and `# commander: <name>` lines, one commander line per commander;
+- a `# skipped: <reason>` line for a skipped deck;
+- one `<count><TAB><card name>` line per card, in page order, transcribed from the page text only.
+
+`deck-extract` re-checks every banned-card, pairing, and color-identity skip from the resolved lists, and refuses if a recorded skip or pick disagrees.
+
+D10 records its SHA-256, and the orchestrator pins it in `analysis/inputs.json`.
+
+**The `deck-extract` mode of D6.** It reads the seed, the sample, and the ignored coverage report, and refuses any digest that differs from its pin.
+
+It resolves each name only against seed cards that are not of layout `token`, `double_faced_token`, `art_series`, `emblem`, `planar`, `scheme`, or `vanguard`, and whose Commander legality is `legal` or `banned`. Basics and unranked cards are included. A full-name match is tried before a face-name match. A name that still matches more than one Oracle ID, or none, is unresolved.
+
+It writes two files:
+- `analysis/milestone-decks.json`, per picked deck: a deck ID (its pick order, 1 to 4), the product and deck name, the URL, the commanders, the color identity, and each card's Oracle ID and count, plus every unresolved name with its reason;
+- `analysis/deck-support.json`, one entry per distinct deck Oracle ID. Each entry is supported, unsupported with the report's codes, or not in the report with its seed legality. The file carries the report's SHA-256 and capability version.
+
+A deck with an unresolved or banned card is not playable until the input changes. The committed lists hold facts about a published product, with no rules text, Oracle text, or article prose.
+
+**Mapping.** Each deck card not in D5 and not supported today is mapped in `analysis/deck-capability-map.json`. D5's rules and canonical form apply, and every judgment call gets a note. Deck mapping may add capabilities to D2, logged in D10, and may correct an existing entry. After any D2 edit:
+1. the orchestrator re-pins D2;
+2. `rank` runs twice;
+3. `analysis/staple-coverage.json` is regenerated, with its new SHA-256 recorded;
+4. `analysis/staple-coverage.md` is updated: counts, change log, and any moved step.
+
+**The `deck` mode of D6.** It reads only committed, pinned inputs: those of `rank`, plus the milestone decks, the deck support extract, and the deck map. It refuses changed digests. It also checks coverage in a fixed order. Staples take D5, and D5's support status must match the extract. Other supported cards take the extract. The deck map must hold exactly the unsupported deck cards that are not staples. It writes `analysis/deck-milestones.json`, which holds:
+- **Per deck:** cards supported today, cards capability-ready, cards blocked, and the absent capability closure with its points.
+- **The staple order:**
+  - D7's steps, followed by the deck-only capabilities. Those are ordered by the greedy procedure of Decision 8, with gain counted as deck cards unlocked across the four decks, and ties broken by ID.
+  - For each deck: the step at which its capabilities are all present, the cumulative points at that step, and the cards still to author.
+- **The deck-first order:** at each step, complete the deck with the cheapest remaining closure. Ties go to the deck that brings more staples, then to the lower deck ID. The order lists cumulative points and staples at each deck.
+
+It runs twice with the same SHA-256.
+
+`analysis/deck-milestones.md` explains the method and both orders. It names the first deck reached in each and compares the staple curve under both. D8 presents both orders and the trade between them, and the owner picks at task 8.4.
+
+**Alternatives rejected:**
+- The owner's own decks: the decklists would have to come from the `grimoire-app` project.
+- Synthetic staple-only decks: no one plays them.
+- Precon lists from EDHREC: they would put EDHREC data in Git.
+
+### Decision 17: Progress Tracking And The Learning Loop
+
+The roadmap may run for a long time, so D8 area 15 answers how progress is tracked and how lessons flow back. These parts are settled here:
+
+- **Support truth comes from the engine.** Progress counts come only from the library's own coverage report and the committed mappings, never from a hand-kept list. The counts are staples supported, the staple-curve position, milestone decks playable, and catalog cards supported.
+- **A maintained home.** The first new follow-up that this roadmap proposes, not an already active change, promotes the D6 tool and its inputs (D2, D5, the deck map, the milestone decks, and the support extracts) into a maintained location outside `openspec/changes/**`. It adds a main-spec requirement in `mtg-rules-capabilities` saying that the tool is rerun and its inputs updated whenever a capability lands. D8 names the location and that requirement. After that, no one edits this change's archived copies.
+- **No hand-kept ledger.** OpenSpec governance forbids a bespoke roadmap ledger or parallel checklist. Tracking is the regenerated report plus each follow-up change's own evidence.
+- **The current order.** The order of follow-ups not yet proposed lives in the archived D8 until the first checkpoint. After that, it lives in the latest checkpoint's change artifacts, and no document under `docs/` holds it.
+- **Per-change evidence.** Each roadmap entry requires its change to record in its design Implementation Evidence:
+  - the estimated points from D8;
+  - the actual effort, as the points the change would be estimated at in hindsight, plus its commit count;
+  - capabilities it added, split, merged, or found unneeded;
+  - corrections it made to D5 or the deck map;
+  - staples and milestone decks unlocked, predicted against actual;
+  - its effect on the performance budgets.
+- **Re-plan checkpoints.** At each milestone deck, and at least every three roadmap changes, a checkpoint applies what was learned. It is a task inside the next follow-up change, not a change of its own. The checkpoint:
+  1. computes the ratio of actual to estimated points, separately for frameworks and mechanics;
+  2. scales the efforts of capabilities not yet built by that ratio and snaps each result to the nearest value on the Decision 8 scale;
+  3. folds in the mapping corrections;
+  4. reruns `rank` and `deck`;
+  5. reorders the follow-ups not yet proposed.
+
+  It may change efforts, mappings, the milestone decks, and order. It may not change the support model, the invariants, or a decision record. Those need their own change.
 
 ## Risks / Trade-offs
 
@@ -274,16 +379,18 @@ The `rules-engine-analysis-contract` delta governs only this analysis. The whole
 - [The engine changes while it is analyzed] → Pinned commit and the refresh rule (Decision 2).
 - [Analysis grows without end] → Fixed deliverables, a two-hour cap on the research-engine search, per-project reading depth, and a 300-card list.
 - [Survey counts in Context are wrong] → They are leads only; D1 verifies every number it uses.
+- [Precon decks hold many non-staple cards, so deck mapping is large] → Four decks only; mapping reuses D5; best-effort review with a 20-card spot-check (Decisions 14 and 16).
+- [Precon picks drift as EDHREC's order moves] → The pick is fixed by the pinned sample; a re-plan checkpoint may swap a milestone deck (Decision 17).
 
 ## Assumption Ledger
 
 | ID | Assumption | Basis | Confidence | If wrong | Retirement trigger |
 | --- | --- | --- | --- | --- | --- |
-| AS-1 | A 300-card staple list (260 nonland, 40 land) is enough to rank work | Covers the shared core of Commander decks; tractable to map by hand | medium | Extend the list; the script is unchanged | Owner review at task 4.5 or 7.4 |
+| AS-1 | A 300-card staple list (260 nonland, 40 land) is enough to rank work | Covers the shared core of Commander decks; tractable to map by hand | medium | Extend the list; the script is unchanged | Owner review at task 4.5 or 8.4 |
 | AS-2 | V2's rank-weighted eligibility approximates EDHREC inclusion | Fits the shape of the preliminary misses | low | V2 fails the gate; owner chooses | Gate result, task 4.4 |
 | AS-3 | Catalog-mode coverage runs on `grimoire-validate` after a seed bootstrap, with no ruleset or banlist | Documented command; plan review read `PlaytestCoverageCommand.cs` | high | Record the refusal and ask the owner | Task 6.1 |
 | AS-4 | A Node script inside the change folder is acceptable evidence tooling | Naming checker excludes `openspec/changes/**`; archived `fixtures/` precedent; no CI wiring | high | Move the logic into the report as a documented procedure | Plan review |
-| AS-5 | Decision record number 0005 is free | Checked on every branch at plan review | high | Take the next number | Task 7.5 |
+| AS-5 | Decision record number 0005 is free | Checked on every branch at plan review | high | Take the next number | Task 8.5 |
 
 ## Resolved Questions
 
@@ -295,7 +402,12 @@ The `rules-engine-analysis-contract` delta governs only this analysis. The whole
 - Scryfall documentation (owner, 2026-11-27): an agent reads the card-object page once in the in-app browser instead of the owner (task 4.1). The planning-time 403 came from an automated fetch, and the browser read is not a workaround of that refusal.
 - Gate outcome (owner, 2026-11-27): after the first run, the owner chose to refresh the seed first. The `refresh-catalog-seed` change landed, and the owner approved merging it into this branch and rerunning the gate on the same sample (task 4.7). The first explanation of the low commander diagnostic was wrong and was corrected in D4.
 
+- Lane R3 standard (owner, 2026-11-27): best effort. After three rounds, the strict remap count was waived (Implementation Evidence). The deck pass uses a spot-check with no threshold (Decision 14).
+- Milestone decks (owner, 2026-11-27): group the roadmap into deck-playability milestones in most-played order, track progress over the long run, and feed implementation results back into the plan. Of the owner's decks, Commander precons, or synthetic staple decks, the owner chose Commander precons. The option the owner picked included reading a few public decklist pages, which the agent does within Decision 16's limits (Decisions 16 and 17).
+
 ## Plan Review Evidence
+
+Task numbers in rounds 1 to 6 follow the numbering before the owner's revision of 2026-11-27, when a new section 7 was inserted and the old sections 7 and 8 became 8 and 9.
 
 | Round | Reviewer lane | Scope | Material findings | Disposition |
 | --- | --- | --- | --- | --- |
@@ -305,6 +417,8 @@ The `rules-engine-analysis-contract` delta governs only this analysis. The whole
 | 4 (2026-11-25) | Same reviewer, targeted rereview | Owner's revision letting an agent collect the EDHREC sample (Context, Non-Goals, Decision 5, Risks, Decision 14, spec, proposal, task 4.3) | No fallback if EDHREC blocks the agent. Minor: scope of "each read once" on pages that load more as you scroll; no page-load log for R2 to check; owner decision missing from Resolved Questions; preliminary-look wording lost "automated" | All fixed: stop-at-once rule with owner fallback, background-request and page-text rules, and page-load log (Decision 5, tasks 4.3 and 4.6); Resolved Questions entry; wording restored |
 | 5 (2026-11-25) | Same reviewer, confirming pass | Round-4 fixes | None | Closeout: no further material feedback |
 | 6 (2026-11-27) | Same reviewer, targeted review | Owner naming the four EDHREC pages (Decision 5 sample table and diagnostics, Risks, Resolved Questions, tasks 4.3, 4.4, 4.6, spec, proposal) | None. Minor: mana-rock Spearman positions undefined; no rule when V2 passes with a low commander diagnostic; sample-file layout unstated; spec said "the source URL" | All applied (Decision 5, spec). Closeout: no further material feedback |
+| 7 (2026-11-27) | Independent plan review (subagent) | The owner's revision: Decisions 9, 12, 13, 14, 16, and 17, the spec, the proposal, tasks section 7, and the README | M1 non-staple deck cards had no committed support status, and banned cards read as supported; M2 resolving cards by name was ambiguous and dropped basics; M3 any D2 addition changes D7, which was outside Track F's scope; M4 the step at which a deck becomes playable along D7 was undefined past D7's last step; M5 the learning loop had no editable home after archive; M6 "playable" disagreed with the readiness gate on pairings and bans. Minor: publisher terms, read-cap end, the `set_type` gap, EDHREC names in D10, effort snapping, checkpoint overhead, an unverifiable scenario, the four-seat meaning, who picks the order, owner gates, validation list, commit overlap, the final R2 pass, and two tables | All fixed: `deck-extract` mode and `deck-support.json`; scripted resolution with a layout filter, legality set, and full-name-first match; D2 edits regenerate D7; a defined deck-only tail and tie-breaks; a maintained home with a main-spec requirement, and checkpoints as tasks inside follow-ups; a three-part playable definition with skips. Minor items all applied |
+| 8 (2026-11-27) | Same reviewer, whole-revision rereview | The full revision after round-7 fixes | None. Minor: checkpoint wording on deck swaps; "first roadmap entry" could land in an active change; skipped decks were not in the sample; the coverage check's precedence; no deck ID; a hard-coded step count; seed legality standing in for the banlist snapshot; the raw page file was unnamed; a stale D6 row | All applied. Closeout: no further material feedback |
 
 ## Implementation Evidence
 
@@ -327,6 +441,7 @@ The `rules-engine-analysis-contract` delta governs only this analysis. The whole
   - **Decision 14 applied.** D5 went back for remapping. D2 gained `cap.resolution-payments`. `copying`, `edicts`, and `restrictions` were reworded so that each owns one piece of work. A remap pass changed 9 cards. D5 was then put in the canonical form, which `rank` now enforces: absent capabilities only, with no capability another listed one already needs. A new sample follows in round 3.
 - **Lane R3, round 3, and the owner's closeout (task 6.7):** round 3 took a new sample (unsupported staples 61 to 90 by SHA-256 of Oracle ID), mapped it under the published rules, and put it in canonical form. It found 7 differences. On review, D5 was right on 5, one was split (Malakir Rebirth), and one was a D5 error (Mystic Remora was missing `computed-amounts`). The reviewer's own misses explain most of the count. Both D5 entries were fixed. Three D2 definitions that allowed two readings were clarified: `library-placement` (a search of the same library), `ability-granting` (spells on the stack, and the end-of-turn carve-out), and `computed-amounts` (conditions are recorded as a known gap in D7). The ranking steps did not change; only the demand counts moved slightly. Output SHA-256 `c258ab335a94cb229b14eb4e5e71605e27482f33701bcbe129ffb1f938ed4de3`, reproduced twice.
 - **Owner decision on Decision 14 (2026-11-27, in chat):** independent mappers differ on about one complex card in five. A strict count of every difference would keep remapping without changing the order. The owner judged further rounds more effort than they are worth and asked for a best-effort ranking that lets engine work start. Lane R3 closes on the adjudicated result. The rounds, every difference, and the reasons for each call are recorded above. Future follow-up changes refine D5 as they implement cards (see the learning loop in D8).
+- **Owner approval of the revision (task 7.1, 2026-11-27, in chat):** after plan review rounds 7 and 8 closed with no further material feedback, the owner approved the revision adding deck-playability milestones, progress tracking, and the learning loop (Decisions 16 and 17).
 - **Deviation, Track B selection (task 5.2):** D3 covers two research engines in the full matrix. It records the license of three more and excludes three other OSI-licensed engines (one agent built on XMage, two dormant toy engines) and forks of covered projects, each with a reason, to stay inside the two-hour time box. Task 5.2's wording would have included every OSI-licensed engine. The deviation is recorded here, not hidden.
 
 <!-- Filled during apply: pinned commits, input digests, performance record, gate statistics, script digests, review lanes R1 to R4, owner gates. -->
