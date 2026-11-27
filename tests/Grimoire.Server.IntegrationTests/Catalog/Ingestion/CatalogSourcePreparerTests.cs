@@ -80,8 +80,8 @@ public sealed class CatalogSourcePreparerTests : IDisposable
                 new DateTimeOffset(2026, 3, 4, 5, 6, 7, TimeSpan.Zero),
                 2,
                 "https://api.scryfall.com/sets",
-                new DateTimeOffset(2026, 6, 1, 23, 44, 22, TimeSpan.Zero),
-                "9f03da469eefdc5068b3054e3770e6d7f46c50991286b3b59ecff06a6b734287"),
+                new DateTimeOffset(2026, 11, 27, 15, 48, 46, TimeSpan.Zero),
+                "694e4fe492a77ab30b7fab78c38b6b98e571a12795f473d325df3a6a1a2083cf"),
             prepared.Provenance);
         Assert.Equal(Path.Combine(CommittedSeedDirectory(), "sets_seed.json"), prepared.Sets.FilePath);
         Assert.Equal(cards, prepared.Cards.FilePath);
@@ -167,15 +167,15 @@ public sealed class CatalogSourcePreparerTests : IDisposable
             new CatalogImportProvenance(
                 "seed",
                 "full_default_cards",
-                "https://data.scryfall.io/default-cards/default-cards-20260601213601.json",
-                new DateTimeOffset(2026, 6, 1, 21, 36, 1, TimeSpan.Zero),
+                "https://data.scryfall.io/default-cards/default-cards-20261127100622.jsonl.gz",
+                new DateTimeOffset(2026, 11, 27, 10, 6, 22, TimeSpan.Zero),
                 new FileInfo(Path.Combine(CommittedSeedDirectory(), "default_cards_seed.json.gz")).Length,
                 "https://api.scryfall.com/sets",
-                new DateTimeOffset(2026, 6, 1, 23, 44, 22, TimeSpan.Zero),
-                "9f03da469eefdc5068b3054e3770e6d7f46c50991286b3b59ecff06a6b734287"),
+                new DateTimeOffset(2026, 11, 27, 15, 48, 46, TimeSpan.Zero),
+                "694e4fe492a77ab30b7fab78c38b6b98e571a12795f473d325df3a6a1a2083cf"),
             prepared.Provenance);
         Assert.Equal(0, _scryfall.Calls);
-        Assert.Equal(1041, (await CatalogSourcePreparer.LoadSetsAsync(prepared, TestContext.Current.CancellationToken)).Count);
+        Assert.Equal(1069, (await CatalogSourcePreparer.LoadSetsAsync(prepared, TestContext.Current.CancellationToken)).Count);
     }
 
     [Fact]

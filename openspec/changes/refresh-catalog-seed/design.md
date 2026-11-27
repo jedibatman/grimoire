@@ -54,7 +54,7 @@ The bundle is generated once and committed as is. Scryfall republishes daily, so
 
 ### 2. Absolute `--output` in the guide
 
-`catalog-seed-refresh` resolves `--output` and `--from-file` with `Path.GetFullPath`, against the process's working directory. `dotnet run --project` starts the app in the server project folder, so the guide's `--output .tmp/catalog-seed` writes to `src/backend/Grimoire.Server/.tmp/catalog-seed`, which `.gitignore` (`/.tmp/`, root only) does not ignore. Observed on 2026-11-27 with SDK 11.0.100; the Web SDK's `Microsoft.NET.Sdk.Web.ProjectSystem.targets` sets `RunWorkingDirectory` to the project directory, and `--no-launch-profile` does not override it. (`.dockerignore` excludes `**/.tmp`, so a stray copy cannot reach the image.) The guide switches to `--output "$PWD/.tmp/catalog-seed"` run from the repository root and says that relative `--output` and `--from-file` paths resolve against the server project folder. This is a documentation correction; the command's behavior does not change.
+`catalog-seed-refresh` resolves `--output` and `--from-file` with `Path.GetFullPath`, against the process's working directory. `dotnet run --project` starts the app in the server project folder, so the guide's `--output .tmp/catalog-seed` writes to `src/backend/Grimoire.Server/.tmp/catalog-seed`, which `.gitignore` (`/.tmp/`, root only) does not ignore. Observed on 2026-11-27 with SDK 11.0.100; the Web SDK's `Microsoft.NET.Sdk.Web.ProjectSystem.targets` sets `RunWorkingDirectory` to the project directory, and `--no-launch-profile` does not override it. (`.dockerignore` excludes `**/.tmp`, so a stray copy cannot reach the image.) The guide switches to `--output "$PWD/.tmp/catalog-seed"` run from the repository root and says that relative `--output` and `--from-file` paths resolve against the server project folder. It also says to commit only the command's unedited output (Decision 5). This is a documentation correction; the command's behavior does not change.
 
 ### 3. Tests: update the literal pins, keep the manifest-reading proofs
 
@@ -76,7 +76,7 @@ No requirement names the seed's date, counts, or digest, and none should: "Repro
 
 The delta MODIFIES "Reproducible Local Catalog Seed" to state it, with a new scenario "The committed bundle is replaced"; the rest of the requirement is unchanged. It adds no new behavior. `openspec validate --strict` needs at least one delta, so a data-only change cannot pass governance without one; this one is chosen because it is true and tested, not to fill the slot.
 
-"Regenerate with `catalog-seed-refresh`, never hand-edit" stays guidance in the development guide, not a requirement: no test can check it, and the old bundle was not command output (it came from Phoenix's seed builder, and the archived `migrate-catalog-ingestion-operations` change only compared the .NET command's decoded rows against it). The change archives with normal spec sync.
+"Regenerate with `catalog-seed-refresh`, never hand-edit" goes into the development guide as guidance (Decision 2), not into the spec as a requirement: no test can check it, and the old bundle was not command output (it came from Phoenix's seed builder, and the archived `migrate-catalog-ingestion-operations` change only compared the .NET command's decoded rows against it). The change archives with normal spec sync.
 
 ### 6. Ownership and commits
 
@@ -103,7 +103,7 @@ None.
 
 Independent reviewer (general-purpose subagent, read-only). It searched every old value, confirmed no pin was missed (nothing outside this change names the old card SHA-256), confirmed all 50 real perf-corpus ids are in both seeds, confirmed Decision 2 against the installed Web SDK targets, and confirmed the manifest-count tests are not date-sensitive. One material finding, fixed:
 
-- the delta's first rule ("a replacement is the unedited output of one `catalog-seed-refresh` run") was claimed as followed and enforced, but the old bundle came from Phoenix's seed builder and no test checks it → dropped from the delta; it stays guidance in the development guide (Decision 5).
+- the delta's first rule ("a replacement is the unedited output of one `catalog-seed-refresh` run") was claimed as followed and enforced, but the old bundle came from Phoenix's seed builder and no test checks it → dropped from the delta; the development guide states it as guidance instead (Decision 5).
 
 Minor findings, all incorporated: the symbology and sets diffs are mostly key order (Decision 1); two fixture headers would go stale (Decision 3); the plan commit must leave `symbology.v1.json` unstaged (Decision 6); the size risk now names the growth rate and the LFS escape route; the Decision 2 note covers `--from-file` and `.dockerignore`. The reviewer also noted that `TheCommittedSetSeedResolvesWithTheManifestCount` asserts a literal; the name is left as is, since the literal equals the manifest's count by Decision 3.
 
@@ -115,4 +115,23 @@ Plan review closed at Round 2 with no material findings.
 
 ## Implementation Review Evidence
 
+### Round 1 (2026-11-27)
+
+Independent reviewer (general-purpose subagent, read-only, not the plan reviewer). No material findings. It confirmed that the four committed files are byte-identical to the command output and that `symbology.v1.json` is byte-equal to the new `symbology_seed.json`; recounted the manifest from the files (120,184 prints with distinct ids, 39,412 Oracle ids, 1,069 sets, 84 symbols, 65,643 standard-family prints); confirmed only `gatherer_alternates` changed, on 20 symbols; traced the new test literals through `CatalogSourcePreparer` (`ParseTruncated` drops sub-seconds); found no remaining pin on the old bundle outside synthetic test values and change records; and found no local paths or image or `verify` impact. Minor findings, all fixed:
+
+- the re-wrapped `catalog.v1.data.sql` header left a stub line → re-flowed;
+- Decision 5 and the Round 1 record said the never-hand-edit rule "stays" in the guide, but this change adds it → reworded, and the proposal and Decision 2 now name the addition;
+- the guide's new sentence read awkwardly → reworded.
+
+Implementation review closed at Round 1 with no material findings.
+
 ## Verification Evidence
+
+### Bundle And Focused Tests (2026-11-27, tasks 2.1 and 3.1)
+
+- Generated with `catalog-seed-refresh --output "$PWD/.tmp/catalog-seed" --update-symbology-copy` from Scryfall's `default-cards-20261127100622.jsonl.gz` (81,333,933 bytes downloaded); the command logged prints=120184, oracles=39412, sets=1069, symbols=84. Card file SHA-256 `9fa16e97b944e6382cb892856acb55ed3a63e1255f356501cae1485b5fb3d555`, 61,963,046 bytes; manifest as in the Context table.
+- `dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --filter-namespace 'Grimoire.Server.IntegrationTests.Catalog.Ingestion*'`: 230 passed, 0 failed, including the committed-seed import and bootstrap tests. `SymbologyCopyTests`: 3 passed.
+
+### Whole Gate (2026-11-27, task 3.1)
+
+`pnpm validate` passed in 8m30s on the disposable `grimoire-validate` project: format, Release build, frontend checks (1,260 tests), .NET tests (Grimoire.Server.IntegrationTests 4,266 passed, Grimoire.Server.Tests 437 passed, Grimoire.GameRules.Tests 819 passed of 822 with none failed or skipped), the four EF pending-model checks, Playwright e2e, script tests, the image build, and the stack start, verify, restart gates, and stop (60 PASS lines, no FAIL, including "the image carries the committed catalog seed bundle for catalog-bootstrap - 4 files byte-identical by SHA-256"). `pnpm check:naming` reports no hits; `openspec validate --strict`, `check:openspec`, `check:docs`, and `git diff --check` pass. The review fixes that followed touched only comments, the guide, and change text. `grimoire-app` was not read, reset, or written.
