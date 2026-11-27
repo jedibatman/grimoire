@@ -1,0 +1,28 @@
+{
+  "acceptedVariant": null,
+  "coverageReport": null,
+  "digests": {},
+  "pinnedCommit": "3909d30ee6ba89be54d0e8f69eea9d137273f1d4",
+  "pinnedCommitNote": "Merge of the refresh-catalog-seed change (branch data/refresh-catalog-seed, archive commit 3b0b7b1a) into this branch on 2026-11-27, approved by the owner for the gate rerun (task 4.7). The rules library and its tests are unchanged from the earlier pin 22d9675d230f38a9f026d6083964e6082688b10b, at which the engine assessment was written (design Decision 2).",
+  "previousSeed": {
+    "generatedAt": "2026-06-01T23:44:57Z",
+    "note": "Seed of the first gate run (D4); replaced by the refresh-catalog-seed change.",
+    "sha256": "04eeedfabeb1a0d14101d43cdc02203e1258837171ebdaf08eaf0d736d4c0e47"
+  },
+  "rulesContract": {
+    "capabilitySchemaVersion": "capability-schema-1",
+    "engineVersion": "rules-engine-2",
+    "hashFormat": "canonical-json-sha256-v1",
+    "shuffleAlgorithm": "sha256-rank-v1"
+  },
+  "seed": {
+    "generatedAt": "2026-11-27T15:48:53Z",
+    "manifestPath": "src/catalog-seed/mtg/default_cards_seed_manifest.json",
+    "manifestSha256": "7f7ddb5fd3a59c14a3c8b0b00fb9edb3922fd0345126bbfe5a31e74cd7279020",
+    "oracleCount": 39412,
+    "path": "src/catalog-seed/mtg/default_cards_seed.json.gz",
+    "printCount": 120184,
+    "sha256": "9fa16e97b944e6382cb892856acb55ed3a63e1255f356501cae1485b5fb3d555",
+    "sourceUpdatedAt": "2026-11-27T10:06:22.105+00:00"
+  }
+}

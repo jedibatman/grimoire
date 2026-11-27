@@ -1,4 +1,4 @@
-Status: drafted 2026-11-25 on branch `plan/analyze-rules-engine-architecture`; plan review closed after six rounds (the last three on the owner's EDHREC revisions) with no further material feedback (design Plan Review Evidence). The owner approved the plan on 2026-11-27 (task 1.4); apply may start. Tracks A, B, and C (sections 3, 4, and 5) may run as concurrent contributors with the write scopes in design Decision 12; section 6 starts only after tasks 3.6 and 4.6, and section 7 only after tasks 5.6 and 6.7. The orchestrator alone edits this file, the design's evidence sections, and `analysis/README.md` and `analysis/inputs.json`, and alone commits. The change writes only its own directory, `docs/decisions/0005-rules-engine-architecture-direction.md`, and `docs/decisions/decision-index.md`. No code, test, spec, script, or manifest outside the change is edited.
+Status: drafted 2026-11-25 on branch `plan/analyze-rules-engine-architecture`; plan review closed after six rounds (the last three on the owner's EDHREC revisions) with no further material feedback (design Plan Review Evidence). The owner approved the plan on 2026-11-27 (task 1.4); apply may start. Tracks A, B, and C (sections 3, 4, and 5) may run as concurrent contributors with the write scopes in design Decision 12; section 6 starts only after tasks 3.6, 4.6, and 4.7, and section 7 only after tasks 5.6 and 6.7. The orchestrator alone edits this file, the design's evidence sections, and `analysis/README.md` and `analysis/inputs.json`, and alone commits. The change writes only its own directory, `docs/decisions/0005-rules-engine-architecture-direction.md`, and `docs/decisions/decision-index.md`. No code, test, spec, script, or manifest outside the change is edited.
 
 ## 1. Plan Approval (Orchestrator)
 
@@ -9,8 +9,8 @@ Status: drafted 2026-11-25 on branch `plan/analyze-rules-engine-architecture`; p
 
 ## 2. Baseline (Orchestrator)
 
-- [ ] 2.1 Create `analysis/README.md` (the deliverable index of design Decision 1 and the refresh rule of design Decision 2) and `analysis/inputs.json` with the pinned integration-branch commit, the seed bundle's SHA-256 and manifest fields, and the library's `RulesContract` values at that commit
-- [ ] 2.2 Record in `analysis/README.md` the state of `surface-card-interactions` and `close-commander-playtest-gaps` (merged or not, and their branch tips) at the pinned commit
+- [x] 2.1 Create `analysis/README.md` (the deliverable index of design Decision 1 and the refresh rule of design Decision 2) and `analysis/inputs.json` with the pinned integration-branch commit, the seed bundle's SHA-256 and manifest fields, and the library's `RulesContract` values at that commit
+- [x] 2.2 Record in `analysis/README.md` the state of `surface-card-interactions` and `close-commander-playtest-gaps` (merged or not, and their branch tips) at the pinned commit
 
 ## 3. Track A: Engine Assessment (D1, Draft D2)
 
@@ -23,21 +23,22 @@ Status: drafted 2026-11-25 on branch `plan/analyze-rules-engine-architecture`; p
 
 ## 4. Track C: Staple-Source Gate (D4, D6 Gate Mode)
 
-- [ ] 4.1 Owner reads Scryfall's card-object documentation in a browser; record in `analysis/staple-source-validation.md` what it says `edhrec_rank` and `game_changer` mean and any stated window or source
-- [ ] 4.2 Write the streaming seed reader and the `gate` mode of `analysis/tools/staple-coverage.mjs` (design Decision 8); compute the universe, V1, V2, and s(I) for every color identity, and record them in D4 with the partner and background bias of V2
-- [ ] 4.3 Collect the EDHREC sample in the in-app browser within the limits of design Decision 5 (the four named pages, top cards, commanders, lands, and mana rocks, each read once with page-text extraction, no script, endpoint call, or response reading) into an ignored file under `.tmp/analysis/`; log each page load (URL and time) in D4; if the site blocks the agent, stop at once and have the owner finish the sample by hand, and record which route was used; record the URLs, access date, window, sample sizes, and the file's SHA-256
-- [ ] 4.4 Run `gate` on the sample; record recall, Spearman correlation, two-way overlap, land recall, the mana-rock and commander diagnostics, the pass or fail result per variant, the note that the cutoffs followed a preliminary look, and at most 20 named example cards
-- [ ] 4.5 Present every measure to the owner: on a pass, record the owner's acknowledgment and the chosen variant in D4, and the orchestrator records the variant in `analysis/inputs.json`; on a fail, record the owner's choice among the design Decision 5 options and stop section 6 until it is carried out
-- [ ] 4.6 Lane R2, first pass on D4 and the `gate` mode: the page-load log checked against the design Decision 5 limits (only the four named pages, each once, no endpoint calls), no EDHREC data committed, statistics recomputed from the sample; fix and rereview to closure; record; commit D4, D6, and tasks 4.1 to 4.6 together
+- [x] 4.1 Owner reads Scryfall's card-object documentation in a browser (on 2026-11-27 the owner directed the agent to read it once in the in-app browser instead); record in `analysis/staple-source-validation.md` what it says `edhrec_rank` and `game_changer` mean and any stated window or source
+- [x] 4.2 Write the streaming seed reader and the `gate` mode of `analysis/tools/staple-coverage.mjs` (design Decision 8); compute the universe, V1, V2, and s(I) for every color identity, and record them in D4 with the partner and background bias of V2
+- [x] 4.3 Collect the EDHREC sample in the in-app browser within the limits of design Decision 5 (the four named pages, top cards, commanders, lands, and mana rocks, each read once with page-text extraction, no script, endpoint call, or response reading) into an ignored file under `.tmp/analysis/`; log each page load (URL and time) in D4; if the site blocks the agent, stop at once and have the owner finish the sample by hand, and record which route was used; record the URLs, access date, window, sample sizes, and the file's SHA-256
+- [x] 4.4 Run `gate` on the sample; record recall, Spearman correlation, two-way overlap, land recall, the mana-rock and commander diagnostics, the pass or fail result per variant, the note that the cutoffs followed a preliminary look, and at most 20 named example cards
+- [x] 4.5 Present every measure to the owner: on a pass, record the owner's acknowledgment and the chosen variant in D4, and the orchestrator records the variant in `analysis/inputs.json`; on a fail, record the owner's choice among the design Decision 5 options and stop section 6 until it is carried out (2026-11-27: V2 passed, V1 failed, the commander diagnostic was low; the owner chose to refresh the seed first, so no variant is accepted and section 6 waits for task 4.7)
+- [x] 4.6 Lane R2, first pass on D4 and the `gate` mode: the page-load log checked against the design Decision 5 limits (only the four named pages, each once, no endpoint calls), no EDHREC data committed, statistics recomputed from the sample; fix and rereview to closure; record; commit D4, D6, and tasks 4.1 to 4.6 together
+- [ ] 4.7 After the seed-refresh change lands, merge it into this branch (2026-11-27: the owner approved merging branch `data/refresh-catalog-seed` directly, merge commit `3909d30e`), re-pin `analysis/inputs.json` (commit, seed digest, and manifest fields), rerun `gate` on the same ignored sample file (no page is read again), record the new measures beside the 2026-06-01 results in D4, present them to the owner, and record the owner's acknowledgment and chosen variant in D4 and `analysis/inputs.json`; Lane R2 rechecks the rerun; commit D4, `analysis/inputs.json`, and this task together
 
 ## 5. Track B: Open-Source Comparison (D3)
 
-- [ ] 5.1 Read each project's license file and record license, repository, activity, and card-count claims; settle Wagic's license from its own files
-- [ ] 5.2 Run the two-hour search for open-source research engines; include each one with an OSI-approved license, and list excluded ones with the reason
-- [ ] 5.3 Fill the comparison matrix of design Decision 4, one row per project, citing each project's own files or pages by `https:` link
-- [ ] 5.4 Write each project's narrative: ideas worth borrowing, ideas to avoid, and the two worked card examples, in the analysis's own words under the clean-room rules
-- [ ] 5.5 Add the explicit statement that no code, card script, grammar, or data file was copied, translated, or vendored and that no dependency was added
-- [ ] 5.6 Lane R2, pass on D3 against design Decision 4; fix and rereview to closure; record; commit D3 and tasks 5.1 to 5.6 together
+- [x] 5.1 Read each project's license file and record license, repository, activity, and card-count claims; settle Wagic's license from its own files
+- [x] 5.2 Run the two-hour search for open-source research engines; include each one with an OSI-approved license, and list excluded ones with the reason
+- [x] 5.3 Fill the comparison matrix of design Decision 4, one row per project, citing each project's own files or pages by `https:` link
+- [x] 5.4 Write each project's narrative: ideas worth borrowing, ideas to avoid, and the two worked card examples, in the analysis's own words under the clean-room rules
+- [x] 5.5 Add the explicit statement that no code, card script, grammar, or data file was copied, translated, or vendored and that no dependency was added
+- [x] 5.6 Lane R2, pass on D3 against design Decision 4; fix and rereview to closure; record; commit D3 and tasks 5.1 to 5.6 together
 
 ## 6. Track D: Staple Coverage Ranking (D2 Final, D5, D6, D7)
 

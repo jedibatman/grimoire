@@ -10,10 +10,10 @@
 -- meta-commands, roles, or grants.
 --
 -- The concept, print, and set rows were produced by a catalog import from a small default_cards
--- seed: real Scryfall payloads taken from src/catalog-seed/mtg/default_cards_seed.json.gz plus
--- synthetic payloads for traps the real data lacks. Derived columns (featured prints, print
--- counts, standard family, variation roots, search text) therefore come from the import, not
--- from hand-written values.
+-- seed: real Scryfall payloads taken from src/catalog-seed/mtg/default_cards_seed.json.gz (the
+-- 2026-06-01 seed) plus synthetic payloads for traps the real data lacks. Derived columns
+-- (featured prints, print counts, standard family, variation roots, search text) therefore come
+-- from the import, not from hand-written values.
 --
 -- Filler, identical on every load:
 --   catalog_imports.started_at and updated_at are the row's inserted_at;

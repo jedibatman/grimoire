@@ -104,7 +104,7 @@ public sealed class CatalogSetResolverTests
     {
         var sets = CatalogSetResolver.Load(File.ReadAllBytes(Path.Combine(CommittedSeedDirectory(), "sets_seed.json")));
 
-        Assert.Equal(1041, sets.Count);
+        Assert.Equal(1069, sets.Count);
     }
 
     private static (string? Root, bool Mainline, bool Member) Family(CatalogResolvedSets sets, string code)

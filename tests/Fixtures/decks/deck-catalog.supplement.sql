@@ -5,7 +5,8 @@
 -- split card (Wear // Tear), a modal double-faced card (Bala Ged Recovery), an art-series card
 -- (Atraxa // Atraxa, set AMOM), Command Tower, Arcane Signet, and the five basic lands, Forest
 -- with 40 prints. Their payloads are real Scryfall payloads from
--- src/catalog-seed/mtg/default_cards_seed.json.gz, trimmed of links and identifiers no read uses.
+-- src/catalog-seed/mtg/default_cards_seed.json.gz (the 2026-06-01 seed), trimmed of links and
+-- identifiers no read uses.
 -- Each Oracle row takes its name, face names, and payload from its featured print, as an import
 -- does; print_count counts its prints here. No print is a Standard-family print or a variation.
 --
