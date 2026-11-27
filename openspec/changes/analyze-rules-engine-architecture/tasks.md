@@ -33,12 +33,12 @@ Status: drafted 2026-11-25 on branch `plan/analyze-rules-engine-architecture`; p
 
 ## 5. Track B: Open-Source Comparison (D3)
 
-- [ ] 5.1 Read each project's license file and record license, repository, activity, and card-count claims; settle Wagic's license from its own files
-- [ ] 5.2 Run the two-hour search for open-source research engines; include each one with an OSI-approved license, and list excluded ones with the reason
-- [ ] 5.3 Fill the comparison matrix of design Decision 4, one row per project, citing each project's own files or pages by `https:` link
-- [ ] 5.4 Write each project's narrative: ideas worth borrowing, ideas to avoid, and the two worked card examples, in the analysis's own words under the clean-room rules
-- [ ] 5.5 Add the explicit statement that no code, card script, grammar, or data file was copied, translated, or vendored and that no dependency was added
-- [ ] 5.6 Lane R2, pass on D3 against design Decision 4; fix and rereview to closure; record; commit D3 and tasks 5.1 to 5.6 together
+- [x] 5.1 Read each project's license file and record license, repository, activity, and card-count claims; settle Wagic's license from its own files
+- [x] 5.2 Run the two-hour search for open-source research engines; include each one with an OSI-approved license, and list excluded ones with the reason
+- [x] 5.3 Fill the comparison matrix of design Decision 4, one row per project, citing each project's own files or pages by `https:` link
+- [x] 5.4 Write each project's narrative: ideas worth borrowing, ideas to avoid, and the two worked card examples, in the analysis's own words under the clean-room rules
+- [x] 5.5 Add the explicit statement that no code, card script, grammar, or data file was copied, translated, or vendored and that no dependency was added
+- [x] 5.6 Lane R2, pass on D3 against design Decision 4; fix and rereview to closure; record; commit D3 and tasks 5.1 to 5.6 together
 
 ## 6. Track D: Staple Coverage Ranking (D2 Final, D5, D6, D7)
 
