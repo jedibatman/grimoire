@@ -12,10 +12,11 @@ TL;DR: the evidence for the `analyze-rules-engine-architecture` change. Each del
 | D3 | Open-source comparison matrix | `open-source-comparison.md` | B |
 | D4 | Staple-source validation | `staple-source-validation.md` | C |
 | D5 | Staple-to-capability mapping | `staple-capability-map.json` | D |
-| D6 | Analysis script | `tools/staple-coverage.mjs` | C, then D |
+| D6 | Analysis script | `tools/staple-coverage.mjs` | C, then D, then F |
 | D7 | Support extract, ranked list, and method | `staple-support.json`, `staple-coverage.json`, `staple-coverage.md` | D |
 | D8 | Target architecture and roadmap | `target-architecture.md` | E |
 | D9 | Decision record draft | `decision-record-draft.md` | E |
+| D10 | Milestone decks, deck support, deck mapping, and deck milestones | `milestone-decks.json`, `deck-support.json`, `deck-capability-map.json`, `deck-milestones.json`, `deck-milestones.md` | F |
 
 Repository files are cited as code-formatted paths, not links, so citations survive the move into the archive.
 
