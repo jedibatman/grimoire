@@ -69,7 +69,7 @@ Status: drafted 2026-11-25 on branch `plan/analyze-rules-engine-architecture`; p
 
 ## 9. Closeout And Archive (Orchestrator)
 
-- [ ] 9.1 Lane R2, final pass: check the full diff against `$(git merge-base main HEAD)` for the allowed write scope, absolute local paths, rules-like text, Oracle text in D10, and any manifest, lockfile, project, or submodule change
-- [ ] 9.2 Run `pnpm exec openspec validate analyze-rules-engine-architecture --strict`, `pnpm run check:openspec`, `pnpm check:naming`, and `pnpm run check:docs`; record results
+- [x] 9.1 Lane R2, final pass: check the full diff against `$(git merge-base main HEAD)` for the allowed write scope, absolute local paths, rules-like text, Oracle text in D10, and any manifest, lockfile, project, or submodule change
+- [x] 9.2 Run `pnpm exec openspec validate analyze-rules-engine-architecture --strict`, `pnpm run check:openspec`, `pnpm check:naming`, and `pnpm run check:docs`; record results
 - [ ] 9.3 Archive with `pnpm exec openspec archive analyze-rules-engine-architecture --skip-specs`; in the same signed commit, add the archived `analysis/target-architecture.md` link to decision record 0005's `Related` list (if task 8.5 ran) and rerun the four checks
 - [ ] 9.4 Hand the roadmap to the owner: list each follow-up change in order so each can be proposed on its own
