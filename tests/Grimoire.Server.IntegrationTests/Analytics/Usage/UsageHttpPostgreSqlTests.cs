@@ -48,7 +48,7 @@ public sealed class UsageHttpPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task ShowsRecentUsageFromBothSources()
     {
-        await using var host = await AnalyticsRoutesHost.StartAsync(fixture);
+        await using var host = await StartWithLongBudgetAsync();
         var (administrator, administratorId) = await host.SignInAsync("usage.admin@example.test", administrator: true);
         var first = await host.CreateUserAsync("usage.first@example.test");
         var second = await host.CreateUserAsync("usage.second@example.test");
@@ -154,7 +154,7 @@ public sealed class UsageHttpPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task ListsActivityOlderThanTheWindow()
     {
-        await using var host = await AnalyticsRoutesHost.StartAsync(fixture);
+        await using var host = await StartWithLongBudgetAsync();
         var (administrator, _) = await host.SignInAsync("usage.old.admin@example.test", administrator: true);
         var owner = await host.CreateUserAsync("usage.old@example.test");
         await InsertEventAsync(host, owner, Now.AddDays(-10));
@@ -189,7 +189,7 @@ public sealed class UsageHttpPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task OrdersEqualTimesByIdentifierDescending()
     {
-        await using var host = await AnalyticsRoutesHost.StartAsync(fixture);
+        await using var host = await StartWithLongBudgetAsync();
         var (administrator, _) = await host.SignInAsync("usage.ties.admin@example.test", administrator: true);
         var owner = await host.CreateUserAsync("usage.ties@example.test");
         var at = Stored(Now.AddMinutes(-3));
@@ -229,7 +229,7 @@ public sealed class UsageHttpPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task CountsWaitingAndAbandonedRetries()
     {
-        await using var host = await AnalyticsRoutesHost.StartAsync(fixture);
+        await using var host = await StartWithLongBudgetAsync();
         var (administrator, _) = await host.SignInAsync("usage.jobs.admin@example.test", administrator: true);
 
         foreach (var state in new[] { "available", "scheduled", "retryable", "retryable", "discarded", "completed", "cancelled", "executing" })
@@ -256,7 +256,7 @@ public sealed class UsageHttpPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task ReportsOneWaitingAndOneAbandonedRetry()
     {
-        await using var host = await AnalyticsRoutesHost.StartAsync(fixture);
+        await using var host = await StartWithLongBudgetAsync();
         var (administrator, _) = await host.SignInAsync("usage.retry.admin@example.test", administrator: true);
         await InsertJobAsync(host, AnalyticsSnapshotCaptureJobs.KindName, "retryable");
         await InsertJobAsync(host, AnalyticsSnapshotCaptureJobs.KindName, "discarded");
@@ -279,9 +279,7 @@ public sealed class UsageHttpPostgreSqlTests(PostgreSqlFixture fixture)
     [InlineData("analyticsSnapshots")]
     public async Task DegradesAFailingSourceAlone(string failing)
     {
-        await using var host = await AnalyticsRoutesHost.StartAsync(
-            fixture,
-            configure: services => Replace(services, failing, new ThrowingSource()));
+        await using var host = await StartWithLongBudgetAsync(services => Replace(services, failing, new ThrowingSource()));
         var (administrator, _) = await host.SignInAsync("usage.failing.admin@example.test", administrator: true);
         await SeedOneOfEachAsync(host);
 
@@ -297,7 +295,8 @@ public sealed class UsageHttpPostgreSqlTests(PostgreSqlFixture fixture)
     /// <summary>
     /// A source that does not answer within 250 ms, whether or not it honours cancellation, is
     /// abandoned and answered as <c>error</c> without holding the response, and logged by name
-    /// as timed out; a cooperative source sees its token cancelled.
+    /// as timed out; a cooperative source sees its token cancelled. The other source is an
+    /// in-memory stub, so the real bound races only the slow source.
     /// </summary>
     [Theory]
     [InlineData("productEvents", true)]
@@ -309,9 +308,12 @@ public sealed class UsageHttpPostgreSqlTests(PostgreSqlFixture fixture)
         var source = new SlowSource(honoursCancellation);
         await using var host = await AnalyticsRoutesHost.StartAsync(
             fixture,
-            configure: services => Replace(services, slow, source));
+            configure: services =>
+            {
+                Replace(services, slow, source);
+                Replace(services, slow == "productEvents" ? "analyticsSnapshots" : "productEvents", new ReadySource());
+            });
         var (administrator, _) = await host.SignInAsync("usage.slow.admin@example.test", administrator: true);
-        await SeedOneOfEachAsync(host);
 
         var stopwatch = Stopwatch.StartNew();
         using var response = await AnalyticsRoutesHost.GetUsageAsync(administrator);
@@ -338,7 +340,7 @@ public sealed class UsageHttpPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task AdmitsOnlyInternalAdministrators()
     {
-        await using var host = await AnalyticsRoutesHost.StartAsync(fixture);
+        await using var host = await StartWithLongBudgetAsync();
         var (free, _) = await host.SignInAsync("usage.free@example.test");
         var (premium, _) = await host.SignInAsync("usage.premium@example.test", tier: ProductTiers.Premium);
         var (freeAdministrator, freeAdministratorId) = await host.SignInAsync("usage.free.admin@example.test", administrator: true);
@@ -461,6 +463,25 @@ public sealed class UsageHttpPostgreSqlTests(PostgreSqlFixture fixture)
         await InsertJobAsync(host, AnalyticsSnapshotCaptureJobs.KindName, "discarded");
     }
 
+    /// <summary>
+    /// The host for a test whose real sources must answer: the usage service's source bound is
+    /// stretched to 10 seconds, so a busy machine is very unlikely to run a real query over the
+    /// bound and blank a section. Only <see cref="DegradesASourceThatRunsOverTheBound"/>
+    /// exercises the real 250 ms bound, against stub sources;
+    /// <see cref="AnswersUnavailableWhileTheGateIsClosed"/> also keeps the plain host, since its
+    /// closed gate reads no source.
+    /// </summary>
+    private Task<AnalyticsRoutesHost> StartWithLongBudgetAsync(Action<IServiceCollection>? configure = null) =>
+        AnalyticsRoutesHost.StartAsync(
+            fixture,
+            configure: services =>
+            {
+                services.RemoveAll<AnalyticsUsageService>();
+                services.AddSingleton(provider =>
+                    ActivatorUtilities.CreateInstance<AnalyticsUsageService>(provider, new StretchedTimers()));
+                configure?.Invoke(services);
+            });
+
     private static void Replace(IServiceCollection services, string source, object replacement)
     {
         if (source == "productEvents")
@@ -507,6 +528,46 @@ public sealed class UsageHttpPostgreSqlTests(PostgreSqlFixture fixture)
     {
         var ticks = DateTime.UtcNow.Ticks;
         return new DateTime(ticks - (ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc);
+    }
+
+    /// <summary>
+    /// The system clock, with every positive timer interval 40 times longer, so the usage
+    /// service's 250 ms source bound becomes 10 seconds; zero and infinite intervals pass
+    /// through.
+    /// </summary>
+    private sealed class StretchedTimers : TimeProvider
+    {
+        private const int Factor = 40;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            TimeProvider.System.CreateTimer(callback, state, Stretch(dueTime), Stretch(period));
+
+        private static TimeSpan Stretch(TimeSpan value) =>
+            value > TimeSpan.Zero ? value * Factor : value;
+    }
+
+    /// <summary>
+    /// A source of either kind that answers at once with the counts
+    /// <see cref="SeedOneOfEachAsync"/> would give it: one row this week, and for snapshots one
+    /// waiting and one abandoned retry.
+    /// </summary>
+    private sealed class ReadySource : IAnalyticsUsageProductEventSource, IAnalyticsUsageSnapshotSource
+    {
+        private static readonly DateTimeOffset At = Utc(Now.AddMinutes(-15));
+
+        Task<AnalyticsUsageSourceLoad<AnalyticsUsageProductEventRow>> IAnalyticsUsageProductEventSource.LoadAsync(
+            DateTimeOffset windowStart,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new AnalyticsUsageSourceLoad<AnalyticsUsageProductEventRow>(
+                1, 1, At, [new AnalyticsUsageProductEventRow("value_surface_engaged", "collection_index", "desktop", null, "card_detail", At)]));
+
+        Task<AnalyticsUsageSnapshotLoad> IAnalyticsUsageSnapshotSource.LoadAsync(
+            DateTimeOffset windowStart,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new AnalyticsUsageSnapshotLoad(
+                new AnalyticsUsageSourceLoad<AnalyticsUsageSnapshotRow>(
+                    1, 1, At, [new AnalyticsUsageSnapshotRow("collection_update", DateOnly.FromDateTime(Now), 5, 4, 1, "4.00", At)]),
+                new AnalyticsUsageCaptureRetries(1, 1)));
     }
 
     /// <summary>A source of either kind that always throws.</summary>
