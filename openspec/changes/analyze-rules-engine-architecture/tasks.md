@@ -9,8 +9,8 @@ Status: drafted 2026-11-25 on branch `plan/analyze-rules-engine-architecture`; p
 
 ## 2. Baseline (Orchestrator)
 
-- [ ] 2.1 Create `analysis/README.md` (the deliverable index of design Decision 1 and the refresh rule of design Decision 2) and `analysis/inputs.json` with the pinned integration-branch commit, the seed bundle's SHA-256 and manifest fields, and the library's `RulesContract` values at that commit
-- [ ] 2.2 Record in `analysis/README.md` the state of `surface-card-interactions` and `close-commander-playtest-gaps` (merged or not, and their branch tips) at the pinned commit
+- [x] 2.1 Create `analysis/README.md` (the deliverable index of design Decision 1 and the refresh rule of design Decision 2) and `analysis/inputs.json` with the pinned integration-branch commit, the seed bundle's SHA-256 and manifest fields, and the library's `RulesContract` values at that commit
+- [x] 2.2 Record in `analysis/README.md` the state of `surface-card-interactions` and `close-commander-playtest-gaps` (merged or not, and their branch tips) at the pinned commit
 
 ## 3. Track A: Engine Assessment (D1, Draft D2)
 
