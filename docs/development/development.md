@@ -124,17 +124,18 @@ A clean database has empty catalog tables and reports catalog state `not_ready`.
 
 ### Regenerating The Seed Bundle
 
-`catalog-seed-refresh` is a host-only command that rebuilds a seed bundle from Scryfall. It needs no database. It writes the gzipped cards, `sets_seed.json`, `symbology_seed.json`, and, last, the manifest into `--output`:
+`catalog-seed-refresh` is a host-only command that rebuilds a seed bundle from Scryfall. It needs no database. It writes the gzipped cards, `sets_seed.json`, `symbology_seed.json`, and, last, the manifest into `--output`. Run it from the repository root:
 
 ```bash
 dotnet run --project src/backend/Grimoire.Server --no-launch-profile -- \
-  catalog-seed-refresh --output .tmp/catalog-seed [--from-file <cards.json>] [--update-symbology-copy]
+  catalog-seed-refresh --output "$PWD/.tmp/catalog-seed" [--from-file <cards.json>] [--update-symbology-copy]
 ```
 
+- Give `--output` and `--from-file` as absolute paths. `dotnet run` starts the command in the server project folder, so a relative path resolves against `src/backend/Grimoire.Server`, where `.tmp` is not ignored.
 - `--from-file` reads the cards from a local file instead of downloading `default_cards`; `/sets` and `/symbology` are still fetched. `Catalog:Scryfall:ApiBaseUrl` selects the API host.
 - `--update-symbology-copy` also rewrites the server's embedded `symbology.v1.json` from the new bundle.
 - It exits `0` once written, `1` on failure (event `1555`), and `2` for invalid arguments.
-- Write to a scratch directory, and replace the committed bundle under `src/catalog-seed/mtg` only as a deliberate, reviewed change: the image, `verify`, and the performance corpus all read it.
+- Write to a scratch directory. Replace the committed bundle under `src/catalog-seed/mtg` only in a deliberate, reviewed change, and only with the command's unedited output: the image, `verify`, and the performance corpus all read it.
 - This differs from the console's seed refresh, which reimports the committed bundle through the worker and writes no file.
 
 ### Performance And Evidence Tools
