@@ -201,7 +201,7 @@ D8 answers each area with current state (from D1), options (including what the s
 7. Pending player decisions as first-class state, generalizing `close-commander-playtest-gaps`' `ZoneChoices`.
 8. Turn structure: real steps, combat damage steps, cleanup and hand size.
 9. Objects: tokens, counters, copies, double-faced cards, and new-object identity on zone change.
-10. Card authoring and support at about 31,000 cards: exact-name C# records, a hand-authored data DSL, or an Oracle-text compiler whose output a person reviews and authors as a closed shape; how support stays unsupported-by-default and closed-schema; per-capability coverage tracking linked to rule numbers.
+10. Card authoring and support at about 31,000 cards: exact-name C# records, a hand-authored data DSL, or an Oracle-text compiler whose output a person reviews and authors as a closed shape; how support stays unsupported-by-default and closed-schema; per-capability coverage tracking linked to rule numbers. After the owner's direction at task 8.4 (Resolved Questions), this area recommends an Oracle-text parser. The parser compiles each card into the closed records the engine runs. It also provides an overlay that explains how each part of a card's Oracle text maps to effects, capabilities, and rule numbers. A card's support is defined by the intersection of two kinds of test coverage: parser coverage, and engine coverage of the result when the card is played. Support is still never inferred from Oracle text alone.
 11. State growth and performance: the event list inside state, full-state hashing per step, and incremental options.
 12. Engine versioning under frequent capability changes, and its effect on the playtester's walks.
 13. Testing at scale: per-card scenarios, rule-number-indexed behavior tests, and property tests. Differential testing against a third-party engine is out of scope (Non-Goals). This area also answers the owner's suggestion of 2026-11-27: a local rules reference, possibly parsed into a tree. It says how the existing rules ingestion (decision record 0002) already stores rule numbers and structure without verbatim text, and whether capability anchors and rule-indexed tests should check against that local copy instead of a web page.
@@ -402,6 +402,8 @@ The roadmap may run for a long time, so D8 area 15 answers how progress is track
 - Milestone decks (owner, 2026-11-27): group the roadmap into deck-playability milestones in most-played order, track progress over the long run, and feed implementation results back into the plan. Of the owner's decks, Commander precons, or synthetic staple decks, the owner chose Commander precons. The source was settled later (the next entry) (Decisions 16 and 17).
 - Precon decklist source (owner, 2026-11-27): Wizards' and Moxfield's terms bar agent reads. After an interim read of `mtg.wtf`, the owner chose MTGJSON's MIT-licensed deck files and approved their download (Decision 16).
 - Earlier Wizards page reads (owner, 2026-11-27): before anyone checked Wizards' terms, agents read two MTG Arena engineering articles cited in D3 and the Comprehensive Rules page used for D1's rule-anchor check. Asked whether to keep the work and record the reads or drop the citations, the owner answered: "The rules should be downloaded locally IMO so that they can be referenced with ease... it is also worth considering something like building an AST from it". The work stays as it is, with the reads recorded; the owner's report at task 8.4 confirms this. These reads are a recorded deviation. D8 area 13 answers the suggestion (Decision 9).
+- Card support model (owner, 2026-11-27, at task 8.4, before acceptance): the owner asked for the direction to be revised. Verbatim: "I think we need and even want a parser. It would be a value add to be able to provide an overlay of some kind for the oracle text of a given card that explains how it maps to certain effects and rules. The notion of support should be mapped to test coverage for a card from a parser perspective but intersected with the engine. This ensures we get a parser but also test against the result of playing the card in the engine." D8 area 10, the roadmap, and the draft were revised from task 8.1, and lane R4 reran (Decision 9, area 10).
+- Direction, order, and residual risk (owner, 2026-11-27, task 8.4): the owner accepted the revised D8 and the decision record draft. The owner also accepted the residual risk of the Covered tier, and chose the blend order. The owner found the allowance question unclear, so the orchestrator explained the points scale and kept the recommended allowance of 2 staples per point. Re-plan checkpoints may tune it.
 
 ## Plan Review Evidence
 
@@ -456,6 +458,58 @@ Task numbers in rounds 1 to 6 follow the numbering before the owner's revision o
   - Minor findings, all applied: `regeneration` now needs `remove-from-combat`; `mana-spent-records` excludes the can't-be-countered rider; the adventure rule number is corrected to 716; twelve notes that repeated seven or more words of Oracle text were reworded; the D7 digest is recorded here; the Collector's Edition and the transcription digest are noted in D10; field naming and refusal wording are fixed; D10's wording is fixed.
   - The optional `object-identity` prerequisite for adventures was not added.
   - After the fixes, the results are unchanged except Vampiric Bloodlust (276 points) and Draconic Domination (249 points), plus the deck-first costs of decks 2 and 1. No material feedback remains.
+- **D8 and the decision record draft (tasks 8.1 and 8.2, 2026-11-27):** D8 (`analysis/target-architecture.md`) answers all 15 areas and the Decision 10 fit, and gives a roadmap grouped into milestones M0 to M4. That roadmap had 41 entries before the owner's parser revision and has 43 after it. It presents the staple order, the deck-first order, and a recommended blend. The blend makes Breed Lethality playable at 256 points with 227 staples, and all four decks at 348; adding the 8-point handler registry gives 264 and 356. The maintained home is `scripts/rules-coverage/`, with a new `mtg-rules-capabilities` requirement, "Maintained Staple And Milestone Deck Coverage Tracking". The draft is `analysis/decision-record-draft.md`. Its order sentence and its alternative for the orders not chosen are placeholders until the owner picks at task 8.4.
+- **Lane R4 (task 8.3), three rounds:**
+  - **Round 1.** One independent reviewer re-derived every figure with `node` over the committed JSON. It found 10 material problems:
+    - wrong staple comparisons and game-changer count (R4-1);
+    - threshold figures that dropped the hand placements (R4-2);
+    - entry 3 claimed unchanged walk hashes, though the capability version feeds the bundle digest (R4-3);
+    - AI policy pins missing from entries that change the policy (R4-4);
+    - no stated trade for landing surface before the handler registry (R4-5);
+    - trades missing for most deck-driven moves (R4-6);
+    - two framework changes missing from the draft's `Becomes Current When` (R4-7);
+    - the draft deciding the order ahead of the owner (R4-8);
+    - finish entries hiding a card backlog of about 55 cards each (R4-9);
+    - no rule for seed refreshes in the tracking requirement (R4-10).
+
+    It also found 10 minor problems.
+  - **Fixes.**
+    - Every finding was fixed, and none was disputed.
+    - Surface stays first. The stated trade is about 1 point of throwaway work against re-planning a reviewed change.
+    - Four authoring-only entries (3a, 24a, 28a, 30a) carry the deck backlogs, and a Cards column was added (about 503 cards).
+    - Entries now run one at a time.
+  - **Rounds 2 and 3.** Every finding is closed. Minor findings R4-21 to R4-25 were fixed:
+    - shared cards are credited to the earliest milestone deck;
+    - entries are sequential;
+    - entry 6 tags its own tests;
+    - the draft makes no divided-targets claim;
+    - a checkpoint was added before entry 24, so no more than three changes land between checkpoints.
+
+    Roadmap points, staples, and milestone figures did not change. `check:docs` and `openspec validate --strict` pass. Closeout: no further material findings.
+- **Owner's revision at task 8.4 and lane R4, rounds 4 and 5 (2026-11-27):** before accepting, the owner directed a parser, a rules overlay, and support defined as parser coverage intersected with engine coverage (Resolved Questions, "Card support model"). Tasks 8.1 to 8.3 were reopened.
+  - **D8 revised.** Area 10 now recommends a parser: a versioned Oracle-text compiler that runs when a session's bundle is built, with a round trip and spans. Its three tiers:
+    - Not supported;
+    - Covered, which the readiness gate reads, so a deck is playable when all its cards are Covered;
+    - Verified, required only for the 48 seeded-walk cards.
+
+    Every new grammar production gets a reviewed sample. The overlay is served on a Catalog-owned session route and on the bearer route.
+  - **Roadmap.** The new entries are 3 (`compile-cards-from-oracle-text`), 4a, 4b, and 5a, and cover entries 24a, 28a, and 30a. Structural points rose from 21 to 47. Capability points, staples, and milestones are unchanged.
+  - **Round 4.** It found four material problems:
+    - parser provenance inside the bundle would regenerate every walk on any grammar change (R4-26);
+    - Verified had quietly become the bar for playable (R4-27);
+    - the invariant table claimed "Holds" for a support-model change (R4-28);
+    - the overlay route sat on the wrong surface and had the wrong owner (R4-29).
+
+    It also found nine minor problems.
+  - **Fixes.** All were fixed: provenance moved outside the bundle; playable means Covered; the area 10 invariant row now reads "Changed form, residual risk named", and the owner is asked to accept that residual risk at task 8.4; the route is owned by Catalog.
+  - **Round 5.** It closed every finding and found four new minor problems, R4-39 to R4-42, all fixed:
+    - each cover entry's own plan review decides whether it folds;
+    - the provenance wording is clarified;
+    - the dependency between Catalog and Playtesting is left to entry 5a's plan;
+    - the draft names both routes.
+
+    Closeout: no further material findings.
+- **Owner acceptance and decision record (tasks 8.4 and 8.5, 2026-11-27):** the owner accepted D8 and the draft, accepted the residual risk, and chose the blend with an allowance of 2 (Resolved Questions). `docs/decisions/0005-rules-engine-architecture-direction.md` was written from the accepted draft with `Status: Accepted` and `Current state: Not current`, its links rewritten for its location. Its row was added to `docs/decisions/decision-index.md`.
 - **Deviation, Track B selection (task 5.2):** D3 covers two research engines in the full matrix. It records the license of three more and excludes three other OSI-licensed engines (one agent built on XMage, two dormant toy engines) and forks of covered projects, each with a reason, to stay inside the two-hour time box. Task 5.2's wording would have included every OSI-licensed engine. The deviation is recorded here, not hidden.
 
 <!-- Filled during apply: pinned commits, input digests, performance record, gate statistics, script digests, review lanes R1 to R4, owner gates. -->

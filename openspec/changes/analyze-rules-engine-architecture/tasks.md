@@ -61,11 +61,11 @@ Status: drafted 2026-11-25 on branch `plan/analyze-rules-engine-architecture`; p
 
 ## 8. Track E: Target Architecture And Decision Record (D8, D9)
 
-- [ ] 8.1 Write `analysis/target-architecture.md` (D8): each area of design Decision 9 with current state, options, recommendation, cost, staples unlocked, risks, and invariant check; the fit of design Decision 10; and the ordered roadmap with every field design Decision 9 lists, grouped into the deck milestones of D10, with the staple order and the deck-first order both presented for the owner's pick, placed by its sequencing rule, with a reason wherever the order differs from D7 and the stated trade wherever a capability moves earlier to finish a deck; and area 15, progress tracking and the learning loop, under the rules of design Decision 17
-- [ ] 8.2 Draft decision record 0005 as `analysis/decision-record-draft.md` per design Decision 11
-- [ ] 8.3 Lane R4: independent broad review of D8 and the draft against D1, D3, D7, D10, and the library's invariants; fix and rereview to closure; record
-- [ ] 8.4 Get the owner's acceptance of D8 and the draft. On a rejection, record it and its reason in the draft and let the owner choose: revise (back to task 8.1, then task 8.3 again) or archive as-is; for archive as-is, commit D8, the draft, and tasks 8.1 to 8.4 together and skip task 8.5
-- [ ] 8.5 Write `docs/decisions/0005-rules-engine-architecture-direction.md` from the accepted draft with `Status: Accepted` and `Current state: Not current`, and add its row to `docs/decisions/decision-index.md`; run `pnpm run check:docs` and `pnpm check:naming`; commit D8, D9, and tasks 8.1 to 8.5 together
+- [x] 8.1 Write `analysis/target-architecture.md` (D8): each area of design Decision 9 with current state, options, recommendation, cost, staples unlocked, risks, and invariant check; the fit of design Decision 10; and the ordered roadmap with every field design Decision 9 lists, grouped into the deck milestones of D10, with the staple order and the deck-first order both presented for the owner's pick, placed by its sequencing rule, with a reason wherever the order differs from D7 and the stated trade wherever a capability moves earlier to finish a deck; and area 15, progress tracking and the learning loop, under the rules of design Decision 17
+- [x] 8.2 Draft decision record 0005 as `analysis/decision-record-draft.md` per design Decision 11
+- [x] 8.3 Lane R4: independent broad review of D8 and the draft against D1, D3, D7, D10, and the library's invariants; fix and rereview to closure; record
+- [x] 8.4 Get the owner's acceptance of D8 and the draft. On a rejection, record it and its reason in the draft and let the owner choose: revise (back to task 8.1, then task 8.3 again) or archive as-is; for archive as-is, commit D8, the draft, and tasks 8.1 to 8.4 together and skip task 8.5
+- [x] 8.5 Write `docs/decisions/0005-rules-engine-architecture-direction.md` from the accepted draft with `Status: Accepted` and `Current state: Not current`, and add its row to `docs/decisions/decision-index.md`; run `pnpm run check:docs` and `pnpm check:naming`; commit D8, D9, and tasks 8.1 to 8.5 together
 
 ## 9. Closeout And Archive (Orchestrator)
 
