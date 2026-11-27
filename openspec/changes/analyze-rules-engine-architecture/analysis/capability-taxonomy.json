@@ -1,0 +1,1236 @@
+{
+  "schema": "capability-taxonomy-v1",
+  "capabilities": [
+    {
+      "id": "cap.ability-granting",
+      "kind": "mechanic",
+      "name": "Ability granting",
+      "definition": "Continuous effects that give or remove abilities and keywords on other permanents.",
+      "rules": [
+        "613.1f"
+      ],
+      "prerequisites": [
+        "cap.layer-system"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.alternative-and-additional-costs",
+      "kind": "mechanic",
+      "name": "Alternative and additional costs",
+      "definition": "Paying a cost other than the mana cost, or extra costs such as kicker, on top of it.",
+      "rules": [
+        "118.9",
+        "601.2b"
+      ],
+      "prerequisites": [
+        "cap.cost-model"
+      ],
+      "effort": 5,
+      "present": false
+    },
+    {
+      "id": "cap.attack-taxes",
+      "kind": "mechanic",
+      "name": "Attack taxes",
+      "definition": "Costs that a permanent imposes on attacking, totalled and paid by the attacking player as attackers are declared.",
+      "rules": [
+        "508.1h",
+        "508.1i",
+        "508.1j"
+      ],
+      "prerequisites": [
+        "cap.cost-model"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.basic-casting-and-costs",
+      "kind": "mechanic",
+      "name": "Basic casting and costs",
+      "definition": "Casting a supported spell from hand at its legal timing, paying a fixed mana cost from the pool, and resolving it to the battlefield or graveyard.",
+      "rules": [
+        "601",
+        "202"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.basic-combat-keywords",
+      "kind": "mechanic",
+      "name": "Basic combat keywords",
+      "definition": "Flying, reach, defender, and vigilance in attack and block legality.",
+      "rules": [
+        "702.3",
+        "702.9",
+        "702.17",
+        "702.20"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.bounce",
+      "kind": "mechanic",
+      "name": "Return to hand",
+      "definition": "Returning a target permanent or spell to its owner's hand.",
+      "rules": [
+        "402"
+      ],
+      "prerequisites": [],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.characteristic-model",
+      "kind": "framework",
+      "name": "Characteristic model",
+      "definition": "Types, subtypes, supertypes, colors, and keywords as closed typed sets computed per object, replacing flat flags and free strings.",
+      "rules": [
+        "105",
+        "109.3",
+        "205",
+        "702"
+      ],
+      "prerequisites": [],
+      "effort": 8,
+      "present": false
+    },
+    {
+      "id": "cap.closed-events-with-causes",
+      "kind": "framework",
+      "name": "Closed events with causes",
+      "definition": "Every game event drawn from one published closed set, each carrying the cause that produced it and complete zone-change, damage, and life records.",
+      "rules": [
+        "120",
+        "603.2",
+        "700.1"
+      ],
+      "prerequisites": [],
+      "effort": 8,
+      "present": false
+    },
+    {
+      "id": "cap.commander-sba-zone-choice",
+      "kind": "mechanic",
+      "name": "Commander zone choice after death",
+      "definition": "When a commander dies to lethal damage or zero toughness, its owner chooses command zone or graveyard before anyone acts. This is the only cause that queues the choice today.",
+      "rules": [
+        "903.9a"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.commander-tax",
+      "kind": "mechanic",
+      "name": "Commander tax",
+      "definition": "Casting a commander from the command zone with two generic more for each earlier cast from there.",
+      "rules": [
+        "903.8"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.commander-zone-choice-any-cause",
+      "kind": "mechanic",
+      "name": "Commander zone choice for any cause",
+      "definition": "The owner's command zone choice for a commander put into a graveyard or exile by any cause, such as destroy, exile, counter, sacrifice, or a sweeper, using the pending choice that lethal damage already queues.",
+      "rules": [
+        "903.9a"
+      ],
+      "prerequisites": [],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.commander-zone-replacement",
+      "kind": "mechanic",
+      "name": "Commander zone replacement",
+      "definition": "The owner may put a commander into the command zone instead of its owner's hand or library, from any zone, as a replacement effect.",
+      "rules": [
+        "903.9b"
+      ],
+      "prerequisites": [
+        "cap.replacement-pipeline"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.control-change",
+      "kind": "mechanic",
+      "name": "Control change",
+      "definition": "Gaining or exchanging control of permanents for a duration.",
+      "rules": [
+        "613.1b"
+      ],
+      "prerequisites": [
+        "cap.layer-system"
+      ],
+      "effort": 5,
+      "present": false
+    },
+    {
+      "id": "cap.copying",
+      "kind": "mechanic",
+      "name": "Copying",
+      "definition": "Copies of permanents and spells, including token copies, using copiable values.",
+      "rules": [
+        "707"
+      ],
+      "prerequisites": [
+        "cap.layer-system",
+        "cap.tokens"
+      ],
+      "effort": 8,
+      "present": false
+    },
+    {
+      "id": "cap.cost-model",
+      "kind": "framework",
+      "name": "Cost model",
+      "definition": "Costs as a list of typed parts (mana, tap, untap, sacrifice, discard, exile, life, remove counters) with choices made and paid in rules order.",
+      "rules": [
+        "118",
+        "601.2f",
+        "601.2h",
+        "602.2"
+      ],
+      "prerequisites": [],
+      "effort": 8,
+      "present": false
+    },
+    {
+      "id": "cap.counters",
+      "kind": "mechanic",
+      "name": "Counters",
+      "definition": "Counters on permanents and players, including +1/+1 and -1/-1 counters and their annihilation, and effects that add or remove them.",
+      "rules": [
+        "122"
+      ],
+      "prerequisites": [
+        "cap.layer-system"
+      ],
+      "effort": 8,
+      "present": false
+    },
+    {
+      "id": "cap.counterspells",
+      "kind": "mechanic",
+      "name": "Counterspells",
+      "definition": "Countering a target spell, which leaves the stack for its owner's graveyard.",
+      "rules": [
+        "701"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.deathtouch",
+      "kind": "mechanic",
+      "name": "Deathtouch",
+      "definition": "Any damage from a deathtouch source is lethal to a creature.",
+      "rules": [
+        "702.2"
+      ],
+      "prerequisites": [],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.delayed-triggers",
+      "kind": "framework",
+      "name": "Delayed triggers",
+      "definition": "Triggered abilities created by a resolving effect that fire once at a later event or step.",
+      "rules": [
+        "603.7"
+      ],
+      "prerequisites": [
+        "cap.trigger-system"
+      ],
+      "effort": 5,
+      "present": false
+    },
+    {
+      "id": "cap.direct-damage",
+      "kind": "mechanic",
+      "name": "Direct damage",
+      "definition": "A fixed amount of damage to any target, player or creature.",
+      "rules": [
+        "120"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.discard-effects",
+      "kind": "mechanic",
+      "name": "Discard effects",
+      "definition": "Effects that make a player discard, by their own choice, at random, or by the caster's choice.",
+      "rules": [
+        "701"
+      ],
+      "prerequisites": [
+        "cap.pending-decisions"
+      ],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.divided-effects",
+      "kind": "mechanic",
+      "name": "Divided effects",
+      "definition": "Damage or counters divided among targets as the caster chooses.",
+      "rules": [
+        "601.2d"
+      ],
+      "prerequisites": [
+        "cap.multi-target"
+      ],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.double-faced-cards",
+      "kind": "mechanic",
+      "name": "Double-faced cards",
+      "definition": "Transforming and modal double-faced cards with per-face characteristics.",
+      "rules": [
+        "712"
+      ],
+      "prerequisites": [
+        "cap.characteristic-model",
+        "cap.object-identity"
+      ],
+      "effort": 8,
+      "present": false
+    },
+    {
+      "id": "cap.edicts",
+      "kind": "mechanic",
+      "name": "Edicts",
+      "definition": "Effects that make a player other than the controller sacrifice a permanent of that player's choice, such as each opponent sacrificing a creature.",
+      "rules": [
+        "701.21"
+      ],
+      "prerequisites": [
+        "cap.pending-decisions"
+      ],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.effect-handler-registry",
+      "kind": "framework",
+      "name": "Effect handler registry",
+      "definition": "One handler per effect kind that owns its schema check, execution, targeting, name, and signature, replacing the parallel per-kind switches.",
+      "rules": [
+        "608.2",
+        "609"
+      ],
+      "prerequisites": [],
+      "effort": 8,
+      "present": false
+    },
+    {
+      "id": "cap.enters-tapped-lands",
+      "kind": "mechanic",
+      "name": "Enters-tapped lands",
+      "definition": "Lands that enter tapped always or unless a stated condition holds, including reveal and life-payment choices.",
+      "rules": [
+        "305",
+        "614.1c"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.equipment",
+      "kind": "mechanic",
+      "name": "Equipment",
+      "definition": "Equipment that attaches to a creature its controller controls by a sorcery-speed activated ability targeting that creature, and stays on the battlefield when the creature leaves.",
+      "rules": [
+        "301.5",
+        "702.6"
+      ],
+      "prerequisites": [],
+      "effort": 5,
+      "present": false
+    },
+    {
+      "id": "cap.extra-land-drops",
+      "kind": "mechanic",
+      "name": "Extra land drops",
+      "definition": "Effects that let a player play additional lands each turn.",
+      "rules": [
+        "305.2"
+      ],
+      "prerequisites": [],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.extra-turns-and-phases",
+      "kind": "mechanic",
+      "name": "Extra turns and phases",
+      "definition": "Extra turns, extra combat phases, and skipped steps.",
+      "rules": [
+        "500.7",
+        "500.8"
+      ],
+      "prerequisites": [
+        "cap.turn-structure"
+      ],
+      "effort": 5,
+      "present": false
+    },
+    {
+      "id": "cap.first-and-double-strike",
+      "kind": "mechanic",
+      "name": "First strike and double strike",
+      "definition": "A first combat damage step for creatures with first strike or double strike.",
+      "rules": [
+        "702.4",
+        "702.7",
+        "510.4"
+      ],
+      "prerequisites": [
+        "cap.turn-structure"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.fixed-card-draw",
+      "kind": "mechanic",
+      "name": "Fixed card draw",
+      "definition": "Drawing a fixed or X number of cards for the controller or a target player, with fixed life loss for the controller.",
+      "rules": [
+        "121"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.flash-and-timing-permissions",
+      "kind": "mechanic",
+      "name": "Flash and timing permissions",
+      "definition": "Casting at instant speed through flash or a granted permission.",
+      "rules": [
+        "702.8",
+        "307.1"
+      ],
+      "prerequisites": [],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.flicker",
+      "kind": "mechanic",
+      "name": "Flicker",
+      "definition": "Exiling a permanent and returning it to the battlefield as a new object with no memory of the old one, with its entry triggers checked on return.",
+      "rules": [
+        "400.7",
+        "603.6a"
+      ],
+      "prerequisites": [
+        "cap.object-identity"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.format-boundary",
+      "kind": "framework",
+      "name": "Format boundary",
+      "definition": "Format rules (seats, life, hand size, mulligans, deck and zone rules, commander rules) behind one format definition instead of constants spread through the engine.",
+      "rules": [
+        "100.2",
+        "103",
+        "903"
+      ],
+      "prerequisites": [],
+      "effort": 8,
+      "present": false
+    },
+    {
+      "id": "cap.general-activated-abilities",
+      "kind": "mechanic",
+      "name": "General activated abilities",
+      "definition": "Activated abilities whose effects are any supported effect kind with any supported target.",
+      "rules": [
+        "602"
+      ],
+      "prerequisites": [
+        "cap.target-model"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.general-cost-reduction",
+      "kind": "mechanic",
+      "name": "General cost reduction",
+      "definition": "Cost reductions and increases by card type, color, or condition, for any spell or ability.",
+      "rules": [
+        "601.2f"
+      ],
+      "prerequisites": [
+        "cap.characteristic-model"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.general-sweepers",
+      "kind": "mechanic",
+      "name": "General sweepers",
+      "definition": "Mass destroy, exile, return-to-hand, or damage over any characteristic scope, such as all nonland permanents.",
+      "rules": [
+        "701"
+      ],
+      "prerequisites": [],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.graveyard-recursion",
+      "kind": "mechanic",
+      "name": "Graveyard recursion",
+      "definition": "Returning a card from a graveyard to hand or the battlefield: targeted, chosen as the spell or ability is put on the stack, or untargeted, chosen on resolution.",
+      "rules": [
+        "404",
+        "608.2d"
+      ],
+      "prerequisites": [],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.haste",
+      "kind": "mechanic",
+      "name": "Haste",
+      "definition": "A creature that can attack and use tap abilities despite summoning sickness.",
+      "rules": [
+        "702.10"
+      ],
+      "prerequisites": [],
+      "effort": 1,
+      "present": false
+    },
+    {
+      "id": "cap.hexproof-and-ward",
+      "kind": "mechanic",
+      "name": "Hexproof and ward",
+      "definition": "Targeting restrictions from hexproof and shroud, and ward's trigger that counters a spell or ability targeting the permanent. The unless-paid choice inside ward belongs to cap.unless-pays-choices.",
+      "rules": [
+        "702.11",
+        "702.18",
+        "702.21"
+      ],
+      "prerequisites": [
+        "cap.target-model",
+        "cap.trigger-system",
+        "cap.unless-pays-choices"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.indestructible",
+      "kind": "mechanic",
+      "name": "Indestructible",
+      "definition": "Permanents that destroy effects and lethal damage do not destroy.",
+      "rules": [
+        "702.12"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.layer-system",
+      "kind": "framework",
+      "name": "Layer system",
+      "definition": "Continuous effects applied in layer order with timestamps and dependencies to compute each object's current characteristics, each effect carrying a duration (static, until end of turn, or while a condition holds) that removes it when the duration ends.",
+      "rules": [
+        "611",
+        "613"
+      ],
+      "prerequisites": [
+        "cap.characteristic-model",
+        "cap.object-identity"
+      ],
+      "effort": 13,
+      "present": false
+    },
+    {
+      "id": "cap.leaves-battlefield-triggers",
+      "kind": "mechanic",
+      "name": "Leaves-the-battlefield triggers",
+      "definition": "Dies and leaves-the-battlefield triggers that look back at the object as it last existed.",
+      "rules": [
+        "603.6c",
+        "603.10"
+      ],
+      "prerequisites": [
+        "cap.object-identity",
+        "cap.trigger-system"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.library-manipulation",
+      "kind": "mechanic",
+      "name": "Library manipulation",
+      "definition": "Scry more than 1, surveil, mill, and look-at-the-top effects that put cards in a chosen order.",
+      "rules": [
+        "401",
+        "701"
+      ],
+      "prerequisites": [
+        "cap.pending-decisions"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.library-search-to-battlefield",
+      "kind": "mechanic",
+      "name": "Library search to battlefield",
+      "definition": "Searching the library for a basic land or a land of listed subtypes and putting it onto the battlefield, then shuffling.",
+      "rules": [
+        "401"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.life-gain-and-loss-effects",
+      "kind": "mechanic",
+      "name": "Life gain and loss effects",
+      "definition": "Gaining life, and making a target player or each opponent lose life, by fixed or counted amounts.",
+      "rules": [
+        "119"
+      ],
+      "prerequisites": [],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.lifelink",
+      "kind": "mechanic",
+      "name": "Lifelink",
+      "definition": "Damage dealt by a lifelink source also gains its controller that much life.",
+      "rules": [
+        "702.15"
+      ],
+      "prerequisites": [],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.mana-abilities",
+      "kind": "mechanic",
+      "name": "Mana abilities",
+      "definition": "Tap abilities that add fixed, chosen, commander-identity, or opponent-land mana, with optional mana cost, life cost, restriction, or self-damage.",
+      "rules": [
+        "605",
+        "106"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.mana-cost-symbols",
+      "kind": "mechanic",
+      "name": "Hybrid, Phyrexian, and snow mana",
+      "definition": "Mana costs with hybrid, Phyrexian, and snow symbols, in casting and activation costs.",
+      "rules": [
+        "107.4",
+        "202"
+      ],
+      "prerequisites": [],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.mana-from-effects",
+      "kind": "mechanic",
+      "name": "Mana from effects",
+      "definition": "An effect that adds mana when a spell or a non-mana ability resolves, such as a ritual. The beginning-of-phase trigger form also needs cap.phase-and-step-triggers.",
+      "rules": [
+        "106.3"
+      ],
+      "prerequisites": [],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.mana-replacement",
+      "kind": "mechanic",
+      "name": "Mana replacement",
+      "definition": "Replacement effects that change how much mana, or which mana, a source produces, such as twice or three times as much.",
+      "rules": [
+        "106",
+        "614.1a"
+      ],
+      "prerequisites": [
+        "cap.replacement-pipeline"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.menace",
+      "kind": "mechanic",
+      "name": "Menace",
+      "definition": "A creature that can be blocked only by two or more creatures.",
+      "rules": [
+        "702.111"
+      ],
+      "prerequisites": [
+        "cap.multiple-blockers"
+      ],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.modal-spells",
+      "kind": "mechanic",
+      "name": "Modal spells",
+      "definition": "Choosing one or more modes when a spell or ability is put on the stack.",
+      "rules": [
+        "700.2"
+      ],
+      "prerequisites": [
+        "cap.target-model"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.monarch",
+      "kind": "mechanic",
+      "name": "Monarch",
+      "definition": "The monarch designation: one player holds it at a time, draws a card at the beginning of their end step, and loses it to a player whose creature deals them combat damage; if the monarch leaves the game, the designation passes to the active player, or to the next player in turn order if the leaving player was active.",
+      "rules": [
+        "726"
+      ],
+      "prerequisites": [
+        "cap.phase-and-step-triggers"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.multi-target",
+      "kind": "mechanic",
+      "name": "Multiple targets",
+      "definition": "Several target requirements on one spell or ability, or one requirement with a count or any number, choosing distinct targets and resolving against those still legal.",
+      "rules": [
+        "115",
+        "601.2c",
+        "608.2b"
+      ],
+      "prerequisites": [
+        "cap.target-model"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.multiple-blockers",
+      "kind": "mechanic",
+      "name": "Multiple blockers",
+      "definition": "Several creatures blocking one attacker, with the attacker's controller dividing its damage.",
+      "rules": [
+        "509.1a",
+        "510.1c"
+      ],
+      "prerequisites": [],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.object-identity",
+      "kind": "framework",
+      "name": "Object identity across zones",
+      "definition": "A zone change makes a new object with a new identity and timestamp, with look-back to the old object where the rules allow it.",
+      "rules": [
+        "400.7",
+        "613.7"
+      ],
+      "prerequisites": [],
+      "effort": 8,
+      "present": false
+    },
+    {
+      "id": "cap.pending-decisions",
+      "kind": "framework",
+      "name": "Pending player decisions",
+      "definition": "Mid-resolution and turn-based choices held as first-class pending state, ordered in APNAP order, generalizing the commander zone choice.",
+      "rules": [
+        "101.4",
+        "608.2d"
+      ],
+      "prerequisites": [],
+      "effort": 8,
+      "present": false
+    },
+    {
+      "id": "cap.phase-and-step-triggers",
+      "kind": "mechanic",
+      "name": "Phase and step triggers",
+      "definition": "Triggers at the beginning of an upkeep, draw step, combat, or end step.",
+      "rules": [
+        "503.1",
+        "513.1"
+      ],
+      "prerequisites": [
+        "cap.trigger-system",
+        "cap.turn-structure"
+      ],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.phasing",
+      "kind": "mechanic",
+      "name": "Phasing",
+      "definition": "Permanents phasing out and in: while phased out they are treated as though they do not exist, attachments phase with them, and they phase in during their controller's untap step.",
+      "rules": [
+        "702.26"
+      ],
+      "prerequisites": [
+        "cap.turn-structure"
+      ],
+      "effort": 5,
+      "present": false
+    },
+    {
+      "id": "cap.planeswalkers",
+      "kind": "mechanic",
+      "name": "Planeswalkers",
+      "definition": "Loyalty abilities once per turn at sorcery speed, loyalty counters, and attacking and damaging planeswalkers.",
+      "rules": [
+        "306",
+        "606"
+      ],
+      "prerequisites": [
+        "cap.counters",
+        "cap.turn-structure"
+      ],
+      "effort": 8,
+      "present": false
+    },
+    {
+      "id": "cap.play-from-exile",
+      "kind": "mechanic",
+      "name": "Playing from exile",
+      "definition": "Permission to play or cast exiled cards for a duration, such as impulse draw.",
+      "rules": [
+        "406",
+        "601.2"
+      ],
+      "prerequisites": [
+        "cap.object-identity",
+        "cap.turn-structure"
+      ],
+      "effort": 5,
+      "present": false
+    },
+    {
+      "id": "cap.protection",
+      "kind": "mechanic",
+      "name": "Protection",
+      "definition": "Protection from a quality: no damage, enchanting or equipping, blocking, or targeting by sources with it.",
+      "rules": [
+        "702.16"
+      ],
+      "prerequisites": [
+        "cap.replacement-pipeline",
+        "cap.target-model"
+      ],
+      "effort": 5,
+      "present": false
+    },
+    {
+      "id": "cap.replacement-pipeline",
+      "kind": "framework",
+      "name": "Replacement and prevention pipeline",
+      "definition": "Every event passes through applicable replacement and prevention effects, with the affected player or controller choosing the order.",
+      "rules": [
+        "614",
+        "615",
+        "616"
+      ],
+      "prerequisites": [
+        "cap.closed-events-with-causes",
+        "cap.object-identity",
+        "cap.pending-decisions"
+      ],
+      "effort": 21,
+      "present": false
+    },
+    {
+      "id": "cap.restrictions",
+      "kind": "mechanic",
+      "name": "Restrictions",
+      "definition": "Static abilities of permanents saying a permanent or player cannot attack, block, cast, or activate, checked where each action is legal.",
+      "rules": [
+        "508.1c",
+        "509.1b"
+      ],
+      "prerequisites": [],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.sacrifice-outlets",
+      "kind": "mechanic",
+      "name": "Sacrifice outlets",
+      "definition": "Costs that sacrifice a permanent other than the source, chosen by the paying player as the cost is paid.",
+      "rules": [
+        "701.21"
+      ],
+      "prerequisites": [
+        "cap.cost-model"
+      ],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.sacrifice-self-mana-cost",
+      "kind": "mechanic",
+      "name": "Sacrifice-self mana cost",
+      "definition": "A mana ability whose cost sacrifices its own source, such as Treasure or Lotus Petal, added to today's mana-ability cost record and payment path.",
+      "rules": [
+        "605.1a",
+        "701.21"
+      ],
+      "prerequisites": [],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.sagas",
+      "kind": "mechanic",
+      "name": "Sagas",
+      "definition": "Lore counters added each precombat main phase and chapter abilities that trigger from them.",
+      "rules": [
+        "715"
+      ],
+      "prerequisites": [
+        "cap.counters",
+        "cap.trigger-system"
+      ],
+      "effort": 5,
+      "present": false
+    },
+    {
+      "id": "cap.scoped-cost-reduction",
+      "kind": "mechanic",
+      "name": "Scoped cost reduction",
+      "definition": "Static reductions of generic mana for the controller's artifact or Aura spells.",
+      "rules": [
+        "601.2f"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.self-entry-triggers",
+      "kind": "mechanic",
+      "name": "Self entry triggers",
+      "definition": "A permanent's own enters-the-battlefield trigger that draws a fixed number, scries 1, or exiles a target player's graveyard.",
+      "rules": [
+        "603.6a"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.simple-activated-abilities",
+      "kind": "mechanic",
+      "name": "Simple activated abilities",
+      "definition": "Battlefield or hand abilities with tap, mana, life, sacrifice-self, or discard-self costs that draw, scry 1, search for a land, or untap a target artifact.",
+      "rules": [
+        "602"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.simple-auras",
+      "kind": "mechanic",
+      "name": "Simple Auras",
+      "definition": "Auras that enchant a creature and give it a static power, toughness, or basic keyword change.",
+      "rules": [
+        "303.4"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.single-target-destroy-and-exile",
+      "kind": "mechanic",
+      "name": "Single-target destroy and exile",
+      "definition": "Destroying a target creature or artifact, enchantment, or planeswalker, or exiling a target creature or nonland permanent.",
+      "rules": [
+        "701"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.split-and-adventure-cards",
+      "kind": "mechanic",
+      "name": "Split and adventure cards",
+      "definition": "Split cards and adventurer cards with a second castable characteristic set.",
+      "rules": [
+        "709",
+        "716"
+      ],
+      "prerequisites": [
+        "cap.characteristic-model"
+      ],
+      "effort": 5,
+      "present": false
+    },
+    {
+      "id": "cap.stack-and-priority",
+      "kind": "framework",
+      "name": "Stack and priority",
+      "definition": "A last-in, first-out stack with priority passed in APNAP order; a full round of passes resolves the top item or advances the step.",
+      "rules": [
+        "117",
+        "405",
+        "608"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.state-based-actions",
+      "kind": "framework",
+      "name": "State-based actions",
+      "definition": "Checks run before priority that kill lethally damaged or zero-toughness creatures, end players at zero life or after an empty-library draw, and detach illegal attachments.",
+      "rules": [
+        "704"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.static-anthems",
+      "kind": "mechanic",
+      "name": "Static anthems",
+      "definition": "Static power and toughness changes to a set of permanents, such as creatures you control.",
+      "rules": [
+        "604",
+        "613.4c"
+      ],
+      "prerequisites": [
+        "cap.layer-system"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.sweepers",
+      "kind": "mechanic",
+      "name": "Sweepers",
+      "definition": "Destroying all creatures or all unenchanted creatures, or damaging each creature by the creature count.",
+      "rules": [
+        "701"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
+      "id": "cap.target-model",
+      "kind": "framework",
+      "name": "Target model",
+      "definition": "One target requirement per effect, with its kind, legality filter, and recheck on resolution, held in one place instead of the duplicated kind maps. It still allows one target per requirement; several targets belong to cap.multi-target.",
+      "rules": [
+        "115",
+        "601.2c",
+        "608.2b"
+      ],
+      "prerequisites": [],
+      "effort": 8,
+      "present": false
+    },
+    {
+      "id": "cap.tokens",
+      "kind": "mechanic",
+      "name": "Tokens",
+      "definition": "Creating token permanents with defined characteristics, which cease to exist outside the battlefield.",
+      "rules": [
+        "111"
+      ],
+      "prerequisites": [
+        "cap.characteristic-model",
+        "cap.object-identity"
+      ],
+      "effort": 5,
+      "present": false
+    },
+    {
+      "id": "cap.trample",
+      "kind": "mechanic",
+      "name": "Trample",
+      "definition": "Excess combat damage from a blocked trampler, beyond lethal damage to its blocker, assigned to the player it attacked. Dividing among several blockers belongs to cap.multiple-blockers.",
+      "rules": [
+        "702.19"
+      ],
+      "prerequisites": [],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.trigger-system",
+      "kind": "framework",
+      "name": "Trigger system",
+      "definition": "Triggered abilities that listen for closed events from any source, wait until a player would receive priority, and go on the stack in APNAP order.",
+      "rules": [
+        "603"
+      ],
+      "prerequisites": [
+        "cap.closed-events-with-causes",
+        "cap.pending-decisions"
+      ],
+      "effort": 13,
+      "present": false
+    },
+    {
+      "id": "cap.triggered-mana-abilities",
+      "kind": "mechanic",
+      "name": "Triggered mana abilities",
+      "definition": "Triggered abilities that add mana when a mana ability is activated, such as extra mana whenever a land is tapped for mana, resolving at once without the stack.",
+      "rules": [
+        "605.1b",
+        "605.4a"
+      ],
+      "prerequisites": [
+        "cap.trigger-system"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.turn-structure",
+      "kind": "framework",
+      "name": "Full turn structure",
+      "definition": "Every step of the turn modeled: untap, the combat steps with priority, end of combat, and the cleanup step with hand-size discard and marked-damage removal. It marks when the turn ends; ending each effect's duration belongs to cap.layer-system.",
+      "rules": [
+        "500",
+        "502",
+        "507",
+        "510",
+        "511",
+        "514"
+      ],
+      "prerequisites": [],
+      "effort": 8,
+      "present": false
+    },
+    {
+      "id": "cap.tutor-to-hand",
+      "kind": "mechanic",
+      "name": "Library search to hand",
+      "definition": "Searching the library for any card or a card with a stated quality and putting it into hand.",
+      "rules": [
+        "401",
+        "701"
+      ],
+      "prerequisites": [],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.type-changing",
+      "kind": "mechanic",
+      "name": "Type changing",
+      "definition": "Continuous effects that add or change card types and subtypes, such as making a permanent a creature.",
+      "rules": [
+        "613.1d"
+      ],
+      "prerequisites": [
+        "cap.layer-system"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.unless-pays-choices",
+      "kind": "mechanic",
+      "name": "Unless-a-player-pays choices",
+      "definition": "Effects that happen unless a player other than the controller pays a cost, with that player deciding on resolution whether to pay, such as punisher triggers and soft counterspells.",
+      "rules": [
+        "118.12",
+        "608.2d"
+      ],
+      "prerequisites": [
+        "cap.cost-model",
+        "cap.pending-decisions"
+      ],
+      "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.until-end-of-turn-effects",
+      "kind": "mechanic",
+      "name": "Until-end-of-turn effects",
+      "definition": "Spell and ability effect records that create a power, toughness, or keyword change lasting until end of turn. The duration and its expiry belong to cap.layer-system and cap.turn-structure.",
+      "rules": [
+        "514.2",
+        "611.2a"
+      ],
+      "prerequisites": [
+        "cap.layer-system",
+        "cap.turn-structure"
+      ],
+      "effort": 2,
+      "present": false
+    },
+    {
+      "id": "cap.x-costs",
+      "kind": "mechanic",
+      "name": "X costs",
+      "definition": "Any spell or ability whose cost and effect use a chosen X, beyond today's X draw.",
+      "rules": [
+        "107.3",
+        "601.2f"
+      ],
+      "prerequisites": [],
+      "effort": 2,
+      "present": false
+    }
+  ]
+}
