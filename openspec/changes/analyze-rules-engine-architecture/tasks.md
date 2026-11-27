@@ -14,12 +14,12 @@ Status: drafted 2026-11-25 on branch `plan/analyze-rules-engine-architecture`; p
 
 ## 3. Track A: Engine Assessment (D1, Draft D2)
 
-- [ ] 3.1 Write one section of `analysis/engine-assessment.md` per topic in "Repo-grounded engine assessment", including format and variant modeling, each citing files and lines or members at the pinned commit as code-formatted paths, and confirming or correcting every lead in design Context
-- [ ] 3.2 Add the touch-point table and the strain ranking of design Decision 3
-- [ ] 3.3 Run the explicit performance command of design Decision 3 on an idle machine and record machine, runtime, repetitions, percentiles, and budget margins; add the growth projection
-- [ ] 3.4 Draft `analysis/capability-taxonomy.json` (D2) from the starting list in design Decision 7: IDs, definitions in Grimoire's own words, rule numbers, prerequisites, efforts on the design Decision 8 scale (each assuming its prerequisites exist), and present-today flags; record every addition, split, or removal with its reason in D1
-- [ ] 3.5 If a change named in task 2.2 merges before task 3.6, the orchestrator merges the integration branch into this branch, Track A re-reads the affected sections at the new commit (design Decision 2), and the orchestrator updates `analysis/inputs.json`
-- [ ] 3.6 Lane R1: independent review of D1, the performance record, and draft D2 (design Decision 14); fix and rereview to closure; record in design Implementation Evidence; commit D1, draft D2, and tasks 3.1 to 3.6 together
+- [x] 3.1 Write one section of `analysis/engine-assessment.md` per topic in "Repo-grounded engine assessment", including format and variant modeling, each citing files and lines or members at the pinned commit as code-formatted paths, and confirming or correcting every lead in design Context
+- [x] 3.2 Add the touch-point table and the strain ranking of design Decision 3
+- [x] 3.3 Run the explicit performance command of design Decision 3 on an idle machine and record machine, runtime, repetitions, percentiles, and budget margins; add the growth projection
+- [x] 3.4 Draft `analysis/capability-taxonomy.json` (D2) from the starting list in design Decision 7: IDs, definitions in Grimoire's own words, rule numbers, prerequisites, efforts on the design Decision 8 scale (each assuming its prerequisites exist), and present-today flags; record every addition, split, or removal with its reason in D1
+- [x] 3.5 If a change named in task 2.2 merges before task 3.6, the orchestrator merges the integration branch into this branch, Track A re-reads the affected sections at the new commit (design Decision 2), and the orchestrator updates `analysis/inputs.json` (not triggered: `close-commander-playtest-gaps` had merged before the pin, and `surface-card-interactions` had not merged by task 3.6; the seed-refresh merge left the rules library and its tests unchanged)
+- [x] 3.6 Lane R1: independent review of D1, the performance record, and draft D2 (design Decision 14); fix and rereview to closure; record in design Implementation Evidence; commit D1, draft D2, and tasks 3.1 to 3.6 together
 
 ## 4. Track C: Staple-Source Gate (D4, D6 Gate Mode)
 
