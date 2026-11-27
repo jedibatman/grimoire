@@ -1,11 +1,15 @@
 #!/usr/bin/env node
-// Evidence tooling for the analyze-rules-engine-architecture change (design Decisions 5, 6, and 8).
+// Evidence tooling for the analyze-rules-engine-architecture change (design Decisions 5, 6, 8, and 16).
 // Node built-ins only. Every path is an argument. Not wired into package.json or CI.
 //
 //   node staple-coverage.mjs gate    --seed <seed.json.gz> [--sample <sample.txt>] --out <result.json>
 //   node staple-coverage.mjs extract --seed <seed.json.gz> --variant V1|V2 --coverage <report.json> --out <staple-support.json>
 //   node staple-coverage.mjs rank    --inputs <inputs.json> --seed <seed.json.gz> --manifest <manifest.json> --support <staple-support.json>
 //                                    --taxonomy <capability-taxonomy.json> --map <staple-capability-map.json> --out <staple-coverage.json>
+//   node staple-coverage.mjs deck-extract --inputs <inputs.json> --seed <seed.json.gz> --coverage <report.json> --decklist <DeckList.json>
+//                                    --decks <deck1.json,deck2.json,...> --out-decks <milestone-decks.json> --out-support <deck-support.json>
+//   node staple-coverage.mjs deck    (the rank arguments, without --out) --decks <milestone-decks.json> --deck-support <deck-support.json>
+//                                    --deck-map <deck-capability-map.json> --out <deck-milestones.json>
 
 import { createReadStream, readFileSync, writeFileSync } from "node:fs";
 import { createGunzip } from "node:zlib";
@@ -462,8 +466,8 @@ const CURVE_POINTS = [50, 100, 150, 200, 250, 300];
 
 function checkDigest(label, path, expected) {
   const actual = sha256File(path);
-  if (!expected) throw new Error(`refusing to rank: analysis/inputs.json pins no digest for ${label}`);
-  if (actual !== expected) throw new Error(`refusing to rank: ${label} digest ${actual} differs from pinned ${expected}`);
+  if (!expected) throw new Error(`refusing: analysis/inputs.json pins no digest for ${label}`);
+  if (actual !== expected) throw new Error(`refusing: ${label} digest ${actual} differs from pinned ${expected}`);
 }
 
 function checkTaxonomy(taxonomy) {
@@ -488,8 +492,8 @@ function checkTaxonomy(taxonomy) {
 
 // Greedy ranking of design Decision 8. `weight` maps an Oracle ID to its gain weight and
 // `effortOf` maps a capability to its effort in this run.
-function rankRun(staples, byId, effortOf, weight) {
-  const done = new Set([...byId.values()].filter((c) => c.present).map((c) => c.id));
+function rankRun(staples, byId, effortOf, weight, initialDone = null) {
+  const done = new Set(initialDone ?? [...byId.values()].filter((c) => c.present).map((c) => c.id));
   const closure = (ids) => {
     const out = new Set();
     const add = (id) => {
@@ -572,8 +576,9 @@ function curveOf(run) {
   });
 }
 
-async function rank(args) {
-  need(args, "inputs", "seed", "manifest", "support", "taxonomy", "map", "out");
+async function rank(args, options = {}) {
+  need(args, "inputs", "seed", "manifest", "support", "taxonomy", "map");
+  if (!options.returnState) need(args, "out");
   const inputs = JSON.parse(readFileSync(args.inputs, "utf8"));
   checkDigest("seed", args.seed, inputs.seed?.sha256);
   checkDigest("seed manifest", args.manifest, inputs.seed?.manifestSha256);
@@ -662,6 +667,7 @@ async function rank(args) {
   const demand = new Map();
   for (const s of staples) for (const id of absentClosure(s.requires)) demand.set(id, (demand.get(id) ?? 0) + 1);
 
+  if (options.returnState) return { staples, byId, effort, runs, mapById };
   const out = {
     inputs: {
       acceptedVariant: inputs.acceptedVariant,
@@ -688,10 +694,290 @@ async function rank(args) {
   writeFileSync(args.out, stableStringify(out));
 }
 
+// ---------- deck-extract ----------
+
+// Seed layouts that are never cards a deck can hold (design Decision 16).
+const NON_DECK_LAYOUTS = new Set(["token", "double_faced_token", "art_series", "emblem", "planar", "scheme", "vanguard"]);
+
+// Every deck-eligible seed card by Oracle ID: not a token-like layout, and Commander legality
+// "legal" or "banned". Basic lands and unranked cards are included.
+async function loadDeckCards(seedPath) {
+  const byOracle = new Map();
+  for await (const card of streamCards(seedPath)) {
+    if (NON_DECK_LAYOUTS.has(card.layout)) continue;
+    const legality = card.legalities?.commander;
+    if (legality !== "legal" && legality !== "banned") continue;
+    const oracleId = card.oracle_id ?? card.card_faces?.[0]?.oracle_id;
+    if (!oracleId || byOracle.has(oracleId)) continue;
+    byOracle.set(oracleId, {
+      oracleId,
+      name: card.name,
+      faceNames: (card.card_faces ?? []).map((f) => f.name),
+      legality,
+      identity: identityKey(card.color_identity),
+      commanderCandidate: isCommanderCandidate(card),
+    });
+  }
+  return byOracle;
+}
+
+async function deckExtract(args) {
+  need(args, "inputs", "seed", "coverage", "decklist", "decks", "out-decks", "out-support");
+  const inputs = JSON.parse(readFileSync(args.inputs, "utf8"));
+  checkDigest("seed", args.seed, inputs.seed?.sha256);
+  checkDigest("coverage report", args.coverage, inputs.coverageReport?.sha256);
+  checkDigest("MTGJSON deck index", args.decklist, inputs.precons?.deckList?.sha256);
+  const deckPaths = args.decks.split(",");
+  const pinned = inputs.precons?.decks ?? [];
+  if (pinned.length !== deckPaths.length) throw new Error("refusing: the deck files differ in number from analysis/inputs.json");
+  deckPaths.forEach((path, i) => checkDigest(`deck file ${pinned[i].fileName}`, path, pinned[i].sha256));
+
+  const report = JSON.parse(readFileSync(args.coverage, "utf8"));
+  const unsupported = unsupportedIndex(report);
+  const seedCards = await loadDeckCards(args.seed);
+  const index = JSON.parse(readFileSync(args.decklist, "utf8")).data;
+
+  const decks = [];
+  const identities = new Set();
+  deckPaths.forEach((path, i) => {
+    const data = JSON.parse(readFileSync(path, "utf8")).data;
+    const fileName = pinned[i].fileName;
+    const listed = index.find((d) => d.fileName === fileName);
+    if (!listed || listed.name !== data.name || listed.code !== data.code) throw new Error(`refusing: ${fileName} is not in the deck index as named`);
+    const counts = new Map();
+    const unresolved = [];
+    const resolve = (card) => {
+      const oracleId = card.identifiers?.scryfallOracleId;
+      const seed = oracleId && seedCards.get(oracleId);
+      if (!seed) return unresolved.push({ name: card.name, reason: "no deck-eligible seed card has this Oracle ID" }), null;
+      if (seed.name !== card.name && !seed.faceNames.includes(card.name))
+        return unresolved.push({ name: card.name, reason: `name differs from the seed's ${seed.name}` }), null;
+      counts.set(oracleId, (counts.get(oracleId) ?? 0) + card.count);
+      return seed;
+    };
+    const commanders = data.commander.map(resolve).filter(Boolean);
+    for (const card of data.mainBoard) resolve(card);
+    const total = [...data.commander, ...data.mainBoard].reduce((sum, c) => sum + c.count, 0);
+    if (total !== 100) throw new Error(`refusing: ${fileName} holds ${total} cards, not 100`);
+    if (commanders.length !== 1 || !commanders[0].commanderCandidate)
+      throw new Error(`refusing: ${fileName} needs a single commander that current deck construction accepts`);
+    const banned = [...counts.keys()].filter((id) => seedCards.get(id).legality === "banned").map((id) => seedCards.get(id).name);
+    if (banned.length) throw new Error(`refusing: ${fileName} holds banned cards ${banned.join(", ")}`);
+    const identity = commanders[0].identity;
+    if (identities.has(identity)) throw new Error(`refusing: ${fileName} repeats color identity ${identity || "C"}`);
+    identities.add(identity);
+    decks.push({
+      deckId: i + 1,
+      product: data.code,
+      name: data.name,
+      mtgjsonFile: fileName,
+      mtgjsonSha256: pinned[i].sha256,
+      commanders: commanders.map((c) => ({ oracleId: c.oracleId, name: c.name })),
+      identity,
+      cards: [...counts.entries()].map(([oracleId, count]) => ({ oracleId, name: seedCards.get(oracleId).name, count })).sort((a, b) => ordinal(a.oracleId, b.oracleId)),
+      unresolved,
+    });
+  });
+
+  const support = new Map();
+  for (const deck of decks)
+    for (const card of deck.cards) {
+      if (support.has(card.oracleId)) continue;
+      const seed = seedCards.get(card.oracleId);
+      const codes = unsupported.get(card.oracleId);
+      support.set(
+        card.oracleId,
+        seed.legality !== "legal"
+          ? { oracleId: card.oracleId, name: card.name, status: "not-in-report", seedLegality: seed.legality }
+          : codes
+            ? { oracleId: card.oracleId, name: card.name, status: "unsupported", requirementCodes: [...codes].sort() }
+            : { oracleId: card.oracleId, name: card.name, status: "supported" },
+      );
+    }
+  writeFileSync(args["out-decks"], stableStringify({ mtgjsonDeckListSha256: inputs.precons.deckList.sha256, seedSha256: inputs.seed.sha256, decks }));
+  writeFileSync(
+    args["out-support"],
+    stableStringify({
+      coverageSha256: inputs.coverageReport.sha256,
+      capabilityVersion: report.versions?.capabilities ?? null,
+      cards: [...support.values()].sort((a, b) => ordinal(a.oracleId, b.oracleId)),
+    }),
+  );
+}
+
+// ---------- deck ----------
+
+// Checks one map entry against D2 and the canonical form of D5 (see `rank`).
+function checkCanonical(label, entry, byId) {
+  const above = new Set();
+  const walk = (id) => {
+    for (const p of byId.get(id).prerequisites) if (!above.has(p)) {
+      above.add(p);
+      walk(p);
+    }
+  };
+  for (const id of entry.requires) if (!byId.has(id)) throw new Error(`${label}: ${entry.name} needs unknown ${id}`);
+  for (const id of entry.requires) walk(id);
+  for (const id of entry.requires) {
+    if (byId.get(id).present) throw new Error(`${label}: ${entry.name} lists present ${id}`);
+    if (above.has(id)) throw new Error(`${label}: ${entry.name} lists ${id}, which another listed capability already needs`);
+  }
+  if ([...entry.requires].sort(ordinal).join() !== entry.requires.join()) throw new Error(`${label}: ${entry.name} requirements are not sorted`);
+}
+
+async function deck(args) {
+  need(args, "inputs", "seed", "manifest", "support", "taxonomy", "map", "decks", "deck-support", "deck-map", "out");
+  const inputs = JSON.parse(readFileSync(args.inputs, "utf8"));
+  checkDigest("milestone decks", args.decks, inputs.digests?.milestoneDecks);
+  checkDigest("deck support extract", args["deck-support"], inputs.digests?.deckSupport);
+  checkDigest("deck capability map", args["deck-map"], inputs.digests?.deckCapabilityMap);
+  const { staples, byId, effort, runs, mapById } = await rank(args, { returnState: true });
+
+  const decks = JSON.parse(readFileSync(args.decks, "utf8"));
+  if (decks.seedSha256 !== inputs.seed.sha256) throw new Error("milestone decks were resolved against another seed");
+  const deckSupport = JSON.parse(readFileSync(args["deck-support"], "utf8"));
+  if (deckSupport.coverageSha256 !== inputs.coverageReport.sha256 || deckSupport.capabilityVersion !== inputs.coverageReport.capabilityVersion)
+    throw new Error("deck support extract was made from another coverage report than analysis/inputs.json records");
+  const deckMap = JSON.parse(readFileSync(args["deck-map"], "utf8"));
+
+  const deckIds = new Set(decks.decks.flatMap((d) => d.cards.map((c) => c.oracleId)));
+  const status = new Map(deckSupport.cards.map((c) => [c.oracleId, c]));
+  if ([...status.keys()].sort(ordinal).join() !== [...deckIds].sort(ordinal).join())
+    throw new Error("deck support extract does not cover exactly the deck cards");
+  for (const d of decks.decks) if (d.unresolved.length) throw new Error(`deck ${d.deckId} has unresolved cards`);
+
+  // Coverage in a fixed order: staples take D5, other supported cards the extract, the rest the deck map.
+  const requires = new Map();
+  const expectedMap = [];
+  for (const id of [...deckIds].sort(ordinal)) {
+    const s = status.get(id);
+    if (s.status === "not-in-report") throw new Error(`deck card ${s.name} is not Commander-legal`);
+    const staple = mapById.get(id);
+    if (staple) {
+      if (staple.supported !== (s.status === "supported")) throw new Error(`deck card ${s.name}: D5 support differs from the deck extract`);
+      requires.set(id, staple.supported ? null : staple.requires);
+    } else if (s.status === "supported") requires.set(id, null);
+    else expectedMap.push(id);
+  }
+  const mapIds = deckMap.cards.map((c) => c.oracleId);
+  if (new Set(mapIds).size !== mapIds.length) throw new Error("deck capability map repeats an Oracle ID");
+  if ([...mapIds].sort(ordinal).join() !== expectedMap.join())
+    throw new Error("deck capability map does not hold exactly the unsupported deck cards that are not staples");
+  for (const c of deckMap.cards) {
+    if (c.supported) throw new Error(`deck map: ${c.name} is marked supported`);
+    checkCanonical("deck map", c, byId);
+    requires.set(c.oracleId, c.requires);
+  }
+
+  const present = new Set([...byId.values()].filter((c) => c.present).map((c) => c.id));
+  const closureOf = (ids, done) => {
+    const out = new Set();
+    const add = (id) => {
+      if (done.has(id) || out.has(id)) return;
+      out.add(id);
+      for (const p of byId.get(id).prerequisites) add(p);
+    };
+    for (const id of ids) add(id);
+    return [...out].sort(ordinal);
+  };
+  const points = (ids) => ids.reduce((sum, id) => sum + effort(byId.get(id)), 0);
+  const deckNeeds = (d) => [...new Set(d.cards.flatMap((c) => requires.get(c.oracleId) ?? []))].sort(ordinal);
+
+  const perDeck = decks.decks.map((d) => {
+    const unsupported = d.cards.filter((c) => requires.get(c.oracleId) !== null);
+    const ready = unsupported.filter((c) => closureOf(requires.get(c.oracleId), present).length === 0);
+    const closure = closureOf(deckNeeds(d), present);
+    return {
+      deckId: d.deckId,
+      name: d.name,
+      commander: d.commanders.map((c) => c.name).join(" + "),
+      distinctCards: d.cards.length,
+      supportedToday: d.cards.length - unsupported.length,
+      capabilityReady: ready.length,
+      blocked: unsupported.length - ready.length,
+      cardsToAuthor: unsupported.length,
+      absentClosure: closure,
+      pointsToPlayable: points(closure),
+    };
+  });
+
+  // Staple order: D7's unweighted steps, then the deck-only capabilities by the same greedy
+  // procedure with gain counted as distinct deck cards unlocked.
+  const stapleSteps = runs.unweighted.steps.map((s) => ({ members: s.members, cost: s.cost, source: "D7" }));
+  const afterD7 = new Set(present);
+  for (const s of stapleSteps) for (const id of s.members) afterD7.add(id);
+  const deckItems = [...requires.entries()]
+    .filter(([, req]) => req !== null)
+    .map(([oracleId, req]) => ({ oracleId, name: status.get(oracleId).name, requires: req }));
+  const tail = rankRun(deckItems, byId, effort, () => 1, afterD7);
+  const sequence = [...stapleSteps, ...tail.steps.map((s) => ({ members: s.members, cost: s.cost, source: "deck-only" }))];
+  const stepOfCapability = new Map();
+  let running = 0;
+  const cumulative = sequence.map((s, i) => {
+    running += s.cost;
+    for (const id of s.members) stepOfCapability.set(id, i + 1);
+    return running;
+  });
+  const stapleOrder = perDeck.map((d) => {
+    const step = d.absentClosure.reduce((max, id) => Math.max(max, stepOfCapability.get(id) ?? Infinity), 0);
+    return {
+      deckId: d.deckId,
+      completingStep: Number.isFinite(step) ? step : null,
+      completingStepSource: Number.isFinite(step) && step > 0 ? sequence[step - 1].source : null,
+      cumulativePoints: Number.isFinite(step) ? (step === 0 ? 0 : cumulative[step - 1]) : null,
+      cardsToAuthor: d.cardsToAuthor,
+    };
+  });
+
+  // Deck-first order: complete the deck with the cheapest remaining closure; ties go to more
+  // staples unlocked, then to the lower deck ID.
+  const unlockedStaples = (done) => staples.filter((s) => s.requires.every((id) => done.has(id))).length;
+  const done = new Set(present);
+  const remaining = [...decks.decks];
+  const deckFirst = [];
+  let deckFirstPoints = 0;
+  while (remaining.length) {
+    const scored = remaining.map((d) => {
+      const members = closureOf(deckNeeds(d), done);
+      const next = new Set([...done, ...members]);
+      return { d, members, cost: points(members), staples: unlockedStaples(next) };
+    });
+    scored.sort((a, b) => a.cost - b.cost || b.staples - a.staples || a.d.deckId - b.d.deckId);
+    const pick = scored[0];
+    for (const id of pick.members) done.add(id);
+    deckFirstPoints += pick.cost;
+    deckFirst.push({ deckId: pick.d.deckId, members: pick.members, cost: pick.cost, cumulativePoints: deckFirstPoints, cumulativeStaples: pick.staples });
+    remaining.splice(remaining.indexOf(pick.d), 1);
+  }
+
+  // Staples unlocked under the staple order at the points where each deck completes there.
+  const staplesAtStep = (step) => {
+    const at = new Set(present);
+    for (const s of sequence.slice(0, step)) for (const id of s.members) at.add(id);
+    return unlockedStaples(at);
+  };
+  for (const o of stapleOrder) o.cumulativeStaples = o.completingStep === null ? null : staplesAtStep(o.completingStep);
+
+  const out = {
+    inputs: {
+      milestoneDecksSha256: inputs.digests.milestoneDecks,
+      deckSupportSha256: inputs.digests.deckSupport,
+      deckCapabilityMapSha256: inputs.digests.deckCapabilityMap,
+      capabilityTaxonomySha256: inputs.digests.capabilityTaxonomy,
+      stapleCapabilityMapSha256: inputs.digests.stapleCapabilityMap,
+    },
+    staplesSupportedToday: staples.filter((s) => s.supported).length,
+    decks: perDeck,
+    stapleOrder: { d7Steps: stapleSteps.length, deckOnlySteps: tail.steps, decks: stapleOrder, unreachableDeckCards: tail.unreachable },
+    deckFirstOrder: deckFirst,
+  };
+  writeFileSync(args.out, stableStringify(out));
+}
+
 // ---------- main ----------
 
 const args = parseArgs(process.argv.slice(2));
-const modes = { gate, extract, rank };
+const modes = { gate, extract, rank, "deck-extract": deckExtract, deck };
 if (!modes[args.mode]) {
   console.error(
     [
@@ -700,6 +986,10 @@ if (!modes[args.mode]) {
       "  node staple-coverage.mjs extract --seed <seed.json.gz> --variant V1|V2 --coverage <report.json> --out <staple-support.json>",
       "  node staple-coverage.mjs rank    --inputs <inputs.json> --seed <seed.json.gz> --manifest <manifest.json> --support <staple-support.json>",
       "                                   --taxonomy <capability-taxonomy.json> --map <staple-capability-map.json> --out <staple-coverage.json>",
+      "  node staple-coverage.mjs deck-extract --inputs <inputs.json> --seed <seed.json.gz> --coverage <report.json> --decklist <DeckList.json>",
+      "                                   --decks <deck1.json,...> --out-decks <milestone-decks.json> --out-support <deck-support.json>",
+      "  node staple-coverage.mjs deck    (the rank arguments, without --out) --decks <milestone-decks.json> --deck-support <deck-support.json>",
+      "                                   --deck-map <deck-capability-map.json> --out <deck-milestones.json>",
     ].join("\n"),
   );
   process.exit(2);

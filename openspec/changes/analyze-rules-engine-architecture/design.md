@@ -204,7 +204,7 @@ D8 answers each area with current state (from D1), options (including what the s
 10. Card authoring and support at about 31,000 cards: exact-name C# records, a hand-authored data DSL, or an Oracle-text compiler whose output a person reviews and authors as a closed shape; how support stays unsupported-by-default and closed-schema; per-capability coverage tracking linked to rule numbers.
 11. State growth and performance: the event list inside state, full-state hashing per step, and incremental options.
 12. Engine versioning under frequent capability changes, and its effect on the playtester's walks.
-13. Testing at scale: per-card scenarios, rule-number-indexed behavior tests, and property tests. Differential testing against a third-party engine is out of scope (Non-Goals).
+13. Testing at scale: per-card scenarios, rule-number-indexed behavior tests, and property tests. Differential testing against a third-party engine is out of scope (Non-Goals). This area also answers the owner's suggestion of 2026-11-27: a local rules reference, possibly parsed into a tree. It says how the existing rules ingestion (decision record 0002) already stores rule numbers and structure without verbatim text, and whether capability anchors and rule-indexed tests should check against that local copy instead of a web page.
 14. Formats and variants: deck construction and zone rules, two-player and multiplayer games, starting life and hand rules, and gathering Commander-specific logic behind a format boundary so another format can be added without editing Commander paths.
 
 15. Progress tracking and the learning loop (Decision 17).
@@ -238,7 +238,7 @@ Drafted as `analysis/decision-record-draft.md` and reviewed there. Only after th
 | B Open-source survey | D3 | task 1.4 | A, C |
 | C Staple-source gate | D4, D6 gate mode, `.tmp/analysis/` | task 1.4 | A, B |
 | D Ranking | D2 final, D5, D6 extract and rank modes, D7 | tasks 3.6 and 4.6 | none |
-| F Deck milestones | D10, D6 `deck-extract` and `deck` modes, D2 edits and the D7 regeneration they cause, `.tmp/analysis/precon-sample.txt` | task 7.1 | none |
+| F Deck milestones | D10, D6 `deck-extract` and `deck` modes, D2 edits and the D7 regeneration they cause, `.tmp/analysis/mtgjson/` and `.tmp/analysis/precon-sample.txt` | task 7.1 | none |
 | E Architecture | D8, D9 draft, then D9 record | tasks 5.6 and 7.6 | none |
 | Orchestrator | D0, `tasks.md`, this design's evidence sections, commits | none | all |
 
@@ -262,7 +262,7 @@ Tracks A, B, and C have disjoint write scopes and may run as concurrent contribu
   - R2 clean room and terms: first passes on D4 and D6's gate mode (task 4.6) and on D3 (task 5.6) against Decisions 4 and 5; a final pass on the whole diff (task 9.1) against the write scope and decision record 0002.
   - R3 reproducibility (task 6.7): reruns D6 `rank`, checks digests, reviews the final D2 and its change log from the draft, and remaps a sample of 30 staples (the 30 whose SHA-256 of Oracle ID sorts first). A disagreement is a staple whose mapped capability set differs; more than 3 disagreements send D5 back for remapping and a new sample.
   - R3, deck pass (task 7.6), best effort per the owner's decision of 2026-11-27: reruns D6 `deck` twice and checks digests, diffs any regenerated D7 step list against the version closed at task 6.7, and remaps a spot-check of 20 mapped deck cards (the 20 whose SHA-256 of Oracle ID sorts first). Each difference is adjudicated and fixed; there is no remap threshold.
-  - R2 also checks the precon page-load log against Decision 16's limits at task 7.6.
+  - R2 also checks the precon read and download log, and the terms record, against Decision 16 at task 7.6.
   - R4 broad architecture review of D8 and the D9 draft (task 8.3) against D1, D3, D7, D10, and the library's invariants.
 - Owner gates: plan approval (task 1.4), the gate result (task 4.5), approval of the 2026-11-27 revision (task 7.1), a precon shortfall or a terms bar if either arises (task 7.2), and acceptance of D8 and D9 with the choice of roadmap order (task 8.4).
 
@@ -284,41 +284,36 @@ The four-seat table needs four deck records, not four different lists. So milest
 **Selection.** Four precons:
 1. Walk the 46 sampled EDHREC commanders in the ignored sample's order (Decision 5). No EDHREC page is read again.
 2. Find each commander's candidate product in the seed. Of its prints in sets of `set_type` `commander` with `reprint` false, take the first by `released_at`, then by set code. A commander with no such print is skipped. This misses precons whose sets have another `set_type`, such as the `draft_innovation` and `masters` Commander products. D10 states that gap.
-3. Find that product's decklist article on the publisher's site (`magic.wizards.com`). Use at most one web search per product for its URL, then read the article. A commander qualifies only if the article names it as a deck's commander.
+3. Find that product's decks in MTGJSON's deck index (`DeckList.json`, matched by set code). The deck file of that product that lists the commander in its `commander` field qualifies it. The walk order is checked by review, not by the script: `deck-extract` re-checks each pick but does not recompute the walk.
 4. Skip the commander, and say why in D10, in any of these cases:
-   - no article can be found or read;
+   - no deck file lists it;
    - the deck has a banned card;
    - its pairing fails current deck construction;
    - its color identity matches a deck already picked.
 5. Stop at four decks.
 
-If the walk ends with fewer than four decks, D10 records the shortfall, and the owner chooses whether to accept fewer decks or name the rest. The walk also ends at the page cap.
+If the walk ends with fewer than four decks, D10 records the shortfall, and the owner chooses whether to accept fewer decks or name the rest. The walk also stops where a further download would be needed without a new owner approval.
 
 D10 names only the picked commanders and the skipped ones. It gives no EDHREC positions or counts.
 
-**Page limits and terms.** At most eight article reads on `magic.wizards.com`. Using a saved article again for another commander from the same product is not a new read. Each article is read once in the in-app browser with page-text extraction. The rules of Decision 5 apply: no script in the page, no endpoint call, no response reading. If the site blocks the agent, the agent stops at once and the owner finishes by hand. Before the first read, the agent checks the site's terms for a bar on automated agents. If there is one, it stops and the owner decides, as in Decision 5. Grimoire's rules ingestion already relies on the publisher's official pages, and decision record 0002 cites its Fan Content Policy.
+**Source and terms.** MTGJSON's v5 deck files, MIT-licensed and published for programs to use. The owner approved (2026-11-27) downloading exactly the deck index and the four picked decks' files from `mtgjson.com/api/v5/` into the ignored `.tmp/analysis/mtgjson/`, all at MTGJSON version `5.3.0+20261127`. Any further download, for example after a shortfall or a deck swap, needs a new owner approval. D10 credits MTGJSON and cites its own license statement. The orchestrator pins each file's SHA-256 in `analysis/inputs.json`.
 
-D10 logs each URL and access time. The raw page text stays in the ignored `.tmp/analysis/precon-pages.txt`, which is never committed.
+The source changed twice during apply, and D10 logs every read and download with its time:
+1. **Wizards.** Before any decklist read, the terms check found that Wizards' General Terms (section 2.2(i), updated 2025-12-10) bar agents and scripts from reading its sites. The agent stopped.
+2. **mtg.wtf.** The owner then directed that the lists come from a deck-sharing site, falling back to in-app browsing. Archidekt's terms bar automated requests, and its lists are community copies. The agent read the four decks' pages once each on `mtg.wtf`, a card-search site that shows MTGJSON's product data and states no terms. Those reads came before the owner confirmed the site, so they are a recorded deviation. Their transcription, kept ignored, is now only a cross-check.
+3. **MTGJSON.** Asked about the source, the owner chose Moxfield. Its terms (section 4c, effective 2026-07-09) bar both automated access and copying by hand. The owner then chose MTGJSON's files.
 
-**Ignored sample.** `.tmp/analysis/precon-sample.txt` holds one section per candidate deck read, picked or skipped, in walk order:
-- a `## <article URL>` line;
-- `# deck: <deck name>` and `# commander: <name>` lines, one commander line per commander;
-- a `# skipped: <reason>` line for a skipped deck;
-- one `<count><TAB><card name>` line per card, in page order, transcribed from the page text only.
+**The `deck-extract` mode of D6.** It takes the seed, the coverage report, MTGJSON's deck index, and the picked deck files in pick order. It refuses any digest that differs from its pin.
 
-`deck-extract` re-checks every banned-card, pairing, and color-identity skip from the resolved lists, and refuses if a recorded skip or pick disagrees.
+Each card is resolved by its `identifiers.scryfallOracleId`. The Oracle ID must name a seed card that is not of layout `token`, `double_faced_token`, `art_series`, `emblem`, `planar`, `scheme`, or `vanguard`, and whose Commander legality is `legal` or `banned`. The card's name must equal the seed's name for that Oracle ID, or one of its face names. A card that fails either check is unresolved.
 
-D10 records its SHA-256, and the orchestrator pins it in `analysis/inputs.json`.
-
-**The `deck-extract` mode of D6.** It reads the seed, the sample, and the ignored coverage report, and refuses any digest that differs from its pin.
-
-It resolves each name only against seed cards that are not of layout `token`, `double_faced_token`, `art_series`, `emblem`, `planar`, `scheme`, or `vanguard`, and whose Commander legality is `legal` or `banned`. Basics and unranked cards are included. A full-name match is tried before a face-name match. A name that still matches more than one Oracle ID, or none, is unresolved.
+Only the `commander` and `mainBoard` sections count; `displayCommander`, `tokens`, `sideBoard`, `planes`, and `schemes` are ignored, and counts are summed by Oracle ID because basics appear as several entries. The mode re-checks every pick: one deck per file, 100 cards counting the commanders, no banned card, a single commander (the script refuses pairings for now; a later deck swap that needs one adds that check first), and distinct color identities. It refuses if any check fails.
 
 It writes two files:
-- `analysis/milestone-decks.json`, per picked deck: a deck ID (its pick order, 1 to 4), the product and deck name, the URL, the commanders, the color identity, and each card's Oracle ID and count, plus every unresolved name with its reason;
+- `analysis/milestone-decks.json`, per picked deck: a deck ID (its pick order, 1 to 4), the product and deck name, MTGJSON's file name and its SHA-256, the commanders, the color identity, and each card's Oracle ID and count, plus every unresolved card with its reason;
 - `analysis/deck-support.json`, one entry per distinct deck Oracle ID. Each entry is supported, unsupported with the report's codes, or not in the report with its seed legality. The file carries the report's SHA-256 and capability version.
 
-A deck with an unresolved or banned card is not playable until the input changes. The committed lists hold facts about a published product, with no rules text, Oracle text, or article prose.
+A deck with an unresolved or banned card is not playable until the input changes. The committed lists hold facts about a published product, with no rules text or Oracle text.
 
 **Mapping.** Each deck card not in D5 and not supported today is mapped in `analysis/deck-capability-map.json`. D5's rules and canonical form apply, and every judgment call gets a note. Deck mapping may add capabilities to D2, logged in D10, and may correct an existing entry. After any D2 edit:
 1. the orchestrator re-pins D2;
@@ -341,6 +336,7 @@ It runs twice with the same SHA-256.
 - The owner's own decks: the decklists would have to come from the `grimoire-app` project.
 - Synthetic staple-only decks: no one plays them.
 - Precon lists from EDHREC: they would put EDHREC data in Git.
+- The publisher's decklist articles, Archidekt, and Moxfield: their terms bar agent reads, or Archidekt's lists are community copies.
 
 ### Decision 17: Progress Tracking And The Learning Loop
 
@@ -403,7 +399,9 @@ The roadmap may run for a long time, so D8 area 15 answers how progress is track
 - Gate outcome (owner, 2026-11-27): after the first run, the owner chose to refresh the seed first. The `refresh-catalog-seed` change landed, and the owner approved merging it into this branch and rerunning the gate on the same sample (task 4.7). The first explanation of the low commander diagnostic was wrong and was corrected in D4.
 
 - Lane R3 standard (owner, 2026-11-27): best effort. After three rounds, the strict remap count was waived (Implementation Evidence). The deck pass uses a spot-check with no threshold (Decision 14).
-- Milestone decks (owner, 2026-11-27): group the roadmap into deck-playability milestones in most-played order, track progress over the long run, and feed implementation results back into the plan. Of the owner's decks, Commander precons, or synthetic staple decks, the owner chose Commander precons. The option the owner picked included reading a few public decklist pages, which the agent does within Decision 16's limits (Decisions 16 and 17).
+- Milestone decks (owner, 2026-11-27): group the roadmap into deck-playability milestones in most-played order, track progress over the long run, and feed implementation results back into the plan. Of the owner's decks, Commander precons, or synthetic staple decks, the owner chose Commander precons. The source was settled later (the next entry) (Decisions 16 and 17).
+- Precon decklist source (owner, 2026-11-27): Wizards' and Moxfield's terms bar agent reads. After an interim read of `mtg.wtf`, the owner chose MTGJSON's MIT-licensed deck files and approved their download (Decision 16).
+- Earlier Wizards page reads (owner, 2026-11-27): before anyone checked Wizards' terms, agents read two MTG Arena engineering articles cited in D3 and the Comprehensive Rules page used for D1's rule-anchor check. Asked whether to keep the work and record the reads or drop the citations, the owner answered: "The rules should be downloaded locally IMO so that they can be referenced with ease... it is also worth considering something like building an AST from it". The work stays as it is, with the reads recorded; the owner's report at task 8.4 confirms this. These reads are a recorded deviation. D8 area 13 answers the suggestion (Decision 9).
 
 ## Plan Review Evidence
 
@@ -419,6 +417,9 @@ Task numbers in rounds 1 to 6 follow the numbering before the owner's revision o
 | 6 (2026-11-27) | Same reviewer, targeted review | Owner naming the four EDHREC pages (Decision 5 sample table and diagnostics, Risks, Resolved Questions, tasks 4.3, 4.4, 4.6, spec, proposal) | None. Minor: mana-rock Spearman positions undefined; no rule when V2 passes with a low commander diagnostic; sample-file layout unstated; spec said "the source URL" | All applied (Decision 5, spec). Closeout: no further material feedback |
 | 7 (2026-11-27) | Independent plan review (subagent) | The owner's revision: Decisions 9, 12, 13, 14, 16, and 17, the spec, the proposal, tasks section 7, and the README | M1 non-staple deck cards had no committed support status, and banned cards read as supported; M2 resolving cards by name was ambiguous and dropped basics; M3 any D2 addition changes D7, which was outside Track F's scope; M4 the step at which a deck becomes playable along D7 was undefined past D7's last step; M5 the learning loop had no editable home after archive; M6 "playable" disagreed with the readiness gate on pairings and bans. Minor: publisher terms, read-cap end, the `set_type` gap, EDHREC names in D10, effort snapping, checkpoint overhead, an unverifiable scenario, the four-seat meaning, who picks the order, owner gates, validation list, commit overlap, the final R2 pass, and two tables | All fixed: `deck-extract` mode and `deck-support.json`; scripted resolution with a layout filter, legality set, and full-name-first match; D2 edits regenerate D7; a defined deck-only tail and tie-breaks; a maintained home with a main-spec requirement, and checkpoints as tasks inside follow-ups; a three-part playable definition with skips. Minor items all applied |
 | 8 (2026-11-27) | Same reviewer, whole-revision rereview | The full revision after round-7 fixes | None. Minor: checkpoint wording on deck swaps; "first roadmap entry" could land in an active change; skipped decks were not in the sample; the coverage check's precedence; no deck ID; a hard-coded step count; seed legality standing in for the banlist snapshot; the raw page file was unnamed; a stale D6 row | All applied. Closeout: no further material feedback |
+| 9 (2026-11-27) | Same reviewer, targeted review | The switch of the precon source to `mtg.wtf` | M1 `mtg.wtf` is not the kind of site the owner named, and Moxfield was unassessed; M2 the first `mtg.wtf` read was unlogged; M3 earlier tracks read Wizards pages the terms now bar. Minor: "as printed" overstated; transcription rules; an unverifiable transcription; MTGJSON worth offering | Owner asked: Moxfield's terms bar access, so the owner chose MTGJSON's files; all reads and downloads logged; earlier Wizards reads recorded with the owner's answer (Decision 16, Resolved Questions) |
+| 10 (2026-11-27) | Same reviewer, whole-revision rereview | The MTGJSON source and the round-9 fixes | M1 the plan recorded approval for eight downloads where the owner approved five files. Minor: counted file sections; two page-era phrases; the owner's answer paraphrased; walk order unchecked by the script; license statement and version | All fixed: exactly the five files at version `5.3.0+20261127`; sections defined; verbatim quote; walk order checked by review; license and credit in D10 |
+| 11 (2026-11-27) | Same reviewer, confirming pass | Round-10 fixes and the start of `deck-extract` | None. Minor: pairing text versus code; a leftover download cap; the report-coverage assumption | All applied (Decision 16, D10). Closeout: no further material feedback |
 
 ## Implementation Evidence
 
@@ -442,6 +443,19 @@ Task numbers in rounds 1 to 6 follow the numbering before the owner's revision o
 - **Lane R3, round 3, and the owner's closeout (task 6.7):** round 3 took a new sample (unsupported staples 61 to 90 by SHA-256 of Oracle ID), mapped it under the published rules, and put it in canonical form. It found 7 differences. On review, D5 was right on 5, one was split (Malakir Rebirth), and one was a D5 error (Mystic Remora was missing `computed-amounts`). The reviewer's own misses explain most of the count. Both D5 entries were fixed. Three D2 definitions that allowed two readings were clarified: `library-placement` (a search of the same library), `ability-granting` (spells on the stack, and the end-of-turn carve-out), and `computed-amounts` (conditions are recorded as a known gap in D7). The ranking steps did not change; only the demand counts moved slightly. Output SHA-256 `c258ab335a94cb229b14eb4e5e71605e27482f33701bcbe129ffb1f938ed4de3`, reproduced twice.
 - **Owner decision on Decision 14 (2026-11-27, in chat):** independent mappers differ on about one complex card in five. A strict count of every difference would keep remapping without changing the order. The owner judged further rounds more effort than they are worth and asked for a best-effort ranking that lets engine work start. Lane R3 closes on the adjudicated result. The rounds, every difference, and the reasons for each call are recorded above. Future follow-up changes refine D5 as they implement cards (see the learning loop in D8).
 - **Owner approval of the revision (task 7.1, 2026-11-27, in chat):** after plan review rounds 7 and 8 closed with no further material feedback, the owner approved the revision adding deck-playability milestones, progress tracking, and the learning loop (Decisions 16 and 17).
+- **Deck milestones (tasks 7.2 to 7.5, 2026-11-27):**
+  - Wizards' and then Moxfield's terms barred agent reads. The `mtg.wtf` reads before the owner confirmed that site are a recorded deviation. The owner chose MTGJSON's MIT-licensed deck files and approved downloading exactly the index and four deck files.
+  - The walk picked Y'shtola, Edgar Markov, The Ur-Dragon, and Atraxa, with no skips.
+  - `deck-extract` resolved all 400 cards by Oracle ID with no unresolved or banned card.
+  - Four mappers mapped the 249 unsupported deck cards that are not staples, and the orchestrator reconciled them. D2 gained 10 capabilities (28 points) and one clarified definition.
+  - `rank` was rerun twice after each D2 edit. D7's steps are unchanged in all three runs. The final `staple-coverage.json` SHA-256 is `fe3544ccd75cea4c4e879a5d160dfe43f88beb447b6670b7e95a5072a2736780`, which replaces `c258ab33…`.
+  - `deck` ran twice with SHA-256 `ee5d567696895dae2b94357204a8b51165924c5a84a7fd5253c52c3065668234`.
+- **Lanes R3 (deck pass) and R2 on D10 (task 7.6):** one independent reviewer covered both lanes.
+  - It reran every mode twice and matched every digest. It confirmed both refusal paths and the D7 step lists, and recomputed the walk order from the EDHREC sample and the seed.
+  - Its 20-card spot-check found 18 exact matches. Crosis was ruled in the map's favor. Kolaghan was missing `bounce`, which is material, and was fixed.
+  - Minor findings, all applied: `regeneration` now needs `remove-from-combat`; `mana-spent-records` excludes the can't-be-countered rider; the adventure rule number is corrected to 716; twelve notes that repeated seven or more words of Oracle text were reworded; the D7 digest is recorded here; the Collector's Edition and the transcription digest are noted in D10; field naming and refusal wording are fixed; D10's wording is fixed.
+  - The optional `object-identity` prerequisite for adventures was not added.
+  - After the fixes, the results are unchanged except Vampiric Bloodlust (276 points) and Draconic Domination (249 points), plus the deck-first costs of decks 2 and 1. No material feedback remains.
 - **Deviation, Track B selection (task 5.2):** D3 covers two research engines in the full matrix. It records the license of three more and excludes three other OSI-licensed engines (one agent built on XMage, two dormant toy engines) and forks of covered projects, each with a reason, to stay inside the two-hour time box. Task 5.2's wording would have included every OSI-licensed engine. The deviation is recorded here, not hidden.
 
 <!-- Filled during apply: pinned commits, input digests, performance record, gate statistics, script digests, review lanes R1 to R4, owner gates. -->

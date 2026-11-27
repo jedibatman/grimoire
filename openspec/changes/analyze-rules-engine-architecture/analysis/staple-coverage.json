@@ -583,7 +583,7 @@
   ],
   "inputs": {
     "acceptedVariant": "V2",
-    "capabilityTaxonomySha256": "5465e74738df6f6f8c1f1d5a2f345d8d48f8d938bdaa9362361f1ae2b6189cd4",
+    "capabilityTaxonomySha256": "980672efeeaddbd7680f37f6fcdf277db5f9a4c26fde1899c7e23323a1c963cc",
     "seedManifestSha256": "7f7ddb5fd3a59c14a3c8b0b00fb9edb3922fd0345126bbfe5a31e74cd7279020",
     "seedSha256": "9fa16e97b944e6382cb892856acb55ed3a63e1255f356501cae1485b5fb3d555",
     "stapleCapabilityMapSha256": "4527d567e1821811267e4261ec17c9e1b8c199d03783d9d78d7495eeaffff46d",
@@ -598,12 +598,52 @@
           "id": "cap.divided-effects"
         },
         {
+          "closureCost": 2,
+          "id": "cap.face-down-exile"
+        },
+        {
+          "closureCost": 2,
+          "id": "cap.mana-retention"
+        },
+        {
+          "closureCost": 2,
+          "id": "cap.remove-from-combat"
+        },
+        {
+          "closureCost": 3,
+          "id": "cap.block-multiple-attackers"
+        },
+        {
+          "closureCost": 3,
+          "id": "cap.exile-until-source-leaves"
+        },
+        {
+          "closureCost": 3,
+          "id": "cap.mana-payment-substitutes"
+        },
+        {
           "closureCost": 3,
           "id": "cap.mana-replacement"
         },
         {
+          "closureCost": 3,
+          "id": "cap.player-auras"
+        },
+        {
+          "closureCost": 4,
+          "id": "cap.regeneration"
+        },
+        {
           "closureCost": 5,
           "id": "cap.split-and-adventure-cards"
+        },
+        {
+          "closureCost": 5,
+          "id": "cap.text-changing"
+        },
+        {
+          "closureCost": 6,
+          "id": "cap.mana-spent-records"
         },
         {
           "closureCost": 16,
@@ -1616,12 +1656,52 @@
           "id": "cap.divided-effects"
         },
         {
+          "closureCost": 2,
+          "id": "cap.face-down-exile"
+        },
+        {
+          "closureCost": 2,
+          "id": "cap.mana-retention"
+        },
+        {
+          "closureCost": 2,
+          "id": "cap.remove-from-combat"
+        },
+        {
+          "closureCost": 3,
+          "id": "cap.block-multiple-attackers"
+        },
+        {
+          "closureCost": 3,
+          "id": "cap.exile-until-source-leaves"
+        },
+        {
+          "closureCost": 3,
+          "id": "cap.mana-payment-substitutes"
+        },
+        {
           "closureCost": 3,
           "id": "cap.mana-replacement"
         },
         {
+          "closureCost": 3,
+          "id": "cap.mana-spent-records"
+        },
+        {
+          "closureCost": 3,
+          "id": "cap.player-auras"
+        },
+        {
+          "closureCost": 4,
+          "id": "cap.regeneration"
+        },
+        {
           "closureCost": 5,
           "id": "cap.split-and-adventure-cards"
+        },
+        {
+          "closureCost": 5,
+          "id": "cap.text-changing"
         },
         {
           "closureCost": 8,
@@ -2634,12 +2714,52 @@
           "id": "cap.divided-effects"
         },
         {
+          "closureCost": 2,
+          "id": "cap.face-down-exile"
+        },
+        {
+          "closureCost": 2,
+          "id": "cap.mana-retention"
+        },
+        {
+          "closureCost": 2,
+          "id": "cap.remove-from-combat"
+        },
+        {
+          "closureCost": 3,
+          "id": "cap.block-multiple-attackers"
+        },
+        {
+          "closureCost": 3,
+          "id": "cap.exile-until-source-leaves"
+        },
+        {
+          "closureCost": 3,
+          "id": "cap.mana-payment-substitutes"
+        },
+        {
           "closureCost": 3,
           "id": "cap.mana-replacement"
         },
         {
+          "closureCost": 3,
+          "id": "cap.mana-spent-records"
+        },
+        {
+          "closureCost": 3,
+          "id": "cap.player-auras"
+        },
+        {
+          "closureCost": 4,
+          "id": "cap.regeneration"
+        },
+        {
           "closureCost": 5,
           "id": "cap.split-and-adventure-cards"
+        },
+        {
+          "closureCost": 5,
+          "id": "cap.text-changing"
         },
         {
           "closureCost": 8,
