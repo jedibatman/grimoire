@@ -4,7 +4,7 @@ Decision record 0005 sets the direction for card support: cards are compiled fro
 
 Today support comes from 113 exact-name entries and four pattern providers. Nothing reads Oracle text into a tree, nothing traces a span of text to an effect, and nothing ties support to test coverage. This change is roadmap entry 3 of milestone M0 (`openspec/changes/archive/2026-11-27-analyze-rules-engine-architecture/analysis/target-architecture.md`, area 10 and Entry Notes 3). It builds the compiler and its evidence in **shadow mode**: the parser runs over the whole committed catalog seed, tiers and a support manifest are reported, and nothing about support, bundles, or games changes. Entry 4a, `switch-bundles-to-compiled-cards`, later switches bundles once the parser reproduces every provider with no difference.
 
-**Status: drafted 2026-11-27 on branch `claude/xenodochial-roentgen-cca9d5`; plan review closed 2026-11-30 after four rounds, recorded in the design. Apply waits on the owner's approval (task 1.4).**
+**Status: drafted 2026-11-27 on branch `claude/xenodochial-roentgen-cca9d5`; plan review closed 2026-11-30 after four rounds, recorded in the design. The owner approved the plan on 2026-11-30 (task 1.4).**
 
 ## What Changes
 

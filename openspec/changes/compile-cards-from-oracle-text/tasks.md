@@ -1,8 +1,9 @@
-**Status 2026-11-30: plan review closed; waiting on owner approval (task 1.4).**
+**Status 2026-11-30: plan approved by the owner (task 1.4); apply has not started.**
 - **Done.** Plan review (task 1.3) ran four rounds on 2026-11-30, recorded in design Plan Review Evidence. Rounds 1 to 3 found material defects that were fixed and committed; round 4 found none. Strict validate, `check:openspec`, `check:naming`, and `check:docs` pass.
-- **Next step.** The owner approves the plan (task 1.4), including the two flagged choices in the design's Closeout. Apply starts with task 1.2 once entries 1 and 2 have archived.
+- **Approved.** On 2026-11-30 the owner approved the plan as planned, including both flagged choices: the structural ratio is applied at checkpoint 1 (design Decision 14), and samples are checked by a subagent lane with owner sign-off at task 8.2 (design Decision 13).
+- **Next step.** Apply starts with task 1.2 once entries 1 and 2 have archived.
 
-Status: drafted 2026-11-27; plan review closed 2026-11-30 and recorded in design Plan Review Evidence. Apply waits on task 1.4. One contributor works at a time, and the orchestrator commits (design Decision 16). The write set is:
+Status: drafted 2026-11-27; plan review closed 2026-11-30 and recorded in design Plan Review Evidence. The owner approved the plan on 2026-11-30 (task 1.4). One contributor works at a time, and the orchestrator commits (design Decision 16). The write set is:
 - `src/backend/Grimoire.GameRules/Compilation/**`
 - `tests/Grimoire.GameRules.Tests/Compilation/**`
 - `tests/Grimoire.GameRules.Tests/CodeSets/CodeSetCatalog.cs`: two `CodeSet` entries and temporary `KnownUnproduced` staging entries
@@ -22,7 +23,7 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md` by norma
 - [x] 1.1 Run `pnpm exec openspec validate compile-cards-from-oracle-text --strict`, `pnpm run check:openspec`, `pnpm check:naming`, and `pnpm run check:docs`
 - [ ] 1.2 At apply, confirm `promote-rules-coverage-tracking` and `index-rules-tests-by-number` have archived. Read their synced requirements for the tracking data paths and the `[Rule]` attribute, and adjust this change's references to the synced names. Diff this delta's two MODIFIED blocks against the synced main text and carry any new wording into them (design Decision 15)
 - [x] 1.3 Run independent plan review of the proposal, the delta, the design, and this ledger against the rules library, its tests, the committed seed, the archived roadmap, and decision records 0002 and 0005. Fix and rereview material findings until none remain, and record each round in design Plan Review Evidence
-- [ ] 1.4 Get the owner's approval of the plan, including the structural-ratio extension of design Decision 14 and the sample-review departure of design Decision 13
+- [x] 1.4 Get the owner's approval of the plan, including the structural-ratio extension of design Decision 14 and the sample-review departure of design Decision 13
 
 ## 2. Checkpoint 1 (Design Decision 14)
 
