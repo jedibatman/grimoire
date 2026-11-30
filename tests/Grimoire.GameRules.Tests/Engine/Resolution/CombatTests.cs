@@ -172,7 +172,7 @@ public sealed class CombatTests
 
     [Fact]
     [Rule("500.2")]
-    [Rule("507")]
+    [Rule("507.2")]
     [Rule("508.1")]
     public void CombatCanBeDrivenThroughLegalActionsFromTheMainPhase()
     {
@@ -192,7 +192,7 @@ public sealed class CombatTests
     [Fact]
     [Rule("508.1")]
     [Rule("509.1")]
-    [Rule("510.1")]
+    [Rule("510.1b")]
     [Rule("903.10a")]
     [Rule("704.6c")]
     public void CombatLegalActionsDeclareAttackersBlockersAndDamage()
@@ -301,6 +301,7 @@ public sealed class CombatTests
 
     [Fact]
     [Rule("510.1a")]
+    [Rule("510.1b")]
     [Rule("903.10a")]
     [Rule("704.6c")]
     [Rule("800.4a")]

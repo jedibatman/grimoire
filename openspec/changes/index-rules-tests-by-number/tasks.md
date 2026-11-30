@@ -13,7 +13,7 @@ Status: planned 2026-11-27 on branch `claude/nifty-easley-6eb741`; plan review r
 
 - [x] 2.1 Confirm entry 1 is archived and merged; read its synced "Maintained Staple And Milestone Deck Coverage Tracking" requirement and confirm the taxonomy's committed path (from entry 1's design layout) and its `capabilities[].id`, `rules`, and `present` fields, and the tool's `pin`, `rank`, and `deck` modes and `pnpm check:rules-coverage` script that design Decision 5's anchor route uses. If any differs from design Decision 5, update the design and the delta to match, run one independent plan review round of that edit recorded in design Plan Review Evidence, and tell the owner, before writing code
 - [x] 2.2 Add `RuleIndex/RuleNumbers.cs`, `RuleIndex/RuleAttribute.cs`, and `RuleIndex/LibraryContractAttribute.cs` (design Decisions 2 and 3), the project's global `using`, and `RuleIndex/RuleNumbersTests.cs`. Tag one engine test as a trial and confirm with `--list-tests` (or the runner's equivalent) that its `Rule` traits show the number and each ancestor; record the command and output in design Implementation Evidence. Also trial one malformed number and confirm discovery still succeeds and the raw value appears as a trait (design Decision 2)
-- [ ] 2.3 Owner: download the current Comprehensive Rules text by hand in a browser, save or copy it (never link it) into `.tmp/catalog-imports/` of the checkout that runs the check, and give its edition date; optionally also save an older edition and give its date. If the owner declined reading at task 1.4, the file is still needed for task 4.5, and tagging does not wait on it
+- [x] 2.3 Owner: download the current Comprehensive Rules text by hand in a browser, save or copy it (never link it) into `.tmp/catalog-imports/` of the checkout that runs the check, and give its edition date; optionally also save an older edition and give its date. If the owner declined reading at task 1.4, the file is still needed for task 4.5, and tagging does not wait on it
 
 ## 3. Index, Anchor Coverage, And Tagging
 
@@ -31,7 +31,7 @@ Status: planned 2026-11-27 on branch `claude/nifty-easley-6eb741`; plan review r
 - [x] 4.2 Add `RuleIndex/LocalRulesAnchorCheckLogicTests.cs` with the synthetic-text cases of design Decision 8
 - [x] 4.3 Add `RuleIndex/LocalRulesAnchorCheckTests.cs` with the two explicit facts; confirm both report skipped with no environment variables, and that the default run does not run them
 - 4.4 **Retired (plan review round 1):** the owner's download moved to task 2.3
-- [ ] 4.5 Run the explicit check on the owner's edition from task 2.3 (and the diff, if an older edition was given); fix any missing number by correcting the test tag, or by design Decision 5's anchor route; record the file's SHA-256, the edition date, the parser version, the counts, and the result in design Implementation Evidence, numbers and digests only
+- [x] 4.5 Run the explicit check on the owner's edition from task 2.3 (and the diff, if an older edition was given); fix any missing number by correcting the test tag, or by design Decision 5's anchor route; record the file's SHA-256, the edition date, the parser version, the counts, and the result in design Implementation Evidence, numbers and digests only
 
 ## 5. Documentation
 

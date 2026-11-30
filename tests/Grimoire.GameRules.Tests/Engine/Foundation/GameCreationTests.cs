@@ -11,7 +11,7 @@ namespace Grimoire.GameRules.Tests.Engine.Foundation;
 public sealed class GameCreationTests
 {
     [Fact]
-    [Rule("103")]
+    [Rule("103.5")]
     [Rule("903.7")]
     [Rule("903.8")]
     public void NewGameRequiresFourCommanderSeatsAndInitializesSetupBookkeeping()
@@ -33,7 +33,7 @@ public sealed class GameCreationTests
     }
 
     [Fact]
-    [Rule("903.5")]
+    [Rule("903.5b")]
     public void NewGameRejectsCommandersDuplicatedInLibraries()
     {
         var seats = TestGames.SeatsWithLibraries(["island", "niv"], ["forest"], [], []);
@@ -69,8 +69,8 @@ public sealed class GameCreationTests
     }
 
     [Fact]
-    [Rule("103")]
-    [Rule("503")]
+    [Rule("103.8")]
+    [Rule("503.1")]
     [Rule("903.6")]
     [Rule("903.7")]
     public void NewGameStartsAtTheFirstUpkeepWithTheFirstSeatActive()
@@ -118,8 +118,9 @@ public sealed class GameCreationTests
     }
 
     [Fact]
-    [Rule("208")]
-    [Rule("305")]
+    [Rule("208.1")]
+    [Rule("305.1")]
+    [Rule("305.8")]
     public void SeatCharacteristicsMergeOverTheCardCapability()
     {
         var bundle = TestCards.Bundle(
@@ -182,7 +183,7 @@ public sealed class GameCreationTests
     }
 
     [Fact]
-    [Rule("103.1")]
+    [Rule("103.3")]
     public void TheSeedDecidesLibraryOrderAndShufflesAwayFromDeckOrder()
     {
         var deck = TestCards.FixtureDecks[0];
@@ -281,8 +282,8 @@ public sealed class GameCreationTests
     }
 
     [Fact]
-    [Rule("103")]
-    [Rule("103.1")]
+    [Rule("103.3")]
+    [Rule("103.5")]
     public void CreationAndMulligansOrderEachLibraryByAscendingShuffleRankForTheirScope()
     {
         const string seed = "seed-rank-order";

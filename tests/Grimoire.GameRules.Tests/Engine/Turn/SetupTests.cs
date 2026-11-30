@@ -91,7 +91,7 @@ public sealed class SetupTests
     }
 
     [Fact]
-    [LibraryContract]
+    [Rule("104.5")]
     public void SetupRejectsDuplicatePlayersAndKeepsByLostPlayers()
     {
         ImmutableArray<Seat> duplicatePlayers =

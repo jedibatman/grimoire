@@ -17,8 +17,7 @@ public sealed class CastingTests
     private const string Designation = "p1:commander:0";
 
     [Fact]
-    [Rule("608.3")]
-    [Rule("614.1c")]
+    [Rule("608.3a")]
     [Rule("614.1d")]
     public void APermanentSpellMarkedEntersTappedResolvesTapped()
     {
@@ -40,7 +39,7 @@ public sealed class CastingTests
     }
 
     [Fact]
-    [Rule("608.3")]
+    [Rule("608.3a")]
     [Rule("604.1")]
     public void CapabilityDerivedUnwindingClockResolvesWithItsStaticUntap()
     {
@@ -58,9 +57,11 @@ public sealed class CastingTests
     }
 
     [Fact]
-    [Rule("601.2")]
-    [Rule("701")]
-    [Rule("608.2")]
+    [Rule("601.2h")]
+    [Rule("701.23a")]
+    [Rule("701.23b")]
+    [Rule("701.24a")]
+    [Rule("608.2n")]
     public void CapabilityDerivedNaturesLoreCastsWithAnExplicitForestChoice()
     {
         var bundle = DerivedBundle(Snapshot("Nature's Lore", "Search your library for a Forest card, put that card onto the battlefield, then shuffle.",
@@ -94,7 +95,7 @@ public sealed class CastingTests
 
     [Fact]
     [Rule("903.8")]
-    [Rule("608.3")]
+    [Rule("608.3a")]
     public void CommanderCastsFromCommandZoneUseLegalActionsAndIncreaseTax()
     {
         var game = TestGames.WithZone(CommanderGame("seed-cast-commander"), "p1", Zone.Battlefield,
@@ -313,8 +314,8 @@ public sealed class CastingTests
     }
 
     [Fact]
-    [Rule("701")]
-    [Rule("401")]
+    [Rule("701.23b")]
+    [Rule("701.24a")]
     public void ASearchSpellWithNoMatchingCardFindsNothingAndStillShuffles()
     {
         var bundle = DerivedBundle(Snapshot("Nature's Lore", "Search your library for a Forest card, put that card onto the battlefield, then shuffle.",

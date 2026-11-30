@@ -29,7 +29,7 @@ public sealed class TriggerTests
     private static GameState PassOthers(GameState game) => TestGames.ApplyAll(game, ImmutableArray.Create("p2", "p3", "p4").Select(static playerId => Turn.TurnTestGames.Pass(playerId)));
 
     [Fact]
-    [Rule("608.2")]
+    [Rule("608.2n")]
     [Rule("121.1")]
     public void CapabilitiesDriveNoTargetSpellEffects()
     {
@@ -83,7 +83,7 @@ public sealed class TriggerTests
     }
 
     [Fact]
-    [Rule("608.3")]
+    [Rule("608.3a")]
     public void UnmodeledEntersTriggersDoNotCreateStackItems()
     {
         // A trigger with a missing effect key is unrepresentable; the typed stand-ins are triggers the
@@ -126,7 +126,7 @@ public sealed class TriggerTests
     }
 
     [Fact]
-    [Rule("701.18")]
+    [Rule("701.22a")]
     public void ScryTriggersOfferAKeepOrBottomChoiceToTheirController()
     {
         var game = WithTriggers("seed-scry-choice", TriggerPermanent(new ScryEffect(1)));
@@ -157,7 +157,7 @@ public sealed class TriggerTests
     }
 
     [Fact]
-    [Rule("701.18")]
+    [Rule("701.22a")]
     public void ScryWithAnEmptyLibraryAsksForNoChoice()
     {
         var game = WithTriggers("seed-scry-empty", TriggerPermanent(new ScryEffect(1)), p1Library: Copies("blank", 8));
@@ -175,7 +175,8 @@ public sealed class TriggerTests
 
     [Fact]
     [Rule("603.3d")]
-    [Rule("115.1")]
+    [Rule("115.1d")]
+    [Rule("701.13a")]
     public void ExileGraveyardTriggersRequireATargetPlayerChoice()
     {
         var game = WithTriggers("seed-target-player-choice", TriggerPermanent(new ExileGraveyardEffect("player")));

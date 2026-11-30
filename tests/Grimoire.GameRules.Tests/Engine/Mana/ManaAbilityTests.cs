@@ -223,7 +223,6 @@ public sealed class ManaAbilityTests
 
     [Fact]
     [Rule("605.3")]
-    [Rule("106.1")]
     public void FiniteManaColorChoicesProduceExactlyOneSelectedColor()
     {
         var game = TestGames.WithZone(MainPhase(seed: "seed-finite-color-choice"), "p1", Zone.Battlefield,

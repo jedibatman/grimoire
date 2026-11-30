@@ -218,6 +218,7 @@ public sealed class CommanderZoneChoiceTests
 
     [Fact]
     [Rule("903.9a")]
+    [Rule("704.5a")]
     [Rule("104.2a")]
     public void AFinishedGameHoldsNoChoice()
     {

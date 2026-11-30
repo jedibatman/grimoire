@@ -27,7 +27,7 @@ public sealed class TargetTests
 
     [Fact]
     [Rule("601.2c")]
-    [Rule("701.7a")]
+    [Rule("701.8a")]
     [Rule("120.3a")]
     public void DestroyAndDamageSpellsOfferTheirLegalTargets()
     {
@@ -85,7 +85,7 @@ public sealed class TargetTests
     }
 
     [Fact]
-    [Rule("701.5a")]
+    [Rule("701.6a")]
     public void CounterspellTargetsAStackSpellAndMovesItToTheGraveyard()
     {
         var game = Cast(CounterspellGame("seed-counterspell"), "p1", "p1:hand:1");
@@ -103,7 +103,7 @@ public sealed class TargetTests
     }
 
     [Fact]
-    [Rule("115.1")]
+    [Rule("601.2c")]
     [Rule("608.2b")]
     public void CounterspellOnlyTargetsSpells()
     {
@@ -123,7 +123,7 @@ public sealed class TargetTests
 
     [Fact]
     [Rule("400.7")]
-    [Rule("701.7a")]
+    [Rule("701.8a")]
     public void ASecondRemovalEffectOnAGoneTargetDefers()
     {
         var game = WithHand(TargetedSpellGame("seed-double-removal"), "p1",
@@ -154,7 +154,7 @@ public sealed class TargetTests
 
     [Fact]
     [Rule("303.4a")]
-    [Rule("608.3")]
+    [Rule("608.3c")]
     [Rule("613.1f")]
     [Rule("613.4c")]
     public void AuraSpellsTargetCreaturesAndResolveAttachedWithStaticModifiers()
@@ -181,7 +181,7 @@ public sealed class TargetTests
 
     [Fact]
     [Rule("608.2b")]
-    [Rule("608.3")]
+    [Rule("608.3b")]
     public void AuraSpellsGoToTheGraveyardWhenTheirCreatureTargetIsGone()
     {
         var game = WithHand(TargetedSpellGame("seed-simple-aura-target-gone"), "p1", Card("simple-aura", AuraSpell(), name: "Simple Aura"));

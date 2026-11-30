@@ -30,7 +30,8 @@ public sealed class ActivationTests
     [Fact]
     [Rule("602.2")]
     [Rule("601.2c")]
-    [Rule("608.2")]
+    [Rule("608.2c")]
+    [Rule("701.26b")]
     public void CapabilityDerivedVoltaicKeyTargetsAnArtifact()
     {
         var bundle = DerivedBundle(Snapshot("Voltaic Key", "{1}, {T}: Untap target artifact.", "Artifact", ["Artifact"], manaCost: "{1}"));
@@ -76,6 +77,7 @@ public sealed class ActivationTests
 
     [Fact]
     [Rule("608.2b")]
+    [Rule("701.26b")]
     public void CapabilityDerivedVoltaicKeyHandlesAlreadyUntappedAndIllegalResolutionTargets()
     {
         const string ActivateId = "activate:p1:battlefield:0:0";
@@ -108,12 +110,10 @@ public sealed class ActivationTests
             e.Details.Entries["untapped"] == (RulesValue)untapped);
 
     [Fact]
-    [Rule("614.1c")]
     [Rule("614.1d")]
     [Rule("605.3")]
     [Rule("602.2")]
-    [Rule("701")]
-    [Rule("401")]
+    [Rule("701.22a")]
     public void CapabilityDerivedCampusLandEntersTappedAndCanActivatePaidScry()
     {
         var bundle = DerivedBundle(Snapshot("Quandrix Campus",
@@ -234,6 +234,7 @@ public sealed class ActivationTests
 
     [Fact]
     [Rule("113.6")]
+    [Rule("113.6j")]
     public void AHandAbilityWithoutADiscardCostIsNotOffered()
     {
         var ability = new ActivatedAbility(new ActivationCost(false, false, false, new Cost { Generic = 1 }, null, false), [new DrawCardsEffect(1, false, "controller", null)], Zone.Hand);
@@ -245,7 +246,7 @@ public sealed class ActivationTests
     }
 
     [Fact]
-    [Rule("701")]
+    [Rule("701.23b")]
     public void ASearchAbilityWithNoMatchingCardFindsNothing()
     {
         var game = PlayedFetch(TerramorphicExpanse, "seed-fetch-none", TestCards.Card("nonland-artifact", "Nonland Artifact", TestCards.Artifact()));
@@ -261,7 +262,9 @@ public sealed class ActivationTests
 
     [Fact]
     [Rule("602.2")]
-    [Rule("701")]
+    [Rule("701.21a")]
+    [Rule("701.23a")]
+    [Rule("701.24a")]
     public void CapabilityDerivedTerramorphicExpanseSacrificesToSearchABasicLand()
     {
         var game = PlayedFetch(TerramorphicExpanse, "seed-fetch",
@@ -284,7 +287,9 @@ public sealed class ActivationTests
 
     [Fact]
     [Rule("602.2")]
-    [Rule("701")]
+    [Rule("701.21a")]
+    [Rule("701.23a")]
+    [Rule("701.23b")]
     [Rule("302.6")]
     public void CapabilityDerivedSakuraTribeElderSacrificesToSearchABasicLand()
     {
@@ -315,7 +320,8 @@ public sealed class ActivationTests
     [Theory]
     [InlineData(2)]
     [InlineData(3)]
-    [Rule("701")]
+    [Rule("701.23a")]
+    [Rule("701.24a")]
     [Rule("608.2c")]
     public void CapabilityDerivedFabledPassageUntapsTheFetchedLandOnlyAtFourLands(int supportLands)
     {
@@ -339,7 +345,9 @@ public sealed class ActivationTests
     [Fact]
     [Rule("119.4")]
     [Rule("602.2")]
-    [Rule("701")]
+    [Rule("701.21a")]
+    [Rule("701.23a")]
+    [Rule("701.24a")]
     public void CapabilityDerivedFloodedStrandPaysLifeAndSearchesPlainsOrIslandLands()
     {
         var game = PlayedFetch(FloodedStrand, "seed-flooded-strand",

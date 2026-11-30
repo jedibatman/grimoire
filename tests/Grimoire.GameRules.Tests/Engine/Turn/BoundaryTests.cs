@@ -10,7 +10,7 @@ namespace Grimoire.GameRules.Tests.Engine.Turn;
 public sealed class BoundaryTests
 {
     [Fact]
-    [LibraryContract]
+    [Rule("103.5")]
     public void ApplyLegalActionAcceptsOnlyTheSeatViewersCurrentActionIds()
     {
         var game = TestGames.New("seed-safe-action");

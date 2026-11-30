@@ -86,7 +86,7 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
-    [Rule("701.7a")]
+    [Rule("701.8a")]
     [Rule("702.12b")]
     [Rule("704.5m")]
     [Rule("119.3")]
@@ -138,7 +138,7 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
-    [Rule("701.7a")]
+    [Rule("701.8a")]
     [Rule("704.5n")]
     public void WindsOfRathDestroysOnlyUnenchantedCreatures()
     {
@@ -178,7 +178,7 @@ public sealed class SpellEffectTests
 
     [Fact]
     [Rule("903.9a")]
-    [Rule("701.7a")]
+    [Rule("701.8a")]
     public void WindsOfRathDefersOnlyForAffectedCommanders()
     {
         var game = SpellGame("seed-winds-of-rath-commander", WindsOfRath, "winds-of-rath");
@@ -212,7 +212,7 @@ public sealed class SpellEffectTests
 
     [Fact]
     [Rule("601.2c")]
-    [Rule("701.7a")]
+    [Rule("701.8a")]
     public void FractureDestroysOnlyArtifactEnchantmentOrPlaneswalkerTargets()
     {
         var game = SpellGame("seed-fracture", Fracture, "fracture");
@@ -257,7 +257,7 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
-    [Rule("701.7a")]
+    [Rule("701.8a")]
     [Rule("119.3")]
     public void InfernalGraspDestroysACreatureAndLosesLife()
     {
@@ -318,7 +318,7 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
-    [Rule("701.11")]
+    [Rule("701.13a")]
     [Rule("119.3")]
     public void SwordsToPlowsharesExilesACreatureAndItsControllerGainsLifeEqualToItsPower()
     {
@@ -342,7 +342,7 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
-    [Rule("701.11")]
+    [Rule("701.13a")]
     [Rule("702.12b")]
     public void SwordsToPlowsharesExilesIndestructibleCreatures()
     {
@@ -415,7 +415,7 @@ public sealed class SpellEffectTests
 
     [Fact]
     [Rule("601.2c")]
-    [Rule("701.11")]
+    [Rule("701.13a")]
     [Rule("119.3")]
     public void AnguishedUnmakingExilesANonlandPermanentAndLosesLife()
     {
@@ -556,7 +556,7 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
-    [Rule("107.3")]
+    [Rule("107.3a")]
     [Rule("121.1")]
     public void StrokeOfGeniusDrawsXCardsForTheTargetPlayer()
     {

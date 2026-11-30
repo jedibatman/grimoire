@@ -21,6 +21,7 @@ public sealed class StateBasedActionTests
     [Fact]
     [Rule("704.5a")]
     [Rule("800.4a")]
+    [Rule("104.5")]
     public void StateBasedActionsMovePriorityAwayFromLostPlayers()
     {
         var game = TestGames.New("seed-9", TestGames.SeatsWithLibraries(["island"], ["forest"], ["swamp"], []));
@@ -172,7 +173,7 @@ public sealed class StateBasedActionTests
 
     [Fact]
     [Rule("800.4a")]
-    [Rule("506")]
+    [Rule("506.4")]
     public void ALosingPlayerLeavesWithTheirObjectsStackItemsAndCombatAssignments()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-lose"));
@@ -229,7 +230,7 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
-    [Rule("800.4a")]
+    [Rule("104.5")]
     public void LostPlayersCannotDrawOrPassEvenWithStalePriority()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-lost-priority"));

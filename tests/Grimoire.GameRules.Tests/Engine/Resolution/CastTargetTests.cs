@@ -21,7 +21,7 @@ public sealed class CastTargetTests
 
     [Fact]
     [Rule("601.2c")]
-    [Rule("701.7a")]
+    [Rule("701.8a")]
     [Rule("120.3a")]
     public void TargetedSpellsOfferOneCastPerLegalTargetAndRejectAnyOther()
     {
@@ -69,7 +69,7 @@ public sealed class CastTargetTests
 
     [Fact]
     [Rule("601.2c")]
-    [Rule("701.5a")]
+    [Rule("701.6a")]
     public void CounterspellIsOfferedAgainstTheSpellOnTheStack()
     {
         var game = WithHand(MainPhase("seed-counterspell-legal", Seats(Copies("blank", 8))), "p1",

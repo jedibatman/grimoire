@@ -16,6 +16,7 @@ public sealed class TurnTests
     [Rule("504.1")]
     [Rule("121.1")]
     [Rule("401.2")]
+    [Rule("103.8c")]
     public void DrawTakesTheDrawStepCardAndReplaysToTheSameState()
     {
         var bundle = TestGames.Bundle;
@@ -51,6 +52,7 @@ public sealed class TurnTests
 
     [Fact]
     [Rule("903.7")]
+    [Rule("103.4c")]
     public void CommanderGamesStartAtFortyLifeWithStableActionOrdering()
     {
         var game = TestGames.New("seed-4", TestGames.SeatsWithLibraries(EightCards, [], [], []));
@@ -112,7 +114,7 @@ public sealed class TurnTests
     [Fact]
     [Rule("500.2")]
     [Rule("504.1")]
-    [Rule("800.4")]
+    [Rule("800.4k")]
     public void EachEmptyStackRoundMovesToTheNextStepAndTheLastStartsTheNextLivingPlayersTurn()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-steps"));
@@ -203,7 +205,8 @@ public sealed class TurnTests
     }
 
     [Fact]
-    [Rule("800.4")]
+    [Rule("800.4j")]
+    [Rule("800.4a")]
     [Rule("504.1")]
     public void ADrawStepWhoseActivePlayerLostDoesNotWaitForTheirDraw()
     {
@@ -235,7 +238,8 @@ public sealed class TurnTests
     }
 
     [Fact]
-    [Rule("800.4")]
+    [Rule("800.4j")]
+    [Rule("800.4a")]
     [Rule("101.4")]
     public void ALostActivePlayerPassesTheNextTurnToTheSeatAfterTheirs()
     {
@@ -324,7 +328,7 @@ public sealed class TurnTests
 
     [Fact]
     [Rule("106.4")]
-    [Rule("500.4")]
+    [Rule("500.5")]
     [Rule("605.3")]
     public void ManaPoolsEmptyWhenTheStepAdvances()
     {
@@ -345,7 +349,7 @@ public sealed class TurnTests
 
     [Fact]
     [Rule("106.4")]
-    [Rule("500.4")]
+    [Rule("500.5")]
     [Rule("120.6")]
     [Rule("514.2")]
     [Rule("305.2")]

@@ -13,7 +13,8 @@ public sealed class ManaPaymentTests
     private static readonly ManaRestriction ArtifactOnly = new("cast_card_type", ["Artifact"]);
 
     [Fact]
-    [Rule("202.1")]
+    [Rule("202.1a")]
+    [Rule("107.4b")]
     [Rule("601.2h")]
     public void ManaCostPaymentSpendsColoredAndGenericManaDeterministically()
     {

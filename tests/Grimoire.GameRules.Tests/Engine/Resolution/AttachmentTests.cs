@@ -211,7 +211,7 @@ public sealed class AttachmentTests
     }
 
     [Fact]
-    [Rule("701.7a")]
+    [Rule("701.8a")]
     [Rule("704.5n")]
     [Rule("117.5")]
     public void DestroySpellResolutionAppliesAttachmentCleanupBeforePriorityResumes()
@@ -298,6 +298,7 @@ public sealed class AttachmentTests
 
     [Fact]
     [Rule("510.1a")]
+    [Rule("510.1b")]
     [Rule("613.4c")]
     public void CombatDamageUsesAttachedPowerModifiers()
     {
