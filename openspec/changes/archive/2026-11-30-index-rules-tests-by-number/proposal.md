@@ -4,7 +4,7 @@ The rules library's behavior tests are named after rules, but nothing links a te
 
 The archived roadmap of `analyze-rules-engine-architecture` (target architecture, area 13, entry 2) places this change before the first capability entry. From entry 6 on, 31 capability changes each tag their own tests as they write them and check their new anchors once, instead of a later pass re-reading every behavior test. Entry 3 (`compile-cards-from-oracle-text`) also needs rule-indexed engine template tests, which this change makes possible.
 
-**Status: planned 2026-11-27 on branch `claude/nifty-easley-6eb741`; plan review rounds are recorded in design Plan Review Evidence. Apply waits on the owner's approval (task 1.4) and on entry 1, `promote-rules-coverage-tracking`, being archived.**
+**Status: applied and archived 2026-11-30 on branch `claude/nifty-easley-6eb741`. Plan review, the owner's approval, and the implementation reviews are recorded in design Plan Review Evidence and Implementation Evidence.**
 
 ## What Changes
 
