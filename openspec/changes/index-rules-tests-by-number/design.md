@@ -210,6 +210,8 @@ A first attempt on 2026-11-27 was stopped before it reported, when the owner pau
 
 **Closeout.** Round 2 returned "no material findings". Its minor fixes are wording and procedure clarifications that change no design decision, so no further round was run. No further material feedback remains before the owner's approval at task 1.4.
 
+**Owner approval (2026-11-30, task 1.4).** The owner answered "Approve as written": the plan is approved, including Decision 5's permission for the implementer and the tagging reviewer to read lines of the owner's local rules file, on the terms Decision 5 states.
+
 ## Implementation Evidence
 
 To be filled at apply, in this order:
