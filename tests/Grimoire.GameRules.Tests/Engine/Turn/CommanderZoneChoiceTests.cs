@@ -38,6 +38,9 @@ public sealed class CommanderZoneChoiceTests
         RulesValue.Map([("destination", destination), ("object_id", objectId)]));
 
     [Fact]
+    [Rule("903.9a")]
+    [Rule("704.5a")]
+    [Rule("704.5g")]
     public void ADyingCommanderGoesToTheGraveyardAndOffersOnlyItsOwnerTheChoice()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-commander-sba"));
@@ -73,6 +76,10 @@ public sealed class CommanderZoneChoiceTests
     }
 
     [Fact]
+    [Rule("903.9a")]
+    [Rule("903.8")]
+    [Rule("601.2f")]
+    [Rule("400.7")]
     public void ReturningTheCommanderClearsItsDamageAndLetsItBeCastAgainWithTax()
     {
         var game = DamagedCommander("seed-commander-return");
@@ -107,6 +114,7 @@ public sealed class CommanderZoneChoiceTests
     }
 
     [Fact]
+    [Rule("903.9a")]
     public void LeavingTheCommanderInTheGraveyardKeepsItThereAndPlayResumes()
     {
         var game = DamagedCommander("seed-commander-leave").CheckStateBasedActions();
@@ -128,6 +136,8 @@ public sealed class CommanderZoneChoiceTests
     [InlineData("p1", "draw")]
     [InlineData("p2", "assign_combat_damage")]
     [InlineData("p1", "begin_combat")]
+    [Rule("903.9a")]
+    [Rule("704.3")]
     public void APendingChoiceBlocksEveryOtherAction(string playerId, string type)
     {
         var game = DamagedCommander("seed-commander-gate").CheckStateBasedActions();
@@ -137,6 +147,8 @@ public sealed class CommanderZoneChoiceTests
     }
 
     [Fact]
+    [Rule("903.9a")]
+    [Rule("101.4")]
     public void ChoicesComeInApnapOrderThenInTheOrderTheCommandersDied()
     {
         var seats = TestGames.SeatsWithLibraries();
@@ -172,6 +184,9 @@ public sealed class CommanderZoneChoiceTests
     }
 
     [Fact]
+    [Rule("903.9a")]
+    [Rule("704.5a")]
+    [Rule("800.4a")]
     public void AnOwnerWhoLosesInTheSamePassLeavesNoChoice()
     {
         var game = TestGames.WithZone(MainPhase(seed: "seed-commander-owner-lost"), "p2", Zone.Command);
@@ -186,6 +201,8 @@ public sealed class CommanderZoneChoiceTests
     }
 
     [Fact]
+    [Rule("903.9a")]
+    [Rule("800.4a")]
     public void AnOwnerWhoLosesLaterDropsTheirPendingChoice()
     {
         var game = TestGames.WithZone(MainPhase(seed: "seed-commander-owner-conceded"), "p2", Zone.Command);
@@ -200,6 +217,9 @@ public sealed class CommanderZoneChoiceTests
     }
 
     [Fact]
+    [Rule("903.9a")]
+    [Rule("704.5a")]
+    [Rule("104.2a")]
     public void AFinishedGameHoldsNoChoice()
     {
         var game = DamagedCommander("seed-commander-finished");
@@ -215,6 +235,7 @@ public sealed class CommanderZoneChoiceTests
     }
 
     [Fact]
+    [Rule("903.9a")]
     public void AForgedChoiceFails()
     {
         var pending = DamagedCommander("seed-commander-forged").CheckStateBasedActions();

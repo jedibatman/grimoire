@@ -11,6 +11,9 @@ namespace Grimoire.GameRules.Tests.Engine.Foundation;
 public sealed class GameCreationTests
 {
     [Fact]
+    [Rule("103.5")]
+    [Rule("903.7")]
+    [Rule("903.8")]
     public void NewGameRequiresFourCommanderSeatsAndInitializesSetupBookkeeping()
     {
         var tooFew = RulesEngine.NewGame(TestGames.Bundle, Format.Commander, [new Seat { PlayerId = "p1" }, new Seat { PlayerId = "p2" }], "seed-short");
@@ -30,6 +33,7 @@ public sealed class GameCreationTests
     }
 
     [Fact]
+    [Rule("903.5b")]
     public void NewGameRejectsCommandersDuplicatedInLibraries()
     {
         var seats = TestGames.SeatsWithLibraries(["island", "niv"], ["forest"], [], []);
@@ -43,6 +47,7 @@ public sealed class GameCreationTests
     }
 
     [Fact]
+    [LibraryContract]
     public void NewGameIsDeterministicForASeedAndShufflesBySeed()
     {
         var first = TestGames.New("seed-1");
@@ -64,6 +69,10 @@ public sealed class GameCreationTests
     }
 
     [Fact]
+    [Rule("103.8")]
+    [Rule("503.1")]
+    [Rule("903.6")]
+    [Rule("903.7")]
     public void NewGameStartsAtTheFirstUpkeepWithTheFirstSeatActive()
     {
         var game = TestGames.New("seed-start");
@@ -84,6 +93,7 @@ public sealed class GameCreationTests
     }
 
     [Fact]
+    [LibraryContract]
     public void NewGameRejectsAnEmptySeedAndANonCommanderFormat()
     {
         var emptySeed = RulesEngine.NewGame(TestGames.Bundle, Format.Commander, TestGames.Seats, "");
@@ -94,6 +104,7 @@ public sealed class GameCreationTests
     }
 
     [Fact]
+    [LibraryContract]
     public void NewGameRejectsDuplicatePlayersAndCommanderDesignations()
     {
         var seats = TestGames.Seats;
@@ -107,6 +118,9 @@ public sealed class GameCreationTests
     }
 
     [Fact]
+    [Rule("208.1")]
+    [Rule("305.1")]
+    [Rule("305.8")]
     public void SeatCharacteristicsMergeOverTheCardCapability()
     {
         var bundle = TestCards.Bundle(
@@ -143,6 +157,7 @@ public sealed class GameCreationTests
     }
 
     [Fact]
+    [LibraryContract]
     public void AdvanceUntilChoiceKeepsFinishedGamesFinished()
     {
         var game = TestGames.New("seed-finished");
@@ -156,6 +171,7 @@ public sealed class GameCreationTests
     }
 
     [Fact]
+    [LibraryContract]
     public void LegalActionsAreEmptyForAnotherSeatOrAnUnknownPlayer()
     {
         var game = TestGames.New("seed-viewer");
@@ -167,6 +183,7 @@ public sealed class GameCreationTests
     }
 
     [Fact]
+    [Rule("103.3")]
     public void TheSeedDecidesLibraryOrderAndShufflesAwayFromDeckOrder()
     {
         var deck = TestCards.FixtureDecks[0];
@@ -188,6 +205,7 @@ public sealed class GameCreationTests
     }
 
     [Fact]
+    [Rule("903.7")]
     public void SeatsWithoutPlayerIdsAreNumberedAndSeatLifeOverridesTheFormat()
     {
         var seats = TestGames.Seats
@@ -203,6 +221,7 @@ public sealed class GameCreationTests
     }
 
     [Fact]
+    [LibraryContract]
     public void MalformedSeatsAreInvalidTrustedInput()
     {
         var seats = TestGames.Seats;
@@ -220,6 +239,7 @@ public sealed class GameCreationTests
     }
 
     [Fact]
+    [LibraryContract]
     public void StringsThatAreNotValidUtf16AreInvalidTrustedInputAtEntry()
     {
         // A lone high surrogate, a lone low surrogate, and a reversed pair.
@@ -253,6 +273,7 @@ public sealed class GameCreationTests
     }
 
     [Fact]
+    [LibraryContract]
     public void SameSeedShufflesAreStableAcrossGames()
     {
         ImmutableArray<string> LibraryOf(GameState game) => [.. game.Players["p2"].Zones.Library.Select(static card => card.CardId)];
@@ -261,6 +282,8 @@ public sealed class GameCreationTests
     }
 
     [Fact]
+    [Rule("103.3")]
+    [Rule("103.5")]
     public void CreationAndMulligansOrderEachLibraryByAscendingShuffleRankForTheirScope()
     {
         const string seed = "seed-rank-order";

@@ -60,6 +60,9 @@ public sealed class SpellEffectTests
         CastAndResolve(game, FirstHandId(game), target, xValue);
 
     [Fact]
+    [Rule("608.2h")]
+    [Rule("120.3e")]
+    [Rule("704.5g")]
     public void ChainReactionCountsCreaturesAtResolutionAndSweepsThem()
     {
         var game = SpellGame("seed-chain-reaction", ChainReaction, "chain-reaction");
@@ -83,6 +86,10 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("701.8a")]
+    [Rule("702.12b")]
+    [Rule("704.5m")]
+    [Rule("119.3")]
     public void FumigateDestroysCreaturesAndGainsLifePerCreatureDestroyed()
     {
         var game = SpellGame("seed-fumigate", Fumigate, "fumigate");
@@ -114,6 +121,7 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("903.9a")]
     public void FumigateDefersInsteadOfDestroyingACommander()
     {
         var game = SpellGame("seed-fumigate-commander", Fumigate, "fumigate");
@@ -130,6 +138,8 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("701.8a")]
+    [Rule("704.5n")]
     public void WindsOfRathDestroysOnlyUnenchantedCreatures()
     {
         var game = SpellGame("seed-winds-of-rath", WindsOfRath, "winds-of-rath");
@@ -167,6 +177,8 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("903.9a")]
+    [Rule("701.8a")]
     public void WindsOfRathDefersOnlyForAffectedCommanders()
     {
         var game = SpellGame("seed-winds-of-rath-commander", WindsOfRath, "winds-of-rath");
@@ -199,6 +211,8 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("601.2c")]
+    [Rule("701.8a")]
     public void FractureDestroysOnlyArtifactEnchantmentOrPlaneswalkerTargets()
     {
         var game = SpellGame("seed-fracture", Fracture, "fracture");
@@ -225,6 +239,7 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("608.2b")]
     public void FractureRechecksTheTargetKindAtResolution()
     {
         var game = SpellGame("seed-fracture-invalid-target", Fracture, "fracture");
@@ -242,6 +257,8 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("701.8a")]
+    [Rule("119.3")]
     public void InfernalGraspDestroysACreatureAndLosesLife()
     {
         var game = SpellGame("seed-infernal-grasp", InfernalGrasp, "infernal-grasp");
@@ -263,6 +280,7 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("608.2b")]
     public void InfernalGraspSkipsTheLifeLossWhenTheTargetBecomesIllegal()
     {
         var game = SpellGame("seed-infernal-grasp-invalid-target", InfernalGrasp, "infernal-grasp");
@@ -282,6 +300,7 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("903.9a")]
     public void InfernalGraspDefersInsteadOfDestroyingACommander()
     {
         var game = SpellGame("seed-infernal-grasp-commander", InfernalGrasp, "infernal-grasp");
@@ -299,6 +318,8 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("701.13a")]
+    [Rule("119.3")]
     public void SwordsToPlowsharesExilesACreatureAndItsControllerGainsLifeEqualToItsPower()
     {
         var game = SpellGame("seed-swords", Swords, "swords-to-plowshares");
@@ -321,6 +342,8 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("701.13a")]
+    [Rule("702.12b")]
     public void SwordsToPlowsharesExilesIndestructibleCreatures()
     {
         var game = SpellGame("seed-swords-indestructible", Swords, "swords-to-plowshares");
@@ -335,6 +358,8 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("704.5m")]
+    [Rule("117.5")]
     public void SwordsToPlowsharesAppliesAuraCleanupBeforePriorityResumes()
     {
         var game = SpellGame("seed-swords-aura-cleanup", Swords, "swords-to-plowshares");
@@ -354,6 +379,7 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("608.2b")]
     public void SwordsToPlowsharesRechecksTheTargetKindAtResolution()
     {
         var game = SpellGame("seed-swords-invalid-target", Swords, "swords-to-plowshares");
@@ -372,6 +398,7 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("903.9a")]
     public void SwordsToPlowsharesDefersInsteadOfExilingACommander()
     {
         var game = SpellGame("seed-swords-commander", Swords, "swords-to-plowshares");
@@ -387,6 +414,9 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("601.2c")]
+    [Rule("701.13a")]
+    [Rule("119.3")]
     public void AnguishedUnmakingExilesANonlandPermanentAndLosesLife()
     {
         var game = SpellGame("seed-anguished", AnguishedUnmaking, "anguished-unmaking");
@@ -416,6 +446,7 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("608.2b")]
     public void AnguishedUnmakingRechecksTheNonlandTargetAtResolution()
     {
         var game = SpellGame("seed-anguished-invalid-target", AnguishedUnmaking, "anguished-unmaking");
@@ -435,6 +466,7 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("903.9a")]
     public void AnguishedUnmakingDefersInsteadOfExilingACommander()
     {
         var game = SpellGame("seed-anguished-commander", AnguishedUnmaking, "anguished-unmaking");
@@ -450,6 +482,9 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("121.1")]
+    [Rule("119.3")]
+    [Rule("704.5a")]
     public void NightsWhisperDrawsTwoCardsAndLosesLife()
     {
         var game = MainPhase("seed-night-whisper", Seats(Copies("nights-whisper", 12)), NightsWhisper);
@@ -482,6 +517,8 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("601.2c")]
+    [Rule("121.1")]
     public void SecretRendezvousTargetsAnOpponentAndBothPlayersDraw()
     {
         var game = SpellGame("seed-secret-rendezvous", SecretRendezvous, "secret-rendezvous", opponentLibrary: true);
@@ -502,6 +539,7 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("608.2b")]
     public void SecretRendezvousDefersEveryDrawWhenTheTargetOpponentIsIllegal()
     {
         var game = SpellGame("seed-secret-rendezvous-lost-target", SecretRendezvous, "secret-rendezvous", opponentLibrary: true);
@@ -518,6 +556,8 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("107.3a")]
+    [Rule("121.1")]
     public void StrokeOfGeniusDrawsXCardsForTheTargetPlayer()
     {
         // The cast-time X checks (x_value_required, invalid_x_value, mana) belong to the cast family.
@@ -545,6 +585,7 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("608.2b")]
     public void StrokeOfGeniusDefersTheDrawWhenTheTargetPlayerIsIllegal()
     {
         var game = SpellGame("seed-stroke-lost-target", StrokeOfGenius, "stroke-of-genius", opponentLibrary: true);
@@ -560,6 +601,10 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("121.4")]
+    [Rule("704.3")]
+    [Rule("704.5b")]
+    [Rule("117.5")]
     public void EffectDrawsFromAnEmptyLibraryMakeThePlayerLoseBeforeAnyoneGetsPriority()
     {
         // A draw-only spell: no life loss or other effect asks for a state-based check at resolution,

@@ -12,6 +12,9 @@ public sealed class SearchResolutionTests
     private static readonly SearchLibraryToBattlefieldEffect ForestSearch = new(new SearchSelector("land_subtype", ["Forest"]), false, true, null);
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
+    [Rule("701.23a")]
     public void ASearchedLandFollowsItsOwnEntersTappedRules()
     {
         var triome = TestCards.Land("Forest", "Island", "Mountain") with { EntersTapped = true };
@@ -26,11 +29,12 @@ public sealed class SearchResolutionTests
     }
 
     [Fact]
+    [Rule("701.23b")]
     public void ASearchWithoutAChoiceFindsNothingEvenWhenACardMatched()
     {
         var game = SearchFor("seed-search-missing", TestCards.Land("Forest"), selected: null);
 
-        // A search for a card with a stated quality may find nothing (rule 701.19b).
+        // With no selection, the search finds nothing and the matching land stays in the library (rule 701.23b).
         Assert.Empty(Deferred(game, "search_library_to_battlefield"));
         Assert.Equal("found-land", Assert.Single(game.Players["p1"].Zones.Library).CardId);
         Assert.DoesNotContain(game.Players["p1"].Zones.Battlefield, static card => card.CardId == "found-land");
@@ -39,6 +43,7 @@ public sealed class SearchResolutionTests
     }
 
     [Fact]
+    [LibraryContract]
     public void ASearchDefersWhenTheChosenCardLeftTheLibrary()
     {
         var game = SearchFor("seed-search-not-found", TestCards.Land("Forest"), selected: "p1:library:9");
@@ -47,6 +52,7 @@ public sealed class SearchResolutionTests
     }
 
     [Fact]
+    [Rule("701.23a")]
     public void ASearchDefersWhenTheChosenCardDoesNotMatch()
     {
         var game = SearchFor("seed-search-invalid", TestCards.Land("Island"), selected: "p1:library:0");

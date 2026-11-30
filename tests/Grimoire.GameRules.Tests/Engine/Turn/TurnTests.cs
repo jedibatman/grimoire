@@ -13,6 +13,10 @@ public sealed class TurnTests
     private static readonly ImmutableArray<string> EightCards = ["island", "plains", "swamp", "forest", "mountain", "wastes", "tower", "sol-ring"];
 
     [Fact]
+    [Rule("504.1")]
+    [Rule("121.1")]
+    [Rule("401.2")]
+    [Rule("103.8c")]
     public void DrawTakesTheDrawStepCardAndReplaysToTheSameState()
     {
         var bundle = TestGames.Bundle;
@@ -47,6 +51,8 @@ public sealed class TurnTests
     }
 
     [Fact]
+    [Rule("903.7")]
+    [Rule("103.4c")]
     public void CommanderGamesStartAtFortyLifeWithStableActionOrdering()
     {
         var game = TestGames.New("seed-4", TestGames.SeatsWithLibraries(EightCards, [], [], []));
@@ -63,6 +69,9 @@ public sealed class TurnTests
     }
 
     [Fact]
+    [Rule("500.2")]
+    [Rule("504.1")]
+    [Rule("508.1")]
     public void EmptyStackPriorityAdvancesThroughTheDrawStepIntoTheNextTurn()
     {
         var seats = TestGames.SeatsWithLibraries(EightCards, ["forest", "plains", "swamp", "mountain", "island", "forest-2", "plains-2", "swamp-2"], [], []);
@@ -103,6 +112,9 @@ public sealed class TurnTests
     }
 
     [Fact]
+    [Rule("500.2")]
+    [Rule("504.1")]
+    [Rule("800.4k")]
     public void EachEmptyStackRoundMovesToTheNextStepAndTheLastStartsTheNextLivingPlayersTurn()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-steps"));
@@ -153,6 +165,9 @@ public sealed class TurnTests
     }
 
     [Fact]
+    [Rule("121.4")]
+    [Rule("704.5b")]
+    [Rule("117.5")]
     public void ADrawFromAnEmptyLibraryCountsAsTheDrawAndLosesBeforeAnyoneGetsPriority()
     {
         var game = TestGames.PassPriorityRound(TestGames.CompleteSetup(TestGames.New("seed-empty-draw")));
@@ -190,6 +205,9 @@ public sealed class TurnTests
     }
 
     [Fact]
+    [Rule("800.4j")]
+    [Rule("800.4a")]
+    [Rule("504.1")]
     public void ADrawStepWhoseActivePlayerLostDoesNotWaitForTheirDraw()
     {
         var game = TestGames.PassPriorityRound(TestGames.CompleteSetup(TestGames.New("seed-lost-drawer")));
@@ -205,6 +223,7 @@ public sealed class TurnTests
     }
 
     [Fact]
+    [Rule("104.1")]
     public void AFinishedGameRefusesDirectActions()
     {
         var setup = TestGames.New("seed-finished") with { Status = GameStatus.Finished };
@@ -219,6 +238,9 @@ public sealed class TurnTests
     }
 
     [Fact]
+    [Rule("800.4j")]
+    [Rule("800.4a")]
+    [Rule("101.4")]
     public void ALostActivePlayerPassesTheNextTurnToTheSeatAfterTheirs()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-lost-active"));
@@ -243,6 +265,7 @@ public sealed class TurnTests
     }
 
     [Fact]
+    [Rule("502.3")]
     public void NewTurnsUntapTheNewActivePlayersPermanents()
     {
         var rock = new ObjectCharacteristics
@@ -265,6 +288,8 @@ public sealed class TurnTests
     }
 
     [Fact]
+    [Rule("502.3")]
+    [Rule("604.1")]
     public void StaticArtifactUntapEffectsUntapControllerArtifactsOnOtherPlayersTurns()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-static-artifact-untap"));
@@ -302,6 +327,9 @@ public sealed class TurnTests
     }
 
     [Fact]
+    [Rule("106.4")]
+    [Rule("500.5")]
+    [Rule("605.3")]
     public void ManaPoolsEmptyWhenTheStepAdvances()
     {
         var rock = new ObjectCharacteristics
@@ -320,6 +348,11 @@ public sealed class TurnTests
     }
 
     [Fact]
+    [Rule("106.4")]
+    [Rule("500.5")]
+    [Rule("120.6")]
+    [Rule("514.2")]
+    [Rule("305.2")]
     public void AdvancingAStepEmptiesEveryManaPoolAndANewTurnClearsDamageAndLandPlays()
     {
         var game = AdvanceToPrecombatMain(TestGames.CompleteSetup(TestGames.New("seed-pool-clear-direct")));

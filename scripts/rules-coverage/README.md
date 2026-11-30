@@ -101,6 +101,24 @@ Each of these is a deck swap, which needs the owner's approval and owner-approve
 
 When the staple list and the support facts are unchanged, step 6 changes nothing and step 5 changes no support fact (both extracts still record the new report's digest and capability version), so re-pinning and regenerating is enough.
 
+## Local Rules Reference
+
+The rules library's tests declare the Comprehensive Rules numbers they check (`[Rule]`, described in `docs/development/development.md`, "Rules Library Tests"). An explicit check proves that every taxonomy anchor and every declared number exists in a current edition of the rules, and lists the anchored numbers an edition change touched. It reads a copy of the rules that the owner keeps locally and that Grimoire never commits.
+
+1. **The owner downloads the rules by hand.** Wizards of the Coast's terms bar agents and scripts from reading its sites, so the owner downloads the Comprehensive Rules text file in a browser. Agents never fetch it or any rules page.
+2. **Save it in the checkout that runs the check.** Save or copy it, never link it, into `.tmp/catalog-imports/` of that checkout. Each worktree has its own ignored `.tmp/`. The same file can feed `pnpm rules:ingest --file`.
+3. **Run the check** with the edition date the owner gives:
+
+   ```bash
+   GRIMOIRE_RULES_FILE=.tmp/catalog-imports/<file> GRIMOIRE_RULES_EDITION=<yyyy-mm-dd> dotnet test --project tests/Grimoire.GameRules.Tests -c Release --explicit only --show-live-output on --output detailed --filter-namespace '*RuleIndex*'
+   ```
+
+   To also compare against an older edition, add `GRIMOIRE_RULES_PREVIOUS_FILE=.tmp/catalog-imports/<older file>` and `GRIMOIRE_RULES_PREVIOUS_EDITION=<yyyy-mm-dd>`.
+
+The check accepts only a regular file of at most 10 MiB strictly inside `.tmp/catalog-imports/`, with no link from that directory down. It prints the file's SHA-256, the edition date, the parser version, and the entry counts, then each missing number with its source (`taxonomy <capability id>` or `test <test name>`), and fails if any is missing. The comparison prints each anchored or declared number whose own line changed, whose subtree changed, or that was added or removed, then the count unchanged; it fails only on a removed number. It never prints rules text or headings, only numbers, statuses, counts, digests, and dates. With `GRIMOIRE_RULES_FILE` unset, both tests report skipped, never passed. The default test run, `pnpm validate`, and CI never run it.
+
+Run it at each re-plan checkpoint, and in each change that adds taxonomy anchors or declares new rule numbers. Record the file's SHA-256, the edition date, and the result in that change's evidence, as numbers and digests only.
+
 ## What Stays Out
 
 - **EDHREC data.** The staple-source sample is never committed. `gate` runs only on an owner-collected, ignored sample.

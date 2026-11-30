@@ -22,6 +22,8 @@ public sealed class ManaAbilityTests
         Snapshot("Adarkar Wastes", "{T}: Add {C}.\n{T}: Add {W} or {U}. This land deals 1 damage to you.");
 
     [Fact]
+    [Rule("605.3")]
+    [Rule("602.2")]
     public void ManaAbilityActivationCostsGateLegalActionsAndSpendBeforeProduction()
     {
         var filterRock = new ManaAbility(new ManaAbilityCost(true, new Cost { Generic = 1 }, null), [ChoiceOf("W", "U")], null, []);
@@ -48,6 +50,9 @@ public sealed class ManaAbilityTests
     }
 
     [Fact]
+    [Rule("605.3")]
+    [Rule("119.4")]
+    [Rule("704.5a")]
     public void LifeCostManaAbilitiesApplyLifePaymentAndStateBasedLoss()
     {
         var painSource = Permanent([
@@ -73,6 +78,8 @@ public sealed class ManaAbilityTests
     }
 
     [Fact]
+    [Rule("305.6")]
+    [Rule("107.5")]
     public void CapabilityDerivedBasicLandsTapForManaOnceInTheCurrentTurn()
     {
         var bundle = TestCards.Bundle(Basics);
@@ -88,6 +95,8 @@ public sealed class ManaAbilityTests
     }
 
     [Fact]
+    [Rule("107.5")]
+    [Rule("605.3a")]
     public void TappedManaSourcesFailBeforeAnythingIsPaid()
     {
         var bundle = TestCards.Bundle(Basics);
@@ -102,6 +111,7 @@ public sealed class ManaAbilityTests
     }
 
     [Fact]
+    [Rule("605.3")]
     public void CapabilityDerivedLlanowarWastesProducesColorlessWithoutDamage()
     {
         var game = PlayedPainLand(LlanowarWastes, "seed-llanowar-wastes-colorless");
@@ -121,6 +131,8 @@ public sealed class ManaAbilityTests
     [Theory]
     [InlineData("llanowar-wastes", "black", "green", "B")]
     [InlineData("adarkar-wastes", "white", "blue", "U")]
+    [Rule("605.3")]
+    [Rule("120.3a")]
     public void CapabilityDerivedPainLandsDealControllerDamageForColoredMana(string cardId, string first, string second, string chosen)
     {
         var game = PlayedPainLand(cardId == "llanowar-wastes" ? LlanowarWastes : AdarkarWastes, "seed-" + cardId + "-colored");
@@ -140,6 +152,8 @@ public sealed class ManaAbilityTests
     }
 
     [Fact]
+    [Rule("120.3a")]
+    [Rule("704.5a")]
     public void CapabilityDerivedLlanowarWastesDamageCanCausePlayerLoss()
     {
         var game = WithLife(PlayedPainLand(LlanowarWastes, "seed-llanowar-wastes-loss"), "p1", 1);
@@ -153,6 +167,8 @@ public sealed class ManaAbilityTests
     }
 
     [Fact]
+    [Rule("903.4")]
+    [Rule("605.3")]
     public void CommanderIdentityManaChoicesAreValidated()
     {
         var game = TestGames.WithZone(MainPhase(seed: "seed-color-choice"), "p1", Zone.Command,
@@ -178,6 +194,7 @@ public sealed class ManaAbilityTests
     [Theory]
     [InlineData(Zone.Hand)]
     [InlineData(Zone.Library)]
+    [Rule("903.4")]
     public void CommanderIdentityCountsCommandersInEveryZone(Zone zone)
     {
         var game = TestGames.WithZone(MainPhase(seed: "seed-color-choice-anywhere"), "p1", Zone.Command);
@@ -190,6 +207,7 @@ public sealed class ManaAbilityTests
     }
 
     [Fact]
+    [Rule("602.5")]
     public void TheMinimumLandConditionCountsAnyLand()
     {
         var conditional = TapFor(Produce("G")) with { Condition = new LandCountCondition(2) };
@@ -204,6 +222,7 @@ public sealed class ManaAbilityTests
     }
 
     [Fact]
+    [Rule("605.3")]
     public void FiniteManaColorChoicesProduceExactlyOneSelectedColor()
     {
         var game = TestGames.WithZone(MainPhase(seed: "seed-finite-color-choice"), "p1", Zone.Battlefield,
@@ -221,6 +240,7 @@ public sealed class ManaAbilityTests
     }
 
     [Fact]
+    [Rule("106.7")]
     public void OpponentLandManaChoicesDeriveColorsFromSupportedOpponentLands()
     {
         var orchardText = "{T}: Add one mana of any color that a land an opponent controls could produce.";
@@ -259,6 +279,7 @@ public sealed class ManaAbilityTests
     }
 
     [Fact]
+    [Rule("106.7")]
     public void OpponentLandManaChoicesAreUnavailableWithoutColoredOpponentLandProduction()
     {
         var orchard = new ManaAbility(new ManaAbilityCost(true, null, null), [Produce("opponent_land_choice")], null, []);
@@ -273,6 +294,7 @@ public sealed class ManaAbilityTests
 
     // The resolved creature is placed directly.
     [Fact]
+    [Rule("302.6")]
     public void CreatureTapManaAbilitiesRespectSummoningSickness()
     {
         var creature = TestCards.Creature(1, 1) with { IsCastable = true, ManaCost = "{0}", Abilities = [TapFor(Produce("G"))] };
@@ -291,6 +313,7 @@ public sealed class ManaAbilityTests
     }
 
     [Fact]
+    [Rule("302.6")]
     public void CapabilityDerivedElvishMysticCannotTapOnTheTurnItResolves()
     {
         var bundle = DerivedBundle(Snapshot("Elvish Mystic", "{T}: Add {G}.", "Creature — Elf Druid", ["Creature"], ["Elf", "Druid"], "{G}", power: "1", toughness: "1"));
@@ -312,6 +335,8 @@ public sealed class ManaAbilityTests
     [Theory]
     [InlineData("Thought Vessel")]
     [InlineData("Reliquary Tower")]
+    [Rule("402.2")]
+    [Rule("605.3")]
     public void CapabilityDerivedNoMaximumHandSizeSourcesTapForColorless(string name)
     {
         var snapshot = name == "Thought Vessel"
@@ -345,6 +370,8 @@ public sealed class ManaAbilityTests
     [Theory]
     [InlineData(0, null, 40L)]
     [InlineData(1, "B", 39L)]
+    [Rule("605.3")]
+    [Rule("120.3a")]
     public void CapabilityDerivedTalismanOfHierarchyDamagesOnlyForColoredMana(int index, string? color, long life)
     {
         var bundle = DerivedBundle(Snapshot("Talisman of Hierarchy", "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you.", "Artifact", ["Artifact"], manaCost: "{2}"));
@@ -376,6 +403,8 @@ public sealed class ManaAbilityTests
     }
 
     [Fact]
+    [Rule("605.3")]
+    [Rule("107.4e")]
     public void CapabilityDerivedFilterLandPaysColoredActivationCostAndProducesSelectedPair()
     {
         var bundle = DerivedBundle(Snapshot("Cascade Bluffs", "{T}: Add {C}.\n{U/R}, {T}: Add {U}{U}, {U}{R}, or {R}{R}."));
@@ -403,6 +432,8 @@ public sealed class ManaAbilityTests
     [Theory]
     [InlineData(3, false)]
     [InlineData(4, true)]
+    [Rule("602.5")]
+    [Rule("605.3")]
     public void CapabilityDerivedTempleOfTheFalseGodNeedsFiveLands(int supportLands, bool enabled)
     {
         var bundle = DerivedBundle(Snapshot("Temple of the False God", "{T}: Add {C}{C}. Activate only if you control five or more lands."));
@@ -428,6 +459,7 @@ public sealed class ManaAbilityTests
     }
 
     [Fact]
+    [Rule("302.6")]
     public void NoncreatureTapManaSourcesIgnoreSummoningSicknessMetadata()
     {
         var game = WithBattlefield(MainPhase(seed: "seed-rock-not-sick"), "p1",

@@ -13,6 +13,7 @@ public sealed class PriorityTests
     private static readonly ObjectCharacteristics Instant = new() { IsCastable = true, CardTypes = ["Instant"] };
 
     [Fact]
+    [Rule("117.1")]
     public void PlayersWithoutPriorityCannotPassOrDraw()
     {
         var game = AdvanceToPrecombatMain(TestGames.CompleteSetup(TestGames.New("seed-3")));
@@ -34,6 +35,13 @@ public sealed class PriorityTests
     }
 
     [Fact]
+    [Rule("101.4")]
+    [Rule("117.3b")]
+    [Rule("117.3d")]
+    [Rule("117.4")]
+    [Rule("601.2a")]
+    [Rule("405.5")]
+    [Rule("608.2n")]
     public void PriorityPassesInApnapOrderAndResolveTheStackLastInFirstOut()
     {
         ImmutableArray<Seat> seats =
@@ -70,6 +78,10 @@ public sealed class PriorityTests
     }
 
     [Fact]
+    [Rule("117.3d")]
+    [Rule("117.4")]
+    [Rule("704.5a")]
+    [Rule("104.5")]
     public void PriorityPassesSkipLostPlayersAndOtherActionsResetThePassStreak()
     {
         var seats = TestGames.SeatsWithLibraries(["island"], ["forest", "plains", "swamp", "mountain", "island", "forest-2", "plains-2", "swamp-2"], ["swamp"], []);
@@ -95,6 +107,9 @@ public sealed class PriorityTests
     }
 
     [Fact]
+    [Rule("101.4")]
+    [Rule("104.5")]
+    [Rule("800.4j")]
     public void ApnapOrderStartsWithTheActivePlayerAndSkipsLostPlayers()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-apnap"));
@@ -107,6 +122,10 @@ public sealed class PriorityTests
     }
 
     [Fact]
+    [Rule("800.4a")]
+    [Rule("800.4j")]
+    [Rule("117.4")]
+    [Rule("101.4")]
     public void PriorityAfterALostPlayerGoesToTheNextLivingSeat()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-lost-priority"));
@@ -132,6 +151,10 @@ public sealed class PriorityTests
     }
 
     [Fact]
+    [Rule("117.3d")]
+    [Rule("117.4")]
+    [Rule("500.2")]
+    [Rule("104.5")]
     public void PassesMoveToTheNextLivingPlayerAndADrawResetsTheStreak()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-pass-streak"));
@@ -158,6 +181,9 @@ public sealed class PriorityTests
     }
 
     [Fact]
+    [Rule("117.1")]
+    [Rule("117.3a")]
+    [Rule("104.5")]
     public void PassingRequiresPriorityALivingPlayerAClosedSetupAndNoPendingChoice()
     {
         var setup = TestGames.New("seed-pass-checks");

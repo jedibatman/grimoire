@@ -326,6 +326,14 @@ dotnet test --project tests/Grimoire.GameRules.Tests -c Release --explicit only 
 
 Each test prints its percentiles and its headroom against the budget.
 
+The engine behavior tests are indexed by Comprehensive Rules number. Each test under `Engine/` carries `[Rule("704.5g")]`, one attribute per rule it checks, or `[LibraryContract]` when it checks a library contract rather than a game rule; the default run's `RuleIndexTests` fails on an unclassified test or a malformed number. A `[Rule]` test gets the trait `Rule` for the number and each ancestor, and a contract test gets `Rule=none`, so this runs every test under rule 704:
+
+```bash
+dotnet test --project tests/Grimoire.GameRules.Tests -c Release --filter-trait "Rule=704"
+```
+
+`AnchorCoverageTests` fails when an anchor of a capability that `scripts/rules-coverage/data/capability-taxonomy.json` marks present has no test declaring it or a rule beneath it, so a change that marks a capability present tags its tests in the same change. It lists the uncovered anchors of absent capabilities. To see that list and the index counts, run `--filter-namespace '*RuleIndex*' --show-live-output on --output detailed`. An explicit check compares the anchors and declared numbers with a rules file the owner downloaded; its procedure and command are in `scripts/rules-coverage/README.md`, "Local Rules Reference".
+
 ### Deck Tests
 
 `pnpm validate` runs every deck test. To run only them while iterating:

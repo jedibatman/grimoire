@@ -13,6 +13,9 @@ public sealed class ManaPaymentTests
     private static readonly ManaRestriction ArtifactOnly = new("cast_card_type", ["Artifact"]);
 
     [Fact]
+    [Rule("202.1a")]
+    [Rule("107.4b")]
+    [Rule("601.2h")]
     public void ManaCostPaymentSpendsColoredAndGenericManaDeterministically()
     {
         var pool = ManaPayment.Add(new ManaPool(), new ManaPool { White = 1, Colorless = 2 });
@@ -25,6 +28,7 @@ public sealed class ManaPaymentTests
     }
 
     [Fact]
+    [Rule("106.6")]
     public void RestrictedManaPaymentRequiresAMatchingSpendContext()
     {
         var pool = ManaPayment.Add(new ManaPool(), new ManaPool
@@ -43,6 +47,9 @@ public sealed class ManaPaymentTests
     }
 
     [Fact]
+    [Rule("305.1")]
+    [Rule("605.3")]
+    [Rule("601.2h")]
     public void MainPhaseLandPlayAndManaActivationFeedPayableCasting()
     {
         var game = TestGames.WithZone(MainPhase(seed: "seed-mana"), "p1", Zone.Hand,
@@ -77,6 +84,9 @@ public sealed class ManaPaymentTests
     }
 
     [Fact]
+    [Rule("106.6")]
+    [Rule("605.3")]
+    [Rule("601.2h")]
     public void RestrictedProducedManaGatesCastLegalityAndPayment()
     {
         var game = TestGames.WithZone(MainPhase(seed: "seed-restricted"), "p1", Zone.Battlefield,
@@ -100,6 +110,7 @@ public sealed class ManaPaymentTests
     }
 
     [Fact]
+    [Rule("106.6")]
     public void RestrictedProducedManaMakesOnlyMatchingCastsPayable()
     {
         var restricted = new RestrictedMana { Color = ManaColor.Colorless, Amount = 1, Restriction = ArtifactOnly };

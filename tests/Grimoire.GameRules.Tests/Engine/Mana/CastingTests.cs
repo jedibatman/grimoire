@@ -17,6 +17,8 @@ public sealed class CastingTests
     private const string Designation = "p1:commander:0";
 
     [Fact]
+    [Rule("608.3a")]
+    [Rule("614.1d")]
     public void APermanentSpellMarkedEntersTappedResolvesTapped()
     {
         var rock = new ObjectCharacteristics
@@ -37,6 +39,8 @@ public sealed class CastingTests
     }
 
     [Fact]
+    [Rule("608.3a")]
+    [Rule("604.1")]
     public void CapabilityDerivedUnwindingClockResolvesWithItsStaticUntap()
     {
         var bundle = DerivedBundle(Snapshot("Unwinding Clock", "Untap all artifacts you control during each other player's untap step.", "Artifact", ["Artifact"], manaCost: "{4}"));
@@ -53,6 +57,11 @@ public sealed class CastingTests
     }
 
     [Fact]
+    [Rule("601.2h")]
+    [Rule("701.23a")]
+    [Rule("701.23b")]
+    [Rule("701.24a")]
+    [Rule("608.2n")]
     public void CapabilityDerivedNaturesLoreCastsWithAnExplicitForestChoice()
     {
         var bundle = DerivedBundle(Snapshot("Nature's Lore", "Search your library for a Forest card, put that card onto the battlefield, then shuffle.",
@@ -85,6 +94,8 @@ public sealed class CastingTests
     }
 
     [Fact]
+    [Rule("903.8")]
+    [Rule("608.3a")]
     public void CommanderCastsFromCommandZoneUseLegalActionsAndIncreaseTax()
     {
         var game = TestGames.WithZone(CommanderGame("seed-cast-commander"), "p1", Zone.Battlefield,
@@ -118,6 +129,8 @@ public sealed class CastingTests
     }
 
     [Fact]
+    [Rule("903.8")]
+    [Rule("601.2f")]
     public void CommanderTaxIsPayableOnSubsequentCommandZoneCasts()
     {
         var game = WithPool(Taxed(CommanderGame("seed-taxed-commander")), "p1", new ManaPool { Colorless = 2 });
@@ -139,6 +152,8 @@ public sealed class CastingTests
     }
 
     [Fact]
+    [Rule("903.8")]
+    [Rule("601.2f")]
     public void ArtifactCommanderCastsApplyCommanderTaxBeforeArtifactCostReducers()
     {
         var game = EditZone(Taxed(CommanderGame("seed-reduced-taxed-commander")), "p1", Zone.Command,
@@ -162,6 +177,7 @@ public sealed class CastingTests
     }
 
     [Fact]
+    [Rule("903.8")]
     public void CommandZoneCastsAreLimitedToOwnSupportedCommanderPermanents()
     {
         var game = WithPool(CommanderGame("seed-command-guards"), "p1", new ManaPool { Colorless = 2 });
@@ -182,6 +198,8 @@ public sealed class CastingTests
     }
 
     [Fact]
+    [Rule("903.8")]
+    [Rule("117.1a")]
     public void CommandZoneCastabilityNeedsAnOwnedDesignatedPermanentCommander()
     {
         var game = WithPool(CommanderGame("seed-command-castability"), "p1", new ManaPool { Colorless = 2 });
@@ -195,6 +213,7 @@ public sealed class CastingTests
     }
 
     [Fact]
+    [Rule("903.8")]
     public void CommanderTaxIncrementsByTwoForKnownDesignations()
     {
         var game = CommanderGame("seed-commander-tax");
@@ -208,6 +227,8 @@ public sealed class CastingTests
     }
 
     [Fact]
+    [Rule("107.3a")]
+    [Rule("601.2b")]
     public void XSpellsOfferEveryPayableXValue()
     {
         var spell = Spell("{X}{U}", "Sorcery") with { Effects = [new DrawCardsEffect(0, true, "target_player", "player")] };
@@ -224,6 +245,10 @@ public sealed class CastingTests
 
     /// <summary>A main-phase game where p1 and p2 each command a two-mana creature commander.</summary>
     [Fact]
+    [Rule("107.3a")]
+    [Rule("601.2b")]
+    [Rule("601.2h")]
+    [Rule("121.1")]
     public void XSpellsRequireAPayableIntegerXAndPayIt()
     {
         var game = WithPool(TestGames.WithZone(MainPhase(seed: "seed-x-checks"), "p1", Zone.Hand,
@@ -256,6 +281,8 @@ public sealed class CastingTests
     }
 
     [Fact]
+    [Rule("107.3a")]
+    [Rule("601.2f")]
     public void XUpperBoundCountsCostReducers()
     {
         var game = WithPool(TestGames.WithZone(MainPhase(seed: "seed-x-reducer"), "p1", Zone.Hand, TestCards.Card("x-artifact", "X Artifact", DrawX("{X}", "Artifact"))),
@@ -270,6 +297,9 @@ public sealed class CastingTests
     }
 
     [Fact]
+    [Rule("107.3a")]
+    [Rule("601.2f")]
+    [Rule("903.8")]
     public void XOptionsUseTheSourceZonesCost()
     {
         var game = WithPool(Taxed(CommanderGame("seed-x-command")), "p1", new ManaPool { Colorless = 5 });
@@ -284,6 +314,8 @@ public sealed class CastingTests
     }
 
     [Fact]
+    [Rule("701.23b")]
+    [Rule("701.24a")]
     public void ASearchSpellWithNoMatchingCardFindsNothingAndStillShuffles()
     {
         var bundle = DerivedBundle(Snapshot("Nature's Lore", "Search your library for a Forest card, put that card onto the battlefield, then shuffle.",

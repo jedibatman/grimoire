@@ -15,6 +15,7 @@ public sealed class SeededWalkerTests
     private static readonly ImmutableArray<string> Blockers = ["p2:battlefield:0", "p2:battlefield:1", "p2:battlefield:2"];
 
     [Fact]
+    [LibraryContract]
     public void WalkerFillsAnExactCountListWithTheLowestRankedDistinctOptions()
     {
         var walker = new SeededWalker("walk-seed");
@@ -41,6 +42,7 @@ public sealed class SeededWalkerTests
     }
 
     [Fact]
+    [LibraryContract]
     public void WalkerDeclarationsNeverReuseAnAttackerABlockerOrABlockedAttacker()
     {
         var walker = new SeededWalker("walk-seed");
@@ -93,6 +95,7 @@ public sealed class SeededWalkerTests
     }
 
     [Fact]
+    [LibraryContract]
     public void WalkerRefusesAnInputKindItCannotFill()
     {
         var action = ListAction("dance", new ActionInput { Key = "steps", Kind = "dance_steps", Options = [new ActionInputOption { Id = "waltz", Value = "waltz" }] });
@@ -105,6 +108,7 @@ public sealed class SeededWalkerTests
     [InlineData(4)]
     [InlineData(24)]
     [InlineData(27)]
+    [LibraryContract]
     public void FixtureWalksApplyEveryChoiceAndReplayToTheSameHashes(int seed)
     {
         var suffix = seed.ToString(CultureInfo.InvariantCulture);
