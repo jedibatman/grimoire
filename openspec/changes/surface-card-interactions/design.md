@@ -1,21 +1,24 @@
 ## Context
 
-`src/backend/Grimoire.GameRules` is a pure, deterministic Commander rules library (archived change `port-mtg-rules-kernel`, engine version `rules-engine-1`). It has about 113 hand-authored cards plus four narrow pattern families, 27 sealed effect records, four sealed ability records, immutable hashed state, seeded shuffles, and replay. No server feature runs games with it yet: `Decks` uses it for Commander validation, and `migrate-commander-playtesting` (plan approved, apply not started) will run sessions on its public surface.
+`src/backend/Grimoire.GameRules` is a pure, deterministic Commander rules library (archived change `port-mtg-rules-kernel`; engine version `rules-engine-2` since the archived `close-commander-playtest-gaps` added the command-zone choice). It has about 113 hand-authored cards plus four narrow pattern families, 27 sealed effect records, four sealed ability records, immutable hashed state, seeded shuffles, and replay. `Decks` uses it for Commander validation. The playtester (archived `migrate-commander-playtesting` and `close-commander-playtest-gaps`) runs sessions on its public surface and pins 24 seeded walks by action count and final state hash. The archived `compile-cards-from-oracle-text` added an Oracle-text compiler (`Compilation/`) in shadow mode; it lowers to the existing effect and ability records and adds no record, emitter, or engine path.
 
 The owner wants the engine to surface the interactions cards produce, as the basis for a later model of per-card interaction vectors and pairwise interaction densities. Read against that goal, the library today has these gaps (file references are to `Engine/` unless noted):
 
-- **Event types are free strings.** `GameState.AppendEvent(string type, ...)` is called from 47 sites in 15 files, with 33 distinct literals and 4 private constants: 37 event types and no published set. Loss types such as `player_lost` are not event types; `LosePlayer` writes them into the details of a `state_based_action_applied` event.
-- **Some state changes emit no event.** `MoveFromBattlefield` (destroy, exile), `ApplyDestroyAllCreatures`, `ApplyCounterSpell`, the sacrifice and discard costs, the land play, casting, and resolution all move objects without a zone-change event. Three paths lower a life total with no life event: `ApplyDamage` against a player, `DamagePlayer` in combat, and the mana-ability damage in `GameState.Mana.cs`. `ApplyDynamicDamage` records only a count.
+- **Event types are free strings.** `GameState.AppendEvent(string type, ...)` is called from 47 sites in 16 files, with 33 distinct literals and 4 private constants: 37 event types and no published set (recounted 2026-11-30). Loss types such as `player_lost` are not event types; `LosePlayer` writes them into the details of a `state_based_action_applied` event.
+- **Some state changes emit no event.** `MoveFromBattlefield` (destroy, exile), `ApplyDestroyAllCreatures`, `ApplyCounterSpell`, the sacrifice and discard costs, the land play, casting, resolution, and a dead commander's return to the command zone (`ChooseCommanderZone` in `GameState.CommanderZone.cs`) all move objects without a zone-change event. Three paths lower a life total with no life event: `ApplyDamage` against a player, `DamagePlayer` in combat, and the mana-ability damage in `GameState.Mana.cs`. `ApplyDynamicDamage` records only a count.
 - **Cause is uneven.** `Applied` and `Deferred` (`GameState.Resolution.cs`) record the stack item and source object. State-based deaths record the action but not what dealt the damage.
 - **Nothing declares interaction meaning.** `CapabilityClassifier` has category strings, but it is keyword matching on Oracle text, and the spec makes it diagnostic and unrelated to execution.
 
 Constraints that shape the design:
 
-- The library has two kinds of closed vocabulary. Codes that travel as strings (`RulesErrorCodes`, `DeferredEffectReasons`, and three more) are static classes of constants with an `All` set, checked by `tests/Grimoire.GameRules.Tests/CodeSets/**`. One of those checks, `TheLibrarySpellsEachCodeOnlyInItsOwnSetFile`, fails on any library string literal equal to any catalog code unless it is listed in `CoincidentLiterals`. State vocabularies (`Zone`, `GameStatus`, `StackItemType`, and others in `StateEnums.cs`) are C# enums written to the canonical form through `CanonicalNames.Of`.
+- The library has two kinds of closed vocabulary. Codes that travel as strings (`RulesErrorCodes`, `DeferredEffectReasons`, and five more, two of them the compiler's `CompilationReasons` and `SupportTierReasons`) are static classes of constants with an `All` set, checked by `tests/Grimoire.GameRules.Tests/CodeSets/**`. One of those checks, `TheLibrarySpellsEachCodeOnlyInItsOwnSetFile`, fails on any library string literal equal to any catalog code unless it is listed in `CoincidentLiterals`. State vocabularies (`Zone`, `GameStatus`, `StackItemType`, and others in `StateEnums.cs`) are C# enums written to the canonical form through `CanonicalNames.Of`.
 - `PublicSurface.txt` pins every public member. Purity rules ban clocks, randomness, I/O, hash-ordered collections, and unstable sorts.
 - The spec requires an engine version change for any rules-behavior or state-model change, including an added record field, and forbids pinned vectors that depend on rules behavior. One pinned vector does today: `Canonical/SeededRankAndChainTests.ChainsThreeEventsOverRawDigests` builds three events through `AppendEvent` and pins their hashes.
 - Stack item identifiers embed the event count at creation, and the search shuffle scope embeds the stack item identifier, so adding events changes both.
 - Non-omniscient projections carry an event count but no events.
+- Every test method in or beneath the `Grimoire.GameRules.Tests.Engine` namespace declares `[Rule("<n>")]` or `[LibraryContract]`, never both, and `[LibraryContract]` is refused outside that namespace (`RuleIndex/RuleIndexTests`). Rule numbers come from the 2026-11-06 Comprehensive Rules edition, in which keyword actions sit one slot after their older numbers (destroy 701.8a, exile 701.13a, sacrifice 701.21a).
+- The coverage tracking requirement binds a change that lands a taxonomy capability: it marks the capability present and refreshes the tracking from its own catalog coverage report. The anchor coverage test then fails unless some test declares each of the capability's anchors or a rule beneath it; `cap.closed-events-with-causes` has the anchors 120, 603.2, and 700.1.
+- The playtester's `tests/Fixtures/playtest/walks/walks.json` pins each walk's action count and final state hash, so any hash change in the engine fails `PlaytestWalkTests` until the pins are regenerated.
 
 ## Goals / Non-Goals
 
@@ -26,6 +29,7 @@ Constraints that shape the design:
 - Every event names its cause, and state-based deaths and losses name the origin of the condition they apply.
 - Every executable ability and effect has a declared interaction signature, and every card in a bundle has a deterministic interaction profile.
 - The work is additive for callers: no existing public member changes type or is removed.
+- `cap.closed-events-with-causes` is marked present, its anchors are covered by tagged tests, and the coverage tracking is refreshed in the same change.
 
 **Non-Goals:**
 
@@ -34,15 +38,16 @@ Constraints that shape the design:
 - What an ability listens for, and pairwise edges between cards. Today only a card's own enters trigger responds to an event; cost reduction and static untap are continuous effects, not listeners. A listens-for declaration designed on that would link unrelated cards. Both belong with the trigger system.
 - Interaction weights, densities, simulation, a decision policy, or any consumer of the events. The measurement harness is a later change and will propose its own boundary for referencing the library.
 - A version for signatures or profiles. Nothing stores them.
-- A format other than Commander, and any server, frontend, persistence, OpenAPI, or stack change.
+- A format other than Commander, and any server, frontend, persistence, OpenAPI, or stack change. The playtester's walk pins are regenerated test data, not a playtester change.
+- Interaction-signature or caused-event assertions in the Oracle compiler's generated scenarios, and any change to the compiler, its grammar, the support tiers, or the committed support manifest. The support-tier requirement says that in its release `covered` does not require them; adding them is a later change.
 
 ## Decisions
 
 ### Decision 1: Event Types Are A Closed String Code Set
 
-Add `Engine/GameEventTypes.cs`: a public static class of `const string` members with an `All` sorted set, in the shape of `DeferredEffectReasons`, holding the 37 existing types plus `object_zone_changed` and `damage_dealt`. `GameEvent.Type` stays `string`. `GameEventTypes` joins `CodeSetCatalog` as the sixth set, and `AppendEvent` becomes a sink in `CodeSinks`, so the existing "code sinks never take a string literal" test covers every call site. The sink matcher skips the method's own declaration.
+Add `Engine/GameEventTypes.cs`: a public static class of `const string` members with an `All` sorted set, in the shape of `DeferredEffectReasons`, holding the 37 existing types plus `object_zone_changed` and `damage_dealt`. `GameEvent.Type` stays `string`. `GameEventTypes` joins `CodeSetCatalog` as the eighth set, after the compiler's two, and `AppendEvent` becomes a sink in `CodeSinks`, so the existing "code sinks never take a string literal" test covers every call site. Because the spec also rejects a type that is not a constant of the set, the `AppendEvent` sink is stricter than the others: a new closure test requires its type argument to be exactly one `GameEventTypes.<Constant>` member access, or a bare constant name under `using static`, and names each call site that passes anything else (a literal, a private alias, a ternary, or a parameter). Task 2.3 removes the four private constants, and slice C writes `ChangeLife` with one call per event type, so every site can meet it. The sink matcher skips the method's own declaration, and the probe shows the check firing on both a literal and a non-constant argument.
 
-Two existing closure tests shape slice A. `EveryCodeIsAssertedByATest` requires every constant of a set to be named by its constant in a test file, and string literals do not count. Tests name event types only as literals today, and seven types appear in no test at all (`mana_ability_activated`, `mulligan_declared`, `opening_hand_bottomed`, `combat_begun`, `attackers_declared`, `blockers_declared`, `combat_damage_assigned`). Slice A therefore converts the tests' event-type literals to constants and adds a behavior assertion for each of the seven. `Engine/Foundation/FoundationRecordTests` lists the code sets and the canonical enums by hand; each slice that adds a set or an enum extends those lists.
+Two existing closure tests shape slice A. `EveryCodeIsAssertedByATest` requires every constant of a set to be named by its constant in a test file, and string literals do not count. Tests name event types only as literals today, and seven types appear in no test at all (`mana_ability_activated`, `mulligan_declared`, `opening_hand_bottomed`, `combat_begun`, `attackers_declared`, `blockers_declared`, `combat_damage_assigned`). Slice A therefore converts the tests' event-type literals to constants, including those in the compiler's test helpers (`Compilation/GeneratedScenario.cs`, `Compilation/EngineTemplateCases.cs`), and adds a behavior assertion for each of the seven (recounted 2026-11-30: the same seven). `Engine/Foundation/FoundationRecordTests` lists the code sets and the canonical enums by hand; each slice that adds a set or an enum extends those lists.
 
 Because of the literal check described in Context, the inventory in slice A also searches the library for string literals equal to any of the 39 values. A literal that means the event type becomes the constant. A literal that coincides by accident is added to `CoincidentLiterals` with its file; the one known case is the details key `"life_gained"` in `GameState.ResolutionEffects.cs`. No event type is renamed.
 
@@ -67,17 +72,17 @@ public sealed record EventCause : ICanonicalRecord
     string? SourceCardId
     string? Effect             // the effect kind name from GameState.EffectName
     long? AbilityIndex
-    EventCause? Origin         // lethal-damage deaths and zero-life losses only
+    EventCause? Origin         // lethal-damage deaths, zero-life losses, and commander-damage losses only
 ```
 
-`GameEvent` gains `public EventCause Cause { get; internal init; }`, written into the canonical encoding after `details`. `AppendEvent` gains a required `EventCause cause` parameter, so a call site cannot forget it.
+`GameEvent` gains `public EventCause Cause { get; internal init; }`, written into the canonical encoding after `details`. `AppendEvent` gains a required `EventCause cause` parameter as its last parameter, so a call site cannot forget it and the event type stays argument 0 for the sink checks. Helpers that gain a cause, such as `Deferred`, also take it last.
 
 `EventCauseKind` has eight members:
 
 | Kind | Used For | Carries |
 | --- | --- | --- |
 | `Setup` | game creation, mulligans, keeping and bottoming hands | controller when a player acts |
-| `PlayerAction` | the direct result of an applied legal action: playing a land, casting, activating, declaring attackers or blockers, passing priority | controller; source object and card when the action has one |
+| `PlayerAction` | the direct result of an applied legal action: playing a land, casting, activating, declaring attackers or blockers, passing priority, choosing a dead commander's zone | controller; source object and card when the action has one (for the command-zone choice, the commander's object and card) |
 | `Cost` | paying for a spell, ability, or land entry: mana ability life cost, life, sacrifice, discard, the reveal or life a land pays as it enters | controller; the object and card being cast, activated, or played; for a land-entry payment, the kind of the land's effect that asks for it |
 | `ManaAbility` | the production and effects of a mana ability, which never uses the stack | controller; source object, card, ability index, effect kind |
 | `StackItem` | the resolution of a spell or ability and everything its effects do | controller; stack item, source object and card, effect kind, ability index |
@@ -93,7 +98,8 @@ Cases the table needs spelled out:
 - **Three event types are emitted only by internal methods that no engine action calls today:** `object_attached` and `object_detached` (`AttachObject`, `DetachObject`) and `commander_tax_increased` (`IncrementCommanderTax`). Each method gains a required cause parameter and passes it through, so the caller that eventually uses it decides the kind. Their tests pass a player-action cause for the attachment methods and a cost cause for the tax.
 - **The commander-damage loss** is applied from the combat damage step (`GameState.Combat.cs`), not from the state-based check, but it emits `state_based_action_applied` like the other losses. Its cause has the `StateBasedAction` kind with a combat origin naming the commander. The site has only the designation, so it looks the commander up on the battlefield by designation; the attacker is still there, because the loss is applied before the state-based check.
 - **Sacrifice and discard costs emit no event today** (`PayActivationSourceCost`). Their cost cause first appears on the `object_zone_changed` events of slice C, so that scenario is tested there.
-- **Three choices that tests would accept either way, fixed here because they are hashed:** `commander_cast_recorded` is a player action naming the commander; `combat_begun` is a turn rule, whether an action or a step advance reached it; and the blocked-pair `combat_damage_dealt` summary is a combat cause naming the attacker.
+- **The command-zone choice** (`ChooseCommanderZone`, added by `close-commander-playtest-gaps`) is a player action of the commander's owner naming the commander's object and card, on both `commander_zone_chosen` and, for the return, its `object_zone_changed` event. The death that queued the choice keeps its state-based cause; the choice does not repeat it.
+- **Choices that tests would accept either way, fixed here because they are hashed:** `commander_cast_recorded` is a player action naming the commander; `combat_begun` is a turn rule, whether an action or a step advance reached it; the draw step's draw (`card_drawn` and `empty_library_draw` from the draw action) is a turn rule, whether the draw action or a step advance reached it; and both `combat_damage_dealt` summaries, blocked pair and unblocked, are a combat cause naming the attacker. In general, a row other than `PlayerAction` that names an event's source takes precedence over `PlayerAction`.
 - **Two effect records share an effect kind name.** `EffectName` returns `continuous_modifier` for both modifier effects. Neither emits an event, so the cause's effect kind stays unambiguous for every event that carries one.
 
 Internal factory helpers keep call sites to one line: `EventCause.Setup(playerId?)`, `PlayerAction(playerId, GameObject? source)`, `Cost(GameObject source, string? effect)`, `ForManaAbility(GameObject source, long abilityIndex, string? effect)`, `ForStackItem(StackItem item, string? effect)`, `Combat(GameObject? source)`, `TurnRule(GameObject? source, string? effect)`, and `StateBased(EventCause? origin)`, which drops the origin's own origin.
@@ -108,7 +114,7 @@ The cause has to reach the helpers that change state. `Applied`, `Deferred`, `Dr
 
 Add `GameObject.DamageCause` (`EventCause?`) and `PlayerState.LifeLossCause` (`EventCause?`), both in the canonical encoding.
 
-- `DamageObject` takes a cause and sets `DamageCause` when the amount is greater than zero. `ClearMarkedDamage` in `BeginNextTurn` (`GameState.Priority.cs`), which resets `Damage`, also clears it. `MoveToZone` clears it; `DestroyLethalCreatures` reads it before the move.
+- `DamageObject` takes a cause and sets `DamageCause` when the amount is greater than zero. `ClearMarkedDamage` in `BeginNextTurn` (`GameState.Priority.cs`), which resets `Damage`, also clears it. `MoveToZone` clears it, which also covers the command-zone return that resets `Damage`; `DestroyLethalCreatures` reads it before the move.
 - Every path that lowers a life total sets `LifeLossCause`: `ApplyLoseLife`, `ApplyDamage` against a player, `DamagePlayer`, the mana-ability damage, and the three life payments (`GameState.Mana.cs`, `GameState.Activation.cs`, `GameState.Lands.cs`), which use the `Cost` kind.
 - `DestroyLethalCreatures` passes `DamageCause` as the origin of a lethal-damage death. `LosePlayer` for a zero life total passes `LifeLossCause`. The commander-damage loss passes a combat cause naming the commander and keeps the designation in its details, as today. Zero toughness, invalid attachments, and empty-library losses pass no origin.
 - Every event a state-based check records for one death or loss carries the same cause: the existing `state_based_action_applied` event and, from slice C, the `object_zone_changed` event.
@@ -125,7 +131,7 @@ Both fields name objects that were public when the cause was recorded (a spell o
 
 ### Decision 5: Zone-Change, Damage, And Life Events Come From Three Helpers
 
-**Zone changes.** A private `RecordZoneChange(GameObject before, Zone to, ZoneChangeReason reason, EventCause cause)` appends `object_zone_changed` with the object, its owner as the event's player, the destination zone, and details `from_zone`, `to_zone`, `card_id`, `owner_id`, `controller_id` (before the move), and `reason`. `ZoneChangeReason` has 12 members:
+**Zone changes.** A private `RecordZoneChange(GameObject before, Zone to, ZoneChangeReason reason, EventCause cause)` appends `object_zone_changed` with the object, its owner as the event's player, the destination zone, and details `from_zone`, `to_zone`, `card_id`, `owner_id`, `controller_id` (before the move), and `reason`. `ZoneChangeReason` has 13 members:
 
 | Reason | Move | Site |
 | --- | --- | --- |
@@ -141,14 +147,17 @@ Both fields name objects that were public when the cause was recorded (a spell o
 | `LethalDamage` | battlefield to graveyard | `DestroyLethalCreatures` |
 | `ZeroToughness` | battlefield to graveyard | `DestroyLethalCreatures` |
 | `InvalidAttachment` | battlefield to graveyard | `DetachInvalidAttachments` |
+| `ReturnedToCommandZone` | graveyard to command zone | `ChooseCommanderZone` with the `command` destination (`GameState.CommanderZone.cs`); the `graveyard` destination moves nothing and emits no zone change |
+
+The commander's death itself is the `LethalDamage` or `ZeroToughness` move to the graveyard, as for any creature; since `close-commander-playtest-gaps`, a commander no longer leaves the battlefield any other way in a state-based check. The return's `object_zone_changed` precedes the existing `commander_zone_chosen` event, which plays the summary role.
 
 A consumer reads "dies" as battlefield to graveyard; there is no separate event for it. Three things emit no `object_zone_changed`, as the spec states: library-and-hand moves, placement at game creation (`GameState.Create.cs`), and objects leaving the game because their owner lost. The third covers `LosePlayer` removing a loser's objects and a spell that leaves the stack with no owner to receive it (`GameState.Resolution.cs`); neither has a destination zone. Stack items that are not cards (triggers, whose `Card` is the battlefield source, and activated abilities) are not card objects.
 
-**Damage.** `DamageObject` and the three player-damage paths append `damage_dealt` when the amount is greater than zero, with the damaged object or player and details `amount`, `target_type`, `combat`, and for an object its `card_id` and `controller_id`. `ApplyDynamicDamage` therefore emits one per creature.
+**Damage.** `DamageObject` and the three player-damage paths append `damage_dealt` when the amount is greater than zero, with the damaged object or player and details `amount`, `target_type`, `combat`, and for an object its `card_id` and `controller_id`. `ApplyDynamicDamage` therefore emits one per creature. An object's `damage_dealt` names its controller as the event's player and the battlefield as its zone; a player's names that player and no zone. `life_lost` and `life_gained` name the player and no zone, as today.
 
-**Life.** One private `ChangeLife(string playerId, long delta, EventCause cause)` replaces the scattered life writes for losses and gains, emits `life_lost` or `life_gained` when the delta is not zero, and sets `LifeLossCause`. One private `PayLife` replaces the three payment writes and keeps `life_paid`.
+**Life.** One private `ChangeLife(string playerId, long delta, EventCause cause)` replaces the scattered life writes for losses and gains, emits `life_lost` or `life_gained` when the delta is not zero, and sets `LifeLossCause` when the delta is negative. One private `PayLife` replaces the three payment writes and keeps `life_paid`.
 
-**Order.** Within one effect: per-object events first, consecutively, in the order the engine already moves or damages the objects (which is deterministic), then the effect's existing `capability_effect_applied` summary. Existing summary events and their details are unchanged.
+**Order.** Within one effect: per-object events first, consecutively, in the order the engine already moves or damages the objects (which is deterministic), then the effect's existing `capability_effect_applied` summary. At every other site that moves a card object, its `object_zone_changed` events come before the other events of that move and before the site builds any stack item identifier: the land play (before `card_revealed`, `life_paid`, `land_played`, and triggers), casting (before `commander_cast_recorded`, `spell_cast`, and the new stack item's identifier), the sacrifice and discard costs (before `life_paid`, `activated_ability_activated`, and the ability's identifier, so the activation pays life after the sacrifice or discard is recorded), resolution (after the item's own effect events and any attachment deferral, then before the Aura's `capability_effect_applied` and `stack_item_resolved`), state-based deaths (before their `state_based_action_applied` events), and the command-zone return (before `commander_zone_chosen`). Combat damage goes pair by pair in the engine's existing order: for a blocked pair, the attacker's damage event, then the blocker's, then that pair's `combat_damage_dealt`; for an unblocked attacker, `damage_dealt` and `life_lost`, then its `combat_damage_dealt`. A mana ability records `life_paid`, then `mana_ability_activated`, then its effect's `damage_dealt` and `life_lost`, then `mana_ability_effect_applied`. Effect damage to a player records `damage_dealt`, then `life_lost`, then the summary. Existing summary events and their details are unchanged.
 
 **Completeness is proven by state difference, not by scanning source.** A test helper compares two consecutive states and requires events that cover the net difference: every card object whose public zone changed, every increase in marked damage, and every life change. It checks net effect, because one transition can move an object twice (stack to battlefield to graveyard). The helper runs after every step of every seeded walk and inside the behavior test of every reason in the table above, since the walks' coverage test asserts action types only and may not reach every destroy, counter, sweeper, or sacrifice path. The helper's exemptions are exactly the three in the spec.
 
@@ -220,53 +229,95 @@ Profiles are not stored in the bundle and do not enter its digest.
 
 ### Decision 8: Versioning
 
-`RulesContract.EngineVersion` becomes `rules-engine-2`, once, in the first commit that changes a hash (slice B). Slice C changes events again under the same value, so slices B and C reach `main` together: the branch merges only after slice E. The versioning requirement is about what a published engine version means, and `rules-engine-2` is first published when this change archives; no replay is stored anywhere, and no consumer runs games before then. `HashFormat`, `ShuffleAlgorithm`, and `CapabilitySchemaVersion` do not change.
+`RulesContract.EngineVersion` becomes `rules-engine-3`, once, in the first commit that changes a hash (slice B). `rules-engine-2` was published by the archived `close-commander-playtest-gaps`. Slice C changes events again under the same value, so slices B and C reach `main` together: the branch merges only after the archive commit. The versioning requirement is about what a published engine version means, and `rules-engine-3` is first published when this change merges; no replay is stored anywhere (playtest sessions live in memory and end on restart). `HashFormat`, `ShuffleAlgorithm`, and `CapabilitySchemaVersion` do not change.
 
-Replays recorded under `rules-engine-1` return the snapshot-mismatch outcome, as the existing "A replay was recorded under another engine version" scenario requires. Stack item identifiers and search shuffle scopes shift because they embed the event count; that is part of the same behavior change and needs no separate handling.
+Replays recorded under `rules-engine-2` return the snapshot-mismatch outcome, as the existing "A replay was recorded under another engine version" scenario requires. Stack item identifiers and search shuffle scopes shift because they embed the event count; that is part of the same behavior change and needs no separate handling.
 
 Signatures and profiles have no version. They are computed from the bundle on demand, nothing stores them, and binding them to the engine version would invalidate replays whenever a category is renamed. The harness change decides how to version anything it stores.
 
-**The pinned event-chain vector.** `ChainsThreeEventsOverRawDigests` pins three event hashes built through `AppendEvent`, so it depends on the event record's shape, which the spec forbids a pinned value to do. Slice A rewrites it to pin what its name says: `CanonicalHash.ExtendChain` over three fixed raw digests, with no `GameEvent` involved. After that, no pinned vector changes in this change, and one that does signals a mistake in the canonical encoding rules. `Snapshots/SnapshotContractTests` and `Engine/Foundation/FoundationRecordTests` assert the engine version string and are updated in slice B. `SnapshotContractTests` also proves the digest depends on the version by swapping `-1` for `-2`, which the bump would turn into a no-op; slice B changes that swap to a value that differs from the new version.
+**The pinned event-chain vector.** `ChainsThreeEventsOverRawDigests` pins three event hashes built through `AppendEvent`, so it depends on the event record's shape, which the spec forbids a pinned value to do. Slice A rewrites it to pin what its name says: `CanonicalHash.ExtendChain` over three fixed raw digests, with no `GameEvent` involved. After that, no pinned vector changes in this change, and one that does signals a mistake in the canonical encoding rules. `Snapshots/SnapshotContractTests` and `Engine/Foundation/FoundationRecordTests` assert the engine version string and are updated in slice B. `SnapshotContractTests` also proves the digest depends on the version by swapping `rules-engine-2` for `rules-engine-3`, which the bump would turn into a no-op; slice B swaps `rules-engine-3` for `rules-engine-4` instead. The test's assertions on the canonical bundle form (`"engineVersion":"rules-engine-2"`) move to `rules-engine-3` with it.
+
+**What else the bump touches.** Three committed artifacts were checked on 2026-11-30:
+
+- *The rules support manifest* (`src/catalog-seed/mtg/rules_support_manifest.jsonl`) records the parser version, grammar digest, and seed digests, but no engine version and no bundle digest, and its rows hold compilation digests and tiers. A tier depends on a generated scenario reaching no rules error and no deferral and hashing equally across its own two runs, which this change does not alter. So the manifest does not change, and `SupportManifestTests`, which regenerates it in the default library run, proves that after every hash-changing slice. If it fails, a slice changed what a card does, which Non-Goals forbid: stop and fix the slice rather than regenerate the manifest.
+- *The playtester's walk pins* (`tests/Fixtures/playtest/walks/walks.json`) record action counts and final state hashes, and both change: hashes because the state and event encodings change, counts possibly, because the AI breaks ties by a seeded rank of action identifiers, and stack item identifiers, which embed the event count, can appear in them. Slices B and C each regenerate the pins (task 3.8 and task 4.7), so every commit passes `pnpm validate`. Slice A must leave them unchanged, which is a second proof that it is behavior-neutral. The regeneration changes no seed and no walk name, and `TheWalksTogetherReachAiAttacksBlocksAndACommanderReturn` must still pass; if it fails, stop and report, because changing seeds would change the fixture's design.
+- *The coverage tracking pins* (`scripts/rules-coverage/data/inputs.json`) hold a hand-kept `rulesContract` block describing the catalog report's engine. Slice E's fresh report runs under `rules-engine-3`, so that block's `engineVersion` moves with the report's other descriptive fields.
 
 ### Decision 9: Sequencing With Other Changes
 
-*Refreshed 2026-11-25:* `migrate-decks-and-import`, `migrate-analytics`, `migrate-commander-playtesting`, and `modernize-grimoire-platform` are archived, and `close-commander-playtest-gaps` started. The bullets below keep the original reasoning, with the outcome added.
+*Refreshed 2026-11-30.* Every change this plan once sequenced against is archived, and none is active. This change is entry 4 of the rules-engine roadmap in the archived `analyze-rules-engine-architecture`, and it rebases onto `main` after entries 1 to 3. The bullets keep the original reasoning, with the outcome added.
 
-- **`migrate-decks-and-import`:** references the library for Commander validation only and runs no game. Unaffected.
-- **`migrate-analytics`:** does not reference the library. Unaffected.
-- **`migrate-commander-playtesting`:** its proposal states the rules library is unchanged by that change, and its design routes library changes to "a later change that bumps `EngineVersion`". This is that change. It derives fingerprints from the bundle digest, so it picks up `rules-engine-2` without edits, and it maps its wire types explicitly from the `p1` projection rather than serializing library records. Neither change edits the other's files. Whichever lands second reruns its own seeded walks, its redaction and wire-redaction checks (the two new state fields appear on projected objects and players), and its resource suite, and rebases `PublicSurface.txt` if both touched it. Default: this change does not wait for playtesting. **Outcome:** playtesting landed first (archived 2026-11-25), so this change is second and owns the reruns (task 6.4).
-- **`modernize-grimoire-platform`:** this change was never a child. The umbrella archived on 2026-11-25 before this change was applied, so task 1.4, which asked to be recorded in its cross-change notes, is retired.
-- **`close-commander-playtest-gaps`** (in progress, 2026-11-25): adds rules-library behavior, the owner's choice to return a commander to the command zone and deterministic AI attack and block decisions, which add `AppendEvent` call sites and may touch `PublicSurface.txt` and the seeded walks. Neither change edits the other's files. Whichever lands second recounts the event inventory (37 types and 47 call sites when this change was drafted), gives every new call site a cause and the complete zone-change, damage, and life events, gives new abilities and effects interaction signatures, rebases `PublicSurface.txt`, and reruns the seeded walks.
-- **Shared files:** `docs/architecture.md` may also be edited by other changes; slice E edits only the rules-library paragraph and rebases first. No other shared file is edited. `scripts/naming/terms.json` already lists `src/backend/Grimoire.GameRules*/**` and `tests/Grimoire.GameRules*/**` under `rulesPaths`.
+- **`migrate-decks-and-import`, `migrate-analytics`:** the first references the library for Commander validation only and runs no game; the second does not reference it. Unaffected.
+- **`migrate-commander-playtesting`** (archived 2026-11-25): its design routes library changes to "a later change that bumps `EngineVersion`". It derives fingerprints from the bundle digest, so it picks up `rules-engine-3` without edits, and it maps its wire types explicitly from the `p1` projection rather than serializing library records. **Outcome:** it landed first, so this change owns the reruns (task 6.4) and regenerates the walk pins (Decision 8).
+- **`close-commander-playtest-gaps`** (archived 2026-11-25): it landed first. It published `rules-engine-2`, added the `commander_zone_chosen` event type and the command-zone return (graveyard to command zone), moved a commander's state-based death to the graveyard, and regenerated the walk pins at 300 actions. **Outcome:** this change did the recount the second to land owes. The inventory is still 37 types and 47 call sites, now in 16 files. The return gets the `ReturnedToCommandZone` reason and a player-action cause (Decisions 3 and 5). No new effect or ability record was added, and the AI policy lives in the server, which this change does not edit.
+- **`modernize-grimoire-platform`:** archived before this change was applied; task 1.4 is retired.
+- **`promote-rules-coverage-tracking`** (roadmap entry 1, archived 2026-11-30): its synced requirement makes this change, which lands `cap.closed-events-with-causes`, mark the capability present, drop it from the one deck-map entry that lists it (Steel Hellkite; the staple map has none), regenerate both support extracts from a catalog coverage report this change generates in `grimoire-validate`, re-pin, regenerate the ranking and the deck milestones, and commit them together (Decision 12).
+- **`index-rules-tests-by-number`** (entry 2, archived 2026-11-30): every new test method in or beneath the engine test namespace declares `[Rule]` or `[LibraryContract]`, and the capability's anchors need tagged tests once it is present (Decision 12). The explicit local anchor check runs on the owner's 2026-11-06 edition, copied into this worktree's ignored `.tmp/catalog-imports/`, and its result is recorded as numbers and digests only.
+- **`compile-cards-from-oracle-text`** (entry 3, archived 2026-11-30): it added `Compilation/`, which lowers to the existing records, plus the two compiler code sets, engine template cases, and generated scenarios in the tests. It added no effect kind, ability kind, `AppendEvent` site, or engine path, so the signature table, the closure, and the reachability work are unchanged. Its test helpers name event types as literals, which slice A converts. Its committed support manifest does not change (Decision 8). Its spec text keeps `covered` free of signature and caused-event assertions "in this release"; this change leaves that alone, and adding them is a later change. The three files it shared with this plan, `CodeSetCatalog.cs`, `FoundationRecordTests.cs`, and the rules-library paragraph of `docs/architecture.md`, are now on `main`, and this plan's edits apply to their current text.
+- **Shared files:** none with an active change. `scripts/naming/terms.json` already lists `src/backend/Grimoire.GameRules*/**` and `tests/Grimoire.GameRules*/**` under `rulesPaths`.
+- **A known gap outside this change's write set:** the Seed Refresh steps in `scripts/rules-coverage/README.md` do not mention regenerating the rules support manifest (`docs/development/development.md` does). It is recorded as a follow-up, not fixed here.
 
-The plan was drafted on branch `plan/surface-card-interactions` in its own worktree and merged to `main` on 2026-11-25.
+The plan was drafted on branch `plan/surface-card-interactions` in its own worktree and merged to `main` on 2026-11-25, and refreshed on its build branch on 2026-11-30.
 
 ### Decision 10: Slices
 
-One contributor works at a time and the orchestrator commits. Every slice writes only under `src/backend/Grimoire.GameRules/**` and `tests/Grimoire.GameRules.Tests/**`; slice E also writes `docs/architecture.md`. The archive writes `openspec/specs/mtg-rules-capabilities/spec.md` by normal sync. Each slice compiles, passes the library's tests, and gets an independent implementation review before its commit.
+One contributor works at a time and the orchestrator commits. Slices write under `src/backend/Grimoire.GameRules/**` and `tests/Grimoire.GameRules.Tests/**`. Slices B and C also write `tests/Fixtures/playtest/walks/walks.json`, the walk pins (Decision 8). Slice E also writes `docs/architecture.md` and `scripts/rules-coverage/data/**` (Decision 12). The archive writes `openspec/specs/mtg-rules-capabilities/spec.md` by normal sync. Each slice compiles, passes `pnpm validate` and `pnpm check:naming`, and gets an independent implementation review before its signed commit, which carries the slice's ticked tasks and evidence.
 
 | Slice | Content | Hashes |
 | --- | --- | --- |
-| A | Rewrite the event-chain vector over raw digests. `GameEventTypes` with the 37 existing types, call sites use constants, sixth code set, `AppendEvent` sink. | unchanged |
-| B | `EventCauseKind`, `EventCause`, the `AppendEvent` cause parameter, recorded origins, `rules-engine-2`. | change |
-| C | `ZoneChangeReason`, `RecordZoneChange`, `damage_dealt`, `ChangeLife`, `PayLife`, the state-difference helper. | change |
+| A | Rewrite the event-chain vector over raw digests. `GameEventTypes` with the 37 existing types, call sites use constants, eighth code set, `AppendEvent` sink. | unchanged |
+| B | `EventCauseKind`, `EventCause`, the `AppendEvent` cause parameter, recorded origins, `rules-engine-3`, regenerated walk pins. | change |
+| C | `ZoneChangeReason`, `RecordZoneChange`, `damage_dealt`, `ChangeLife`, `PayLife`, the state-difference helper, regenerated walk pins. | change |
 | D | `InteractionCategory`, `InteractionSubject`, signatures, profiles, totality and emits properties. | unchanged |
-| E | Performance run, documentation, requirement-to-test mapping, broad review. | unchanged |
+| E | Performance run, documentation, the capability marked present and the coverage tracking refreshed, the local anchor check, the per-change evidence, the requirement-to-test mapping, broad review. | unchanged |
 
-Slice A is proven behavior-neutral by review evidence, not by a test: the reviewer runs the determinism walks' seeds at the parent commit and on the slice's working tree and records in Implementation Evidence that every seed's final `EventChain` is equal. A test cannot read the parent commit, and a stored chain would be a pinned rules-dependent value.
+Slice A is proven behavior-neutral by review evidence, not by a test: the reviewer runs the determinism walks' seeds at the parent commit and on the slice's working tree and records in Implementation Evidence that every seed's final `EventChain` is equal. A test cannot read the parent commit, and a stored chain would be a pinned rules-dependent value. The playtester's walk pins, which slice A must leave untouched and passing, are a second proof.
 
 ### Decision 11: Validation
 
 | Requirement | Proof |
 | --- | --- |
-| Closed Game Event Type Catalog | closure and reachability tests over the sixth code set; the `AppendEvent` sink test with a probe; a walk property that every event type is in `All` |
+| Closed Game Event Type Catalog | closure and reachability tests over the eighth code set; the `AppendEvent` sink test with a probe; a walk property that every event type is in `All` |
 | Complete Zone-Change, Damage, And Life Events | one behavior test per scenario and per reason in Decision 5, each ending with the state-difference helper; the helper after every walk step; enum reachability for `ZoneChangeReason` |
 | Event Cause Attribution | one behavior test per scenario; the walk property (published kind; the fields each kind must carry; no nested origin); enum reachability for `EventCauseKind` |
 | Declared Interaction Signatures | a reflection test over every sealed subtype of `CapabilityEffect` and `CapabilityAbility`; table tests for every row of Decision 6; the emits walk property and the per-row emits reachability test; enum reachability for categories and subjects |
 | Diagnostic Card Interaction Profiles | curated-card tests per provider family, a basic land, a fetch land, and an unsupported card; equality and order on a second build with an unchanged digest; unchanged legal actions and state hash |
-| Existing requirements | the full library suite; the redaction properties over the new fields; pinned vectors unchanged after slice A; the performance run within budget |
+| Maintained Staple And Milestone Deck Coverage Tracking | the capability marked present; inputs, pins, and outputs regenerated from this change's own catalog report; `pnpm check:rules-coverage` passing |
+| Rule-Indexed Behavior Tests And Local Rules Anchor Check | `RuleIndexTests` passing with every new engine test classified; the anchor coverage test passing with the capability present; the explicit local check on the 2026-11-06 edition, recorded as numbers and digests |
+| Card Support Tiers From Parser And Engine Coverage | `SupportManifestTests` passing unchanged after slices B and C, so no tier moved |
+| Existing requirements | the full library suite; the redaction properties over the new fields; pinned vectors unchanged after slice A; the playtester suites with regenerated walk pins; the performance run within budget |
 
 Each new source check (the `AppendEvent` sink) gets a probe in the style of `TheSourceChecksSeeConstantsAliasesStaticImportsLiteralsAndSinks`, so the check is shown to fire.
+
+### Decision 12: Roadmap Duties: Coverage Tracking And Rule Tags
+
+**Rule tags.** Every new test method in or beneath `Grimoire.GameRules.Tests.Engine` declares the rules it checks, from the 2026-11-06 edition, or `[LibraryContract]` when it checks a library property rather than a game rule (closure, reachability, and encoding tests). Tests outside that namespace, such as the signature and profile tests under `Capabilities/` and the code-set tests under `CodeSets/`, may declare rule numbers and must not declare `[LibraryContract]`. The default numbers, which a slice may refine when a test checks something narrower:
+
+| Test Subject | Rule Numbers |
+| --- | --- |
+| The event catalog and cause walk properties, and the state-difference helper's walk run | 700.1 |
+| The enters trigger's cause | 603.2, 603.6a |
+| Reasons: played, cast, resolved, countered | 305.1; 601.2a; 608.3; 701.6a |
+| Reasons: destroyed, exiled, sacrificed, discarded, searched | 701.8a; 701.13a; 701.21a; 701.9a; 701.23a |
+| Reasons: lethal damage, zero toughness, invalid attachment, returned to the command zone | 704.5g; 704.5f; 704.5m; 903.9a |
+| Damage to a player, to a creature, in combat, from a mana ability | 120.3a; 120.3e; 510.2; 605.1a |
+| Life lost and gained; life payments; a zero-life loss; a commander-damage loss | 119.3; 119.4; 704.5a; 704.6c |
+| Damage wearing off; the static untap | 514.2; 502.3 |
+
+**Anchors.** `cap.closed-events-with-causes` has the anchors 120, 603.2, and 700.1. Existing tests already declare rules beneath 120 (120.3a, 120.3e, 120.6). Slice A's catalog walk property declares 700.1, and slice B's enters-trigger cause test declares 603.2. While the capability is absent, the anchor coverage test only reports; slice E marks it present, and the test then requires all three.
+
+**Coverage tracking.** Slice E follows "Refreshing After A Capability Or Support Change" in `scripts/rules-coverage/README.md`:
+
+1. set `present: true` for `cap.closed-events-with-causes` in `capability-taxonomy.json`, and remove it from Steel Hellkite's `requires` in `deck-capability-map.json`, updating that entry's note to match, because a map may list only absent capabilities (no staple-map entry lists it, and its two dependents, `cap.trigger-system` and `cap.replacement-pipeline`, keep it as a prerequisite);
+2. generate a fresh catalog coverage report in `grimoire-validate` under the README's guards, from the slice E tree;
+3. regenerate `staple-support.json` with `extract --variant V2` and `deck-support.json` with `deck-support`;
+4. update the maps only where support moved, which this change does not expect;
+5. run `pin --coverage`, then update `inputs.json`'s descriptive report fields by hand, `rulesContract.engineVersion` included; `coverageReport.headCommit` names the slice D commit, because the report is built from the uncommitted slice E tree, whose library code equals slice D's;
+6. run `rank`, `deck`, and `pnpm check:rules-coverage`, and commit inputs, pins, and outputs together.
+
+The ranking and the deck milestones change because a present capability costs no effort. The roadmap's per-change evidence items (the README's "Per-Change Evidence") are recorded in Implementation Evidence: estimated points 8 (the taxonomy's effort), actual effort and commit count, capabilities added or split, map corrections, staples and decks unlocked (predicted 0, because the capability is a framework prerequisite and no staple or deck card lists it as its only blocker), the performance p95 values with machine load, compiler effects (none), and walk and fingerprint effects (regenerated pins; fingerprints change with the bundle digest).
+
+**Local anchor check.** Slice E runs the explicit check on `.tmp/catalog-imports/mtg_rules_20261106.txt` (edition 2026-11-06) and records the file's SHA-256 and the result. Rules text is never committed or quoted (decision record 0002).
 
 ## Risks / Trade-offs
 
@@ -279,6 +330,8 @@ Each new source check (the `AppendEvent` sink) gets a probe in the style of `The
 - **[Attribution has known blind spots]** → last-source crediting, toughness-reduction deaths credited to the damage source, zero-toughness deaths with no origin, and one credited permanent when two have the static untap (Decisions 3 and 4). A per-object damage ledger can come with the harness if it proves necessary.
 - **[A cause names an effect kind, not an effect index]** → two effects of the same kind on one ability are indistinguishable in a cause. No authored card has that shape today; the change that adds one adds the index.
 - **[Signatures describe capability, not Oracle text]** → a profile reflects only the authored executable shape and carries the support status.
+- **[Regenerated walks stop reaching an AI attack, block, or commander return]** → `TheWalksTogetherReachAiAttacksBlocksAndACommanderReturn` fails; the slice stops and reports instead of changing seeds or the walk count.
+- **[A hash-changing slice moves a support tier]** → `SupportManifestTests` fails in the default run; the slice is fixed, and the manifest is not regenerated.
 
 ## Migration Plan
 
@@ -340,7 +393,21 @@ Minor findings accepted: the commander-damage loss now carries a combat origin; 
 
 Minor findings accepted: the commander is looked up by designation at the loss site; the searched-land trigger remark is removed (search does not queue triggers, and must not start to); three hashed cause choices are fixed in Decision 3; the proposal states that life payments keep `life_paid`.
 
-**Closeout.** The round-3 reviewer stated that it had no further material feedback once the one finding was fixed. The fix is the edits listed above; the author checked them and reran strict validation and the governance, naming, and documentation checks. No reviewer has reread the text after that last edit.
+**Closeout (2026-11-25).** The round-3 reviewer stated that it had no further material feedback once the one finding was fixed. The fix is the edits listed above; the author checked them and reran strict validation and the governance, naming, and documentation checks.
+
+**Refresh, 2026-11-30.** The plan was refreshed on its build branch for the archived `close-commander-playtest-gaps`, `promote-rules-coverage-tracking`, `index-rules-tests-by-number`, and `compile-cards-from-oracle-text` (task 1.6): `rules-engine-3`, the command-zone return as a 13th reason, the walk pins, the unchanged support manifest, the coverage tracking and rule-tag duties (Decision 12), Decision 9, and two delta scenarios. The revisions are material, so the plan was reviewed again.
+
+**Round 4, 2026-11-30.** One fresh independent reviewer across both lanes, checking the refreshed plan against the source, the tests, the coverage tooling, the rules index, the walk fixture, the support manifest, and the current main specs. It confirmed every engine-version pin, the inventories (37 types, 47 sites, 16 files, the seven untested types, 27 effect and 4 ability records, 13 reasons), that the compiler added no emitter or effect kind, the unchanged manifest, the coverage steps and the "0 unlocked" prediction, the rule tags and anchors against the 2026-11-06 edition, the walk-pin handling, and that no main-spec requirement needs a MODIFIED block. One material finding, accepted:
+
+| Finding | Change Made |
+| --- | --- |
+| The closure scenario rejects any type that is not a constant of the set, but the planned sink check rejected only literals, so a private alias would pass | Decision 1 and task 2.5: a stricter `AppendEvent` check requires exactly one `GameEventTypes` constant, with probes for a literal and a non-constant argument; task 4.4 writes `ChangeLife` with one call per type |
+
+Minor findings accepted: `ChangeLife` sets `LifeLossCause` only on a loss; task 4.1 updates the inventory test to 39 values; the order of `object_zone_changed` at every non-effect site is fixed (Decision 5); the draw step's draw and both `combat_damage_dealt` summaries get fixed cause kinds, and non-player-action rows take precedence (Decision 3); the stale `state_based_action_deferred` match is deleted (task 2.5); Steel Hellkite's note is updated and the report's head commit is the slice D commit (Decision 12, task 6.5); task 1.6 is ticked and `CodeSetCatalog`'s summary is updated.
+
+**Round 5, 2026-11-30.** One fresh independent reviewer checked the round-4 fixes and the plan as a whole against the source. It confirmed that the stricter sink check can be built on the existing token checker, that no call site passes the type indirectly, and that the cause precedence, the coverage steps, and the rule numbers hold. No material findings. Minor findings accepted: the resolution-site order follows the item's own effect events (Decision 5); combat, mana-ability, and player-damage event order is fixed (Decision 5); `GameEvent.Create` is held to the strict check too (task 2.5); `damage_dealt` and life events have fixed player and zone fields, and `cause` is the last parameter (Decisions 3 and 5); the `Origin` comment names commander-damage losses; the `CodeSetClosureTests` summary, the two test helpers that call `AppendEvent` directly, and the faked cast in `ResolutionTestGames` are named in tasks 2.5 and 3.7.
+
+**Closeout (2026-11-30).** The round-5 reviewer stated that it had no further material feedback. Its minor findings are the edits listed above, which the author checked against the source before rerunning strict validation and the governance, naming, and documentation checks.
 
 ## Implementation Evidence
 
