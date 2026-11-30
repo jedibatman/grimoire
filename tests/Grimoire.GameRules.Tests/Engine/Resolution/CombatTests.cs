@@ -38,6 +38,9 @@ public sealed class CombatTests
         game.Commander.Damage.TryGetValue(playerId, out var byCommander) && byCommander.TryGetValue(designationId, out var damage) ? damage : 0;
 
     [Fact]
+    [Rule("510.2")]
+    [Rule("704.5g")]
+    [Rule("903.9a")]
     public void LethalCommanderCombatDamageSendsTheCommanderToTheGraveyardAndOffersTheChoice()
     {
         var seats = ImmutableArray.Create(
@@ -68,6 +71,7 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("903.9a")]
     public void AWalkContinuesPastLethalCommanderCombatDamage()
     {
         var seats = ImmutableArray.Create(
@@ -88,6 +92,8 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("509.1h")]
+    [Rule("510.1c")]
     public void AnAttackerWhoseBlockerLeftDealsNoCombatDamage()
     {
         // Rules 509.1h and 510.1c: the attacker stays blocked and assigns no damage.
@@ -104,6 +110,8 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("506.4")]
+    [Rule("510.1")]
     public void AnAttackerThatLeftTheBattlefieldIsSkipped()
     {
         var game = InCombat("seed-attacker-left");
@@ -122,6 +130,9 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("800.4a")]
+    [Rule("509.1h")]
+    [Rule("510.1c")]
     public void ABlockedAttackerStaysBlockedWhenItsBlockerLeavesWithALosingPlayer()
     {
         var game = InCombat("seed-blocker-owner-lost");
@@ -139,6 +150,7 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("509.1a")]
     public void TheBlockersInputAllowsNoMoreRowsThanAttackersCanTake()
     {
         var seats = ImmutableArray.Create(
@@ -159,6 +171,9 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("500.2")]
+    [Rule("507")]
+    [Rule("508.1")]
     public void CombatCanBeDrivenThroughLegalActionsFromTheMainPhase()
     {
         var game = TestGames.PassPriorityRound(AdvanceToPrecombatMain(Started("seed-legal-combat")));
@@ -175,6 +190,11 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("508.1")]
+    [Rule("509.1")]
+    [Rule("510.1")]
+    [Rule("903.10a")]
+    [Rule("704.6c")]
     public void CombatLegalActionsDeclareAttackersBlockersAndDamage()
     {
         var game = TestGames.PassPriorityRound(TestGames.PassPriorityRound(AdvanceToPrecombatMain(Started("seed-legal-combat-actions"))));
@@ -214,6 +234,9 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("509.1")]
+    [Rule("510.2")]
+    [Rule("704.5g")]
     public void CombatLegalActionsAcceptBatchBlockerAssignments()
     {
         var seats = ImmutableArray.Create(
@@ -235,6 +258,8 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("702.9b")]
+    [Rule("702.17b")]
     public void FlyingAttackersNeedFlyingOrReachBlockers()
     {
         var game = Started("seed-flying");
@@ -250,6 +275,9 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("702.3b")]
+    [Rule("702.20b")]
+    [Rule("508.1f")]
     public void DefendersCannotAttackAndVigilantAttackersStayUntapped()
     {
         var game = Started("seed-vigilance");
@@ -272,6 +300,10 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("510.1a")]
+    [Rule("903.10a")]
+    [Rule("704.6c")]
+    [Rule("800.4a")]
     public void UnblockedCommanderDamageCountsAndTwentyOneDamageLoses()
     {
         var game = InCombat("seed-combat");
@@ -294,6 +326,9 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("510.1c")]
+    [Rule("510.1d")]
+    [Rule("704.5g")]
     public void BlockersExchangeDamageAndLethalCreaturesGoToGraveyards()
     {
         var game = InCombat("seed-blocked");
@@ -314,6 +349,8 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("510.2")]
+    [Rule("903.10a")]
     public void CombatDamageStaysSimultaneousWhenCommanderDamageCausesALoss()
     {
         var seats = ImmutableArray.Create(
@@ -336,6 +373,9 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("510.2")]
+    [Rule("704.3")]
+    [Rule("704.5g")]
     public void BlockedPairsTradeSimultaneouslyEvenWhenOneDiesFirstInOrder()
     {
         // Combat damage is dealt at once (rule 510.2), so a creature that the first pair kills still deals its
@@ -357,6 +397,7 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("510.1a")]
     public void NegativePowerDealsNoCombatDamage()
     {
         var seats = ImmutableArray.Create(Seat("p1", battlefield: [Card("weakling", Creature(-1, 3))]), Seat("p2"), Seat("p3"), Seat("p4"));
@@ -371,6 +412,8 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("508.1b")]
+    [Rule("509.1a")]
     public void CombatRejectsSelfAttacksAndMultipleBlockers()
     {
         var seats = ImmutableArray.Create(
@@ -389,6 +432,10 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("302.6")]
+    [Rule("508.1a")]
+    [Rule("508.1b")]
+    [Rule("509.1a")]
     public void DeclarationsCheckPhaseActorAndEveryRow()
     {
         var game = Started("seed-combat-errors");

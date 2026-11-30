@@ -17,6 +17,8 @@ public sealed class AttachmentTests
         TestGames.CompleteSetup(TestGames.New(seed, seats));
 
     [Fact]
+    [Rule("701.3a")]
+    [Rule("701.3d")]
     public void AttachAndDetachAreDeterministicAndPublicOnBattlefieldObjects()
     {
         var game = Started("seed-attachment");
@@ -43,6 +45,8 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    [Rule("400.7")]
+    [Rule("704.5g")]
     public void AttachmentRelationsAreClearedOutsideTheBattlefield()
     {
         var library = TestCards.Cards("blank", "blank", "blank", "blank", "blank", "blank", "blank")
@@ -68,6 +72,7 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    [Rule("701.3a")]
     public void PermanentAttachmentHostsAcceptLands()
     {
         var game = Started("seed-permanent-attachment");
@@ -80,6 +85,7 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    [Rule("701.3b")]
     public void AttachRejectsHiddenIllegalUnmarkedAndSelfAttachments()
     {
         var game = Started("seed-attachment-invalid");
@@ -104,6 +110,8 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    [Rule("704.5g")]
+    [Rule("704.5n")]
     public void StateBasedActionsDetachAttachmentsWhoseHostsLeave()
     {
         var game = Started("seed-attachment-sba");
@@ -132,6 +140,9 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    [Rule("704.5a")]
+    [Rule("800.4a")]
+    [Rule("704.5n")]
     public void StateBasedActionsDetachSurvivingAttachmentsAfterAPlayerLossRemovesTheirHosts()
     {
         var game = Started("seed-attachment-loss");
@@ -151,6 +162,8 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    [Rule("704.5g")]
+    [Rule("704.5m")]
     public void StateBasedActionsPutAurasIntoTheGraveyardWhenTheirHostsLeave()
     {
         var game = Started("seed-aura-sba-cleanup");
@@ -173,6 +186,9 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    [Rule("704.5m")]
+    [Rule("704.5n")]
+    [Rule("704.5p")]
     public void StateBasedActionsPutUnattachedAurasIntoTheGraveyardAndCleanUpUnmodeledAttachments()
     {
         var game = Started("seed-unattached-aura");
@@ -195,6 +211,9 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    [Rule("701.7a")]
+    [Rule("704.5n")]
+    [Rule("117.5")]
     public void DestroySpellResolutionAppliesAttachmentCleanupBeforePriorityResumes()
     {
         var game = MainPhase("seed-attachment-destroy-sba", Seats(Copies("blank", 8)));
@@ -214,6 +233,8 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    [Rule("613.1f")]
+    [Rule("613.4c")]
     public void AttachedModifiersDeriveTheHostsPublicCharacteristicsWithoutChangingItsState()
     {
         var game = Started("seed-attached-modifier-view");
@@ -237,6 +258,7 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    [LibraryContract]
     public void PublicViewsKeepUnmodifiedCreatures()
     {
         var game = Started("seed-unmodified-view");
@@ -250,6 +272,7 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    [LibraryContract]
     public void ModifiersOutsideTheModeledShapeAreIgnoredSafely()
     {
         // The old malformed shapes (missing deltas, an unknown condition) are unrepresentable; the
@@ -274,6 +297,8 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    [Rule("510.1a")]
+    [Rule("613.4c")]
     public void CombatDamageUsesAttachedPowerModifiers()
     {
         var game = Started("seed-attached-power");
@@ -289,6 +314,9 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    [Rule("702.9b")]
+    [Rule("702.17b")]
+    [Rule("613.1f")]
     public void AttachedKeywordModifiersAffectCombatLegality()
     {
         var game = Started("seed-attached-keyword");
@@ -304,6 +332,9 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    [Rule("704.5f")]
+    [Rule("704.5n")]
+    [Rule("613.4c")]
     public void StateBasedActionsUseAttachedToughnessModifiers()
     {
         var game = Started("seed-attached-zero-toughness");

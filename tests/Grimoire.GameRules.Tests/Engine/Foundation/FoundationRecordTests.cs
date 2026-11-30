@@ -12,6 +12,8 @@ namespace Grimoire.GameRules.Tests.Engine.Foundation;
 public sealed class FoundationRecordTests
 {
     [Fact]
+    [Rule("903.5a")]
+    [Rule("903.7")]
     public void CommanderFormatHasTheCommanderKeyAndNumbers()
     {
         var format = Format.Commander;
@@ -25,6 +27,7 @@ public sealed class FoundationRecordTests
     }
 
     [Fact]
+    [LibraryContract]
     public void ContractNamesTheHashEngineShuffleAndSchemaVersions()
     {
         Assert.Equal("canonical-json-sha256-v1", RulesContract.HashFormat);
@@ -34,6 +37,7 @@ public sealed class FoundationRecordTests
     }
 
     [Fact]
+    [LibraryContract]
     public void CodeSetsAreOrdinalSnakeCaseAndMatchTheirConstants()
     {
         foreach (var (type, all) in new[]
@@ -57,6 +61,7 @@ public sealed class FoundationRecordTests
     }
 
     [Fact]
+    [LibraryContract]
     public void EveryEnumValueHasAUniqueSnakeCaseName()
     {
         string[][] names =
@@ -88,6 +93,7 @@ public sealed class FoundationRecordTests
     }
 
     [Fact]
+    [LibraryContract]
     public void StateHashIsMemoizedPerInstanceAndRecomputedForACopy()
     {
         var state = State();
@@ -107,6 +113,7 @@ public sealed class FoundationRecordTests
     }
 
     [Fact]
+    [LibraryContract]
     public void StateHashLeavesOutTheBundleAndSeatsButCoversTheEventChain()
     {
         var state = State();
@@ -118,6 +125,7 @@ public sealed class FoundationRecordTests
     }
 
     [Fact]
+    [LibraryContract]
     public void StateHashCoversPriorityPassOrder()
     {
         var state = State();
@@ -129,6 +137,7 @@ public sealed class FoundationRecordTests
     }
 
     [Fact]
+    [LibraryContract]
     public void StateWritesItsHeadFieldsInDeclaredOrder()
     {
         var text = Encoding.UTF8.GetString(CanonicalWriter.BytesOf(State()));
@@ -145,6 +154,7 @@ public sealed class FoundationRecordTests
     /// be populated with a non-default value here and survive the copy.
     /// </summary>
     [Fact]
+    [LibraryContract]
     public void CopyKeepsEveryStateProperty()
     {
         var populated = new GameState

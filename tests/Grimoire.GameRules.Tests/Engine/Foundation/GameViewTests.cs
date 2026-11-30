@@ -7,6 +7,9 @@ namespace Grimoire.GameRules.Tests.Engine.Foundation;
 public sealed class GameViewTests
 {
     [Fact]
+    [Rule("400.2")]
+    [Rule("401.2")]
+    [Rule("402.3")]
     public void ViewsHideLibrariesAndOtherHandsButShowCounts()
     {
         var game = TestGames.New("seed-1");
@@ -44,6 +47,7 @@ public sealed class GameViewTests
     }
 
     [Fact]
+    [LibraryContract]
     public void ViewsAreDeterministicAndAnUnknownSeatSeesThePublicView()
     {
         var first = TestGames.New("seed-1");
@@ -58,6 +62,10 @@ public sealed class GameViewTests
     }
 
     [Fact]
+    [Rule("303.4")]
+    [Rule("613.1f")]
+    [Rule("613.4c")]
+    [Rule("702.9")]
     public void PermanentViewsApplyStaticModifiersFromAttachments()
     {
         var game = TestGames.WithZone(
@@ -90,6 +98,7 @@ public sealed class GameViewTests
     }
 
     [Fact]
+    [LibraryContract]
     public void OnlyTheOmniscientViewerSeesWholeStackItems()
     {
         var item = new StackItem

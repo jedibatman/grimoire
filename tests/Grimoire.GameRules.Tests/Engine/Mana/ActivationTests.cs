@@ -28,6 +28,9 @@ public sealed class ActivationTests
         "{T}, Pay 1 life, Sacrifice this land: Search your library for a Plains or Island card, put it onto the battlefield, then shuffle.");
 
     [Fact]
+    [Rule("602.2")]
+    [Rule("601.2c")]
+    [Rule("608.2")]
     public void CapabilityDerivedVoltaicKeyTargetsAnArtifact()
     {
         var bundle = DerivedBundle(Snapshot("Voltaic Key", "{1}, {T}: Untap target artifact.", "Artifact", ["Artifact"], manaCost: "{1}"));
@@ -72,6 +75,7 @@ public sealed class ActivationTests
     }
 
     [Fact]
+    [Rule("608.2b")]
     public void CapabilityDerivedVoltaicKeyHandlesAlreadyUntappedAndIllegalResolutionTargets()
     {
         const string ActivateId = "activate:p1:battlefield:0:0";
@@ -104,6 +108,12 @@ public sealed class ActivationTests
             e.Details.Entries["untapped"] == (RulesValue)untapped);
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
+    [Rule("605.3")]
+    [Rule("602.2")]
+    [Rule("701")]
+    [Rule("401")]
     public void CapabilityDerivedCampusLandEntersTappedAndCanActivatePaidScry()
     {
         var bundle = DerivedBundle(Snapshot("Quandrix Campus",
@@ -145,6 +155,8 @@ public sealed class ActivationTests
     }
 
     [Fact]
+    [Rule("702.29a")]
+    [Rule("121.1")]
     public void CapabilityDerivedCyclingLandCanBeCycledFromHand()
     {
         var game = WithPool(Place(MainPhase(CyclingLands, "seed-cycling-land-hand"), CyclingLands, "p1", Zone.Hand, TestCards.Card("rain-slicked-copse")),
@@ -176,6 +188,7 @@ public sealed class ActivationTests
     }
 
     [Fact]
+    [Rule("702.29a")]
     public void CapabilityDerivedCyclingLandDoesNotExposeHandCyclingFromBattlefield()
     {
         var game = AssertSuccess(ApplyLegal(Place(MainPhase(CyclingLands, "seed-cycling-land-battlefield"), CyclingLands, "p1", Zone.Hand, TestCards.Card("raugrin-triome")),
@@ -187,6 +200,8 @@ public sealed class ActivationTests
     }
 
     [Fact]
+    [Rule("702.29a")]
+    [Rule("602.2")]
     public void HandActivationsCheckTheSourceZoneAndItsCosts()
     {
         var game = WithPool(Place(MainPhase(CyclingLands, "seed-cycling-guards"), CyclingLands, "p1", Zone.Hand, TestCards.Card("rain-slicked-copse")),
@@ -204,6 +219,7 @@ public sealed class ActivationTests
     }
 
     [Fact]
+    [Rule("602.2")]
     public void AnActivationWithoutATapCostLeavesItsTappedSourceTapped()
     {
         var ability = new ActivatedAbility(new ActivationCost(false, false, false, new Cost { Generic = 1 }, null, false), [new ScryEffect(1)], Zone.Battlefield);
@@ -217,6 +233,7 @@ public sealed class ActivationTests
     }
 
     [Fact]
+    [Rule("113.6")]
     public void AHandAbilityWithoutADiscardCostIsNotOffered()
     {
         var ability = new ActivatedAbility(new ActivationCost(false, false, false, new Cost { Generic = 1 }, null, false), [new DrawCardsEffect(1, false, "controller", null)], Zone.Hand);
@@ -228,6 +245,7 @@ public sealed class ActivationTests
     }
 
     [Fact]
+    [Rule("701")]
     public void ASearchAbilityWithNoMatchingCardFindsNothing()
     {
         var game = PlayedFetch(TerramorphicExpanse, "seed-fetch-none", TestCards.Card("nonland-artifact", "Nonland Artifact", TestCards.Artifact()));
@@ -242,6 +260,8 @@ public sealed class ActivationTests
     }
 
     [Fact]
+    [Rule("602.2")]
+    [Rule("701")]
     public void CapabilityDerivedTerramorphicExpanseSacrificesToSearchABasicLand()
     {
         var game = PlayedFetch(TerramorphicExpanse, "seed-fetch",
@@ -263,6 +283,9 @@ public sealed class ActivationTests
     }
 
     [Fact]
+    [Rule("602.2")]
+    [Rule("701")]
+    [Rule("302.6")]
     public void CapabilityDerivedSakuraTribeElderSacrificesToSearchABasicLand()
     {
         var bundle = DerivedBundle(Snapshot("Sakura-Tribe Elder",
@@ -292,6 +315,8 @@ public sealed class ActivationTests
     [Theory]
     [InlineData(2)]
     [InlineData(3)]
+    [Rule("701")]
+    [Rule("608.2c")]
     public void CapabilityDerivedFabledPassageUntapsTheFetchedLandOnlyAtFourLands(int supportLands)
     {
         var bundle = DerivedBundle(FabledPassage);
@@ -312,6 +337,9 @@ public sealed class ActivationTests
     }
 
     [Fact]
+    [Rule("119.4")]
+    [Rule("602.2")]
+    [Rule("701")]
     public void CapabilityDerivedFloodedStrandPaysLifeAndSearchesPlainsOrIslandLands()
     {
         var game = PlayedFetch(FloodedStrand, "seed-flooded-strand",
@@ -331,6 +359,9 @@ public sealed class ActivationTests
     }
 
     [Fact]
+    [Rule("119.4")]
+    [Rule("903.4")]
+    [Rule("121.1")]
     public void CapabilityDerivedWarRoomPaysCommanderColorIdentityLifeCost()
     {
         var game = TestGames.WithZone(WarRoomGame("seed-war-room", 5, "W", "B"), "p1", Zone.Library, TestCards.Card("drawn-card", "Drawn Card", TestCards.Artifact()));
@@ -358,6 +389,7 @@ public sealed class ActivationTests
     }
 
     [Fact]
+    [Rule("119.4")]
     public void CapabilityDerivedWarRoomRejectsDynamicLifeCostWhenLifeIsInsufficient()
     {
         var game = WarRoomGame("seed-war-room-insufficient", 1, "W", "B");
@@ -368,6 +400,9 @@ public sealed class ActivationTests
     }
 
     [Fact]
+    [Rule("119.4")]
+    [Rule("903.4")]
+    [Rule("704.5a")]
     public void CapabilityDerivedWarRoomSupportsZeroAndExactLethalDynamicLifeCosts()
     {
         var colorless = WarRoomGame("seed-war-room-colorless", 5);

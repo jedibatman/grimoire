@@ -20,6 +20,9 @@ public sealed class CastTargetTests
         MainPhase(seed, [Seat("p1", Copies("blank", 8)), Seat("p2", battlefield: [Card("bears", Creature(2, 2), name: "Grizzly Bears")]), Seat("p3"), Seat("p4")]);
 
     [Fact]
+    [Rule("601.2c")]
+    [Rule("701.7a")]
+    [Rule("120.3a")]
     public void TargetedSpellsOfferOneCastPerLegalTargetAndRejectAnyOther()
     {
         var game = WithHand(TargetedSpellGame("seed-targets-legal"), "p1", Card("bolt", Bolt, name: "Lightning Bolt"), Card("murder", Murder, name: "Murder"));
@@ -43,6 +46,7 @@ public sealed class CastTargetTests
     }
 
     [Fact]
+    [Rule("601.2c")]
     public void CastTargetsAreCheckedForShapeTypeAndCount()
     {
         var unsupported = TestCards.Card("land-destruction", characteristics: SpellWith("Sorcery", new DestroyEffect("land")));
@@ -64,6 +68,8 @@ public sealed class CastTargetTests
     }
 
     [Fact]
+    [Rule("601.2c")]
+    [Rule("701.5a")]
     public void CounterspellIsOfferedAgainstTheSpellOnTheStack()
     {
         var game = WithHand(MainPhase("seed-counterspell-legal", Seats(Copies("blank", 8))), "p1",
@@ -82,6 +88,8 @@ public sealed class CastTargetTests
     }
 
     [Fact]
+    [Rule("601.2c")]
+    [Rule("121.1")]
     public void SecretRendezvousTargetsOnlyOpponentsAndBothPlayersDraw()
     {
         var bundle = CapabilityBundle(Spell("secret-rendezvous", "Secret Rendezvous", "Sorcery", "{1}{W}{W}", "You and target opponent each draw three cards."));

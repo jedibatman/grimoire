@@ -34,6 +34,8 @@ public sealed class LandPlayTests
         Snapshot("Hallowed Fountain", "({T}: Add {W} or {U}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.", "Land — Plains Island", subtypes: ["Plains", "Island"]);
 
     [Fact]
+    [Rule("603.6a")]
+    [Rule("603.3d")]
     public void CapabilityDerivedBojukaBogCanTargetAnEmptyGraveyard()
     {
         var bundle = DerivedBundle(Snapshot("Bojuka Bog", "This land enters tapped.\nWhen this land enters, exile target player's graveyard.\n{T}: Add {B}."));
@@ -55,6 +57,9 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
+    [Rule("107.5")]
     public void LandsWithEnteredTappedMetadataEnterTappedAndCannotActivateImmediately()
     {
         var game = TestGames.WithZone(MainPhase(seed: "seed-etb-tapped"), "p1", Zone.Hand,
@@ -72,6 +77,9 @@ public sealed class LandPlayTests
     [InlineData("haunted-mire", "black", "green", "G")]
     [InlineData("sunlit-marsh", "white", "black", "W")]
     [InlineData("tangled-islet", "green", "blue", "U")]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
+    [Rule("605.3")]
     public void CapabilityDerivedTypedTappedDualsEnterTappedAndLaterProduceSelectedMana(string cardId, string first, string second, string chosen)
     {
         var bundle = DerivedBundle(HauntedMire, SunlitMarsh, TangledIslet);
@@ -100,6 +108,9 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("117.1a")]
+    [Rule("305.1")]
+    [Rule("307.1")]
     public void SorcerySpeedSpellsAndLandPlaysRequireEmptyStackMainPhase()
     {
         var game = TestGames.WithZone(MainPhase(seed: "seed-timing"), "p1", Zone.Hand,
@@ -121,6 +132,8 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("305.1")]
+    [Rule("305.2")]
     public void LandPlayWindowRequiresTheActivePlayersEmptyStackMainPhaseOncePerTurn()
     {
         var game = TestGames.WithZone(MainPhase(seed: "seed-timing"), "p1", Zone.Hand, TestCards.Card("test-land", "Test Land", new ObjectCharacteristics { IsLand = true }));
@@ -136,6 +149,8 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
     public void CapabilityDerivedCheckLandEntersTappedWithoutAControllerSubtypeLand()
     {
         var game = InHand(BasicsAnd(GlacialFortress), "seed-check-land-tapped", "glacial-fortress");
@@ -151,6 +166,9 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
+    [Rule("605.3")]
     public void CapabilityDerivedCheckLandEntersUntappedWithOwnBasicSubtypeLand()
     {
         var game = InHand(BasicsAnd(GlacialFortress), "seed-check-land-basic", "glacial-fortress");
@@ -172,6 +190,8 @@ public sealed class LandPlayTests
     [Theory]
     [InlineData("p1", false)]
     [InlineData("p2", true)]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
     public void CapabilityDerivedCheckLandCountsOnlyOwnSubtypeLands(string supportController, bool tapped)
     {
         var game = InHand(BasicsAnd(GlacialFortress), "seed-check-land-" + supportController, "glacial-fortress");
@@ -183,6 +203,8 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("701")]
     public void CapabilityDerivedRevealLandExposesRevealInputAndEntersUntappedWhenRevealed()
     {
         var game = InHand(BasicsAnd(VineglimmerSnarl), "seed-reveal-land-untapped", "vineglimmer-snarl", "island", "plains", "forest");
@@ -211,6 +233,7 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("614.1c")]
     public void CapabilityDerivedRevealLandEntersTappedWithoutARevealAndRejectsInvalidReveals()
     {
         var game = InHand(BasicsAnd(VineglimmerSnarl), "seed-reveal-land-tapped", "vineglimmer-snarl", "plains");
@@ -227,6 +250,7 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("614.1c")]
     public void CapabilityDerivedShockLandEntersTappedByDefaultAndRejectsInvalidPayLifeInput()
     {
         var game = InHand(DerivedBundle(HallowedFountain), "seed-shock-land-tapped", "hallowed-fountain");
@@ -248,6 +272,9 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("119.4")]
+    [Rule("704.5a")]
     public void CapabilityDerivedShockLandCanPayLifeToEnterUntapped()
     {
         var game = InHand(DerivedBundle(HallowedFountain), "seed-shock-land-untapped", "hallowed-fountain");
@@ -273,6 +300,8 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
     public void ALandWithSeveralEntryConditionsEntersTappedUnlessEveryConditionHolds()
     {
         var land = TestCards.Card("double-condition", "Double Condition", TestCards.Land("Plains", "Island") with
@@ -300,6 +329,7 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [LibraryContract]
     public void OrdinaryLandPlayRejectsUnexpectedRevealArgs()
     {
         var game = InHand(BasicsAnd(GlacialFortress), "seed-ordinary-land-reveal-arg", "glacial-fortress");
@@ -319,6 +349,8 @@ public sealed class LandPlayTests
         TestCards.Card(cardId, cardId.Replace('-', ' '), TestCards.Land(subtypes));
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
     public void CapabilityDerivedBasicCountDualLandEntersTappedWithFewerThanTwoOwnBasicLands()
     {
         var game = PlayWith(BasicCountDuals, "seed-basic-count-tapped", "radiant-summit", static game =>
@@ -335,6 +367,9 @@ public sealed class LandPlayTests
     [Theory]
     [InlineData("radiant-summit", "Plains", "Mountain", "red", "white", "U", "R")]
     [InlineData("vernal-fen", "Swamp", "Forest", "black", "green", "W", "B")]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
+    [Rule("605.3")]
     public void CapabilityDerivedBasicCountDualLandEntersUntappedWithTwoOwnBasicLands(
         string cardId, string firstBasic, string secondBasic, string first, string second, string offColor, string chosen)
     {
@@ -347,6 +382,9 @@ public sealed class LandPlayTests
     [Theory]
     [InlineData("opponent-basics")]
     [InlineData("own-nonbasics")]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
+    [Rule("205.4c")]
     public void CapabilityDerivedBasicCountDualLandIgnoresOpponentBasicsAndOwnNonbasics(string support)
     {
         var game = PlayWith(BasicCountDuals, "seed-basic-count-" + support, "radiant-summit", game => support == "opponent-basics"
@@ -357,6 +395,8 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
     public void CapabilityDerivedSlowLandEntersTappedWithFewerThanTwoOtherOwnLands()
     {
         var game = PlayWith(SlowLands, "seed-slow-land-tapped", "stormcarved-coast", static game =>
@@ -371,6 +411,9 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
+    [Rule("605.3")]
     public void CapabilityDerivedSlowLandEntersUntappedWithTwoOwnOtherLands()
     {
         var game = PlayWith(SlowLands, "seed-slow-land-untapped", "stormcarved-coast", static game =>
@@ -380,6 +423,8 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
     public void CapabilityDerivedSlowLandIgnoresOpponentLands()
     {
         var game = PlayWith(SlowLands, "seed-slow-land-opponent", "sundown-pass", static game =>
@@ -389,6 +434,8 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
     public void CapabilityDerivedTurbulentLandEntersTappedBelowEightOpponentLands()
     {
         var game = PlayWith(TurbulentLands, "seed-turbulent-land-tapped", "turbulent-steppe", static game =>
@@ -403,6 +450,9 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
+    [Rule("605.3")]
     public void CapabilityDerivedTurbulentLandEntersUntappedAtEightOpponentLands()
     {
         var game = PlayWith(TurbulentLands, "seed-turbulent-land-untapped", "turbulent-wilderness", static game =>
@@ -412,6 +462,8 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
     public void CapabilityDerivedTurbulentLandIgnoresControllerLands()
     {
         var game = PlayWith(TurbulentLands, "seed-turbulent-land-controller", "turbulent-moor", static game =>
@@ -421,6 +473,8 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
     public void CapabilityDerivedTurbulentLandCountsOpponentLandsCollectively()
     {
         var game = PlayWith(TurbulentLands, "seed-turbulent-land-collective", "turbulent-fen", static game =>
@@ -430,6 +484,10 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
+    [Rule("702.12")]
+    [Rule("605.3")]
     public void CapabilityDerivedArtifactBridgeEntersTappedAndProducesMana()
     {
         var bridge = Snapshot("Razortide Bridge", "This land enters tapped.\nIndestructible\n{T}: Add {W} or {U}.", "Artifact Land", ["Artifact", "Land"], keywords: ["Indestructible"]);
@@ -450,6 +508,8 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("614.1c")]
+    [Rule("614.1d")]
     public void EntryConditionsDecideWhetherALandEntersTapped()
     {
         var bundle = TestCards.Bundle(

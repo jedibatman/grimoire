@@ -19,6 +19,8 @@ public sealed class StateBasedActionTests
     ];
 
     [Fact]
+    [Rule("704.5a")]
+    [Rule("800.4a")]
     public void StateBasedActionsMovePriorityAwayFromLostPlayers()
     {
         var game = TestGames.New("seed-9", TestGames.SeatsWithLibraries(["island"], ["forest"], ["swamp"], []));
@@ -36,6 +38,8 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
+    [Rule("704.5b")]
+    [Rule("121.4")]
     public void StateBasedActionsMakePlayersWhoDrewFromAnEmptyLibraryLose()
     {
         var game = TestGames.New("seed-empty-draw-loss");
@@ -67,6 +71,10 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
+    [Rule("704.5f")]
+    [Rule("704.5g")]
+    [Rule("120.6")]
+    [Rule("514.2")]
     public void StateBasedActionsMoveLethallyDamagedAndZeroToughnessCreatures()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-creature-sba"));
@@ -82,6 +90,10 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
+    [Rule("704.3")]
+    [Rule("704.5a")]
+    [Rule("704.5g")]
+    [Rule("800.4a")]
     public void StateBasedActionsRepeatUntilNoneApplies()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-sba-repeat"));
@@ -103,6 +115,8 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
+    [Rule("704.5f")]
+    [Rule("704.5g")]
     public void LethallyDamagedAndZeroToughnessCreaturesGoToTheirOwnersGraveyards()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-creature-sba-direct"));
@@ -112,6 +126,9 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
+    [Rule("702.12b")]
+    [Rule("704.5f")]
+    [Rule("704.5g")]
     public void IndestructibleCreaturesSurviveLethalDamageButNotZeroToughness()
     {
         var indestructible = TestCards.Creature(2, 2) with { Effects = [new IndestructibleEffect()] };
@@ -133,6 +150,8 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
+    [Rule("704.5g")]
+    [Rule("613.4c")]
     public void AToughnessModifierFromAnAttachmentKeepsADamagedCreatureAlive()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-modified-toughness"));
@@ -152,6 +171,8 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
+    [Rule("800.4a")]
+    [Rule("506")]
     public void ALosingPlayerLeavesWithTheirObjectsStackItemsAndCombatAssignments()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-lose"));
@@ -195,6 +216,7 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
+    [Rule("104.2a")]
     public void TheGameFinishesWhenAtMostOnePlayerRemains()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-finish"));
@@ -207,6 +229,7 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
+    [Rule("800.4a")]
     public void LostPlayersCannotDrawOrPassEvenWithStalePriority()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-lost-priority"));
@@ -218,6 +241,10 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
+    [Rule("605.3")]
+    [Rule("119.4")]
+    [Rule("704.5a")]
+    [Rule("117.5")]
     public void APlayerAtZeroLifeAfterAManaAbilityLosesBeforeAnyoneGetsPriority()
     {
         var painful = TapFor(Produce("B")) with { Cost = new ManaAbilityCost(true, null, 1) };
@@ -229,6 +256,11 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
+    [Rule("602.2")]
+    [Rule("119.4")]
+    [Rule("704.5a")]
+    [Rule("117.5")]
+    [Rule("800.4a")]
     public void APlayerAtZeroLifeAfterALifeCostActivationLosesBeforeAnyoneGetsPriority()
     {
         var ability = new ActivatedAbility(new ActivationCost(false, false, false, null, 2, false), [new DrawCardsEffect(1, false, "controller", null)], Zone.Battlefield);
@@ -241,6 +273,9 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
+    [Rule("704.3")]
+    [Rule("704.5g")]
+    [Rule("117.5")]
     public void LethalDamageMarkedOutsideResolutionIsProcessedBeforePriority()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-marked-damage"));
@@ -265,6 +300,10 @@ public sealed class StateBasedActionTests
     [InlineData("activate_mana:p1:battlefield:1:0")]
     [InlineData("activate:p1:battlefield:2:0")]
     [InlineData("play_land")]
+    [Rule("704.3")]
+    [Rule("704.5a")]
+    [Rule("704.5g")]
+    [Rule("903.9a")]
     public void AnActionThatLetsACommanderDieLeavesItsOwnerTheCommandZoneChoice(string actionId)
     {
         var tapToDraw = new ActivatedAbility(new ActivationCost(true, false, false, null, null, false), [new DrawCardsEffect(1, false, "controller", null)], Zone.Battlefield);
@@ -293,6 +332,7 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
+    [Rule("704.3")]
     public void NoStateBasedCheckRunsWhileSetupIsOpenOrAfterTheGameFinishes()
     {
         var setup = WithPlayer(TestGames.New("seed-setup-zero-life"), "p2", static player => player with { Life = 0 });

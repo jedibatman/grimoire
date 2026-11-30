@@ -1,6 +1,6 @@
-**Status 2026-11-30.** Applying. The plan was approved as written at task 1.4. Entry 1 is archived and merged; the branch was fast-forwarded to `main` at `23fbdd7f`. Tasks 2.1 and 2.2 are done (design Implementation Evidence, Apply Log); tagging waits on the owner's rules file at task 2.3.
+**Status 2026-11-30.** Applying. The plan was approved as written at task 1.4. Entry 1 is archived and merged; the branch was fast-forwarded to `main` at `23fbdd7f`. Tasks 2.1, 2.2, and section 3 are done (design Implementation Evidence, Apply Log); the owner's rules file (task 2.3) is awaited for task 4.5 and lane R2, which confirm the tags.
 
-Status: planned 2026-11-27 on branch `claude/nifty-easley-6eb741`; plan review rounds are recorded in design Plan Review Evidence. Apply waits on task 1.4 and on entry 1, `promote-rules-coverage-tracking`, being archived. One contributor works at a time and the orchestrator commits (design Decision 11). The write set is `tests/Grimoire.GameRules.Tests/RuleIndex/**`, `tests/Grimoire.GameRules.Tests/Engine/**`, `tests/Grimoire.GameRules.Tests/Grimoire.GameRules.Tests.csproj`, `docs/development/development.md`, `scripts/rules-coverage/README.md`, and this change's directory; `scripts/rules-coverage/data/**` only under design Decision 5's owner-approved correction; the archive also writes `openspec/specs/mtg-rules-capabilities/spec.md`. Nothing else is edited.
+Status: planned 2026-11-27 on branch `claude/nifty-easley-6eb741`; plan review rounds are recorded in design Plan Review Evidence. One contributor works at a time and the orchestrator commits (design Decision 11). The write set is `tests/Grimoire.GameRules.Tests/RuleIndex/**`, `tests/Grimoire.GameRules.Tests/Engine/**`, `tests/Grimoire.GameRules.Tests/Grimoire.GameRules.Tests.csproj`, `docs/development/development.md`, `scripts/rules-coverage/README.md`, and this change's directory; `scripts/rules-coverage/data/**` only under design Decision 5's owner-approved correction; the archive also writes `openspec/specs/mtg-rules-capabilities/spec.md`. Nothing else is edited.
 
 ## 1. Plan Approval (Orchestrator)
 
@@ -17,13 +17,13 @@ Status: planned 2026-11-27 on branch `claude/nifty-easley-6eb741`; plan review r
 
 ## 3. Index, Anchor Coverage, And Tagging
 
-- [ ] 3.1 Add `RuleIndex/RuleIndexTests.cs` with the checks of design Decision 4 as functions over methods and a scope namespace, and a probe test per check that proves it fires
-- [ ] 3.2 Add `RuleIndex/AnchorCoverageTests.cs` (design Decision 5) with a probe that a present anchor with no covering number fails and an absent one is reported
-- [ ] 3.3 Tag every test method under `Engine/Foundation` (42 at `e39c6135`) with `[Rule]` or `[LibraryContract]` per design Decision 5's tagging method; keep existing comment citations
-- [ ] 3.4 Tag every test method under `Engine/Mana` (85)
-- [ ] 3.5 Tag every test method under `Engine/Resolution` (90)
-- [ ] 3.6 Tag every test method under `Engine/Turn` (58)
-- [ ] 3.7 Run the library test project. For any present anchor the anchor coverage test reports uncovered, add the behavior test design Decision 5 calls for, or stop and ask the owner about a wrong anchor; record the counts, the uncovered absent anchor list (from the `--filter-namespace '*RuleIndex*' --show-live-output on --output detailed` run of design Decision 13), and any anchor finding in design Implementation Evidence
+- [x] 3.1 Add `RuleIndex/RuleIndexTests.cs` with the checks of design Decision 4 as functions over methods and a scope namespace, and a probe test per check that proves it fires
+- [x] 3.2 Add `RuleIndex/AnchorCoverageTests.cs` (design Decision 5) with a probe that a present anchor with no covering number fails and an absent one is reported
+- [x] 3.3 Tag every test method under `Engine/Foundation` (42 at `e39c6135`) with `[Rule]` or `[LibraryContract]` per design Decision 5's tagging method; keep existing comment citations
+- [x] 3.4 Tag every test method under `Engine/Mana` (85)
+- [x] 3.5 Tag every test method under `Engine/Resolution` (90)
+- [x] 3.6 Tag every test method under `Engine/Turn` (58)
+- [x] 3.7 Run the library test project. For any present anchor the anchor coverage test reports uncovered, add the behavior test design Decision 5 calls for, or stop and ask the owner about a wrong anchor; record the counts, the uncovered absent anchor list (from the `--filter-namespace '*RuleIndex*' --show-live-output on --output detailed` run of design Decision 13), and any anchor finding in design Implementation Evidence
 
 ## 4. Local Anchor Check
 

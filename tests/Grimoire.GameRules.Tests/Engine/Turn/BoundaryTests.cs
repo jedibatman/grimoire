@@ -10,6 +10,7 @@ namespace Grimoire.GameRules.Tests.Engine.Turn;
 public sealed class BoundaryTests
 {
     [Fact]
+    [LibraryContract]
     public void ApplyLegalActionAcceptsOnlyTheSeatViewersCurrentActionIds()
     {
         var game = TestGames.New("seed-safe-action");
@@ -24,6 +25,7 @@ public sealed class BoundaryTests
     }
 
     [Fact]
+    [LibraryContract]
     public void ApplyLegalActionRejectsStaleStateHashes()
     {
         var game = TestGames.New("seed-stale-action");
@@ -39,6 +41,8 @@ public sealed class BoundaryTests
     }
 
     [Fact]
+    [Rule("704.5a")]
+    [Rule("104.2a")]
     public void AStateBasedLossThatFinishesTheGameChangesTheStateHash()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-finish-hash"));
@@ -60,6 +64,7 @@ public sealed class BoundaryTests
     }
 
     [Fact]
+    [LibraryContract]
     public void CallerArgumentsCannotOverrideTheLegalActionsIdentity()
     {
         var divination = new ObjectCharacteristics
@@ -85,6 +90,7 @@ public sealed class BoundaryTests
     }
 
     [Fact]
+    [LibraryContract]
     public void TrustedCodeAppliesAnUnlistedActionDirectlyWhileTheBoundaryRejectsIt()
     {
         var game = AdvanceToPrecombatMain(TestGames.CompleteSetup(TestGames.New("seed-trusted-direct")));
@@ -98,6 +104,7 @@ public sealed class BoundaryTests
     }
 
     [Fact]
+    [LibraryContract]
     public void TheBoundaryChecksTheViewerThenTheHashThenTheActionId()
     {
         var game = TestGames.New("seed-boundary-order");
@@ -112,6 +119,7 @@ public sealed class BoundaryTests
     }
 
     [Fact]
+    [LibraryContract]
     public void EngineBoundKeysAreReportedBeforeUndeclaredOrDuplicateKeys()
     {
         var game = TestGames.New("seed-boundary-args");

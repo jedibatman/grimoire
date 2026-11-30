@@ -13,6 +13,7 @@ public sealed class CostReducerTests
     private static readonly CostReductionEffect AuraReducer = new("controller_aura_spells", 1);
 
     [Fact]
+    [Rule("601.2f")]
     public void StaticArtifactCostReducersGateCastLegalityAndPayment()
     {
         var game = TestGames.WithZone(MainPhase(seed: "seed-reducer"), "p1", Zone.Battlefield,
@@ -45,6 +46,7 @@ public sealed class CostReducerTests
     }
 
     [Fact]
+    [Rule("601.2f")]
     public void StaticAuraCostReducersGateCastLegalityAndPayment()
     {
         var game = TestGames.WithZone(MainPhase(seed: "seed-aura-reducer"), "p1", Zone.Battlefield,
@@ -80,6 +82,8 @@ public sealed class CostReducerTests
     }
 
     [Fact]
+    [Rule("601.2f")]
+    [Rule("702.9")]
     public void CapabilityDerivedEnthusiasticMechanautFliesAndReducesArtifactSpells()
     {
         var mechanaut = Snapshot("Enthusiastic Mechanaut", "Flying\nArtifact spells you cast cost {1} less to cast.", "Artifact Creature — Goblin Artificer",
@@ -116,6 +120,8 @@ public sealed class CostReducerTests
     }
 
     [Fact]
+    [Rule("601.2f")]
+    [Rule("702.9")]
     public void CapabilityDerivedTranscendentEnvoyFliesAndReducesAuraSpells()
     {
         var envoy = Snapshot("Transcendent Envoy", "Flying\nAura spells you cast cost {1} less to cast.", "Enchantment Creature — Griffin",

@@ -10,6 +10,7 @@ namespace Grimoire.GameRules.Tests.Engine.Turn;
 public sealed class SetupTests
 {
     [Fact]
+    [Rule("103.5")]
     public void OnlyTheNextDeclarerMayKeepOrMulliganDuringSetup()
     {
         var game = TestGames.New("seed-setup");
@@ -20,6 +21,9 @@ public sealed class SetupTests
     }
 
     [Fact]
+    [Rule("103.5")]
+    [Rule("103.5c")]
+    [Rule("903.8")]
     public void CommanderMulligansBottomingAndTaxAreDeterministic()
     {
         var game = TestGames.New("seed-mulligan");
@@ -75,6 +79,7 @@ public sealed class SetupTests
     }
 
     [Fact]
+    [Rule("103.5")]
     public void SetupClosesAfterEveryPlayerKeeps()
     {
         var game = KeepHands(TestGames.New("seed-setup-complete"), "p1", "p2", "p3", "p4");
@@ -86,6 +91,7 @@ public sealed class SetupTests
     }
 
     [Fact]
+    [LibraryContract]
     public void SetupRejectsDuplicatePlayersAndKeepsByLostPlayers()
     {
         ImmutableArray<Seat> duplicatePlayers =
@@ -111,6 +117,7 @@ public sealed class SetupTests
     }
 
     [Fact]
+    [Rule("103.5")]
     public void MulligansStopBeforeAZeroCardOpeningHand()
     {
         var game = TestGames.New("seed-mulligan-floor");
@@ -121,6 +128,8 @@ public sealed class SetupTests
     }
 
     [Fact]
+    [Rule("103.5")]
+    [Rule("103.5c")]
     public void AMulliganReturnsTheHandAsLibraryCardsAndDrawsANewHandBySeed()
     {
         var game = TestGames.New("seed-mulligan-zones");
@@ -138,6 +147,7 @@ public sealed class SetupTests
     }
 
     [Fact]
+    [Rule("103.5")]
     public void BottomingIsOfferedOnlyToPlayersWhoOweCardsAndChecksItsInput()
     {
         var game = TestGames.New("seed-bottom");

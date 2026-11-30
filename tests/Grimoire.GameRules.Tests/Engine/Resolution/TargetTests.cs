@@ -26,6 +26,9 @@ public sealed class TargetTests
         WithHand(MainPhase(seed, Seats(Copies("blank", 8))), "p1", Card("counterspell", Counterspell, name: "Counterspell"), Card("divination", Divination, name: "Divination"));
 
     [Fact]
+    [Rule("601.2c")]
+    [Rule("701.7a")]
+    [Rule("120.3a")]
     public void DestroyAndDamageSpellsOfferTheirLegalTargets()
     {
         var game = WithHand(TargetedSpellGame("seed-targets"), "p1", Card("bolt", Bolt, name: "Lightning Bolt"), Card("murder", Murder, name: "Murder"));
@@ -49,6 +52,7 @@ public sealed class TargetTests
     }
 
     [Fact]
+    [LibraryContract]
     public void TargetRequirementsAreSingleTargetAndUnsupportedOtherwise()
     {
         var mixed = TestCards.Card("mixed", characteristics: SpellWith("Sorcery", new DestroyEffect("creature"), new DamageEffect(1, "any_target", null)));
@@ -65,6 +69,7 @@ public sealed class TargetTests
     }
 
     [Fact]
+    [LibraryContract]
     public void TargetIdentityIsTypedAndAForgedTargetTypeNeverResolves()
     {
         // The cast-time rejection of a forged target (illegal_target) belongs to the cast family.
@@ -80,6 +85,7 @@ public sealed class TargetTests
     }
 
     [Fact]
+    [Rule("701.5a")]
     public void CounterspellTargetsAStackSpellAndMovesItToTheGraveyard()
     {
         var game = Cast(CounterspellGame("seed-counterspell"), "p1", "p1:hand:1");
@@ -97,6 +103,8 @@ public sealed class TargetTests
     }
 
     [Fact]
+    [Rule("115.1")]
+    [Rule("608.2b")]
     public void CounterspellOnlyTargetsSpells()
     {
         var game = CounterspellGame("seed-counterspell-ability");
@@ -114,6 +122,8 @@ public sealed class TargetTests
     }
 
     [Fact]
+    [Rule("400.7")]
+    [Rule("701.7a")]
     public void ASecondRemovalEffectOnAGoneTargetDefers()
     {
         var game = WithHand(TargetedSpellGame("seed-double-removal"), "p1",
@@ -128,6 +138,7 @@ public sealed class TargetTests
     }
 
     [Fact]
+    [Rule("608.2b")]
     public void TargetedEffectsRecheckTargetLegalityAtResolution()
     {
         var game = WithHand(TargetedSpellGame("seed-missing-target"), "p1", Card("murder", Murder, name: "Murder"));
@@ -142,6 +153,10 @@ public sealed class TargetTests
     }
 
     [Fact]
+    [Rule("303.4a")]
+    [Rule("608.3")]
+    [Rule("613.1f")]
+    [Rule("613.4c")]
     public void AuraSpellsTargetCreaturesAndResolveAttachedWithStaticModifiers()
     {
         var aura = Card("simple-aura", AuraSpell(TestCards.HostPowerToughness(1, 1), TestCards.HostKeywords("flying")), name: "Simple Aura");
@@ -165,6 +180,8 @@ public sealed class TargetTests
     }
 
     [Fact]
+    [Rule("608.2b")]
+    [Rule("608.3")]
     public void AuraSpellsGoToTheGraveyardWhenTheirCreatureTargetIsGone()
     {
         var game = WithHand(TargetedSpellGame("seed-simple-aura-target-gone"), "p1", Card("simple-aura", AuraSpell(), name: "Simple Aura"));
@@ -183,6 +200,9 @@ public sealed class TargetTests
     }
 
     [Fact]
+    [Rule("704.5f")]
+    [Rule("704.5m")]
+    [Rule("117.5")]
     public void AuraResolutionAppliesStateBasedActionsBeforePriorityResumes()
     {
         var shrinking = Card("shrinking-aura", AuraSpell(TestCards.HostPowerToughness(-2, -2)), name: "Shrinking Aura");
@@ -206,6 +226,7 @@ public sealed class TargetTests
     }
 
     [Fact]
+    [Rule("608.2b")]
     public void CounterspellRechecksItsStackTargetAtResolution()
     {
         var game = Cast(CounterspellGame("seed-counterspell-missing-target"), "p1", "p1:hand:1");
@@ -221,6 +242,7 @@ public sealed class TargetTests
     }
 
     [Fact]
+    [Rule("903.9a")]
     public void CounterspellCannotBypassTheCommanderReplacementForACommanderSpell()
     {
         var commander = Card("test-commander", Typed("Creature") with { IsCastable = true }, commanderDesignationId: "p1:commander:0", name: "Test Commander");
@@ -242,6 +264,8 @@ public sealed class TargetTests
     }
 
     [Fact]
+    [Rule("903.9a")]
+    [Rule("121.1")]
     public void CounteringACommanderSpellDefersOnlyTheCounterAndTheItemsOtherEffectsStillResolve()
     {
         var denial = SpellWith("Instant", new CounterSpellEffect("spell"), new DrawCardsEffect(1, false, "controller", null));
@@ -265,6 +289,11 @@ public sealed class TargetTests
     }
 
     [Fact]
+    [Rule("117.5")]
+    [Rule("120.3a")]
+    [Rule("704.5a")]
+    [Rule("704.5g")]
+    [Rule("800.4a")]
     public void DamageEffectsApplyStateBasedActionsBeforePriorityResumes()
     {
         var opponent = WithHand(TargetedSpellGame("seed-damage-sba"), "p1", Card("bolt", Bolt));
@@ -296,6 +325,9 @@ public sealed class TargetTests
     }
 
     [Fact]
+    [Rule("702.12b")]
+    [Rule("704.5f")]
+    [Rule("704.5g")]
     public void IndestructibleCreaturesSurviveLethalDamageButNotZeroToughness()
     {
         var game = WithHand(TargetedSpellGame("seed-indestructible-sba"), "p1", Card("bolt", Bolt));
@@ -315,6 +347,7 @@ public sealed class TargetTests
     }
 
     [Fact]
+    [Rule("702.12b")]
     public void DestroyingAnIndestructiblePermanentIsPreventedAndRecorded()
     {
         var game = WithHand(TargetedSpellGame("seed-destroy-indestructible"), "p1", Card("murder", Murder));
@@ -327,6 +360,7 @@ public sealed class TargetTests
     }
 
     [Fact]
+    [Rule("119.3")]
     public void UnmodeledEffectsAreDeferredWithTheirReason()
     {
         var game = WithHand(

@@ -7,6 +7,7 @@ namespace Grimoire.GameRules.Tests.Engine.Foundation;
 public sealed class ReplayAndMemoTests
 {
     [Fact]
+    [LibraryContract]
     public void ReplayWithoutActionsReproducesTheCreatedGame()
     {
         var game = TestGames.New("seed-replay");
@@ -20,6 +21,7 @@ public sealed class ReplayAndMemoTests
     }
 
     [Fact]
+    [LibraryContract]
     public void ReplayRejectsADifferentSnapshotBeforeCreatingTheGame()
     {
         var replay = RulesEngine.ReplayFromGame(TestGames.New("seed-replay"), []);
@@ -32,6 +34,7 @@ public sealed class ReplayAndMemoTests
     }
 
     [Fact]
+    [LibraryContract]
     public void ReplayReportsTheIndexOfTheFirstFailingAction()
     {
         var game = TestGames.New("seed-replay");
@@ -45,6 +48,7 @@ public sealed class ReplayAndMemoTests
     }
 
     [Fact]
+    [LibraryContract]
     public void ReplayStopsAtTheFirstFailingActionAndAppliesNoLaterAction()
     {
         var game = TestGames.New("seed-replay");
@@ -60,6 +64,7 @@ public sealed class ReplayAndMemoTests
     }
 
     [Fact]
+    [LibraryContract]
     public void ReplayRejectsANullActionWithItsIndex()
     {
         var replay = RulesEngine.ReplayFromGame(TestGames.New("seed-replay"), [null!]);
@@ -71,6 +76,7 @@ public sealed class ReplayAndMemoTests
     }
 
     [Fact]
+    [LibraryContract]
     public void ReplayWhoseGameCannotBeCreatedHasNoActionIndex()
     {
         var replay = RulesEngine.ReplayFromGame(TestGames.New("seed-replay"), [TestGames.Action("dance", "p1", "dance")]) with { Seed = "" };
@@ -82,6 +88,7 @@ public sealed class ReplayAndMemoTests
     }
 
     [Fact]
+    [LibraryContract]
     public void StateHashReadBeforeACopyIsNotCarriedIntoAChangedCopy()
     {
         var game = TestGames.New("seed-memo");
@@ -98,6 +105,7 @@ public sealed class ReplayAndMemoTests
     }
 
     [Fact]
+    [LibraryContract]
     public void StateHashReadAfterACopyMatchesAFreshComputation()
     {
         var game = TestGames.New("seed-memo");
@@ -113,6 +121,7 @@ public sealed class ReplayAndMemoTests
     }
 
     [Fact]
+    [LibraryContract]
     public void WalkerStopsWithAnEmptyLogWhenNoSeatCanAct()
     {
         var finished = TestGames.New("seed-walk") with { Status = GameStatus.Finished };
@@ -126,6 +135,7 @@ public sealed class ReplayAndMemoTests
     }
 
     [Fact]
+    [LibraryContract]
     public void WalkerChoicesDependOnlyOnTheSeedStepAndActionIdentifier()
     {
         GameAction[] actions = [TestGames.Action("a", "p1", "pass_priority"), TestGames.Action("b", "p1", "pass_priority"), TestGames.Action("c", "p1", "pass_priority")];
