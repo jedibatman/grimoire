@@ -27,9 +27,9 @@ Status: planned 2026-11-27 on branch `claude/nifty-easley-6eb741`; plan review r
 
 ## 4. Local Anchor Check
 
-- [ ] 4.1 Add `RuleIndex/LocalRulesAnchorCheck.cs` with the path rule, the existence check, and the diff of design Decisions 6 and 7
-- [ ] 4.2 Add `RuleIndex/LocalRulesAnchorCheckLogicTests.cs` with the synthetic-text cases of design Decision 8
-- [ ] 4.3 Add `RuleIndex/LocalRulesAnchorCheckTests.cs` with the two explicit facts; confirm both report skipped with no environment variables, and that the default run does not run them
+- [x] 4.1 Add `RuleIndex/LocalRulesAnchorCheck.cs` with the path rule, the existence check, and the diff of design Decisions 6 and 7
+- [x] 4.2 Add `RuleIndex/LocalRulesAnchorCheckLogicTests.cs` with the synthetic-text cases of design Decision 8
+- [x] 4.3 Add `RuleIndex/LocalRulesAnchorCheckTests.cs` with the two explicit facts; confirm both report skipped with no environment variables, and that the default run does not run them
 - 4.4 **Retired (plan review round 1):** the owner's download moved to task 2.3
 - [ ] 4.5 Run the explicit check on the owner's edition from task 2.3 (and the diff, if an older edition was given); fix any missing number by correcting the test tag, or by design Decision 5's anchor route; record the file's SHA-256, the edition date, the parser version, the counts, and the result in design Implementation Evidence, numbers and digests only
 
