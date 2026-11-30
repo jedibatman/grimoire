@@ -1,19 +1,19 @@
 #!/usr/bin/env node
-// Evidence tooling for the analyze-rules-engine-architecture change (design Decisions 5, 6, 8, and 16).
-// Node built-ins only. Every path is an argument. Not wired into package.json or CI.
+// The maintained staple and milestone-deck coverage tracking tool ("Maintained Staple And Milestone
+// Deck Coverage Tracking" in openspec/specs/mtg-rules-capabilities/spec.md). Promoted unchanged from
+// the archived analyze-rules-engine-architecture analysis; scripts/rules-coverage/README.md has the
+// method and the refresh procedures. Node built-ins only. Every path argument defaults to the
+// committed files: the data under --data (default scripts/rules-coverage/data) and the committed
+// catalog seed.
 //
-//   node staple-coverage.mjs gate    --seed <seed.json.gz> [--sample <sample.txt>] --out <result.json>
-//   node staple-coverage.mjs extract --seed <seed.json.gz> --variant V1|V2 --coverage <report.json> --out <staple-support.json>
-//   node staple-coverage.mjs rank    --inputs <inputs.json> --seed <seed.json.gz> --manifest <manifest.json> --support <staple-support.json>
-//                                    --taxonomy <capability-taxonomy.json> --map <staple-capability-map.json> --out <staple-coverage.json>
-//   node staple-coverage.mjs deck-extract --inputs <inputs.json> --seed <seed.json.gz> --coverage <report.json> --decklist <DeckList.json>
-//                                    --decks <deck1.json,deck2.json,...> --out-decks <milestone-decks.json> --out-support <deck-support.json>
-//   node staple-coverage.mjs deck    (the rank arguments, without --out) --decks <milestone-decks.json> --deck-support <deck-support.json>
-//                                    --deck-map <deck-capability-map.json> --out <deck-milestones.json>
+// Exit codes: 0 success, 1 refusal or stale output, 2 usage error, 3 seed or seed manifest digest
+// differs from its pin (seed-mismatch).
 
 import { createReadStream, readFileSync, writeFileSync } from "node:fs";
 import { createGunzip } from "node:zlib";
 import { createHash } from "node:crypto";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const NONLAND_CUT = 260;
 const LAND_CUT = 40;
@@ -25,19 +25,62 @@ const COLOR_ORDER = "WUBRG";
 
 // ---------- small utilities ----------
 
+// A refused input or a stale output: exit 1. A usage error: exit 2. A seed mismatch: exit 3.
+class Refusal extends Error {}
+class UsageError extends Error {}
+class SeedMismatch extends Error {}
+
+const REPOSITORY_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const SEED_DEFAULTS = {
+  seed: "src/catalog-seed/mtg/default_cards_seed.json.gz",
+  manifest: "src/catalog-seed/mtg/default_cards_seed_manifest.json",
+};
+const DATA_FILES = {
+  inputs: "inputs.json",
+  support: "staple-support.json",
+  taxonomy: "capability-taxonomy.json",
+  map: "staple-capability-map.json",
+  decks: "milestone-decks.json",
+  "deck-support": "deck-support.json",
+  "deck-map": "deck-capability-map.json",
+};
+const OUTPUT_FILES = { staples: "staple-coverage.json", decks: "deck-milestones.json" };
+// The modes that read the committed data, and the data file each writes when --out is omitted.
+const DATA_MODES = {
+  rank: OUTPUT_FILES.staples,
+  deck: OUTPUT_FILES.decks,
+  check: null,
+  "deck-support": DATA_FILES["deck-support"],
+  "deck-reseed": DATA_FILES.decks,
+  pin: null,
+};
+
 function parseArgs(argv) {
   const [mode, ...rest] = argv;
   const args = { mode };
   for (let i = 0; i < rest.length; i += 2) {
     const key = rest[i];
-    if (!key.startsWith("--") || i + 1 >= rest.length) throw new Error(`bad argument near ${key}`);
+    if (!key.startsWith("--") || i + 1 >= rest.length) throw new UsageError(`bad argument near ${key}`);
     args[key.slice(2)] = rest[i + 1];
   }
   return args;
 }
 
+// Fills every omitted path: the seed and manifest for all modes, and the data files, the data
+// directory, and the default output for the modes that read the committed data.
+function withDefaults(args) {
+  const out = { ...args };
+  for (const [key, path] of Object.entries(SEED_DEFAULTS)) out[key] ??= join(REPOSITORY_ROOT, path);
+  if (args.mode in DATA_MODES) {
+    out.data = args.data ? resolve(args.data) : join(REPOSITORY_ROOT, "scripts/rules-coverage/data");
+    for (const [key, file] of Object.entries(DATA_FILES)) out[key] ??= join(out.data, file);
+    if (DATA_MODES[args.mode]) out.out ??= join(out.data, DATA_MODES[args.mode]);
+  }
+  return out;
+}
+
 function need(args, ...keys) {
-  for (const key of keys) if (!args[key]) throw new Error(`missing --${key}`);
+  for (const key of keys) if (!args[key]) throw new UsageError(`missing --${key}`);
 }
 
 function sha256File(path) {
@@ -451,10 +494,10 @@ async function extract(args) {
 // requirement codes. A card absent from that list is supported.
 function unsupportedIndex(report) {
   if (report.report_type !== "commander_catalog_coverage" || !Array.isArray(report.unsupported_cards))
-    throw new Error("not a commander catalog coverage report");
+    throw new Refusal("refusing: not a commander catalog coverage report");
   const index = new Map();
   for (const card of report.unsupported_cards) {
-    if (index.has(card.oracle_card_id)) throw new Error(`report repeats ${card.oracle_card_id}`);
+    if (index.has(card.oracle_card_id)) throw new Refusal(`refusing: report repeats ${card.oracle_card_id}`);
     index.set(card.oracle_card_id, new Set((card.requirements ?? []).map((r) => r.code)));
   }
   return index;
@@ -466,8 +509,20 @@ const CURVE_POINTS = [50, 100, 150, 200, 250, 300];
 
 function checkDigest(label, path, expected) {
   const actual = sha256File(path);
-  if (!expected) throw new Error(`refusing: analysis/inputs.json pins no digest for ${label}`);
-  if (actual !== expected) throw new Error(`refusing: ${label} digest ${actual} differs from pinned ${expected}`);
+  if (!expected) throw new Refusal(`refusing: inputs.json pins no digest for ${label}`);
+  if (actual === expected) return;
+  if (label === "seed" || label === "seed manifest")
+    throw new SeedMismatch(
+      `seed-mismatch: ${label} digest ${actual} differs from pinned ${expected}; re-pin and regenerate (scripts/rules-coverage/README.md, Seed Refresh)`,
+    );
+  throw new Refusal(`refusing: ${label} digest ${actual} differs from pinned ${expected}`);
+}
+
+// Every mode that reads pinned inputs checks the seed and its manifest before any other pin, so a
+// replaced seed is always reported as a seed mismatch.
+function checkSeedPins(args, inputs) {
+  checkDigest("seed", args.seed, inputs.seed?.sha256);
+  checkDigest("seed manifest", args.manifest, inputs.seed?.manifestSha256);
 }
 
 function checkTaxonomy(taxonomy) {
@@ -576,16 +631,15 @@ function curveOf(run) {
   });
 }
 
-async function rank(args, options = {}) {
+// Computes the staple ranking. Answers its output text and the state `deck` builds on.
+async function rankCore(args) {
   need(args, "inputs", "seed", "manifest", "support", "taxonomy", "map");
-  if (!options.returnState) need(args, "out");
   const inputs = JSON.parse(readFileSync(args.inputs, "utf8"));
-  checkDigest("seed", args.seed, inputs.seed?.sha256);
-  checkDigest("seed manifest", args.manifest, inputs.seed?.manifestSha256);
+  checkSeedPins(args, inputs);
   checkDigest("staple support extract", args.support, inputs.digests?.stapleSupport);
   checkDigest("capability taxonomy", args.taxonomy, inputs.digests?.capabilityTaxonomy);
   checkDigest("staple capability map", args.map, inputs.digests?.stapleCapabilityMap);
-  if (!inputs.acceptedVariant) throw new Error("refusing to rank: no accepted variant in analysis/inputs.json");
+  if (!inputs.acceptedVariant) throw new Refusal("refusing to rank: no accepted variant in inputs.json");
 
   const { cards } = await loadUniverse(args.seed);
   const { shares } = identityShares(cards);
@@ -596,7 +650,7 @@ async function rank(args, options = {}) {
   const support = JSON.parse(readFileSync(args.support, "utf8"));
   if (support.variant !== inputs.acceptedVariant) throw new Error("support extract was made for another variant");
   if (support.coverageSha256 !== inputs.coverageReport?.sha256 || support.capabilityVersion !== inputs.coverageReport?.capabilityVersion)
-    throw new Error("support extract was made from another coverage report than analysis/inputs.json records");
+    throw new Error("support extract was made from another coverage report than inputs.json records");
   const supportIds = support.staples.map((s) => s.oracleId);
   if (supportIds.join() !== listIds.join()) throw new Error("support extract does not match the staple list");
   const supported = new Map(support.staples.map((s) => [s.oracleId, s.supported]));
@@ -667,7 +721,6 @@ async function rank(args, options = {}) {
   const demand = new Map();
   for (const s of staples) for (const id of absentClosure(s.requires)) demand.set(id, (demand.get(id) ?? 0) + 1);
 
-  if (options.returnState) return { staples, byId, effort, runs, mapById };
   const out = {
     inputs: {
       acceptedVariant: inputs.acceptedVariant,
@@ -691,7 +744,12 @@ async function rank(args, options = {}) {
       .map((s) => ({ name: s.name, group: s.group, position: s.position, supported: s.supported, unlockedAtStep: s.supported || ready(s) ? 0 : stepOf.get(s.name) ?? null })),
     runs,
   };
-  writeFileSync(args.out, stableStringify(out));
+  return { text: stableStringify(out), state: { staples, byId, effort, runs, mapById } };
+}
+
+async function rank(args) {
+  need(args, "out");
+  writeFileSync(args.out, (await rankCore(args)).text);
 }
 
 // ---------- deck-extract ----------
@@ -729,11 +787,10 @@ async function deckExtract(args) {
   checkDigest("MTGJSON deck index", args.decklist, inputs.precons?.deckList?.sha256);
   const deckPaths = args.decks.split(",");
   const pinned = inputs.precons?.decks ?? [];
-  if (pinned.length !== deckPaths.length) throw new Error("refusing: the deck files differ in number from analysis/inputs.json");
+  if (pinned.length !== deckPaths.length) throw new Refusal("refusing: the deck files differ in number from inputs.json");
   deckPaths.forEach((path, i) => checkDigest(`deck file ${pinned[i].fileName}`, path, pinned[i].sha256));
 
   const report = JSON.parse(readFileSync(args.coverage, "utf8"));
-  const unsupported = unsupportedIndex(report);
   const seedCards = await loadDeckCards(args.seed);
   const index = JSON.parse(readFileSync(args.decklist, "utf8")).data;
 
@@ -743,7 +800,7 @@ async function deckExtract(args) {
     const data = JSON.parse(readFileSync(path, "utf8")).data;
     const fileName = pinned[i].fileName;
     const listed = index.find((d) => d.fileName === fileName);
-    if (!listed || listed.name !== data.name || listed.code !== data.code) throw new Error(`refusing: ${fileName} is not in the deck index as named`);
+    if (!listed || listed.name !== data.name || listed.code !== data.code) throw new Refusal(`refusing: ${fileName} is not in the deck index as named`);
     const counts = new Map();
     const unresolved = [];
     const resolve = (card) => {
@@ -758,14 +815,8 @@ async function deckExtract(args) {
     const commanders = data.commander.map(resolve).filter(Boolean);
     for (const card of data.mainBoard) resolve(card);
     const total = [...data.commander, ...data.mainBoard].reduce((sum, c) => sum + c.count, 0);
-    if (total !== 100) throw new Error(`refusing: ${fileName} holds ${total} cards, not 100`);
-    if (commanders.length !== 1 || !commanders[0].commanderCandidate)
-      throw new Error(`refusing: ${fileName} needs a single commander that current deck construction accepts`);
-    const banned = [...counts.keys()].filter((id) => seedCards.get(id).legality === "banned").map((id) => seedCards.get(id).name);
-    if (banned.length) throw new Error(`refusing: ${fileName} holds banned cards ${banned.join(", ")}`);
-    const identity = commanders[0].identity;
-    if (identities.has(identity)) throw new Error(`refusing: ${fileName} repeats color identity ${identity || "C"}`);
-    identities.add(identity);
+    const { problems, identity } = deckRuleProblems(fileName, total, commanders, counts, seedCards, identities);
+    if (problems.length) throw new Refusal(problems[0]);
     decks.push({
       deckId: i + 1,
       product: data.code,
@@ -779,11 +830,39 @@ async function deckExtract(args) {
     });
   });
 
+  writeFileSync(args["out-decks"], stableStringify({ mtgjsonDeckListSha256: inputs.precons.deckList.sha256, seedSha256: inputs.seed.sha256, decks }));
+  writeFileSync(args["out-support"], stableStringify(deckSupportExtract(decks, seedCards, report, inputs.coverageReport.sha256)));
+}
+
+// The rules every milestone deck must pass (design Decision 16): 100 cards, a single commander that
+// current deck construction accepts, no banned card, and a color identity no other deck has.
+// Answers the broken rules in that order, and the deck's identity (null without a single commander).
+function deckRuleProblems(label, total, commanders, counts, seedCards, identities) {
+  const problems = [];
+  if (total !== 100) problems.push(`refusing: ${label} holds ${total} cards, not 100`);
+  if (commanders.length !== 1 || !commanders[0].commanderCandidate)
+    problems.push(`refusing: ${label} needs a single commander that current deck construction accepts`);
+  const banned = [...counts.keys()].filter((id) => seedCards.get(id).legality === "banned").map((id) => `${seedCards.get(id).name} (${id})`);
+  if (banned.length) problems.push(`refusing: ${label} holds banned cards ${banned.join(", ")}`);
+  const identity = commanders.length === 1 ? commanders[0].identity : null;
+  if (identity !== null) {
+    if (identities.has(identity)) problems.push(`refusing: ${label} repeats color identity ${identity || "C"}`);
+    identities.add(identity);
+  }
+  return { problems, identity };
+}
+
+// The deck support extract: one entry per distinct deck Oracle ID, supported, unsupported with the
+// report's codes, or not in the report with its seed legality. `deck-extract` and `deck-support`
+// both write it through this function.
+function deckSupportExtract(decks, seedCards, report, coverageSha256) {
+  const unsupported = unsupportedIndex(report);
   const support = new Map();
   for (const deck of decks)
     for (const card of deck.cards) {
       if (support.has(card.oracleId)) continue;
       const seed = seedCards.get(card.oracleId);
+      if (!seed) throw new Refusal(`refusing: deck card ${card.name} (${card.oracleId}) is not a deck-eligible card of the seed`);
       const codes = unsupported.get(card.oracleId);
       support.set(
         card.oracleId,
@@ -794,15 +873,63 @@ async function deckExtract(args) {
             : { oracleId: card.oracleId, name: card.name, status: "supported" },
       );
     }
-  writeFileSync(args["out-decks"], stableStringify({ mtgjsonDeckListSha256: inputs.precons.deckList.sha256, seedSha256: inputs.seed.sha256, decks }));
-  writeFileSync(
-    args["out-support"],
-    stableStringify({
-      coverageSha256: inputs.coverageReport.sha256,
-      capabilityVersion: report.versions?.capabilities ?? null,
-      cards: [...support.values()].sort((a, b) => ordinal(a.oracleId, b.oracleId)),
-    }),
-  );
+  return {
+    coverageSha256,
+    capabilityVersion: report.versions?.capabilities ?? null,
+    cards: [...support.values()].sort((a, b) => ordinal(a.oracleId, b.oracleId)),
+  };
+}
+
+// ---------- deck-support and deck-reseed ----------
+
+// Rebuilds the deck support extract from the committed milestone decks and a fresh coverage
+// report, without the MTGJSON files.
+async function deckSupport(args) {
+  need(args, "inputs", "seed", "manifest", "decks", "coverage", "out");
+  const inputs = JSON.parse(readFileSync(args.inputs, "utf8"));
+  checkSeedPins(args, inputs);
+  checkDigest("milestone decks", args.decks, inputs.digests?.milestoneDecks);
+  const decks = JSON.parse(readFileSync(args.decks, "utf8"));
+  if (decks.seedSha256 !== inputs.seed.sha256)
+    throw new Refusal("refusing: milestone decks were resolved against another seed; run deck-reseed first");
+  const report = JSON.parse(readFileSync(args.coverage, "utf8"));
+  const seedCards = await loadDeckCards(args.seed);
+  writeFileSync(args.out, stableStringify(deckSupportExtract(decks.decks, seedCards, report, sha256File(args.coverage))));
+}
+
+// Re-resolves the committed milestone decks against the current seed, without the MTGJSON files.
+// It reruns the deck rules, rewrites the seed digest, each identity, and each name, and keeps every
+// other field. A card that no longer resolves, or a deck that breaks a rule, is a deck swap: it
+// refuses, lists every problem, and writes nothing.
+async function deckReseed(args) {
+  need(args, "inputs", "seed", "manifest", "decks", "out");
+  const inputs = JSON.parse(readFileSync(args.inputs, "utf8"));
+  checkSeedPins(args, inputs);
+  checkDigest("milestone decks", args.decks, inputs.digests?.milestoneDecks);
+  const file = JSON.parse(readFileSync(args.decks, "utf8"));
+  const seedCards = await loadDeckCards(args.seed);
+  const problems = [];
+  const identities = new Set();
+  const decks = file.decks.map((d) => {
+    const label = `deck ${d.deckId} (${d.name})`;
+    const unique = new Map([...d.commanders, ...d.cards].map((c) => [c.oracleId, c]));
+    const missing = [...unique.values()].filter((c) => !seedCards.has(c.oracleId));
+    for (const c of missing) problems.push(`refusing: ${label}: ${c.name} (${c.oracleId}) no longer resolves to a deck-eligible seed card`);
+    if (missing.length) return d;
+    const counts = new Map(d.cards.map((c) => [c.oracleId, c.count]));
+    const total = d.cards.reduce((sum, c) => sum + c.count, 0);
+    const commanders = d.commanders.map((c) => seedCards.get(c.oracleId));
+    const checked = deckRuleProblems(label, total, commanders, counts, seedCards, identities);
+    problems.push(...checked.problems);
+    return {
+      ...d,
+      identity: checked.identity,
+      commanders: d.commanders.map((c) => ({ oracleId: c.oracleId, name: seedCards.get(c.oracleId).name })),
+      cards: d.cards.map((c) => ({ ...c, name: seedCards.get(c.oracleId).name })),
+    };
+  });
+  if (problems.length) throw new Refusal(problems.join("\n"));
+  writeFileSync(args.out, stableStringify({ ...file, seedSha256: inputs.seed.sha256, decks }));
 }
 
 // ---------- deck ----------
@@ -825,19 +952,22 @@ function checkCanonical(label, entry, byId) {
   if ([...entry.requires].sort(ordinal).join() !== entry.requires.join()) throw new Error(`${label}: ${entry.name} requirements are not sorted`);
 }
 
-async function deck(args) {
-  need(args, "inputs", "seed", "manifest", "support", "taxonomy", "map", "decks", "deck-support", "deck-map", "out");
+// Computes the deck milestones from one ranking pass. Answers both outputs' text.
+async function deckCore(args) {
+  need(args, "inputs", "seed", "manifest", "support", "taxonomy", "map", "decks", "deck-support", "deck-map");
   const inputs = JSON.parse(readFileSync(args.inputs, "utf8"));
+  checkSeedPins(args, inputs);
   checkDigest("milestone decks", args.decks, inputs.digests?.milestoneDecks);
   checkDigest("deck support extract", args["deck-support"], inputs.digests?.deckSupport);
   checkDigest("deck capability map", args["deck-map"], inputs.digests?.deckCapabilityMap);
-  const { staples, byId, effort, runs, mapById } = await rank(args, { returnState: true });
+  const ranked = await rankCore(args);
+  const { staples, byId, effort, runs, mapById } = ranked.state;
 
   const decks = JSON.parse(readFileSync(args.decks, "utf8"));
   if (decks.seedSha256 !== inputs.seed.sha256) throw new Error("milestone decks were resolved against another seed");
   const deckSupport = JSON.parse(readFileSync(args["deck-support"], "utf8"));
   if (deckSupport.coverageSha256 !== inputs.coverageReport.sha256 || deckSupport.capabilityVersion !== inputs.coverageReport.capabilityVersion)
-    throw new Error("deck support extract was made from another coverage report than analysis/inputs.json records");
+    throw new Error("deck support extract was made from another coverage report than inputs.json records");
   const deckMap = JSON.parse(readFileSync(args["deck-map"], "utf8"));
 
   const deckIds = new Set(decks.decks.flatMap((d) => d.cards.map((c) => c.oracleId)));
@@ -971,27 +1101,106 @@ async function deck(args) {
     stapleOrder: { d7Steps: stapleSteps.length, deckOnlySteps: tail.steps, decks: stapleOrder, unreachableDeckCards: tail.unreachable },
     deckFirstOrder: deckFirst,
   };
-  writeFileSync(args.out, stableStringify(out));
+  return { staplesText: ranked.text, decksText: stableStringify(out) };
+}
+
+async function deck(args) {
+  need(args, "out");
+  writeFileSync(args.out, (await deckCore(args)).decksText);
+}
+
+// ---------- check and pin ----------
+
+// Regenerates both outputs in memory, from one pass over the seed, and compares their bytes with
+// the committed files in the data directory. Writes nothing.
+async function check(args) {
+  const { staplesText, decksText } = await deckCore(args);
+  let stale = 0;
+  for (const [file, text] of [[OUTPUT_FILES.staples, staplesText], [OUTPUT_FILES.decks, decksText]]) {
+    const path = join(args.data, file);
+    let committed = null;
+    try {
+      committed = readFileSync(path, "utf8");
+    } catch {
+      // A missing output is stale.
+    }
+    if (committed !== text) {
+      console.error(`stale: ${path} differs from its regenerated bytes`);
+      stale++;
+    }
+  }
+  if (stale) throw new Refusal(`check: ${stale} output(s) stale; rerun rank and deck (scripts/rules-coverage/README.md)`);
+  console.log(`check: ${OUTPUT_FILES.staples} and ${OUTPUT_FILES.decks} regenerate byte-identically`);
+}
+
+// Rewrites the digests in inputs.json from the files on disk: the seed and its manifest (with the
+// manifest's counts and dates), the six data inputs, and, with --coverage, the report's digest and
+// capability version. Every other field is kept. Unchanged files leave inputs.json byte-identical.
+async function pin(args) {
+  need(args, "inputs", "seed", "manifest", ...Object.keys(DATA_FILES));
+  const before = readFileSync(args.inputs, "utf8");
+  const inputs = JSON.parse(before);
+  const manifest = JSON.parse(readFileSync(args.manifest, "utf8"));
+  const absent = ["generated_at", "source_updated_at", "oracle_count", "print_count"].filter((field) => manifest[field] === undefined);
+  if (absent.length) throw new Refusal(`refusing: the seed manifest lacks ${absent.join(", ")}`);
+  inputs.seed = {
+    ...inputs.seed,
+    sha256: sha256File(args.seed),
+    manifestSha256: sha256File(args.manifest),
+    generatedAt: manifest.generated_at,
+    sourceUpdatedAt: manifest.source_updated_at,
+    oracleCount: manifest.oracle_count,
+    printCount: manifest.print_count,
+  };
+  inputs.digests = {
+    ...inputs.digests,
+    capabilityTaxonomy: sha256File(args.taxonomy),
+    deckCapabilityMap: sha256File(args["deck-map"]),
+    deckSupport: sha256File(args["deck-support"]),
+    milestoneDecks: sha256File(args.decks),
+    stapleCapabilityMap: sha256File(args.map),
+    stapleSupport: sha256File(args.support),
+  };
+  if (args.coverage) {
+    const report = JSON.parse(readFileSync(args.coverage, "utf8"));
+    if (report.report_type !== "commander_catalog_coverage") throw new Refusal("refusing: not a commander catalog coverage report");
+    inputs.coverageReport = { ...inputs.coverageReport, sha256: sha256File(args.coverage), capabilityVersion: report.versions?.capabilities ?? null };
+  }
+  const after = stableStringify(inputs);
+  if (after === before) {
+    console.log("pin: inputs.json unchanged");
+    return;
+  }
+  writeFileSync(args.inputs, after);
+  console.log("pin: inputs.json updated; update the coverage report's descriptive fields by hand (README, Refreshing)");
 }
 
 // ---------- main ----------
 
-const args = parseArgs(process.argv.slice(2));
-const modes = { gate, extract, rank, "deck-extract": deckExtract, deck };
-if (!modes[args.mode]) {
-  console.error(
-    [
-      "usage:",
-      "  node staple-coverage.mjs gate    --seed <seed.json.gz> [--sample <sample.txt>] --out <result.json>",
-      "  node staple-coverage.mjs extract --seed <seed.json.gz> --variant V1|V2 --coverage <report.json> --out <staple-support.json>",
-      "  node staple-coverage.mjs rank    --inputs <inputs.json> --seed <seed.json.gz> --manifest <manifest.json> --support <staple-support.json>",
-      "                                   --taxonomy <capability-taxonomy.json> --map <staple-capability-map.json> --out <staple-coverage.json>",
-      "  node staple-coverage.mjs deck-extract --inputs <inputs.json> --seed <seed.json.gz> --coverage <report.json> --decklist <DeckList.json>",
-      "                                   --decks <deck1.json,...> --out-decks <milestone-decks.json> --out-support <deck-support.json>",
-      "  node staple-coverage.mjs deck    (the rank arguments, without --out) --decks <milestone-decks.json> --deck-support <deck-support.json>",
-      "                                   --deck-map <deck-capability-map.json> --out <deck-milestones.json>",
-    ].join("\n"),
-  );
-  process.exit(2);
+const USAGE = [
+  "usage: node scripts/rules-coverage/staple-coverage.mjs <mode> [--name value ...]",
+  "  Omitted paths default to the committed files: --data <dir> (scripts/rules-coverage/data) and the committed seed.",
+  "  check         regenerate both outputs in memory and compare them with the committed files",
+  "  rank          [--out <staple-coverage.json>]",
+  "  deck          [--out <deck-milestones.json>]",
+  "  deck-support  --coverage <report.json> [--out <deck-support.json>]",
+  "  deck-reseed   [--out <milestone-decks.json>]",
+  "  pin           [--coverage <report.json>]",
+  "  extract       --variant V1|V2 --coverage <report.json> --out <staple-support.json>",
+  "  deck-extract  --inputs <inputs.json> --coverage <report.json> --decklist <DeckList.json>",
+  "                --decks <deck1.json,...> --out-decks <milestone-decks.json> --out-support <deck-support.json>",
+  "  gate          [--sample <sample.txt>] --out <result.json>",
+  "  Path arguments of the data modes: --inputs --seed --manifest --support --taxonomy --map --decks --deck-support --deck-map",
+].join("\n");
+
+const modes = { gate, extract, rank, "deck-extract": deckExtract, deck, check, "deck-support": deckSupport, "deck-reseed": deckReseed, pin };
+try {
+  const parsed = parseArgs(process.argv.slice(2));
+  if (!modes[parsed.mode]) throw new UsageError(USAGE);
+  await modes[parsed.mode](withDefaults(parsed));
+} catch (error) {
+  // Refusals print their message; an unexpected failure keeps its stack.
+  const known = error instanceof Refusal || error instanceof UsageError || error instanceof SeedMismatch || error?.constructor === Error;
+  console.error(known ? error.message : error?.stack ?? String(error));
+  process.exitCode = error instanceof SeedMismatch ? 3 : error instanceof UsageError ? 2 : 1;
 }
-await modes[args.mode](args);

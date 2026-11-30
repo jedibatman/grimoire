@@ -56,11 +56,13 @@ Repository checks that need no stack:
 
 | Command | What It Does |
 | --- | --- |
-| `pnpm test:scripts` | Runs the stack script, restart gate, performance tool, and operations-evidence tests. They start no containers; when Docker is available, some cases render the Compose config with `docker compose config`, and `GRIMOIRE_SKIP_DOCKER_TESTS=1` skips them. |
+| `pnpm test:scripts` | Runs the stack script, restart gate, performance tool, operations-evidence, and rules coverage tracking tests. They start no containers; when Docker is available, some cases render the Compose config with `docker compose config`, and `GRIMOIRE_SKIP_DOCKER_TESTS=1` skips them. |
 | `pnpm check:naming` | Scans the repository for retired names and terms, using `scripts/naming/terms.json`. |
 | `pnpm test:naming` | Runs the naming checker's own tests. |
 | `pnpm check:docs` and `pnpm test:docs` | Run the documentation checker and its tests. |
 | `pnpm check:openspec` and `pnpm test:openspec-governance` | Run the OpenSpec governance checker and its tests. |
+| `pnpm check:rules-coverage` | Regenerates the rules coverage tracking outputs from the committed data and seed, and fails if they differ from the committed files. See [`scripts/rules-coverage/README.md`](../../scripts/rules-coverage/README.md). |
+| `pnpm rules-coverage <mode>` | Runs the rules coverage tracking tool: `rank`, `deck`, `pin`, and the refresh modes. See [`scripts/rules-coverage/README.md`](../../scripts/rules-coverage/README.md). |
 
 ### What Verify Checks
 
@@ -136,14 +138,16 @@ dotnet run --project src/backend/Grimoire.Server --no-launch-profile -- \
 - `--update-symbology-copy` also rewrites the server's embedded `symbology.v1.json` from the new bundle.
 - It exits `0` once written, `1` on failure (event `1555`), and `2` for invalid arguments.
 - Write to a scratch directory. Replace the committed bundle under `src/catalog-seed/mtg` only in a deliberate, reviewed change, and only with the command's unedited output: the image, `verify`, and the performance corpus all read it.
+- The same change re-pins and regenerates the rules coverage tracking data, following the Seed Refresh steps in [`scripts/rules-coverage/README.md`](../../scripts/rules-coverage/README.md). Until it does, `pnpm check:rules-coverage` fails with `seed-mismatch`.
 - This differs from the console's seed refresh, which reimports the committed bundle through the worker and writes no file.
 
-### Performance And Evidence Tools
+### Performance, Evidence, And Coverage Tools
 
-Two tool sets exercise a started `grimoire-validate` stack and never touch `grimoire-app`. Each README has its prerequisites, commands, and pass conditions:
+The first two tool sets exercise a started `grimoire-validate` stack and never touch `grimoire-app`. The third needs a stack only to refresh its coverage report. Each README has its prerequisites, commands, and pass conditions:
 
 - [`scripts/perf/README.md`](../../scripts/perf/README.md): catalog read, collection, deck, analytics, and playtest timing against fixed budgets, the playtest session memory budget, query plan capture, and index admission.
 - [`scripts/operations-evidence/README.md`](../../scripts/operations-evidence/README.md): worker fault injection, the limited live Scryfall import and signal check, and the recovery rehearsal.
+- [`scripts/rules-coverage/README.md`](../../scripts/rules-coverage/README.md): rules coverage tracking, which ranks the capabilities the Commander staples and milestone precon decks need, from committed data, and the refresh each capability, support, or seed change owes it.
 
 `pnpm test:scripts` runs their own tests along with the stack-script tests.
 

@@ -357,3 +357,41 @@ Apply started 2026-11-30 from `main` at `e2bd5942`, which holds all three approv
 - **Naming (task 2.3).** `scripts/rules-coverage/**` is in `rulesPaths`. `pnpm check:naming` reports no hits, and `pnpm test:naming` passes 114 of 114.
 - **Outputs (task 2.4).** Run twice each from the new home with explicit arguments, into a scratch directory, `rank` gave `fe3544cc…` both times and `deck` gave `ee5d5676…` both times. Both equal the archived digests.
 - **Archive (task 2.5).** `git status` shows no change under the archive.
+
+### Slice B: Maintain The Tool
+
+- **Tool (tasks 3.1 to 3.5).** Every path defaults from the repository root and `--data`, and explicit arguments still work. `rank` and `deck` are split into pure parts and writers, and `deck`'s pure part returns both outputs from one seed pass. `check`, `deck-support`, `deck-reseed`, and `pin` are added. A seed or manifest mismatch throws `SeedMismatch` (exit 3) before any other pin is checked. Other refusals and stale outputs exit 1, and usage errors exit 2. `deck-support` and `deck-extract` share one support-entry function and one deck-rule check.
+- **Committed data unchanged.** `pin` is a no-op on the committed data, and `deck-reseed` on the committed seed reproduces `milestone-decks.json` byte for byte.
+- **Tests (task 3.6).** `staple-coverage.test.mjs` holds 14 tests covering every row of Decision 5. Its synthetic world uses nine invented cards, a five-capability taxonomy with a prerequisite chain, and two 100-card decks. **Deviation:** there is no committed `fixtures/` folder (Decision 1's layout). The test helper writes the synthetic seed, report, and deck files into a temporary directory for each test, so nothing extra is committed and none of it holds real Oracle text.
+- **Wiring (task 3.7).** `package.json` gains `rules-coverage` and `check:rules-coverage`, and `test:scripts` runs the new test file.
+- **Docs (task 3.8).** Added `scripts/rules-coverage/README.md`, and updated the commands, tools, and seed-refresh rule in `docs/development/development.md`.
+- **Results (task 3.8).**
+  - `pnpm test:scripts` passes 426 of 426 in about 13 s.
+  - `pnpm check:rules-coverage` passes in 3.7 s wall time.
+  - `pnpm check:docs` passes, and `pnpm check:naming` reports no hits.
+  - The first `test:scripts` run failed 6 contract, generator, and undefined-identifier tests, because this worktree had no frontend `node_modules`. `pnpm install --frozen-lockfile` fixed it. No source changed.
+- **Implementation review (task 3.9).** One independent review pass found nothing material. It confirmed:
+  - the ranking and deck logic is unchanged;
+  - `rank` and `deck` still give `fe3544cc…` and `ee5d5676…`;
+  - every Decision 3 item and every Decision 5 row is present.
+
+  It raised 13 minor findings, all accepted and fixed:
+  - **Tests:**
+    - `pin --coverage` is now tested: it re-pins the report and refuses another report type;
+    - the seed-mismatch test now proves that `rank` and `deck` write no output;
+    - the streaming test now checks every one of 290 cards;
+    - requirement codes are given out of order, so their sorting is tested;
+    - `deck-reseed` is tested with two problems at once (a missing card and a banned card).
+  - **Code:**
+    - a missing commander is listed once;
+    - banned cards are named with their Oracle IDs;
+    - a wrong or repeated coverage report is a clean refusal;
+    - `pin` refuses a manifest that lacks a field;
+    - the usage line now says "data modes".
+  - **README:**
+    - the sorted-key claim is limited to the files the tool writes;
+    - the staple-map step says how to find the cards that entered or left the list;
+    - the `pin` row and the no-change note are corrected;
+    - the streaming sentence is moved to slice C, which makes it true.
+
+  No material finding means no rereview round.

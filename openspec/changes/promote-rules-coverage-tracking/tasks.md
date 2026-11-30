@@ -2,7 +2,7 @@
 - The work paused on 2026-11-27 and resumed today.
 - Plan review ran three rounds (design Plan Review Evidence): two material and six minor findings in round 1, one material and four minor in round 2, and a round-3 closeout with no material findings. Every finding was accepted and fixed.
 - Tasks 1.1 to 1.3 are done.
-- **Apply:** started 2026-11-30. Slice A is done; next is slice B (task 3.1).
+- **Apply:** started 2026-11-30. Slices A and B are done; next is slice C (task 4.1).
 
 Status: drafted 2026-11-27 on branch `claude/busy-matsumoto-41cc8d`. Plan review is recorded in design Plan Review Evidence. Apply waits on task 1.4. One contributor works at a time, and the orchestrator commits (design Decision 10).
 
@@ -32,15 +32,15 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md`. The arc
 
 ## 3. Slice B: Maintain The Tool
 
-- [ ] 3.1 Add default paths resolved from the repository root and the `--data` directory (design Decision 3.1), keeping explicit arguments working
-- [ ] 3.2 Split `rank` and `deck` into pure parts and writers, so that `deck`'s pure part returns both outputs from one seed pass. Add the `check` mode (Decision 3.2)
-- [ ] 3.3 Add the `SeedMismatch` error, the top-level handler, and exit codes 3, 1, and 2. Reword the `analysis/inputs.json` messages (Decision 3.3)
-- [ ] 3.4 Add the `deck-support` mode, with one support-entry function shared with `deck-extract` (Decision 3.4)
-- [ ] 3.5 Add the `deck-reseed` mode (Decision 3.5) and the `pin` mode (Decision 3.6). Update the header comment and usage (Decision 3.7)
-- [ ] 3.6 Write `scripts/rules-coverage/staple-coverage.test.mjs` with every test in design Decision 5, including the synthetic-seed helper
-- [ ] 3.7 Add `rules-coverage` and `check:rules-coverage` to `package.json`, and append the test file to `test:scripts` (Decision 4)
-- [ ] 3.8 Write `scripts/rules-coverage/README.md` (Decision 9). Update `docs/development/development.md` (Decision 9). Run `pnpm test:scripts`, `pnpm check:rules-coverage`, `pnpm check:docs`, and `pnpm check:naming`, and record the results and the check's run time in design Implementation Evidence
-- [ ] 3.9 Independent implementation review of slice B. The reviewer diffs the tool against the archived copy and confirms that only argument handling, errors, output plumbing, and the three new modes changed (Decision 3). Fix and rereview until no material findings remain, then commit
+- [x] 3.1 Add default paths resolved from the repository root and the `--data` directory (design Decision 3.1), keeping explicit arguments working
+- [x] 3.2 Split `rank` and `deck` into pure parts and writers, so that `deck`'s pure part returns both outputs from one seed pass. Add the `check` mode (Decision 3.2)
+- [x] 3.3 Add the `SeedMismatch` error, the top-level handler, and exit codes 3, 1, and 2. Reword the `analysis/inputs.json` messages (Decision 3.3)
+- [x] 3.4 Add the `deck-support` mode, with one support-entry function shared with `deck-extract` (Decision 3.4)
+- [x] 3.5 Add the `deck-reseed` mode (Decision 3.5) and the `pin` mode (Decision 3.6). Update the header comment and usage (Decision 3.7)
+- [x] 3.6 Write `scripts/rules-coverage/staple-coverage.test.mjs` with every test in design Decision 5, including the synthetic-seed helper
+- [x] 3.7 Add `rules-coverage` and `check:rules-coverage` to `package.json`, and append the test file to `test:scripts` (Decision 4)
+- [x] 3.8 Write `scripts/rules-coverage/README.md` (Decision 9). Update `docs/development/development.md` (Decision 9). Run `pnpm test:scripts`, `pnpm check:rules-coverage`, `pnpm check:docs`, and `pnpm check:naming`, and record the results and the check's run time in design Implementation Evidence
+- [x] 3.9 Independent implementation review of slice B. The reviewer diffs the tool against the archived copy and confirms that only argument handling, errors, output plumbing, and the three new modes changed (Decision 3). Fix and rereview until no material findings remain, then commit
 
 ## 4. Slice C: Stream The JSON Report
 
