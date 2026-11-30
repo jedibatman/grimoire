@@ -99,11 +99,24 @@ internal sealed record KeywordEntry(string Name, bool Lowerable, string Capabili
         .EndObject();
 }
 
-/// <summary>A grammar: its productions in declared order, its characteristic rules, and its keyword table.</summary>
+/// <summary>One row of the blocker table: the detail a characteristic no rule models gives, and its capability.</summary>
+internal sealed record CharacteristicBlocker(string Detail, string? Capability) : ICanonicalRecord
+{
+    void ICanonicalRecord.WriteCanonical(CanonicalWriter writer) => writer.BeginObject()
+        .Field("detail", Detail)
+        .Field("capability", Capability)
+        .EndObject();
+}
+
+/// <summary>
+/// A grammar: its productions in declared order, its characteristic rules, its keyword table, and
+/// the blocker table of characteristics no rule models.
+/// </summary>
 internal sealed record Grammar(
     ImmutableArray<GrammarRule> Productions,
     ImmutableArray<GrammarRule> CharacteristicRules,
-    ImmutableArray<KeywordEntry> Keywords) : ICanonicalRecord
+    ImmutableArray<KeywordEntry> Keywords,
+    ImmutableArray<CharacteristicBlocker> Blockers) : ICanonicalRecord
 {
     /// <summary>The canonical hash of the grammar under the caller tag <c>oracle-grammar</c>.</summary>
     public string Digest => CanonicalHash.OfRecord(OracleGrammar.GrammarTag, this);
@@ -113,12 +126,13 @@ internal sealed record Grammar(
     void ICanonicalRecord.WriteCanonical(CanonicalWriter writer) => writer.BeginObject()
         .FieldRecords("rules", Productions.Concat(CharacteristicRules))
         .FieldRecords("keywords", Keywords)
+        .FieldRecords("blockers", Blockers)
         .EndObject();
 }
 
 /// <summary>
 /// The starter grammar <c>oracle-parser-1</c>: four line-level productions, three characteristic
-/// rules, and the keyword table. Templates are data; lowering is one switch over the closed
+/// rules, the keyword table, and the blocker table. Templates are data; lowering is one switch over the closed
 /// lowering kinds, so nothing here stores a function.
 /// </summary>
 internal static class OracleGrammar
@@ -146,6 +160,14 @@ internal static class OracleGrammar
     public const string BasicCastingAndCosts = "cap.basic-casting-and-costs";
     public const string ManaAbilities = "cap.mana-abilities";
     public const string ComputedAmounts = "cap.computed-amounts";
+    public const string Equipment = "cap.equipment";
+    public const string Planeswalkers = "cap.planeswalkers";
+
+    public const string LegendaryDetail = "supertype:Legendary";
+    public const string ManaCostDetail = "mana_cost";
+    public const string PowerToughnessDetail = "power_toughness";
+    public const string CardTypePrefix = "card_type:";
+    public const string SubtypePrefix = "subtype:";
 
     /// <summary>The number words <c>card_count</c> accepts before <c>cards</c>.</summary>
     public static ImmutableArray<string> NumberWords { get; } = ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
@@ -190,6 +212,17 @@ internal static class OracleGrammar
             new("hexproof", false, "cap.hexproof-and-ward"),
             new("flash", false, "cap.flash-and-timing-permissions"),
             new("indestructible", false, "cap.indestructible"),
+        ],
+        [
+            new(LegendaryDetail, null),
+            new(SubtypePrefix + "Equipment", Equipment),
+            new(SubtypePrefix + "Vehicle", null),
+            new(SubtypePrefix + "Fortification", null),
+            new(CardTypePrefix + "Planeswalker", Planeswalkers),
+            new(CardTypePrefix + "Battle", null),
+            new(CardTypePrefix + "Land", null),
+            new(ManaCostDetail, null),
+            new(PowerToughnessDetail, ComputedAmounts),
         ]);
 
     /// <summary>

@@ -54,11 +54,11 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md` by norma
 
 ## 5. Slice C: Characteristics, Lowering, Outcomes, Comparison
 
-- [ ] 5.1 Add the three characteristic rules with their capabilities, the blocker table with its default `card_type:<type>` row, the keyword-facts check, the layout and snapshot gates, and their goldens (design Decision 6). Extend task 4.3's taxonomy test to the blocker table's capabilities. The basic-land goldens include Wastes and Snow-Covered Wastes round-tripping `{T}: Add {C}.`
-- [ ] 5.2 Add lowering with the record order of design Decision 7, schema validation through `CapabilityBundle.FromCapabilities`, and the outcome rules of design Decision 8
-- [ ] 5.3 Add the provider comparison (design Decision 12) and tests for each of its five categories on curated cards. Include one card from each pattern family, a basic land, and Wastes, each of which must compare `same`
-- [ ] 5.4 Add a test that building a bundle after compiling the curated cards gives the same digest as building it without compiling. Remove the `KnownUnproduced` entries this slice produces
-- [ ] 5.5 Run `pnpm check:naming` and `pnpm run check:openspec`. Get an independent implementation review of slice C, fix and rereview, and commit
+- [x] 5.1 Add the three characteristic rules with their capabilities, the blocker table with its default `card_type:<type>` row, the keyword-facts check, the layout and snapshot gates, and their goldens (design Decision 6). Extend task 4.3's taxonomy test to the blocker table's capabilities. The basic-land goldens include Wastes and Snow-Covered Wastes round-tripping `{T}: Add {C}.`
+- [x] 5.2 Add lowering with the record order of design Decision 7, schema validation through `CapabilityBundle.FromCapabilities`, and the outcome rules of design Decision 8
+- [x] 5.3 Add the provider comparison (design Decision 12) and tests for each of its five categories on curated cards. Include one card from each pattern family, a basic land, and Wastes, each of which must compare `same`
+- [x] 5.4 Add a test that building a bundle after compiling the curated cards gives the same digest as building it without compiling. Remove the `KnownUnproduced` entries this slice produces
+- [x] 5.5 Run `pnpm check:naming` and `pnpm run check:openspec`. Get an independent implementation review of slice C, fix and rereview, and commit
 
 ## 6. Slice D: Engine Template Cases, Generated Scenarios, Tiers
 

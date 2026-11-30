@@ -109,14 +109,29 @@ internal enum CompilationOutcome
     Failed,
 }
 
-/// <summary>One compiled card: its identity, the versions that made it, its outcome and reasons, and its faces.</summary>
+/// <summary>One characteristic rule that applies to a card, and the records it lowers to.</summary>
+internal sealed record OracleRuleApplication(string Rule, ImmutableArray<CapabilityAbility> Abilities, ImmutableArray<CapabilityEffect> Effects) : ICanonicalRecord
+{
+    void ICanonicalRecord.WriteCanonical(CanonicalWriter writer) => writer.BeginObject()
+        .Field("rule", Rule)
+        .FieldRecords("abilities", Abilities)
+        .FieldRecords("effects", Effects)
+        .EndObject();
+}
+
+/// <summary>
+/// One compiled card: its identity, the versions that made it, its outcome and reasons, its faces,
+/// the characteristic rules that apply, and, when Complete, its lowered capability.
+/// </summary>
 internal sealed record CompiledCard(
     string OracleCardId,
     string ParserVersion,
     string GrammarDigest,
     CompilationOutcome Outcome,
     ImmutableArray<CompilationReason> Reasons,
-    ImmutableArray<CompiledFace> Faces) : ICanonicalRecord
+    ImmutableArray<CompiledFace> Faces,
+    ImmutableArray<OracleRuleApplication> Rules,
+    CardCapability? Capability) : ICanonicalRecord
 {
     void ICanonicalRecord.WriteCanonical(CanonicalWriter writer) => writer.BeginObject()
         .Field("oracleCardId", OracleCardId)
@@ -125,6 +140,8 @@ internal sealed record CompiledCard(
         .Field("outcome", OracleCompiler.NameOf(Outcome))
         .FieldRecords("reasons", Reasons)
         .FieldRecords("faces", Faces)
+        .FieldRecords("rules", Rules)
+        .Field("capability", Capability)
         .EndObject();
 }
 

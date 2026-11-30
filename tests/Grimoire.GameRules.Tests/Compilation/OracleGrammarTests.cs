@@ -21,6 +21,7 @@ public sealed class OracleGrammarTests
         var named = new SortedSet<string>(
             Starter.Productions.Concat(Starter.CharacteristicRules).SelectMany(static rule => rule.Capabilities)
                 .Concat(Starter.Keywords.Select(static keyword => keyword.Capability))
+                .Concat(Starter.Blockers.Select(static blocker => blocker.Capability).OfType<string>())
                 .Append(OracleGrammar.ComputedAmounts),
             StringComparer.Ordinal);
 
@@ -82,6 +83,8 @@ public sealed class OracleGrammarTests
         Assert.NotEqual(digest, (Starter with { Productions = Starter.Productions.SetItem(2, modifier with { NodeKind = OracleNodeKind.Keyword }) }).Digest);
         Assert.NotEqual(digest, (Starter with { Productions = Starter.Productions.SetItem(2, modifier with { IsProduction = false }) }).Digest);
         Assert.NotEqual(digest, (Starter with { Productions = Starter.Productions.SetItem(2, modifier with { Id = "static.other" }) }).Digest);
+        Assert.NotEqual(digest, (Starter with { Blockers = Starter.Blockers.RemoveAt(0) }).Digest);
+        Assert.NotEqual(digest, (Starter with { Blockers = Starter.Blockers.SetItem(0, Starter.Blockers[0] with { Capability = "cap.equipment" }) }).Digest);
         Assert.DoesNotContain("oracle-grammar", CanonicalHash.ReservedTags);
     }
 }

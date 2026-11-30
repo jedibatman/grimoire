@@ -13,8 +13,8 @@ public sealed class OracleCompilerTests
     [Fact]
     public void EachLineBecomesANodeInLineOrderAndACleanCardIsComplete()
     {
-        var card = OracleCompiler.Compile(Card("Serra Angel", "Creature — Angel", "Flying, vigilance"));
-        var aura = OracleCompiler.Compile(Card("Holy Strength", "Enchantment — Aura", "Enchant creature\nEnchanted creature gets +1/+2."));
+        var card = OracleCompiler.Compile(Card("Serra Angel", "Creature — Angel", "Flying, vigilance", "Flying", "Vigilance"));
+        var aura = OracleCompiler.Compile(Card("Holy Strength", "Enchantment — Aura", "Enchant creature\nEnchanted creature gets +1/+2.", "Enchant"));
 
         Assert.Equal(CompilationOutcome.Complete, card.Outcome);
         Assert.Empty(card.Reasons);
@@ -29,7 +29,7 @@ public sealed class OracleCompilerTests
     [Fact]
     public void ALineNoProductionMatchesIsAnUnmappedSpan()
     {
-        var card = OracleCompiler.Compile(Card("Test Bear", "Creature — Bear", "Flying\nWhenever this creature attacks, draw a card."));
+        var card = OracleCompiler.Compile(Card("Test Bear", "Creature — Bear", "Flying\nWhenever this creature attacks, draw a card.", "Flying"));
 
         Assert.Equal(CompilationOutcome.Partial, card.Outcome);
         Assert.Equal([new CompilationReason(CompilationReasons.UnmappedSpan, 0, new OracleSpan(7, 51), null, null)], card.Reasons);
@@ -54,7 +54,7 @@ public sealed class OracleCompilerTests
     [Fact]
     public void RecognizedKeywordsTheEngineDoesNotExecuteAreNotLowerableAndNameTheirCapabilities()
     {
-        var aura = OracleCompiler.Compile(Card("Test Aura", "Enchantment — Aura", "Enchant creature\nEnchanted creature gets +X/+0 and has haste."));
+        var aura = OracleCompiler.Compile(Card("Test Aura", "Enchantment — Aura", "Enchant creature\nEnchanted creature gets +X/+0 and has haste.", "Enchant"));
         var creature = OracleCompiler.Compile(Card("Test Bear", "Creature — Bear", "Trample, flying, haste, trample"));
 
         var modifier = aura.Faces[0].Nodes[1];
@@ -74,7 +74,7 @@ public sealed class OracleCompilerTests
     [Fact]
     public void AnAuraThatGrantsHasteIsRecognizedButNotLowerable()
     {
-        var card = OracleCompiler.Compile(Card("Test Aura", "Enchantment — Aura", "Enchant creature\nEnchanted creature has haste."));
+        var card = OracleCompiler.Compile(Card("Test Aura", "Enchantment — Aura", "Enchant creature\nEnchanted creature has haste.", "Enchant"));
 
         Assert.Equal(
             [new CompilationReason(CompilationReasons.NotLowerable, 0, new OracleSpan(17, 46), "cap.haste", null)],
@@ -188,13 +188,17 @@ public sealed class OracleCompilerTests
     private static GrammarRule TestProduction(string id, string template) =>
         new(id, true, OracleNodeKind.Keyword, [OracleGrammar.Template(template)], OracleLoweringKind.KeywordAbilities, [OracleGrammar.BasicCombatKeywords]);
 
+    /// <summary>A normal card with a mana cost, and power and toughness 2/2 when it is a creature.</summary>
     private static CatalogCardFacts Card(string name, string typeLine, string text, params ImmutableArray<string> keywords) => new()
     {
         OracleCardId = OracleId,
         Name = name,
         Layout = "normal",
         PayloadTypeLine = typeLine,
+        PayloadManaCost = "{1}{W}",
         OracleText = text,
         Keywords = keywords,
+        Power = typeLine.Contains("Creature", StringComparison.Ordinal) ? "2" : null,
+        Toughness = typeLine.Contains("Creature", StringComparison.Ordinal) ? "2" : null,
     };
 }

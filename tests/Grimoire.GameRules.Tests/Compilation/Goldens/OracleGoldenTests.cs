@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -11,8 +12,12 @@ using Grimoire.GameRules.Tests.Compilation.Seed;
 namespace Grimoire.GameRules.Tests.Compilation.Goldens;
 
 /// <summary>
-/// One goldens file per production: each case's line compiled under that production alone, and
-/// either its node and reasons or <c>rejected</c>. To accept an intended change, run this class with
+/// One goldens file per production or characteristic rule. A production case is one ability line
+/// compiled under that production alone, giving its node and line reasons or <c>rejected</c>. A
+/// characteristic case is a card's facts compiled under the starter grammar, giving the rule's
+/// records, the lines it claims, the outcome, reasons, and capability, or <c>rejected</c> when the
+/// rule does not apply. A characteristic case's capability is built from the golden's facts alone, so
+/// facts it does not hold, such as color identity, are empty. To accept an intended change, run this class with
 /// <c>GRIMOIRE_ORACLE_GOLDENS_WRITE=1</c>, review the diff of the goldens files, and commit them:
 /// GRIMOIRE_ORACLE_GOLDENS_WRITE=1 dotnet test --project tests/Grimoire.GameRules.Tests -c Release --filter-class Grimoire.GameRules.Tests.Compilation.Goldens.OracleGoldenTests
 /// </summary>
@@ -32,10 +37,12 @@ public sealed class OracleGoldenTests
 
     public static string GoldensDirectory => Path.Combine(RepositoryPaths.TestDirectory, "Compilation", "Goldens");
 
-    public static TheoryData<string> Productions => [.. OracleGrammar.Starter.Productions.Select(static rule => rule.Id)];
+    public static TheoryData<string> Rules => [.. AllRules.Select(static rule => rule.Id)];
+
+    private static IEnumerable<GrammarRule> AllRules => OracleGrammar.Starter.Productions.Concat(OracleGrammar.Starter.CharacteristicRules);
 
     [Theory]
-    [MemberData(nameof(Productions))]
+    [MemberData(nameof(Rules))]
     public void EachCaseCompilesToItsGolden(string ruleId)
     {
         var rule = OracleGrammar.Starter.Rule(ruleId)!;
@@ -63,7 +70,7 @@ public sealed class OracleGoldenTests
     }
 
     [Theory]
-    [MemberData(nameof(Productions))]
+    [MemberData(nameof(Rules))]
     public void EachGoldensFileHasThreeAcceptedSeedCasesAndANearMiss(string ruleId)
     {
         var cases = JsonNode.Parse(File.ReadAllText(Path.Combine(GoldensDirectory, ruleId + ".json")))!["cases"]!.AsArray();
@@ -75,7 +82,7 @@ public sealed class OracleGoldenTests
     [Fact]
     public void AcceptedGoldensRoundTripWithoutAReason()
     {
-        foreach (var rule in OracleGrammar.Starter.Productions)
+        foreach (var rule in AllRules)
         {
             var cases = JsonNode.Parse(File.ReadAllText(Path.Combine(GoldensDirectory, rule.Id + ".json")))!["cases"]!.AsArray();
             foreach (var golden in cases.Where(static golden => golden!["expected"] is JsonObject))
@@ -90,12 +97,20 @@ public sealed class OracleGoldenTests
     public void SeedCasesMatchTheCommittedSeed()
     {
         var seed = CatalogSeedReader.CommittedCommanderLegalCards.ToDictionary(static card => card.OracleCardId, StringComparer.Ordinal);
-        foreach (var rule in OracleGrammar.Starter.Productions)
+        foreach (var rule in AllRules)
         {
             var cases = JsonNode.Parse(File.ReadAllText(Path.Combine(GoldensDirectory, rule.Id + ".json")))!["cases"]!.AsArray();
             foreach (var golden in cases.Where(static golden => (string?)golden!["source"] != SyntheticSource))
             {
                 var card = seed[(string)golden!["source"]!];
+                if (!rule.IsProduction)
+                {
+                    Assert.Equal(
+                        (card.Name, card.PayloadTypeLine, card.PayloadManaCost, card.Power, card.Toughness, card.OracleText ?? "", string.Join(",", card.Keywords ?? [])),
+                        ((string?)golden["name"], (string?)golden["typeLine"], (string?)golden["manaCost"], (string?)golden["power"], (string?)golden["toughness"], (string?)golden["text"], string.Join(",", Keywords(golden))));
+                    continue;
+                }
+
                 var selfNames = OracleNormalizer.SelfNames(card.Name, null, (card.PayloadTypeLine ?? "").Contains("Legendary", StringComparison.Ordinal));
                 var text = (string)golden["text"]!;
                 Assert.DoesNotContain('(', text);
@@ -109,10 +124,24 @@ public sealed class OracleGoldenTests
         }
     }
 
-    /// <summary>The case's line compiled under its production alone: its node and reasons, or <c>rejected</c>.</summary>
+    /// <summary>A production case's node and line reasons, a characteristic case's results, or <c>rejected</c>.</summary>
     private static JsonNode Evaluate(GrammarRule rule, JsonNode golden)
     {
         var card = Compile(rule, golden);
+        if (!rule.IsProduction)
+        {
+            return card.Rules.FirstOrDefault(application => application.Rule == rule.Id) is { } application
+                ? new JsonObject
+                {
+                    ["application"] = Canonical(application),
+                    ["claimed"] = new JsonArray([.. card.Faces.SelectMany(static face => face.Nodes).Where(node => node.Rule == rule.Id).Select(static node => Canonical(node))]),
+                    ["outcome"] = OracleCompiler.NameOf(card.Outcome),
+                    ["reasons"] = new JsonArray([.. card.Reasons.Select(static reason => Canonical(reason))]),
+                    ["capability"] = card.Capability is { } capability ? Canonical(capability) : null,
+                }
+                : JsonValue.Create(Rejected);
+        }
+
         if (card.Faces is not [{ Nodes: [var node] }])
         {
             return JsonValue.Create(Rejected);
@@ -121,7 +150,8 @@ public sealed class OracleGoldenTests
         return new JsonObject
         {
             ["node"] = Canonical(node),
-            ["reasons"] = new JsonArray([.. card.Reasons.Select(static reason => Canonical(reason))]),
+            // Card-level reasons (blockers, keyword facts) belong to the characteristic goldens.
+            ["reasons"] = new JsonArray([.. card.Reasons.Where(static reason => reason.Span is not null).Select(static reason => Canonical(reason))]),
         };
     }
 
@@ -136,8 +166,18 @@ public sealed class OracleGoldenTests
             PayloadTypeLine = (string)golden["typeLine"]!,
             OracleText = (string)golden["text"]!,
         };
-        return OracleCompiler.Compile(facts, OracleGrammar.Starter with { Productions = [rule] });
+        return rule.IsProduction
+            ? OracleCompiler.Compile(facts, OracleGrammar.Starter with { Productions = [rule] })
+            : OracleCompiler.Compile(facts with
+            {
+                PayloadManaCost = (string?)golden["manaCost"],
+                Power = (string?)golden["power"],
+                Toughness = (string?)golden["toughness"],
+                Keywords = Keywords(golden),
+            });
     }
+
+    private static ImmutableArray<string> Keywords(JsonNode golden) => [.. golden["keywords"]!.AsArray().Select(static keyword => (string)keyword!)];
 
     private static JsonNode Canonical(ICanonicalRecord record) => JsonNode.Parse(CanonicalWriter.BytesOf(record))!;
 }

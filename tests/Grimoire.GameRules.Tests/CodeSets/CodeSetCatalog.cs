@@ -56,13 +56,6 @@ internal static class CodeSetCatalog
     [
         // compile-cards-from-oracle-text stages its two sets: each slice removes the entries it produces.
 
-        // Slice C (characteristics, lowering, and outcomes).
-        (CompilationReasonCodes, nameof(CompilationReasons.UnsupportedLayout)),
-        (CompilationReasonCodes, nameof(CompilationReasons.CatalogFactsInsufficient)),
-        (CompilationReasonCodes, nameof(CompilationReasons.CharacteristicNotModeled)),
-        (CompilationReasonCodes, nameof(CompilationReasons.KeywordFactsMismatch)),
-        (CompilationReasonCodes, nameof(CompilationReasons.LoweringRejected)),
-
         // Slice D (support tiers).
         (SupportTierReasonCodes, nameof(SupportTierReasons.NotComplete)),
         (SupportTierReasonCodes, nameof(SupportTierReasons.TemplateUntested)),

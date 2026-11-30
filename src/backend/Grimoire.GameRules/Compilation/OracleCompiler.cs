@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Capabilities;
+using Grimoire.GameRules.Capabilities.Providers;
 using Grimoire.GameRules.Snapshots;
 
 namespace Grimoire.GameRules.Compilation;
@@ -23,11 +24,22 @@ internal static class OracleCompiler
         ArgumentNullException.ThrowIfNull(facts);
         ArgumentNullException.ThrowIfNull(grammar);
         var snapshot = CardSnapshotNormalizer.Normalize(facts);
+        var stored = StoredFaces(facts);
+        if (!OracleCharacteristics.CompilableLayout(facts))
+        {
+            return Failed(facts, grammar, [.. stored.Select(static (_, index) => new CompilationReason(CompilationReasons.UnsupportedLayout, index, null, null, null))]);
+        }
+
+        if (!ProviderSupport.StructurallyAuthored(snapshot))
+        {
+            return Failed(facts, grammar, [new CompilationReason(CompilationReasons.CatalogFactsInsufficient, 0, null, null, null)]);
+        }
+
         var context = new OracleMatchContext(grammar.Keywords, SelfTypeWord(snapshot));
+        var basicLand = OracleCharacteristics.BasicLandMayApply(snapshot) ? grammar.CharacteristicRules.FirstOrDefault(static rule => rule.Id == OracleGrammar.BasicLandMana) : null;
+        var basicLandApplies = false;
         var reasons = ImmutableArray.CreateBuilder<CompilationReason>();
         var faces = ImmutableArray.CreateBuilder<CompiledFace>();
-        var failed = false;
-        var stored = StoredFaces(facts);
         for (var index = 0; index < stored.Length; index++)
         {
             var (name, text) = stored[index];
@@ -35,15 +47,23 @@ internal static class OracleCompiler
             var normalized = OracleNormalizer.Normalize(text, selfNames);
             if (normalized.Failure is { } failure)
             {
-                reasons.Add(new CompilationReason(failure, index, null, null, null));
-                failed = true;
-                continue;
+                return Failed(facts, grammar, [new CompilationReason(failure, index, null, null, null)]);
             }
 
+            basicLandApplies |= basicLand is not null && normalized.Lines.IsEmpty;
             var nodes = ImmutableArray.CreateBuilder<OracleNode>();
             foreach (var line in normalized.Lines)
             {
                 var span = new OracleSpan(line.Start, line.End);
+                if (basicLand is not null && normalized.Lines.Length == 1 && Claim(basicLand, line, context, snapshot) is { } claim)
+                {
+                    // A claimed line is a characteristic node with no records of its own; the rule emits the card's one mana ability.
+                    nodes.Add(new OracleNode(basicLand.Id, OracleNodeKind.Characteristic, claim.Variant, span, claim.Slots, true, [], [], []));
+                    basicLandApplies = true;
+                    CheckRoundTrip(claim, line, selfNames, index, span, reasons);
+                    continue;
+                }
+
                 var matches = OracleMatcher.Matches(grammar.Productions, line, context);
                 if (matches.Length == 0)
                 {
@@ -69,23 +89,44 @@ internal static class OracleCompiler
                     }
                 }
 
-                if (!OracleMatcher.RoundTrips(line, OracleMatcher.Render(matches[0].Rule, matches[0].Variant, matches[0].Slots), selfNames))
-                {
-                    reasons.Add(new CompilationReason(CompilationReasons.RoundTripMismatch, index, span, null, null));
-                }
+                CheckRoundTrip(matches[0], line, selfNames, index, span, reasons);
             }
 
             faces.Add(new CompiledFace(name, TextDigest(text), nodes.ToImmutable()));
         }
 
-        var outcome = failed ? CompilationOutcome.Failed : reasons.Count > 0 ? CompilationOutcome.Partial : CompilationOutcome.Complete;
+        ImmutableArray<OracleNode> allNodes = [.. faces.SelectMany(static face => face.Nodes)];
+        var rules = Rules(grammar, snapshot, basicLandApplies);
+        foreach (var blocker in OracleCharacteristics.Blockers(snapshot, grammar.Blockers))
+        {
+            reasons.Add(new CompilationReason(CompilationReasons.CharacteristicNotModeled, 0, null, blocker.Capability, blocker.Detail));
+        }
+
+        if (!OracleCharacteristics.KeywordFactsAgree(snapshot, allNodes))
+        {
+            reasons.Add(new CompilationReason(CompilationReasons.KeywordFactsMismatch, 0, null, null, null));
+        }
+
+        CardCapability? lowered = null;
+        if (reasons.Count == 0)
+        {
+            lowered = Assemble(snapshot, allNodes, rules);
+            if (!Accepted(lowered))
+            {
+                reasons.Add(new CompilationReason(CompilationReasons.LoweringRejected, 0, null, null, null));
+                lowered = null;
+            }
+        }
+
         return new CompiledCard(
             facts.OracleCardId,
             OracleGrammar.ParserVersion,
             grammar.Digest,
-            outcome,
-            CompilationReason.Ordered(failed ? reasons.Where(static reason => reason.Code == CompilationReasons.MalformedText) : reasons),
-            failed ? [] : faces.ToImmutable());
+            reasons.Count > 0 ? CompilationOutcome.Partial : CompilationOutcome.Complete,
+            CompilationReason.Ordered(reasons),
+            faces.ToImmutable(),
+            rules,
+            lowered);
     }
 
     /// <summary>The digest of a face's stored text under the caller tag <c>oracle-text</c>; absent text is empty.</summary>
@@ -101,9 +142,86 @@ internal static class OracleCompiler
 
     /// <summary>Each face's name and stored text (<c>face.OracleText ?? facts.OracleText</c>), or the card's own text as one unnamed face.</summary>
     internal static ImmutableArray<(string? Name, string? Text)> StoredFaces(CatalogCardFacts facts) =>
-        facts.CardFaces is { Length: > 0 } cardFaces
+        facts.CardFaces is { IsDefaultOrEmpty: false } cardFaces
             ? [.. cardFaces.Select(face => (face.Name, face.OracleText ?? facts.OracleText))]
             : [(null, facts.OracleText)];
+
+    private static CompiledCard Failed(CatalogCardFacts facts, Grammar grammar, ImmutableArray<CompilationReason> reasons) =>
+        new(facts.OracleCardId, OracleGrammar.ParserVersion, grammar.Digest, CompilationOutcome.Failed, CompilationReason.Ordered(reasons), [], [], null);
+
+    /// <summary>The basic-land rule's claim on a face's only line: its template, with the symbol of the card's one produced color.</summary>
+    private static OracleMatch? Claim(GrammarRule rule, OracleLine line, OracleMatchContext context, CatalogCardSnapshot snapshot) =>
+        OracleMatcher.Match(rule, line, context) is { } claim &&
+        snapshot.ProducedManaColors is [var color] &&
+        claim.Slots.FirstOrDefault(static slot => slot.Slot == OracleSlotKind.ManaSymbol)?.Values is [var symbol] &&
+        symbol == color
+            ? claim
+            : null;
+
+    private static void CheckRoundTrip(OracleMatch match, OracleLine line, ImmutableArray<string> selfNames, int face, OracleSpan span, ImmutableArray<CompilationReason>.Builder reasons)
+    {
+        if (!OracleMatcher.RoundTrips(line, OracleMatcher.Render(match.Rule, match.Variant, match.Slots), selfNames))
+        {
+            reasons.Add(new CompilationReason(CompilationReasons.RoundTripMismatch, face, span, null, null));
+        }
+    }
+
+    /// <summary>The characteristic rules that apply, in the grammar's order, each with the records it lowers to.</summary>
+    private static ImmutableArray<OracleRuleApplication> Rules(Grammar grammar, CatalogCardSnapshot snapshot, bool basicLandApplies)
+    {
+        var rules = ImmutableArray.CreateBuilder<OracleRuleApplication>();
+        foreach (var rule in grammar.CharacteristicRules)
+        {
+            switch (rule.Lowering)
+            {
+                case OracleLoweringKind.CreatureCharacteristics when OracleCharacteristics.CreatureStatsApply(snapshot):
+                    rules.Add(new OracleRuleApplication(rule.Id, [], [new CreatureCharacteristicsEffect(snapshot.Power!, snapshot.Toughness!)]));
+                    break;
+                case OracleLoweringKind.BasicLandMana when basicLandApplies:
+                    rules.Add(new OracleRuleApplication(rule.Id, [ProviderSupport.TapFor([.. snapshot.ProducedManaColors.Select(static color => ProviderSupport.Mana(color))])], []));
+                    break;
+                case OracleLoweringKind.PermanentCard when OracleCharacteristics.PermanentCardApplies(snapshot):
+                    rules.Add(new OracleRuleApplication(rule.Id, [], []));
+                    break;
+            }
+        }
+
+        return rules.ToImmutable();
+    }
+
+    /// <summary>
+    /// The card's one capability in the record order of design Decision 7. Abilities: keyword
+    /// abilities in the catalog keywords' order, triggered abilities in line order, then the basic
+    /// land's mana ability. Effects: the attachment, power and toughness modifiers in line order, one
+    /// keyword modifier with the distinct modifier keywords in line order, then the creature's stats.
+    /// </summary>
+    private static CardCapability Assemble(CatalogCardSnapshot snapshot, ImmutableArray<OracleNode> nodes, ImmutableArray<OracleRuleApplication> rules)
+    {
+        var abilities = ImmutableArray.CreateBuilder<CapabilityAbility>();
+        abilities.AddRange(ProviderSupport.Distinct(snapshot.Keywords.Select(static keyword => keyword.ToLowerInvariant()))
+            .Where(static keyword => keyword != "enchant")
+            .Select(static keyword => new KeywordAbility(keyword)));
+        abilities.AddRange(nodes.Where(static node => node.Kind == OracleNodeKind.Triggered).SelectMany(static node => node.Abilities));
+        abilities.AddRange(rules.Where(static rule => rule.Rule == OracleGrammar.BasicLandMana).SelectMany(static rule => rule.Abilities));
+
+        var nodeEffects = nodes.SelectMany(static node => node.Effects).ToImmutableArray();
+        var effects = ImmutableArray.CreateBuilder<CapabilityEffect>();
+        effects.AddRange(nodeEffects.OfType<AttachmentEffect>());
+        effects.AddRange(nodeEffects.OfType<PowerToughnessModifierEffect>());
+        var modifierKeywords = ProviderSupport.Distinct(nodeEffects.OfType<KeywordModifierEffect>().SelectMany(static effect => effect.AddKeywords));
+        if (!modifierKeywords.IsEmpty)
+        {
+            effects.Add(new KeywordModifierEffect("attached_host", "static", modifierKeywords));
+        }
+
+        effects.AddRange(rules.SelectMany(static rule => rule.Effects));
+        return ProviderSupport.Supported(snapshot, abilities.ToImmutable(), effects.ToImmutable());
+    }
+
+    /// <summary>Whether the capability survives <c>CapabilityBundle.FromCapabilities</c>'s schema validation as supported.</summary>
+    private static bool Accepted(CardCapability capability) =>
+        CapabilityBundle.FromCapabilities(ImmutableArray.Create(capability), OracleGrammar.ParserVersion, default)
+            .CardsByOracleId[capability.OracleCardId].SupportStatus == SupportStatus.Supported;
 
     private static string? SelfTypeWord(CatalogCardSnapshot snapshot) =>
         SelfTypes.FirstOrDefault(type => snapshot.CardTypes.Contains(type, StringComparer.Ordinal))?.ToLowerInvariant();

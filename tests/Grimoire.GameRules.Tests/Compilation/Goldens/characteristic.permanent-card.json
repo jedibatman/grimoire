@@ -1,0 +1,220 @@
+{
+  "rule": "characteristic.permanent-card",
+  "cases": [
+    {
+      "source": "86e3c86c-d50e-4aa9-b080-f68b6afee87c",
+      "name": "Alpine Grizzly",
+      "typeLine": "Creature — Bear",
+      "manaCost": "{2}{G}",
+      "power": "4",
+      "toughness": "2",
+      "text": "",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.permanent-card",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "86e3c86c-d50e-4aa9-b080-f68b6afee87c",
+          "name": "Alpine Grizzly",
+          "supportStatus": "supported",
+          "typeLine": "Creature — Bear",
+          "supertypes": [],
+          "cardTypes": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Bear"
+          ],
+          "manaCosts": [
+            "{2}{G}"
+          ],
+          "colorIdentity": [],
+          "abilities": [],
+          "effects": [
+            {
+              "type": "creature_characteristics",
+              "power": "4",
+              "toughness": "2"
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "db85ba13-f00d-4cdd-99e1-22a4d39c8837",
+      "name": "Giant Strength",
+      "typeLine": "Enchantment — Aura",
+      "manaCost": "{R}{R}",
+      "power": null,
+      "toughness": null,
+      "text": "Enchant creature\nEnchanted creature gets +2/+2.",
+      "keywords": [
+        "Enchant"
+      ],
+      "expected": {
+        "application": {
+          "rule": "characteristic.permanent-card",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "db85ba13-f00d-4cdd-99e1-22a4d39c8837",
+          "name": "Giant Strength",
+          "supportStatus": "supported",
+          "typeLine": "Enchantment — Aura",
+          "supertypes": [],
+          "cardTypes": [
+            "Enchantment"
+          ],
+          "subtypes": [
+            "Aura"
+          ],
+          "manaCosts": [
+            "{R}{R}"
+          ],
+          "colorIdentity": [],
+          "abilities": [],
+          "effects": [
+            {
+              "type": "attachment",
+              "target": "creature"
+            },
+            {
+              "type": "continuous_modifier",
+              "layer": "power_toughness",
+              "appliesTo": "attached_host",
+              "duration": "static",
+              "powerDelta": 2,
+              "toughnessDelta": 2
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "c6a3a882-a127-4590-93d7-679ef4313efe",
+      "name": "Elvish Visionary",
+      "typeLine": "Creature — Elf Shaman",
+      "manaCost": "{1}{G}",
+      "power": "1",
+      "toughness": "1",
+      "text": "When this creature enters, draw a card.",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.permanent-card",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "c6a3a882-a127-4590-93d7-679ef4313efe",
+          "name": "Elvish Visionary",
+          "supportStatus": "supported",
+          "typeLine": "Creature — Elf Shaman",
+          "supertypes": [],
+          "cardTypes": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Elf",
+            "Shaman"
+          ],
+          "manaCosts": [
+            "{1}{G}"
+          ],
+          "colorIdentity": [],
+          "abilities": [
+            {
+              "type": "triggered_ability",
+              "event": "enters_battlefield",
+              "source": "self",
+              "effect": {
+                "type": "draw_cards",
+                "amount": 1,
+                "amountIsX": false,
+                "recipient": "controller",
+                "target": null
+              }
+            }
+          ],
+          "effects": [
+            {
+              "type": "creature_characteristics",
+              "power": "1",
+              "toughness": "1"
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "6ad8011d-3471-4369-9d68-b264cc027487",
+      "name": "Sol Ring",
+      "typeLine": "Artifact",
+      "manaCost": "{1}",
+      "power": null,
+      "toughness": null,
+      "text": "{T}: Add {C}{C}.",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.permanent-card",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "partial",
+        "reasons": [
+          {
+            "code": "unmapped_span",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 16
+            },
+            "capability": null,
+            "detail": null
+          }
+        ],
+        "capability": null
+      }
+    },
+    {
+      "source": "4457ed35-7c10-48c8-9776-456485fdf070",
+      "name": "Lightning Bolt",
+      "typeLine": "Instant",
+      "manaCost": "{R}",
+      "power": null,
+      "toughness": null,
+      "text": "Lightning Bolt deals 3 damage to any target.",
+      "keywords": [],
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Bear",
+      "typeLine": "Creature — Bear",
+      "manaCost": "",
+      "power": "2",
+      "toughness": "2",
+      "text": "",
+      "keywords": [],
+      "expected": "rejected"
+    }
+  ]
+}
