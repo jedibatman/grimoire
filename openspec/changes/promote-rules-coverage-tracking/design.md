@@ -395,3 +395,26 @@ Apply started 2026-11-30 from `main` at `e2bd5942`, which holds all three approv
     - the streaming sentence is moved to slice C, which makes it true.
 
   No material finding means no rereview round.
+
+### Slice C: Stream The JSON Report
+
+- **Wrapper (task 4.1).** `scripts/stack/stack.mjs` gains the exported `runToJsonReport`. It streams the child's standard output into `${target}.${pid}.tmp` through a file descriptor. `oneShot` calls it with `docker`, `composeBase(activeProfile)`, and `oneShotComposeArgs(..., { captureStdout: true })` (which adds `-T`), plus the environment that `compose()` builds. `writeJsonReport` becomes `finishJsonReport`, with the same messages and exit codes. If the directory or the temporary file cannot be created, it prints the "could not be written" message and runs nothing. A spawn error, returned or thrown, closes and removes the temporary file and is rethrown, as `run()` did before. `run()`'s `captureStdout` option had no callers left, so it is removed.
+- **Tests (task 4.2).**
+  - The two `writeJsonReport` tests are rewritten for `finishJsonReport`, with injected file operations and the printed messages asserted.
+  - New: a real `node` child writes a JSON document a little over 80 MiB, and the file must be complete, parse, have the expected SHA-256, and leave no temporary file. It would fail with `ENOBUFS` under the old 64 MiB buffer.
+  - New: a target whose directory cannot be created exits 1 with `ENOTDIR`, and nothing runs.
+  - New: a spawn error (returned or thrown) closes and removes the temporary file and is rethrown, and an open failure exits 1 and runs nothing.
+  - New: a source-order test asserts the `runToJsonReport` call, `-T`, and `profileEnvironment(activeProfile)`.
+- **Docs (task 4.3).** "Playtest Coverage" in `docs/operations/operations.md` now says the report streams and that one above about 512 MiB is not written. The same sentence returns to `scripts/rules-coverage/README.md` "What Stays Out".
+- **Results (task 4.4).**
+  - `node --test scripts/stack/stack.test.mjs` passes 190 of 190.
+  - `pnpm test:scripts` passes 431 of 431 in about 13 s.
+  - `pnpm check:naming` reports no hits, and `pnpm check:docs` passes.
+- **Implementation review (task 4.4).** One independent review pass found nothing material. It confirmed parity with `writeJsonReport`, the profile environment, `-T`, descriptor handling, and every Decision 6 test bullet. It measured the 80 MiB test at about 190 ms and about 530 MB peak memory. It raised three minor findings and two nits:
+  - **Untested failure paths:** spawn-error and open-failure tests are added.
+  - **A synchronously thrown spawn left the temporary file:** it is now closed and removed.
+  - **Ctrl+C leaves `<path>.<pid>.tmp` behind:** the old code buffered the report and left nothing, but the target is never corrupted. "Playtest Coverage" now says to delete the file. Signal handling is deferred as out of proportion.
+  - **Nit, comment wording:** the `runToJsonReport` comment no longer says "any size".
+  - **Nit, a whitespace-sensitive source-order regex:** kept, as the neighbouring tests do the same.
+
+  No material finding means no rereview round.

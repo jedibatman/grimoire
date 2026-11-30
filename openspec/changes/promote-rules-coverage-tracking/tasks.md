@@ -2,7 +2,7 @@
 - The work paused on 2026-11-27 and resumed today.
 - Plan review ran three rounds (design Plan Review Evidence): two material and six minor findings in round 1, one material and four minor in round 2, and a round-3 closeout with no material findings. Every finding was accepted and fixed.
 - Tasks 1.1 to 1.3 are done.
-- **Apply:** started 2026-11-30. Slices A and B are done; next is slice C (task 4.1).
+- **Apply:** started 2026-11-30. Slices A to C are done; next is slice D (task 5.1).
 
 Status: drafted 2026-11-27 on branch `claude/busy-matsumoto-41cc8d`. Plan review is recorded in design Plan Review Evidence. Apply waits on task 1.4. One contributor works at a time, and the orchestrator commits (design Decision 10).
 
@@ -44,10 +44,10 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md`. The arc
 
 ## 4. Slice C: Stream The JSON Report
 
-- [ ] 4.1 Add the exported `runToJsonReport` helper, and make `oneShot` call it with the same Compose arguments, including `-T`. Replace `writeJsonReport` with `finishJsonReport`, keeping the messages and exit codes. Route directory and open failures to the same message. Pass the profile environment that `compose()` builds (design Decision 6)
-- [ ] 4.2 Rewrite the `writeJsonReport` tests for `finishJsonReport`. Add the 80 MiB real-child test and the unwritable-target test, and update the `oneShot` source-order test, including its `-T` assertion
-- [ ] 4.3 Update `docs/operations/operations.md` "Playtest Coverage" (Decision 9)
-- [ ] 4.4 Run `pnpm test:scripts` and record the result, then do an independent implementation review of slice C. Fix and rereview until no material findings remain, then commit
+- [x] 4.1 Add the exported `runToJsonReport` helper, and make `oneShot` call it with the same Compose arguments, including `-T`. Replace `writeJsonReport` with `finishJsonReport`, keeping the messages and exit codes. Route directory and open failures to the same message. Pass the profile environment that `compose()` builds (design Decision 6)
+- [x] 4.2 Rewrite the `writeJsonReport` tests for `finishJsonReport`. Add the 80 MiB real-child test and the unwritable-target test, and update the `oneShot` source-order test, including its `-T` assertion
+- [x] 4.3 Update `docs/operations/operations.md` "Playtest Coverage" (Decision 9)
+- [x] 4.4 Run `pnpm test:scripts` and record the result, then do an independent implementation review of slice C. Fix and rereview until no material findings remain, then commit
 
 ## 5. Slice D: Live Evidence
 

@@ -100,7 +100,7 @@ When the staple list and the support facts are unchanged, steps 6 and 7 change n
 
 - **EDHREC data.** The staple-source sample is never committed. `gate` runs only on an owner-collected, ignored sample.
 - **MTGJSON files.** They are never committed. Only their digests in `inputs.json` and the derived `milestone-decks.json` are.
-- **The coverage report.** About 97 MB, it stays ignored under `.tmp/rules-coverage/`. Only its digest and the extracts are committed.
+- **The coverage report.** About 97 MB, it stays ignored under `.tmp/rules-coverage/`. Only its digest and the extracts are committed. `--json` streams it to the host file. A report too large to check as JSON in one string (about 512 MiB) is not written.
 - **Narratives.** The archived `staple-coverage.md` and `deck-milestones.md` stay in the archive.
 
 ## Per-Change Evidence

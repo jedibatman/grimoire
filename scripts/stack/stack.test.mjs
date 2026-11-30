@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { describe, test } from 'node:test'
@@ -53,7 +54,8 @@ import {
   collectionProbeRequest,
   oneShotComposeArgs,
   takeJsonPath,
-  writeJsonReport,
+  finishJsonReport,
+  runToJsonReport,
   checkTopology,
   checkComposeConfig as checkComposeConfigAt,
   checkDockerEndpoint,
@@ -1589,6 +1591,19 @@ describe('catalog-sync and jobs', () => {
     assert.match(oneShotBody, /if \(!noBuild\)/)
   })
 
+  test('a JSON report run streams into a file with -T and the profile environment', () => {
+    const streams = oneShotBody.indexOf('runToJsonReport(')
+    assert.ok(streams > oneShotBody.indexOf('ensureImportDirectory()'))
+    assert.match(
+      oneShotBody,
+      /runToJsonReport\(\s*'docker',\s*\[\.\.\.composeBase\(activeProfile\), \.\.\.oneShotComposeArgs\(mode, forward, \{ captureStdout: true \}\)\],\s*jsonPath,/,
+    )
+    assert.match(oneShotBody, /env: \{ \.\.\.childEnvironment\(\), \.\.\.profileEnvironment\(activeProfile\) \}/)
+    assert.match(oneShotBody, /process\.exitCode = runToJsonReport\(/)
+    // captureStdout is what adds -T, so the container's stdout is never a terminal.
+    assert.ok(oneShotComposeArgs('playtest-coverage', [], { captureStdout: true }).includes('-T'))
+  })
+
   test('package.json offers both and usage names every subcommand', () => {
     const manifest = JSON.parse(readFileSync(join(repositoryRoot, 'package.json'), 'utf8'))
     assert.equal(manifest.scripts['catalog:sync'], 'node scripts/stack/stack.mjs catalog-sync')
@@ -1653,45 +1668,125 @@ describe('playtest commands', () => {
     assert.deepEqual(takeJsonPath(['--a', '--json', 'p', '--b']), { rest: ['--a', '--json', '--b'], jsonPath: 'p', error: null })
   })
 
-  test('the JSON report is written only for a successful run that printed JSON', () => {
-    const writes = []
+  test('the JSON report is kept only for a successful run that printed JSON', (t) => {
+    const errors = t.mock.method(console, 'error', () => {})
+    const files = new Map()
     const renames = []
+    const removed = []
     const printed = []
     const io = {
-      write: (path, text) => writes.push({ path, text }),
-      mkdir: () => {},
-      rename: (from, to) => renames.push({ from, to }),
+      read: (path) => files.get(path),
+      append: (path, text) => files.set(path, files.get(path) + text),
+      rename: (from, to) => renames.push({ from, to, text: files.get(from) }),
+      remove: (path) => removed.push(path),
       print: (text) => printed.push(text),
-      cwd: '/caller',
     }
-    assert.equal(writeJsonReport('out/report.json', { status: 0, stdout: '{"ok":true}' }, io), 0)
-    assert.equal(writes.length, 1)
-    assert.equal(renames.length, 1)
-    assert.equal(renames[0].from, writes[0].path)
-    assert.equal(renames[0].to, resolve('/caller', 'out', 'report.json'))
-    assert.equal(writes[0].text, '{"ok":true}\n')
+    files.set('/caller/out/report.json.1.tmp', '{"ok":true}')
+    assert.equal(finishJsonReport('/caller/out/report.json', '/caller/out/report.json.1.tmp', 0, io), 0)
+    assert.deepEqual(renames, [{ from: '/caller/out/report.json.1.tmp', to: '/caller/out/report.json', text: '{"ok":true}\n' }])
+    assert.deepEqual(removed, [])
+    assert.match(errors.mock.calls.at(-1).arguments[0], /^report written to \/caller\/out\/report\.json$/)
 
-    assert.equal(writeJsonReport('out/report.json', { status: 3, stdout: 'unavailable' }, io), 3)
-    assert.equal(writeJsonReport('out/report.json', { status: 0, stdout: 'not json' }, io), 1)
-    assert.equal(writes.length, 1)
+    files.set('/t.tmp', 'unavailable')
+    assert.equal(finishJsonReport('/target', '/t.tmp', 3, io), 3)
     assert.deepEqual(printed, ['unavailable'])
+    assert.equal(finishJsonReport('/target', '/t.tmp', null, io), 1)
+
+    files.set('/t.tmp', 'not json')
+    assert.equal(finishJsonReport('/target', '/t.tmp', 0, io), 1)
+    assert.match(errors.mock.calls.at(-1).arguments[0], /^the report was not JSON; no file was written$/)
+    assert.equal(renames.length, 1)
+    assert.deepEqual(removed, ['/t.tmp', '/t.tmp', '/t.tmp'])
   })
 
-  test('a report that cannot be written exits 1 and removes the temporary file', () => {
+  test('a report that cannot be written exits 1 and removes the temporary file', (t) => {
+    const errors = t.mock.method(console, 'error', () => {})
     const removed = []
     const failing = {
-      write: () => {},
-      mkdir: () => {},
+      read: () => '{}',
+      append: () => {},
       rename: () => {
         throw Object.assign(new Error('is a directory'), { code: 'EISDIR' })
       },
       remove: (path) => removed.push(path),
       print: () => {},
-      cwd: '/caller',
     }
-    assert.equal(writeJsonReport('out', { status: 0, stdout: '{}' }, failing), 1)
-    assert.equal(removed.length, 1)
-    assert.match(removed[0], /\.tmp$/)
+    assert.equal(finishJsonReport('/caller/out', '/caller/out.1.tmp', 0, failing), 1)
+    assert.deepEqual(removed, ['/caller/out.1.tmp'])
+    assert.equal(errors.mock.calls.at(-1).arguments[0], 'the report could not be written to /caller/out: EISDIR')
+  })
+
+  test('a report larger than any capture buffer is streamed to the file whole', (t) => {
+    t.mock.method(console, 'error', () => {})
+    const dir = mkdtempSync(join(tmpdir(), 'grimoire-json-report-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    // 80 strings of 1 MiB each: a valid JSON document of a little over 80 MiB, with no final LF.
+    const script = "const s = JSON.stringify('x'.repeat(1048576)); process.stdout.write('['); for (let i = 0; i < 80; i++) process.stdout.write((i ? ',' : '') + s); process.stdout.write(']')"
+    const status = runToJsonReport(process.execPath, ['-e', script], 'nested/report.json', { env: process.env, cwd: dir })
+    assert.equal(status, 0)
+    const item = JSON.stringify('x'.repeat(1048576))
+    const expected = createHash('sha256')
+    expected.update('[')
+    for (let i = 0; i < 80; i++) {
+      expected.update((i ? ',' : '') + item)
+    }
+    expected.update(']\n')
+    const written = readFileSync(join(dir, 'nested', 'report.json'))
+    assert.ok(written.length > 80 * 1024 * 1024)
+    assert.equal(createHash('sha256').update(written).digest('hex'), expected.digest('hex'))
+    assert.deepEqual(readdirSync(join(dir, 'nested')), ['report.json'])
+  })
+
+  test('a spawn error closes and removes the temporary file and is rethrown', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'grimoire-json-report-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    const closed = []
+    const failures = [
+      () => ({ error: Object.assign(new Error('spawn docker ENOENT'), { code: 'ENOENT' }) }),
+      () => {
+        throw Object.assign(new Error('invalid argument'), { code: 'ERR_INVALID_ARG_VALUE' })
+      },
+    ]
+    for (const spawn of failures) {
+      assert.throws(
+        () => runToJsonReport('docker', [], 'report.json', { env: process.env, cwd: dir, spawn, close: (fd) => closed.push(closeSync(fd)) }),
+        /ENOENT|invalid argument/,
+      )
+      assert.deepEqual(readdirSync(dir), [])
+    }
+    assert.equal(closed.length, 2)
+  })
+
+  test('a temporary file that cannot be opened exits 1 and runs nothing', (t) => {
+    const errors = t.mock.method(console, 'error', () => {})
+    const spawned = []
+    const status = runToJsonReport('docker', [], 'report.json', {
+      cwd: '/caller',
+      mkdir: () => {},
+      open: () => {
+        throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
+      },
+      spawn: (...args) => spawned.push(args),
+    })
+    assert.equal(status, 1)
+    assert.deepEqual(spawned, [])
+    assert.equal(errors.mock.calls.at(-1).arguments[0], 'the report could not be written to /caller/report.json: EACCES')
+  })
+
+  test('a report whose directory cannot be created exits 1 and runs nothing', (t) => {
+    const errors = t.mock.method(console, 'error', () => {})
+    const dir = mkdtempSync(join(tmpdir(), 'grimoire-json-report-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    writeFileSync(join(dir, 'blocker'), '')
+    const spawned = []
+    const status = runToJsonReport('docker', ['compose'], 'blocker/sub/report.json', {
+      env: process.env,
+      cwd: dir,
+      spawn: (...args) => spawned.push(args),
+    })
+    assert.equal(status, 1)
+    assert.deepEqual(spawned, [])
+    assert.match(errors.mock.calls.at(-1).arguments[0], /^the report could not be written to .*blocker\/sub\/report\.json: ENOTDIR$/)
   })
 
   test('the configuration check keeps one web instance and the worker in worker mode', () => {

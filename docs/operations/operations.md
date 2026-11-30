@@ -606,7 +606,7 @@ pnpm playtest:coverage --commander-catalog [--json <path>]
 
 - **Table mode** builds the same readiness and coverage as a playtest start of that user's four decks, with the same opponent checks. The summary names seats (`p1 (human)`, `p2 (ai)`, and so on) with their unsupported card counts, never decks.
 - **Catalog mode** covers every Oracle card whose stored Commander legality is `legal`.
-- **Output.** Without `--json`, the compact summary goes to standard output. With `--json <path>`, the container prints only the report JSON on standard output, the summary goes to standard error, and the wrapper writes the report to that host path. The container never writes a file.
+- **Output.** Without `--json`, the compact summary goes to standard output. With `--json <path>`, the container prints only the report JSON on standard output, the summary goes to standard error, and the wrapper streams the report into a temporary file beside that host path. It renames the file over the path only when the run succeeds and the file parses as JSON, so the catalog report (about 97 MB) arrives whole. A report too large to check as JSON in one string (about 512 MiB) is not written. A run interrupted with Ctrl+C can leave `<path>.<pid>.tmp` behind; delete it. The container never writes a file.
 
 | Exit Code | Meaning |
 | --- | --- |

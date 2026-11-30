@@ -80,6 +80,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
+  appendFileSync,
   closeSync,
   existsSync,
   lstatSync,
@@ -841,12 +842,12 @@ function childEnvironment() {
   return env
 }
 
-function run(command, args, { capture = false, captureStdout = false, allowFailure = false, env, binary = false } = {}) {
+function run(command, args, { capture = false, allowFailure = false, env, binary = false } = {}) {
   const result = spawnSync(command, args, {
     cwd: repositoryRoot,
     env: env ?? childEnvironment(),
     encoding: binary ? 'buffer' : 'utf8',
-    stdio: capture ? ['ignore', 'pipe', 'pipe'] : captureStdout ? ['ignore', 'pipe', 'inherit'] : 'inherit',
+    stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     maxBuffer: binary ? 16 * 1024 * 1024 * 1024 : 64 * 1024 * 1024,
   })
   if (result.error) {
@@ -1005,8 +1006,8 @@ export function catalogBootstrap({ force, noBuild }) {
 
 /**
  * catalog-sync, jobs, and the playtest commands: catalog-bootstrap's guards and image build,
- * then the one-shot run. With a JSON report path, the container's stdout is captured and
- * written to that host path when the run succeeds; the container itself never writes a file.
+ * then the one-shot run. With a JSON report path, the container's stdout is streamed into a file
+ * beside that host path and kept when the run succeeds; the container itself never writes a file.
  */
 export function oneShot(mode, { forward, noBuild, jsonPath }) {
   guardConfiguration()
@@ -1020,51 +1021,115 @@ export function oneShot(mode, { forward, noBuild, jsonPath }) {
     process.exitCode = result.status ?? 1
     return
   }
-  const result = compose(oneShotComposeArgs(mode, forward, { captureStdout: true }), { allowFailure: true, captureStdout: true })
-  process.exitCode = writeJsonReport(jsonPath, result)
+  process.exitCode = runToJsonReport(
+    'docker',
+    [...composeBase(activeProfile), ...oneShotComposeArgs(mode, forward, { captureStdout: true })],
+    jsonPath,
+    { env: { ...childEnvironment(), ...profileEnvironment(activeProfile) } },
+  )
 }
 
 /**
- * Writes a captured one-shot report to the host path and answers the exit code: the
- * container's code, or 1 when it succeeded but printed no JSON or the file could not be
- * written. A relative path resolves against the directory pnpm was run from. The report goes
- * to a temporary file beside the destination and is renamed over it, so a reader never sees a
- * partial report. A failed run writes no file and passes its stdout through.
+ * Runs a command whose stdout is a JSON report, streaming that stdout into a temporary file beside
+ * the host path instead of holding it in memory, so a report larger than any capture buffer arrives
+ * whole. A relative
+ * path resolves against the directory pnpm was run from. When the directory or the temporary file
+ * cannot be created, it prints why, runs nothing, and answers 1. Otherwise it answers
+ * `finishJsonReport`'s code.
  */
-export function writeJsonReport(
+export function runToJsonReport(
+  command,
+  args,
   jsonPath,
-  { status, stdout },
   {
-    write = writeFileSync,
+    env = childEnvironment(),
+    spawn = spawnSync,
     mkdir = mkdirSync,
+    open = openSync,
+    close = closeSync,
+    remove = (path) => rmSync(path, { force: true }),
+    cwd = process.env.INIT_CWD || process.cwd(),
+    finish = finishJsonReport,
+  } = {},
+) {
+  const target = resolve(cwd, jsonPath)
+  const temporary = `${target}.${process.pid}.tmp`
+  let descriptor
+  try {
+    mkdir(dirname(target), { recursive: true })
+    descriptor = open(temporary, 'w')
+  } catch (error) {
+    console.error(`the report could not be written to ${target}: ${error.code ?? error.message}`)
+    return 1
+  }
+  let result
+  try {
+    result = spawn(command, args, { cwd: repositoryRoot, env, stdio: ['ignore', descriptor, 'inherit'] })
+    if (result.error) {
+      throw result.error
+    }
+  } catch (error) {
+    close(descriptor)
+    remove(temporary)
+    throw error
+  }
+  close(descriptor)
+  return finish(target, temporary, result.status)
+}
+
+/**
+ * Keeps or discards a streamed one-shot report and answers the exit code: the container's code,
+ * or 1 when it succeeded but printed no JSON or the file could not be written. A successful
+ * report gains a final LF if it lacks one and is renamed over the host path, so a reader never sees
+ * a partial report. A failed run keeps no file and passes its stdout through. The report is read
+ * once as a string to check that it is JSON, so one too large for a string (about 512 MiB) is
+ * refused as unwritable.
+ */
+export function finishJsonReport(
+  target,
+  temporary,
+  status,
+  {
+    read = (path) => readFileSync(path, 'utf8'),
+    append = appendFileSync,
     rename = renameSync,
     remove = (path) => rmSync(path, { force: true }),
     print = (text) => process.stdout.write(text),
-    cwd = process.env.INIT_CWD || process.cwd(),
   } = {},
 ) {
-  if (status !== 0) {
-    if (stdout) {
-      print(stdout)
+  let kept = false
+  try {
+    if (status !== 0) {
+      let output = ''
+      try {
+        output = read(temporary)
+      } catch {
+        // A failed run's output is passed through when it can be read; its code still stands.
+      }
+      if (output) {
+        print(output)
+      }
+      return status ?? 1
     }
-    return status ?? 1
-  }
-  try {
-    JSON.parse(stdout)
-  } catch {
-    console.error('the report was not JSON; no file was written')
-    return 1
-  }
-  const target = resolve(cwd, jsonPath)
-  const temporary = `${target}.${process.pid}.tmp`
-  try {
-    mkdir(dirname(target), { recursive: true })
-    write(temporary, stdout.endsWith('\n') ? stdout : `${stdout}\n`)
+    const text = read(temporary)
+    try {
+      JSON.parse(text)
+    } catch {
+      console.error('the report was not JSON; no file was written')
+      return 1
+    }
+    if (!text.endsWith('\n')) {
+      append(temporary, '\n')
+    }
     rename(temporary, target)
+    kept = true
   } catch (error) {
-    remove(temporary)
     console.error(`the report could not be written to ${target}: ${error.code ?? error.message}`)
     return 1
+  } finally {
+    if (!kept) {
+      remove(temporary)
+    }
   }
   console.error(`report written to ${target}`)
   return 0
