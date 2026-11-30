@@ -23,10 +23,12 @@
     "rules:ingest": "node scripts/stack/stack.mjs rules-ingest",
     "banlist:ingest": "node scripts/stack/stack.mjs banlist-ingest",
     "playtest:coverage": "node scripts/stack/stack.mjs playtest-coverage",
+    "rules-coverage": "node scripts/rules-coverage/staple-coverage.mjs",
+    "check:rules-coverage": "node scripts/rules-coverage/staple-coverage.mjs check",
     "test:docs": "node --test scripts/check_docs.test.mjs",
     "test:openspec-governance": "node --test scripts/check_openspec_governance.test.mjs",
     "test:naming": "node --test scripts/check_naming.test.mjs",
-    "test:scripts": "node --test scripts/stack/stack.test.mjs scripts/stack/restart-gates.test.mjs scripts/stack/undefined-identifiers.test.mjs scripts/perf/lib/admission.test.mjs scripts/perf/lib/docker.test.mjs scripts/perf/lib/explain.test.mjs scripts/perf/lib/limits.test.mjs scripts/perf/lib/stats.test.mjs scripts/perf/collection/collection-perf.test.mjs scripts/perf/decks/decks-perf.test.mjs scripts/perf/analytics/analytics-perf.test.mjs scripts/perf/playtest/playtest-perf.test.mjs scripts/operations-evidence/operations-evidence.test.mjs"
+    "test:scripts": "node --test scripts/stack/stack.test.mjs scripts/stack/restart-gates.test.mjs scripts/stack/undefined-identifiers.test.mjs scripts/perf/lib/admission.test.mjs scripts/perf/lib/docker.test.mjs scripts/perf/lib/explain.test.mjs scripts/perf/lib/limits.test.mjs scripts/perf/lib/stats.test.mjs scripts/perf/collection/collection-perf.test.mjs scripts/perf/decks/decks-perf.test.mjs scripts/perf/analytics/analytics-perf.test.mjs scripts/perf/playtest/playtest-perf.test.mjs scripts/operations-evidence/operations-evidence.test.mjs scripts/rules-coverage/staple-coverage.test.mjs"
   },
   "devDependencies": {
     "@fission-ai/openspec": "1.4.1"

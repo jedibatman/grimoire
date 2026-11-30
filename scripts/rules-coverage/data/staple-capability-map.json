@@ -1,0 +1,2939 @@
+{
+  "schema": "staple-capability-map-v1",
+  "staples": [
+    {
+      "oracleId": "6ad8011d-3471-4369-9d68-b264cc027487",
+      "name": "Sol Ring",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "0bc7f093-bef0-4f1a-852c-4b75ebf54838",
+      "name": "Arcane Signet",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "b1544f21-7e98-461b-aed5-e748b0168c52",
+      "name": "Swords to Plowshares",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "cc187110-1148-4090-bbb8-e205694a39f5",
+      "name": "Counterspell",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "d683d985-9888-4d21-8b5f-69e69ce4a03b",
+      "name": "Path to Exile",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.pending-decisions"
+      ],
+      "note": "Needs absent capabilities. The other player's optional land search is a mid-resolution choice; the exiled creature may be a commander."
+    },
+    {
+      "oracleId": "8b755881-a72d-4e21-a369-d2924eb4585a",
+      "name": "Cultivate",
+      "supported": false,
+      "requires": [
+        "cap.tutor-to-hand"
+      ],
+      "note": "Needs absent capabilities. Two basics split between battlefield tapped and hand, a variant of the search record; the reveal is informational."
+    },
+    {
+      "oracleId": "4c0a0448-b9d6-43a0-8549-64066dac63f0",
+      "name": "Talisman of Dominance",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "7a2484a9-04fd-41a0-8224-610c1c07ed10",
+      "name": "Blasphemous Act",
+      "supported": false,
+      "requires": [
+        "cap.computed-amounts",
+        "cap.general-cost-reduction",
+        "cap.general-sweepers"
+      ],
+      "note": "Needs absent capabilities. Cost reduction counted from creatures on the battlefield; a fixed-damage sweeper beyond today's creature-count form. Deaths are by lethal damage, which the present state-based zone choice covers."
+    },
+    {
+      "oracleId": "495e52e6-4c2b-4574-9474-eadbdcc8b4ac",
+      "name": "Farseek",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present. Land with listed subtypes, entering tapped."
+    },
+    {
+      "oracleId": "7735eeba-693b-47e2-bd51-414379cf1016",
+      "name": "Beast Within",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.target-model",
+        "cap.tokens"
+      ],
+      "note": "Needs absent capabilities. Any permanent as a destroy target is outside the fixed kinds; the token goes to the destroyed permanent's controller."
+    },
+    {
+      "oracleId": "78826359-fe63-44ad-adc4-a17ffcd710e4",
+      "name": "Nature's Lore",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "24882fa2-3fe9-4c1b-aa3d-0e6488b9db27",
+      "name": "Heroic Intervention",
+      "supported": false,
+      "requires": [
+        "cap.hexproof-and-ward",
+        "cap.until-end-of-turn-effects"
+      ],
+      "note": "Needs absent capabilities. Keyword grant until end of turn over every permanent you control."
+    },
+    {
+      "oracleId": "ac10d218-f9a6-4058-9cda-a15ca1b0b7b5",
+      "name": "Assassin's Trophy",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.pending-decisions",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. A permanent an opponent controls is outside the fixed kinds; the other player's optional search is a mid-resolution choice."
+    },
+    {
+      "oracleId": "8539f295-5d58-4436-a73a-b9277c4c7795",
+      "name": "Rampant Growth",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "07a0cba9-8768-4fd9-a3d5-b0f83b4bf8e8",
+      "name": "Chaos Warp",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-replacement",
+        "cap.library-placement",
+        "cap.put-onto-battlefield",
+        "cap.reveal-from-library",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Any permanent as a target; shuffling it into its owner's library, which for a commander is the 903.9b replacement; then a top-card reveal that may put a permanent card onto the battlefield. Replaces the earlier placeholder."
+    },
+    {
+      "oracleId": "234a734b-ba28-4f1b-9d01-3c3e7d516590",
+      "name": "An Offer You Can't Refuse",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.sacrifice-self-mana-cost",
+        "cap.target-model",
+        "cap.tokens"
+      ],
+      "note": "Needs absent capabilities. Noncreature spell filter; a countered planeswalker or Background commander needs the zone choice; Treasure tokens."
+    },
+    {
+      "oracleId": "14d2979d-5728-42d7-a027-0eb1f754655d",
+      "name": "Talisman of Creativity",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "1d9aeaaa-66f6-41cb-9bac-162d6fd8662c",
+      "name": "Talisman of Indulgence",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "00e35322-1a9a-41e3-9ce1-359c8eaa3bc7",
+      "name": "Talisman of Progress",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "53f7c868-b03e-4fc2-8dcf-a75bbfa3272b",
+      "name": "Dark Ritual",
+      "supported": false,
+      "requires": [
+        "cap.mana-from-effects"
+      ],
+      "note": "Needs absent capabilities. A ritual adds mana on resolution."
+    },
+    {
+      "oracleId": "d3a0b660-358c-41bd-9cd2-41fbf3491b1a",
+      "name": "Birds of Paradise",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "b693c3de-2eaf-4850-b405-e79d00adefda",
+      "name": "Talisman of Hierarchy",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "c8b143ad-43ec-4e0d-a440-e348daa31391",
+      "name": "Swiftfoot Boots",
+      "supported": false,
+      "requires": [
+        "cap.equipment",
+        "cap.haste",
+        "cap.hexproof-and-ward"
+      ],
+      "note": "Needs absent capabilities. The keyword grant to the equipped creature reuses today's attachment modifier path."
+    },
+    {
+      "oracleId": "7d881c57-0bd9-4c57-aa4a-b10808b86143",
+      "name": "Dimir Signet",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "c8de43a3-ebd3-4000-b343-a6ffed11d34d",
+      "name": "Ignoble Hierarch",
+      "supported": false,
+      "requires": [
+        "cap.trigger-system",
+        "cap.until-end-of-turn-effects"
+      ],
+      "note": "Needs absent capabilities. Exalted is an attacks-alone trigger with an until-end-of-turn pump."
+    },
+    {
+      "oracleId": "1b882a0e-0ede-4d1a-bd1a-9b7cffbcde8e",
+      "name": "Three Visits",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "ad09b3c3-c8e7-481c-8c45-e7f234935117",
+      "name": "Anguished Unmaking",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "1593ea18-2f2f-4ab4-83fb-6ccc0bec8a90",
+      "name": "Kodama's Reach",
+      "supported": false,
+      "requires": [
+        "cap.tutor-to-hand"
+      ],
+      "note": "Needs absent capabilities. Same shape as Cultivate."
+    },
+    {
+      "oracleId": "ca204b66-8d0c-431a-8d34-282f7c2d17da",
+      "name": "Lightning Greaves",
+      "supported": false,
+      "requires": [
+        "cap.equipment",
+        "cap.haste",
+        "cap.hexproof-and-ward"
+      ],
+      "note": "Needs absent capabilities. Shroud belongs to cap.hexproof-and-ward; zero equip cost."
+    },
+    {
+      "oracleId": "53236dd7-845a-444c-96d5-f41ed7325d8f",
+      "name": "Rhystic Study",
+      "supported": false,
+      "requires": [
+        "cap.trigger-system",
+        "cap.unless-pays-choices"
+      ],
+      "note": "Needs absent capabilities. Listens for an opponent casting; punisher payment."
+    },
+    {
+      "oracleId": "6c326439-5620-4ec6-a56a-fe9c3d5d2a46",
+      "name": "Talisman of Conviction",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "2fda4fe7-8b0c-489c-a000-6d358e614e34",
+      "name": "Izzet Signet",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "3adb7681-977f-4a32-9ec8-51481b958268",
+      "name": "Rakdos Signet",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "ab1cc360-b9de-48d9-9983-4dfe4a7d2a37",
+      "name": "Arcane Denial",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.delayed-triggers"
+      ],
+      "note": "Needs absent capabilities. Two next-upkeep delayed draws, one sized by the countered spell's controller."
+    },
+    {
+      "oracleId": "2679d0dd-ba30-4a1c-b6a0-b3ac6c790496",
+      "name": "Boros Charm",
+      "supported": false,
+      "requires": [
+        "cap.first-and-double-strike",
+        "cap.modal-spells",
+        "cap.planeswalkers",
+        "cap.until-end-of-turn-effects"
+      ],
+      "note": "Needs absent capabilities. Player-or-planeswalker damage target is outside the fixed kinds, and damage to a planeswalker needs planeswalkers; mass indestructible until end of turn."
+    },
+    {
+      "oracleId": "de3dcb5d-775a-479f-99f5-d1883ed9b1b5",
+      "name": "Orzhov Signet",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "3407fe41-fdd3-4119-8f70-4bc4590a379f",
+      "name": "Negate",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Noncreature spell filter; it can counter a planeswalker or Background commander."
+    },
+    {
+      "oracleId": "e018773f-95b3-49a3-9674-6f04ddef2092",
+      "name": "Azorius Signet",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "a044474a-cd72-4e9d-bd8d-a08f2de9cdc0",
+      "name": "Reanimate",
+      "supported": false,
+      "requires": [
+        "cap.graveyard-recursion",
+        "cap.life-gain-and-loss-effects"
+      ],
+      "note": "Needs absent capabilities. From any graveyard onto your battlefield; life loss counted by mana value is a counted life change."
+    },
+    {
+      "oracleId": "d75b9c82-1b49-4c3e-a1b5-aeef57d6644b",
+      "name": "Cyclonic Rift",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.bounce",
+        "cap.commander-zone-replacement",
+        "cap.general-sweepers",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Controller-relation filter on the bounce target; overload is an alternative cost that makes it a mass bounce; a returned commander needs the 903.9b replacement."
+    },
+    {
+      "oracleId": "68954295-54e3-4303-a6bc-fc4547a4e3a3",
+      "name": "Llanowar Elves",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "95560508-7ac9-4be9-8a3f-3c7d5b52807b",
+      "name": "Fellwar Stone",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "1b388371-f9ef-45b4-82a3-ca20a8cd7807",
+      "name": "Dovin's Veto",
+      "supported": false,
+      "requires": [
+        "cap.cant-be-countered",
+        "cap.commander-zone-choice-any-cause",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Uncounterable, with a noncreature counter target."
+    },
+    {
+      "oracleId": "acfa77fd-3610-4f12-9c3c-bd860ce91700",
+      "name": "Rhythm of the Wild",
+      "supported": false,
+      "requires": [
+        "cap.ability-granting",
+        "cap.as-enters-choices",
+        "cap.cant-be-countered",
+        "cap.counters",
+        "cap.haste"
+      ],
+      "note": "Needs absent capabilities. Makes your creature spells uncounterable; granted riot's counter-or-haste choice is an as-enters choice."
+    },
+    {
+      "oracleId": "a6f38908-aa4f-4f99-a28e-85d11dab52e4",
+      "name": "Ruinous Ultimatum",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.general-sweepers"
+      ],
+      "note": "Needs absent capabilities. Mass destroy of nonland permanents opponents control."
+    },
+    {
+      "oracleId": "8ddfc283-c9b4-41a5-af88-cf0068e986cc",
+      "name": "Swan Song",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.target-model",
+        "cap.tokens"
+      ],
+      "note": "Needs absent capabilities. Spell-type filter on the counter target (an enchantment spell may be a Background commander); flying token."
+    },
+    {
+      "oracleId": "6257c2fd-005f-41e3-8a72-af76df1eb134",
+      "name": "Terminate",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause"
+      ],
+      "note": "Needs absent capabilities. Fits today's destroy target, but the destroyed creature may be a commander; the no-regeneration clause has no effect today."
+    },
+    {
+      "oracleId": "34bcc217-dd91-45a0-90d7-a94d02f1f317",
+      "name": "Growth Spiral",
+      "supported": false,
+      "requires": [
+        "cap.put-onto-battlefield"
+      ],
+      "note": "Needs absent capabilities. Putting a land from hand onto the battlefield is not a land play."
+    },
+    {
+      "oracleId": "afaef788-34d1-460b-b884-9d7ae6ddeb18",
+      "name": "Toxic Deluge",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.until-end-of-turn-effects",
+        "cap.x-costs"
+      ],
+      "note": "Needs absent capabilities. Additional cost of X life and a mass X-sized shrink for the turn; deaths are by zero toughness, which the present state-based zone choice covers."
+    },
+    {
+      "oracleId": "82004860-e589-4e38-8d61-8c0210e4ea39",
+      "name": "Demonic Tutor",
+      "supported": false,
+      "requires": [
+        "cap.tutor-to-hand"
+      ],
+      "note": "Needs absent capabilities."
+    },
+    {
+      "oracleId": "36cd2364-d113-47d1-b2c4-b088d9eb88dd",
+      "name": "Brainstorm",
+      "supported": false,
+      "requires": [
+        "cap.library-placement"
+      ],
+      "note": "Needs absent capabilities. Puts cards from hand on top in a chosen order."
+    },
+    {
+      "oracleId": "9965d9c5-2ebf-4a6c-930e-55c5890979be",
+      "name": "Thought Vessel",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "713f16db-95ec-479e-a48c-7a69f7668d7f",
+      "name": "Void Rend",
+      "supported": false,
+      "requires": [
+        "cap.cant-be-countered",
+        "cap.commander-zone-choice-any-cause"
+      ],
+      "note": "Needs absent capabilities. Nonland permanent is already a fixed target kind, so no target model."
+    },
+    {
+      "oracleId": "fae37e28-e137-4177-b973-fa8b4dd8f409",
+      "name": "Generous Gift",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.target-model",
+        "cap.tokens"
+      ],
+      "note": "Needs absent capabilities. Same shape as Beast Within."
+    },
+    {
+      "oracleId": "98aa9424-5912-4bd6-9300-b3972a31d8af",
+      "name": "Noble Hierarch",
+      "supported": false,
+      "requires": [
+        "cap.trigger-system",
+        "cap.until-end-of-turn-effects"
+      ],
+      "note": "Needs absent capabilities. Exalted, as for Ignoble Hierarch."
+    },
+    {
+      "oracleId": "153376c9-dffd-458c-8ce3-a4c8269bc4e9",
+      "name": "Smothering Tithe",
+      "supported": false,
+      "requires": [
+        "cap.sacrifice-self-mana-cost",
+        "cap.tokens",
+        "cap.trigger-system",
+        "cap.unless-pays-choices"
+      ],
+      "note": "Needs absent capabilities. Listens for an opponent drawing; punisher payment; Treasure."
+    },
+    {
+      "oracleId": "41c84665-1f99-40ab-aaca-1188649eb263",
+      "name": "Boros Signet",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "d09c9cba-fdd2-479b-ad5d-d05181c3e3f9",
+      "name": "Fierce Guardianship",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.commander-zone-choice-any-cause",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Free cast while you control a commander is an alternative cost; noncreature spell filter."
+    },
+    {
+      "oracleId": "ae120613-97d6-4393-b39d-c3e6c076f5d6",
+      "name": "Deflecting Swat",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.change-targets"
+      ],
+      "note": "Needs absent capabilities. Free-cast alternative cost; redirecting a spell or ability."
+    },
+    {
+      "oracleId": "e68dc47c-692f-4420-9799-eee104017273",
+      "name": "Temur Ascendancy",
+      "supported": false,
+      "requires": [
+        "cap.ability-granting",
+        "cap.haste",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Static haste grant; listens for big creatures entering."
+    },
+    {
+      "oracleId": "9b271430-f53d-42d6-a547-2f286dd9bcb6",
+      "name": "Putrefy",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Artifact-or-creature filter is outside the fixed kinds."
+    },
+    {
+      "oracleId": "bf418a2f-e639-4e52-9cad-5a0713a1829b",
+      "name": "Morophon, the Boundless",
+      "supported": false,
+      "requires": [
+        "cap.as-enters-choices",
+        "cap.general-cost-reduction",
+        "cap.static-anthems"
+      ],
+      "note": "Needs absent capabilities. Changeling needs creature types as a closed set; the chosen type feeds a colored-mana reduction and an anthem."
+    },
+    {
+      "oracleId": "5e62b51d-faec-4aa0-9504-cf2c282d08ea",
+      "name": "Rakdos Charm",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.creature-sourced-damage",
+        "cap.modal-spells"
+      ],
+      "note": "Needs absent capabilities. Graveyard exile reuses today's record as a mode; the artifact target is a fixed kind; each creature damaging its controller has creatures as sources."
+    },
+    {
+      "oracleId": "5def9f38-0a0b-4e8d-9f9d-29dcb46520b4",
+      "name": "Esper Sentinel",
+      "supported": false,
+      "requires": [
+        "cap.computed-amounts",
+        "cap.trigger-system",
+        "cap.unless-pays-choices"
+      ],
+      "note": "Needs absent capabilities. First noncreature spell each turn is a trigger condition; the payment is the creature's power."
+    },
+    {
+      "oracleId": "6b2e6a51-b9e6-4848-b7d7-98f02f2b897f",
+      "name": "Leyline of the Guildpact",
+      "supported": false,
+      "requires": [
+        "cap.color-changing",
+        "cap.mana-cost-symbols",
+        "cap.opening-hand-actions",
+        "cap.type-changing"
+      ],
+      "note": "Needs absent capabilities. Hybrid cost; opening-hand start; all colors and every basic land type."
+    },
+    {
+      "oracleId": "16e015b2-f8a3-4b1a-80be-58a8f5fb5e8c",
+      "name": "Frantic Search",
+      "supported": false,
+      "requires": [
+        "cap.discard-effects",
+        "cap.tap-untap-effects"
+      ],
+      "note": "Needs absent capabilities. Untaps up to three lands chosen on resolution. The lands to untap are chosen on resolution, as for Snap."
+    },
+    {
+      "oracleId": "37688720-03de-4eca-a82d-a0afe8d58adc",
+      "name": "Baleful Strix",
+      "supported": false,
+      "requires": [
+        "cap.deathtouch"
+      ],
+      "note": "Needs absent capabilities."
+    },
+    {
+      "oracleId": "e4625704-1d52-44e4-804f-2f45644d76ac",
+      "name": "Muldrotha, the Gravetide",
+      "supported": false,
+      "requires": [
+        "cap.play-from-graveyard"
+      ],
+      "note": "Needs absent capabilities. Per-turn allowance to play one card of each permanent type from the graveyard. Replaces the earlier placeholder."
+    },
+    {
+      "oracleId": "3127ae9b-a7a7-43ec-89d7-688f8445b33d",
+      "name": "Garruk's Uprising",
+      "supported": false,
+      "requires": [
+        "cap.ability-granting",
+        "cap.trample",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. The entry draw has an intervening-if condition, which needs the trigger system."
+    },
+    {
+      "oracleId": "b01d61cc-9844-4191-86a0-f2db6d42d6e5",
+      "name": "Damn",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.commander-zone-choice-any-cause"
+      ],
+      "note": "Needs absent capabilities. Overload turns the creature destroy into destroy all creatures."
+    },
+    {
+      "oracleId": "5825997b-10d7-4a36-972c-a80ddd90b8ed",
+      "name": "Feed the Swarm",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.life-gain-and-loss-effects",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Filter of an opponent's creature or enchantment; life loss counted by mana value."
+    },
+    {
+      "oracleId": "8a52f3c0-2552-4425-b2e3-5496eb2232a7",
+      "name": "Mystic Remora",
+      "supported": false,
+      "requires": [
+        "cap.computed-amounts",
+        "cap.counters",
+        "cap.phase-and-step-triggers",
+        "cap.resolution-payments",
+        "cap.unless-pays-choices"
+      ],
+      "note": "Needs absent capabilities. Cumulative upkeep adds an age counter, then the controller decides on resolution whether to pay mana for each counter or give up the enchantment, which is a resolution payment rather than a typed cost; opponents' noncreature spells meet a punisher payment. Its self-sacrifice cannot hit a commander. The payment grows with the number of age counters, a computed amount, as for Esper Sentinel."
+    },
+    {
+      "oracleId": "4c3ad545-b375-44a7-a24e-58baacc4e4b6",
+      "name": "Annie Joins Up",
+      "supported": false,
+      "requires": [
+        "cap.planeswalkers",
+        "cap.target-model",
+        "cap.trigger-doubling"
+      ],
+      "note": "Needs absent capabilities. Own entry trigger dealing damage to an opponent's creature or planeswalker; damage to a planeswalker needs planeswalkers; doubles legendary creatures' triggers."
+    },
+    {
+      "oracleId": "ea9709b6-4c37-4d5a-b04d-cd4c42e4f9dd",
+      "name": "Propaganda",
+      "supported": false,
+      "requires": [
+        "cap.attack-taxes"
+      ],
+      "note": "Needs absent capabilities."
+    },
+    {
+      "oracleId": "c97361b5-af16-4a7b-af85-a429dbaf4ad2",
+      "name": "Mind Stone",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present. The self-sacrifice cannot hit a commander."
+    },
+    {
+      "oracleId": "3d6fa57a-aa53-4b5c-b8af-a7612c823117",
+      "name": "Faithless Looting",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.discard-effects",
+        "cap.play-from-graveyard"
+      ],
+      "note": "Needs absent capabilities. Flashback casts from the graveyard for an alternative cost, then exiles the card."
+    },
+    {
+      "oracleId": "3f3b2c10-21f8-4e13-be83-4ef3fa36e123",
+      "name": "Elvish Mystic",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "0456ec64-2c81-4763-a352-8ff64a4c3d6b",
+      "name": "Deadly Rollick",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.commander-zone-choice-any-cause"
+      ],
+      "note": "Needs absent capabilities. Free cast while you control a commander."
+    },
+    {
+      "oracleId": "fec77e0a-433e-4d32-9260-e26a37f6ad23",
+      "name": "Timeless Lotus",
+      "supported": false,
+      "requires": [
+        "cap.enters-tapped-permanents"
+      ],
+      "note": "Needs absent capabilities. Today's enters-tapped path applies to lands only."
+    },
+    {
+      "oracleId": "ee579a32-a048-4335-b966-231ba731cdea",
+      "name": "Phyrexian Arena",
+      "supported": false,
+      "requires": [
+        "cap.phase-and-step-triggers"
+      ],
+      "note": "Needs absent capabilities. Upkeep trigger; the controller's fixed life loss is part of fixed draw."
+    },
+    {
+      "oracleId": "3233af43-7826-4895-b67e-03c6102c2cd5",
+      "name": "Kutzil, Malamet Exemplar",
+      "supported": false,
+      "requires": [
+        "cap.layer-system",
+        "cap.restrictions",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Opponents can't cast on your turn; the trigger compares power with base power, which needs computed characteristics."
+    },
+    {
+      "oracleId": "3567c3c8-b3c7-45b7-935b-b1fdbc973720",
+      "name": "Vandalblast",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.commander-zone-choice-any-cause",
+        "cap.general-sweepers",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Artifact you don't control filter; overload makes it a mass destroy."
+    },
+    {
+      "oracleId": "bd16434d-55ea-4c5a-a9ef-752971a4af16",
+      "name": "Despark",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Permanent with a mana-value floor as an exile target."
+    },
+    {
+      "oracleId": "135cc078-1c45-465e-b0b9-7168c89f56f4",
+      "name": "Lotho, Corrupt Shirriff",
+      "supported": false,
+      "requires": [
+        "cap.sacrifice-self-mana-cost",
+        "cap.tokens",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Second-spell-each-turn trigger; Treasure."
+    },
+    {
+      "oracleId": "74d3277a-38e5-4732-afed-084a56148f20",
+      "name": "Mana Drain",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.computed-amounts",
+        "cap.delayed-triggers",
+        "cap.mana-from-effects"
+      ],
+      "note": "Needs absent capabilities. Delayed trigger at your next main phase adds mana equal to the countered spell's mana value."
+    },
+    {
+      "oracleId": "0fd114c4-092b-4e28-b0dc-ef529f3bc73e",
+      "name": "Jeska's Will",
+      "supported": false,
+      "requires": [
+        "cap.computed-amounts",
+        "cap.mana-from-effects",
+        "cap.modal-spells",
+        "cap.play-from-exile"
+      ],
+      "note": "Needs absent capabilities. Both modes when you control a commander; mana counted from the opponent's hand; impulse draw."
+    },
+    {
+      "oracleId": "0230de18-8d15-4cfa-9d42-7ccddd9f9570",
+      "name": "Supreme Verdict",
+      "supported": false,
+      "requires": [
+        "cap.cant-be-countered",
+        "cap.commander-zone-choice-any-cause"
+      ],
+      "note": "Needs absent capabilities. Uncounterable destroy-all-creatures."
+    },
+    {
+      "oracleId": "42b8aa14-10bc-4bd6-88d9-4bb287eadd19",
+      "name": "Talisman of Resilience",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "5674f6ae-ed5d-441e-a534-b5dd415165fd",
+      "name": "Eerie Ultimatum",
+      "supported": false,
+      "requires": [
+        "cap.graveyard-recursion",
+        "cap.pending-decisions"
+      ],
+      "note": "Needs absent capabilities. Untargeted, any number with distinct names, chosen on resolution."
+    },
+    {
+      "oracleId": "ededbdae-d9dc-4206-9335-d7158f2d7700",
+      "name": "Vampiric Tutor",
+      "supported": false,
+      "requires": [
+        "cap.library-placement",
+        "cap.tutor-to-hand"
+      ],
+      "note": "Needs absent capabilities. Search for any card, then put it on top after shuffling."
+    },
+    {
+      "oracleId": "0d4ecdb1-ec90-497f-a7a4-1c68092b8757",
+      "name": "Teferi's Protection",
+      "supported": false,
+      "requires": [
+        "cap.life-change-locks",
+        "cap.phasing",
+        "cap.protection"
+      ],
+      "note": "Needs absent capabilities. Until-your-next-turn duration; player protection from everything; mass phasing; the spell exiles itself."
+    },
+    {
+      "oracleId": "e3afc704-220f-498f-9eaa-0821b17dc24c",
+      "name": "Sakura-Tribe Elder",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "30b24e8e-3b0e-4d8e-90f3-f66eb7c1858c",
+      "name": "Eternal Witness",
+      "supported": false,
+      "requires": [
+        "cap.graveyard-recursion"
+      ],
+      "note": "Needs absent capabilities. Own entry trigger returning a graveyard card to hand; the return is the graveyard-recursion effect."
+    },
+    {
+      "oracleId": "6467cbb7-1e4e-482d-a20f-6cb9fc0f1ad1",
+      "name": "Whirlwind of Thought",
+      "supported": false,
+      "requires": [
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities."
+    },
+    {
+      "oracleId": "65986c1b-8e51-4604-b685-d82fa7d1263a",
+      "name": "Skullclamp",
+      "supported": false,
+      "requires": [
+        "cap.equipment",
+        "cap.leaves-battlefield-triggers"
+      ],
+      "note": "Needs absent capabilities. The +1/-1 uses today's attachment modifier path; dies trigger of the equipped creature."
+    },
+    {
+      "oracleId": "65114758-9a75-43a7-96e8-0aa68faa6b24",
+      "name": "Isshin, Two Heavens as One",
+      "supported": false,
+      "requires": [
+        "cap.trigger-doubling"
+      ],
+      "note": "Needs absent capabilities. Doubles triggers caused by attacking creatures. Replaces the earlier placeholder."
+    },
+    {
+      "oracleId": "d2664f28-49e1-46f8-a863-b217e961a57c",
+      "name": "Black Market Connections",
+      "supported": false,
+      "requires": [
+        "cap.modal-spells",
+        "cap.phase-and-step-triggers",
+        "cap.sacrifice-self-mana-cost",
+        "cap.tokens"
+      ],
+      "note": "Needs absent capabilities. First-main-phase trigger with choose one or more; Treasure and a changeling token."
+    },
+    {
+      "oracleId": "0715e860-3b3b-4331-9718-207973e94fee",
+      "name": "Tatyova, Benthic Druid",
+      "supported": false,
+      "requires": [
+        "cap.life-gain-and-loss-effects",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Landfall trigger."
+    },
+    {
+      "oracleId": "7e6b9b59-cd68-4e3c-827b-38833c92d6eb",
+      "name": "Atraxa, Praetors' Voice",
+      "supported": false,
+      "requires": [
+        "cap.counters",
+        "cap.deathtouch",
+        "cap.lifelink",
+        "cap.phase-and-step-triggers"
+      ],
+      "note": "Needs absent capabilities. End-step proliferate choosing any number of permanents and players."
+    },
+    {
+      "oracleId": "92023a5d-a143-4950-a71b-d736e6b8e959",
+      "name": "Esika, God of the Tree // The Prismatic Bridge",
+      "supported": false,
+      "requires": [
+        "cap.ability-granting",
+        "cap.double-faced-cards",
+        "cap.phase-and-step-triggers",
+        "cap.put-onto-battlefield",
+        "cap.reveal-from-library"
+      ],
+      "note": "Needs absent capabilities. Modal double-faced card; grants vigilance and a mana ability to other legendary creatures; the back reveals until a creature or planeswalker card, and puts it onto the battlefield; the rest going to the bottom is part of the reveal."
+    },
+    {
+      "oracleId": "880fcf86-e6a9-482c-b91d-750f293127b2",
+      "name": "Miirym, Sentinel Wyrm",
+      "supported": false,
+      "requires": [
+        "cap.copying",
+        "cap.hexproof-and-ward"
+      ],
+      "note": "Needs absent capabilities. Token copy of an entering creature with legendary removed; the trigger listens to other creatures."
+    },
+    {
+      "oracleId": "bceecc64-96f1-4e7b-8904-0aef90377764",
+      "name": "Bedevil",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Artifact, creature, or planeswalker is not one of the fixed kinds; destroying a planeswalker is a type filter and needs no planeswalker rules."
+    },
+    {
+      "oracleId": "8c34b089-aad1-476e-958a-3077bf1bbb51",
+      "name": "Talisman of Curiosity",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "240e85d3-e495-4877-8609-4b4056c402f7",
+      "name": "Victimize",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.edicts",
+        "cap.graveyard-recursion",
+        "cap.multi-target"
+      ],
+      "note": "Needs absent capabilities. Two graveyard targets; the sacrifice is an edict on the controller, chosen on resolution, and may take a commander; the returned creatures enter tapped."
+    },
+    {
+      "oracleId": "70a6f08e-854d-4e2f-9d8c-c45ec3231157",
+      "name": "Faeburrow Elder",
+      "supported": false,
+      "requires": [
+        "cap.computed-amounts",
+        "cap.static-anthems"
+      ],
+      "note": "Needs absent capabilities. Counts colors among permanents for its own size and its mana amount."
+    },
+    {
+      "oracleId": "457af74a-02b3-4659-846d-63e482667f34",
+      "name": "Deadly Dispute",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.commander-zone-choice-any-cause",
+        "cap.sacrifice-outlets",
+        "cap.sacrifice-self-mana-cost",
+        "cap.tokens"
+      ],
+      "note": "Needs absent capabilities. Additional sacrifice cost of an artifact or creature, which may be a commander; makes a Treasure."
+    },
+    {
+      "oracleId": "069f6530-e65c-4d52-85f3-e0a2acd148c5",
+      "name": "Avacyn's Pilgrim",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "c5229c17-b7be-4b05-b683-f2277edc4849",
+      "name": "Enlightened Tutor",
+      "supported": false,
+      "requires": [
+        "cap.library-placement",
+        "cap.tutor-to-hand"
+      ],
+      "note": "Needs absent capabilities. The searched card goes on top of the library instead of into hand."
+    },
+    {
+      "oracleId": "9ae669dd-7e60-4649-b96e-35da28be641a",
+      "name": "Korvold, Fae-Cursed King",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.counters",
+        "cap.edicts",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. The enters-or-attacks trigger is an edict on its controller, who picks another permanent on resolution, possibly a commander; it also listens for sacrifices."
+    },
+    {
+      "oracleId": "15e5136e-ed15-49a8-b027-e09436673fb4",
+      "name": "Culling Ritual",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.computed-amounts",
+        "cap.general-sweepers",
+        "cap.mana-from-effects"
+      ],
+      "note": "Needs absent capabilities. Mass destroy scoped by mana value; mana counted by the permanents destroyed."
+    },
+    {
+      "oracleId": "02090581-61aa-4348-ad57-451be8ee91c2",
+      "name": "Ponder",
+      "supported": false,
+      "requires": [
+        "cap.library-manipulation"
+      ],
+      "note": "Needs absent capabilities. Reorders the top three with an optional shuffle."
+    },
+    {
+      "oracleId": "ad9b7fbc-61c8-43ee-a65c-99206fd1e4df",
+      "name": "Maelstrom Wanderer",
+      "supported": false,
+      "requires": [
+        "cap.ability-granting",
+        "cap.cast-during-resolution",
+        "cap.haste",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Cascade twice: a cast trigger that exiles until a cheaper nonland card and casts it free."
+    },
+    {
+      "oracleId": "87b22b09-4f6d-4bc5-9cfc-663e4c7c6981",
+      "name": "The Ur-Dragon",
+      "supported": false,
+      "requires": [
+        "cap.command-zone-abilities",
+        "cap.computed-amounts",
+        "cap.general-cost-reduction",
+        "cap.put-onto-battlefield",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Eminence reduction works from the command zone; the attack trigger draws a counted number and may put a permanent from hand onto the battlefield."
+    },
+    {
+      "oracleId": "e9319f13-1f2b-429c-9d61-e58a3cbec86a",
+      "name": "Goblin Anarchomancer",
+      "supported": false,
+      "requires": [
+        "cap.general-cost-reduction"
+      ],
+      "note": "Needs absent capabilities. Reduction scoped by spell color."
+    },
+    {
+      "oracleId": "05849bd6-8f38-4031-be2b-e2aa03beb8cc",
+      "name": "Pongify",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.tokens"
+      ],
+      "note": "Needs absent capabilities. The token goes to the destroyed creature's controller; the no-regeneration clause has no effect today."
+    },
+    {
+      "oracleId": "00c0543c-2a1f-4425-8283-4062d74a1637",
+      "name": "Solemn Simulacrum",
+      "supported": false,
+      "requires": [
+        "cap.leaves-battlefield-triggers"
+      ],
+      "note": "Needs absent capabilities. Entry trigger with an optional land search; optional draw on its own death."
+    },
+    {
+      "oracleId": "22f1a4a4-c423-4d1c-8775-0ed604a9fa51",
+      "name": "Deathrite Shaman",
+      "supported": false,
+      "requires": [
+        "cap.general-activated-abilities",
+        "cap.life-gain-and-loss-effects",
+        "cap.mana-cost-symbols",
+        "cap.mana-from-effects"
+      ],
+      "note": "Needs absent capabilities. Hybrid cost; the mana ability targets, so it is a non-mana ability adding mana; graveyard card targets by type; each opponent losing life is already in the life capability."
+    },
+    {
+      "oracleId": "a5cbd257-c836-493e-bb1a-76242619dea2",
+      "name": "Big Score",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.sacrifice-self-mana-cost",
+        "cap.tokens"
+      ],
+      "note": "Needs absent capabilities. Additional discard cost; two Treasures."
+    },
+    {
+      "oracleId": "f2ccc9e8-8e92-4f8c-8728-8c748630e0dd",
+      "name": "Talisman of Impulse",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "f9d3b046-0b95-4103-a630-4b3fb88bb60b",
+      "name": "Delighted Halfling",
+      "supported": false,
+      "requires": [
+        "cap.cant-be-countered"
+      ],
+      "note": "Needs absent capabilities. Restricted mana exists today; the rider makes the spell it pays for uncounterable."
+    },
+    {
+      "oracleId": "310f141c-7f37-4729-aed6-dd9c09db448d",
+      "name": "Blood Artist",
+      "supported": false,
+      "requires": [
+        "cap.leaves-battlefield-triggers",
+        "cap.life-gain-and-loss-effects"
+      ],
+      "note": "Needs absent capabilities. Dies trigger for itself or any creature, with a target player."
+    },
+    {
+      "oracleId": "490a8045-e160-4ccf-a05e-658ad2b7ac2d",
+      "name": "Jodah, the Unifier",
+      "supported": false,
+      "requires": [
+        "cap.cast-during-resolution",
+        "cap.computed-amounts",
+        "cap.static-anthems",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Anthem sized by a count of legendary creatures; cast trigger exiles until a qualifying card and casts it free."
+    },
+    {
+      "oracleId": "4709f11c-aef8-45ac-b2bf-e640c568dfac",
+      "name": "Mayhem Devil",
+      "supported": false,
+      "requires": [
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Listens for any player's sacrifice; it causes none."
+    },
+    {
+      "oracleId": "08becc07-28bc-4a2f-a6b0-28a2998d2f50",
+      "name": "Windfall",
+      "supported": false,
+      "requires": [
+        "cap.computed-amounts",
+        "cap.discard-effects",
+        "cap.player-group-scopes"
+      ],
+      "note": "Needs absent capabilities. Each player discards and draws; the draw amount is counted from the discards."
+    },
+    {
+      "oracleId": "f9db72dc-9a5b-48a4-a86e-7464d9a2166a",
+      "name": "Abrade",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.modal-spells"
+      ],
+      "note": "Needs absent capabilities. Creature and artifact targets are fixed kinds, so no target model."
+    },
+    {
+      "oracleId": "fb81f95c-70f8-4eb7-8d15-15d0ae23ec03",
+      "name": "Mystical Tutor",
+      "supported": false,
+      "requires": [
+        "cap.library-placement",
+        "cap.tutor-to-hand"
+      ],
+      "note": "Needs absent capabilities. The searched card goes on top of the library."
+    },
+    {
+      "oracleId": "bcc6eece-75ea-494c-b33a-d4477d504e0b",
+      "name": "Sink into Stupor // Soporific Springs",
+      "supported": false,
+      "requires": [
+        "cap.bounce",
+        "cap.commander-zone-replacement",
+        "cap.double-faced-cards",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Modal double-faced card; bounces a spell or an opponent's nonland permanent, a mixed filter; a bounced commander needs the hand replacement."
+    },
+    {
+      "oracleId": "b3a81bb1-cbd5-41a0-8dd4-faea06593f84",
+      "name": "Relic of Sauron",
+      "supported": false,
+      "requires": [
+        "cap.discard-effects",
+        "cap.general-activated-abilities"
+      ],
+      "note": "Needs absent capabilities. Two-mana combination mana ability; draw-then-discard ability is beyond today's simple ability effects."
+    },
+    {
+      "oracleId": "faa01ed1-ccfa-4e58-951f-cd81f9068027",
+      "name": "Mortify",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Creature-or-enchantment filter is not a fixed kind."
+    },
+    {
+      "oracleId": "f00e4df1-13fb-4514-8abb-92954068689a",
+      "name": "Tiamat",
+      "supported": false,
+      "requires": [
+        "cap.trigger-system",
+        "cap.tutor-to-hand"
+      ],
+      "note": "Needs absent capabilities. Intervening if-you-cast-it condition needs the trigger system; tutor for several distinct names."
+    },
+    {
+      "oracleId": "d209b948-9afb-4fd1-a961-72c87282878c",
+      "name": "Kenrith, the Returned King",
+      "supported": false,
+      "requires": [
+        "cap.counters",
+        "cap.general-activated-abilities",
+        "cap.graveyard-recursion",
+        "cap.haste",
+        "cap.life-gain-and-loss-effects",
+        "cap.trample",
+        "cap.until-end-of-turn-effects"
+      ],
+      "note": "Needs absent capabilities. Five activated abilities: mass keyword grant until end of turn, a counter, life gain, a target-player draw, and graveyard to battlefield."
+    },
+    {
+      "oracleId": "3ed41d2d-211b-4013-8562-8c64d54cc43a",
+      "name": "Ramos, Dragon Engine",
+      "supported": false,
+      "requires": [
+        "cap.computed-amounts",
+        "cap.cost-model",
+        "cap.counters",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Cast trigger adds counters counted by the spell's colors; mana ability with a remove-counters cost and a once-per-turn limit."
+    },
+    {
+      "oracleId": "4457ed35-7c10-48c8-9776-456485fdf070",
+      "name": "Lightning Bolt",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "fb777610-7562-4d9d-8497-62c562e6d7cb",
+      "name": "Sisay, Weatherlight Captain",
+      "supported": false,
+      "requires": [
+        "cap.computed-amounts",
+        "cap.general-activated-abilities",
+        "cap.put-onto-battlefield",
+        "cap.static-anthems"
+      ],
+      "note": "Needs absent capabilities. Own size counted from colors among other legendaries; searches for a legendary permanent card below its power and puts it onto the battlefield."
+    },
+    {
+      "oracleId": "a4d33e21-d3fe-4d5b-903c-b75e859d6f7f",
+      "name": "Elas il-Kor, Sadistic Pilgrim",
+      "supported": false,
+      "requires": [
+        "cap.deathtouch",
+        "cap.leaves-battlefield-triggers",
+        "cap.life-gain-and-loss-effects"
+      ],
+      "note": "Needs absent capabilities. Listens for other creatures entering and dying."
+    },
+    {
+      "oracleId": "20347559-95a9-4689-bb79-c5bb3809b719",
+      "name": "Elves of Deep Shadow",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "44503105-3e13-408d-a44f-37d503c61d72",
+      "name": "Simic Signet",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "e828b189-0e8f-43b8-b909-4c23e742e028",
+      "name": "Ghostly Prison",
+      "supported": false,
+      "requires": [
+        "cap.attack-taxes"
+      ],
+      "note": "Needs absent capabilities."
+    },
+    {
+      "oracleId": "1cf51f50-24e4-48d0-95b3-1dad3ffa4bf5",
+      "name": "Golgari Signet",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "1c747fe2-289e-492a-a846-aa77707e2dc3",
+      "name": "Abrupt Decay",
+      "supported": false,
+      "requires": [
+        "cap.cant-be-countered",
+        "cap.commander-zone-choice-any-cause",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Uncounterable; destroy filter by mana value."
+    },
+    {
+      "oracleId": "8dd6d060-d023-48a6-85cb-7a5521b6257b",
+      "name": "Revitalizing Repast // Old-Growth Grove",
+      "supported": false,
+      "requires": [
+        "cap.counters",
+        "cap.double-faced-cards",
+        "cap.mana-cost-symbols",
+        "cap.until-end-of-turn-effects"
+      ],
+      "note": "Needs absent capabilities. Modal double-faced card with a hybrid cost; counter plus indestructible until end of turn."
+    },
+    {
+      "oracleId": "7ffae8f8-3006-4969-a339-6d30678f87ea",
+      "name": "Night's Whisper",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "e8863518-0bfa-49c3-8c6e-6c9116a81051",
+      "name": "Worldly Tutor",
+      "supported": false,
+      "requires": [
+        "cap.library-placement",
+        "cap.tutor-to-hand"
+      ],
+      "note": "Needs absent capabilities. The searched card goes on top of the library."
+    },
+    {
+      "oracleId": "81f06f84-1580-43c0-89d5-08d34541a519",
+      "name": "Goblin Electromancer",
+      "supported": false,
+      "requires": [
+        "cap.general-cost-reduction"
+      ],
+      "note": "Needs absent capabilities. Today's scoped reduction covers only artifacts and Auras."
+    },
+    {
+      "oracleId": "4e183439-17d2-47ff-9d99-5e22821d91e3",
+      "name": "Flawless Maneuver",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.until-end-of-turn-effects"
+      ],
+      "note": "Needs absent capabilities. Free cast while you control a commander; mass indestructible until end of turn."
+    },
+    {
+      "oracleId": "23270e4a-a222-4ffb-a946-d0e20d665187",
+      "name": "Zacama, Primal Calamity",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.general-activated-abilities",
+        "cap.life-gain-and-loss-effects",
+        "cap.tap-untap-effects",
+        "cap.trample",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Intervening if-you-cast-it entry trigger untaps all your lands; artifact-or-enchantment destroy is not a fixed kind."
+    },
+    {
+      "oracleId": "2b76f9e9-cd28-4eaf-8674-215c34263f96",
+      "name": "Return of the Wildspeaker",
+      "supported": false,
+      "requires": [
+        "cap.computed-amounts",
+        "cap.modal-spells",
+        "cap.until-end-of-turn-effects"
+      ],
+      "note": "Needs absent capabilities. Draw counted from the greatest power; mass pump until end of turn scoped by subtype."
+    },
+    {
+      "oracleId": "0b67c4e2-f88b-4e01-85a1-9d5f5b8db13b",
+      "name": "Commander's Sphere",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present. The self-sacrifice cannot hit a commander."
+    },
+    {
+      "oracleId": "09cc8709-fe10-472a-b05c-e89f3523018d",
+      "name": "Austere Command",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.general-sweepers",
+        "cap.modal-spells"
+      ],
+      "note": "Needs absent capabilities. Choose two; sweepers scoped by type and mana value."
+    },
+    {
+      "oracleId": "d57a6b19-bd06-4b07-8ee1-0b45612ba9e4",
+      "name": "Veyran, Voice of Duality",
+      "supported": false,
+      "requires": [
+        "cap.trigger-doubling",
+        "cap.until-end-of-turn-effects"
+      ],
+      "note": "Needs absent capabilities. Listens for casts and copies without causing copies; doubles triggers from those events."
+    },
+    {
+      "oracleId": "ee81f37b-2a81-46d7-8d2f-9091123846c4",
+      "name": "Crackling Doom",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.edicts",
+        "cap.player-group-scopes"
+      ],
+      "note": "Needs absent capabilities. Damage to each opponent is a player-group scope; the edict is limited to the greatest-power creature."
+    },
+    {
+      "oracleId": "fadf984c-c224-432a-87b9-b34f929b8409",
+      "name": "Temur Battlecrier",
+      "supported": false,
+      "requires": [
+        "cap.computed-amounts",
+        "cap.general-cost-reduction"
+      ],
+      "note": "Needs absent capabilities. Turn-conditioned reduction counted from creatures with power 4 or greater."
+    },
+    {
+      "oracleId": "01546b7d-a233-4176-8843-d732074dc5b6",
+      "name": "Doubling Season",
+      "supported": false,
+      "requires": [
+        "cap.counters",
+        "cap.replacement-pipeline",
+        "cap.tokens"
+      ],
+      "note": "Needs absent capabilities. Token and counter doubling are replacement effects."
+    },
+    {
+      "oracleId": "a1f3da21-af6d-450e-bf0b-985d158418e6",
+      "name": "Hardened Scales",
+      "supported": false,
+      "requires": [
+        "cap.counters",
+        "cap.replacement-pipeline"
+      ],
+      "note": "Needs absent capabilities. Counter increase is a replacement effect."
+    },
+    {
+      "oracleId": "956381ba-6d37-4a8a-846c-bad79222dbee",
+      "name": "Force of Will",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.characteristic-model",
+        "cap.commander-zone-choice-any-cause"
+      ],
+      "note": "Needs absent capabilities. Alternative cost exiling a blue card needs card colors; a countered commander spell needs the zone choice."
+    },
+    {
+      "oracleId": "ab8d5f5c-1976-4f77-8ed2-8d28ee666741",
+      "name": "Tireless Provisioner",
+      "supported": false,
+      "requires": [
+        "cap.general-activated-abilities",
+        "cap.life-gain-and-loss-effects",
+        "cap.sacrifice-self-mana-cost",
+        "cap.tokens",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Landfall with a Food-or-Treasure choice on resolution; Food's life-gain ability is beyond today's simple abilities."
+    },
+    {
+      "oracleId": "06692cd9-ac2f-4a32-8fd1-043ba3c0fe71",
+      "name": "Rapid Hybridization",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.tokens"
+      ],
+      "note": "Needs absent capabilities. The token goes to the destroyed creature's controller."
+    },
+    {
+      "oracleId": "f0587c55-06c1-4930-a62e-668f37464ce9",
+      "name": "Jegantha, the Wellspring",
+      "supported": false,
+      "requires": [
+        "cap.companion",
+        "cap.mana-cost-symbols"
+      ],
+      "note": "Needs absent capabilities. Companion from outside the game; hybrid cost; mana that can't pay generic costs is a restriction variant."
+    },
+    {
+      "oracleId": "852657c0-18a4-4b28-b9ae-7728acdb5044",
+      "name": "Mirari's Wake",
+      "supported": false,
+      "requires": [
+        "cap.static-anthems",
+        "cap.triggered-mana-abilities"
+      ],
+      "note": "Needs absent capabilities."
+    },
+    {
+      "oracleId": "abbcb153-0763-44c6-964f-b4ff0eb64257",
+      "name": "Atraxa, Grand Unifier",
+      "supported": false,
+      "requires": [
+        "cap.characteristic-model",
+        "cap.deathtouch",
+        "cap.lifelink",
+        "cap.reveal-from-library"
+      ],
+      "note": "Needs absent capabilities. Entry trigger reveals ten and takes one card per card type, which needs card types as a closed set; the rest go to the bottom at random."
+    },
+    {
+      "oracleId": "610af0f7-b5e3-43fb-9d02-7c59bd99034c",
+      "name": "Tear Asunder",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.commander-zone-choice-any-cause",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Kicker; the unkicked artifact-or-enchantment exile is not a fixed kind."
+    },
+    {
+      "oracleId": "4eb813fd-2d5a-4b02-8193-662681ef4e7d",
+      "name": "Farewell",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.general-sweepers",
+        "cap.modal-spells"
+      ],
+      "note": "Needs absent capabilities. Choose one or more; mass exile by type and of all graveyards."
+    },
+    {
+      "oracleId": "3f31c423-d45c-4c3e-b7d4-ca125be0f92c",
+      "name": "Aragorn, the Uniter",
+      "supported": false,
+      "requires": [
+        "cap.library-manipulation",
+        "cap.tokens",
+        "cap.trigger-system",
+        "cap.until-end-of-turn-effects"
+      ],
+      "note": "Needs absent capabilities. Four cast triggers keyed on spell color; the opponent damage target is a fixed kind."
+    },
+    {
+      "oracleId": "ac641490-ca14-48d7-8cc4-b69ce984befa",
+      "name": "Preordain",
+      "supported": false,
+      "requires": [
+        "cap.library-manipulation"
+      ],
+      "note": "Needs absent capabilities. Scry 2."
+    },
+    {
+      "oracleId": "053a69d8-2b5e-4f14-8b02-ca405891dc4a",
+      "name": "Fell the Profane // Fell Mire",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.double-faced-cards",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Modal double-faced card; creature-or-planeswalker destroy is not a fixed kind and needs no planeswalker rules."
+    },
+    {
+      "oracleId": "fd949f82-fc10-4e37-8aa9-6c7569fe3c55",
+      "name": "Akroma's Will",
+      "supported": false,
+      "requires": [
+        "cap.first-and-double-strike",
+        "cap.lifelink",
+        "cap.modal-spells",
+        "cap.protection",
+        "cap.until-end-of-turn-effects"
+      ],
+      "note": "Needs absent capabilities. Mode count widens if you control a commander; mass keyword grants and protection from every color for the turn."
+    },
+    {
+      "oracleId": "e4fe33e7-b952-4152-8c83-81d948756d2f",
+      "name": "Sliver Hivelord",
+      "supported": false,
+      "requires": [
+        "cap.ability-granting"
+      ],
+      "note": "Needs absent capabilities. Grants indestructible to Slivers you control."
+    },
+    {
+      "oracleId": "365548fb-5acc-4a8a-b20b-26d28b7d029f",
+      "name": "Village Rites",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.commander-zone-choice-any-cause",
+        "cap.sacrifice-outlets"
+      ],
+      "note": "Needs absent capabilities. Additional sacrifice of a creature, which may be a commander."
+    },
+    {
+      "oracleId": "7514e401-7aa1-405d-9f7a-312b4e630cc2",
+      "name": "Etali, Primal Conqueror // Etali, Primal Sickness",
+      "supported": false,
+      "requires": [
+        "cap.cast-during-resolution",
+        "cap.counters",
+        "cap.double-faced-cards",
+        "cap.general-activated-abilities",
+        "cap.mana-cost-symbols",
+        "cap.player-group-scopes",
+        "cap.trample",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Transforming card with a Phyrexian activation cost; each player exiles until a nonland card and you cast them free; poison counters on the back face also need the poison loss check."
+    },
+    {
+      "oracleId": "713332c1-5bd8-400f-bfff-c1ca0697a043",
+      "name": "Opt",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present. Scry 1 and draw exist today."
+    },
+    {
+      "oracleId": "95b53836-18aa-451a-992d-2a111deeeab2",
+      "name": "Yarok, the Desecrated",
+      "supported": false,
+      "requires": [
+        "cap.deathtouch",
+        "cap.lifelink",
+        "cap.trigger-doubling"
+      ],
+      "note": "Needs absent capabilities. Doubles triggers caused by permanents entering."
+    },
+    {
+      "oracleId": "a145ff8c-5812-4bcb-bd16-9839dc25121d",
+      "name": "Storm-Kiln Artist",
+      "supported": false,
+      "requires": [
+        "cap.computed-amounts",
+        "cap.sacrifice-self-mana-cost",
+        "cap.static-anthems",
+        "cap.tokens",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Own power counted from artifacts; magecraft listens for casts and copies and makes a Treasure."
+    },
+    {
+      "oracleId": "99c2d3ef-e5b4-48cd-b3f5-de9b02c7c36a",
+      "name": "Ureni of the Unwritten",
+      "supported": false,
+      "requires": [
+        "cap.library-manipulation",
+        "cap.put-onto-battlefield",
+        "cap.trample",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Enters-or-attacks trigger looks at eight and may put a Dragon onto the battlefield."
+    },
+    {
+      "oracleId": "725880b2-1675-414f-b61b-cf6533797dbf",
+      "name": "Animar, Soul of Elements",
+      "supported": false,
+      "requires": [
+        "cap.computed-amounts",
+        "cap.counters",
+        "cap.general-cost-reduction",
+        "cap.protection",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Protection from colors needs object colors; reduction counted from its counters."
+    },
+    {
+      "oracleId": "a5e54d2b-aad8-4ddd-af4b-13668913762b",
+      "name": "The Gitrog Monster",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.deathtouch",
+        "cap.edicts",
+        "cap.extra-land-drops",
+        "cap.phase-and-step-triggers"
+      ],
+      "note": "Needs absent capabilities. Upkeep trigger in which the controller either sacrifices a land of their choice, an edict on themselves, or loses Gitrog, which may be a commander; it also listens for land cards reaching a graveyard."
+    },
+    {
+      "oracleId": "d36e0c9f-c025-4dfe-9644-9cad2461ce38",
+      "name": "Gruul Signet",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "4acb6612-54e8-428d-acb6-c7259a5ad6a8",
+      "name": "Eladamri's Call",
+      "supported": false,
+      "requires": [
+        "cap.tutor-to-hand"
+      ],
+      "note": "Needs absent capabilities."
+    },
+    {
+      "oracleId": "33666a98-812f-4892-9f8d-33e0cbecc340",
+      "name": "Niv-Mizzet, Parun",
+      "supported": false,
+      "requires": [
+        "cap.cant-be-countered",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Uncounterable; draw trigger and any-player cast trigger."
+    },
+    {
+      "oracleId": "04152e7a-969c-4858-841b-0a569a9fc1bf",
+      "name": "Professional Face-Breaker",
+      "supported": false,
+      "requires": [
+        "cap.general-activated-abilities",
+        "cap.menace",
+        "cap.play-from-exile",
+        "cap.sacrifice-outlets",
+        "cap.sacrifice-self-mana-cost",
+        "cap.tokens",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Combat damage trigger makes Treasure; sacrificing a Treasure as a cost gives impulse draw."
+    },
+    {
+      "oracleId": "da93264e-4e04-401a-9809-e4e1056cf604",
+      "name": "Inkshield",
+      "supported": false,
+      "requires": [
+        "cap.computed-amounts",
+        "cap.layer-system",
+        "cap.replacement-pipeline",
+        "cap.tokens"
+      ],
+      "note": "Needs absent capabilities. Prevention shield for this turn; tokens counted from damage prevented; the layer system carries the duration."
+    },
+    {
+      "oracleId": "f2fae95d-074b-4c0c-99cd-f9385a424c05",
+      "name": "Villainous Wealth",
+      "supported": false,
+      "requires": [
+        "cap.cast-during-resolution",
+        "cap.library-manipulation",
+        "cap.x-costs"
+      ],
+      "note": "Needs absent capabilities. X cards exiled from an opponent's library, then any number cast free."
+    },
+    {
+      "oracleId": "9a107e48-3d50-4941-95b1-10f2b29a4245",
+      "name": "Stroke of Midnight",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.tokens"
+      ],
+      "note": "Needs absent capabilities. Nonland permanent is already a fixed kind; the token goes to the destroyed permanent's controller."
+    },
+    {
+      "oracleId": "9242cd3e-1a71-4700-8182-9c1005616033",
+      "name": "Impact Tremors",
+      "supported": false,
+      "requires": [
+        "cap.player-group-scopes",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Listens for creatures you control entering; damage to each opponent is a player-group scope."
+    },
+    {
+      "oracleId": "5da7eea8-bb9e-47ce-a554-8a1ee058bd7a",
+      "name": "Beast Whisperer",
+      "supported": false,
+      "requires": [
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities."
+    },
+    {
+      "oracleId": "df317532-7d36-40fd-938f-e972749c8792",
+      "name": "Fyndhorn Elves",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "c8cbf0ec-ec98-4cb3-8068-60e92bbd740d",
+      "name": "Teval, the Balanced Scale",
+      "supported": false,
+      "requires": [
+        "cap.graveyard-recursion",
+        "cap.library-manipulation",
+        "cap.tokens",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Attack trigger mills and returns an untargeted land chosen on resolution; listens for cards leaving the graveyard."
+    },
+    {
+      "oracleId": "55e4d4b2-1bd8-4c29-a21a-c014a974b715",
+      "name": "The First Sliver",
+      "supported": false,
+      "requires": [
+        "cap.ability-granting",
+        "cap.cast-during-resolution",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Cascade on itself and granted to Sliver spells on the stack."
+    },
+    {
+      "oracleId": "c0d8fef4-65f4-4769-982d-b397d2b7e977",
+      "name": "Animate Dead",
+      "supported": false,
+      "requires": [
+        "cap.ability-granting",
+        "cap.commander-zone-choice-any-cause",
+        "cap.graveyard-recursion",
+        "cap.leaves-battlefield-triggers",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Aura cast targeting a graveyard card, swaps its own enchant ability, and makes the creature's controller sacrifice it when the Aura leaves."
+    },
+    {
+      "oracleId": "706ae742-1807-44b7-a4fa-f2e26f61519a",
+      "name": "Wild Growth",
+      "supported": false,
+      "requires": [
+        "cap.triggered-mana-abilities"
+      ],
+      "note": "Needs absent capabilities. Aura enchanting a land, a host variant of today's creature Auras."
+    },
+    {
+      "oracleId": "28b46183-c62f-47b1-9fee-3ba148202cab",
+      "name": "Crop Rotation",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.sacrifice-outlets"
+      ],
+      "note": "Needs absent capabilities. Additional sacrifice of a land; search for any land, a variant of today's land search."
+    },
+    {
+      "oracleId": "c7aecca5-2f67-4245-ab2d-e723d8b23a67",
+      "name": "Expressive Iteration",
+      "supported": false,
+      "requires": [
+        "cap.library-manipulation",
+        "cap.play-from-exile"
+      ],
+      "note": "Needs absent capabilities. Splits the top three among hand, bottom, and exile, then allows playing the exiled card this turn."
+    },
+    {
+      "oracleId": "6511f317-bd38-46d0-b800-7125a3f420da",
+      "name": "Aesi, Tyrant of Gyre Strait",
+      "supported": false,
+      "requires": [
+        "cap.extra-land-drops",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Landfall with an optional draw."
+    },
+    {
+      "oracleId": "da72a4bc-ce6f-4b72-bc66-2ee33cfa87df",
+      "name": "Jetmir, Nexus of Revels",
+      "supported": false,
+      "requires": [
+        "cap.ability-granting",
+        "cap.first-and-double-strike",
+        "cap.static-anthems",
+        "cap.trample"
+      ],
+      "note": "Needs absent capabilities. Anthems and keyword grants conditioned on creature count."
+    },
+    {
+      "oracleId": "a784481f-eccb-4112-bb38-04a659319660",
+      "name": "Pitiless Plunderer",
+      "supported": false,
+      "requires": [
+        "cap.leaves-battlefield-triggers",
+        "cap.sacrifice-self-mana-cost",
+        "cap.tokens"
+      ],
+      "note": "Needs absent capabilities. Dies trigger for other creatures makes Treasure."
+    },
+    {
+      "oracleId": "3268251a-8292-44f9-9267-c961b182f739",
+      "name": "Y'shtola, Night's Blessed",
+      "supported": false,
+      "requires": [
+        "cap.life-gain-and-loss-effects",
+        "cap.phase-and-step-triggers",
+        "cap.player-group-scopes"
+      ],
+      "note": "Needs absent capabilities. End-step condition on life lost this turn needs recorded life-loss events; damage to each opponent is a player-group scope."
+    },
+    {
+      "oracleId": "1cb0610b-a731-42c2-b93f-0a29f63cebf4",
+      "name": "Thrill of Possibility",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs"
+      ],
+      "note": "Needs absent capabilities. Additional discard cost."
+    },
+    {
+      "oracleId": "3ceb23f5-abb1-4569-a1e4-1eed9a9babcf",
+      "name": "Call the Spirit Dragons",
+      "supported": false,
+      "requires": [
+        "cap.ability-granting",
+        "cap.counters",
+        "cap.game-win-and-loss-effects",
+        "cap.phase-and-step-triggers"
+      ],
+      "note": "Needs absent capabilities. Upkeep counters chosen per color need object colors; the win clause is an effect that wins the game."
+    },
+    {
+      "oracleId": "826a0db6-195a-4697-9bd6-f544b279e3cf",
+      "name": "Betor, Kin to All",
+      "supported": false,
+      "requires": [
+        "cap.life-gain-and-loss-effects",
+        "cap.phase-and-step-triggers",
+        "cap.tap-untap-effects"
+      ],
+      "note": "Needs absent capabilities. End-step trigger with total-toughness thresholds; mass untap; half life rounded up is a counted life change."
+    },
+    {
+      "oracleId": "0f5a3a09-2f07-4774-9e0f-e99d9a444166",
+      "name": "Aurelia, the Warleader",
+      "supported": false,
+      "requires": [
+        "cap.extra-turns-and-phases",
+        "cap.haste",
+        "cap.tap-untap-effects",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. First-attack-each-turn trigger; mass untap; an extra combat phase."
+    },
+    {
+      "oracleId": "6fd5e591-fae8-4128-a4d3-a848c8a8ffda",
+      "name": "Fist of Suns",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs"
+      ],
+      "note": "Needs absent capabilities. Grants an alternative cost to every spell you cast."
+    },
+    {
+      "oracleId": "68639a3d-2192-4921-8298-c76bb0cd6b02",
+      "name": "Moldervine Reclamation",
+      "supported": false,
+      "requires": [
+        "cap.leaves-battlefield-triggers",
+        "cap.life-gain-and-loss-effects"
+      ],
+      "note": "Needs absent capabilities. Dies trigger for creatures you control."
+    },
+    {
+      "oracleId": "1816eede-c5bd-49df-958f-a3af64cb2932",
+      "name": "Omnath, Locus of Rage",
+      "supported": false,
+      "requires": [
+        "cap.leaves-battlefield-triggers",
+        "cap.tokens"
+      ],
+      "note": "Needs absent capabilities. Landfall is a general land-enters trigger; the dies trigger covers itself and other Elementals with look-back."
+    },
+    {
+      "oracleId": "78427103-9543-41fb-b6d4-72963fe87275",
+      "name": "The Great Henge",
+      "supported": false,
+      "requires": [
+        "cap.computed-amounts",
+        "cap.counters",
+        "cap.general-cost-reduction",
+        "cap.life-gain-and-loss-effects",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Cost reduction sized by the greatest power; the mana ability also gains life; listens for nontoken creatures entering."
+    },
+    {
+      "oracleId": "a731e87b-8d99-4b64-8ee3-8e540d652366",
+      "name": "Malakir Rebirth // Malakir Mire",
+      "supported": false,
+      "requires": [
+        "cap.ability-granting",
+        "cap.double-faced-cards",
+        "cap.graveyard-recursion",
+        "cap.leaves-battlefield-triggers"
+      ],
+      "note": "Needs absent capabilities. Modal double-faced card with a tapped land back; the front grants a dies-and-return trigger until end of turn. The controller's own fixed life loss is today's present lose-life effect, as for Withering Torment, so the life capability is dropped. The granted trigger is an ability grant, not a power, toughness, or keyword change, so until-end-of-turn effects are not listed."
+    },
+    {
+      "oracleId": "0636b6c3-0662-420a-b30d-f0a14e7c512d",
+      "name": "Mirkwood Bats",
+      "supported": false,
+      "requires": [
+        "cap.life-gain-and-loss-effects",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Listens for token creation and sacrifice but causes neither."
+    },
+    {
+      "oracleId": "8305d576-21d8-4ce7-8eda-a7cd9793aca5",
+      "name": "Archmage Emeritus",
+      "supported": false,
+      "requires": [
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Listens for casts and copies without causing copies."
+    },
+    {
+      "oracleId": "c6207f6a-a624-4754-88f5-dbe700c841ff",
+      "name": "Sign in Blood",
+      "supported": false,
+      "requires": [
+        "cap.life-gain-and-loss-effects"
+      ],
+      "note": "Needs absent capabilities. Life loss falls on the target player, outside today's controller-only draw rider."
+    },
+    {
+      "oracleId": "76b003e0-15af-4f22-bdf2-1ade5430964a",
+      "name": "Zulaport Cutthroat",
+      "supported": false,
+      "requires": [
+        "cap.leaves-battlefield-triggers",
+        "cap.life-gain-and-loss-effects"
+      ],
+      "note": "Needs absent capabilities. Dies trigger; each opponent's life loss is already in the life capability."
+    },
+    {
+      "oracleId": "c3c802ba-dfbb-4f63-ae9a-e29c2e30013d",
+      "name": "Jeskai Ascendancy",
+      "supported": false,
+      "requires": [
+        "cap.discard-effects",
+        "cap.tap-untap-effects",
+        "cap.trigger-system",
+        "cap.until-end-of-turn-effects"
+      ],
+      "note": "Needs absent capabilities. Mass pump until end of turn and untapping those creatures; optional loot."
+    },
+    {
+      "oracleId": "d46c3fb6-f1c7-4a96-ae42-5bce17fc7c1d",
+      "name": "Ziatora, the Incinerator",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.computed-amounts",
+        "cap.edicts",
+        "cap.phase-and-step-triggers",
+        "cap.sacrifice-self-mana-cost",
+        "cap.tokens"
+      ],
+      "note": "Needs absent capabilities. The optional end-step sacrifice is an edict on its controller, chosen on resolution, and may hit a commander; the reflexive follow-up is a trigger, with damage sized by the sacrificed creature's power; Treasure."
+    },
+    {
+      "oracleId": "d7ac4be1-dcca-49b6-8ddb-d1b0e6cf2dcf",
+      "name": "Queen Marchesa",
+      "supported": false,
+      "requires": [
+        "cap.deathtouch",
+        "cap.haste",
+        "cap.monarch",
+        "cap.tokens"
+      ],
+      "note": "Needs absent capabilities. Upkeep trigger with an intervening condition on who holds the monarchy."
+    },
+    {
+      "oracleId": "b8f566ea-8283-4afa-9ac8-737e26419283",
+      "name": "Explore",
+      "supported": false,
+      "requires": [
+        "cap.extra-land-drops"
+      ],
+      "note": "Needs absent capabilities."
+    },
+    {
+      "oracleId": "47657df2-0e58-46c8-87e2-cc752708a612",
+      "name": "Sliver Legion",
+      "supported": false,
+      "requires": [
+        "cap.computed-amounts",
+        "cap.static-anthems"
+      ],
+      "note": "Needs absent capabilities. Anthem sized by a count of other Slivers."
+    },
+    {
+      "oracleId": "38f3b157-0df4-409b-89cc-086e1531cd5b",
+      "name": "Gray Merchant of Asphodel",
+      "supported": false,
+      "requires": [
+        "cap.life-gain-and-loss-effects"
+      ],
+      "note": "Needs absent capabilities. Devotion is a counted life change, which the life capability owns."
+    },
+    {
+      "oracleId": "97407cd0-2bd2-4074-94d3-4ec3d243fa78",
+      "name": "Rishkar's Expertise",
+      "supported": false,
+      "requires": [
+        "cap.cast-during-resolution",
+        "cap.computed-amounts"
+      ],
+      "note": "Needs absent capabilities. Draw sized by the greatest power; casting a free spell from hand while resolving."
+    },
+    {
+      "oracleId": "322f44f0-e6da-4ee0-b474-e7d5e9a461c5",
+      "name": "Morbid Opportunist",
+      "supported": false,
+      "requires": [
+        "cap.leaves-battlefield-triggers"
+      ],
+      "note": "Needs absent capabilities. Batched dies trigger limited to once each turn."
+    },
+    {
+      "oracleId": "8e62d05a-6efd-4764-bca8-97895e0cb613",
+      "name": "Caesar, Legion's Emperor",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.computed-amounts",
+        "cap.edicts",
+        "cap.enter-attacking",
+        "cap.haste",
+        "cap.modal-spells",
+        "cap.tokens",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. The attack trigger's optional sacrifice is an edict on its controller that may hit a commander, then a reflexive choose-two trigger; tokens enter tapped and attacking; damage counts tokens."
+    },
+    {
+      "oracleId": "a311daab-40dc-4433-9ed8-feab7c558bbf",
+      "name": "Gishath, Sun's Avatar",
+      "supported": false,
+      "requires": [
+        "cap.computed-amounts",
+        "cap.haste",
+        "cap.put-onto-battlefield",
+        "cap.reveal-from-library",
+        "cap.trample",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Reveal count comes from the damage dealt; chosen Dinosaurs enter the battlefield; the others go to the bottom."
+    },
+    {
+      "oracleId": "ebf7ce9b-9e5e-4557-9e28-76556997f0ee",
+      "name": "Chulane, Teller of Tales",
+      "supported": false,
+      "requires": [
+        "cap.bounce",
+        "cap.commander-zone-replacement",
+        "cap.general-activated-abilities",
+        "cap.put-onto-battlefield",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Putting a land from hand onto the battlefield is not a land play; the bounce targets a creature you control, a controller filter, and a bounced commander needs the hand replacement."
+    },
+    {
+      "oracleId": "8d6f82d9-5c5b-4c41-8857-c0936f2d894c",
+      "name": "Hearthhull, the Worldseed",
+      "supported": false,
+      "requires": [
+        "cap.extra-land-drops",
+        "cap.general-activated-abilities",
+        "cap.haste",
+        "cap.life-gain-and-loss-effects",
+        "cap.sacrifice-outlets",
+        "cap.station",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Station thresholds switch on abilities and creature status; the land sacrifice is a cost."
+    },
+    {
+      "oracleId": "cd133d30-51ff-4114-a7d7-029345f0f0d7",
+      "name": "Omnath, Locus of Creation",
+      "supported": false,
+      "requires": [
+        "cap.life-gain-and-loss-effects",
+        "cap.mana-from-effects",
+        "cap.planeswalkers",
+        "cap.player-group-scopes",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Landfall counts its own resolutions this turn; damage to each opponent is a player-group scope, and damage to each planeswalker you don't control needs planeswalkers."
+    },
+    {
+      "oracleId": "b828ba28-e98d-498b-9ab4-d4aa7143e407",
+      "name": "Pantlaza, Sun-Favored",
+      "supported": false,
+      "requires": [
+        "cap.cast-during-resolution",
+        "cap.computed-amounts",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Discover sized by toughness casts a card free while resolving; once each turn."
+    },
+    {
+      "oracleId": "aa854d50-444c-49d9-bfb1-5476b33c1c0b",
+      "name": "Scute Swarm",
+      "supported": false,
+      "requires": [
+        "cap.copying",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. The copy-instead clause is part of the effect, not a replacement."
+    },
+    {
+      "oracleId": "f15b3b76-d38a-48db-bb44-3296183c8641",
+      "name": "Chatterfang, Squirrel General",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.general-activated-abilities",
+        "cap.replacement-pipeline",
+        "cap.restrictions",
+        "cap.sacrifice-outlets",
+        "cap.tokens",
+        "cap.until-end-of-turn-effects",
+        "cap.x-costs"
+      ],
+      "note": "Needs absent capabilities. Forestwalk is a blocking restriction; extra tokens are a replacement; the variable Squirrel sacrifice can include a Squirrel commander."
+    },
+    {
+      "oracleId": "b2252471-01ca-4d58-aa99-4ab0aa5eae12",
+      "name": "Stormcatch Mentor",
+      "supported": false,
+      "requires": [
+        "cap.general-cost-reduction",
+        "cap.haste",
+        "cap.trigger-system",
+        "cap.until-end-of-turn-effects"
+      ],
+      "note": "Needs absent capabilities. Prowess is a cast trigger plus an until-end-of-turn pump."
+    },
+    {
+      "oracleId": "9f6828e3-39d9-45d9-9bf1-0e3737a0321e",
+      "name": "Ulalek, Fused Atrocity",
+      "supported": false,
+      "requires": [
+        "cap.change-targets",
+        "cap.copying",
+        "cap.mana-cost-symbols",
+        "cap.resolution-payments",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Colorless hybrid symbols and devoid; the optional two colorless mana on resolution is a resolution payment, not a typed cost; copying spells and abilities on the stack sits in the copying capability, and retargeting those copies needs change-targets."
+    },
+    {
+      "oracleId": "9cf99129-f51a-4418-a8cc-8ca2992b17fa",
+      "name": "Tamiyo, Field Researcher",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.emblems",
+        "cap.multi-target",
+        "cap.planeswalkers",
+        "cap.tap-untap-effects",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Planeswalker; the +1 makes a combat-damage trigger lasting until your next turn; the -2 taps and skips an untap; the -7 emblem allows free casts."
+    },
+    {
+      "oracleId": "0c23fefe-9891-4dd8-9bb1-eebdb3274e31",
+      "name": "Bloom Tender",
+      "supported": false,
+      "requires": [
+        "cap.characteristic-model",
+        "cap.computed-amounts"
+      ],
+      "note": "Needs absent capabilities. Mana amount counted from colors among permanents."
+    },
+    {
+      "oracleId": "a4e5693f-12a0-451e-818d-d6efc7b4ed25",
+      "name": "Decimate",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.multi-target"
+      ],
+      "note": "Needs absent capabilities. Four distinct target requirements; the land target is not a fixed kind."
+    },
+    {
+      "oracleId": "0f93d88c-9d2e-416d-a10b-99483360b1fb",
+      "name": "Zurgo Stormrender",
+      "supported": false,
+      "requires": [
+        "cap.delayed-triggers",
+        "cap.enter-attacking",
+        "cap.leaves-battlefield-triggers",
+        "cap.life-gain-and-loss-effects",
+        "cap.tokens"
+      ],
+      "note": "Needs absent capabilities. Mobilize makes a token tapped and attacking with a delayed end-step sacrifice; the leave trigger looks back at whether it was attacking."
+    },
+    {
+      "oracleId": "6d3ca5cb-781d-4608-b7f1-38c020536376",
+      "name": "Kefka, Court Mage // Kefka, Ruler of Ruin",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.computed-amounts",
+        "cap.discard-effects",
+        "cap.double-faced-cards",
+        "cap.edicts",
+        "cap.general-activated-abilities",
+        "cap.player-group-scopes",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Each player discards; draws counted by card types discarded and by life lost; the edict may take a commander."
+    },
+    {
+      "oracleId": "27596982-f4ab-488f-a974-5b0404438504",
+      "name": "Two-Headed Hellkite",
+      "supported": false,
+      "requires": [
+        "cap.haste",
+        "cap.menace",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities."
+    },
+    {
+      "oracleId": "ac2173f9-f223-440a-9231-fd98762bdc6f",
+      "name": "Force of Negation",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.commander-zone-choice-any-cause",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Noncreature spell filter; exile-instead is a variant of the counter effect, and an exiled commander spell needs the zone choice."
+    },
+    {
+      "oracleId": "b1c346a4-fc9b-474a-9d51-cac168e363fa",
+      "name": "Maelstrom Nexus",
+      "supported": false,
+      "requires": [
+        "cap.ability-granting",
+        "cap.cast-during-resolution",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Grants cascade to the first spell each turn."
+    },
+    {
+      "oracleId": "a54f0869-94c8-42af-9080-166efb9486a4",
+      "name": "Gamble",
+      "supported": false,
+      "requires": [
+        "cap.discard-effects",
+        "cap.tutor-to-hand"
+      ],
+      "note": "Needs absent capabilities."
+    },
+    {
+      "oracleId": "d4a84e78-d9b9-4c67-8a4b-4329e65f0f15",
+      "name": "Hullbreaker Horror",
+      "supported": false,
+      "requires": [
+        "cap.bounce",
+        "cap.cant-be-countered",
+        "cap.commander-zone-replacement",
+        "cap.flash-and-timing-permissions",
+        "cap.modal-spells",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Uncounterable; an up-to-one modal trigger bounces a spell you don't control or a permanent; a bounced commander needs the hand replacement."
+    },
+    {
+      "oracleId": "705509e9-a034-4a5a-9c65-66f58748b8a2",
+      "name": "Harrow",
+      "supported": false,
+      "requires": [
+        "cap.alternative-and-additional-costs",
+        "cap.sacrifice-outlets"
+      ],
+      "note": "Needs absent capabilities. Land sacrifice as an additional cost; up to two basics is a variant of today's search."
+    },
+    {
+      "oracleId": "ac914d98-221e-426c-8a50-342896b15f9e",
+      "name": "Snap",
+      "supported": false,
+      "requires": [
+        "cap.bounce",
+        "cap.commander-zone-replacement",
+        "cap.tap-untap-effects"
+      ],
+      "note": "Needs absent capabilities. Untaps up to two lands chosen on resolution; a bounced commander needs the hand replacement."
+    },
+    {
+      "oracleId": "f82a4e85-526d-4456-b700-7760043a31be",
+      "name": "Viscera Seer",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.sacrifice-outlets"
+      ],
+      "note": "Needs absent capabilities. Sacrificing a creature as a cost may put a commander into the graveyard."
+    },
+    {
+      "oracleId": "809edfed-89a9-4327-b7db-1bcec63f3e66",
+      "name": "Brokers Ascendancy",
+      "supported": false,
+      "requires": [
+        "cap.phase-and-step-triggers",
+        "cap.planeswalkers"
+      ],
+      "note": "Needs absent capabilities. Loyalty counters on planeswalkers name loyalty."
+    },
+    {
+      "oracleId": "71a80491-eea2-4661-9446-26a87efbf4a8",
+      "name": "Kykar, Wind's Fury",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.sacrifice-outlets",
+        "cap.tokens",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Mana ability sacrificing another permanent, and a Spirit commander could be sacrificed."
+    },
+    {
+      "oracleId": "54ca5904-9099-497a-9684-101656025487",
+      "name": "Terra, Magical Adept // Esper Terra",
+      "supported": false,
+      "requires": [
+        "cap.ability-granting",
+        "cap.copying",
+        "cap.delayed-triggers",
+        "cap.double-faced-cards",
+        "cap.flicker",
+        "cap.general-activated-abilities",
+        "cap.graveyard-recursion",
+        "cap.haste",
+        "cap.library-manipulation",
+        "cap.mana-from-effects",
+        "cap.sagas"
+      ],
+      "note": "Needs absent capabilities. Transforming Saga creature: mill then take a milled enchantment, exile and return transformed, token copies with haste and a delayed sacrifice, and a mana chapter."
+    },
+    {
+      "oracleId": "a751c07b-fc21-4854-96e7-f71abf4e86c9",
+      "name": "Warleader's Call",
+      "supported": false,
+      "requires": [
+        "cap.player-group-scopes",
+        "cap.static-anthems",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Damage to each opponent is a player-group scope, not a sweeper."
+    },
+    {
+      "oracleId": "762d864b-69bc-43ac-af2f-e18186010169",
+      "name": "Sliver Overlord",
+      "supported": false,
+      "requires": [
+        "cap.control-change",
+        "cap.general-activated-abilities",
+        "cap.tutor-to-hand"
+      ],
+      "note": "Needs absent capabilities. Control of a target Sliver is a subtype filter."
+    },
+    {
+      "oracleId": "bc14356c-3a1a-47af-9a6e-2b449de0331f",
+      "name": "Kardur, Doomscourge",
+      "supported": false,
+      "requires": [
+        "cap.attack-requirements",
+        "cap.layer-system",
+        "cap.leaves-battlefield-triggers",
+        "cap.life-gain-and-loss-effects"
+      ],
+      "note": "Needs absent capabilities. Must-attack requirement until your next turn, with the layer system carrying the duration; listens for attacking creatures dying."
+    },
+    {
+      "oracleId": "94f0a572-e91c-4b56-a5d1-6cbbeabd210d",
+      "name": "Infernal Grasp",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "6dbcd542-ddb0-434e-b8ee-3e31e1a8b051",
+      "name": "Go-Shintai of Life's Origin",
+      "supported": false,
+      "requires": [
+        "cap.general-activated-abilities",
+        "cap.graveyard-recursion",
+        "cap.tokens",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities."
+    },
+    {
+      "oracleId": "a984db23-40ea-428d-829f-e944267280f8",
+      "name": "Faerie Mastermind",
+      "supported": false,
+      "requires": [
+        "cap.flash-and-timing-permissions",
+        "cap.player-group-scopes",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Counts an opponent's draws this turn; each player drawing is a player-group scope."
+    },
+    {
+      "oracleId": "92eed395-62ca-4293-882b-8565c40daab5",
+      "name": "Sylvan Library",
+      "supported": false,
+      "requires": [
+        "cap.library-placement",
+        "cap.phase-and-step-triggers",
+        "cap.resolution-payments"
+      ],
+      "note": "Needs absent capabilities. Optional extra draws in the draw step; tracks cards drawn this turn; for each chosen card the controller either pays 4 life or returns it to the top, a resolution payment rather than a cost or a life-loss effect."
+    },
+    {
+      "oracleId": "7a884166-de5a-43ba-8855-4999f39f2059",
+      "name": "Kilo, Apogee Mind",
+      "supported": false,
+      "requires": [
+        "cap.counters",
+        "cap.haste",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Listens for becoming tapped; proliferate chooses on resolution."
+    },
+    {
+      "oracleId": "7c779721-cd1b-4696-9ae9-68ccc284ed2a",
+      "name": "Aetherize",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-replacement",
+        "cap.general-sweepers"
+      ],
+      "note": "Needs absent capabilities. Mass return to hand of attacking creatures; a returned commander needs the hand replacement."
+    },
+    {
+      "oracleId": "70dc830e-d05b-4fc7-88dd-879e140b3fbf",
+      "name": "Reality Shift",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.face-down-permanents"
+      ],
+      "note": "Needs absent capabilities. Manifest turns the library's top card into a face-down 2/2 permanent."
+    },
+    {
+      "oracleId": "3ee78cfc-0e9e-4737-a7e2-b42f94228040",
+      "name": "Cruel Celebrant",
+      "supported": false,
+      "requires": [
+        "cap.leaves-battlefield-triggers",
+        "cap.life-gain-and-loss-effects"
+      ],
+      "note": "Needs absent capabilities. Listens for planeswalkers dying as well as creatures, which needs no planeswalker rules; each opponent's life loss is in the life capability."
+    },
+    {
+      "oracleId": "ffce81c5-1b58-4882-a4e7-6f8d7cb170de",
+      "name": "Withering Torment",
+      "supported": false,
+      "requires": [
+        "cap.commander-zone-choice-any-cause",
+        "cap.target-model"
+      ],
+      "note": "Needs absent capabilities. Creature-or-enchantment is not a fixed kind, unlike Infernal Grasp's creature target."
+    },
+    {
+      "oracleId": "14c3ff84-1e82-4606-a433-869fc52cc382",
+      "name": "Syr Konrad, the Grim",
+      "supported": false,
+      "requires": [
+        "cap.general-activated-abilities",
+        "cap.leaves-battlefield-triggers",
+        "cap.library-manipulation",
+        "cap.player-group-scopes"
+      ],
+      "note": "Needs absent capabilities. Dies and zone-change triggers for creature cards; damage to each opponent and each player milling are player-group scopes."
+    },
+    {
+      "oracleId": "ea5103f5-27e0-4eb1-902c-7f34652d6bf3",
+      "name": "Orcish Bowmasters",
+      "supported": false,
+      "requires": [
+        "cap.counters",
+        "cap.flash-and-timing-permissions",
+        "cap.tokens",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Amass makes an Army token if needed and adds a counter; the draw trigger skips the first draw-step draw."
+    },
+    {
+      "oracleId": "4d23b22b-31a5-4eec-b894-2dd5a7138c5a",
+      "name": "The Kami War // O-Kagachi Made Manifest",
+      "supported": false,
+      "requires": [
+        "cap.bounce",
+        "cap.commander-zone-choice-any-cause",
+        "cap.commander-zone-replacement",
+        "cap.computed-amounts",
+        "cap.discard-effects",
+        "cap.double-faced-cards",
+        "cap.flicker",
+        "cap.graveyard-recursion",
+        "cap.player-group-scopes",
+        "cap.sagas",
+        "cap.target-model",
+        "cap.trample",
+        "cap.until-end-of-turn-effects"
+      ],
+      "note": "Needs absent capabilities. Transforming Saga: exile and bounce with controller filters, each opponent discarding, and an exile-and-return; the back is all colors, the defending player picks the returned card, and the pump is sized by mana value."
+    },
+    {
+      "oracleId": "73dc28a7-37ac-4b16-aa00-967c9c44d979",
+      "name": "Baylen, the Haymaker",
+      "supported": false,
+      "requires": [
+        "cap.cost-model",
+        "cap.counters",
+        "cap.general-activated-abilities",
+        "cap.trample",
+        "cap.until-end-of-turn-effects"
+      ],
+      "note": "Needs absent capabilities. Costs tap other untapped tokens; it makes no tokens."
+    },
+    {
+      "oracleId": "0452be2a-e97a-4269-a9e3-b616265ecb2e",
+      "name": "Vivi Ornitier",
+      "supported": false,
+      "requires": [
+        "cap.computed-amounts",
+        "cap.counters",
+        "cap.player-group-scopes",
+        "cap.trigger-system"
+      ],
+      "note": "Needs absent capabilities. Mana ability sized by power with turn and once-each-turn limits; damage to each opponent is a player-group scope."
+    },
+    {
+      "oracleId": "8164b1e8-3350-465e-8a17-75f57d326344",
+      "name": "Exsanguinate",
+      "supported": false,
+      "requires": [
+        "cap.life-gain-and-loss-effects",
+        "cap.x-costs"
+      ],
+      "note": "Needs absent capabilities. Each opponent loses X life, which the life capability already covers."
+    },
+    {
+      "oracleId": "0895c9b7-ae7d-4bb3-af17-3b75deb50a25",
+      "name": "Command Tower",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "fc9ec820-4245-4a96-b009-5308a818ca58",
+      "name": "Watery Grave",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "f1750962-a87c-49f6-b731-02ae971ac6ea",
+      "name": "Hallowed Fountain",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "17039058-822d-409f-938c-b727a366ba63",
+      "name": "Steam Vents",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "20283c4a-f1f0-42f0-bc08-6da87474426b",
+      "name": "Breeding Pool",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "73864fcc-1bde-4bc0-831e-2b93e546e417",
+      "name": "Godless Shrine",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "975ec9a3-6f20-4177-8211-82526e092538",
+      "name": "Overgrown Tomb",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "16052b52-ade1-406f-a06b-ce7ea607fb63",
+      "name": "Stomping Ground",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "43985bbc-a0f6-4812-984e-392bc8562633",
+      "name": "Blood Crypt",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "6a6c5e17-6465-4a1f-9d63-8a3ce2edc522",
+      "name": "Sulfur Falls",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "45181cb8-2090-4471-ba90-e5a8f04d525f",
+      "name": "Sacred Foundry",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "027dd013-baa7-4111-b3c9-f4d1414e9c45",
+      "name": "Glacial Fortress",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "cd2c90ac-2b04-461c-92f3-939871b6b6a3",
+      "name": "Sunken Hollow",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "f413a83d-a40d-434c-b20a-4c707c0527fa",
+      "name": "Temple Garden",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "63398c02-6fb1-481d-9d9f-81063532fbc0",
+      "name": "Dragonskull Summit",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "d7faa3c8-46cf-46b2-bfa4-89000307cf18",
+      "name": "Clifftop Retreat",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "dfac0258-e148-4d7d-8ded-fc2466d9caa6",
+      "name": "Cinder Glade",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "7e5d9efe-48a9-434b-bb09-056e0e09cc9a",
+      "name": "Isolated Chapel",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "04b7362d-0490-4cb0-b5d7-2a7732f659ce",
+      "name": "Bojuka Bog",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "819fc966-434e-470f-91e9-a38df974ad17",
+      "name": "Drowned Catacomb",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "390f1b56-264e-4336-83be-dc1fe79bfdcf",
+      "name": "Smoldering Marsh",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "5330e24a-8568-446e-840a-594cd08bd1bc",
+      "name": "Prairie Stream",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "c9fe1383-1331-4a58-a45a-3320250221a9",
+      "name": "Woodland Cemetery",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "fb5a3403-7f0b-406c-8c4f-d693be010ca6",
+      "name": "Hinterland Harbor",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "0fe16212-66c3-4e45-a641-7391e9b2e304",
+      "name": "Shivan Reef",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "dcb7e046-f01b-497c-88e5-57794eb30ce5",
+      "name": "Canopy Vista",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "27b047e3-0d41-45e2-98e9-9391d7923a1e",
+      "name": "Exotic Orchard",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "6bae00e8-06cf-4ac4-a1cc-757e454109fe",
+      "name": "Ketria Triome",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present. Cycling is a hand-zone discard-self ability."
+    },
+    {
+      "oracleId": "9516c4c1-d72d-434f-97e1-6a862434a169",
+      "name": "Rootbound Crag",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "c23e5b80-08d2-4e24-9908-fe2aa4f30f6f",
+      "name": "Reliquary Tower",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "2e69537c-c898-4e13-a72d-ce3957a90304",
+      "name": "Jungle Shrine",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "32116127-cf96-4a1b-8896-a1ebc087b597",
+      "name": "Llanowar Wastes",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "f9e7e855-1e3b-42d3-91b0-64ba8b5b8982",
+      "name": "Opulent Palace",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "7d7cf15c-06b9-4062-a1eb-32614c458a3b",
+      "name": "Arcane Sanctum",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "6b75b94e-83b7-457e-ac41-7ca90b5a59aa",
+      "name": "Battlefield Forge",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "834b8f71-9a45-42ae-9e99-e749fa6fb45e",
+      "name": "Mystic Monastery",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "33de01e9-ce5a-42d4-afcb-343cd54a6d80",
+      "name": "Caves of Koilos",
+      "supported": true,
+      "requires": []
+    },
+    {
+      "oracleId": "4619de7e-3d6e-4c6b-8e6e-e24db324839d",
+      "name": "Nomad Outpost",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "7190debf-708b-4f41-9714-0d0a5bd5a74e",
+      "name": "Crumbling Necropolis",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present."
+    },
+    {
+      "oracleId": "fdd46004-eaba-4024-8687-39b23dc6a58c",
+      "name": "Zagoth Triome",
+      "supported": false,
+      "requires": [],
+      "note": "Authoring only: every listed capability is present. Cycling is a hand-zone discard-self ability."
+    }
+  ]
+}

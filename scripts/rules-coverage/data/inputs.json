@@ -1,0 +1,70 @@
+{
+  "acceptedVariant": "V2",
+  "coverageReport": {
+    "capabilityVersion": "initial-capabilities-v1",
+    "generatedAt": "2026-11-27",
+    "headCommit": "7853a0b1290d1a761ed0ce5563e6518642505f24",
+    "imagePlatformManifestAfterBuild": "sha256:345d051e7036334aa679d4d7e283558e5ccb89eb82603498499f64107d71f940",
+    "imagePlatformManifestAfterReport": "sha256:345d051e7036334aa679d4d7e283558e5ccb89eb82603498499f64107d71f940",
+    "path": ".tmp/rules-coverage/commander-catalog-coverage.json (ignored, not committed)",
+    "sha256": "237c0a8ded483e250e91f3e8fe580fe1a85804f4c21d3c1bbe60304b5a37b1d3",
+    "supportedOfCommanderLegal": "704 of 32643"
+  },
+  "digests": {
+    "capabilityTaxonomy": "980672efeeaddbd7680f37f6fcdf277db5f9a4c26fde1899c7e23323a1c963cc",
+    "deckCapabilityMap": "42b6a5eb86a065dd5df8822e3f4f1c2cb94f9c11938576701a4ea556522f0ebb",
+    "deckSupport": "04773180ca757f81a21c52c599b3a6faf664f693b50714bf85a40b57eb7e214b",
+    "milestoneDecks": "ff5aae91e48a4c2baacb9b123059579ef8106e76e15670259e363a32a7b5f75e",
+    "stapleCapabilityMap": "4527d567e1821811267e4261ec17c9e1b8c199d03783d9d78d7495eeaffff46d",
+    "stapleSupport": "ff626bcfab43efc5331302b47f62c27e170e32dc237d92c247400f5f8c787cdd"
+  },
+  "pinnedCommit": "3909d30ee6ba89be54d0e8f69eea9d137273f1d4",
+  "pinnedCommitNote": "Merge of the refresh-catalog-seed change (branch data/refresh-catalog-seed, archive commit 3b0b7b1a) into this branch on 2026-11-27, approved by the owner for the gate rerun (task 4.7). The rules library and its tests are unchanged from the earlier pin 22d9675d230f38a9f026d6083964e6082688b10b, at which the engine assessment was written (design Decision 2).",
+  "precons": {
+    "deckList": {
+      "metaVersion": "5.3.0+20261127",
+      "path": ".tmp/analysis/mtgjson/DeckList.json (ignored)",
+      "sha256": "225fba4fdd0d0941a016d37618dae7edb30d1c4fd28c3a57c6ca3207e4b457cb"
+    },
+    "decks": [
+      {
+        "fileName": "ScionsSpellcraftFinalFantasyXiv_FIC",
+        "sha256": "2864fdee6228c033c5a3be1a104ade5734b6c78fccab491e2b3895f51dd4439c"
+      },
+      {
+        "fileName": "VampiricBloodlust_C17",
+        "sha256": "e2bc831b4d3010f49f773a3ac04bfa6225c433dc646d3e9a9b09dd0cdf621600"
+      },
+      {
+        "fileName": "DraconicDomination_C17",
+        "sha256": "80486f9b82c448e967ea079c378efe5feb20ce508b04d0e538b8e18e086a53dd"
+      },
+      {
+        "fileName": "BreedLethality_C16",
+        "sha256": "fb4ac428d40e051c5ac8f90ecad496ab899d582a67cbb2c57386ba970bf4de6b"
+      }
+    ],
+    "source": "MTGJSON v5 deck files (MIT), downloaded 2026-11-27 from https://mtgjson.com/api/v5/ with the owner's approval; kept in the ignored .tmp/analysis/mtgjson/"
+  },
+  "previousSeed": {
+    "generatedAt": "2026-06-01T23:44:57Z",
+    "note": "Seed of the first gate run (D4); replaced by the refresh-catalog-seed change.",
+    "sha256": "04eeedfabeb1a0d14101d43cdc02203e1258837171ebdaf08eaf0d736d4c0e47"
+  },
+  "rulesContract": {
+    "capabilitySchemaVersion": "capability-schema-1",
+    "engineVersion": "rules-engine-2",
+    "hashFormat": "canonical-json-sha256-v1",
+    "shuffleAlgorithm": "sha256-rank-v1"
+  },
+  "seed": {
+    "generatedAt": "2026-11-27T15:48:53Z",
+    "manifestPath": "src/catalog-seed/mtg/default_cards_seed_manifest.json",
+    "manifestSha256": "7f7ddb5fd3a59c14a3c8b0b00fb9edb3922fd0345126bbfe5a31e74cd7279020",
+    "oracleCount": 39412,
+    "path": "src/catalog-seed/mtg/default_cards_seed.json.gz",
+    "printCount": 120184,
+    "sha256": "9fa16e97b944e6382cb892856acb55ed3a63e1255f356501cae1485b5fb3d555",
+    "sourceUpdatedAt": "2026-11-27T10:06:22.105+00:00"
+  }
+}

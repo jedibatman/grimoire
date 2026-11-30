@@ -1,0 +1,4247 @@
+{
+  "capabilityVersion": "initial-capabilities-v1",
+  "coverageSha256": "237c0a8ded483e250e91f3e8fe580fe1a85804f4c21d3c1bbe60304b5a37b1d3",
+  "staples": [
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Sol Ring",
+      "oracleId": "6ad8011d-3471-4369-9d68-b264cc027487",
+      "position": 1,
+      "requirementCodes": [],
+      "seedRank": 1,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Arcane Signet",
+      "oracleId": "0bc7f093-bef0-4f1a-852c-4b75ebf54838",
+      "position": 2,
+      "requirementCodes": [],
+      "seedRank": 3,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Swords to Plowshares",
+      "oracleId": "b1544f21-7e98-461b-aed5-e748b0168c52",
+      "position": 3,
+      "requirementCodes": [],
+      "seedRank": 11,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Counterspell",
+      "oracleId": "cc187110-1148-4090-bbb8-e205694a39f5",
+      "position": 4,
+      "requirementCodes": [],
+      "seedRank": 16,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Path to Exile",
+      "oracleId": "d683d985-9888-4d21-8b5f-69e69ce4a03b",
+      "position": 5,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "shuffle_library",
+        "targeting"
+      ],
+      "seedRank": 14,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Cultivate",
+      "oracleId": "8b755881-a72d-4e21-a369-d2924eb4585a",
+      "position": 6,
+      "requirementCodes": [
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library"
+      ],
+      "seedRank": 20,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Talisman of Dominance",
+      "oracleId": "4c0a0448-b9d6-43a0-8549-64066dac63f0",
+      "position": 7,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "seedRank": 90,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Blasphemous Act",
+      "oracleId": "7a2484a9-04fd-41a0-8224-610c1c07ed10",
+      "position": 8,
+      "requirementCodes": [
+        "capability_not_authored",
+        "cost_modification"
+      ],
+      "seedRank": 22,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Farseek",
+      "oracleId": "495e52e6-4c2b-4574-9474-eadbdcc8b4ac",
+      "position": 9,
+      "requirementCodes": [
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library"
+      ],
+      "seedRank": 23,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Beast Within",
+      "oracleId": "7735eeba-693b-47e2-bd51-414379cf1016",
+      "position": 10,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting",
+        "token_creation"
+      ],
+      "seedRank": 25,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Nature's Lore",
+      "oracleId": "78826359-fe63-44ad-adc4-a17ffcd710e4",
+      "position": 11,
+      "requirementCodes": [],
+      "seedRank": 26,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Heroic Intervention",
+      "oracleId": "24882fa2-3fe9-4c1b-aa3d-0e6488b9db27",
+      "position": 12,
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "seedRank": 27,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Assassin's Trophy",
+      "oracleId": "ac10d218-f9a6-4058-9cda-a15ca1b0b7b5",
+      "position": 13,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "shuffle_library",
+        "targeting"
+      ],
+      "seedRank": 121,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Rampant Growth",
+      "oracleId": "8539f295-5d58-4436-a73a-b9277c4c7795",
+      "position": 14,
+      "requirementCodes": [
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library"
+      ],
+      "seedRank": 29,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Chaos Warp",
+      "oracleId": "07a0cba9-8768-4fd9-a3d5-b0f83b4bf8e8",
+      "position": 15,
+      "requirementCodes": [
+        "capability_not_authored",
+        "shuffle_library",
+        "targeting"
+      ],
+      "seedRank": 28,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "An Offer You Can't Refuse",
+      "oracleId": "234a734b-ba28-4f1b-9d01-3c3e7d516590",
+      "position": 16,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "sacrifice",
+        "targeting",
+        "token_creation"
+      ],
+      "seedRank": 33,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Talisman of Creativity",
+      "oracleId": "14d2979d-5728-42d7-a027-0eb1f754655d",
+      "position": 17,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "seedRank": 124,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Talisman of Indulgence",
+      "oracleId": "1d9aeaaa-66f6-41cb-9bac-162d6fd8662c",
+      "position": 18,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "seedRank": 126,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Talisman of Progress",
+      "oracleId": "00e35322-1a9a-41e3-9ce1-359c8eaa3bc7",
+      "position": 19,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "seedRank": 135,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Dark Ritual",
+      "oracleId": "53f7c868-b03e-4fc2-8dcf-a75bbfa3272b",
+      "position": 20,
+      "requirementCodes": [
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "seedRank": 34,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Birds of Paradise",
+      "oracleId": "d3a0b660-358c-41bd-9cd2-41fbf3491b1a",
+      "position": 21,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "keyword_ability",
+        "mana_ability"
+      ],
+      "seedRank": 35,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Talisman of Hierarchy",
+      "oracleId": "b693c3de-2eaf-4850-b405-e79d00adefda",
+      "position": 22,
+      "requirementCodes": [],
+      "seedRank": 134,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Swiftfoot Boots",
+      "oracleId": "c8b143ad-43ec-4e0d-a440-e348daa31391",
+      "position": 23,
+      "requirementCodes": [
+        "activated_ability",
+        "attachment",
+        "capability_not_authored",
+        "keyword_ability",
+        "targeting",
+        "triggered_ability"
+      ],
+      "seedRank": 12,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Dimir Signet",
+      "oracleId": "7d881c57-0bd9-4c57-aa4a-b10808b86143",
+      "position": 24,
+      "requirementCodes": [],
+      "seedRank": 158,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Ignoble Hierarch",
+      "oracleId": "c8de43a3-ebd3-4000-b343-a6ffed11d34d",
+      "position": 25,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "seedRank": 535,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Three Visits",
+      "oracleId": "1b882a0e-0ede-4d1a-bd1a-9b7cffbcde8e",
+      "position": 26,
+      "requirementCodes": [],
+      "seedRank": 40,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Anguished Unmaking",
+      "oracleId": "ad09b3c3-c8e7-481c-8c45-e7f234935117",
+      "position": 27,
+      "requirementCodes": [],
+      "seedRank": 150,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Kodama's Reach",
+      "oracleId": "1593ea18-2f2f-4ab4-83fb-6ccc0bec8a90",
+      "position": 28,
+      "requirementCodes": [
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library"
+      ],
+      "seedRank": 41,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Lightning Greaves",
+      "oracleId": "ca204b66-8d0c-431a-8d34-282f7c2d17da",
+      "position": 29,
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "keyword_ability",
+        "targeting"
+      ],
+      "seedRank": 13,
+      "supported": false
+    },
+    {
+      "gameChanger": true,
+      "group": "nonland",
+      "name": "Rhystic Study",
+      "oracleId": "53236dd7-845a-444c-96d5-f41ed7325d8f",
+      "position": 30,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "triggered_ability"
+      ],
+      "seedRank": 46,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Talisman of Conviction",
+      "oracleId": "6c326439-5620-4ec6-a56a-fe9c3d5d2a46",
+      "position": 31,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "seedRank": 151,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Izzet Signet",
+      "oracleId": "2fda4fe7-8b0c-489c-a000-6d358e614e34",
+      "position": 32,
+      "requirementCodes": [],
+      "seedRank": 173,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Rakdos Signet",
+      "oracleId": "3adb7681-977f-4a32-9ec8-51481b958268",
+      "position": 33,
+      "requirementCodes": [],
+      "seedRank": 170,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Arcane Denial",
+      "oracleId": "ab1cc360-b9de-48d9-9983-4dfe4a7d2a37",
+      "position": 34,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "targeting",
+        "triggered_ability"
+      ],
+      "seedRank": 52,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Boros Charm",
+      "oracleId": "2679d0dd-ba30-4a1c-b6a0-b3ac6c790496",
+      "position": 35,
+      "requirementCodes": [
+        "capability_not_authored",
+        "modal_choice",
+        "targeting"
+      ],
+      "seedRank": 181,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Orzhov Signet",
+      "oracleId": "de3dcb5d-775a-479f-99f5-d1883ed9b1b5",
+      "position": 36,
+      "requirementCodes": [],
+      "seedRank": 192,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Negate",
+      "oracleId": "3407fe41-fdd3-4119-8f70-4bc4590a379f",
+      "position": 37,
+      "requirementCodes": [
+        "capability_not_authored",
+        "targeting"
+      ],
+      "seedRank": 56,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Azorius Signet",
+      "oracleId": "e018773f-95b3-49a3-9674-6f04ddef2092",
+      "position": 38,
+      "requirementCodes": [],
+      "seedRank": 210,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Reanimate",
+      "oracleId": "a044474a-cd72-4e9d-bd8d-a08f2de9cdc0",
+      "position": 39,
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "life_gain_loss",
+        "targeting"
+      ],
+      "seedRank": 53,
+      "supported": false
+    },
+    {
+      "gameChanger": true,
+      "group": "nonland",
+      "name": "Cyclonic Rift",
+      "oracleId": "d75b9c82-1b49-4c3e-a1b5-aeef57d6644b",
+      "position": 40,
+      "requirementCodes": [
+        "capability_not_authored",
+        "targeting"
+      ],
+      "seedRank": 58,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Llanowar Elves",
+      "oracleId": "68954295-54e3-4303-a6bc-fc4547a4e3a3",
+      "position": 41,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "seedRank": 54,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Fellwar Stone",
+      "oracleId": "95560508-7ac9-4be9-8a3f-3c7d5b52807b",
+      "position": 42,
+      "requirementCodes": [],
+      "seedRank": 17,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Dovin's Veto",
+      "oracleId": "1b388371-f9ef-45b4-82a3-ca20a8cd7807",
+      "position": 43,
+      "requirementCodes": [
+        "capability_not_authored",
+        "targeting"
+      ],
+      "seedRank": 225,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Rhythm of the Wild",
+      "oracleId": "acfa77fd-3610-4f12-9c3c-bd860ce91700",
+      "position": 44,
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "static_modifier"
+      ],
+      "seedRank": 229,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Ruinous Ultimatum",
+      "oracleId": "a6f38908-aa4f-4f99-a28e-85d11dab52e4",
+      "position": 45,
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "seedRank": 658,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Swan Song",
+      "oracleId": "8ddfc283-c9b4-41a5-af88-cf0068e986cc",
+      "position": 46,
+      "requirementCodes": [
+        "capability_not_authored",
+        "targeting",
+        "token_creation"
+      ],
+      "seedRank": 63,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Terminate",
+      "oracleId": "6257c2fd-005f-41e3-8a72-af76df1eb134",
+      "position": 47,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "seedRank": 228,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Growth Spiral",
+      "oracleId": "34bcc217-dd91-45a0-90d7-a94d02f1f317",
+      "position": 48,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw"
+      ],
+      "seedRank": 242,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Toxic Deluge",
+      "oracleId": "afaef788-34d1-460b-b884-9d7ae6ddeb18",
+      "position": 49,
+      "requirementCodes": [
+        "capability_not_authored",
+        "cost_modification",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 65,
+      "supported": false
+    },
+    {
+      "gameChanger": true,
+      "group": "nonland",
+      "name": "Demonic Tutor",
+      "oracleId": "82004860-e589-4e38-8d61-8c0210e4ea39",
+      "position": 50,
+      "requirementCodes": [
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library"
+      ],
+      "seedRank": 66,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Brainstorm",
+      "oracleId": "36cd2364-d113-47d1-b2c4-b088d9eb88dd",
+      "position": 51,
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "seedRank": 72,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Thought Vessel",
+      "oracleId": "9965d9c5-2ebf-4a6c-930e-55c5890979be",
+      "position": 52,
+      "requirementCodes": [],
+      "seedRank": 21,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Void Rend",
+      "oracleId": "713f16db-95ec-479e-a48c-7a69f7668d7f",
+      "position": 53,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "seedRank": 747,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Generous Gift",
+      "oracleId": "fae37e28-e137-4177-b973-fa8b4dd8f409",
+      "position": 54,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting",
+        "token_creation"
+      ],
+      "seedRank": 64,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Noble Hierarch",
+      "oracleId": "98aa9424-5912-4bd6-9300-b3972a31d8af",
+      "position": 55,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "seedRank": 768,
+      "supported": false
+    },
+    {
+      "gameChanger": true,
+      "group": "nonland",
+      "name": "Smothering Tithe",
+      "oracleId": "153376c9-dffd-458c-8ce3-a4c8269bc4e9",
+      "position": 56,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "sacrifice",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 68,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Boros Signet",
+      "oracleId": "41c84665-1f99-40ab-aaca-1188649eb263",
+      "position": 57,
+      "requirementCodes": [],
+      "seedRank": 260,
+      "supported": true
+    },
+    {
+      "gameChanger": true,
+      "group": "nonland",
+      "name": "Fierce Guardianship",
+      "oracleId": "d09c9cba-fdd2-479b-ad5d-d05181c3e3f9",
+      "position": 58,
+      "requirementCodes": [
+        "capability_not_authored",
+        "targeting"
+      ],
+      "seedRank": 83,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Deflecting Swat",
+      "oracleId": "ae120613-97d6-4393-b39d-c3e6c076f5d6",
+      "position": 59,
+      "requirementCodes": [
+        "capability_not_authored",
+        "targeting"
+      ],
+      "seedRank": 74,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Temur Ascendancy",
+      "oracleId": "e68dc47c-692f-4420-9799-eee104017273",
+      "position": 60,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "seedRank": 913,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Putrefy",
+      "oracleId": "9b271430-f53d-42d6-a547-2f286dd9bcb6",
+      "position": 61,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "seedRank": 348,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Morophon, the Boundless",
+      "oracleId": "bf418a2f-e639-4e52-9cad-5a0713a1829b",
+      "position": 62,
+      "requirementCodes": [
+        "capability_not_authored",
+        "static_modifier"
+      ],
+      "seedRank": 1615,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Rakdos Charm",
+      "oracleId": "5e62b51d-faec-4aa0-9504-cf2c282d08ea",
+      "position": 63,
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "modal_choice",
+        "removal_effect",
+        "targeting"
+      ],
+      "seedRank": 322,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Esper Sentinel",
+      "oracleId": "5def9f38-0a0b-4e8d-9f9d-29dcb46520b4",
+      "position": 64,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "triggered_ability"
+      ],
+      "seedRank": 79,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Leyline of the Guildpact",
+      "oracleId": "6b2e6a51-b9e6-4848-b7d7-98f02f2b897f",
+      "position": 65,
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "seedRank": 1732,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Frantic Search",
+      "oracleId": "16e015b2-f8a3-4b1a-80be-58a8f5fb5e8c",
+      "position": 66,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw"
+      ],
+      "seedRank": 97,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Baleful Strix",
+      "oracleId": "37688720-03de-4eca-a82d-a0afe8d58adc",
+      "position": 67,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "seedRank": 368,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Muldrotha, the Gravetide",
+      "oracleId": "e4625704-1d52-44e4-804f-2f45644d76ac",
+      "position": 68,
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "modal_choice"
+      ],
+      "seedRank": 1097,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Garruk's Uprising",
+      "oracleId": "3127ae9b-a7a7-43ec-89d7-688f8445b33d",
+      "position": 69,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "seedRank": 92,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Damn",
+      "oracleId": "b01d61cc-9844-4191-86a0-f2db6d42d6e5",
+      "position": 70,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "seedRank": 349,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Feed the Swarm",
+      "oracleId": "5825997b-10d7-4a36-972c-a80ddd90b8ed",
+      "position": 71,
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "removal_effect",
+        "targeting"
+      ],
+      "seedRank": 94,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Mystic Remora",
+      "oracleId": "8a52f3c0-2552-4425-b2e3-5496eb2232a7",
+      "position": 72,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "counter_manipulation",
+        "sacrifice",
+        "triggered_ability"
+      ],
+      "seedRank": 103,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Annie Joins Up",
+      "oracleId": "4c3ad545-b375-44a7-a24e-58baacc4e4b6",
+      "position": 73,
+      "requirementCodes": [
+        "capability_not_authored",
+        "targeting",
+        "triggered_ability"
+      ],
+      "seedRank": 1000,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Propaganda",
+      "oracleId": "ea9709b6-4c37-4d5a-b04d-cd4c42e4f9dd",
+      "position": 74,
+      "requirementCodes": [
+        "capability_not_authored",
+        "static_modifier"
+      ],
+      "seedRank": 109,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Mind Stone",
+      "oracleId": "c97361b5-af16-4a7b-af85-a429dbaf4ad2",
+      "position": 75,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "mana_ability",
+        "sacrifice"
+      ],
+      "seedRank": 32,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Faithless Looting",
+      "oracleId": "3d6fa57a-aa53-4b5c-b8af-a7612c823117",
+      "position": 76,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "graveyard_interaction"
+      ],
+      "seedRank": 99,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Elvish Mystic",
+      "oracleId": "3f3b2c10-21f8-4e13-be83-4ef3fa36e123",
+      "position": 77,
+      "requirementCodes": [],
+      "seedRank": 104,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Deadly Rollick",
+      "oracleId": "0456ec64-2c81-4763-a352-8ff64a4c3d6b",
+      "position": 78,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "seedRank": 105,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Timeless Lotus",
+      "oracleId": "fec77e0a-433e-4d32-9260-e26a37f6ad23",
+      "position": 79,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 2065,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Phyrexian Arena",
+      "oracleId": "ee579a32-a048-4335-b966-231ba731cdea",
+      "position": 80,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "seedRank": 106,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Kutzil, Malamet Exemplar",
+      "oracleId": "3233af43-7826-4895-b67e-03c6102c2cd5",
+      "position": 81,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "triggered_ability"
+      ],
+      "seedRank": 398,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Vandalblast",
+      "oracleId": "3567c3c8-b3c7-45b7-935b-b1fdbc973720",
+      "position": 82,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "seedRank": 102,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Despark",
+      "oracleId": "bd16434d-55ea-4c5a-a9ef-752971a4af16",
+      "position": 83,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "seedRank": 400,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Lotho, Corrupt Shirriff",
+      "oracleId": "135cc078-1c45-465e-b0b9-7168c89f56f4",
+      "position": 84,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "life_gain_loss",
+        "mana_ability",
+        "sacrifice",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 408,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Mana Drain",
+      "oracleId": "74d3277a-38e5-4732-afed-084a56148f20",
+      "position": 85,
+      "requirementCodes": [
+        "capability_not_authored",
+        "targeting",
+        "triggered_ability"
+      ],
+      "seedRank": 120,
+      "supported": false
+    },
+    {
+      "gameChanger": true,
+      "group": "nonland",
+      "name": "Jeska's Will",
+      "oracleId": "0fd114c4-092b-4e28-b0dc-ef529f3bc73e",
+      "position": 86,
+      "requirementCodes": [
+        "capability_not_authored",
+        "mana_ability",
+        "modal_choice",
+        "replacement_or_prevention",
+        "targeting"
+      ],
+      "seedRank": 108,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Supreme Verdict",
+      "oracleId": "0230de18-8d15-4cfa-9d42-7ccddd9f9570",
+      "position": 87,
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "seedRank": 468,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Talisman of Resilience",
+      "oracleId": "42b8aa14-10bc-4bd6-88d9-4bb287eadd19",
+      "position": 88,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "seedRank": 511,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Eerie Ultimatum",
+      "oracleId": "5674f6ae-ed5d-441e-a534-b5dd415165fd",
+      "position": 89,
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction"
+      ],
+      "seedRank": 1576,
+      "supported": false
+    },
+    {
+      "gameChanger": true,
+      "group": "nonland",
+      "name": "Vampiric Tutor",
+      "oracleId": "ededbdae-d9dc-4206-9335-d7158f2d7700",
+      "position": 90,
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "search_library",
+        "shuffle_library"
+      ],
+      "seedRank": 117,
+      "supported": false
+    },
+    {
+      "gameChanger": true,
+      "group": "nonland",
+      "name": "Teferi's Protection",
+      "oracleId": "0d4ecdb1-ec90-497f-a7a4-1c68092b8757",
+      "position": 91,
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss"
+      ],
+      "seedRank": 110,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Sakura-Tribe Elder",
+      "oracleId": "e3afc704-220f-498f-9eaa-0821b17dc24c",
+      "position": 92,
+      "requirementCodes": [],
+      "seedRank": 119,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Eternal Witness",
+      "oracleId": "30b24e8e-3b0e-4d8e-90f3-f66eb7c1858c",
+      "position": 93,
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "targeting",
+        "triggered_ability"
+      ],
+      "seedRank": 122,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Whirlwind of Thought",
+      "oracleId": "6467cbb7-1e4e-482d-a20f-6cb9fc0f1ad1",
+      "position": 94,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "triggered_ability"
+      ],
+      "seedRank": 1376,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Skullclamp",
+      "oracleId": "65986c1b-8e51-4604-b685-d82fa7d1263a",
+      "position": 95,
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "card_draw",
+        "keyword_ability",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "seedRank": 39,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Isshin, Two Heavens as One",
+      "oracleId": "65114758-9a75-43a7-96e8-0aa68faa6b24",
+      "position": 96,
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "seedRank": 1454,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Black Market Connections",
+      "oracleId": "d2664f28-49e1-46f8-a863-b217e961a57c",
+      "position": 97,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "life_gain_loss",
+        "modal_choice",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 127,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Tatyova, Benthic Druid",
+      "oracleId": "0715e860-3b3b-4331-9718-207973e94fee",
+      "position": 98,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "seedRank": 485,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Atraxa, Praetors' Voice",
+      "oracleId": "7e6b9b59-cd68-4e3c-827b-38833c92d6eb",
+      "position": 99,
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "proliferate",
+        "triggered_ability"
+      ],
+      "seedRank": 2340,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Esika, God of the Tree // The Prismatic Bridge",
+      "oracleId": "92023a5d-a143-4950-a71b-d736e6b8e959",
+      "position": 100,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "keyword_ability",
+        "mana_ability",
+        "multi_face_card",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "seedRank": 2505,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Miirym, Sentinel Wyrm",
+      "oracleId": "880fcf86-e6a9-482c-b91d-750f293127b2",
+      "position": 101,
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 1484,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Bedevil",
+      "oracleId": "bceecc64-96f1-4e7b-8904-0aef90377764",
+      "position": 102,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "seedRank": 493,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Talisman of Curiosity",
+      "oracleId": "8c34b089-aad1-476e-958a-3077bf1bbb51",
+      "position": 103,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "seedRank": 492,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Victimize",
+      "oracleId": "240e85d3-e495-4877-8609-4b4056c402f7",
+      "position": 104,
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "modal_choice",
+        "sacrifice",
+        "targeting"
+      ],
+      "seedRank": 130,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Faeburrow Elder",
+      "oracleId": "70a6f08e-854d-4e2f-9d8c-c45ec3231157",
+      "position": 105,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "keyword_ability",
+        "mana_ability",
+        "static_modifier"
+      ],
+      "seedRank": 488,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Deadly Dispute",
+      "oracleId": "457af74a-02b3-4659-846d-63e482667f34",
+      "position": 106,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "cost_modification",
+        "mana_ability",
+        "replacement_or_prevention",
+        "sacrifice",
+        "token_creation"
+      ],
+      "seedRank": 131,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Avacyn's Pilgrim",
+      "oracleId": "069f6530-e65c-4d52-85f3-e0a2acd148c5",
+      "position": 107,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "seedRank": 497,
+      "supported": false
+    },
+    {
+      "gameChanger": true,
+      "group": "nonland",
+      "name": "Enlightened Tutor",
+      "oracleId": "c5229c17-b7be-4b05-b683-f2277edc4849",
+      "position": 108,
+      "requirementCodes": [
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library"
+      ],
+      "seedRank": 125,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Korvold, Fae-Cursed King",
+      "oracleId": "9ae669dd-7e60-4649-b96e-35da28be641a",
+      "position": 109,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "counter_manipulation",
+        "keyword_ability",
+        "sacrifice",
+        "triggered_ability"
+      ],
+      "seedRank": 1813,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Culling Ritual",
+      "oracleId": "15e5136e-ed15-49a8-b027-e09436673fb4",
+      "position": 110,
+      "requirementCodes": [
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "seedRank": 599,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Ponder",
+      "oracleId": "02090581-61aa-4348-ad57-451be8ee91c2",
+      "position": 111,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "shuffle_library"
+      ],
+      "seedRank": 148,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Maelstrom Wanderer",
+      "oracleId": "ad9b7fbc-61c8-43ee-a65c-99206fd1e4df",
+      "position": 112,
+      "requirementCodes": [
+        "capability_not_authored",
+        "cost_modification",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "seedRank": 1592,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "The Ur-Dragon",
+      "oracleId": "87b22b09-4f6d-4bc5-9cfc-663e4c7c6981",
+      "position": 113,
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "seedRank": 2719,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Goblin Anarchomancer",
+      "oracleId": "e9319f13-1f2b-429c-9d61-e58a3cbec86a",
+      "position": 114,
+      "requirementCodes": [
+        "capability_not_authored",
+        "cost_modification"
+      ],
+      "seedRank": 565,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Pongify",
+      "oracleId": "05849bd6-8f38-4031-be2b-e2aa03beb8cc",
+      "position": 115,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting",
+        "token_creation"
+      ],
+      "seedRank": 152,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Solemn Simulacrum",
+      "oracleId": "00c0543c-2a1f-4425-8283-4062d74a1637",
+      "position": 116,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "search_library",
+        "shuffle_library",
+        "triggered_ability"
+      ],
+      "seedRank": 44,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Deathrite Shaman",
+      "oracleId": "22f1a4a4-c423-4d1c-8775-0ed604a9fa51",
+      "position": 117,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "graveyard_interaction",
+        "life_gain_loss",
+        "mana_ability",
+        "removal_effect",
+        "replacement_or_prevention",
+        "targeting"
+      ],
+      "seedRank": 623,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Big Score",
+      "oracleId": "a5cbd257-c836-493e-bb1a-76242619dea2",
+      "position": 118,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "cost_modification",
+        "mana_ability",
+        "replacement_or_prevention",
+        "sacrifice",
+        "token_creation"
+      ],
+      "seedRank": 138,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Talisman of Impulse",
+      "oracleId": "f2ccc9e8-8e92-4f8c-8728-8c748630e0dd",
+      "position": 119,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "seedRank": 590,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Delighted Halfling",
+      "oracleId": "f9d3b046-0b95-4103-a630-4b3fb88bb60b",
+      "position": 120,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "seedRank": 145,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Blood Artist",
+      "oracleId": "310f141c-7f37-4729-aed6-dd9c09db448d",
+      "position": 121,
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "targeting",
+        "triggered_ability"
+      ],
+      "seedRank": 146,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Jodah, the Unifier",
+      "oracleId": "490a8045-e160-4ccf-a05e-658ad2b7ac2d",
+      "position": 122,
+      "requirementCodes": [
+        "capability_not_authored",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "seedRank": 2877,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Mayhem Devil",
+      "oracleId": "4709f11c-aef8-45ac-b2bf-e640c568dfac",
+      "position": 123,
+      "requirementCodes": [
+        "capability_not_authored",
+        "sacrifice",
+        "triggered_ability"
+      ],
+      "seedRank": 570,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Windfall",
+      "oracleId": "08becc07-28bc-4a2f-a6b0-28a2998d2f50",
+      "position": 124,
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "seedRank": 162,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Abrade",
+      "oracleId": "f9db72dc-9a5b-48a4-a86e-7464d9a2166a",
+      "position": 125,
+      "requirementCodes": [
+        "capability_not_authored",
+        "modal_choice",
+        "removal_effect",
+        "targeting"
+      ],
+      "seedRank": 144,
+      "supported": false
+    },
+    {
+      "gameChanger": true,
+      "group": "nonland",
+      "name": "Mystical Tutor",
+      "oracleId": "fb81f95c-70f8-4eb7-8d15-15d0ae23ec03",
+      "position": 126,
+      "requirementCodes": [
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library"
+      ],
+      "seedRank": 165,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Sink into Stupor // Soporific Springs",
+      "oracleId": "bcc6eece-75ea-494c-b33a-d4477d504e0b",
+      "position": 127,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "multi_face_card",
+        "replacement_or_prevention",
+        "targeting"
+      ],
+      "seedRank": 167,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Relic of Sauron",
+      "oracleId": "b3a81bb1-cbd5-41a0-8dd4-faea06593f84",
+      "position": 128,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "mana_ability"
+      ],
+      "seedRank": 1751,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Mortify",
+      "oracleId": "faa01ed1-ccfa-4e58-951f-cd81f9068027",
+      "position": 129,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "seedRank": 585,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Tiamat",
+      "oracleId": "f00e4df1-13fb-4514-8abb-92954068689a",
+      "position": 130,
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "search_library",
+        "shuffle_library",
+        "triggered_ability"
+      ],
+      "seedRank": 3105,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Kenrith, the Returned King",
+      "oracleId": "d209b948-9afb-4fd1-a961-72c87282878c",
+      "position": 131,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "graveyard_interaction",
+        "life_gain_loss",
+        "targeting"
+      ],
+      "seedRank": 3149,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Ramos, Dragon Engine",
+      "oracleId": "3ed41d2d-211b-4013-8562-8c64d54cc43a",
+      "position": 132,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "mana_ability",
+        "triggered_ability"
+      ],
+      "seedRank": 3198,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Lightning Bolt",
+      "oracleId": "4457ed35-7c10-48c8-9776-456485fdf070",
+      "position": 133,
+      "requirementCodes": [],
+      "seedRank": 159,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Sisay, Weatherlight Captain",
+      "oracleId": "fb777610-7562-4d9d-8497-62c562e6d7cb",
+      "position": 134,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library",
+        "static_modifier"
+      ],
+      "seedRank": 3263,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Elas il-Kor, Sadistic Pilgrim",
+      "oracleId": "a4d33e21-d3fe-4d5b-903c-b75e859d6f7f",
+      "position": 135,
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "seedRank": 620,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Elves of Deep Shadow",
+      "oracleId": "20347559-95a9-4689-bb79-c5bb3809b719",
+      "position": 136,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "seedRank": 745,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Simic Signet",
+      "oracleId": "44503105-3e13-408d-a44f-37d503c61d72",
+      "position": 137,
+      "requirementCodes": [],
+      "seedRank": 650,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Ghostly Prison",
+      "oracleId": "e828b189-0e8f-43b8-b909-4c23e742e028",
+      "position": 138,
+      "requirementCodes": [
+        "capability_not_authored",
+        "static_modifier"
+      ],
+      "seedRank": 160,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Golgari Signet",
+      "oracleId": "1cf51f50-24e4-48d0-95b3-1dad3ffa4bf5",
+      "position": 139,
+      "requirementCodes": [],
+      "seedRank": 759,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Abrupt Decay",
+      "oracleId": "1c747fe2-289e-492a-a846-aa77707e2dc3",
+      "position": 140,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "seedRank": 766,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Revitalizing Repast // Old-Growth Grove",
+      "oracleId": "8dd6d060-d023-48a6-85cb-7a5521b6257b",
+      "position": 141,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "mana_ability",
+        "multi_face_card",
+        "replacement_or_prevention",
+        "targeting"
+      ],
+      "seedRank": 767,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Night's Whisper",
+      "oracleId": "7ffae8f8-3006-4969-a339-6d30678f87ea",
+      "position": 142,
+      "requirementCodes": [],
+      "seedRank": 175,
+      "supported": true
+    },
+    {
+      "gameChanger": true,
+      "group": "nonland",
+      "name": "Worldly Tutor",
+      "oracleId": "e8863518-0bfa-49c3-8c6e-6c9116a81051",
+      "position": 143,
+      "requirementCodes": [
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library"
+      ],
+      "seedRank": 174,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Goblin Electromancer",
+      "oracleId": "81f06f84-1580-43c0-89d5-08d34541a519",
+      "position": 144,
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "seedRank": 687,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Flawless Maneuver",
+      "oracleId": "4e183439-17d2-47ff-9d99-5e22821d91e3",
+      "position": 145,
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "seedRank": 166,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Zacama, Primal Calamity",
+      "oracleId": "23270e4a-a222-4ffb-a946-d0e20d665187",
+      "position": 146,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "keyword_ability",
+        "life_gain_loss",
+        "removal_effect",
+        "targeting",
+        "triggered_ability"
+      ],
+      "seedRank": 1833,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Return of the Wildspeaker",
+      "oracleId": "2b76f9e9-cd28-4eaf-8674-215c34263f96",
+      "position": 147,
+      "requirementCodes": [
+        "capability_not_authored",
+        "modal_choice",
+        "static_modifier"
+      ],
+      "seedRank": 179,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Commander's Sphere",
+      "oracleId": "0b67c4e2-f88b-4e01-85a1-9d5f5b8db13b",
+      "position": 148,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "mana_ability",
+        "sacrifice"
+      ],
+      "seedRank": 57,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Austere Command",
+      "oracleId": "09cc8709-fe10-472a-b05c-e89f3523018d",
+      "position": 149,
+      "requirementCodes": [
+        "capability_not_authored",
+        "modal_choice"
+      ],
+      "seedRank": 171,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Veyran, Voice of Duality",
+      "oracleId": "d57a6b19-bd06-4b07-8ee1-0b45612ba9e4",
+      "position": 150,
+      "requirementCodes": [
+        "capability_not_authored",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "seedRank": 729,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Crackling Doom",
+      "oracleId": "ee81f37b-2a81-46d7-8d2f-9091123846c4",
+      "position": 151,
+      "requirementCodes": [
+        "capability_not_authored",
+        "sacrifice"
+      ],
+      "seedRank": 2151,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Temur Battlecrier",
+      "oracleId": "fadf984c-c224-432a-87b9-b34f929b8409",
+      "position": 152,
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "seedRank": 2175,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Doubling Season",
+      "oracleId": "01546b7d-a233-4176-8843-d732074dc5b6",
+      "position": 153,
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "replacement_or_prevention",
+        "token_creation"
+      ],
+      "seedRank": 187,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Hardened Scales",
+      "oracleId": "a1f3da21-af6d-450e-bf0b-985d158418e6",
+      "position": 154,
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 188,
+      "supported": false
+    },
+    {
+      "gameChanger": true,
+      "group": "nonland",
+      "name": "Force of Will",
+      "oracleId": "956381ba-6d37-4a8a-846c-bad79222dbee",
+      "position": 155,
+      "requirementCodes": [
+        "capability_not_authored",
+        "targeting"
+      ],
+      "seedRank": 205,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Tireless Provisioner",
+      "oracleId": "ab8d5f5c-1976-4f77-8ed2-8d28ee666741",
+      "position": 156,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "life_gain_loss",
+        "mana_ability",
+        "sacrifice",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 189,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Rapid Hybridization",
+      "oracleId": "06692cd9-ac2f-4a32-8fd1-043ba3c0fe71",
+      "position": 157,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting",
+        "token_creation"
+      ],
+      "seedRank": 209,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Jegantha, the Wellspring",
+      "oracleId": "f0587c55-06c1-4930-a62e-668f37464ce9",
+      "position": 158,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "seedRank": 3792,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Mirari's Wake",
+      "oracleId": "852657c0-18a4-4b28-b9ae-7728acdb5044",
+      "position": 159,
+      "requirementCodes": [
+        "capability_not_authored",
+        "mana_ability",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "seedRank": 730,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Atraxa, Grand Unifier",
+      "oracleId": "abbcb153-0763-44c6-964f-b4ff0eb64257",
+      "position": 160,
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "seedRank": 3582,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Tear Asunder",
+      "oracleId": "610af0f7-b5e3-43fb-9d02-7c59bd99034c",
+      "position": 161,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "replacement_or_prevention",
+        "targeting"
+      ],
+      "seedRank": 859,
+      "supported": false
+    },
+    {
+      "gameChanger": true,
+      "group": "nonland",
+      "name": "Farewell",
+      "oracleId": "4eb813fd-2d5a-4b02-8193-662681ef4e7d",
+      "position": 162,
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "modal_choice"
+      ],
+      "seedRank": 182,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Aragorn, the Uniter",
+      "oracleId": "3f31c423-d45c-4c3e-b7d4-ca125be0f92c",
+      "position": 163,
+      "requirementCodes": [
+        "capability_not_authored",
+        "static_modifier",
+        "targeting",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 3446,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Preordain",
+      "oracleId": "ac641490-ca14-48d7-8cc4-b69ce984befa",
+      "position": 164,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw"
+      ],
+      "seedRank": 213,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Fell the Profane // Fell Mire",
+      "oracleId": "053a69d8-2b5e-4f14-8b02-ca405891dc4a",
+      "position": 165,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "multi_face_card",
+        "removal_effect",
+        "replacement_or_prevention",
+        "targeting"
+      ],
+      "seedRank": 198,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Akroma's Will",
+      "oracleId": "fd949f82-fc10-4e37-8aa9-6c7569fe3c55",
+      "position": 166,
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "modal_choice",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 185,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Sliver Hivelord",
+      "oracleId": "e4fe33e7-b952-4152-8c83-81d948756d2f",
+      "position": 167,
+      "requirementCodes": [
+        "capability_not_authored",
+        "static_modifier"
+      ],
+      "seedRank": 3936,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Village Rites",
+      "oracleId": "365548fb-5acc-4a8a-b20b-26d28b7d029f",
+      "position": 168,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "cost_modification",
+        "replacement_or_prevention",
+        "sacrifice"
+      ],
+      "seedRank": 201,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Etali, Primal Conqueror // Etali, Primal Sickness",
+      "oracleId": "7514e401-7aa1-405d-9f7a-312b4e630cc2",
+      "position": 169,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "keyword_ability",
+        "multi_face_card",
+        "triggered_ability"
+      ],
+      "seedRank": 821,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Opt",
+      "oracleId": "713332c1-5bd8-400f-bfff-c1ca0697a043",
+      "position": 170,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw"
+      ],
+      "seedRank": 219,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Yarok, the Desecrated",
+      "oracleId": "95b53836-18aa-451a-992d-2a111deeeab2",
+      "position": 171,
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability"
+      ],
+      "seedRank": 2404,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Storm-Kiln Artist",
+      "oracleId": "a145ff8c-5812-4bcb-bd16-9839dc25121d",
+      "position": 172,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "sacrifice",
+        "static_modifier",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 196,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Ureni of the Unwritten",
+      "oracleId": "99c2d3ef-e5b4-48cd-b3f5-de9b02c7c36a",
+      "position": 173,
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "seedRank": 2375,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Animar, Soul of Elements",
+      "oracleId": "725880b2-1675-414f-b61b-cf6533797dbf",
+      "position": 174,
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "seedRank": 2383,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "The Gitrog Monster",
+      "oracleId": "a5e54d2b-aad8-4ddd-af4b-13668913762b",
+      "position": 175,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "graveyard_interaction",
+        "keyword_ability",
+        "sacrifice",
+        "triggered_ability"
+      ],
+      "seedRank": 906,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Gruul Signet",
+      "oracleId": "d36e0c9f-c025-4dfe-9644-9cad2461ce38",
+      "position": 176,
+      "requirementCodes": [],
+      "seedRank": 847,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Eladamri's Call",
+      "oracleId": "4acb6612-54e8-428d-acb6-c7259a5ad6a8",
+      "position": 177,
+      "requirementCodes": [
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library"
+      ],
+      "seedRank": 788,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Niv-Mizzet, Parun",
+      "oracleId": "33666a98-812f-4892-9f8d-33e0cbecc340",
+      "position": 178,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "seedRank": 824,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Professional Face-Breaker",
+      "oracleId": "04152e7a-969c-4858-841b-0a569a9fc1bf",
+      "position": 179,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "keyword_ability",
+        "sacrifice",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 202,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Inkshield",
+      "oracleId": "da93264e-4e04-401a-9809-e4e1056cf604",
+      "position": 180,
+      "requirementCodes": [
+        "capability_not_authored",
+        "replacement_or_prevention",
+        "token_creation"
+      ],
+      "seedRank": 789,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Villainous Wealth",
+      "oracleId": "f2fae95d-074b-4c0c-99cd-f9385a424c05",
+      "position": 181,
+      "requirementCodes": [
+        "capability_not_authored",
+        "targeting"
+      ],
+      "seedRank": 2523,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Stroke of Midnight",
+      "oracleId": "9a107e48-3d50-4941-95b1-10f2b29a4245",
+      "position": 182,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting",
+        "token_creation"
+      ],
+      "seedRank": 197,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Impact Tremors",
+      "oracleId": "9242cd3e-1a71-4700-8182-9c1005616033",
+      "position": 183,
+      "requirementCodes": [
+        "capability_not_authored",
+        "triggered_ability"
+      ],
+      "seedRank": 206,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Beast Whisperer",
+      "oracleId": "5da7eea8-bb9e-47ce-a554-8a1ee058bd7a",
+      "position": 184,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "triggered_ability"
+      ],
+      "seedRank": 214,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Fyndhorn Elves",
+      "oracleId": "df317532-7d36-40fd-938f-e972749c8792",
+      "position": 185,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "seedRank": 215,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Teval, the Balanced Scale",
+      "oracleId": "c8cbf0ec-ec98-4cb3-8068-60e92bbd740d",
+      "position": 186,
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "keyword_ability",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 2570,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "The First Sliver",
+      "oracleId": "55e4d4b2-1bd8-4c29-a21a-c014a974b715",
+      "position": 187,
+      "requirementCodes": [
+        "capability_not_authored",
+        "cost_modification",
+        "triggered_ability"
+      ],
+      "seedRank": 4296,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Animate Dead",
+      "oracleId": "c0d8fef4-65f4-4769-982d-b397d2b7e977",
+      "position": 188,
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "graveyard_interaction",
+        "sacrifice",
+        "triggered_ability"
+      ],
+      "seedRank": 221,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Wild Growth",
+      "oracleId": "706ae742-1807-44b7-a4fa-f2e26f61519a",
+      "position": 189,
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "triggered_ability"
+      ],
+      "seedRank": 220,
+      "supported": false
+    },
+    {
+      "gameChanger": true,
+      "group": "nonland",
+      "name": "Crop Rotation",
+      "oracleId": "28b46183-c62f-47b1-9fee-3ba148202cab",
+      "position": 190,
+      "requirementCodes": [
+        "capability_not_authored",
+        "cost_modification",
+        "replacement_or_prevention",
+        "sacrifice",
+        "search_library",
+        "shuffle_library"
+      ],
+      "seedRank": 222,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Expressive Iteration",
+      "oracleId": "c7aecca5-2f67-4245-ab2d-e723d8b23a67",
+      "position": 191,
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "seedRank": 876,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Aesi, Tyrant of Gyre Strait",
+      "oracleId": "6511f317-bd38-46d0-b800-7125a3f420da",
+      "position": 192,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "triggered_ability"
+      ],
+      "seedRank": 855,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Jetmir, Nexus of Revels",
+      "oracleId": "da72a4bc-ce6f-4b72-bc66-2ee33cfa87df",
+      "position": 193,
+      "requirementCodes": [
+        "capability_not_authored",
+        "static_modifier"
+      ],
+      "seedRank": 2294,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Pitiless Plunderer",
+      "oracleId": "a784481f-eccb-4112-bb38-04a659319660",
+      "position": 194,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "sacrifice",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 226,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Y'shtola, Night's Blessed",
+      "oracleId": "3268251a-8292-44f9-9267-c961b182f739",
+      "position": 195,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "keyword_ability",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "seedRank": 2448,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Thrill of Possibility",
+      "oracleId": "1cb0610b-a731-42c2-b93f-0a29f63cebf4",
+      "position": 196,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "cost_modification",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 217,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Call the Spirit Dragons",
+      "oracleId": "3ceb23f5-abb1-4569-a1e4-1eed9a9babcf",
+      "position": 197,
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "seedRank": 4481,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Betor, Kin to All",
+      "oracleId": "826a0db6-195a-4697-9bd6-f544b279e3cf",
+      "position": 198,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "keyword_ability",
+        "life_gain_loss",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "seedRank": 3090,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Aurelia, the Warleader",
+      "oracleId": "0f5a3a09-2f07-4774-9e0f-e99d9a444166",
+      "position": 199,
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "seedRank": 806,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Fist of Suns",
+      "oracleId": "6fd5e591-fae8-4128-a4d3-a848c8a8ffda",
+      "position": 200,
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "seedRank": 4525,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Moldervine Reclamation",
+      "oracleId": "68639a3d-2192-4921-8298-c76bb0cd6b02",
+      "position": 201,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "seedRank": 1013,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Omnath, Locus of Rage",
+      "oracleId": "1816eede-c5bd-49df-958f-a3af64cb2932",
+      "position": 202,
+      "requirementCodes": [
+        "capability_not_authored",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 940,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "The Great Henge",
+      "oracleId": "78427103-9543-41fb-b6d4-72963fe87275",
+      "position": 203,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "cost_modification",
+        "counter_manipulation",
+        "life_gain_loss",
+        "mana_ability",
+        "triggered_ability"
+      ],
+      "seedRank": 230,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Malakir Rebirth // Malakir Mire",
+      "oracleId": "a731e87b-8d99-4b64-8ee3-8e540d652366",
+      "position": 204,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "life_gain_loss",
+        "mana_ability",
+        "multi_face_card",
+        "replacement_or_prevention",
+        "targeting",
+        "triggered_ability"
+      ],
+      "seedRank": 232,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Mirkwood Bats",
+      "oracleId": "0636b6c3-0662-420a-b30d-f0a14e7c512d",
+      "position": 205,
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "life_gain_loss",
+        "sacrifice",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 233,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Archmage Emeritus",
+      "oracleId": "8305d576-21d8-4ce7-8eda-a7cd9793aca5",
+      "position": 206,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "triggered_ability"
+      ],
+      "seedRank": 253,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Sign in Blood",
+      "oracleId": "c6207f6a-a624-4754-88f5-dbe700c841ff",
+      "position": 207,
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "targeting"
+      ],
+      "seedRank": 234,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Zulaport Cutthroat",
+      "oracleId": "76b003e0-15af-4f22-bdf2-1ade5430964a",
+      "position": 208,
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "seedRank": 235,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Jeskai Ascendancy",
+      "oracleId": "c3c802ba-dfbb-4f63-ae9a-e29c2e30013d",
+      "position": 209,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "seedRank": 2639,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Ziatora, the Incinerator",
+      "oracleId": "d46c3fb6-f1c7-4a96-ae42-5bce17fc7c1d",
+      "position": 210,
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "removal_effect",
+        "sacrifice",
+        "targeting",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 3179,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Queen Marchesa",
+      "oracleId": "d7ac4be1-dcca-49b6-8ddb-d1b0e6cf2dcf",
+      "position": 211,
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 2751,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Explore",
+      "oracleId": "b8f566ea-8283-4afa-9ac8-737e26419283",
+      "position": 212,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw"
+      ],
+      "seedRank": 238,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Sliver Legion",
+      "oracleId": "47657df2-0e58-46c8-87e2-cc752708a612",
+      "position": 213,
+      "requirementCodes": [
+        "capability_not_authored",
+        "static_modifier"
+      ],
+      "seedRank": 4702,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Gray Merchant of Asphodel",
+      "oracleId": "38f3b157-0df4-409b-89cc-086e1531cd5b",
+      "position": 214,
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "seedRank": 240,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Rishkar's Expertise",
+      "oracleId": "97407cd0-2bd2-4074-94d3-4ec3d243fa78",
+      "position": 215,
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "seedRank": 239,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Morbid Opportunist",
+      "oracleId": "322f44f0-e6da-4ee0-b474-e7d5e9a461c5",
+      "position": 216,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "seedRank": 241,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Caesar, Legion's Emperor",
+      "oracleId": "8e62d05a-6efd-4764-bca8-97895e0cb613",
+      "position": 217,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "life_gain_loss",
+        "modal_choice",
+        "removal_effect",
+        "sacrifice",
+        "targeting",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 2774,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Gishath, Sun's Avatar",
+      "oracleId": "a311daab-40dc-4433-9ed8-feab7c558bbf",
+      "position": 218,
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "seedRank": 2462,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Chulane, Teller of Tales",
+      "oracleId": "ebf7ce9b-9e5e-4557-9e28-76556997f0ee",
+      "position": 219,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "keyword_ability",
+        "targeting",
+        "triggered_ability"
+      ],
+      "seedRank": 2679,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Hearthhull, the Worldseed",
+      "oracleId": "8d6f82d9-5c5b-4c41-8857-c0936f2d894c",
+      "position": 220,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "counter_manipulation",
+        "life_gain_loss",
+        "sacrifice",
+        "station",
+        "triggered_ability"
+      ],
+      "seedRank": 3251,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Omnath, Locus of Creation",
+      "oracleId": "cd133d30-51ff-4114-a7d7-029345f0f0d7",
+      "position": 221,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "life_gain_loss",
+        "mana_ability",
+        "triggered_ability"
+      ],
+      "seedRank": 4254,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Pantlaza, Sun-Favored",
+      "oracleId": "b828ba28-e98d-498b-9ab4-d4aa7143e407",
+      "position": 222,
+      "requirementCodes": [
+        "capability_not_authored",
+        "triggered_ability"
+      ],
+      "seedRank": 2478,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Scute Swarm",
+      "oracleId": "aa854d50-444c-49d9-bfb1-5476b33c1c0b",
+      "position": 223,
+      "requirementCodes": [
+        "capability_not_authored",
+        "replacement_or_prevention",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 243,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Chatterfang, Squirrel General",
+      "oracleId": "f15b3b76-d38a-48db-bb44-3296183c8641",
+      "position": 224,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "replacement_or_prevention",
+        "sacrifice",
+        "static_modifier",
+        "targeting",
+        "token_creation"
+      ],
+      "seedRank": 1074,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Stormcatch Mentor",
+      "oracleId": "b2252471-01ca-4d58-aa99-4ab0aa5eae12",
+      "position": 225,
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "seedRank": 966,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Ulalek, Fused Atrocity",
+      "oracleId": "9f6828e3-39d9-45d9-9bf1-0e3737a0321e",
+      "position": 226,
+      "requirementCodes": [
+        "capability_not_authored",
+        "triggered_ability"
+      ],
+      "seedRank": 4852,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Tamiyo, Field Researcher",
+      "oracleId": "9cf99129-f51a-4418-a8cc-8ca2992b17fa",
+      "position": 227,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "targeting",
+        "triggered_ability"
+      ],
+      "seedRank": 2746,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Bloom Tender",
+      "oracleId": "0c23fefe-9891-4dd8-9bb1-eebdb3274e31",
+      "position": 228,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "seedRank": 247,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Decimate",
+      "oracleId": "a4e5693f-12a0-451e-818d-d6efc7b4ed25",
+      "position": 229,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "seedRank": 1012,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Zurgo Stormrender",
+      "oracleId": "0f93d88c-9d2e-416d-a10b-99483360b1fb",
+      "position": 230,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "life_gain_loss",
+        "sacrifice",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 2881,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Kefka, Court Mage // Kefka, Ruler of Ruin",
+      "oracleId": "6d3ca5cb-781d-4608-b7f1-38c020536376",
+      "position": 231,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "keyword_ability",
+        "life_gain_loss",
+        "multi_face_card",
+        "sacrifice",
+        "triggered_ability"
+      ],
+      "seedRank": 2795,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Two-Headed Hellkite",
+      "oracleId": "27596982-f4ab-488f-a974-5b0404438504",
+      "position": 232,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "seedRank": 4961,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Force of Negation",
+      "oracleId": "ac2173f9-f223-440a-9231-fd98762bdc6f",
+      "position": 233,
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "replacement_or_prevention",
+        "targeting"
+      ],
+      "seedRank": 275,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Maelstrom Nexus",
+      "oracleId": "b1c346a4-fc9b-474a-9d51-cac168e363fa",
+      "position": 234,
+      "requirementCodes": [
+        "capability_not_authored",
+        "cost_modification",
+        "triggered_ability"
+      ],
+      "seedRank": 4994,
+      "supported": false
+    },
+    {
+      "gameChanger": true,
+      "group": "nonland",
+      "name": "Gamble",
+      "oracleId": "a54f0869-94c8-42af-9080-166efb9486a4",
+      "position": 235,
+      "requirementCodes": [
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library"
+      ],
+      "seedRank": 244,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Hullbreaker Horror",
+      "oracleId": "d4a84e78-d9b9-4c67-8a4b-4329e65f0f15",
+      "position": 236,
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "targeting",
+        "triggered_ability"
+      ],
+      "seedRank": 278,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Harrow",
+      "oracleId": "705509e9-a034-4a5a-9c65-66f58748b8a2",
+      "position": 237,
+      "requirementCodes": [
+        "capability_not_authored",
+        "cost_modification",
+        "replacement_or_prevention",
+        "sacrifice",
+        "search_library",
+        "shuffle_library"
+      ],
+      "seedRank": 256,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Snap",
+      "oracleId": "ac914d98-221e-426c-8a50-342896b15f9e",
+      "position": 238,
+      "requirementCodes": [
+        "capability_not_authored",
+        "targeting"
+      ],
+      "seedRank": 279,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Viscera Seer",
+      "oracleId": "f82a4e85-526d-4456-b700-7760043a31be",
+      "position": 239,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "sacrifice"
+      ],
+      "seedRank": 258,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Brokers Ascendancy",
+      "oracleId": "809edfed-89a9-4327-b7db-1bcec63f3e66",
+      "position": 240,
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "triggered_ability"
+      ],
+      "seedRank": 2859,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Kykar, Wind's Fury",
+      "oracleId": "71a80491-eea2-4661-9446-26a87efbf4a8",
+      "position": 241,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "keyword_ability",
+        "mana_ability",
+        "sacrifice",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 2912,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Terra, Magical Adept // Esper Terra",
+      "oracleId": "54ca5904-9099-497a-9684-101656025487",
+      "position": 242,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "mana_ability",
+        "multi_face_card",
+        "replacement_or_prevention",
+        "sacrifice",
+        "targeting",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 5127,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Warleader's Call",
+      "oracleId": "a751c07b-fc21-4854-96e7-f71abf4e86c9",
+      "position": 243,
+      "requirementCodes": [
+        "capability_not_authored",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "seedRank": 920,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Sliver Overlord",
+      "oracleId": "762d864b-69bc-43ac-af2f-e18186010169",
+      "position": 244,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library",
+        "targeting"
+      ],
+      "seedRank": 5138,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Kardur, Doomscourge",
+      "oracleId": "bc14356c-3a1a-47af-9a6e-2b449de0331f",
+      "position": 245,
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "seedRank": 1005,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Infernal Grasp",
+      "oracleId": "94f0a572-e91c-4b56-a5d1-6cbbeabd210d",
+      "position": 246,
+      "requirementCodes": [],
+      "seedRank": 263,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Go-Shintai of Life's Origin",
+      "oracleId": "6dbcd542-ddb0-434e-b8ee-3e31e1a8b051",
+      "position": 247,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "graveyard_interaction",
+        "targeting",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "seedRank": 5165,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Faerie Mastermind",
+      "oracleId": "a984db23-40ea-428d-829f-e944267280f8",
+      "position": 248,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "seedRank": 285,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Sylvan Library",
+      "oracleId": "92eed395-62ca-4293-882b-8565c40daab5",
+      "position": 249,
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "modal_choice",
+        "triggered_ability"
+      ],
+      "seedRank": 262,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Kilo, Apogee Mind",
+      "oracleId": "7a884166-de5a-43ba-8855-4999f39f2059",
+      "position": 250,
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "proliferate",
+        "triggered_ability"
+      ],
+      "seedRank": 2951,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Aetherize",
+      "oracleId": "7c779721-cd1b-4696-9ae9-68ccc284ed2a",
+      "position": 251,
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "seedRank": 286,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Reality Shift",
+      "oracleId": "70dc830e-d05b-4fc7-88dd-879e140b3fbf",
+      "position": 252,
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "seedRank": 287,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Cruel Celebrant",
+      "oracleId": "3ee78cfc-0e9e-4737-a7e2-b42f94228040",
+      "position": 253,
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "seedRank": 992,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Withering Torment",
+      "oracleId": "ffce81c5-1b58-4882-a4e7-6f8d7cb170de",
+      "position": 254,
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "removal_effect",
+        "targeting"
+      ],
+      "seedRank": 267,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Syr Konrad, the Grim",
+      "oracleId": "14c3ff84-1e82-4606-a433-869fc52cc382",
+      "position": 255,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "graveyard_interaction",
+        "triggered_ability"
+      ],
+      "seedRank": 268,
+      "supported": false
+    },
+    {
+      "gameChanger": true,
+      "group": "nonland",
+      "name": "Orcish Bowmasters",
+      "oracleId": "ea5103f5-27e0-4eb1-902c-7f34652d6bf3",
+      "position": 256,
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "seedRank": 269,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "The Kami War // O-Kagachi Made Manifest",
+      "oracleId": "4d23b22b-31a5-4eec-b894-2dd5a7138c5a",
+      "position": 257,
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "keyword_ability",
+        "multi_face_card",
+        "removal_effect",
+        "replacement_or_prevention",
+        "static_modifier",
+        "targeting",
+        "triggered_ability"
+      ],
+      "seedRank": 5279,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Baylen, the Haymaker",
+      "oracleId": "73dc28a7-37ac-4b16-aa00-967c9c44d979",
+      "position": 258,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "counter_manipulation",
+        "mana_ability"
+      ],
+      "seedRank": 2750,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Vivi Ornitier",
+      "oracleId": "0452be2a-e97a-4269-a9e3-b616265ecb2e",
+      "position": 259,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "mana_ability",
+        "triggered_ability"
+      ],
+      "seedRank": 1055,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "nonland",
+      "name": "Exsanguinate",
+      "oracleId": "8164b1e8-3350-465e-8a17-75f57d326344",
+      "position": 260,
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss"
+      ],
+      "seedRank": 271,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Command Tower",
+      "oracleId": "0895c9b7-ae7d-4bb3-af17-3b75deb50a25",
+      "position": 1,
+      "requirementCodes": [],
+      "seedRank": 2,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Watery Grave",
+      "oracleId": "fc9ec820-4245-4a96-b009-5308a818ca58",
+      "position": 2,
+      "requirementCodes": [],
+      "seedRank": 49,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Hallowed Fountain",
+      "oracleId": "f1750962-a87c-49f6-b731-02ae971ac6ea",
+      "position": 3,
+      "requirementCodes": [],
+      "seedRank": 59,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Steam Vents",
+      "oracleId": "17039058-822d-409f-938c-b727a366ba63",
+      "position": 4,
+      "requirementCodes": [],
+      "seedRank": 62,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Breeding Pool",
+      "oracleId": "20283c4a-f1f0-42f0-bc08-6da87474426b",
+      "position": 5,
+      "requirementCodes": [],
+      "seedRank": 61,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Godless Shrine",
+      "oracleId": "73864fcc-1bde-4bc0-831e-2b93e546e417",
+      "position": 6,
+      "requirementCodes": [],
+      "seedRank": 60,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Overgrown Tomb",
+      "oracleId": "975ec9a3-6f20-4177-8211-82526e092538",
+      "position": 7,
+      "requirementCodes": [],
+      "seedRank": 71,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Stomping Ground",
+      "oracleId": "16052b52-ade1-406f-a06b-ce7ea607fb63",
+      "position": 8,
+      "requirementCodes": [],
+      "seedRank": 70,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Blood Crypt",
+      "oracleId": "43985bbc-a0f6-4812-984e-392bc8562633",
+      "position": 9,
+      "requirementCodes": [],
+      "seedRank": 67,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Sulfur Falls",
+      "oracleId": "6a6c5e17-6465-4a1f-9d63-8a3ce2edc522",
+      "position": 10,
+      "requirementCodes": [],
+      "seedRank": 75,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Sacred Foundry",
+      "oracleId": "45181cb8-2090-4471-ba90-e5a8f04d525f",
+      "position": 11,
+      "requirementCodes": [],
+      "seedRank": 73,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Glacial Fortress",
+      "oracleId": "027dd013-baa7-4111-b3c9-f4d1414e9c45",
+      "position": 12,
+      "requirementCodes": [],
+      "seedRank": 84,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Sunken Hollow",
+      "oracleId": "cd2c90ac-2b04-461c-92f3-939871b6b6a3",
+      "position": 13,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 87,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Temple Garden",
+      "oracleId": "f413a83d-a40d-434c-b20a-4c707c0527fa",
+      "position": 14,
+      "requirementCodes": [],
+      "seedRank": 80,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Dragonskull Summit",
+      "oracleId": "63398c02-6fb1-481d-9d9f-81063532fbc0",
+      "position": 15,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 82,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Clifftop Retreat",
+      "oracleId": "d7faa3c8-46cf-46b2-bfa4-89000307cf18",
+      "position": 16,
+      "requirementCodes": [],
+      "seedRank": 77,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Cinder Glade",
+      "oracleId": "dfac0258-e148-4d7d-8ded-fc2466d9caa6",
+      "position": 17,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 91,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Isolated Chapel",
+      "oracleId": "7e5d9efe-48a9-434b-bb09-056e0e09cc9a",
+      "position": 18,
+      "requirementCodes": [],
+      "seedRank": 88,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Bojuka Bog",
+      "oracleId": "04b7362d-0490-4cb0-b5d7-2a7732f659ce",
+      "position": 19,
+      "requirementCodes": [],
+      "seedRank": 24,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Drowned Catacomb",
+      "oracleId": "819fc966-434e-470f-91e9-a38df974ad17",
+      "position": 20,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 100,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Smoldering Marsh",
+      "oracleId": "390f1b56-264e-4336-83be-dc1fe79bfdcf",
+      "position": 21,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 95,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Prairie Stream",
+      "oracleId": "5330e24a-8568-446e-840a-594cd08bd1bc",
+      "position": 22,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 101,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Woodland Cemetery",
+      "oracleId": "c9fe1383-1331-4a58-a45a-3320250221a9",
+      "position": 23,
+      "requirementCodes": [],
+      "seedRank": 112,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Hinterland Harbor",
+      "oracleId": "fb5a3403-7f0b-406c-8c4f-d693be010ca6",
+      "position": 24,
+      "requirementCodes": [],
+      "seedRank": 98,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Shivan Reef",
+      "oracleId": "0fe16212-66c3-4e45-a641-7391e9b2e304",
+      "position": 25,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source"
+      ],
+      "seedRank": 111,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Canopy Vista",
+      "oracleId": "dcb7e046-f01b-497c-88e5-57794eb30ce5",
+      "position": 26,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 107,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Exotic Orchard",
+      "oracleId": "27b047e3-0d41-45e2-98e9-9391d7923a1e",
+      "position": 27,
+      "requirementCodes": [],
+      "seedRank": 9,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Ketria Triome",
+      "oracleId": "6bae00e8-06cf-4ac4-a1cc-757e454109fe",
+      "position": 28,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 361,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Rootbound Crag",
+      "oracleId": "9516c4c1-d72d-434f-97e1-6a862434a169",
+      "position": 29,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 129,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Reliquary Tower",
+      "oracleId": "c23e5b80-08d2-4e24-9908-fe2aa4f30f6f",
+      "position": 30,
+      "requirementCodes": [],
+      "seedRank": 10,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Jungle Shrine",
+      "oracleId": "2e69537c-c898-4e13-a72d-ce3957a90304",
+      "position": 31,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 327,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Llanowar Wastes",
+      "oracleId": "32116127-cf96-4a1b-8896-a1ebc087b597",
+      "position": 32,
+      "requirementCodes": [],
+      "seedRank": 141,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Opulent Palace",
+      "oracleId": "f9e7e855-1e3b-42d3-91b0-64ba8b5b8982",
+      "position": 33,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 383,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Arcane Sanctum",
+      "oracleId": "7d7cf15c-06b9-4062-a1eb-32614c458a3b",
+      "position": 34,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 350,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Battlefield Forge",
+      "oracleId": "6b75b94e-83b7-457e-ac41-7ca90b5a59aa",
+      "position": 35,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source"
+      ],
+      "seedRank": 115,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Mystic Monastery",
+      "oracleId": "834b8f71-9a45-42ae-9e99-e749fa6fb45e",
+      "position": 36,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 369,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Caves of Koilos",
+      "oracleId": "33de01e9-ce5a-42d4-afcb-343cd54a6d80",
+      "position": 37,
+      "requirementCodes": [],
+      "seedRank": 123,
+      "supported": true
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Nomad Outpost",
+      "oracleId": "4619de7e-3d6e-4c6b-8e6e-e24db324839d",
+      "position": 38,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 382,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Crumbling Necropolis",
+      "oracleId": "7190debf-708b-4f41-9714-0d0a5bd5a74e",
+      "position": 39,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 375,
+      "supported": false
+    },
+    {
+      "gameChanger": false,
+      "group": "land",
+      "name": "Zagoth Triome",
+      "oracleId": "fdd46004-eaba-4024-8687-39b23dc6a58c",
+      "position": 40,
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "seedRank": 401,
+      "supported": false
+    }
+  ],
+  "variant": "V2"
+}

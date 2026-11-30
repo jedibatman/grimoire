@@ -175,7 +175,7 @@ The synthetic seed uses invented card names and text, so the fixtures hold no re
 - **The streaming fix, live.** The fix is proved in the disposable `grimoire-validate` project only, under these guards, carried over from archived design Decision 6. The README states the same guards in full, because it is the lasting procedure for later changes.
   1. **Check the project first.** Run `pnpm status --profile validate`. If another session's containers are running, wait; do not reset or take over the project. If `migrate` refuses an existing `grimoire-validate` volume left by another branch, ask the owner before running `pnpm reset --profile validate`.
   2. **Bootstrap and report from this worktree.** Run `pnpm catalog:bootstrap --profile validate`, then `pnpm playtest:coverage --profile validate --commander-catalog --json .tmp/rules-coverage/commander-catalog-coverage.json`. Do not pass `--no-build`, so the image is rebuilt from this worktree just before the report.
-  3. **Match the image IDs.** Record `docker image inspect grimoire-validate:local --format '{{.Id}}'` right after the bootstrap and again right after the report. If they differ, another session's build got in between: discard the report and rerun. After two mismatches with no other session active, record both IDs and ask the owner instead of looping. Also record the report's capability version.
+  3. **Match the image IDs.** Record `docker image inspect --platform "linux/$(docker version --format '{{.Server.Arch}}')" grimoire-validate:local --format '{{.Id}}'` right after the bootstrap and again right after the report. (Corrected during apply, task 5.1: the plan first recorded the plain `{{.Id}}`, which is the manifest list's digest under the containerd image store and changes on every build.) If they differ, another session's build got in between: discard the report and rerun. After two mismatches with no other session active, record both IDs and ask the owner instead of looping. Also record the report's capability version.
   4. **Stop.** Run `pnpm stop --profile validate` to stop the containers this run started.
 
   The evidence records the report's exit code, size, and SHA-256. `grimoire-app` is never used.
@@ -225,11 +225,12 @@ The synthetic seed uses invented card names and text, so the fixtures hold no re
     2. `deck-reseed`;
     3. `pin` again, because `deck-reseed` changed the milestone decks;
     4. a fresh report under the same guards;
-    5. `extract`;
-    6. a re-derived staple map that adds each card entering the list and drops each card leaving it;
-    7. `deck-support`;
-    8. `pin --coverage`;
-    9. `rank`, `deck`, and `check`.
+    5. `extract` and `deck-support`;
+    6. the maps, against the new extracts: the staple map adds each card entering the list and drops each card leaving it; the deck map adds and maps each unsupported deck card leaving the list and drops each one entering it; then any support changes are applied as in the capability refresh;
+    7. `pin --coverage`;
+    8. `rank`, `deck`, and `check`.
+
+    (Corrected during apply, task 6.1: the plan ran `deck-support` after the maps and moved only staples, so a support change or a deck card crossing the staple cut would have made `deck` refuse.)
 
     `deck-reseed` refusing stops the refresh until the owner decides on a deck swap. It refuses when a deck card leaves the seed or becomes banned, when a commander is no longer a commander candidate, or when two decks' identities collide;
   - What Stays Out, covering EDHREC, MTGJSON, the report, and the narratives;
@@ -348,4 +349,140 @@ Two material and six minor findings, all accepted:
 
 ## Implementation Evidence
 
-To be filled by tasks 2.4, 3.8, 4.4, and 5.x.
+Apply started 2026-11-30 from `main` at `e2bd5942`, which holds all three approved M0 plans.
+
+### Slice A: Promote
+
+- **Copies (task 2.1).** The tool and the nine data files are byte-identical to the archived copies. The six pinned inputs match `inputs.json` `digests`.
+- **Pins (task 2.2).** `data/inputs.json` changes only `coverageReport.path`, to `.tmp/rules-coverage/commander-catalog-coverage.json (ignored, not committed)`. The file is still in `stableStringify` form.
+- **Naming (task 2.3).** `scripts/rules-coverage/**` is in `rulesPaths`. `pnpm check:naming` reports no hits, and `pnpm test:naming` passes 114 of 114.
+- **Outputs (task 2.4).** Run twice each from the new home with explicit arguments, into a scratch directory, `rank` gave `fe3544cc…` both times and `deck` gave `ee5d5676…` both times. Both equal the archived digests.
+- **Archive (task 2.5).** `git status` shows no change under the archive.
+
+### Slice B: Maintain The Tool
+
+- **Tool (tasks 3.1 to 3.5).** Every path defaults from the repository root and `--data`, and explicit arguments still work. `rank` and `deck` are split into pure parts and writers, and `deck`'s pure part returns both outputs from one seed pass. `check`, `deck-support`, `deck-reseed`, and `pin` are added. A seed or manifest mismatch throws `SeedMismatch` (exit 3) before any other pin is checked. Other refusals and stale outputs exit 1, and usage errors exit 2. `deck-support` and `deck-extract` share one support-entry function and one deck-rule check.
+- **Committed data unchanged.** `pin` is a no-op on the committed data, and `deck-reseed` on the committed seed reproduces `milestone-decks.json` byte for byte.
+- **Tests (task 3.6).** `staple-coverage.test.mjs` holds 14 tests covering every row of Decision 5. Its synthetic world uses nine invented cards, a five-capability taxonomy with a prerequisite chain, and two 100-card decks. **Deviation:** there is no committed `fixtures/` folder (Decision 1's layout). The test helper writes the synthetic seed, report, and deck files into a temporary directory for each test, so nothing extra is committed and none of it holds real Oracle text.
+- **Wiring (task 3.7).** `package.json` gains `rules-coverage` and `check:rules-coverage`, and `test:scripts` runs the new test file.
+- **Docs (task 3.8).** Added `scripts/rules-coverage/README.md`, and updated the commands, tools, and seed-refresh rule in `docs/development/development.md`.
+- **Results (task 3.8).**
+  - `pnpm test:scripts` passes 426 of 426 in about 13 s.
+  - `pnpm check:rules-coverage` passes in 3.7 s wall time.
+  - `pnpm check:docs` passes, and `pnpm check:naming` reports no hits.
+  - The first `test:scripts` run failed 6 contract, generator, and undefined-identifier tests, because this worktree had no frontend `node_modules`. `pnpm install --frozen-lockfile` fixed it. No source changed.
+- **Implementation review (task 3.9).** One independent review pass found nothing material. It confirmed:
+  - the ranking and deck logic is unchanged;
+  - `rank` and `deck` still give `fe3544cc…` and `ee5d5676…`;
+  - every Decision 3 item and every Decision 5 row is present.
+
+  It raised 13 minor findings, all accepted and fixed:
+  - **Tests:**
+    - `pin --coverage` is now tested: it re-pins the report and refuses another report type;
+    - the seed-mismatch test now proves that `rank` and `deck` write no output;
+    - the streaming test now checks every one of 290 cards;
+    - requirement codes are given out of order, so their sorting is tested;
+    - `deck-reseed` is tested with two problems at once (a missing card and a banned card).
+  - **Code:**
+    - a missing commander is listed once;
+    - banned cards are named with their Oracle IDs;
+    - a wrong or repeated coverage report is a clean refusal;
+    - `pin` refuses a manifest that lacks a field;
+    - the usage line now says "data modes".
+  - **README:**
+    - the sorted-key claim is limited to the files the tool writes;
+    - the staple-map step says how to find the cards that entered or left the list;
+    - the `pin` row and the no-change note are corrected;
+    - the streaming sentence is moved to slice C, which makes it true.
+
+  No material finding means no rereview round.
+
+### Slice C: Stream The JSON Report
+
+- **Wrapper (task 4.1).** `scripts/stack/stack.mjs` gains the exported `runToJsonReport`. It streams the child's standard output into `${target}.${pid}.tmp` through a file descriptor. `oneShot` calls it with `docker`, `composeBase(activeProfile)`, and `oneShotComposeArgs(..., { captureStdout: true })` (which adds `-T`), plus the environment that `compose()` builds. `writeJsonReport` becomes `finishJsonReport`, with the same messages and exit codes. If the directory or the temporary file cannot be created, it prints the "could not be written" message and runs nothing. A spawn error, returned or thrown, closes and removes the temporary file and is rethrown, as `run()` did before. `run()`'s `captureStdout` option had no callers left, so it is removed.
+- **Tests (task 4.2).**
+  - The two `writeJsonReport` tests are rewritten for `finishJsonReport`, with injected file operations and the printed messages asserted.
+  - New: a real `node` child writes a JSON document a little over 80 MiB, and the file must be complete, parse, have the expected SHA-256, and leave no temporary file. It would fail with `ENOBUFS` under the old 64 MiB buffer.
+  - New: a target whose directory cannot be created exits 1 with `ENOTDIR`, and nothing runs.
+  - New: a spawn error (returned or thrown) closes and removes the temporary file and is rethrown, and an open failure exits 1 and runs nothing.
+  - New: a source-order test asserts the `runToJsonReport` call, `-T`, and `profileEnvironment(activeProfile)`.
+- **Docs (task 4.3).** "Playtest Coverage" in `docs/operations/operations.md` now says the report streams and that one above about 512 MiB is not written. The same sentence returns to `scripts/rules-coverage/README.md` "What Stays Out".
+- **Results (task 4.4).**
+  - `node --test scripts/stack/stack.test.mjs` passes 190 of 190.
+  - `pnpm test:scripts` passes 431 of 431 in about 13 s.
+  - `pnpm check:naming` reports no hits, and `pnpm check:docs` passes.
+- **Implementation review (task 4.4).** One independent review pass found nothing material. It confirmed parity with `writeJsonReport`, the profile environment, `-T`, descriptor handling, and every Decision 6 test bullet. It measured the 80 MiB test at about 190 ms and about 530 MB peak memory. It raised three minor findings and two nits:
+  - **Untested failure paths:** spawn-error and open-failure tests are added.
+  - **A synchronously thrown spawn left the temporary file:** it is now closed and removed.
+  - **Ctrl+C leaves `<path>.<pid>.tmp` behind:** the old code buffered the report and left nothing, but the target is never corrupted. "Playtest Coverage" now says to delete the file. Signal handling is deferred as out of proportion.
+  - **Nit, comment wording:** the `runToJsonReport` comment no longer says "any size".
+  - **Nit, a whitespace-sensitive source-order regex:** kept, as the neighbouring tests do the same.
+
+  No material finding means no rereview round.
+
+### Slice D: Live Evidence
+
+- **Project check (guard 1).** `pnpm status --profile validate` showed no `grimoire-validate` container running. Its two volumes existed from earlier work, and `migrate` accepted them. `grimoire-app` was not touched.
+- **Report (task 5.1, guards 2 and 4).** `pnpm catalog:bootstrap --profile validate` loaded 120,184 prints and 39,412 Oracle cards. Then `pnpm playtest:coverage --profile validate --commander-catalog --json .tmp/rules-coverage/commander-catalog-coverage.json` ran without `--no-build`.
+  - It exited 0 in 14 s and printed `report written to …`.
+  - The file is 97,519,828 bytes, and its SHA-256 is `237c0a8ded483e250e91f3e8fe580fe1a85804f4c21d3c1bbe60304b5a37b1d3`.
+  - Capability version `initial-capabilities-v1`, with 704 of 32,643 Commander-legal cards supported.
+  - The report is byte-identical to the archived report that `inputs.json` pins.
+  - Under the old wrapper the same command failed with `ENOBUFS`.
+  - `pnpm stop --profile validate` then exited 0.
+- **Image IDs (guard 3) and a guard correction.**
+  - **The mismatch.** The first run's image IDs differed: `cbb74ae4…` after the bootstrap, `9731f4c9…` after the report. So the report was discarded and rerun. The second run differed too: `53c8b9dc…`, then `a33bc3e0…`.
+  - **Not another session.** Docker's image events showed no other build tagging `grimoire-validate:local`. One more cached bootstrap gave yet another ID, `3489d63a…`. Its layers and config were identical, as were the platform manifest `345d051e…` and config `96164dc9…` in every build log.
+  - **The cause.** Under Docker's containerd image store, the plain `{{.Id}}` is the manifest list's digest. Each build adds a new provenance attestation, so that digest changes on every build.
+  - **The correction.** Guard 3 in this design and in the README now records the platform form of the inspect command, which answers the stable manifest digest. Under it, both runs' bootstrap and report images were `sha256:345d051e7036334aa679d4d7e283558e5ccb89eb82603498499f64107d71f940`, so the second run's report stands.
+  - **No owner question.** This is a mechanical fix to the guard's command: the guard still detects another session's build, and nothing in the requirement or the tasks changes.
+- **Support still holds (task 5.2).** `extract --variant V2` and `deck-support` over the fresh report, written to a scratch directory, are byte-identical to the committed `staple-support.json` and `deck-support.json`. That covers every field, `coverageSha256` included, because the report itself is unchanged. No support fact moved. `data/` and the report pin are untouched.
+- **Validation (task 5.3).**
+  - **`pnpm validate`, first run:** the prefix, the `dotnet` lane (7m33s), and the `frontend` lane (4m12s, e2e included) passed. The `stack` lane passed `test:scripts` and the image build. Its compose step failed in 5 s because host port `127.0.0.1:55434` was already in use when `grimoire-validate-db-1` started. The port was free again moments later, and no `grimoire-validate` container of this run was left.
+  - **The `stack` lane alone:** `node scripts/stack/stack.mjs validate-lane stack` passed all three steps in 65 s, the clean-volume start, verify, restart gates, and stop included.
+  - **`pnpm check:naming`:** no hits.
+
+### Closeout
+
+- **Whole-change review (task 6.1).** One independent review of `e2bd5942..HEAD` covered:
+  - conformance with the delta;
+  - the archive, which is unchanged;
+  - the committed data: no Oracle text, rules text, EDHREC data, or local path;
+  - the write set: the 20 files changed in that range are all inside it;
+  - the evidence, which it reproduced (`fe3544cc…`, `ee5d5676…`, the report's size and digest, and the checks);
+  - the guard correction, which it judged sound, mechanical, and in scope;
+  - the docs and the task ticks.
+
+  **Material finding, fixed.** The README's map steps would have led `deck` to refuse: the deck map must hold exactly the unsupported milestone-deck cards that are not staples. Refresh step 4 now removes a deck card that became supported from the deck map and adds one that stopped being supported. Seed Refresh step 6 now moves deck cards in and out of the deck map as the staple list changes. A scratch run confirmed it: a deck-map card was marked supported in `deck-support.json` and removed from the map, and after `pin`, `deck` exits 0.
+
+  **Minor findings, fixed:**
+  - the status lines in the proposal and tasks now record approval and apply;
+  - the `pin` test asserts that both stale outputs are named;
+  - the pin-refusal test asserts that `rank` and `deck` write no output;
+  - guard 3 notes that it needs Docker 28 or later;
+  - the full `pnpm validate` is rerun: it passed in 546 s, with the prefix, `dotnet` (8m10s), `frontend` (4m28s), and `stack` (2m47s) lanes all green. That run began before the last README and test edits, so `node --test scripts/rules-coverage/staple-coverage.test.mjs` (14 of 14), `pnpm check:docs`, and `pnpm check:naming` were rerun after them and passed.
+
+  **Rereview of the fix.** One more material finding: Seed Refresh ran `deck-support` after the maps and never applied support changes, so the maps would be edited against stale support. Fixed:
+  - the README and Decision 9 now run `extract` and `deck-support` before the maps;
+  - the maps step moves deck cards across the staple cut and then applies support changes as in refresh step 4.
+
+  Minor findings, also fixed:
+  - a deck card leaving the staple list is added *and mapped*;
+  - refresh step 4 covers a staple that stopped being supported;
+  - the refusal assertions also match the message;
+  - the write-set wording is corrected.
+
+  **Second rereview: no material findings remain.** The reviewer ran Seed Refresh literally on scratch copies, against a rewritten seed and a synthetic report, in three cases: no change, deck cards crossing the staple cut, and support changes in both directions. Every step exited 0. One minor wording fix, about the step 5 note, was applied.
+
+  Accepted as by design: `check` cannot notice a capability that was implemented but left `present: false`. That duty rests on the README procedure and on review, and task 6.5 hands it to entry 4.
+
+### Per-Change Evidence (Task 6.2)
+
+1. **Estimated:** 5 structural points, outside D2 (roadmap entry 1).
+2. **Actual effort:** 5 points in hindsight. The tool changes, the streaming fix, and the docs matched the estimate. The guard-3 correction and two README procedure fixes added little. Commits: four slices (`07943568`, `d79cb2a2`, `e45421d1`, `285d94b4`), the closeout, and the archive.
+3. **Capabilities:** none added, split, merged, or found unneeded. The taxonomy is unchanged.
+4. **Corrections to D5 or the deck map:** none. The maps are byte-identical to the archive.
+5. **Unlocks:** none, as predicted. 46 staples are supported and 36 more are capability-ready but unsupported (82 in all), unchanged. No milestone deck is playable: their absent closures hold 68, 67, 58, and 53 capabilities. The fresh catalog report is byte-identical to the pinned one, at 704 of 32,643 Commander-legal cards.
+6. **Performance:** no effect. No rules library or server code changed, and the explicit performance command was not run.
+7. **Productions and templates:** none. No card moved to Covered or Verified, and the trees and tiers are unchanged.
+8. **Walk, AI policy, and fingerprint effects:** none.
