@@ -1,4 +1,4 @@
-**Status 2026-11-30.** Applying. The plan was approved as written at task 1.4. Entry 1 is archived and merged; the branch was fast-forwarded to `main` at `23fbdd7f`. Tasks 2.1, 2.2, and section 3 are done (design Implementation Evidence, Apply Log); the owner's rules file (task 2.3) is awaited for task 4.5 and lane R2, which confirm the tags.
+**Status 2026-11-30.** Applying. The plan was approved as written at task 1.4. Entry 1 is archived and merged; the branch was fast-forwarded to `main` at `23fbdd7f`. Tasks 2.1, 2.2, and section 3 are done (design Implementation Evidence, Apply Log); lanes R1 and R3 are closed and task 6.1 passed. The owner's rules file (task 2.3) is awaited for task 4.5 and lane R2, which confirm the tags; tasks 6.2 to 6.6 and the archive follow.
 
 Status: planned 2026-11-27 on branch `claude/nifty-easley-6eb741`; plan review rounds are recorded in design Plan Review Evidence. One contributor works at a time and the orchestrator commits (design Decision 11). The write set is `tests/Grimoire.GameRules.Tests/RuleIndex/**`, `tests/Grimoire.GameRules.Tests/Engine/**`, `tests/Grimoire.GameRules.Tests/Grimoire.GameRules.Tests.csproj`, `docs/development/development.md`, `scripts/rules-coverage/README.md`, and this change's directory; `scripts/rules-coverage/data/**` only under design Decision 5's owner-approved correction; the archive also writes `openspec/specs/mtg-rules-capabilities/spec.md`. Nothing else is edited.
 
@@ -41,8 +41,8 @@ Status: planned 2026-11-27 on branch `claude/nifty-easley-6eb741`; plan review r
 
 ## 6. Validation, Review, And Archive
 
-- [ ] 6.1 Run `pnpm validate`, `pnpm check:naming`, `pnpm run check:docs`, `pnpm run check:openspec`, and `pnpm exec openspec validate index-rules-tests-by-number --strict`; fix failures. Run the explicit performance command from `docs/development/development.md` once and keep its p95 values and machine load for evidence item 6
-- [ ] 6.2 Lane R1, code and tests (design Decision 14); fix and rereview until no material findings remain
+- [x] 6.1 Run `pnpm validate`, `pnpm check:naming`, `pnpm run check:docs`, `pnpm run check:openspec`, and `pnpm exec openspec validate index-rules-tests-by-number --strict`; fix failures. Run the explicit performance command from `docs/development/development.md` once and keep its p95 values and machine load for evidence item 6
+- [x] 6.2 Lane R1, code and tests (design Decision 14); fix and rereview until no material findings remain
 - [ ] 6.3 Lane R2, tagging accuracy: every `[LibraryContract]` test, and the 30-test sample (design Decision 14); retag and resample if more than 3 disagree; fix and rereview until no material findings remain
 - [ ] 6.4 Lane R3, rules text and terms, on the whole diff (design Decision 14); fix and rereview until no material findings remain
 - [ ] 6.5 Fill the eight Implementation Evidence items and this entry's own evidence (design Decision 15), with each review round. Record in Implementation Evidence, and in the handoff message to the orchestrator, that new engine tests in `surface-card-interactions` must be tagged (design Decision 11); no file outside the write set is edited
