@@ -49,6 +49,10 @@ internal static class LocalRulesAnchorCheck
         {
             return ConfineUnchecked(root, path);
         }
+        catch (ArgumentException)
+        {
+            return (null, "the rules file path is malformed");
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return (null, Unreadable);

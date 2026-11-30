@@ -187,13 +187,14 @@ public sealed class LocalRulesAnchorCheckLogicTests : IDisposable
         File.WriteAllText(outside, Current);
         Write("inside.txt", Current);
 
-        foreach (var path in new[] { outside, "outside.txt", ".tmp/catalog-imports/../../outside.txt", ".tmp/catalog-imports", ".tmp/catalog-imports-other/x.txt", "/etc/hosts" })
+        foreach (var path in new[] { outside, "outside.txt", ".tmp/catalog-imports/../../outside.txt", ".tmp/catalog-imports", ".tmp/catalog-imports-other/x.txt", Path.Join(Path.GetTempPath(), "x.txt") })
         {
             var (full, refusal) = Confine(root.FullName, path);
             Assert.Null(full);
             Assert.Equal("the rules file must be inside .tmp/catalog-imports/", refusal);
         }
 
+        Assert.Equal("the rules file path is malformed", Confine(root.FullName, ".tmp/catalog-imports/in\0side.txt").Refusal);
         Assert.NotNull(Confine(root.FullName, ".tmp/catalog-imports/inside.txt").Path);
         Assert.NotNull(Confine(root.FullName, Path.Join(ImportDirectory(root.FullName), "inside.txt")).Path);
     }
