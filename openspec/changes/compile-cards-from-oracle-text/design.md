@@ -94,14 +94,14 @@ The compiler's input is a card's `CatalogCardFacts`. It derives the snapshot the
 
   A slot that later grammars need is added by the change that needs it.
 - **Matching.** Grammar `oracle-parser-1` is line level. Every production is tried, in declared order, against each whole ability line. Exactly one match makes a node. No match makes the line an unmapped span (`unmapped_span`). Two or more matches make it ambiguous (`ambiguous_production`, naming the productions), and none is chosen, as with provider conflicts. Finer units, such as sentences, are a later grammar's decision. For this grammar the smallest unmapped unit is a line.
-- **Rendering.** Literals render as written, slots render the printed forms recorded in node fields, and the first letter of each line is capitalized. A self slot renders its recorded printed form.
+- **Rendering.** Literals render as written, slots render the printed forms recorded in node fields, and the first letter character of each line is capitalized (a line opening with `{T}` is unchanged). A self slot renders its recorded printed form.
 - **Round trip.** The rendered token sequence of every line must equal the normalized sequence, compared ordinally on class and printed form, or the card gets `round_trip_mismatch`.
 
 ### Decision 5: The Tree
 
 - A `CompiledCard` holds the Oracle ID, the parser version, the grammar digest, the outcome, the reasons, and one `CompiledFace` per face, each with its ability nodes in line order.
 - **Node kinds form a closed set: `keyword`, `triggered`, `static`, and `characteristic` (a line a characteristic rule claims, Decision 6).** Later changes add `spell_effect`, `activated`, and `replacement` when their productions arrive.
-- A node holds its production identifier, its kind, its span, its slot values, and either its lowered records or a not-lowerable marker. The marker carries the capability identifier from the committed taxonomy, or none.
+- A node holds its production or characteristic rule identifier, its kind, its span, its slot values, and either its lowered records or a not-lowerable marker. The marker carries the capability identifier from the committed taxonomy, or none.
 - Every tree record is an `ICanonicalRecord`. A face's tree digest is `CanonicalHash.OfRecord("oracle-tree", face)`, the internal overload for records. Tags `oracle-tree`, `oracle-grammar`, `oracle-text`, and `oracle-input` are caller tags, not the library's reserved ones (`state`, `event`, `bundle`, `shuffle`, `rank`). The compilation layer uses them as a caller would: `CanonicalHash.ReservedTags` and its vector test are unchanged, and no main requirement on hashing changes.
 
 ### Decision 6: The Starter Grammar
@@ -141,7 +141,7 @@ A test reads the committed taxonomy and checks that every capability identifier 
 | `characteristic.basic-land-mana` | The Basic supertype, known produced colors, and normalized text that is empty or exactly one line matching the template `{T} : Add {mana_symbol} .` whose symbol is its one produced color, as Wastes prints `{T}: Add {C}.` | One `TapFor` over the produced colors, exactly as `CapabilityBundle.FromSnapshot` builds it | `cap.mana-abilities` (605, 106) |
 | `characteristic.permanent-card` | Layout `normal` or absent, card types only Artifact, Creature, and Enchantment, a printed mana cost, a single face | The capability's printed facts (`ProviderSupport.Supported`) | `cap.basic-casting-and-costs` (601, 202) |
 
-A line that a characteristic rule claims, today only the Wastes-style mana line, becomes a node of kind `characteristic` naming the rule. Claims are checked before the productions, and a claimed line is not offered to them, so it cannot be ambiguous with a production. It counts as in a node and renders back through the rule's template, so the round trip covers it.
+A line that a characteristic rule claims, today only the Wastes-style mana line, becomes a node of kind `characteristic` naming the rule. Claims are checked before the productions, and a claimed line is not offered to them, so it cannot be ambiguous with a production. The claimed node carries no records of its own: the rule emits the card's single `TapFor` once, and the node refers to it, so Wastes lowers to one mana ability. It counts as in a node and renders back through the rule's template, so the round trip covers it.
 
 Characteristics no rule models block lowering with `characteristic_not_modeled`. The detail names the characteristic and, where the taxonomy has one, the capability. Any card type not listed here and not modeled (Artifact, Creature, Enchantment, Instant, Sorcery, or a basic Land), such as Kindred, blocks with the detail `card_type:<type>` and no capability.
 
@@ -417,6 +417,16 @@ The same two lanes, run fresh. They confirmed that the compiler can take `Catalo
 | R3-1 | Source | Lowercase literals cannot round-trip `{T}: Add {C}.`, and the produced color had no slot | Literals carry printed case; a closed `mana_symbol` slot; slots render recorded printed forms; Wastes goldens (Decisions 4 and 6, tasks 4.1 and 5.1) |
 
 Minor findings also taken: the manifest is staged at task 7.3 and committed with slice E; task 7.4 records the local figure and task 8.1 the CI figure; the taxonomy test covers whatever the registry holds and task 5.1 extends it to blockers; the comparison scenario says "supported on neither"; the proposal names the seed-directory line and places the checkpoint after task 1.2; Decision 11 notes the temporary 32,643 pin; the basic-land rule builds one `TapFor` over the produced colors; tokenizing is longest match with `pt_change` first.
+
+### Round 4 (2026-11-30, Against `e42f2072`)
+
+One fresh lane covering both source and spec fit, focused on the round 3 fixes. It scanned the seed and found that every line of each pattern family and both Wastes round-trip under the printed-case rule, that the basic-land lowering matches `CapabilityBundle.Build.cs`, that the claimed-line rule fits Complete, the node kinds, and the descriptors, and that strict validation passes. No material findings.
+
+Minor findings taken: Lower and Decision 5 name "production or characteristic rule"; the claimed Wastes node carries no records, so the card has one mana ability; task 7.3 switches the count test once the manifest file exists; "the first letter character of each line" is capitalized.
+
+### Closeout
+
+No further material feedback after round 4. Task 1.3 is complete. Two choices go to the owner at task 1.4: the structural-ratio extension of the checkpoint procedure (Decision 14) and the subagent sample review with owner sign-off (Decision 13).
 
 ## Implementation Evidence
 
