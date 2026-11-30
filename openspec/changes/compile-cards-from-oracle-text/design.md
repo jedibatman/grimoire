@@ -69,7 +69,7 @@ The compiler's input is a card's `CatalogCardFacts`. It derives the snapshot the
 4. **Tokens.** These classes only, matched by explicit character tests (`char.IsLetter`, `char.IsAsciiDigit`, and `char.GetUnicodeCategory`, all culture-free):
    - `word`: one or more letters of any script, with internal apostrophes or hyphens, so `Dáin` and `Óin` are words;
    - `number`: ASCII digits;
-   - `pt_change`: an optionally signed number or X, a slash, and an optionally signed number or X, such as `+1/+1`, `-6/-0`, or `2/2`;
+   - `pt_change`: an optionally signed number or X, a slash, and an optionally signed number or X, such as `+1/+1`, `-6/-0`, or `2/2`. Tokenizing is longest match: at a sign, digit, or `X` the tokenizer tries `pt_change` first and falls back to `number`, `word`, or `punctuation` (the 2026-11-30 scan found every power and toughness change both signed or both unsigned, none next to a letter or another `/`);
    - `symbol`: a brace group such as `{T}`, `{2}{G}`, or `{W/P}`, one token per brace pair;
    - `punctuation`: any single character in a Unicode punctuation or symbol category outside a brace group, one token per character, such as `.`, `,`, `:`, `"`, `+`, `/`, `!`, `?`, `|`, `&`, `[`, `]`, the em dash, the bullet, and the minus sign;
    - `self` and `possessive`;
@@ -82,18 +82,19 @@ The compiler's input is a card's `CatalogCardFacts`. It derives the snapshot the
 
 ### Decision 4: Grammar Formalism
 
-- **Templates are data.** A production is a record: a stable identifier, a node kind, a template, and a lowering kind from a closed enumeration. A template is a sequence of literal tokens (written lowercase) and typed slots. The same template drives matching and rendering, so the round trip compares the text against the production's own definition, not against a copy of the input.
+- **Templates are data.** A production is a record: a stable identifier, a node kind, a template, and a lowering kind from a closed enumeration. A template is a sequence of literal tokens and typed slots. A literal is written in its printed case: words mid-sentence in lowercase, a word that opens an effect after a cost's `:` capitalized (`Add`), and brace symbols in uppercase (`{T}`). Matching compares lowercased forms; rendering writes the literal as written. The same template drives matching and rendering, so the round trip compares the text against the production's own definition, not against a copy of the input.
 - **Lowering is code, not data.** The registry is a static, ordered `ImmutableArray` of these records with no delegates in it (`PurityRules` flags a static field of plain array type). One `switch` over the lowering kind calls each kind's lowering method. That keeps the registry inside the static-state rule of the purity tests (`PurityRules.cs`), which admits immutable static data but not stored functions.
 - **Slots form a closed set:**
   - `keyword`: one entry of the keyword table, Decision 6;
   - `keyword_list`: one or more keywords separated by `,` tokens;
   - `pt_change`: one `pt_change` token. The node keeps its printed text, so `-6/-0` and `+2/+0` render back as printed, and lowering parses each part as an optionally signed integer. An `X` part makes the slot not lowerable, naming `cap.computed-amounts`;
   - `card_count`: `a card`, or a number word from `two` to `ten` followed by `cards`;
+  - `mana_symbol`: one brace symbol for a single color or colorless, `{W}`, `{U}`, `{B}`, `{R}`, `{G}`, or `{C}`, kept in its printed form;
   - `self`: a self token, or the word `this` followed by the word for the card's first permanent type in the order creature, artifact, enchantment. The node records which form matched and its printed words.
 
   A slot that later grammars need is added by the change that needs it.
 - **Matching.** Grammar `oracle-parser-1` is line level. Every production is tried, in declared order, against each whole ability line. Exactly one match makes a node. No match makes the line an unmapped span (`unmapped_span`). Two or more matches make it ambiguous (`ambiguous_production`, naming the productions), and none is chosen, as with provider conflicts. Finer units, such as sentences, are a later grammar's decision. For this grammar the smallest unmapped unit is a line.
-- **Rendering.** Literals render as written, slots render from node fields, and the first letter of each line is capitalized. A self slot renders its recorded printed form.
+- **Rendering.** Literals render as written, slots render the printed forms recorded in node fields, and the first letter of each line is capitalized. A self slot renders its recorded printed form.
 - **Round trip.** The rendered token sequence of every line must equal the normalized sequence, compared ordinally on class and printed form, or the card gets `round_trip_mismatch`.
 
 ### Decision 5: The Tree
@@ -137,10 +138,10 @@ A test reads the committed taxonomy and checks that every capability identifier 
 | Rule | Applies When | Lowers To | Capability And Rule Anchors |
 | --- | --- | --- | --- |
 | `characteristic.creature-stats` | The card types include Creature and power and toughness are integers | `CreatureCharacteristicsEffect(power, toughness)` | `cap.basic-casting-and-costs` (601, 202) |
-| `characteristic.basic-land-mana` | The Basic supertype, known produced colors, and normalized text that is empty or exactly the line `{T}: Add {X}.` for its one produced color X, as Wastes prints `{T}: Add {C}.` | `TapFor` of each produced color, as the derivation builds it | `cap.mana-abilities` (605, 106) |
+| `characteristic.basic-land-mana` | The Basic supertype, known produced colors, and normalized text that is empty or exactly one line matching the template `{T} : Add {mana_symbol} .` whose symbol is its one produced color, as Wastes prints `{T}: Add {C}.` | One `TapFor` over the produced colors, exactly as `CapabilityBundle.FromSnapshot` builds it | `cap.mana-abilities` (605, 106) |
 | `characteristic.permanent-card` | Layout `normal` or absent, card types only Artifact, Creature, and Enchantment, a printed mana cost, a single face | The capability's printed facts (`ProviderSupport.Supported`) | `cap.basic-casting-and-costs` (601, 202) |
 
-A line that a characteristic rule claims, today only the Wastes-style mana line, becomes a node of kind `characteristic` naming the rule. It counts as in a node and renders back through the rule's template, so the round trip covers it.
+A line that a characteristic rule claims, today only the Wastes-style mana line, becomes a node of kind `characteristic` naming the rule. Claims are checked before the productions, and a claimed line is not offered to them, so it cannot be ambiguous with a production. It counts as in a node and renders back through the rule's template, so the round trip covers it.
 
 Characteristics no rule models block lowering with `characteristic_not_modeled`. The detail names the characteristic and, where the taxonomy has one, the capability. Any card type not listed here and not modeled (Artifact, Creature, Enchantment, Instant, Sorcery, or a basic Land), such as Kindred, blocks with the detail `card_type:<type>` and no capability.
 
@@ -240,7 +241,7 @@ Rows with no capability are evidence for the checkpoints. The taxonomy has no le
 - **Agreement.** `tests/Fixtures/catalog/card-facts-agreement/payloads.json` holds about 12 print payloads taken unchanged from the committed seed: normal, Aura, basic, snow basic, Wastes, split, transform, adventure, a `*` power card, a planeswalker, a battle, and a colorless card. The seed holds no reversible card and no print without an `oracle_id`, so neither kind is in the fixture. `expected-facts.json` holds their facts in the member names of `CatalogCardFacts`.
   - `CatalogCardFactsAgreementTests` (server integration project, no database) maps each payload through `CatalogDeckCards.Facts`, and derives face names through `CatalogPrintNormalizer.Normalize(...).FaceNames` with a `CatalogResolvedSets` value, because the face-name helper itself is private. It compares the result with the expected file.
   - `CatalogSeedReaderTests` (rules tests) maps the same payloads through the seed reader and compares too.
-- **Committed-seed count.** A test reads the committed seed and checks that the Commander-legal card count equals the `cards` count in the committed manifest header and that no prints disagree. It pins no number, so a seed refresh needs only the manifest regeneration.
+- **Committed-seed count.** A test reads the committed seed and checks that the Commander-legal card count equals the `cards` count in the committed manifest header and that no prints disagree. It pins no number once the manifest exists, so a seed refresh needs only the manifest regeneration. Until task 7.1, before any manifest is committed, it asserts 32,643 temporarily.
 
   Drift on either side fails a test. Neither project references the other, which keeps `GameRulesReferenceBoundaryTests` true.
 
@@ -405,6 +406,17 @@ The same two lanes, run fresh. Both confirmed the round 1 fixes against the code
 | G2-2 | Spec | Every card was lowered as supported, so Partial cards fell into `compiler_only` | The compiled side counts as supported only when Complete (delta, Decision 12) |
 
 Minor findings also taken. Source lane: the Aura host's toughness survives the declared change; no reversible card or `oracle_id`-less print exists, so the fixture drops them; the `&amp;` and 1,421 claims were dropped; "nonland permanent with no mana cost"; the registry is an `ImmutableArray`; descriptors list capabilities and the grammar record includes the keyword table; slice B emits the matcher and round-trip reasons. Spec lane: entry 2 does modify "Behavioral Test Specification", so task 1.2's rediff is load-bearing; any remaining non-control character is an `other` token; the input digest covers the whole derived snapshot (color identity included) plus stored texts; caller tags leave `ReservedTags` unchanged; productions may name several capabilities; a test checks every named capability against the committed taxonomy; "up to 25 Complete"; the roadmap's Decision 8 scale is spelled out; Resolved Questions lists all four tags; the checkpoint and `scripts/rules-coverage/data/**` are in Decisions 2 and 16; the baseline wall time is taken at task 2.5; reason sets use `public const` fields; task 7.8 updates the seed-directory line; tasks 2.5 and 8.3 run `check:naming`. The pause note in `tasks.md` is updated at closeout.
+
+### Round 3 (2026-11-30, Against `d551f70b`)
+
+The same two lanes, run fresh. They confirmed that the compiler can take `CatalogCardFacts` and derive the snapshot through the pure `CardSnapshotNormalizer.Normalize`, that the input digest covers every fact the compiler reads, that the basic-land lowering equals the derivation for all 12 Commander-legal basics, that the Aura host survives every simple Aura's toughness change and is selectable through the published cast action's target, that unsigned power and toughness tokenize unambiguously on the seed, and that the Complete-only comparison is consistent. Each lane found one material defect, both in the Wastes fix.
+
+| ID | Lane | Material Finding | Change |
+| --- | --- | --- | --- |
+| G3-1 | Spec | The delta still made Wastes' mana line an unmapped span and every node name a production, contradicting Decision 6 and task 5.3 | The delta lets a characteristic rule claim one exact line, checked before productions, as a node naming the rule, rendered through the rule's template |
+| R3-1 | Source | Lowercase literals cannot round-trip `{T}: Add {C}.`, and the produced color had no slot | Literals carry printed case; a closed `mana_symbol` slot; slots render recorded printed forms; Wastes goldens (Decisions 4 and 6, tasks 4.1 and 5.1) |
+
+Minor findings also taken: the manifest is staged at task 7.3 and committed with slice E; task 7.4 records the local figure and task 8.1 the CI figure; the taxonomy test covers whatever the registry holds and task 5.1 extends it to blockers; the comparison scenario says "supported on neither"; the proposal names the seed-directory line and places the checkpoint after task 1.2; Decision 11 notes the temporary 32,643 pin; the basic-land rule builds one `TapFor` over the produced colors; tokenizing is longest match with `pt_change` first.
 
 ## Implementation Evidence
 

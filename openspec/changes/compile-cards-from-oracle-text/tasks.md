@@ -45,16 +45,16 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md` by norma
 
 ## 4. Slice B: Grammar Framework And Text Productions
 
-- [ ] 4.1 Add templates, the closed slot set, the matcher (ordered, whole line, ambiguity without a winner), the renderer, and the round trip (design Decision 4)
+- [ ] 4.1 Add templates with literals in printed case, the closed slot set, the matcher (ordered, whole line, ambiguity without a winner), the renderer, and the round trip (design Decision 4)
 - [ ] 4.2 Add the tree records with canonical encodings, the node kinds, the tree digest through `CanonicalHash.OfRecord` under `oracle-tree`, the static grammar registry with a closed lowering-kind enumeration and no stored delegates, the descriptor record, the grammar digest under `oracle-grammar`, the text digest under `oracle-text`, the input digest under `oracle-input`, and `ParserVersion = "oracle-parser-1"` (design Decisions 4, 5, and 9)
-- [ ] 4.3 Add the four productions and the keyword table (design Decision 6), with a test that reads the committed taxonomy and finds every capability identifier the grammar, keyword table, and blocker table name. The `pt_change` slot keeps its printed text
+- [ ] 4.3 Add the four productions and the keyword table (design Decision 6), with a test that reads the committed taxonomy and finds every capability identifier the grammar registry names, whatever it holds at the time; task 5.1's rules and blocker table join it automatically. The `pt_change` slot keeps its printed text
 - [ ] 4.4 Add the goldens harness, `OracleGoldenTests`, and `GRIMOIRE_ORACLE_GOLDENS_WRITE=1`. Add one goldens file per production, each with at least three accepted cases from seed Oracle texts and at least one near miss (design Decision 10)
 - [ ] 4.5 Emit `unmapped_span`, `ambiguous_production`, `not_lowerable`, and `round_trip_mismatch` from the matcher and round trip as card reasons (slice C adds the outcome rules over them). Add tests for unmapped lines, ambiguity between two test-only productions, recognized-not-lowerable keywords (including "has haste" on an Aura), signed-zero `pt_change` round trips, a round-trip mismatch from a deliberately faulty test-only renderer, and equal results on recompiling. Remove the `KnownUnproduced` entries this slice produces
 - [ ] 4.6 Run `pnpm check:naming` and `pnpm run check:openspec`. Get an independent implementation review of slice B, fix and rereview, and commit
 
 ## 5. Slice C: Characteristics, Lowering, Outcomes, Comparison
 
-- [ ] 5.1 Add the three characteristic rules with their capabilities, the blocker table with its default `card_type:<type>` row, the keyword-facts check, the layout and snapshot gates, and their goldens (design Decision 6)
+- [ ] 5.1 Add the three characteristic rules with their capabilities, the blocker table with its default `card_type:<type>` row, the keyword-facts check, the layout and snapshot gates, and their goldens (design Decision 6). Extend task 4.3's taxonomy test to the blocker table's capabilities. The basic-land goldens include Wastes and Snow-Covered Wastes round-tripping `{T}: Add {C}.`
 - [ ] 5.2 Add lowering with the record order of design Decision 7, schema validation through `CapabilityBundle.FromCapabilities`, and the outcome rules of design Decision 8
 - [ ] 5.3 Add the provider comparison (design Decision 12) and tests for each of its five categories on curated cards. Include one card from each pattern family, a basic land, and Wastes, each of which must compare `same`
 - [ ] 5.4 Add a test that building a bundle after compiling the curated cards gives the same digest as building it without compiling. Remove the `KnownUnproduced` entries this slice produces
@@ -71,7 +71,7 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md` by norma
 
 - [ ] 7.1 Add the manifest builder, its canonical JSON Lines writer, `SupportManifestTests` with the three checks and their messages, the shared one-per-run regeneration, the writer guard of design Decision 9 keyed on the input digest, and the summary (design Decision 12). Add tests over a small synthetic seed that produce the seed-mismatch, version-mismatch, and writer-guard failures, and one where changed keywords with unchanged text regenerate without a guard failure. Switch task 3.3's count test to the header's `cards` count
 - [ ] 7.2 Confirm `CodeSetCatalog.KnownUnproduced` is empty again and every member of both reason sets has a library emission site and a producing test
-- [ ] 7.3 Regenerate the manifest without committing it. Draw the samples of design Decision 13 from it for the four productions and three rules, run an independent review lane over them, and record each table with verdicts. If a misread is found, fix it, regenerate, and redraw and rereview. Then regenerate `src/catalog-seed/mtg/rules_support_manifest.jsonl` twice, confirm the bytes are identical, and commit it
+- [ ] 7.3 Regenerate the manifest without committing it. Draw the samples of design Decision 13 from it for the four productions and three rules, run an independent review lane over them, and record each table with verdicts. If a misread is found, fix it, regenerate, and redraw and rereview. Then regenerate `src/catalog-seed/mtg/rules_support_manifest.jsonl` twice, confirm the bytes are identical, and stage it; it is committed with slice E at task 7.9
 - [ ] 7.4 Record the catalog-wide evidence in design Implementation Evidence (design Decision 17):
   - outcome, tier, and comparison counts;
   - the top 20 blockers;
@@ -79,7 +79,7 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md` by norma
   - the outcomes of the 48 walk-fixture cards;
   - manifest size and row count;
   - the Release wall time of `SupportManifestTests` and of the scenarios;
-  - CI time before and after, as design Decision 17 measures it
+  - the local Release wall time of the full backend test run after slice E, against task 2.5's figure (task 8.1 adds the CI figures)
 - [ ] 7.5 Run `pnpm validate`, including the stack tests, `verify`'s seed-directory hash in the validate stack, and the catalog seed tests, and confirm they accept the extra file. Confirm the 24 walks, snapshot contract tests, and `PublicSurface.txt` are unchanged. If a fix is needed after task 7.3, redo tasks 7.3 to 7.5
 - [ ] 7.6 Run the explicit performance command and record p95 values with machine load
 - [ ] 7.7 Record two lists in Implementation Evidence for checkpoint 2:
