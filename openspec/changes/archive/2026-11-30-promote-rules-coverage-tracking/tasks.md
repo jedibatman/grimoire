@@ -2,7 +2,7 @@
 - The work paused on 2026-11-27 and resumed today.
 - Plan review ran three rounds (design Plan Review Evidence): two material and six minor findings in round 1, one material and four minor in round 2, and a round-3 closeout with no material findings. Every finding was accepted and fixed.
 - Tasks 1.1 to 1.3 are done.
-- **Apply:** started 2026-11-30. Slices A to D and the closeout review are done; next is the archive (task 6.3).
+- **Apply:** started 2026-11-30. Done: slices A to D, the closeout review, and the archive with spec sync. The note for `surface-card-interactions` was handed to the orchestrator (task 6.5).
 
 Status: drafted 2026-11-27 on branch `claude/busy-matsumoto-41cc8d`. Plan review is recorded in design Plan Review Evidence. The owner approved it on 2026-11-30, and apply ran the same day. One contributor works at a time, and the orchestrator commits (design Decision 10).
 
@@ -67,6 +67,6 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md`. The arc
   - the performance effect;
   - productions and templates;
   - walk, AI policy, and fingerprint effects
-- [ ] 6.3 Archive with normal spec sync (`pnpm exec openspec archive promote-rules-coverage-tracking`). Run `pnpm run check:openspec` and confirm that the synced main spec holds the added requirement and the modified "Capability Coverage Commands"
-- [ ] 6.4 Commit the archive move and the main-spec mutation together, signed
-- [ ] 6.5 Hand the orchestrator the note for `surface-card-interactions` (design Decision 8): its rebase adds the tracking tasks, and this change edits none of its files
+- [x] 6.3 Archive with normal spec sync (`pnpm exec openspec archive promote-rules-coverage-tracking`). Run `pnpm run check:openspec` and confirm that the synced main spec holds the added requirement and the modified "Capability Coverage Commands"
+- [x] 6.4 Commit the archive move and the main-spec mutation together, signed
+- [x] 6.5 Hand the orchestrator the note for `surface-card-interactions` (design Decision 8): its rebase adds the tracking tasks, and this change edits none of its files
