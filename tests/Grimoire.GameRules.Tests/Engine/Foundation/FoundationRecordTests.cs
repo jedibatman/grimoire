@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text;
 using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Capabilities;
+using Grimoire.GameRules.Compilation;
 using Grimoire.GameRules.Engine;
 using Grimoire.GameRules.Scenarios;
 using Grimoire.GameRules.Snapshots;
@@ -47,6 +48,8 @@ public sealed class FoundationRecordTests
                      (typeof(CapabilitySchemaErrorCodes), CapabilitySchemaErrorCodes.All),
                      (typeof(CapabilityUnsupportedReasons), CapabilityUnsupportedReasons.All),
                      (typeof(ScenarioErrorCodes), ScenarioErrorCodes.All),
+                     (typeof(CompilationReasons), CompilationReasons.All),
+                     (typeof(SupportTierReasons), SupportTierReasons.All),
                  })
         {
             Assert.NotEmpty(all);

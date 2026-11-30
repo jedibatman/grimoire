@@ -1,0 +1,397 @@
+{
+  "rule": "characteristic.basic-land-mana",
+  "cases": [
+    {
+      "source": "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6",
+      "name": "Forest",
+      "typeLine": "Basic Land — Forest",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "({T}: Add {G}.)",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.basic-land-mana",
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "G",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6",
+          "name": "Forest",
+          "supportStatus": "supported",
+          "typeLine": "Basic Land — Forest",
+          "supertypes": [
+            "Basic"
+          ],
+          "cardTypes": [
+            "Land"
+          ],
+          "subtypes": [
+            "Forest"
+          ],
+          "manaCosts": [],
+          "colorIdentity": [],
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "G",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d",
+      "name": "Snow-Covered Forest",
+      "typeLine": "Basic Snow Land — Forest",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "({T}: Add {G}.)",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.basic-land-mana",
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "G",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d",
+          "name": "Snow-Covered Forest",
+          "supportStatus": "supported",
+          "typeLine": "Basic Snow Land — Forest",
+          "supertypes": [
+            "Basic",
+            "Snow"
+          ],
+          "cardTypes": [
+            "Land"
+          ],
+          "subtypes": [
+            "Forest"
+          ],
+          "manaCosts": [],
+          "colorIdentity": [],
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "G",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "05d24b0c-904a-46b6-b42a-96a4d91a0dd4",
+      "name": "Wastes",
+      "typeLine": "Basic Land",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "{T}: Add {C}.",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.basic-land-mana",
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "C",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": []
+        },
+        "claimed": [
+          {
+            "rule": "characteristic.basic-land-mana",
+            "kind": "characteristic",
+            "variant": 0,
+            "span": {
+              "start": 0,
+              "end": 13
+            },
+            "slots": [
+              {
+                "slot": "mana_symbol",
+                "printed": [
+                  {
+                    "class": "symbol",
+                    "text": "{C}",
+                    "start": 9,
+                    "end": 12
+                  }
+                ],
+                "values": [
+                  "C"
+                ]
+              }
+            ],
+            "lowerable": true,
+            "abilities": [],
+            "effects": [],
+            "notLowerableCapabilities": []
+          }
+        ],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "05d24b0c-904a-46b6-b42a-96a4d91a0dd4",
+          "name": "Wastes",
+          "supportStatus": "supported",
+          "typeLine": "Basic Land",
+          "supertypes": [
+            "Basic"
+          ],
+          "cardTypes": [
+            "Land"
+          ],
+          "subtypes": [],
+          "manaCosts": [],
+          "colorIdentity": [],
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "C",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "46a07b53-ff58-4bd6-80dd-ded2eb0e29a3",
+      "name": "Snow-Covered Wastes",
+      "typeLine": "Basic Snow Land",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "{T}: Add {C}.",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.basic-land-mana",
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "C",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": []
+        },
+        "claimed": [
+          {
+            "rule": "characteristic.basic-land-mana",
+            "kind": "characteristic",
+            "variant": 0,
+            "span": {
+              "start": 0,
+              "end": 13
+            },
+            "slots": [
+              {
+                "slot": "mana_symbol",
+                "printed": [
+                  {
+                    "class": "symbol",
+                    "text": "{C}",
+                    "start": 9,
+                    "end": 12
+                  }
+                ],
+                "values": [
+                  "C"
+                ]
+              }
+            ],
+            "lowerable": true,
+            "abilities": [],
+            "effects": [],
+            "notLowerableCapabilities": []
+          }
+        ],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "46a07b53-ff58-4bd6-80dd-ded2eb0e29a3",
+          "name": "Snow-Covered Wastes",
+          "supportStatus": "supported",
+          "typeLine": "Basic Snow Land",
+          "supertypes": [
+            "Basic",
+            "Snow"
+          ],
+          "cardTypes": [
+            "Land"
+          ],
+          "subtypes": [],
+          "manaCosts": [],
+          "colorIdentity": [],
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "C",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Wastes",
+      "typeLine": "Basic Land",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "{T}: Add {G}.",
+      "keywords": [],
+      "expected": "rejected"
+    },
+    {
+      "source": "0895c9b7-ae7d-4bb3-af17-3b75deb50a25",
+      "name": "Command Tower",
+      "typeLine": "Land",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "{T}: Add one mana of any color in your commander's color identity.",
+      "keywords": [],
+      "expected": "rejected"
+    }
+  ]
+}

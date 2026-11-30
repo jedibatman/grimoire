@@ -1,0 +1,269 @@
+{
+  "rule": "characteristic.creature-stats",
+  "cases": [
+    {
+      "source": "86e3c86c-d50e-4aa9-b080-f68b6afee87c",
+      "name": "Alpine Grizzly",
+      "typeLine": "Creature — Bear",
+      "manaCost": "{2}{G}",
+      "power": "4",
+      "toughness": "2",
+      "text": "",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.creature-stats",
+          "abilities": [],
+          "effects": [
+            {
+              "type": "creature_characteristics",
+              "power": "4",
+              "toughness": "2"
+            }
+          ]
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "86e3c86c-d50e-4aa9-b080-f68b6afee87c",
+          "name": "Alpine Grizzly",
+          "supportStatus": "supported",
+          "typeLine": "Creature — Bear",
+          "supertypes": [],
+          "cardTypes": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Bear"
+          ],
+          "manaCosts": [
+            "{2}{G}"
+          ],
+          "colorIdentity": [],
+          "abilities": [],
+          "effects": [
+            {
+              "type": "creature_characteristics",
+              "power": "4",
+              "toughness": "2"
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "4b7ac066-e5c7-43e6-9e7e-2739b24a905d",
+      "name": "Serra Angel",
+      "typeLine": "Creature — Angel",
+      "manaCost": "{3}{W}{W}",
+      "power": "4",
+      "toughness": "4",
+      "text": "Flying\nVigilance (Attacking doesn't cause this creature to tap.)",
+      "keywords": [
+        "Flying",
+        "Vigilance"
+      ],
+      "expected": {
+        "application": {
+          "rule": "characteristic.creature-stats",
+          "abilities": [],
+          "effects": [
+            {
+              "type": "creature_characteristics",
+              "power": "4",
+              "toughness": "4"
+            }
+          ]
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "4b7ac066-e5c7-43e6-9e7e-2739b24a905d",
+          "name": "Serra Angel",
+          "supportStatus": "supported",
+          "typeLine": "Creature — Angel",
+          "supertypes": [],
+          "cardTypes": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Angel"
+          ],
+          "manaCosts": [
+            "{3}{W}{W}"
+          ],
+          "colorIdentity": [],
+          "abilities": [
+            {
+              "type": "keyword_ability",
+              "keyword": "flying"
+            },
+            {
+              "type": "keyword_ability",
+              "keyword": "vigilance"
+            }
+          ],
+          "effects": [
+            {
+              "type": "creature_characteristics",
+              "power": "4",
+              "toughness": "4"
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "c6a3a882-a127-4590-93d7-679ef4313efe",
+      "name": "Elvish Visionary",
+      "typeLine": "Creature — Elf Shaman",
+      "manaCost": "{1}{G}",
+      "power": "1",
+      "toughness": "1",
+      "text": "When this creature enters, draw a card.",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.creature-stats",
+          "abilities": [],
+          "effects": [
+            {
+              "type": "creature_characteristics",
+              "power": "1",
+              "toughness": "1"
+            }
+          ]
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "c6a3a882-a127-4590-93d7-679ef4313efe",
+          "name": "Elvish Visionary",
+          "supportStatus": "supported",
+          "typeLine": "Creature — Elf Shaman",
+          "supertypes": [],
+          "cardTypes": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Elf",
+            "Shaman"
+          ],
+          "manaCosts": [
+            "{1}{G}"
+          ],
+          "colorIdentity": [],
+          "abilities": [
+            {
+              "type": "triggered_ability",
+              "event": "enters_battlefield",
+              "source": "self",
+              "effect": {
+                "type": "draw_cards",
+                "amount": 1,
+                "amountIsX": false,
+                "recipient": "controller",
+                "target": null
+              }
+            }
+          ],
+          "effects": [
+            {
+              "type": "creature_characteristics",
+              "power": "1",
+              "toughness": "1"
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba",
+      "name": "Ornithopter",
+      "typeLine": "Artifact Creature — Thopter",
+      "manaCost": "{0}",
+      "power": "0",
+      "toughness": "2",
+      "text": "Flying",
+      "keywords": [
+        "Flying"
+      ],
+      "expected": {
+        "application": {
+          "rule": "characteristic.creature-stats",
+          "abilities": [],
+          "effects": [
+            {
+              "type": "creature_characteristics",
+              "power": "0",
+              "toughness": "2"
+            }
+          ]
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba",
+          "name": "Ornithopter",
+          "supportStatus": "supported",
+          "typeLine": "Artifact Creature — Thopter",
+          "supertypes": [],
+          "cardTypes": [
+            "Artifact",
+            "Creature"
+          ],
+          "subtypes": [
+            "Thopter"
+          ],
+          "manaCosts": [
+            "{0}"
+          ],
+          "colorIdentity": [],
+          "abilities": [
+            {
+              "type": "keyword_ability",
+              "keyword": "flying"
+            }
+          ],
+          "effects": [
+            {
+              "type": "creature_characteristics",
+              "power": "0",
+              "toughness": "2"
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "45900b2f-f6a9-4c42-9642-008f3c1cf6dd",
+      "name": "Tarmogoyf",
+      "typeLine": "Creature — Lhurgoyf",
+      "manaCost": "{1}{G}",
+      "power": "*",
+      "toughness": "1+*",
+      "text": "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.",
+      "keywords": [],
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Bear",
+      "typeLine": "Creature — Bear",
+      "manaCost": "{1}{G}",
+      "power": "X",
+      "toughness": "2",
+      "text": "",
+      "keywords": [],
+      "expected": "rejected"
+    }
+  ]
+}

@@ -1,0 +1,286 @@
+{
+  "rule": "keyword.list",
+  "cases": [
+    {
+      "source": "6eb74f6e-1c9d-4caf-a0d8-fa472d435346",
+      "name": "Abbey Griffin",
+      "typeLine": "Creature — Griffin",
+      "text": "Flying, vigilance",
+      "expected": {
+        "node": {
+          "rule": "keyword.list",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 17
+          },
+          "slots": [
+            {
+              "slot": "keyword_list",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "Flying",
+                  "start": 0,
+                  "end": 6
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 6,
+                  "end": 7
+                },
+                {
+                  "class": "word",
+                  "text": "vigilance",
+                  "start": 8,
+                  "end": 17
+                }
+              ],
+              "values": [
+                "flying",
+                "vigilance"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "keyword_ability",
+              "keyword": "flying"
+            },
+            {
+              "type": "keyword_ability",
+              "keyword": "vigilance"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "0cd77ee1-408c-4c51-ac87-24f4fc50083d",
+      "name": "Academy Wall",
+      "typeLine": "Creature — Wall",
+      "text": "Defender",
+      "expected": {
+        "node": {
+          "rule": "keyword.list",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 8
+          },
+          "slots": [
+            {
+              "slot": "keyword_list",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "Defender",
+                  "start": 0,
+                  "end": 8
+                }
+              ],
+              "values": [
+                "defender"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "keyword_ability",
+              "keyword": "defender"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "23d4f436-a417-4a26-b5b8-c698f11a186b",
+      "name": "Acid Web Spider",
+      "typeLine": "Creature — Spider",
+      "text": "Reach",
+      "expected": {
+        "node": {
+          "rule": "keyword.list",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 5
+          },
+          "slots": [
+            {
+              "slot": "keyword_list",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "Reach",
+                  "start": 0,
+                  "end": 5
+                }
+              ],
+              "values": [
+                "reach"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "keyword_ability",
+              "keyword": "reach"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "850eb3c3-029b-49b0-91a9-6daeb1b3a9e8",
+      "name": "Adeliz, the Cinder Wind",
+      "typeLine": "Legendary Creature — Human Wizard",
+      "text": "Flying, haste",
+      "expected": {
+        "node": {
+          "rule": "keyword.list",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 13
+          },
+          "slots": [
+            {
+              "slot": "keyword_list",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "Flying",
+                  "start": 0,
+                  "end": 6
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 6,
+                  "end": 7
+                },
+                {
+                  "class": "word",
+                  "text": "haste",
+                  "start": 8,
+                  "end": 13
+                }
+              ],
+              "values": [
+                "flying",
+                "haste"
+              ]
+            }
+          ],
+          "lowerable": false,
+          "abilities": [],
+          "effects": [],
+          "notLowerableCapabilities": [
+            "cap.haste"
+          ]
+        },
+        "reasons": [
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 13
+            },
+            "capability": "cap.haste",
+            "detail": null
+          }
+        ]
+      }
+    },
+    {
+      "source": "2b211adb-de44-4468-b65d-907a09aa7e9d",
+      "name": "Abattoir Ghoul",
+      "typeLine": "Creature — Zombie",
+      "text": "First strike",
+      "expected": {
+        "node": {
+          "rule": "keyword.list",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 12
+          },
+          "slots": [
+            {
+              "slot": "keyword_list",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "First",
+                  "start": 0,
+                  "end": 5
+                },
+                {
+                  "class": "word",
+                  "text": "strike",
+                  "start": 6,
+                  "end": 12
+                }
+              ],
+              "values": [
+                "first strike"
+              ]
+            }
+          ],
+          "lowerable": false,
+          "abilities": [],
+          "effects": [],
+          "notLowerableCapabilities": [
+            "cap.first-and-double-strike"
+          ]
+        },
+        "reasons": [
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 12
+            },
+            "capability": "cap.first-and-double-strike",
+            "detail": null
+          }
+        ]
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Synthetic Griffin",
+      "typeLine": "Creature — Griffin",
+      "text": "Flying and vigilance",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Synthetic Knight",
+      "typeLine": "Creature — Knight",
+      "text": "Flanking",
+      "expected": "rejected"
+    }
+  ]
+}

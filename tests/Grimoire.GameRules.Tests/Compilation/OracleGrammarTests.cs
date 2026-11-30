@@ -1,0 +1,90 @@
+using System.Collections.Immutable;
+using System.Text.Json;
+using Grimoire.GameRules.Canonical;
+using Grimoire.GameRules.Compilation;
+using Grimoire.GameRules.Tests.Architecture;
+
+namespace Grimoire.GameRules.Tests.Compilation;
+
+public sealed class OracleGrammarTests
+{
+    private static Grammar Starter => OracleGrammar.Starter;
+
+    [Fact]
+    public void EveryCapabilityTheGrammarNamesIsInTheCommittedTaxonomy()
+    {
+        using var taxonomy = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(RepositoryPaths.Root, "scripts", "rules-coverage", "data", "capability-taxonomy.json")));
+        var known = new SortedSet<string>(
+            taxonomy.RootElement.GetProperty("capabilities").EnumerateArray().Select(static capability => capability.GetProperty("id").GetString()!),
+            StringComparer.Ordinal);
+
+        var named = new SortedSet<string>(
+            Starter.Productions.Concat(Starter.CharacteristicRules).SelectMany(static rule => rule.Capabilities)
+                .Concat(Starter.Keywords.Select(static keyword => keyword.Capability))
+                .Concat(Starter.Blockers.Select(static blocker => blocker.Capability).OfType<string>())
+                .Append(OracleGrammar.ComputedAmounts),
+            StringComparer.Ordinal);
+
+        Assert.NotEmpty(named);
+        Assert.Empty(named.Except(known));
+    }
+
+    [Fact]
+    public void TheStarterGrammarHasFourProductionsThreeRulesAndADistinctKeywordTable()
+    {
+        Assert.Equal(
+            [OracleGrammar.KeywordList, OracleGrammar.EnchantCreature, OracleGrammar.EnchantedCreatureModifier, OracleGrammar.SelfEntersDraw],
+            Starter.Productions.Select(static rule => rule.Id));
+        Assert.All(Starter.Productions, static rule => Assert.True(rule.IsProduction));
+        Assert.Equal(
+            [OracleGrammar.CreatureStats, OracleGrammar.BasicLandMana, OracleGrammar.PermanentCard],
+            Starter.CharacteristicRules.Select(static rule => rule.Id));
+        Assert.All(Starter.CharacteristicRules, static rule => Assert.False(rule.IsProduction));
+        Assert.Equal(Starter.Keywords.Length, Starter.Keywords.Select(static keyword => keyword.Name).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(
+            ["defender", "flying", "reach", "vigilance"],
+            Starter.Keywords.Where(static keyword => keyword.Lowerable).Select(static keyword => keyword.Name).Order(StringComparer.Ordinal));
+        Assert.Equal("oracle-parser-1", OracleGrammar.ParserVersion);
+    }
+
+    [Fact]
+    public void TemplatesParseLiteralsInPrintedCaseAndTypedSlots()
+    {
+        Assert.Equal(
+            [
+                new TemplateElement(OracleTokenClass.Symbol, "{T}", null),
+                new TemplateElement(OracleTokenClass.Punctuation, ":", null),
+                new TemplateElement(OracleTokenClass.Word, "Add", null),
+                new TemplateElement(null, null, OracleSlotKind.ManaSymbol),
+                new TemplateElement(OracleTokenClass.Punctuation, ".", null),
+            ],
+            OracleGrammar.Template("{T} : Add {mana_symbol} ."));
+        Assert.Equal(new TemplateElement(OracleTokenClass.Number, "2", null), Assert.Single(OracleGrammar.Template("2")));
+        Assert.Throws<ArgumentException>(() => OracleGrammar.Template("enchanted creature has {keywrd} ."));
+        Assert.Throws<ArgumentException>(() => OracleGrammar.Template("gets +1/+1"));
+        Assert.Throws<ArgumentException>(() => OracleGrammar.Template("{T}{T} : draw"));
+    }
+
+    [Fact]
+    public void TheGrammarDigestIsStableAndChangesWithAnyRuleOrKeyword()
+    {
+        var digest = Starter.Digest;
+        var modifier = Starter.Productions[2];
+
+        Assert.Equal(CanonicalHash.OfRecord("oracle-grammar", Starter), digest);
+        Assert.Equal(digest, (Starter with { }).Digest);
+        Assert.NotEqual(digest, (Starter with { Productions = Starter.Productions.Reverse().ToImmutableArray() }).Digest);
+        Assert.NotEqual(digest, (Starter with { Productions = Starter.Productions.SetItem(2, modifier with { Variants = modifier.Variants.RemoveAt(2) }) }).Digest);
+        Assert.NotEqual(digest, (Starter with { CharacteristicRules = Starter.CharacteristicRules.RemoveAt(0) }).Digest);
+        Assert.NotEqual(digest, (Starter with { Keywords = Starter.Keywords.SetItem(4, Starter.Keywords[4] with { Lowerable = true }) }).Digest);
+        Assert.NotEqual(digest, (Starter with { Keywords = Starter.Keywords.SetItem(4, Starter.Keywords[4] with { Capability = "cap.haste" }) }).Digest);
+        Assert.NotEqual(digest, (Starter with { Productions = Starter.Productions.SetItem(2, modifier with { Capabilities = [] }) }).Digest);
+        Assert.NotEqual(digest, (Starter with { Productions = Starter.Productions.SetItem(2, modifier with { Lowering = OracleLoweringKind.EnchantCreature }) }).Digest);
+        Assert.NotEqual(digest, (Starter with { Productions = Starter.Productions.SetItem(2, modifier with { NodeKind = OracleNodeKind.Keyword }) }).Digest);
+        Assert.NotEqual(digest, (Starter with { Productions = Starter.Productions.SetItem(2, modifier with { IsProduction = false }) }).Digest);
+        Assert.NotEqual(digest, (Starter with { Productions = Starter.Productions.SetItem(2, modifier with { Id = "static.other" }) }).Digest);
+        Assert.NotEqual(digest, (Starter with { Blockers = Starter.Blockers.RemoveAt(0) }).Digest);
+        Assert.NotEqual(digest, (Starter with { Blockers = Starter.Blockers.SetItem(0, Starter.Blockers[0] with { Capability = "cap.equipment" }) }).Digest);
+        Assert.DoesNotContain("oracle-grammar", CanonicalHash.ReservedTags);
+    }
+}
