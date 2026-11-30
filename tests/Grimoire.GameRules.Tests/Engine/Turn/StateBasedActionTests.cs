@@ -51,6 +51,7 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
+    [Rule("704.5a")]
     public void StateBasedActionsMarkZeroLifePlayersAsLost()
     {
         var game = WithPlayer(TestGames.New("seed-7"), "p2", static player => player with { Life = 0 });

@@ -226,3 +226,23 @@ To be filled at apply, in this order:
 8. **Walk, AI policy, and fingerprint effects:** predicted none.
 
 Plus this entry's own evidence (Entry Notes 2): the explicit check's result on the owner's edition, with the file's SHA-256 and the edition date; the uncovered anchor list from the anchor coverage test; the counts of rule-tagged and contract tests; and each review round.
+
+### Apply Log
+
+**Task 2.1 (2026-11-30).** `main` at `23fbdd7f` holds entry 1, archived as `2026-11-30-promote-rules-coverage-tracking`. The synced requirement "Maintained Staple And Milestone Deck Coverage Tracking" names `scripts/rules-coverage/`, and the taxonomy sits at `scripts/rules-coverage/data/capability-taxonomy.json`, schema `capability-taxonomy-v1`, 125 capabilities, each with `id`, `rules`, and `present` (plus `definition`, `effort`, `kind`, `name`, and `prerequisites`). It holds 176 distinct anchors; the 19 present capabilities hold the same 25 anchors as Context lists. The tool (`pnpm rules-coverage <mode>`) has the `pin`, `rank`, and `deck` modes, and `pnpm check:rules-coverage` runs its `check` mode. Everything matches Decision 5, so the design and the delta are unchanged and no review round was needed. The synced requirement binds a change that lands a capability; this change lands none and marks nothing present.
+
+**Task 2.2 (2026-11-30).** Added `RuleNumbers`, `RuleAttribute`, `LibraryContractAttribute`, the project's global `using`, and `RuleNumbersTests`. `RuleNumbers.IsValid` anchors the pattern with `\A` and `\z` rather than `^` and `$`, so a trailing line feed is refused. Trial: `StateBasedActionTests.StateBasedActionsMarkZeroLifePlayersAsLost` tagged `[Rule("704.5a")]`, and, temporarily, `StateBasedActionsRepeatUntilNoneApplies` tagged with the malformed `704.3X`. On the pinned runner, `--list-tests` must come last, because it takes an optional format value:
+
+```
+dotnet test --project tests/Grimoire.GameRules.Tests -c Release --no-build --filter-trait "Rule=<value>" --list-tests
+```
+
+| Filter | Discovered |
+| --- | --- |
+| `Rule=704` | 1, `StateBasedActionsMarkZeroLifePlayersAsLost` |
+| `Rule=704.5` | 1, the same test |
+| `Rule=704.5a` | 1, the same test |
+| `Rule=704.3X` | 1, `StateBasedActionsRepeatUntilNoneApplies`: discovery succeeded and the raw value is the trait |
+| `Rule=704.3` | 0: the malformed value has no ancestors |
+
+The malformed trial line was then removed. `dotnet test --project tests/Grimoire.GameRules.Tests -c Release`: 853 total, 850 passed, 3 skipped (the explicit performance budgets), 0 failed.

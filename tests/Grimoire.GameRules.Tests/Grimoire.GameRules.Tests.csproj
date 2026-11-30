@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Grimoire.GameRules.Tests.RuleIndex" />
   </ItemGroup>
 
   <ItemGroup>
