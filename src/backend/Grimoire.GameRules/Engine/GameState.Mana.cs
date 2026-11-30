@@ -51,7 +51,8 @@ public sealed partial record GameState
                 playerId,
                 card.Id,
                 Zone.Battlefield,
-                RulesValue.Map([("card_id", card.CardId), ("ability_index", abilityIndex), ("produced", ManaPayment.ProducedValue(produced))]));
+                RulesValue.Map([("card_id", card.CardId), ("ability_index", abilityIndex), ("produced", ManaPayment.ProducedValue(produced))]),
+                EventCause.ForManaAbility(playerId, card, abilityIndex, null));
             return RulesResult.Success(game.ApplyManaAbilityEffects(playerId, card, ability, abilityIndex));
         }));
     }
@@ -234,8 +235,8 @@ public sealed partial record GameState
         var player = game.Players[playerId];
         return player.Life < life
             ? RulesResult.Failure<GameState>(RulesErrorCodes.InsufficientLife)
-            : RulesResult.Success(game.WithPlayer(player with { Life = player.Life - life })
-                .AppendEvent(GameEventTypes.LifePaid, playerId, null, null, OneEntryMap("amount", life)));
+            : RulesResult.Success(game.LowerLife(player, life, EventCause.Cost(playerId, card, null))
+                .AppendEvent(GameEventTypes.LifePaid, playerId, null, null, OneEntryMap("amount", life), EventCause.Cost(playerId, card, null)));
     }
 
     /// <summary>The error a tap cost meets: the object is tapped, or it is a creature with summoning sickness.</summary>
@@ -302,7 +303,8 @@ public sealed partial record GameState
         {
             var amount = damage.Amount > 0 ? damage.Amount : 0;
             var player = game.Players[playerId];
-            game = game.WithPlayer(player with { Life = player.Life - amount }).AppendEvent(
+            var cause = EventCause.ForManaAbility(playerId, card, abilityIndex, EffectName(damage));
+            game = game.LowerLife(player, amount, cause).AppendEvent(
                 GameEventTypes.ManaAbilityEffectApplied,
                 playerId,
                 card.Id,
@@ -314,7 +316,8 @@ public sealed partial record GameState
                     ("card_id", card.CardId),
                     ("effect", "damage"),
                     ("recipient", "controller"),
-                ]));
+                ]),
+                cause);
         }
 
         return game;

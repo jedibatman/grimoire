@@ -113,9 +113,9 @@ public sealed partial record GameState : ICanonicalRecord
     }
 
     /// <summary>Returns this state with one more event, its index and the chain both advanced.</summary>
-    internal GameState AppendEvent(string type, string? playerId, string? objectId, Zone? zone, RulesMap details)
+    internal GameState AppendEvent(string type, string? playerId, string? objectId, Zone? zone, RulesMap details, EventCause cause)
     {
-        var gameEvent = GameEvent.Create(Events.Count, type, playerId, objectId, zone, details);
+        var gameEvent = GameEvent.Create(Events.Count, type, playerId, objectId, zone, details, cause);
         return this with
         {
             Events = Events.Add(gameEvent),

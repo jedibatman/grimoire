@@ -154,6 +154,28 @@ public sealed class ManaAbilityTests
     }
 
     [Fact]
+    [Rule("605.1a")]
+    [Rule("120.3a")]
+    public void APainLandsDamageCarriesItsManaAbilityCause()
+    {
+        var game = PlayedPainLand(LlanowarWastes, "seed-cause-pain-land");
+        var land = Assert.Single(game.Players["p1"].Zones.Battlefield);
+
+        game = AssertSuccess(ApplyLegal(game, "p1", "activate_mana:p1:hand:0:1", ("color", "G")));
+
+        CauseAssert.Is(
+            Assert.Single(EventsOfType(game, GameEventTypes.ManaAbilityActivated)).Cause,
+            EventCauseKind.ManaAbility,
+            "p1",
+            sourceObjectId: land.Id,
+            sourceCardId: land.CardId,
+            abilityIndex: 1);
+        var damage = Assert.Single(EventsOfType(game, GameEventTypes.ManaAbilityEffectApplied)).Cause;
+        CauseAssert.Is(damage, EventCauseKind.ManaAbility, "p1", sourceObjectId: land.Id, sourceCardId: land.CardId, effect: "damage", abilityIndex: 1);
+        Assert.Equal(damage, game.Players["p1"].LifeLossCause);
+    }
+
+    [Fact]
     [Rule("120.3a")]
     [Rule("704.5a")]
     public void CapabilityDerivedLlanowarWastesDamageCanCausePlayerLoss()

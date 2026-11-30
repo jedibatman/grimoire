@@ -244,6 +244,19 @@ internal static class CanonicalNames
         _ => throw Unmapped(value),
     };
 
+    public static string Of(EventCauseKind value) => value switch
+    {
+        EventCauseKind.Setup => "setup",
+        EventCauseKind.PlayerAction => "player_action",
+        EventCauseKind.Cost => "cost",
+        EventCauseKind.ManaAbility => "mana_ability",
+        EventCauseKind.StackItem => "stack_item",
+        EventCauseKind.Combat => "combat",
+        EventCauseKind.TurnRule => "turn_rule",
+        EventCauseKind.StateBasedAction => "state_based_action",
+        _ => throw Unmapped(value),
+    };
+
     public static string Of(SupportStatus value) => value switch
     {
         SupportStatus.Unsupported => "unsupported",

@@ -59,10 +59,14 @@ public sealed partial record GameState
                 .Where(player => !player.HasLost && (player.Life <= 0 || emptyLibraryDraws.Contains(player.Id, StringComparer.Ordinal)))
                 .Select(static player => player.Id),
         ];
-        game = losingPlayerIds.Aggregate(game, (current, playerId) => current.LosePlayer(
-            playerId,
-            current.Players[playerId].Life <= 0 ? "player_lost" : "empty_library_draw_loss",
-            RulesValue.EmptyMap));
+        game = losingPlayerIds.Aggregate(game, (current, playerId) =>
+        {
+            // A zero-life loss carries the recorded cause of the last life loss; an empty-library loss has none.
+            var losing = current.Players[playerId];
+            return losing.Life <= 0
+                ? current.LosePlayer(playerId, "player_lost", RulesValue.EmptyMap, EventCause.StateBased(losing.LifeLossCause))
+                : current.LosePlayer(playerId, "empty_library_draw_loss", RulesValue.EmptyMap, EventCause.StateBased(null));
+        });
         game = game with { Turn = game.Turn with { EmptyLibraryDrawPlayerIds = [] } };
         (game, var postLossAttachmentActions) = game.DetachInvalidAttachments();
         game = game.FinishIfDecided().NormalizePriorityAfterStateBasedActions();
@@ -79,7 +83,8 @@ public sealed partial record GameState
                 ("applied", RulesValue.List(losingPlayerIds.Select(static id => (RulesValue)id))),
                 ("creature_actions", RulesValue.List(destroyed.Actions)),
                 ("attachment_actions", RulesValue.List(preLossAttachmentActions.Concat(postLossAttachmentActions))),
-            ]));
+            ]),
+            EventCause.StateBased(null));
         return (game, applied);
     }
 
@@ -88,10 +93,10 @@ public sealed partial record GameState
 
     /// <summary>
     /// Marks a player as lost, removes their objects, stack items, and combat assignments, and emits
-    /// the loss with <paramref name="lossType"/> and <paramref name="details"/>. A player who already
-    /// lost is unchanged.
+    /// the loss with <paramref name="lossType"/>, <paramref name="details"/>, and <paramref name="cause"/>.
+    /// A player who already lost is unchanged.
     /// </summary>
-    internal GameState LosePlayer(string playerId, string lossType, RulesMap details)
+    internal GameState LosePlayer(string playerId, string lossType, RulesMap details, EventCause cause)
     {
         if (!Players.TryGetValue(playerId, out var losing) || losing.HasLost)
         {
@@ -111,7 +116,7 @@ public sealed partial record GameState
         };
         game = game with { Combat = game.CombatWithout(playerId) };
 
-        return game.AppendEvent(GameEventTypes.StateBasedActionApplied, playerId, null, null, RulesValue.Map(details.Entries.SetItem("action", lossType)));
+        return game.AppendEvent(GameEventTypes.StateBasedActionApplied, playerId, null, null, RulesValue.Map(details.Entries.SetItem("action", lossType)), cause);
     }
 
     /// <summary>Finishes the game when at most one player has not lost; a finished game holds no command-zone choice.</summary>
@@ -130,6 +135,7 @@ public sealed partial record GameState
         var game = this;
         var choices = ImmutableArray.CreateBuilder<CommanderZoneChoice>();
         var actions = ImmutableArray.CreateBuilder<RulesMap>();
+        var causes = ImmutableArray.CreateBuilder<EventCause>();
         foreach (var playerId in TurnOrder)
         {
             var player = game.Players[playerId];
@@ -146,6 +152,10 @@ public sealed partial record GameState
                 ("object_id", card.Id),
                 ("card_id", card.CardId),
             ])));
+
+            // A lethal-damage death carries the recorded cause of the object's last damage; a
+            // zero-toughness death has none. The record is read before the move clears it.
+            causes.AddRange(lethal.Select(card => EventCause.StateBased(game.CurrentToughness(card) <= 0 ? null : card.DamageCause)));
             choices.AddRange(lethal.Where(IsCommander).Select(static card => new CommanderZoneChoice
             {
                 ObjectId = card.Id,
@@ -161,14 +171,15 @@ public sealed partial record GameState
             game = game.WithPlayer(player with { Zones = zones });
         }
 
-        foreach (var action in actions)
+        foreach (var (action, cause) in actions.Zip(causes))
         {
             game = game.AppendEvent(
                 GameEventTypes.StateBasedActionApplied,
                 Text(action, "player_id"),
                 Text(action, "object_id"),
                 Zone.Graveyard,
-                RulesValue.Map([("action", action.Entries["type"]), ("card_id", action.Entries["card_id"])]));
+                RulesValue.Map([("action", action.Entries["type"]), ("card_id", action.Entries["card_id"])]),
+                cause);
         }
 
         if (choices.Count > 0)

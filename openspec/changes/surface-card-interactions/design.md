@@ -426,3 +426,67 @@ Each slice's independent review, the slice A chain-equality check, the performan
   - The `GameEvent.Create` guard checks only which file calls it. The task allows that form.
 - **Rereview.** The same reviewer, on a fresh copy of the fixed tree, repeated the `GameState.Stack.cs` mutation. Two tests now fail on it, `EventTypesReachEventsOnlyAsOneConstantOfTheirSet` and `CodeSinksNeverTakeAStringLiteral`. The matcher finds all 47 library `AppendEvent` call sites and skips only the declaration in `Engine/GameState.cs`. One edge case remains: a call whose first argument opens with two identifiers in a row, such as `await X()`, would still be skipped. No such call exists, so it is not material. The reviewer stated no material findings.
 - **Validation.** `pnpm validate` passed on the reviewed tree before the matcher fix. On the final tree it passed every lane but one test, `JobRecoveryPostgreSqlTests.Case19AttemptOnAnotherCheckedInInstanceIsNotRescued(claim: "ordinary")`. That test timed out waiting for a worker to check in, under load from the parallel lanes. It is server job recovery, outside this change, and its class passes 19 of 19 on rerun. `pnpm check:naming` passed.
+
+### Slice B: Event Cause Attribution
+
+**What changed.** `EventCause` and `EventCauseKind` (eight members) are new. Every event carries its cause, and `AppendEvent`, `GameEvent.Create`, `LosePlayer`, `AttachObject`, `DetachObject`, `IncrementCommanderTax`, and `PutEntersBattlefieldTriggersOnStack` take it as their last parameter. `GameObject.DamageCause` and `PlayerState.LifeLossCause` record origins:
+- `DamageCause` is set by `DamageObject` and cleared by `ClearMarkedDamage` and `MoveToZone`.
+- `LifeLossCause` is set by a private `LowerLife` helper, which every life-lowering path uses except the land-entry payment. That payment writes both fields in the same record update in `GameState.Lands.cs`, so all three payments set it.
+
+Lethal-damage deaths, zero-life losses, and commander-damage losses carry their origins. Zero-toughness deaths, invalid attachments, and empty-library losses carry none. `RulesContract.EngineVersion` is `rules-engine-3`, and the version swap now replaces `rules-engine-3` with `rules-engine-4`.
+
+**Deviation.** `Deferred` builds its cause from the item and effect name it already takes, rather than taking a cause parameter. Every deferral names its own item and effect, so a separate parameter could only disagree with them.
+
+**Tests.** New cause behavior tests, each declaring rules per Decision 12:
+- `TargetTests`: a spell's effect, a creature killed by a spell, a burn loss, and damage wearing off.
+- `CombatTests`: combat deaths, and unblocked commander damage through to the commander-damage loss.
+- `StateBasedActionTests`: zero toughness.
+- `TriggerTests`: the enters trigger (603.2 and 603.6a).
+- `ManaAbilityTests`: the pain land.
+- `LandPlayTests`: the shock land's payment, and a loss from paying the last life.
+- `TurnTests`: the static untap.
+
+Also new: the cause walk property in `Properties/Determinism/EventPropertyTests` (700.1), and `Engine/Foundation/EventCauseReachabilityTests` ([LibraryContract]). The sacrifice-cost scenario waits for slice C, as the tasks say.
+
+**Results.**
+- **Library tests:** 1126 tests, 0 failed. No pinned format vector changed. The determinism and redaction properties pass over the new fields, and `SupportManifestTests` passes with `src/catalog-seed/mtg/rules_support_manifest.jsonl` unchanged.
+- **Playtester tests:** all 618 pass, including `TheWalksTogetherReachAiAttacksBlocksAndACommanderReturn`.
+
+**Review.** One independent reviewer checked all 47 call sites against Decision 3, the origins against Decision 4, the encoding, the tests, the walk pins, and the public surface. It ran mutations in a scratch copy.
+- **Material finding (fixed).** `AZeroToughnessDeathCarriesNoOrigin` could not fail. Its zero-toughness creature had no recorded damage cause, so dropping the toughness guard in `DestroyLethalCreatures` still passed every test. Now both dying creatures carry a recorded cause: the test requires no origin for the zero-toughness death, and the recorded cause for the lethal-damage death.
+- **Minor findings (fixed).**
+  - `EntryLifeCost`'s doc comment had moved onto the new helper.
+  - Neither the activated-ability nor the mana-ability life payment had a cause assertion. The two existing zero-life-after-payment tests in `StateBasedActionTests` now assert the cost cause on `life_paid` and as the loss's origin.
+  - The evidence said every life path uses `LowerLife`; it now names the land-entry exception.
+  - The walk property now also checks that each origin is well formed.
+- **Carried to slice C.** The walk property's combat clause adds `damage_dealt` once that type is in the catalog.
+- **Rereview.** The same reviewer repeated the three mutations in a fresh copy: the dropped toughness guard, and the activation and mana-ability payment causes changed to a player action. Each now fails a test, and the unmutated suite passes 1126 of 1126. The reviewer stated no material findings.
+
+**Walk pins.** The causes are hashed into events and state, so every walk's final state hash changed. No action count changed, and no seed, name, or walk count changed.
+
+| Walk | Actions | Old Final State Hash | New Final State Hash |
+| --- | --- | --- | --- |
+| walk-01 | 303 | `91709692271338a168b64566abd9628aca9f369948189c800d202f4fe68f626f` | `8c1543f141ebf94f9b430e769842091ea6b98a00ea8f18061ed5c41b7a49b09a` |
+| walk-02 | 302 | `a74d15765e4d98c9a4e514b83a4aa4d96f17e5f9c40d279f9345512dcc2eac35` | `74f67c3d2bd7bcb69597f8217c4d4f35836524650f040a9e3ca83e68d8c1cbcc` |
+| walk-03 | 300 | `f8b7bd78e6f15eb9a2bbfae616247abecf1f33d8a759dda3cf7b463e5a9beed9` | `0a6e49628a2fbc6808b76babdb9f6ff6ec7db545c28e45287b96e5c712cebf24` |
+| walk-04 | 303 | `0e9c9602c951726f2a392812728dda06174bb494e3b27c6e93959dfa022a9976` | `067a107a5c6bae3f833521e69aa6179f201f647304dd81e6a710df4c44066a35` |
+| walk-05 | 300 | `bf446a4db1beeccb154ca5f13c0352d20f2d87f6fbf41f802ae745fd1c3e3fd0` | `f39a32d7ffe6323aacbb16a4c3567d9e3a250d3b5c6a391bfeceaacbf7a4c35d` |
+| walk-06 | 303 | `ca570a08baa85487d44be0c3ad496d7fdb8308eecc93d4d45b038069350d0efd` | `d65a9fefce4ed509d93126b395306df928e761d4be2cceaea18991341e9cca3b` |
+| walk-07 | 302 | `f07ddca031aa02fed300471f018a4ae146c899dc42af760da64632f0a7355ef2` | `dfecd6052660d9870d6924922076a37696a8596a21701b0d8d331d0c827a7533` |
+| walk-08 | 300 | `997787842623f916c38445959a8a57d1871e7df593916b43efb98e45dc2667a5` | `67ab5ef2ee4d4eacbcca38b49f66b9a42c93dcd84a36698a0b462fe554f59b81` |
+| walk-09 | 303 | `764ca65f24877f7eb2671ad8d4e2a306b0c37db572004e8836c9cacbf47142a6` | `92d5d74ab85134a2d3e0c6d6384d99853be5db25c0616ebf8fc593a3f9f8c51c` |
+| walk-10 | 303 | `9d2c108d3efc8603ad7c2cff2324ef55f13ec437b33ba0a0b756df20eaf2cf66` | `5a9d7d1fcd60ff646f505de3a65725480c29cdf5feadf3c24ae7a63bc7d10262` |
+| walk-11 | 301 | `ace28130d90c6eaa8f984d0bd14a53fb723e9a6d08b7d468a1ef3914d0826824` | `750195c9dceb034510b5b79b3fe835f37ee5819febf47fdd1b57524b6a958912` |
+| walk-12 | 305 | `942970fc01f8eae7aa91009b597609f5e7b5d97b232e135356df651fde71e73c` | `6c5750204d119e168361dad3ca5863cedabeafa2979c05a17aafd6a1a48dbbc6` |
+| walk-13 | 301 | `3ce39227f5906f1c27f115f5986ebec7032430fa14e6489abe052c193e56334f` | `3d5d83bee3847281aff3ed69236667662d518f5babe1b4ba6bd05d1424b40963` |
+| walk-14 | 301 | `4b718554a9e04ba98e96b5c53597c2e24563f03532657e7a1598d1ea804a3edd` | `1feeb4f0f9bdd723f7c8db782a3b195b847cf409954ac16f810acc7186564f6f` |
+| walk-15 | 301 | `ad5227d05d77e55b3ca8561bb6c3fc5678e0565b4d0c517c93884a78f005b376` | `64da838f2d19089e847564dd82e5fe5882bdb59a982006dee167938157f7bb2b` |
+| walk-16 | 301 | `3de88f8d7f026d5843f61a6d6fc34c5a7ca90a58a33ae9a8a2d96e17e46a76d8` | `6426479a3d60dcd39f6bdeb381446489f0453141c89f608b6dafdb37ed15b746` |
+| walk-17 | 300 | `da9e5bd5540a97a21ce4de0c8361d33c085ee792900aca91dc062a5be41c4232` | `de6f8ea5c0db35677b455fe9e70a003abcba2244fa6405c8136156e1e919a355` |
+| walk-18 | 303 | `bb323d8ab3ed306cf0c0f09dff7e646e0e234afeb754e77c311ded4de7dabfc5` | `b2dbbac03a4bc2f0e20ca6683538497c0fe3ea14921fa9e3657594923660d8ec` |
+| walk-19 | 300 | `9eee7ace87ea1b4b5819fd67473dd1bdd1a183d9fd0cd0c184f1420f43405e5b` | `ac52d7a14fe9075d177f3c4df663c12f33b6f455e83aceb72a3c0c76a7d65e1d` |
+| walk-20 | 301 | `d21a23b24b082a43d6897feb8c941f61381a2588897fff59bd637ba35a270b4d` | `4ebee234b8f6e5dce8364619a3b20b0f2a5379667950202de2a24fe1efe5826d` |
+| walk-21 | 300 | `fd656527ec8930ee0d0e632e7c47e7176851a1c51e77449f3a022c3f3002f642` | `3e6a1c8051c1fbe80149d6a4ca07c2c8b6dab593222b135b6501b0bf900af71f` |
+| walk-22 | 301 | `40164f6bbbeb1db2befaa6605c51b9a0fb7a9c2f97fdd2948bff27bd62f376c5` | `56860a60f729c2912bccc406239efc55778724b0ac9205f12c5aa40e9970dccc` |
+| walk-23 | 302 | `5d94133d6813241936693554df819d245956ba8d983be0757edc67b13a282270` | `993130c32dd9bef6a9b39793166ba67beba09a377a72796075f3cb2e1eff0c92` |
+| walk-24 | 303 | `ccd711494f313d91b6ea73cc8adbeb94e54c024090ba86514f522ecd4d5988cb` | `dfc852b4cc03b75ca7d06ae1cf30ab35840c54d0d4a80d7325a51b94ffc267bc` |

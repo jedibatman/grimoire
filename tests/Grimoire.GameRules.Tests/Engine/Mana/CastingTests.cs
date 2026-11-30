@@ -218,12 +218,13 @@ public sealed class CastingTests
     {
         var game = CommanderGame("seed-commander-tax");
 
-        var taxed = AssertSuccess(game.IncrementCommanderTax(Designation));
+        var tax = EventCause.Cost("p1", game.Players["p1"].Zones.Command[0], null);
+        var taxed = AssertSuccess(game.IncrementCommanderTax(Designation, tax));
 
         Assert.Equal((2L, 1L), (taxed.Commander.Tax[Designation], taxed.Commander.Casts[Designation]));
         var increased = Assert.Single(EventsOfType(taxed, GameEventTypes.CommanderTaxIncreased));
         Assert.Equal(RulesValue.Map([("casts", 1L), ("commander_designation_id", Designation), ("tax", 2L)]), increased.Details);
-        AssertFails(RulesErrorCodes.UnknownCommanderDesignation, game.IncrementCommanderTax("p9:commander:0"));
+        AssertFails(RulesErrorCodes.UnknownCommanderDesignation, game.IncrementCommanderTax("p9:commander:0", tax));
     }
 
     [Fact]

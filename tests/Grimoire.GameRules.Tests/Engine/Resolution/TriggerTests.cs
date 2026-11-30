@@ -20,7 +20,7 @@ public sealed class TriggerTests
     {
         var game = MainPhase(seed, Seats(p1Library.IsDefault ? Copies("blank", 10) : p1Library));
         game = WithBattlefield(game, "p1", Card("trigger-permanent", permanent));
-        return game.PutEntersBattlefieldTriggersOnStack(game.Players["p1"].Zones.Battlefield[0]);
+        return game.PutEntersBattlefieldTriggersOnStack(game.Players["p1"].Zones.Battlefield[0], EventCause.PlayerAction("p1", null));
     }
 
     private static GameState Pass(GameState game, string playerId, params ImmutableArray<(string Key, RulesValue Value)> args) =>
@@ -80,6 +80,30 @@ public sealed class TriggerTests
         Assert.Equal(handBefore, game.Players["p1"].Zones.Hand.Length);
         Assert.Equal(libraryBefore - 1, game.Players["p1"].Zones.Library.Length);
         Assert.True(HasEvent(game, GameEventTypes.StackItemResolved, ("resolution", "triggered_ability")));
+    }
+
+    [Fact]
+    [Rule("603.2")]
+    [Rule("603.6a")]
+    public void AnEntersTriggerCarriesTheCauseOfThePermanentsEntry()
+    {
+        var bundle = CapabilityBundle(CapabilityTestSupport.Card(
+            "enter-draw-artifact", "Enter Draw Artifact", "Artifact", ["Artifact"], "When this artifact enters, draw a card.", ["{0}"]));
+        var game = MainPhase("seed-cause-etb", Seats(Copies("enter-draw-artifact", 10)), bundle);
+        var artifactId = game.Players["p1"].Zones.Hand[0].Id;
+
+        game = TestGames.PassPriorityRound(Cast(game, "p1", artifactId));
+
+        var spellId = Assert.IsType<RulesText>(Detail(Assert.Single(Events(game, GameEventTypes.SpellCast)), "stack_item_id")).Value;
+        var put = Assert.Single(Events(game, GameEventTypes.TriggeredAbilityPutOnStack));
+        CauseAssert.Is(put.Cause, EventCauseKind.StackItem, "p1", spellId, artifactId, "enter-draw-artifact");
+        Assert.Equal(Assert.Single(Events(game, GameEventTypes.StackItemResolved)).Cause, put.Cause);
+
+        game = TestGames.PassPriorityRound(game);
+
+        var triggerId = Assert.IsType<RulesText>(Detail(put, "stack_item_id")).Value;
+        var drawn = Assert.Single(Events(game, GameEventTypes.CardDrawn), static gameEvent => Detail(gameEvent, "source") == (RulesValue)"effect");
+        CauseAssert.Is(drawn.Cause, EventCauseKind.StackItem, "p1", triggerId, artifactId, "enter-draw-artifact", "draw_cards", 0);
     }
 
     [Fact]

@@ -12,8 +12,8 @@ public sealed partial record GameState
     private const string ArtifactSpellsScope = "controller_artifact_spells";
     private const string AuraSpellsScope = "controller_aura_spells";
 
-    /// <summary>Adds the commander-tax increment to the designated commander's next cast.</summary>
-    internal RulesResult<GameState> IncrementCommanderTax(string commanderDesignationId)
+    /// <summary>Adds the commander-tax increment to the designated commander's next cast; the caller supplies the cause.</summary>
+    internal RulesResult<GameState> IncrementCommanderTax(string commanderDesignationId, EventCause cause)
     {
         if (!Commander.Tax.TryGetValue(commanderDesignationId, out var tax))
         {
@@ -35,7 +35,8 @@ public sealed partial record GameState
             null,
             null,
             null,
-            RulesValue.Map([("commander_designation_id", commanderDesignationId), ("casts", casts), ("tax", tax)])));
+            RulesValue.Map([("commander_designation_id", commanderDesignationId), ("casts", casts), ("tax", tax)]),
+            cause));
     }
 
     /// <summary>
@@ -134,7 +135,8 @@ public sealed partial record GameState
             playerId,
             null,
             null,
-            RulesValue.Map([("commander_designation_id", designationId), ("casts", casts), ("tax", tax)]));
+            RulesValue.Map([("commander_designation_id", designationId), ("casts", casts), ("tax", tax)]),
+            EventCause.PlayerAction(playerId, card));
     }
 
     /// <summary>The tax on a commander cast from the command zone; 0 otherwise.</summary>

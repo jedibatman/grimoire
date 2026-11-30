@@ -25,7 +25,7 @@ public sealed class AttachmentTests
         game = WithBattlefield(game, "p1", Card("test-aura", PlainAttachment));
         game = WithBattlefield(game, "p2", Card("host-creature", Creature(2, 2)));
 
-        var attached = AssertSuccess(game.AttachObject("p1", "p1:battlefield:0", "p2:battlefield:0"));
+        var attached = AssertSuccess(game.AttachObject("p1", "p1:battlefield:0", "p2:battlefield:0", EventCause.PlayerAction("p1", null)));
 
         Assert.Equal("p2:battlefield:0", Battlefield(attached, "p1", "p1:battlefield:0").AttachedToId);
         var publicView = RulesEngine.View(attached, Viewer.Public);
@@ -34,14 +34,14 @@ public sealed class AttachmentTests
         Assert.Equal("p1:battlefield:0", attachedEvent.ObjectId);
         Assert.Equal((RulesValue)"p2:battlefield:0", Detail(attachedEvent, "attached_to_id"));
 
-        var detached = AssertSuccess(attached.DetachObject("p1", "p1:battlefield:0"));
+        var detached = AssertSuccess(attached.DetachObject("p1", "p1:battlefield:0", EventCause.PlayerAction("p1", null)));
 
         Assert.Null(Battlefield(detached, "p1", "p1:battlefield:0").AttachedToId);
         var detachedEvent = Assert.Single(Events(detached, GameEventTypes.ObjectDetached));
         Assert.Equal("p1:battlefield:0", detachedEvent.ObjectId);
         Assert.Equal((RulesValue)"manual", Detail(detachedEvent, "reason"));
         Assert.Equal((RulesValue)"p2:battlefield:0", Detail(detachedEvent, "attached_to_id"));
-        AssertFails(RulesErrorCodes.AttachmentNotAttached, detached.DetachObject("p1", "p1:battlefield:0"));
+        AssertFails(RulesErrorCodes.AttachmentNotAttached, detached.DetachObject("p1", "p1:battlefield:0", EventCause.PlayerAction("p1", null)));
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class AttachmentTests
         game = WithBattlefield(game, "p1", Card("test-fortification", new ObjectCharacteristics { IsAttachment = true, AttachmentHost = "permanent" }));
         game = WithBattlefield(game, "p2", Card("test-land", TestCards.Land()));
 
-        var attached = AssertSuccess(game.AttachObject("p1", "p1:battlefield:0", "p2:battlefield:0"));
+        var attached = AssertSuccess(game.AttachObject("p1", "p1:battlefield:0", "p2:battlefield:0", EventCause.PlayerAction("p1", null)));
 
         Assert.Equal("p2:battlefield:0", Battlefield(attached, "p1", "p1:battlefield:0").AttachedToId);
     }
@@ -98,15 +98,15 @@ public sealed class AttachmentTests
             Card("odd-attachment", new ObjectCharacteristics { IsAttachment = true, AttachmentHost = "player" }));
         game = WithHand(game, "p1", Card("hidden-host", Creature(2, 2)));
 
-        AssertFails(RulesErrorCodes.ObjectNotAttachment, game.AttachObject("p1", "p1:battlefield:0", "p1:battlefield:2"));
-        AssertFails(RulesErrorCodes.AttachmentSelfReference, game.AttachObject("p1", "p1:battlefield:1", "p1:battlefield:1"));
-        AssertFails(RulesErrorCodes.AttachmentHostNotFound, game.AttachObject("p1", "p1:battlefield:1", "p1:hand:0"));
-        AssertFails(RulesErrorCodes.IllegalAttachmentHost, game.AttachObject("p1", "p1:battlefield:1", "p1:battlefield:2"));
-        AssertFails(RulesErrorCodes.UnsupportedAttachmentHost, game.AttachObject("p1", "p1:battlefield:3", "p1:battlefield:2"));
-        AssertFails(RulesErrorCodes.ObjectNotOnBattlefield, game.AttachObject("p2", "p1:battlefield:1", "p1:battlefield:2"));
-        AssertFails(RulesErrorCodes.UnknownPlayer, game.AttachObject("p9", "p1:battlefield:1", "p1:battlefield:2"));
+        AssertFails(RulesErrorCodes.ObjectNotAttachment, game.AttachObject("p1", "p1:battlefield:0", "p1:battlefield:2", EventCause.PlayerAction("p1", null)));
+        AssertFails(RulesErrorCodes.AttachmentSelfReference, game.AttachObject("p1", "p1:battlefield:1", "p1:battlefield:1", EventCause.PlayerAction("p1", null)));
+        AssertFails(RulesErrorCodes.AttachmentHostNotFound, game.AttachObject("p1", "p1:battlefield:1", "p1:hand:0", EventCause.PlayerAction("p1", null)));
+        AssertFails(RulesErrorCodes.IllegalAttachmentHost, game.AttachObject("p1", "p1:battlefield:1", "p1:battlefield:2", EventCause.PlayerAction("p1", null)));
+        AssertFails(RulesErrorCodes.UnsupportedAttachmentHost, game.AttachObject("p1", "p1:battlefield:3", "p1:battlefield:2", EventCause.PlayerAction("p1", null)));
+        AssertFails(RulesErrorCodes.ObjectNotOnBattlefield, game.AttachObject("p2", "p1:battlefield:1", "p1:battlefield:2", EventCause.PlayerAction("p2", null)));
+        AssertFails(RulesErrorCodes.UnknownPlayer, game.AttachObject("p9", "p1:battlefield:1", "p1:battlefield:2", EventCause.PlayerAction("p9", null)));
         var lost = WithPlayer(game, "p1", static player => player with { HasLost = true });
-        AssertFails(RulesErrorCodes.PlayerLost, lost.AttachObject("p1", "p1:battlefield:1", "p1:battlefield:2"));
+        AssertFails(RulesErrorCodes.PlayerLost, lost.AttachObject("p1", "p1:battlefield:1", "p1:battlefield:2", EventCause.PlayerAction("p1", null)));
     }
 
     [Fact]
@@ -241,7 +241,7 @@ public sealed class AttachmentTests
         game = WithBattlefield(game, "p1", Card("test-aura", TestCards.Attachment(TestCards.HostPowerToughness(2, 2), TestCards.HostKeywords("flying"))));
         game = WithBattlefield(game, "p2", Card("host-creature", Creature(2, 3)));
 
-        var attached = AssertSuccess(game.AttachObject("p1", "p1:battlefield:0", "p2:battlefield:0"));
+        var attached = AssertSuccess(game.AttachObject("p1", "p1:battlefield:0", "p2:battlefield:0", EventCause.PlayerAction("p1", null)));
 
         var host = Battlefield(attached, "p2", "p2:battlefield:0");
         Assert.Equal((2L, 3L), (host.Characteristics.Power, host.Characteristics.Toughness));
@@ -250,7 +250,7 @@ public sealed class AttachmentTests
         Assert.Equal(["flying"], view.Keywords);
         Assert.True(view.IsModified);
 
-        var detached = AssertSuccess(attached.DetachObject("p1", "p1:battlefield:0"));
+        var detached = AssertSuccess(attached.DetachObject("p1", "p1:battlefield:0", EventCause.PlayerAction("p1", null)));
         var detachedView = Assert.Single(RulesEngine.View(detached, Viewer.Public).Players["p2"].Zones.Battlefield);
         Assert.Equal((2L, 3L), (detachedView.Power, detachedView.Toughness));
         Assert.Empty(detachedView.Keywords);
@@ -287,7 +287,7 @@ public sealed class AttachmentTests
                 new KeywordModifierEffect("attached_host", "while_tapped", ["flying"]))),
             Card("host-creature", Creature(2, 2)));
 
-        game = AssertSuccess(game.AttachObject("p1", "p1:battlefield:0", "p1:battlefield:1"));
+        game = AssertSuccess(game.AttachObject("p1", "p1:battlefield:0", "p1:battlefield:1", EventCause.PlayerAction("p1", null)));
 
         var host = RulesEngine.View(game, Viewer.Public).Players["p1"].Zones.Battlefield[1];
         Assert.Equal((2L, 2L), (host.Power, host.Toughness));
@@ -304,7 +304,7 @@ public sealed class AttachmentTests
     {
         var game = Started("seed-attached-power");
         game = WithBattlefield(game, "p1", Card("test-equipment", TestCards.Attachment(TestCards.HostPowerToughness(2, 0))), Card("modified-attacker", Creature(2, 2)));
-        game = AssertSuccess(game.AttachObject("p1", "p1:battlefield:0", "p1:battlefield:1"));
+        game = AssertSuccess(game.AttachObject("p1", "p1:battlefield:0", "p1:battlefield:1", EventCause.PlayerAction("p1", null)));
 
         game = AssertSuccess(game.BeginCombat());
         game = AssertSuccess(game.DeclareAttackers("p1", Attacks(("p1:battlefield:1", "p2"))));
@@ -328,7 +328,7 @@ public sealed class AttachmentTests
 
         AssertFails(RulesErrorCodes.BlockerLacksFlyingOrReach, game.DeclareBlockers("p2", Blocks(("p2:battlefield:1", "p1:battlefield:0"))));
 
-        game = AssertSuccess(game.AttachObject("p2", "p2:battlefield:0", "p2:battlefield:1"));
+        game = AssertSuccess(game.AttachObject("p2", "p2:battlefield:0", "p2:battlefield:1", EventCause.PlayerAction("p2", null)));
         AssertSuccess(game.DeclareBlockers("p2", Blocks(("p2:battlefield:1", "p1:battlefield:0"))));
     }
 
@@ -340,7 +340,7 @@ public sealed class AttachmentTests
     {
         var game = Started("seed-attached-zero-toughness");
         game = WithBattlefield(game, "p1", Card("test-curse", TestCards.Attachment(TestCards.HostPowerToughness(0, -2))), Card("host-creature", Creature(2, 2)));
-        game = AssertSuccess(game.AttachObject("p1", "p1:battlefield:0", "p1:battlefield:1"));
+        game = AssertSuccess(game.AttachObject("p1", "p1:battlefield:0", "p1:battlefield:1", EventCause.PlayerAction("p1", null)));
 
         var checkedGame = game.CheckStateBasedActions();
 

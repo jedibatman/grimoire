@@ -210,7 +210,7 @@ public sealed class CommanderZoneChoiceTests
         game = game.CheckStateBasedActions();
         Assert.Single(game.Commander.ZoneChoices);
 
-        game = game.LosePlayer("p2", "player_lost", RulesValue.EmptyMap);
+        game = game.LosePlayer("p2", "player_lost", RulesValue.EmptyMap, EventCause.StateBased(null));
 
         Assert.Empty(game.Commander.ZoneChoices);
         Assert.Contains("pass_priority", LegalActionIds(game, "p1"));

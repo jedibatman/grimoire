@@ -109,7 +109,7 @@ public sealed class TargetTests
     {
         var game = CounterspellGame("seed-counterspell-ability");
         game = WithBattlefield(game, "p1", Card("scry-permanent", Typed("Artifact") with { Abilities = [new TriggeredAbility("enters_battlefield", "self", new ScryEffect(1))] }));
-        game = game.PutEntersBattlefieldTriggersOnStack(game.Players["p1"].Zones.Battlefield[0]);
+        game = game.PutEntersBattlefieldTriggersOnStack(game.Players["p1"].Zones.Battlefield[0], EventCause.PlayerAction("p1", null));
         var triggerId = Assert.Single(game.Stack).Id;
 
         Assert.Empty(TargetOptions(game, "p1", "p1:hand:0"));
@@ -287,6 +287,77 @@ public sealed class TargetTests
         Assert.Equal((RulesValue)1L, Detail(Assert.Single(Applied(game, "draw_cards")), "amount"));
         Assert.Equal(handBefore, game.Players["p1"].Zones.Hand.Length);
     }
+
+    [Fact]
+    [Rule("608.2")]
+    [Rule("120.3a")]
+    [Rule("119.3")]
+    public void ASpellsEffectEventsCarryItsStackItemCause()
+    {
+        var game = WithHand(TargetedSpellGame("seed-cause-spell"), "p1", Card("bolt", Bolt));
+
+        game = CastAndResolve(game, "p1:hand:0", PlayerTarget("p2"));
+
+        var stackItemId = SpellStackItemId(game);
+        CauseAssert.Is(Assert.Single(Events(game, GameEventTypes.SpellCast)).Cause, EventCauseKind.PlayerAction, "p1", sourceObjectId: "p1:hand:0", sourceCardId: "bolt");
+        CauseAssert.Is(Assert.Single(Applied(game, "damage")).Cause, EventCauseKind.StackItem, "p1", stackItemId, "p1:hand:0", "bolt", "damage");
+        CauseAssert.Is(game.Players["p2"].LifeLossCause, EventCauseKind.StackItem, "p1", stackItemId, "p1:hand:0", "bolt", "damage");
+        CauseAssert.Is(Assert.Single(Events(game, GameEventTypes.StackItemResolved)).Cause, EventCauseKind.StackItem, "p1", stackItemId, "p1:hand:0", "bolt");
+    }
+
+    [Fact]
+    [Rule("120.3e")]
+    [Rule("704.5g")]
+    public void ACreatureKilledByASpellsDamageCarriesTheSpellAsItsOrigin()
+    {
+        var game = WithHand(TargetedSpellGame("seed-cause-creature-death"), "p1", Card("bolt", Bolt));
+
+        game = CastAndResolve(game, "p1:hand:0", ObjectTarget("p2:battlefield:0"));
+
+        var death = Assert.Single(Events(game, GameEventTypes.StateBasedActionApplied), static gameEvent => gameEvent.ObjectId == "p2:battlefield:0");
+        CauseAssert.Is(CauseAssert.StateBased(death.Cause), EventCauseKind.StackItem, "p1", SpellStackItemId(game), "p1:hand:0", "bolt", "damage");
+        Assert.Null(Assert.Single(game.Players["p2"].Zones.Graveyard).DamageCause);
+    }
+
+    [Fact]
+    [Rule("120.3a")]
+    [Rule("704.5a")]
+    public void APlayerBurnedToZeroLifeCarriesTheSpellAsTheLossOrigin()
+    {
+        var game = WithHand(TargetedSpellGame("seed-cause-burn"), "p1", Card("bolt", Bolt));
+        game = WithPlayer(game, "p2", static player => player with { Life = 3 });
+
+        game = CastAndResolve(game, "p1:hand:0", PlayerTarget("p2"));
+
+        var loss = Assert.Single(
+            Events(game, GameEventTypes.StateBasedActionApplied),
+            static gameEvent => gameEvent.PlayerId == "p2" && Detail(gameEvent, "action") == (RulesValue)"player_lost");
+        CauseAssert.Is(CauseAssert.StateBased(loss.Cause), EventCauseKind.StackItem, "p1", SpellStackItemId(game), "p1:hand:0", "bolt", "damage");
+    }
+
+    [Fact]
+    [Rule("120.3e")]
+    [Rule("514.2")]
+    public void DamageWearingOffClearsItsRecordedCause()
+    {
+        var seats = ImmutableArray.Create(Seat("p1", Copies("blank", 8)), Seat("p2", battlefield: [Card("ox", Creature(1, 5), name: "Ox")]), Seat("p3"), Seat("p4"));
+        var game = WithHand(MainPhase("seed-cause-damage-wears-off", seats), "p1", Card("bolt", Bolt));
+
+        game = CastAndResolve(game, "p1:hand:0", ObjectTarget("p2:battlefield:0"));
+
+        var ox = Battlefield(game, "p2", "p2:battlefield:0");
+        Assert.Equal(3, ox.Damage);
+        CauseAssert.Is(ox.DamageCause, EventCauseKind.StackItem, "p1", SpellStackItemId(game), "p1:hand:0", "bolt", "damage");
+
+        game = TestGames.PassPriorityRound(AtStep(game, TurnPhase.Ending, TurnStep.EndStep));
+
+        ox = Battlefield(game, "p2", "p2:battlefield:0");
+        Assert.Equal((0L, (EventCause?)null), (ox.Damage, ox.DamageCause));
+    }
+
+    /// <summary>The stack item identifier of the game's one cast spell.</summary>
+    private static string SpellStackItemId(GameState game) =>
+        Assert.IsType<RulesText>(Detail(Assert.Single(Events(game, GameEventTypes.SpellCast)), "stack_item_id")).Value;
 
     [Fact]
     [Rule("117.5")]

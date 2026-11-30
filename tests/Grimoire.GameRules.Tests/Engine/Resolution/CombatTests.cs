@@ -140,7 +140,7 @@ public sealed class CombatTests
         game = AssertSuccess(game.DeclareBlockers("p2", Blocks(("p2:battlefield:0", "p1:battlefield:1"))));
         game = EditZone(game, "p2", Zone.Battlefield, static card => card with { OwnerId = "p3" });
 
-        game = game.LosePlayer("p3", "player_lost", RulesValue.EmptyMap);
+        game = game.LosePlayer("p3", "player_lost", RulesValue.EmptyMap, EventCause.StateBased(null));
 
         Assert.Empty(game.Players["p2"].Zones.Battlefield);
         Assert.Equal("p1:battlefield:1", game.Combat.Blockers["p2:battlefield:0"]);
@@ -328,6 +328,56 @@ public sealed class CombatTests
         Assert.Equal("p2", loss.PlayerId);
         Assert.Equal((RulesValue)P1Commander, Detail(loss, "commander_designation_id"));
         Assert.Equal(CombatPhase.Complete, game.Combat.Phase);
+    }
+
+    [Fact]
+    [Rule("510.2")]
+    [Rule("704.5g")]
+    public void CreaturesKilledInCombatCarryTheCreatureThatDamagedThemAsTheirOrigin()
+    {
+        var game = InCombat("seed-cause-blocked");
+        var attacker = Battlefield(game, "p1", "p1:battlefield:1");
+        var blocker = Battlefield(game, "p2", "p2:battlefield:0");
+        game = AssertSuccess(game.DeclareAttackers("p1", Attacks((attacker.Id, "p2"))));
+        game = AssertSuccess(game.DeclareBlockers("p2", Blocks((blocker.Id, attacker.Id))));
+
+        game = AssertSuccess(game.AssignCombatDamage());
+
+        var deaths = Events(game, GameEventTypes.StateBasedActionApplied);
+        CauseAssert.Is(
+            CauseAssert.StateBased(Assert.Single(deaths, gameEvent => gameEvent.ObjectId == blocker.Id).Cause),
+            EventCauseKind.Combat,
+            "p1",
+            sourceObjectId: attacker.Id,
+            sourceCardId: attacker.CardId);
+        CauseAssert.Is(
+            CauseAssert.StateBased(Assert.Single(deaths, gameEvent => gameEvent.ObjectId == attacker.Id).Cause),
+            EventCauseKind.Combat,
+            "p2",
+            sourceObjectId: blocker.Id,
+            sourceCardId: blocker.CardId);
+        CauseAssert.Is(Assert.Single(Events(game, GameEventTypes.CombatDamageDealt)).Cause, EventCauseKind.Combat, "p1", sourceObjectId: attacker.Id, sourceCardId: attacker.CardId);
+        CauseAssert.Is(Assert.Single(Events(game, GameEventTypes.CombatDamageAssigned)).Cause, EventCauseKind.Combat);
+    }
+
+    [Fact]
+    [Rule("510.2")]
+    [Rule("704.6c")]
+    public void UnblockedCommanderDamageNamesTheCommanderOnTheDamageTheLifeLossAndTheLoss()
+    {
+        var game = InCombat("seed-cause-commander-damage");
+        var commander = Battlefield(game, "p1", "p1:battlefield:0");
+        game = AssertSuccess(game.DeclareAttackers("p1", Attacks((commander.Id, "p2"))));
+        game = AssertSuccess(game.DeclareBlockers("p2", Blocks()));
+
+        game = AssertSuccess(game.AssignCombatDamage());
+
+        CauseAssert.Is(Assert.Single(Events(game, GameEventTypes.CombatDamageDealt)).Cause, EventCauseKind.Combat, "p1", sourceObjectId: commander.Id, sourceCardId: commander.CardId);
+        CauseAssert.Is(game.Players["p2"].LifeLossCause, EventCauseKind.Combat, "p1", sourceObjectId: commander.Id, sourceCardId: commander.CardId);
+        var loss = Assert.Single(
+            Events(game, GameEventTypes.StateBasedActionApplied),
+            static gameEvent => Detail(gameEvent, "action") == (RulesValue)"commander_damage_loss");
+        CauseAssert.Is(CauseAssert.StateBased(loss.Cause), EventCauseKind.Combat, "p1", sourceObjectId: commander.Id, sourceCardId: commander.CardId);
     }
 
     [Fact]

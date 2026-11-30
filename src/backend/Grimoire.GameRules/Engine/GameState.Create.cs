@@ -177,7 +177,8 @@ public sealed partial record GameState
                 ("snapshot_digest", digest),
                 ("turn_order", RulesValue.List(playerIds.Select(static id => (RulesValue)id))),
                 ("opening_hand_size", OpeningHandSize),
-            ]));
+            ]),
+            EventCause.Setup(null));
     }
 
     private static string PlayerIdOf(Seat seat, int index) =>

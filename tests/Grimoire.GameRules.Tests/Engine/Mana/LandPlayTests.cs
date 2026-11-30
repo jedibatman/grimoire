@@ -277,6 +277,37 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("119.4")]
+    [Rule("704.5a")]
+    public void AShockLandsLifePaymentCarriesACostCauseIntoALoss()
+    {
+        var game = InHand(DerivedBundle(HallowedFountain), "seed-cause-shock-land", "hallowed-fountain");
+
+        var paid = AssertSuccess(ApplyLegal(game, "p1", "play_land:p1:hand:0", ("pay_life", true)));
+
+        CauseAssert.Is(
+            Assert.Single(EventsOfType(paid, GameEventTypes.LifePaid)).Cause,
+            EventCauseKind.Cost,
+            "p1",
+            sourceObjectId: "p1:hand:0",
+            sourceCardId: "hallowed-fountain",
+            effect: "enters_tapped_unless_pays_life");
+        Assert.Equal(Assert.Single(EventsOfType(paid, GameEventTypes.LifePaid)).Cause, paid.Players["p1"].LifeLossCause);
+        CauseAssert.Is(Assert.Single(EventsOfType(paid, GameEventTypes.LandPlayed)).Cause, EventCauseKind.PlayerAction, "p1", sourceObjectId: "p1:hand:0", sourceCardId: "hallowed-fountain");
+
+        var losing = AssertSuccess(ApplyLegal(WithLife(game, "p1", 2), "p1", "play_land:p1:hand:0", ("pay_life", true)));
+
+        var loss = Assert.Single(EventsOfType(losing, GameEventTypes.StateBasedActionApplied), static gameEvent => gameEvent.PlayerId == "p1");
+        CauseAssert.Is(
+            CauseAssert.StateBased(loss.Cause),
+            EventCauseKind.Cost,
+            "p1",
+            sourceObjectId: "p1:hand:0",
+            sourceCardId: "hallowed-fountain",
+            effect: "enters_tapped_unless_pays_life");
+    }
+
+    [Fact]
     [Rule("614.1c")]
     [Rule("119.4")]
     [Rule("704.5a")]

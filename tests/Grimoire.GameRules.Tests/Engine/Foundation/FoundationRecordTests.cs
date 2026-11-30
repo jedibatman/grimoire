@@ -32,7 +32,7 @@ public sealed class FoundationRecordTests
     public void ContractNamesTheHashEngineShuffleAndSchemaVersions()
     {
         Assert.Equal("canonical-json-sha256-v1", RulesContract.HashFormat);
-        Assert.Equal("rules-engine-2", RulesContract.EngineVersion);
+        Assert.Equal("rules-engine-3", RulesContract.EngineVersion);
         Assert.Equal("sha256-rank-v1", RulesContract.ShuffleAlgorithm);
         Assert.Equal("capability-schema-1", RulesContract.CapabilitySchemaVersion);
     }
@@ -100,6 +100,7 @@ public sealed class FoundationRecordTests
             [.. Enum.GetValues<InputVisibility>().Select(CanonicalNames.Of)],
             [.. Enum.GetValues<ManaColor>().Select(CanonicalNames.Of)],
             [.. Enum.GetValues<SupportStatus>().Select(CanonicalNames.Of)],
+            [.. Enum.GetValues<EventCauseKind>().Select(CanonicalNames.Of)],
         ];
 
         foreach (var set in names)
@@ -142,7 +143,7 @@ public sealed class FoundationRecordTests
         Assert.Equal(state.StateHash, (state with { Seats = [new Seat { PlayerId = "p1" }] }).StateHash);
         Assert.Equal(state.StateHash, (state with { SnapshotBundle = new SnapshotBundle { Catalog = new CatalogManifest { Version = "c" } } }).StateHash);
         Assert.NotEqual(state.StateHash, (state with { SnapshotDigest = new string('1', 64) }).StateHash);
-        Assert.NotEqual(state.StateHash, state.AppendEvent(GameEventTypes.PriorityPassed, "p1", null, null, RulesValue.EmptyMap).StateHash);
+        Assert.NotEqual(state.StateHash, state.AppendEvent(GameEventTypes.PriorityPassed, "p1", null, null, RulesValue.EmptyMap, EventCause.PlayerAction("p1", null)).StateHash);
     }
 
     [Fact]
@@ -198,7 +199,7 @@ public sealed class FoundationRecordTests
             Setup = new SetupState { OpeningHandSize = 7 },
             Combat = new CombatState { Phase = CombatPhase.Complete },
             Commander = new CommanderState { Tax = SortedKeyed.From([KeyValuePair.Create("c1", 2L)]) },
-            Events = [GameEvent.Create(0, GameEventTypes.CardDrawn, "p1", null, null, RulesValue.EmptyMap)],
+            Events = [GameEvent.Create(0, GameEventTypes.CardDrawn, "p1", null, null, RulesValue.EmptyMap, EventCause.TurnRule(null, null))],
             EventChain = new string('2', 64),
         };
         var blank = new GameState();

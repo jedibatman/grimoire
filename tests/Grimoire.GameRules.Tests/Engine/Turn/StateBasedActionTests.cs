@@ -91,6 +91,27 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
+    [Rule("704.5f")]
+    public void AZeroToughnessDeathCarriesNoOrigin()
+    {
+        // Both creatures carry a recorded damage cause: the zero-toughness death must still have no
+        // origin, while the lethal-damage death carries its recorded cause.
+        var damage = EventCause.Combat(null);
+        var game = TestGames.CompleteSetup(TestGames.New("seed-cause-zero-toughness"));
+        game = WithBattlefield(game, "p1", DamagedZeroAndSurvivor, card => card.CardId == "survivor" ? card : card with { Damage = 2, DamageCause = damage });
+
+        game = game.CheckStateBasedActions();
+
+        var deaths = game.Events.Where(static gameEvent => gameEvent.Type == GameEventTypes.StateBasedActionApplied).ToImmutableArray();
+        var zero = Assert.Single(deaths, static gameEvent => gameEvent.Details.Entries["action"] == (RulesValue)"creature_zero_toughness");
+        Assert.Null(CauseAssert.StateBased(zero.Cause));
+        var lethal = Assert.Single(deaths, static gameEvent => gameEvent.Details.Entries["action"] == (RulesValue)"creature_lethal_damage");
+        Assert.Equal(damage, CauseAssert.StateBased(lethal.Cause));
+        Assert.Null(CauseAssert.StateBased(game.Events[^1].Cause));
+        Assert.Equal(GameEventTypes.StateBasedActionsChecked, game.Events[^1].Type);
+    }
+
+    [Fact]
     [Rule("704.3")]
     [Rule("704.5a")]
     [Rule("704.5g")]
@@ -198,7 +219,7 @@ public sealed class StateBasedActionTests
             },
         };
 
-        var lost = game.LosePlayer("p3", "commander_damage_loss", RulesValue.Map([("commander_designation_id", "p1:commander:0")]));
+        var lost = game.LosePlayer("p3", "commander_damage_loss", RulesValue.Map([("commander_designation_id", "p1:commander:0")]), EventCause.StateBased(null));
 
         Assert.True(lost.Players["p3"].HasLost);
         Assert.Equal(TestGames.Canonical(new PlayerZones()), TestGames.Canonical(lost.Players["p3"].Zones));
@@ -213,7 +234,7 @@ public sealed class StateBasedActionTests
         var loss = lost.Events[^1];
         Assert.Equal((GameEventTypes.StateBasedActionApplied, "p3"), (loss.Type, loss.PlayerId));
         Assert.Equal(RulesValue.Map([("action", "commander_damage_loss"), ("commander_designation_id", "p1:commander:0")]), loss.Details);
-        Assert.Same(lost, lost.LosePlayer("p3", "player_lost", RulesValue.EmptyMap));
+        Assert.Same(lost, lost.LosePlayer("p3", "player_lost", RulesValue.EmptyMap, EventCause.StateBased(null)));
     }
 
     [Fact]
@@ -221,10 +242,10 @@ public sealed class StateBasedActionTests
     public void TheGameFinishesWhenAtMostOnePlayerRemains()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-finish"));
-        game = game.LosePlayer("p2", "player_lost", RulesValue.EmptyMap).LosePlayer("p3", "player_lost", RulesValue.EmptyMap);
+        game = game.LosePlayer("p2", "player_lost", RulesValue.EmptyMap, EventCause.StateBased(null)).LosePlayer("p3", "player_lost", RulesValue.EmptyMap, EventCause.StateBased(null));
         Assert.Equal(GameStatus.Waiting, game.FinishIfDecided().Status);
 
-        var decided = game.LosePlayer("p4", "player_lost", RulesValue.EmptyMap).FinishIfDecided();
+        var decided = game.LosePlayer("p4", "player_lost", RulesValue.EmptyMap, EventCause.StateBased(null)).FinishIfDecided();
         Assert.Equal(GameStatus.Finished, decided.Status);
         Assert.Empty(RulesEngine.LegalActions(decided, "p1", Viewer.Seat("p1")));
     }
@@ -234,7 +255,7 @@ public sealed class StateBasedActionTests
     public void LostPlayersCannotDrawOrPassEvenWithStalePriority()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-lost-priority"));
-        var lost = game.LosePlayer("p2", "player_lost", RulesValue.EmptyMap) with { PriorityPlayerId = "p2" };
+        var lost = game.LosePlayer("p2", "player_lost", RulesValue.EmptyMap, EventCause.StateBased(null)) with { PriorityPlayerId = "p2" };
 
         AssertFails(RulesErrorCodes.PlayerLost, RulesEngine.ApplyAction(lost, Draw("p2")));
         AssertFails(RulesErrorCodes.PlayerLost, RulesEngine.ApplyAction(lost, Pass("p2")));
@@ -254,6 +275,7 @@ public sealed class StateBasedActionTests
         game = AssertSuccess(ApplyLegal(game, "p1", "activate_mana:p1:battlefield:0:0"));
 
         AssertLostBeforePriority(game, "p1", "p2", "player_lost");
+        AssertLifeCostCause(game, "painful-land");
     }
 
     [Fact]
@@ -271,6 +293,16 @@ public sealed class StateBasedActionTests
 
         AssertLostBeforePriority(game, "p1", "p2", "player_lost");
         Assert.Empty(game.Stack);
+        AssertLifeCostCause(game, "blood-idol");
+    }
+
+    /// <summary>The life payment and the loss it caused both name the paying permanent with a cost cause.</summary>
+    private static void AssertLifeCostCause(GameState game, string cardId)
+    {
+        var paid = Assert.Single(game.Events, static gameEvent => gameEvent.Type == GameEventTypes.LifePaid);
+        CauseAssert.Is(paid.Cause, EventCauseKind.Cost, "p1", sourceObjectId: "p1:battlefield:0", sourceCardId: cardId);
+        var loss = Assert.Single(game.Events, static gameEvent => gameEvent.Type == GameEventTypes.StateBasedActionApplied && gameEvent.PlayerId == "p1");
+        Assert.Equal(paid.Cause, CauseAssert.StateBased(loss.Cause));
     }
 
     [Fact]

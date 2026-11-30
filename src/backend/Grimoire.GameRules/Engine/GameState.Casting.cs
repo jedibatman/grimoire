@@ -94,7 +94,8 @@ public sealed partial record GameState
                         ("targets", RulesValue.List(targets.Select(static target => (RulesValue)TargetValue(target)))),
                         ("x_value", xValue is { } x ? (RulesValue)x : RulesValue.Null),
                         ("stack_item_id", item.Id),
-                    ])));
+                    ]),
+                    EventCause.PlayerAction(playerId, spell)));
             }));
     }
 

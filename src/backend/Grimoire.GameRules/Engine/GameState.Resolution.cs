@@ -18,6 +18,7 @@ public sealed partial record GameState
     internal GameState ResolveStackItem(StackItem item)
     {
         var game = ApplyStackItemEffects(item);
+        var resolution = EventCause.ForStackItem(item, null);
         if (item.Type != StackItemType.Spell)
         {
             return game.AppendEvent(
@@ -30,7 +31,8 @@ public sealed partial record GameState
                         ("card_id", item.Payload.CardId),
                         ("resolution", CanonicalNames.Of(item.Type)),
                         ("stack_item_id", item.Id),
-                    ]))
+                    ]),
+                    resolution)
                 .ApplyResolutionStateBasedActions(item);
         }
 
@@ -41,7 +43,8 @@ public sealed partial record GameState
                     item.ControllerId,
                     item.SourceObjectId,
                     null,
-                    RulesValue.Map([("resolution", "owner_missing"), ("stack_item_id", item.Id)]))
+                    RulesValue.Map([("resolution", "owner_missing"), ("stack_item_id", item.Id)]),
+                    resolution)
                 .ApplyResolutionStateBasedActions(item);
         }
 
@@ -68,7 +71,8 @@ public sealed partial record GameState
                 item.ControllerId,
                 item.SourceObjectId,
                 null,
-                RulesValue.Map([("effect", "attachment"), ("target_id", hostId), ("target_type", "object"), ("stack_item_id", item.Id)]));
+                RulesValue.Map([("effect", "attachment"), ("target_id", hostId), ("target_type", "object"), ("stack_item_id", item.Id)]),
+                EventCause.ForStackItem(item, "attachment"));
         }
 
         var details = RulesValue.Map(destination.Details.Entries.SetItems(
@@ -76,9 +80,9 @@ public sealed partial record GameState
             KeyValuePair.Create("card_id", (RulesValue)card.CardId),
             KeyValuePair.Create("stack_item_id", (RulesValue)item.Id),
         ]));
-        game = game.AppendEvent(GameEventTypes.StackItemResolved, item.ControllerId, item.SourceObjectId, destination.Zone, details)
+        game = game.AppendEvent(GameEventTypes.StackItemResolved, item.ControllerId, item.SourceObjectId, destination.Zone, details, resolution)
             .ApplyResolutionStateBasedActions(item);
-        return destination.Zone == Zone.Battlefield ? game.PutEntersBattlefieldTriggersOnStack(resolved) : game;
+        return destination.Zone == Zone.Battlefield ? game.PutEntersBattlefieldTriggersOnStack(resolved, resolution) : game;
     }
 
     /// <summary>
@@ -320,7 +324,7 @@ public sealed partial record GameState
     private static bool RequiresStateBasedActions(CapabilityEffect effect) => effect is
         AttachmentEffect or DamageEffect or DestroyEffect or DestroyAllCreaturesEffect or DynamicDamageEffect or ExileEffect or LoseLifeEffect;
 
-    /// <summary>Records that an effect was deferred, with its reason and any extra details.</summary>
+    /// <summary>Records that an effect was deferred, with its reason and any extra details; the item and effect are its cause.</summary>
     private GameState Deferred(StackItem item, string effect, string reason, RulesMap details) =>
         AppendEvent(
             GameEventTypes.CapabilityEffectDeferred,
@@ -332,15 +336,17 @@ public sealed partial record GameState
                 KeyValuePair.Create("effect", (RulesValue)effect),
                 KeyValuePair.Create("reason", (RulesValue)reason),
                 KeyValuePair.Create("stack_item_id", (RulesValue)item.Id),
-            ])));
+            ])),
+            EventCause.ForStackItem(item, effect));
 
-    private GameState Applied(StackItem item, string? playerId, RulesMap details) =>
+    private GameState Applied(StackItem item, string? playerId, RulesMap details, EventCause cause) =>
         AppendEvent(
             GameEventTypes.CapabilityEffectApplied,
             playerId,
             item.SourceObjectId,
             null,
-            RulesValue.Map(details.Entries.SetItem("stack_item_id", item.Id)));
+            RulesValue.Map(details.Entries.SetItem("stack_item_id", item.Id)),
+            cause);
 
     /// <summary>Returns this state with the top stack item's payload replaced.</summary>
     private GameState WithTopStackPayload(Func<StackPayload, StackPayload> update) =>

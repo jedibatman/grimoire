@@ -92,7 +92,8 @@ public sealed partial record GameState
                 ("card_id", card.CardId),
                 ("commander_designation_id", next.CommanderDesignationId),
                 ("destination", destination),
-            ])));
+            ]),
+            EventCause.PlayerAction(playerId, card)));
     }
 
     /// <summary>The owner, when the choice's commander is still in that owner's graveyard; otherwise null.</summary>

@@ -46,10 +46,10 @@ public sealed class BoundaryTests
     public void AStateBasedLossThatFinishesTheGameChangesTheStateHash()
     {
         var game = TestGames.CompleteSetup(TestGames.New("seed-finish-hash"));
-        game = game.LosePlayer("p3", "player_lost", RulesValue.EmptyMap).LosePlayer("p4", "player_lost", RulesValue.EmptyMap);
+        game = game.LosePlayer("p3", "player_lost", RulesValue.EmptyMap, EventCause.StateBased(null)).LosePlayer("p4", "player_lost", RulesValue.EmptyMap, EventCause.StateBased(null));
 
         // The finishing step itself changes only the status, and that alone changes the hash.
-        var lastLoss = game.LosePlayer("p2", "player_lost", RulesValue.EmptyMap);
+        var lastLoss = game.LosePlayer("p2", "player_lost", RulesValue.EmptyMap, EventCause.StateBased(null));
         var finishedOnly = lastLoss.FinishIfDecided();
         Assert.Equal((GameStatus.Waiting, GameStatus.Finished), (lastLoss.Status, finishedOnly.Status));
         Assert.Equal(TestGames.Canonical(lastLoss with { Status = GameStatus.Finished }), TestGames.Canonical(finishedOnly));

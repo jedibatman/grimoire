@@ -27,7 +27,7 @@ public sealed partial record GameState
             Setup = Setup with { MulliganDeclarations = Setup.MulliganDeclarations.SetItem(playerId, MulliganDeclaration.Mulligan) },
         };
         return RulesResult.Success(
-            declared.AppendEvent(GameEventTypes.MulliganDeclared, playerId, null, null, RulesValue.EmptyMap).ProcessMulliganDeclarations());
+            declared.AppendEvent(GameEventTypes.MulliganDeclared, playerId, null, null, RulesValue.EmptyMap, EventCause.Setup(playerId)).ProcessMulliganDeclarations());
     }
 
     /// <summary>Keeps the opening hand for the current declaration round.</summary>
@@ -47,7 +47,7 @@ public sealed partial record GameState
             },
         };
         return RulesResult.Success(
-            kept.AppendEvent(GameEventTypes.OpeningHandKept, playerId, null, null, RulesValue.EmptyMap).ProcessMulliganDeclarations());
+            kept.AppendEvent(GameEventTypes.OpeningHandKept, playerId, null, null, RulesValue.EmptyMap, EventCause.Setup(playerId)).ProcessMulliganDeclarations());
     }
 
     /// <summary>
@@ -99,7 +99,8 @@ public sealed partial record GameState
             playerId,
             null,
             Zone.Library,
-            OneEntryMap("object_ids", RulesValue.List(ids.Select(static id => (RulesValue)id))));
+            OneEntryMap("object_ids", RulesValue.List(ids.Select(static id => (RulesValue)id))),
+            EventCause.Setup(playerId));
         game = game with
         {
             Setup = game.Setup with
@@ -236,7 +237,8 @@ public sealed partial record GameState
             playerId,
             null,
             null,
-            RulesValue.Map([("mulligans_taken", mulliganCount), ("bottom_count", bottomCount)]));
+            RulesValue.Map([("mulligans_taken", mulliganCount), ("bottom_count", bottomCount)]),
+            EventCause.Setup(playerId));
         return (game, bottomCount);
     }
 

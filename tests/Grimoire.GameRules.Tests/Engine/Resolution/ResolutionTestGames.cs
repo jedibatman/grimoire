@@ -127,7 +127,7 @@ internal static class ResolutionTestGames
             Stack = game.Stack.Insert(0, item),
             PriorityPassPlayerIds = [],
         };
-        return game.AppendEvent(GameEventTypes.SpellCast, playerId, card.Id, Zone.Stack, GameState.OneEntryMap("stack_item_id", item.Id));
+        return game.AppendEvent(GameEventTypes.SpellCast, playerId, card.Id, Zone.Stack, GameState.OneEntryMap("stack_item_id", item.Id), EventCause.PlayerAction(playerId, card));
     }
 
     /// <summary>Casts the first hand card and resolves it with one priority round.</summary>

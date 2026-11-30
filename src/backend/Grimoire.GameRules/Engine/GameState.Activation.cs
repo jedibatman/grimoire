@@ -66,8 +66,9 @@ public sealed partial record GameState
         if (life > 0)
         {
             var payer = game.Players[playerId];
-            game = game.WithPlayer(payer with { Life = payer.Life - life })
-                .AppendEvent(GameEventTypes.LifePaid, playerId, null, null, OneEntryMap("amount", life));
+            var payment = EventCause.Cost(playerId, card, null);
+            game = game.LowerLife(payer, life, payment)
+                .AppendEvent(GameEventTypes.LifePaid, playerId, null, null, OneEntryMap("amount", life), payment);
         }
 
         var (afterSource, eventZone) = game.PayActivationSourceCost(playerId, card, sourceZone, ability);
@@ -97,7 +98,8 @@ public sealed partial record GameState
             playerId,
             card.Id,
             eventZone,
-            RulesValue.Map([("card_id", card.CardId), ("ability_index", abilityIndex), ("stack_item_id", item.Id)])));
+            RulesValue.Map([("card_id", card.CardId), ("ability_index", abilityIndex), ("stack_item_id", item.Id)]),
+            EventCause.PlayerAction(playerId, card)));
     }
 
     /// <summary>True when a library card matches a search selector.</summary>

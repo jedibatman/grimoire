@@ -970,6 +970,32 @@ static class Grimoire.GameRules.Engine.DeferredEffectReasons
   const System.String TargetPlayerMissing = target_player_missing
   const System.String XValueMissing = x_value_missing
   static readonly System.Collections.Immutable.ImmutableSortedSet<System.String> All
+sealed class Grimoire.GameRules.Engine.EventCause : System.IEquatable<Grimoire.GameRules.Engine.EventCause>
+  Grimoire.GameRules.Engine.EventCause <Clone>$()
+  Grimoire.GameRules.Engine.EventCause Origin { get; }
+  Grimoire.GameRules.Engine.EventCauseKind Kind { get; }
+  System.Boolean Equals(Grimoire.GameRules.Engine.EventCause other)
+  System.Nullable<System.Int64> AbilityIndex { get; }
+  System.String ControllerId { get; }
+  System.String Effect { get; }
+  System.String SourceCardId { get; }
+  System.String SourceObjectId { get; }
+  System.String StackItemId { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Engine.EventCause left, Grimoire.GameRules.Engine.EventCause right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Engine.EventCause left, Grimoire.GameRules.Engine.EventCause right)
+enum Grimoire.GameRules.Engine.EventCauseKind : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  System.Int32 value__
+  const Grimoire.GameRules.Engine.EventCauseKind Combat = 5
+  const Grimoire.GameRules.Engine.EventCauseKind Cost = 2
+  const Grimoire.GameRules.Engine.EventCauseKind ManaAbility = 3
+  const Grimoire.GameRules.Engine.EventCauseKind PlayerAction = 1
+  const Grimoire.GameRules.Engine.EventCauseKind Setup = 0
+  const Grimoire.GameRules.Engine.EventCauseKind StackItem = 4
+  const Grimoire.GameRules.Engine.EventCauseKind StateBasedAction = 7
+  const Grimoire.GameRules.Engine.EventCauseKind TurnRule = 6
 sealed class Grimoire.GameRules.Engine.Format : System.IEquatable<Grimoire.GameRules.Engine.Format>
   .ctor()
   Grimoire.GameRules.Engine.Format <Clone>$()
@@ -1002,6 +1028,7 @@ sealed class Grimoire.GameRules.Engine.GameAction : System.IEquatable<Grimoire.G
   static System.Boolean op_Inequality(Grimoire.GameRules.Engine.GameAction left, Grimoire.GameRules.Engine.GameAction right)
 sealed class Grimoire.GameRules.Engine.GameEvent : System.IEquatable<Grimoire.GameRules.Engine.GameEvent>
   Grimoire.GameRules.Canonical.RulesMap Details { get; }
+  Grimoire.GameRules.Engine.EventCause Cause { get; }
   Grimoire.GameRules.Engine.GameEvent <Clone>$()
   System.Boolean Equals(Grimoire.GameRules.Engine.GameEvent other)
   System.Int64 Index { get; }
@@ -1055,6 +1082,7 @@ static class Grimoire.GameRules.Engine.GameEventTypes
   const System.String TurnStepAdvanced = turn_step_advanced
   static readonly System.Collections.Immutable.ImmutableSortedSet<System.String> All
 sealed class Grimoire.GameRules.Engine.GameObject : System.IEquatable<Grimoire.GameRules.Engine.GameObject>
+  Grimoire.GameRules.Engine.EventCause DamageCause { get; }
   Grimoire.GameRules.Engine.GameObject <Clone>$()
   Grimoire.GameRules.Engine.ObjectCharacteristics Characteristics { get; }
   Grimoire.GameRules.Engine.Zone Zone { get; }
@@ -1209,6 +1237,7 @@ sealed class Grimoire.GameRules.Engine.PermanentView : System.IEquatable<Grimoir
   static System.Boolean op_Equality(Grimoire.GameRules.Engine.PermanentView left, Grimoire.GameRules.Engine.PermanentView right)
   static System.Boolean op_Inequality(Grimoire.GameRules.Engine.PermanentView left, Grimoire.GameRules.Engine.PermanentView right)
 sealed class Grimoire.GameRules.Engine.PlayerState : System.IEquatable<Grimoire.GameRules.Engine.PlayerState>
+  Grimoire.GameRules.Engine.EventCause LifeLossCause { get; }
   Grimoire.GameRules.Engine.PlayerState <Clone>$()
   Grimoire.GameRules.Engine.PlayerZones Zones { get; }
   System.Boolean Equals(Grimoire.GameRules.Engine.PlayerState other)

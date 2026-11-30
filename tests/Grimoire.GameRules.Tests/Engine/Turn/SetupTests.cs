@@ -76,7 +76,7 @@ public sealed class SetupTests
         Assert.Equal(SetupPhase.Complete, game.Setup.Phase);
 
         var designationId = game.Players["p1"].Zones.Command[0].CommanderDesignationId!;
-        game = AssertSuccess(game.IncrementCommanderTax(designationId));
+        game = AssertSuccess(game.IncrementCommanderTax(designationId, EventCause.Cost("p1", game.Players["p1"].Zones.Command[0], null)));
         Assert.Equal(2, game.Commander.Tax[designationId]);
     }
 
