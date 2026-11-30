@@ -64,18 +64,31 @@ internal static class OracleNormalizer
     }
 
     /// <summary>
-    /// A control character other than a line break or tab, an unbalanced or nested parenthesis or
-    /// brace, or a brace group that holds a line break or a parenthesis.
+    /// A control character other than a line break or tab, a lone surrogate, an unbalanced or nested
+    /// parenthesis or brace, or a brace group that holds a line break or a parenthesis.
     /// </summary>
     public static bool IsMalformed(string text)
     {
         var parentheses = 0;
         var braces = 0;
-        foreach (var character in text)
+        for (var index = 0; index < text.Length; index++)
         {
+            var character = text[index];
             if (char.IsControl(character) && character is not '\n' and not '\r' and not '\t')
             {
                 return true;
+            }
+
+            if (char.IsLowSurrogate(character) ||
+                (char.IsHighSurrogate(character) && (index + 1 == text.Length || !char.IsLowSurrogate(text[index + 1]))))
+            {
+                return true;
+            }
+
+            if (char.IsHighSurrogate(character))
+            {
+                index++;
+                continue;
             }
 
             switch (character)

@@ -1,0 +1,103 @@
+{
+  "rule": "keyword.enchant-creature",
+  "cases": [
+    {
+      "source": "d0e1904e-1a37-41f6-8582-b9ea794bb886",
+      "name": "Abduction",
+      "typeLine": "Enchantment — Aura",
+      "text": "Enchant creature",
+      "expected": {
+        "node": {
+          "rule": "keyword.enchant-creature",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 16
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "attachment",
+              "target": "creature"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "0a9276fc-387c-4bde-a6d6-b0dd7abee94b",
+      "name": "Abzan Runemark",
+      "typeLine": "Enchantment — Aura",
+      "text": "Enchant creature",
+      "expected": {
+        "node": {
+          "rule": "keyword.enchant-creature",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 16
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "attachment",
+              "target": "creature"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "3535daf2-7dce-4fda-92ce-ad2a1ee95197",
+      "name": "Dragon Breath",
+      "typeLine": "Enchantment — Aura",
+      "text": "Enchant creature",
+      "expected": {
+        "node": {
+          "rule": "keyword.enchant-creature",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 16
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "attachment",
+              "target": "creature"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "290cd0b1-55d6-4b30-962d-075a6f75d562",
+      "name": "Aerial Modification",
+      "typeLine": "Enchantment — Aura",
+      "text": "Enchant creature or Vehicle",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Synthetic Aura",
+      "typeLine": "Enchantment — Aura",
+      "text": "Enchant artifact",
+      "expected": "rejected"
+    }
+  ]
+}

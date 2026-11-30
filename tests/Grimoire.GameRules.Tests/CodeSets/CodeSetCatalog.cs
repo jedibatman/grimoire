@@ -55,11 +55,6 @@ internal static class CodeSetCatalog
     public static ImmutableArray<(CodeSet Set, string Constant)> KnownUnproduced { get; } =
     [
         // compile-cards-from-oracle-text stages its two sets: each slice removes the entries it produces.
-        // Slice B (matcher and round trip).
-        (CompilationReasonCodes, nameof(CompilationReasons.UnmappedSpan)),
-        (CompilationReasonCodes, nameof(CompilationReasons.AmbiguousProduction)),
-        (CompilationReasonCodes, nameof(CompilationReasons.NotLowerable)),
-        (CompilationReasonCodes, nameof(CompilationReasons.RoundTripMismatch)),
 
         // Slice C (characteristics, lowering, and outcomes).
         (CompilationReasonCodes, nameof(CompilationReasons.UnsupportedLayout)),

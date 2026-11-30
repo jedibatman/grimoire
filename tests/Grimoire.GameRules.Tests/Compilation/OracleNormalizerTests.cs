@@ -127,6 +127,15 @@ public sealed class OracleNormalizerTests
     }
 
     [Fact]
+    public void ALoneSurrogateIsMalformed()
+    {
+        // Lone surrogates cannot pass through InlineData, which serializes its arguments as UTF-8.
+        Assert.Equal(CompilationReasons.MalformedText, OracleNormalizer.Normalize("Flying \uD800", []).Failure);
+        Assert.Equal(CompilationReasons.MalformedText, OracleNormalizer.Normalize("Flying \uDC00 x", []).Failure);
+        Assert.Null(OracleNormalizer.Normalize("Flying \uD83D\uDE00", []).Failure);
+    }
+
+    [Fact]
     public void ReminderTextIsRemovedWithTheSpaceBeforeIt()
     {
         Assert.Empty(OracleNormalizer.Normalize("({T}: Add {G}.)", []).Lines);

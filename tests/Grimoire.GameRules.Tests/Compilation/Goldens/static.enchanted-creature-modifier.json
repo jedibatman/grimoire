@@ -1,0 +1,332 @@
+{
+  "rule": "static.enchanted-creature-modifier",
+  "cases": [
+    {
+      "source": "0a9276fc-387c-4bde-a6d6-b0dd7abee94b",
+      "name": "Abzan Runemark",
+      "typeLine": "Enchantment — Aura",
+      "text": "Enchanted creature gets +2/+2.",
+      "expected": {
+        "node": {
+          "rule": "static.enchanted-creature-modifier",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 30
+          },
+          "slots": [
+            {
+              "slot": "pt_change",
+              "printed": [
+                {
+                  "class": "pt_change",
+                  "text": "+2/+2",
+                  "start": 24,
+                  "end": 29
+                }
+              ],
+              "values": []
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "continuous_modifier",
+              "layer": "power_toughness",
+              "appliesTo": "attached_host",
+              "duration": "static",
+              "powerDelta": 2,
+              "toughnessDelta": 2
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "95db05eb-2c25-43f2-8e18-dfc64f490634",
+      "name": "Aboshan's Desire",
+      "typeLine": "Enchantment — Aura",
+      "text": "Enchanted creature has flying.",
+      "expected": {
+        "node": {
+          "rule": "static.enchanted-creature-modifier",
+          "kind": "static",
+          "variant": 1,
+          "span": {
+            "start": 0,
+            "end": 30
+          },
+          "slots": [
+            {
+              "slot": "keyword",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "flying",
+                  "start": 23,
+                  "end": 29
+                }
+              ],
+              "values": [
+                "flying"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "continuous_modifier",
+              "layer": "keyword",
+              "appliesTo": "attached_host",
+              "duration": "static",
+              "addKeywords": [
+                "flying"
+              ]
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "290cd0b1-55d6-4b30-962d-075a6f75d562",
+      "name": "Aerial Modification",
+      "typeLine": "Enchantment — Aura",
+      "text": "Enchanted creature gets +2/+2 and has flying.",
+      "expected": {
+        "node": {
+          "rule": "static.enchanted-creature-modifier",
+          "kind": "static",
+          "variant": 2,
+          "span": {
+            "start": 0,
+            "end": 45
+          },
+          "slots": [
+            {
+              "slot": "pt_change",
+              "printed": [
+                {
+                  "class": "pt_change",
+                  "text": "+2/+2",
+                  "start": 24,
+                  "end": 29
+                }
+              ],
+              "values": []
+            },
+            {
+              "slot": "keyword",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "flying",
+                  "start": 38,
+                  "end": 44
+                }
+              ],
+              "values": [
+                "flying"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "continuous_modifier",
+              "layer": "power_toughness",
+              "appliesTo": "attached_host",
+              "duration": "static",
+              "powerDelta": 2,
+              "toughnessDelta": 2
+            },
+            {
+              "type": "continuous_modifier",
+              "layer": "keyword",
+              "appliesTo": "attached_host",
+              "duration": "static",
+              "addKeywords": [
+                "flying"
+              ]
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "433a2880-d989-4c40-99fa-0896de341b88",
+      "name": "Aether Meltdown",
+      "typeLine": "Enchantment — Aura",
+      "text": "Enchanted creature gets -4/-0.",
+      "expected": {
+        "node": {
+          "rule": "static.enchanted-creature-modifier",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 30
+          },
+          "slots": [
+            {
+              "slot": "pt_change",
+              "printed": [
+                {
+                  "class": "pt_change",
+                  "text": "-4/-0",
+                  "start": 24,
+                  "end": 29
+                }
+              ],
+              "values": []
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "continuous_modifier",
+              "layer": "power_toughness",
+              "appliesTo": "attached_host",
+              "duration": "static",
+              "powerDelta": -4,
+              "toughnessDelta": 0
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "3535daf2-7dce-4fda-92ce-ad2a1ee95197",
+      "name": "Dragon Breath",
+      "typeLine": "Enchantment — Aura",
+      "text": "Enchanted creature has haste.",
+      "expected": {
+        "node": {
+          "rule": "static.enchanted-creature-modifier",
+          "kind": "static",
+          "variant": 1,
+          "span": {
+            "start": 0,
+            "end": 29
+          },
+          "slots": [
+            {
+              "slot": "keyword",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "haste",
+                  "start": 23,
+                  "end": 28
+                }
+              ],
+              "values": [
+                "haste"
+              ]
+            }
+          ],
+          "lowerable": false,
+          "abilities": [],
+          "effects": [],
+          "notLowerableCapabilities": [
+            "cap.haste"
+          ]
+        },
+        "reasons": [
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 29
+            },
+            "capability": "cap.haste",
+            "detail": null
+          }
+        ]
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Synthetic Aura",
+      "typeLine": "Enchantment — Aura",
+      "text": "Enchanted creature gets +X/+X.",
+      "expected": {
+        "node": {
+          "rule": "static.enchanted-creature-modifier",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 30
+          },
+          "slots": [
+            {
+              "slot": "pt_change",
+              "printed": [
+                {
+                  "class": "pt_change",
+                  "text": "+X/+X",
+                  "start": 24,
+                  "end": 29
+                }
+              ],
+              "values": []
+            }
+          ],
+          "lowerable": false,
+          "abilities": [],
+          "effects": [],
+          "notLowerableCapabilities": [
+            "cap.computed-amounts"
+          ]
+        },
+        "reasons": [
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 30
+            },
+            "capability": "cap.computed-amounts",
+            "detail": null
+          }
+        ]
+      }
+    },
+    {
+      "source": "b6c38a2b-2fe8-4080-80ce-cfa12aaf57f0",
+      "name": "Aggression",
+      "typeLine": "Enchantment — Aura",
+      "text": "Enchanted creature has first strike and trample.",
+      "expected": "rejected"
+    },
+    {
+      "source": "0f5f8b47-d104-4e29-b052-02d730d76ec0",
+      "name": "Agility",
+      "typeLine": "Enchantment — Aura",
+      "text": "Enchanted creature gets +1/+1 and has flanking.",
+      "expected": "rejected"
+    },
+    {
+      "source": "b11c31ac-9a52-4faa-b03e-5a78129fd43f",
+      "name": "Wreath of Geists",
+      "typeLine": "Enchantment — Aura",
+      "text": "Enchanted creature gets +X/+X, where X is the number of creature cards in your graveyard.",
+      "expected": "rejected"
+    }
+  ]
+}
