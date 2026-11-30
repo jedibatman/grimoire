@@ -1,8 +1,8 @@
-**Status 2026-11-30: plan reviewed, waiting for owner approval (task 1.4).**
+**Status 2026-11-30: plan reviewed and approved by the owner (task 1.4). Ready to apply.**
 - The work paused on 2026-11-27 and resumed today.
 - Plan review ran three rounds (design Plan Review Evidence): two material and six minor findings in round 1, one material and four minor in round 2, and a round-3 closeout with no material findings. Every finding was accepted and fixed.
 - Tasks 1.1 to 1.3 are done.
-- **Next step:** the owner approves the plan (task 1.4). Apply starts at slice A only after that.
+- **Next step:** apply slice A (task 2.1). Changes apply one at a time in roadmap order, and this change is first.
 
 Status: drafted 2026-11-27 on branch `claude/busy-matsumoto-41cc8d`. Plan review is recorded in design Plan Review Evidence. Apply waits on task 1.4. One contributor works at a time, and the orchestrator commits (design Decision 10).
 
@@ -20,7 +20,7 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md`. The arc
 - [x] 1.1 Run `pnpm exec openspec validate promote-rules-coverage-tracking --strict`, `pnpm run check:openspec`, `pnpm check:naming`, and `pnpm run check:docs`
 - [x] 1.2 Confirm that the base holds the archived analysis at `openspec/changes/archive/2026-11-27-analyze-rules-engine-architecture/`, and that `git log 3909d30e..HEAD` touches nothing under `src/backend/Grimoire.GameRules`, `tests/Grimoire.GameRules.Tests`, `src/catalog-seed`, or the Playtesting feature. If something does, record it in design Context and re-check design Decision 7
 - [x] 1.3 Run independent plan review of the proposal, delta, design, and this ledger against the archived roadmap (area 15, Entry Notes 1, Effects Table), archived design Decision 17, decision record 0005, the tool, `scripts/stack/stack.mjs`, and the `mtg-rules-capabilities` and `openspec-change-governance` main specs. Fix and rereview material findings until none remain, and record each round, including the closeout, in design Plan Review Evidence
-- [ ] 1.4 Get the Repository Owner's approval of the plan, and commit it signed
+- [x] 1.4 Get the Repository Owner's approval of the plan, and commit it signed
 
 ## 2. Slice A: Promote The Tool And Data Unchanged
 
