@@ -35,9 +35,9 @@ Status: planned 2026-11-27 on branch `claude/nifty-easley-6eb741`; plan review r
 
 ## 5. Documentation
 
-- [ ] 5.1 Add the rule-index paragraph and the two commands to "Rules Library Tests" in `docs/development/development.md` (design Decision 12)
-- [ ] 5.2 Add the "Local Rules Reference" section to `scripts/rules-coverage/README.md` (design Decision 12)
-- [ ] 5.3 Confirm on the pinned runner that `--filter-trait "Rule=704"` selects exactly the tests that declare 704 or a rule beneath it, and that the documented explicit command runs only the two explicit facts; correct the documents if a flag differs
+- [x] 5.1 Add the rule-index paragraph and the two commands to "Rules Library Tests" in `docs/development/development.md` (design Decision 12)
+- [x] 5.2 Add the "Local Rules Reference" section to `scripts/rules-coverage/README.md` (design Decision 12)
+- [x] 5.3 Confirm on the pinned runner that `--filter-trait "Rule=704"` selects exactly the tests that declare 704 or a rule beneath it, and that the documented explicit command runs only the two explicit facts; correct the documents if a flag differs
 
 ## 6. Validation, Review, And Archive
 
