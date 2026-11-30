@@ -225,11 +225,12 @@ The synthetic seed uses invented card names and text, so the fixtures hold no re
     2. `deck-reseed`;
     3. `pin` again, because `deck-reseed` changed the milestone decks;
     4. a fresh report under the same guards;
-    5. `extract`;
-    6. a re-derived staple map that adds each card entering the list and drops each card leaving it;
-    7. `deck-support`;
-    8. `pin --coverage`;
-    9. `rank`, `deck`, and `check`.
+    5. `extract` and `deck-support`;
+    6. the maps, against the new extracts: the staple map adds each card entering the list and drops each card leaving it; the deck map adds and maps each unsupported deck card leaving the list and drops each one entering it; then any support changes are applied as in the capability refresh;
+    7. `pin --coverage`;
+    8. `rank`, `deck`, and `check`.
+
+    (Corrected during apply, task 6.1: the plan ran `deck-support` after the maps and moved only staples, so a support change or a deck card crossing the staple cut would have made `deck` refuse.)
 
     `deck-reseed` refusing stops the refresh until the owner decides on a deck swap. It refuses when a deck card leaves the seed or becomes banned, when a commander is no longer a commander candidate, or when two decks' identities collide;
   - What Stays Out, covering EDHREC, MTGJSON, the report, and the narratives;
@@ -440,3 +441,48 @@ Apply started 2026-11-30 from `main` at `e2bd5942`, which holds all three approv
   - **`pnpm validate`, first run:** the prefix, the `dotnet` lane (7m33s), and the `frontend` lane (4m12s, e2e included) passed. The `stack` lane passed `test:scripts` and the image build. Its compose step failed in 5 s because host port `127.0.0.1:55434` was already in use when `grimoire-validate-db-1` started. The port was free again moments later, and no `grimoire-validate` container of this run was left.
   - **The `stack` lane alone:** `node scripts/stack/stack.mjs validate-lane stack` passed all three steps in 65 s, the clean-volume start, verify, restart gates, and stop included.
   - **`pnpm check:naming`:** no hits.
+
+### Closeout
+
+- **Whole-change review (task 6.1).** One independent review of `e2bd5942..HEAD` covered:
+  - conformance with the delta;
+  - the archive, which is unchanged;
+  - the committed data: no Oracle text, rules text, EDHREC data, or local path;
+  - the write set: the 20 files changed in that range are all inside it;
+  - the evidence, which it reproduced (`fe3544cc…`, `ee5d5676…`, the report's size and digest, and the checks);
+  - the guard correction, which it judged sound, mechanical, and in scope;
+  - the docs and the task ticks.
+
+  **Material finding, fixed.** The README's map steps would have led `deck` to refuse: the deck map must hold exactly the unsupported milestone-deck cards that are not staples. Refresh step 4 now removes a deck card that became supported from the deck map and adds one that stopped being supported. Seed Refresh step 6 now moves deck cards in and out of the deck map as the staple list changes. A scratch run confirmed it: a deck-map card was marked supported in `deck-support.json` and removed from the map, and after `pin`, `deck` exits 0.
+
+  **Minor findings, fixed:**
+  - the status lines in the proposal and tasks now record approval and apply;
+  - the `pin` test asserts that both stale outputs are named;
+  - the pin-refusal test asserts that `rank` and `deck` write no output;
+  - guard 3 notes that it needs Docker 28 or later;
+  - the full `pnpm validate` is rerun: it passed in 546 s, with the prefix, `dotnet` (8m10s), `frontend` (4m28s), and `stack` (2m47s) lanes all green. That run began before the last README and test edits, so `node --test scripts/rules-coverage/staple-coverage.test.mjs` (14 of 14), `pnpm check:docs`, and `pnpm check:naming` were rerun after them and passed.
+
+  **Rereview of the fix.** One more material finding: Seed Refresh ran `deck-support` after the maps and never applied support changes, so the maps would be edited against stale support. Fixed:
+  - the README and Decision 9 now run `extract` and `deck-support` before the maps;
+  - the maps step moves deck cards across the staple cut and then applies support changes as in refresh step 4.
+
+  Minor findings, also fixed:
+  - a deck card leaving the staple list is added *and mapped*;
+  - refresh step 4 covers a staple that stopped being supported;
+  - the refusal assertions also match the message;
+  - the write-set wording is corrected.
+
+  **Second rereview: no material findings remain.** The reviewer ran Seed Refresh literally on scratch copies, against a rewritten seed and a synthetic report, in three cases: no change, deck cards crossing the staple cut, and support changes in both directions. Every step exited 0. One minor wording fix, about the step 5 note, was applied.
+
+  Accepted as by design: `check` cannot notice a capability that was implemented but left `present: false`. That duty rests on the README procedure and on review, and task 6.5 hands it to entry 4.
+
+### Per-Change Evidence (Task 6.2)
+
+1. **Estimated:** 5 structural points, outside D2 (roadmap entry 1).
+2. **Actual effort:** 5 points in hindsight. The tool changes, the streaming fix, and the docs matched the estimate. The guard-3 correction and two README procedure fixes added little. Commits: four slices (`07943568`, `d79cb2a2`, `e45421d1`, `285d94b4`), the closeout, and the archive.
+3. **Capabilities:** none added, split, merged, or found unneeded. The taxonomy is unchanged.
+4. **Corrections to D5 or the deck map:** none. The maps are byte-identical to the archive.
+5. **Unlocks:** none, as predicted. 46 staples are supported and 36 more are capability-ready but unsupported (82 in all), unchanged. No milestone deck is playable: their absent closures hold 68, 67, 58, and 53 capabilities. The fresh catalog report is byte-identical to the pinned one, at 704 of 32,643 Commander-legal cards.
+6. **Performance:** no effect. No rules library or server code changed, and the explicit performance command was not run.
+7. **Productions and templates:** none. No card moved to Covered or Verified, and the trees and tiers are unchanged.
+8. **Walk, AI policy, and fingerprint effects:** none.

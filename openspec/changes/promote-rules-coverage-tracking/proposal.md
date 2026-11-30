@@ -4,7 +4,7 @@ The archived `analyze-rules-engine-architecture` change ranked the capabilities 
 
 One defect blocks that loop today. `pnpm playtest:coverage --commander-catalog --json <path>` fails with `ENOBUFS`, because the stack wrapper buffers a one-shot container's standard output at 64 MiB and the catalog report is about 97 MB. "Capability Coverage Commands" says the wrapper writes the report to the host path, so the wrapper does not conform. Without a fix, every capability change would need a scratch runner to get the report its tracking needs.
 
-**Status: drafted 2026-11-27 on branch `claude/busy-matsumoto-41cc8d`, from the integration branch at `e39c6135`. Roadmap entry 1 of milestone M0. Plan review is recorded in the design. Apply waits on the owner's approval (task 1.4).**
+**Status: drafted 2026-11-27 on branch `claude/busy-matsumoto-41cc8d`, from the integration branch at `e39c6135`. Roadmap entry 1 of milestone M0. Plan review is recorded in the design. The owner approved it on 2026-11-30 (task 1.4), and it was applied the same day (design Implementation Evidence).**
 
 ## What Changes
 

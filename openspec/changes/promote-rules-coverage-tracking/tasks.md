@@ -2,9 +2,9 @@
 - The work paused on 2026-11-27 and resumed today.
 - Plan review ran three rounds (design Plan Review Evidence): two material and six minor findings in round 1, one material and four minor in round 2, and a round-3 closeout with no material findings. Every finding was accepted and fixed.
 - Tasks 1.1 to 1.3 are done.
-- **Apply:** started 2026-11-30. Slices A to D are done; next is closeout (task 6.1).
+- **Apply:** started 2026-11-30. Slices A to D and the closeout review are done; next is the archive (task 6.3).
 
-Status: drafted 2026-11-27 on branch `claude/busy-matsumoto-41cc8d`. Plan review is recorded in design Plan Review Evidence. Apply waits on task 1.4. One contributor works at a time, and the orchestrator commits (design Decision 10).
+Status: drafted 2026-11-27 on branch `claude/busy-matsumoto-41cc8d`. Plan review is recorded in design Plan Review Evidence. The owner approved it on 2026-11-30, and apply ran the same day. One contributor works at a time, and the orchestrator commits (design Decision 10).
 
 The write set is:
 - `scripts/rules-coverage/**`;
@@ -57,8 +57,8 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md`. The arc
 
 ## 6. Closeout
 
-- [ ] 6.1 Independent implementation and evidence review of the whole change against the delta, including that the archive is unchanged and that the committed data holds no Oracle text, rules text, EDHREC data, or local path. Fix and rereview until no material findings remain
-- [ ] 6.2 Record the per-change evidence of the archived roadmap's area 15 in design Implementation Evidence:
+- [x] 6.1 Independent implementation and evidence review of the whole change against the delta, including that the archive is unchanged and that the committed data holds no Oracle text, rules text, EDHREC data, or local path. Fix and rereview until no material findings remain
+- [x] 6.2 Record the per-change evidence of the archived roadmap's area 15 in design Implementation Evidence:
   - the estimated points (5);
   - the actual effort, in points in hindsight, and the commit count;
   - capabilities added, split, merged, or found unneeded;

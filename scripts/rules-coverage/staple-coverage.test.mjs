@@ -81,6 +81,13 @@ test("another input that differs from its pin is refused, not a seed mismatch", 
   assert.equal(result.status, 1);
   assert.match(result.stderr, /^refusing: capability taxonomy digest /);
   assert.doesNotMatch(result.stderr, /seed-mismatch/);
+  for (const mode of ["rank", "deck"]) {
+    const out = join(data, `${mode}-out.json`);
+    const refused = runTool([mode, "--data", data, "--out", out]);
+    assert.equal(refused.status, 1, mode);
+    assert.match(refused.stderr, /^refusing: capability taxonomy digest /, mode);
+    assert.equal(existsSync(out), false, mode);
+  }
 });
 
 test("a stale output fails the check and is named", (t) => {
@@ -113,7 +120,8 @@ test("pin leaves unchanged files byte-identical and re-pins only what changed", 
   // The re-pinned input is accepted; the outputs, which record its digest, are now stale.
   result = runTool(["check", "--data", data]);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /stale: /);
+  assert.match(result.stderr, /stale: .*staple-coverage\.json differs/);
+  assert.match(result.stderr, /stale: .*deck-milestones\.json differs/);
   assert.doesNotMatch(result.stderr, /refusing: capability taxonomy/);
 });
 

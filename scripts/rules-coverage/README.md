@@ -63,12 +63,15 @@ It commits inputs, pins, and outputs together.
 2. **Generate a fresh catalog coverage report** in the disposable `grimoire-validate` project only, never `grimoire-app`. Follow these guards:
    1. **Check the project first.** Run `pnpm status --profile validate`. If another session's containers are running, wait; do not reset or take over the project. If `migrate` refuses an existing `grimoire-validate` volume left by another branch, ask the owner before running `pnpm reset --profile validate`.
    2. **Bootstrap and report from this worktree.** Run `pnpm catalog:bootstrap --profile validate`, then `pnpm playtest:coverage --profile validate --commander-catalog --json .tmp/rules-coverage/commander-catalog-coverage.json`. Do not pass `--no-build`, so the image is rebuilt from this worktree just before the report.
-   3. **Match the image IDs.** Record `docker image inspect --platform "linux/$(docker version --format '{{.Server.Arch}}')" grimoire-validate:local --format '{{.Id}}'` right after the bootstrap and again right after the report. The platform form gives the image's own manifest digest, which only changes when the image's content does. Without `--platform`, Docker's containerd image store answers the manifest list's digest, which changes on every build, even a fully cached one, because each build adds a new provenance attestation. If they differ, another session's build got in between: discard the report and rerun. After two mismatches with no other session active, record both IDs and ask the owner instead of looping. Record the report's capability version.
+   3. **Match the image IDs** (Docker 28 or later, for `--platform`). Record `docker image inspect --platform "linux/$(docker version --format '{{.Server.Arch}}')" grimoire-validate:local --format '{{.Id}}'` right after the bootstrap and again right after the report. The platform form gives the image's own manifest digest, which only changes when the image's content does. Without `--platform`, Docker's containerd image store answers the manifest list's digest, which changes on every build, even a fully cached one, because each build adds a new provenance attestation. If they differ, another session's build got in between: discard the report and rerun. After two mismatches with no other session active, record both IDs and ask the owner instead of looping. Record the report's capability version.
    4. **Stop.** Run `pnpm stop --profile validate` to stop the containers this run started.
 3. **Regenerate the support extracts:**
    - `pnpm rules-coverage extract --variant V2 --coverage .tmp/rules-coverage/commander-catalog-coverage.json --out scripts/rules-coverage/data/staple-support.json`;
    - `pnpm rules-coverage deck-support --coverage .tmp/rules-coverage/commander-catalog-coverage.json`.
-4. **Update the maps.** A staple or deck card that became supported takes `supported: true` with no requirements. A card whose blockers changed lists its absent capabilities: sorted, and none that another listed capability already needs.
+4. **Update the maps.** `deck` refuses until they agree with the support extracts:
+   - a staple that became supported takes `supported: true` with an empty `requires`, and one that stopped being supported takes `supported: false` and lists its absent capabilities;
+   - `deck-capability-map.json` holds exactly the unsupported milestone-deck cards that are not staples, so a deck card that became supported is removed from it, and one that stopped being supported is added and mapped;
+   - a card whose blockers changed lists its absent capabilities, sorted, and none that another listed capability already needs.
 5. **Re-pin.** Run `pnpm rules-coverage pin --coverage .tmp/rules-coverage/commander-catalog-coverage.json`. Then update the report's descriptive fields in `inputs.json` by hand: `coverageReport.headCommit`, `generatedAt`, the two image fields, and `supportedOfCommanderLegal`.
 6. **Regenerate the outputs.** Run `pnpm rules-coverage rank`, `pnpm rules-coverage deck`, and then `pnpm check:rules-coverage`. `check` regenerates both outputs a second time, which meets the requirement's "twice".
 
@@ -80,11 +83,13 @@ A change that replaces the committed seed under `src/catalog-seed/mtg/` runs, in
 2. `pnpm rules-coverage deck-reseed`;
 3. `pnpm rules-coverage pin` again, because `deck-reseed` changed the milestone decks;
 4. a fresh catalog report under the guards above;
-5. `extract`, as in step 3 of the refresh above;
-6. the staple map: add each card that entered the staple list and drop each card that left it, then map the newcomers. `rank` refuses until the map's Oracle IDs equal the list, so diff the map's Oracle IDs against `staple-support.json` to find the cards that entered or left;
-7. `deck-support`;
-8. `pin --coverage`;
-9. `rank`, `deck`, and `check`.
+5. `extract` and `deck-support`, as in step 3 of the refresh above;
+6. the maps, against the new `staple-support.json` and `deck-support.json`:
+   - in the staple map, add each card that entered the staple list and drop each card that left it, then map the newcomers. `rank` refuses until the map's Oracle IDs equal the list, so diff the map's Oracle IDs against `staple-support.json` to find the cards that entered or left;
+   - in the deck map, add and map each unsupported deck card that left the staple list (its dropped staple-map entry usually gives its `requires`), and drop each one that entered it;
+   - then apply any support changes as in step 4 of the refresh above. `deck` refuses until the deck map holds exactly the unsupported deck cards that are not staples;
+7. `pin --coverage`;
+8. `rank`, `deck`, and `check`.
 
 `deck-reseed` refuses, writes nothing, and lists every problem when:
 - a deck card leaves the seed;
@@ -94,7 +99,7 @@ A change that replaces the committed seed under `src/catalog-seed/mtg/` runs, in
 
 Each of these is a deck swap, which needs the owner's approval and owner-approved MTGJSON downloads for `deck-extract` (archived design Decision 16). Stop the refresh and ask.
 
-When the staple list and the support facts are unchanged, steps 6 and 7 change no support fact (`deck-support` still records the new report's digest), and re-pinning and regenerating is enough.
+When the staple list and the support facts are unchanged, step 6 changes nothing and step 5 changes no support fact (both extracts still record the new report's digest and capability version), so re-pinning and regenerating is enough.
 
 ## What Stays Out
 
