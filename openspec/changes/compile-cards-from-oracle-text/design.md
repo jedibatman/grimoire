@@ -48,10 +48,11 @@ The grammar ships with four text productions and three characteristic rules (Dec
 | `tests/Grimoire.GameRules.Tests/CodeSets/CodeSetCatalog.cs` | Two new `CodeSet` entries in `All`, and `KnownUnproduced` entries for members not yet produced (Decision 8) | Edited |
 | `tests/Grimoire.GameRules.Tests/Engine/Foundation/FoundationRecordTests.cs` | The two sets added to the hand-written list in `CodeSetsAreOrdinalSnakeCaseAndMatchTheirConstants` | Edited |
 | `tests/Grimoire.GameRules.Tests/Architecture/PurityRules.cs` | Only if the compiler needs a framework type the allowlist lacks | Edited only if needed |
+| `scripts/rules-coverage/data/**` | Checkpoint 1's mapping corrections, under entry 1's tracking requirement | Edited only if task 2.3 folds one in |
 | `tests/Grimoire.Server.IntegrationTests/Catalog/CatalogCardFactsAgreementTests.cs` | Server facts against the shared fixture (no database) | New |
 | `tests/Fixtures/catalog/card-facts-agreement/**` | Sample print payloads and their expected facts | New |
 | `src/catalog-seed/mtg/rules_support_manifest.jsonl` | The support manifest | New |
-| `docs/architecture.md`, `docs/development/development.md` | Rules-library paragraph; regeneration commands and the seed step | Edited |
+| `docs/architecture.md`, `docs/development/development.md` | Rules-library paragraph and the `src/catalog-seed/mtg` line (it now holds a derived manifest too); regeneration commands and the seed step | Edited |
 
 - **Internal only.** Every new library type is `internal`. The tests see it through the existing `InternalsVisibleTo`. `PublicSurface.txt` does not change. Entry 4a makes the entry points public when the server needs them.
 - **The library does no I/O.** The seed reader, goldens files, and the manifest writer live in the test project. They call the library as a pure function.
@@ -60,7 +61,7 @@ The grammar ships with four text productions and three characteristic rules (Dec
 
 ### Decision 3: Normalization
 
-Each face is normalized separately: the face's text for multi-face cards, the card's text otherwise. The input is the text as the catalog facts store it (`CatalogCardFacts.OracleText` or the face's `OracleText`), not the snapshot's line-trimmed copy. Absent text is the empty string.
+The compiler's input is a card's `CatalogCardFacts`. It derives the snapshot the providers see through the existing `CardSnapshotNormalizer.Normalize(facts)` for the characteristic rules, gates, and lowering, and reads Oracle text from the facts themselves. Each face is normalized separately: the face's text for multi-face cards, the card's text otherwise. The input is the text as the catalog facts store it (`CatalogCardFacts.OracleText` or the face's `OracleText`), not the snapshot's line-trimmed copy; the 2026-11-30 recheck found no Commander-legal line that trimming changes, so the two agree on today's seed. Absent text is the empty string.
 
 1. **Self references.** These are replaced by a self token that keeps its printed form: whole-word, case-sensitive occurrences of the face name (or card name), and for a card with the Legendary supertype, the part of its name before the first `", "`. Longest match wins. A possessive ending right after a self token (`'s`, or `'` alone) becomes its own `possessive` token. "This creature", "this artifact", and similar phrases stay word tokens; the `self` slot accepts them and records them as words (Decision 4).
 2. **Reminder text.** Every parenthesized segment is removed, together with the one space before it. A nested or unbalanced parenthesis fails the face (`malformed_text`). The 2026-11-27 scan found none in Commander-legal text.
@@ -72,16 +73,17 @@ Each face is normalized separately: the face's text for multi-face cards, the ca
    - `symbol`: a brace group such as `{T}`, `{2}{G}`, or `{W/P}`, one token per brace pair;
    - `punctuation`: any single character in a Unicode punctuation or symbol category outside a brace group, one token per character, such as `.`, `,`, `:`, `"`, `+`, `/`, `!`, `?`, `|`, `&`, `[`, `]`, the em dash, the bullet, and the minus sign;
    - `self` and `possessive`;
+   - `other`: any remaining character that is not a control character, such as a no-break space, a combining mark, or `½`, one token per character. No production accepts it, so its line stays unmapped;
    - `line_break`.
 
-   Only a control character other than a line break or tab, an unbalanced or nested parenthesis, or an unbalanced or nested brace fails the face (`malformed_text`). That admits the 1,421 Commander-legal cards that an ASCII-only class set would have failed: loyalty costs such as `[−2]` and `+1:`, "and/or", possessives after a name, `!`, `?`, `|`, and accented names. Text stored as `&amp;` tokenizes as `&`, the word `amp`, and `;`, which no production accepts, so the line stays unmapped rather than failed. Matching compares `ToLowerInvariant` forms. No regular expression is used.
+   Only a control character other than a line break or tab, an unbalanced or nested parenthesis, or an unbalanced or nested brace fails the face (`malformed_text`). That admits every character in Commander-legal text (rechecked 2026-11-30), including what an ASCII-only class set would fail: loyalty costs such as `[−2]` and `+1:`, "and/or", unsigned power and toughness such as `2/2`, possessives after a name, `!`, `?`, `|`, accented names, and the superscript digits of one card, which are `other` tokens. Matching compares `ToLowerInvariant` forms. No regular expression is used.
 5. **Offsets.** The normalizer keeps a map from every token to its UTF-16 start and end in the face's stored text. Spans in the tree and the manifest use those offsets, which is what entry 5a's overlay needs.
 6. **Symbology.** Tokenization is lexical, so the library needs no symbol table. A test reads `src/catalog-seed/mtg/symbology_seed.json` and checks two things: every listed symbol tokenizes as one symbol token, and every symbol token found in Commander-legal Oracle text is listed. That is the "existing symbology" check without I/O in the library.
 
 ### Decision 4: Grammar Formalism
 
 - **Templates are data.** A production is a record: a stable identifier, a node kind, a template, and a lowering kind from a closed enumeration. A template is a sequence of literal tokens (written lowercase) and typed slots. The same template drives matching and rendering, so the round trip compares the text against the production's own definition, not against a copy of the input.
-- **Lowering is code, not data.** The registry is a static, ordered array of these records with no delegates in it. One `switch` over the lowering kind calls each kind's lowering method. That keeps the registry inside the static-state rule of the purity tests (`PurityRules.cs`), which admits immutable static data but not stored functions.
+- **Lowering is code, not data.** The registry is a static, ordered `ImmutableArray` of these records with no delegates in it (`PurityRules` flags a static field of plain array type). One `switch` over the lowering kind calls each kind's lowering method. That keeps the registry inside the static-state rule of the purity tests (`PurityRules.cs`), which admits immutable static data but not stored functions.
 - **Slots form a closed set:**
   - `keyword`: one entry of the keyword table, Decision 6;
   - `keyword_list`: one or more keywords separated by `,` tokens;
@@ -97,9 +99,9 @@ Each face is normalized separately: the face's text for multi-face cards, the ca
 ### Decision 5: The Tree
 
 - A `CompiledCard` holds the Oracle ID, the parser version, the grammar digest, the outcome, the reasons, and one `CompiledFace` per face, each with its ability nodes in line order.
-- **Node kinds form a closed set: `keyword`, `triggered`, `static`.** Later changes add `spell_effect`, `activated`, and `replacement` when their productions arrive.
+- **Node kinds form a closed set: `keyword`, `triggered`, `static`, and `characteristic` (a line a characteristic rule claims, Decision 6).** Later changes add `spell_effect`, `activated`, and `replacement` when their productions arrive.
 - A node holds its production identifier, its kind, its span, its slot values, and either its lowered records or a not-lowerable marker. The marker carries the capability identifier from the committed taxonomy, or none.
-- Every tree record is an `ICanonicalRecord`. A face's tree digest is `CanonicalHash.OfRecord("oracle-tree", face)`, the internal overload for records. Tags `oracle-tree`, `oracle-grammar`, `oracle-text`, and `oracle-input` are caller tags, not the library's reserved ones (`state`, `event`, `bundle`, `shuffle`, `rank`). No main requirement on hashing changes.
+- Every tree record is an `ICanonicalRecord`. A face's tree digest is `CanonicalHash.OfRecord("oracle-tree", face)`, the internal overload for records. Tags `oracle-tree`, `oracle-grammar`, `oracle-text`, and `oracle-input` are caller tags, not the library's reserved ones (`state`, `event`, `bundle`, `shuffle`, `rank`). The compilation layer uses them as a caller would: `CanonicalHash.ReservedTags` and its vector test are unchanged, and no main requirement on hashing changes.
 
 ### Decision 6: The Starter Grammar
 
@@ -128,15 +130,17 @@ Each face is normalized separately: the face's text for multi-face cards, the ca
 | flash | `cap.flash-and-timing-permissions` |
 | indestructible | `cap.indestructible` |
 
-Task 4.3 confirms each identifier against the committed taxonomy. Indestructible is present in the taxonomy and the library has an `IndestructibleEffect`, but no pattern provider produces it; only three exact-name bridge lands do. Lowering it here would add `compiler_only` rows with no engine template case behind them, so it stays recognized but not lowerable until entry 4a reproduces those lands. A keyword with parameters (ward, protection, equip) is not in the table, and its line stays unmapped.
+A test reads the committed taxonomy and checks that every capability identifier named by a production, a characteristic rule, the keyword table, or the blocker table exists in it (task 4.3). Indestructible is present in the taxonomy and the library has an `IndestructibleEffect`, but no pattern provider produces it; only three exact-name bridge lands do. Lowering it here would add `compiler_only` rows with no engine template case behind them, so it stays recognized but not lowerable until entry 4a reproduces those lands. A keyword with parameters (ward, protection, equip) is not in the table, and its line stays unmapped.
 
 **Characteristic rules.** These are the card-level checks of `PermanentShape`, `CardShape`, and the basic-land derivation, stated once. Each names the present capability whose behavior it lowers to, so its engine cases carry that capability's anchors.
 
 | Rule | Applies When | Lowers To | Capability And Rule Anchors |
 | --- | --- | --- | --- |
 | `characteristic.creature-stats` | The card types include Creature and power and toughness are integers | `CreatureCharacteristicsEffect(power, toughness)` | `cap.basic-casting-and-costs` (601, 202) |
-| `characteristic.basic-land-mana` | The Basic supertype, known produced colors, and empty normalized text | `TapFor` of each produced color, as the derivation builds it | `cap.mana-abilities` (605, 106) |
+| `characteristic.basic-land-mana` | The Basic supertype, known produced colors, and normalized text that is empty or exactly the line `{T}: Add {X}.` for its one produced color X, as Wastes prints `{T}: Add {C}.` | `TapFor` of each produced color, as the derivation builds it | `cap.mana-abilities` (605, 106) |
 | `characteristic.permanent-card` | Layout `normal` or absent, card types only Artifact, Creature, and Enchantment, a printed mana cost, a single face | The capability's printed facts (`ProviderSupport.Supported`) | `cap.basic-casting-and-costs` (601, 202) |
+
+A line that a characteristic rule claims, today only the Wastes-style mana line, becomes a node of kind `characteristic` naming the rule. It counts as in a node and renders back through the rule's template, so the round trip covers it.
 
 Characteristics no rule models block lowering with `characteristic_not_modeled`. The detail names the characteristic and, where the taxonomy has one, the capability. Any card type not listed here and not modeled (Artifact, Creature, Enchantment, Instant, Sorcery, or a basic Land), such as Kindred, blocks with the detail `card_type:<type>` and no capability.
 
@@ -149,7 +153,7 @@ Characteristics no rule models block lowering with `characteristic_not_modeled`.
 | Planeswalker card type | `card_type:Planeswalker` | `cap.planeswalkers` |
 | Battle card type | `card_type:Battle` | none |
 | Nonbasic land | `card_type:Land` | none |
-| A permanent with no mana cost | `mana_cost` | none |
+| A nonland permanent with no mana cost | `mana_cost` | none |
 | Non-integer power or toughness | `power_toughness` | `cap.computed-amounts` |
 
 Instants and sorceries have no characteristic blocker. Their lines are unmapped until spell productions arrive.
@@ -178,6 +182,7 @@ Rows with no capability are evidence for the checkpoints. The taxonomy has no le
 | Partial | A tree exists, and at least one of those conditions fails |
 | Failed | No tree: `unsupported_layout`, `catalog_facts_insufficient`, or `malformed_text` |
 
+- Both sets follow the existing pattern: an `internal static` class whose members are `public const string` fields, because `CodeSet.Constants` reflects public constants only.
 - **`CompilationReasons`** (`Compilation/CompilationReasons.cs`): `unsupported_layout`, `catalog_facts_insufficient`, `malformed_text`, `unmapped_span`, `ambiguous_production`, `not_lowerable`, `characteristic_not_modeled`, `keyword_facts_mismatch`, `lowering_rejected`, `round_trip_mismatch`.
 - **`SupportTierReasons`** (`Compilation/SupportTierReasons.cs`): `not_complete`, `template_untested`, `scenario_cost_unpayable`, `scenario_action_unavailable`, `scenario_rules_error`, `scenario_effect_deferred`, `scenario_probe_unobserved`, `scenario_nondeterministic`.
 - **Tier evaluation is in the library.** `CodeSetClosureTests.EveryCodeHasAnEmissionSiteInTheLibrary` scans library files only, so every tier code needs a library emission site. `SupportTiers.Evaluate(compiledCard, untestedTemplates, scenarioResult)` (`Compilation/SupportTiers.cs`) is a pure function that returns the tier and its reasons. The scenario harness in the tests reports its result as a closed library enumeration, `GeneratedScenarioResult` (`Passed`, `CostUnpayable`, `ActionUnavailable`, `RulesError`, `EffectDeferred`, `ProbeUnobserved`, `Nondeterministic`), and only `SupportTiers` maps it to a code.
@@ -188,9 +193,9 @@ Rows with no capability are evidence for the checkpoints. The taxonomy has no le
 ### Decision 9: Versions And Digests
 
 - **Parser version:** `oracle-parser-1`. It covers the normalizer, matcher, renderer, and lowering code, and is bumped by hand.
-- **Grammar digest:** `CanonicalHash.OfRecord("oracle-grammar", grammar)`, where `grammar` is a canonical record holding the ordered list of productions and characteristic rules. Each descriptor holds its identifier, its kind (`production` or `characteristic`), its node kind, its template variants as token lists, its lowering kind, and its capability. Adding, removing, reordering, or editing any of them changes the digest.
+- **Grammar digest:** `CanonicalHash.OfRecord("oracle-grammar", grammar)`, where `grammar` is a canonical record holding the ordered list of productions and characteristic rules. Each descriptor holds its identifier, its kind (`production` or `characteristic`), its node kind, its template variants as token lists, its lowering kind, and its capabilities. The grammar record also holds the keyword table, each entry with its lowerability and capability. Adding, removing, reordering, or editing any of them changes the digest.
 - **Text digest:** `CanonicalHash.Compute("oracle-text", <the face's stored text as a string value>)`. The main spec requires the rules library to compute every hash under `canonical-json-sha256-v1` with a domain tag, so the library does not compute a raw SHA-256. The seed-file pins in the header stay raw SHA-256: the test project computes them over files, as the seed manifest does.
-- **Input digest:** `CanonicalHash.OfRecord("oracle-input", inputs)`, where `inputs` is a canonical record of every catalog fact the compiler reads for the card: name, layout, type line, supertypes, card types, subtypes, mana cost, stored Oracle text, faces with their names and texts, power, toughness, keywords, and produced colors. Legalities are not read by the compiler and are not in it.
+- **Input digest:** `CanonicalHash.OfRecord("oracle-input", inputs)`, where `inputs` is a canonical record holding the card's `CatalogCardSnapshot` (already an `ICanonicalRecord`) and its stored Oracle texts, card and faces. Together they hold every fact the compiler reads, including those `ProviderSupport.Supported` copies into printed facts, such as color identity. The snapshot also carries legalities, which the compiler does not read; a legality-only change therefore changes the input digest, which only relaxes the guard for that card.
 - **Enforcement.** The manifest writer refuses to write when a card's tree digests or outcome changed for an unchanged input digest while the parser version and grammar digest are unchanged. A code change that alters compile output therefore cannot land without a version change, while a seed refresh that changes keywords, types, power, toughness, or layout but not text regenerates freely. Tier-only and comparison-only changes are allowed, because tiers follow the evidence and the comparison follows the providers.
 - **Nothing else moves.** Neither version enters `CapabilityBundle`, `RulesContract`, or session metadata in this change. The engine version and `initial-capabilities-v1` are unchanged.
 
@@ -203,10 +208,10 @@ Rows with no capability are evidence for the checkpoints. The taxonomy has no le
   - `triggered.self-enters-draw`: the trigger goes on the stack when the permanent enters, and drawing follows.
   - The three characteristic rules: stats on the battlefield, mana from a basic, and a textless permanent resolving.
 
-  Each case's test method carries entry 2's `[Rule]` attribute with its production's or rule's capability anchors (Decision 6). A test asserts that every registered production and rule has at least one golden and one engine case, and a reflection test asserts that each registered case's method declares every anchor of that capability.
+  Each case's test method carries entry 2's `[Rule]` attribute with its production's or rule's capability anchors (Decision 6). A test asserts that every registered production and rule has at least one golden and one engine case, and a reflection test asserts that each registered case's method declares every anchor of each of its capabilities.
 - **Generated smoke scenarios.** For each Complete card, `GeneratedScenario` builds a synthetic four-seat game in seat 1's first main phase with priority and an empty stack. Its library holds 10 synthetic vanilla cards. The scenario uses only the compiled capability and synthetic helpers, never a provider record.
-  - **Mana.** Casting needs the mana already in the pool (`GameState.Casting.cs`, `GameState.Costs.cs`), and mana abilities are separate `activate_mana_ability` actions. So seat 1 controls one untapped synthetic source per mana point, each a land whose synthetic capability is `TapFor` of one mana: a basic of the symbol's color for each colored symbol, and a synthetic colorless source, `TapFor(Mana("C"))`, for each generic point and each `{C}`. Wastes cannot serve, because the basic-land derivation gives it no produced color. The harness first activates each source's published `activate_mana_ability` action, then looks for the cast.
-  - **Targets.** For an Aura, seat 1 also controls a synthetic 2/2, and the harness picks the published cast action, or the published target option, that names that creature.
+  - **Mana.** Casting needs the mana already in the pool (`GameState.Casting.cs`, `GameState.Costs.cs`), and mana abilities are separate `activate_mana_ability` actions. So seat 1 controls one untapped synthetic source per mana point, each a land whose synthetic capability is `TapFor` of one mana: a basic of the symbol's color for each colored symbol, and a synthetic colorless source, `TapFor(Mana("C"))`, for each generic point and each `{C}`. A synthetic source keeps the harness independent of any real card's compiled record. The harness first activates each source's published `activate_mana_ability` action, then looks for the cast.
+  - **Targets.** For an Aura, seat 1 also controls a synthetic creature with power 2 and toughness 2 or 1 minus the Aura's toughness change, whichever is larger, so a host survives an Aura such as Dead Weight. The harness picks the published cast action, which carries one target in its identifier, that names that creature.
   - **Steps.** It selects the published legal action that casts or plays the card, answers declared inputs from their published options in order, and passes priority, for at most 32 steps, until the stack is empty. It records seat 1's hand and library sizes right after the card leaves the hand, as the draw probe's baseline.
   - **Probes**, one per lowered record kind:
     - characteristics are on the battlefield object;
@@ -232,7 +237,7 @@ Rows with no capability are evidence for the checkpoints. The taxonomy has no le
 - Every later print must agree on the fact fields other than legalities, and on `legalities.commander`, or the reader fails and names the card. Other legalities are not compared, because 4,228 print pairs differ on `oldschool` and the compiler reads no legality. The 2026-11-27 scan found no disagreement on the compared fields.
 - Cards are kept when `legalities.commander` is `legal`, the filter of catalog-mode coverage. That is also why the manifest holds Commander-legal cards only: they are the cards decks can use and coverage counts, and the other 6,769 would add rows nothing reads.
 - Facts map field for field as `CatalogDeckCards.Facts` maps a stored payload, and face names as the import derives them.
-- **Agreement.** `tests/Fixtures/catalog/card-facts-agreement/payloads.json` holds about 12 print payloads taken unchanged from the committed seed: normal, Aura, basic, snow basic, split, transform, adventure, reversible, a `*` power card, a planeswalker, a battle, and a colorless card. `expected-facts.json` holds their facts in the member names of `CatalogCardFacts`.
+- **Agreement.** `tests/Fixtures/catalog/card-facts-agreement/payloads.json` holds about 12 print payloads taken unchanged from the committed seed: normal, Aura, basic, snow basic, Wastes, split, transform, adventure, a `*` power card, a planeswalker, a battle, and a colorless card. The seed holds no reversible card and no print without an `oracle_id`, so neither kind is in the fixture. `expected-facts.json` holds their facts in the member names of `CatalogCardFacts`.
   - `CatalogCardFactsAgreementTests` (server integration project, no database) maps each payload through `CatalogDeckCards.Facts`, and derives face names through `CatalogPrintNormalizer.Normalize(...).FaceNames` with a `CatalogResolvedSets` value, because the face-name helper itself is private. It compares the result with the expected file.
   - `CatalogSeedReaderTests` (rules tests) maps the same payloads through the seed reader and compares too.
 - **Committed-seed count.** A test reads the committed seed and checks that the Commander-legal card count equals the `cards` count in the committed manifest header and that no prints disagree. It pins no number, so a seed refresh needs only the manifest regeneration.
@@ -247,7 +252,7 @@ Rows with no capability are evidence for the checkpoints. The taxonomy has no le
     - Card-level fields, repeated on each face row: `oracleId`, `name`, `inputDigest`, `outcome`, `tier`, `tierReasons`, and `comparison`.
     - Face-level fields: `face`, `textDigest`, `reasons` located on that face (each with `code`, optional `start`, `end`, `capability`, and `detail`; a card-level reason with no span goes on face 0), and `treeDigest`.
 - **Size.** About 34,000 rows at about 200 bytes, roughly 7 MB, measured at task 7.4. Rows change only when a card's text, outcome, tree, tier, or comparison changes, so diffs stay reviewable.
-- **Comparison.** For each card, the provider-built capability is computed: the record that `CapabilityBundle.Build(…, includeInitialCapabilities: true, …, DefaultProviders)` validates. Its canonical bytes are compared with the compiled capability's. The categories are `same`, `records_differ`, `provider_only`, `compiler_only`, and `neither`. Entry 4a's gate is "no `records_differ` or `provider_only` row".
+- **Comparison.** For each card, the provider-built capability is computed: the record that `CapabilityBundle.Build(…, includeInitialCapabilities: true, …, DefaultProviders)` validates. The compiled side counts as supported only when the outcome is Complete; a Partial or Failed card's lowered records are not compared. When both are supported, their canonical bytes are compared. The categories are `same`, `records_differ`, `provider_only`, `compiler_only`, and `neither`. Entry 4a's gate is "no `records_differ` or `provider_only` row".
 - **Checks** (`SupportManifestTests`, one regeneration per test run, shared by the three facts):
   - `ManifestPinsTheCommittedSeed` gives the seed-mismatch message.
   - `ManifestPinsTheCurrentParserAndGrammar` gives the version-mismatch message.
@@ -264,7 +269,7 @@ Rows with no capability are evidence for the checkpoints. The taxonomy has no le
 
 For each production and characteristic rule, task 7.3 draws the sample the Behavioral Test Specification delta defines, from a regeneration that is not yet committed:
 - every user when there are at most 25;
-- otherwise 25 Complete users and up to 10 other users, ranked by `SeededRank.Compute(<production id>, oracle id)`;
+- otherwise up to 25 Complete users and up to 10 other users, ranked by `SeededRank.Compute(<production id>, oracle id)`;
 - plus every matched staple and milestone-deck card, from the tracking data of entry 1.
 
 An independent review lane, a subagent that did not write the grammar, checks each sampled card. It compares the tree, the spans, the round trip, and the lowered records with the card's Oracle text, and records a verdict and a note. The table goes into Implementation Evidence, and the owner signs it off with the change (task 8.2). The roadmap's wording asks for a person to review; this plan uses a subagent for the per-card check and the owner's sign-off as the person, a deliberate departure the owner approves at task 1.4 or replaces by reviewing the tables personally.
@@ -274,7 +279,7 @@ An independent review lane, a subagent that did not write the grammar, checks ea
 ### Decision 14: Checkpoint 1
 
 This change carries the first checkpoint (Common Rules, carriers). Its first apply task runs after entries 1 and 2 have archived, and records its result in a "Re-Plan Checkpoint" section of this design, which then holds the order until the next checkpoint.
-1. **Ratios.** The roadmap's checkpoint procedure computes a ratio "separately for frameworks and mechanics" and applies a kind's ratio only once two capabilities of that kind have landed. No framework or mechanic has landed, so neither ratio is applied. Entries 1 and 2 are structural (estimates 5 and 3). The procedure says nothing about structural entries. This plan extends it by computing a structural ratio, the actual points of entries 1 and 2 over 8, under the same two-landed rule. It scales the structural estimates of the entries not yet proposed: 4a (8), 4b (5), 5a (8), and 13 (5). Each is snapped to the Decision 8 scale, and a tie snaps to the higher value. Entry 3's own 13 is not rescaled. The extension is flagged for the owner at task 1.4; without approval, step 1 records the ratio and leaves the estimates unchanged.
+1. **Ratios.** The roadmap's checkpoint procedure computes a ratio "separately for frameworks and mechanics" and applies a kind's ratio only once two capabilities of that kind have landed. No framework or mechanic has landed, so neither ratio is applied. Entries 1 and 2 are structural (estimates 5 and 3). The procedure says nothing about structural entries. This plan extends it by computing a structural ratio, the actual points of entries 1 and 2 over 8, under the same two-landed rule. It scales the structural estimates of the entries not yet proposed: 4a (8), 4b (5), 5a (8), and 13 (5). Each is snapped to the roadmap's Decision 8 scale (1, 2, 3, 5, 8, 13, 21), and a tie snaps to the higher value. Entry 3's own 13 is not rescaled. The extension is flagged for the owner at task 1.4; without approval, step 1 records the ratio and leaves the estimates unchanged.
 2. **Mappings.** The D5 and deck-map corrections that entries 1 and 2 recorded are folded in through the tracking requirement of entry 1, by updating the data under `scripts/rules-coverage/data/`. Then, whether or not there were corrections, `rank` and `deck` are rerun twice with byte-identical output, as the procedure's step 4 requires. When corrections changed inputs, inputs, pins, and outputs are committed together. When there were none, the reruns must match the committed outputs, and nothing is written.
 3. **Order.** Structural points are outside the cumulative totals, so the order changes only through corrections. The recorded order is the roadmap's, unless step 2 moved a capability.
 
@@ -282,13 +287,13 @@ The comparison between parser-derived requirements and D5 (task 7.7) is new evid
 
 ### Decision 15: Sequencing And Overlap
 
-- **Entries 1 and 2 first.** Task 1.2 confirms both have archived. Engine template cases use entry 2's `[Rule]` attribute and its anchor check; the samples and the D5 comparison read entry 1's data. If either renamed a file or attribute at apply, this change follows the synced main spec. Neither entry modifies the two requirements this change modifies, but task 1.2 still diffs this delta's MODIFIED blocks against the main spec as synced then, and carries any synced wording into them, because a MODIFIED block replaces the whole requirement.
+- **Entries 1 and 2 first.** Task 1.2 confirms both have archived. Engine template cases use entry 2's `[Rule]` attribute and its anchor check; the samples and the D5 comparison read entry 1's data. If either renamed a file or attribute at apply, this change follows the synced main spec. Entry 2 also modifies "Behavioral Test Specification" (the roadmap's Effects Table, row 2). So task 1.2's rediff is load-bearing: it diffs this delta's MODIFIED blocks against the main spec as synced then and carries the synced wording into them, because a MODIFIED block replaces the whole requirement and would otherwise erase entry 2's text at archive.
 - **`surface-card-interactions` (entry 4).** Entries run one at a time in roadmap order, so this change lands first.
-  - Two files are shared. In `CodeSetCatalog.cs` both add `CodeSet` entries. In `FoundationRecordTests.cs` both add sets to the hand-written list of `CodeSetsAreOrdinalSnakeCaseAndMatchTheirConstants` (surface's task 2.5). Surface rebases onto this change's lines in both.
+  - Three files are shared. In `CodeSetCatalog.cs` both add `CodeSet` entries. In `FoundationRecordTests.cs` both add sets to the hand-written list of `CodeSetsAreOrdinalSnakeCaseAndMatchTheirConstants` (surface's task 2.5). In `docs/architecture.md` both edit the rules-library paragraph (surface's task 6.2, this change's task 7.8). Surface rebases onto this change's lines in all three.
   - This change adds no event type, no `AppendEvent` call site, and no effect or ability kind, so surface's Decision 9 inventory is unchanged.
   - Generated scenarios assert state, not event types, so surface's new events do not touch them.
   - Surface's version bump does not change the manifest unless a scenario breaks, and the check would then show it.
-  - If the owner ever runs the two side by side, which the roadmap allows for entries 2 and 3, ownership is: this change owns `Compilation/**`, the manifest, the fixtures, and its own lines in `CodeSetCatalog.cs` and `FoundationRecordTests.cs`; surface owns the rest of the library.
+  - If the owner ever runs the two side by side, which the roadmap allows for entries 2 and 3, ownership is: this change owns `Compilation/**`, the manifest, the fixtures, and its own lines in `CodeSetCatalog.cs`, `FoundationRecordTests.cs`, and the rules-library paragraph and seed-directory line of `docs/architecture.md`; surface owns the rest of the library and its own sentences in that paragraph.
 - **What entry 4a inherits.** It inherits:
   - the gate list (`records_differ` and `provider_only` rows);
   - public entry points;
@@ -304,6 +309,7 @@ One contributor works at a time, and the orchestrator commits. Each slice compil
 
 | Slice | Content | Writes |
 | --- | --- | --- |
+| Checkpoint | Tasks 2.1 to 2.5: ratios, mapping corrections, order, the Re-Plan Checkpoint section | This design, `scripts/rules-coverage/data/**` only if task 2.3 folds in a correction |
 | A | Seed reader, facts agreement fixture and both tests, normalizer, tokens, offsets, symbology check, both reason sets with `KnownUnproduced` staging | `Compilation/**` (library and tests), `CodeSetCatalog.cs`, `FoundationRecordTests.cs`, the server integration test, `tests/Fixtures/catalog/card-facts-agreement/**` |
 | B | Templates, slots, matcher, renderer, round trip, tree, grammar registry and digest, parser version, the four productions, their goldens | `Compilation/**`, `CodeSetCatalog.cs` (staging entries it produces) |
 | C | Characteristic rules, lowering and record order, outcomes, the comparison with providers, characteristic goldens | `Compilation/**`, `CodeSetCatalog.cs` (staging entries it produces) |
@@ -329,7 +335,7 @@ One contributor works at a time, and the orchestrator commits. Each slice compil
   - the comparison counts, with the full `records_differ` and `provider_only` lists;
   - the outcomes of the 48 walk-fixture cards;
   - manifest size.
-- **CI time.** The roadmap's open figure is CI time, so it is measured in CI where possible. Task 7.4 records the local Release wall time of the full backend test run before slice A and after slice E. Task 8.1 adds the duration of the backend `dotnet test` step from the CI runs of the commit before slice A and of slice E's commit, read from the workflow run logs, once the orchestrator has pushed them. If either run does not exist then, the evidence flags the CI figure as owed to checkpoint 2. Either way, if `SupportManifestTests` adds more than 120 seconds, the evidence flags it, and checkpoint 2 decides whether to move it to its own CI step.
+- **CI time.** The roadmap's open figure is CI time, so it is measured in CI where possible. Task 2.5 records the local Release wall time of the full backend test run before slice A, and task 7.4 records it after slice E. Task 8.1 adds the duration of the backend `dotnet test` step from the CI runs of the commit before slice A and of slice E's commit, read from the workflow run logs, once the orchestrator has pushed them. If either run does not exist then, the evidence flags the CI figure as owed to checkpoint 2. Either way, if `SupportManifestTests` adds more than 120 seconds, the evidence flags it, and checkpoint 2 decides whether to move it to its own CI step.
 
 ## Risks / Trade-offs
 
@@ -353,10 +359,10 @@ Filled by task 2.5 at apply.
 
 - **Manifest location.** `src/catalog-seed/mtg/rules_support_manifest.jsonl` (Decision 2).
 - **Grammar formalism.** Data templates over closed token classes, line level, ordered, no winner on ambiguity (Decision 4).
-- **Node set.** `keyword`, `triggered`, `static` in this change (Decision 5).
+- **Node set.** `keyword`, `triggered`, `static`, and `characteristic` in this change (Decision 5).
 - **Sample size.** 25 Complete users plus 10 others, plus matched staples and milestone-deck cards (Decision 13).
 - **Who reviews samples.** An independent review lane, approved by the owner with the change (Decision 13). The owner may instead review the tables personally at the approval gate.
-- **Hash domains.** Caller tags `oracle-grammar` and `oracle-tree`; no reserved tag added (Decision 5).
+- **Hash domains.** Caller tags `oracle-grammar`, `oracle-tree`, `oracle-text`, and `oracle-input`; no reserved tag added (Decisions 5 and 9).
 
 ## Plan Review Evidence
 
@@ -386,6 +392,19 @@ Two independent subagent lanes, neither of which wrote the plan: a source lane (
 Minor findings also taken: the structural ratio is marked as this plan's extension of the checkpoint procedure and flagged for task 1.4; `rank` and `deck` always rerun at the checkpoint; evidence item 4 records what task 2.3 folded in; the sample reviewer is stated as a deliberate departure from "a person"; the delta states that `covered` has no signature assertions in this release; per-card and per-face row fields and the header's `cards` and `rows` counts are defined; the Commander-legal scope is justified; "up to 10 other cards" and "two or more productions"; `PurityRules.cs` is in the write set; each slice runs `check:naming` and `check:openspec`; the committed-seed count test compares with the manifest header; indestructible is recognized but not lowerable, with the reason; task 1.2 rediffs the MODIFIED blocks; the Today notes on `SimpleAuras`, `InitialCapabilities`, and the Aura subtype are corrected; face names come from `CatalogPrintNormalizer.Normalize(...).FaceNames`; the reversible-card Oracle ID fallback is dropped to match the import; unmodeled card types such as Kindred block by default; "has haste" on an Aura is recognized but not lowerable; "this creature" renders as words; the draw probe's baseline is taken after the cast; spans and digests use the stored facts text, not the snapshot's trimmed copy.
 
 Verified without change: the seed counts, provider order, versions, reserved tags, `InternalsVisibleTo`, taxonomy identifiers and anchors, symbology coverage, the absence of nested parentheses in Commander-legal text, the seed directory's `verify` and `Dockerfile` handling, and the fit of the four pattern families to the grammar.
+
+### Round 2 (2026-11-30, Against `ead90e73`)
+
+The same two lanes, run fresh. Both confirmed the round 1 fixes against the code and the seed: tier evaluation and `KnownUnproduced` staging satisfy the closure tests, the harness can activate synthetic mana and pick an Aura target through published actions, signed zeros match `SimpleAuras`, print agreement holds on every compared field, `OfRecord` takes caller tags, and a scratch simulation of the starter grammar over all 32,643 Commander-legal cards gave 590 `same`, 17 `compiler_only`, 0 `records_differ`, and 2 `provider_only`. Both lanes reported material findings.
+
+| ID | Lane | Material Finding | Change |
+| --- | --- | --- | --- |
+| S2-1 | Source | Wastes and Snow-Covered Wastes print `{T}: Add {C}.`, so the basic-land rule left them `provider_only` | The rule also claims exactly one `{T}: Add {X}.` line for its produced color, as a `characteristic` node; Wastes joins the fixture and task 5.3's `same` cards |
+| S2-2 | Source | The delta compiled a snapshot, which lacks the stored text that spans and digests need (a contradiction round 1 introduced) | The compiler's input is the card's `CatalogCardFacts`; it derives the snapshot through `CardSnapshotNormalizer.Normalize` |
+| G2-1 | Spec | `docs/architecture.md`'s rules-library paragraph is also edited by surface's task 6.2 | Named as the third shared file, with ownership and the rebase (Decision 15, proposal) |
+| G2-2 | Spec | Every card was lowered as supported, so Partial cards fell into `compiler_only` | The compiled side counts as supported only when Complete (delta, Decision 12) |
+
+Minor findings also taken. Source lane: the Aura host's toughness survives the declared change; no reversible card or `oracle_id`-less print exists, so the fixture drops them; the `&amp;` and 1,421 claims were dropped; "nonland permanent with no mana cost"; the registry is an `ImmutableArray`; descriptors list capabilities and the grammar record includes the keyword table; slice B emits the matcher and round-trip reasons. Spec lane: entry 2 does modify "Behavioral Test Specification", so task 1.2's rediff is load-bearing; any remaining non-control character is an `other` token; the input digest covers the whole derived snapshot (color identity included) plus stored texts; caller tags leave `ReservedTags` unchanged; productions may name several capabilities; a test checks every named capability against the committed taxonomy; "up to 25 Complete"; the roadmap's Decision 8 scale is spelled out; Resolved Questions lists all four tags; the checkpoint and `scripts/rules-coverage/data/**` are in Decisions 2 and 16; the baseline wall time is taken at task 2.5; reason sets use `public const` fields; task 7.8 updates the seed-directory line; tasks 2.5 and 8.3 run `check:naming`. The pause note in `tasks.md` is updated at closeout.
 
 ## Implementation Evidence
 

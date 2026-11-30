@@ -28,17 +28,17 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md` by norma
 ## 2. Checkpoint 1 (Design Decision 14)
 
 - [ ] 2.1 From the Implementation Evidence of entries 1 and 2, record each one's estimate, actual points, and commit count
-- [ ] 2.2 Compute the structural ratio (actual over 8). If the owner approved the extension at task 1.4, scale entries 4a, 4b, 5a, and 13, snap each to the Decision 8 scale with ties going up, and record the old and new estimates; otherwise record the ratio only. Leave framework and mechanic efforts unchanged, because none has landed
+- [ ] 2.2 Compute the structural ratio (actual over 8). If the owner approved the extension at task 1.4, scale entries 4a, 4b, 5a, and 13, snap each to the roadmap's Decision 8 scale (1, 2, 3, 5, 8, 13, 21) with ties going up, and record the old and new estimates; otherwise record the ratio only. Leave framework and mechanic efforts unchanged, because none has landed
 - [ ] 2.3 Fold in the D5 and deck-map corrections that entries 1 and 2 recorded, under the tracking requirement, by updating `scripts/rules-coverage/data/`. Rerun `rank` and `deck` twice with byte-identical output in either case. With corrections, commit inputs, pins, and outputs together; with none, confirm the reruns match the committed outputs and record "none"
 - [ ] 2.4 Record the order of the follow-ups not yet proposed: the roadmap's order unless 2.3 moved a capability
-- [ ] 2.5 Write the design's Re-Plan Checkpoint section from 2.1 to 2.4. Get an independent review of the checkpoint, and commit
+- [ ] 2.5 Write the design's Re-Plan Checkpoint section from 2.1 to 2.4, and record the local Release wall time of the full backend test run before slice A (design Decision 17). Run `pnpm check:naming` and `pnpm run check:openspec`. Get an independent review of the checkpoint, and commit
 
 ## 3. Slice A: Seed Reader, Facts Agreement, Normalizer
 
 - [ ] 3.1 Add `tests/Fixtures/catalog/card-facts-agreement/payloads.json` with about 12 print payloads copied unchanged from the committed seed (design Decision 11 lists the kinds), and `expected-facts.json` with their facts
 - [ ] 3.2 Add `CatalogCardFactsAgreementTests` to the server integration test project. Map each payload through `CatalogDeckCards.Facts`, and derive face names through `CatalogPrintNormalizer.Normalize(...).FaceNames`, with no database, and compare with the expected facts
 - [ ] 3.3 Add `Compilation/Seed/CatalogSeedReader` to the rules tests: streaming, skipping prints without a top-level `oracle_id`, Commander-legal filter, first print per Oracle ID, and agreement of every later print on the fact fields and `legalities.commander` (design Decision 11). Add `CatalogSeedReaderTests` over the same fixture, plus a test that reads the committed seed, finds no disagreeing prints, and finds as many Commander-legal cards as the committed manifest header's `cards` count (before task 7.3 commits the manifest, the test asserts 32,643 and task 7.1 switches it)
-- [ ] 3.4 Add the normalizer, token classes, self references with printed forms and possessive endings, reminder removal, whitespace, and the offset map to `src/backend/Grimoire.GameRules/Compilation/`, all `internal` (design Decision 3). Its input is the stored facts text, not the snapshot's trimmed text. Add tests for each token class, every self-reference form, possessives, accented letters, loyalty costs, `&amp;`, nested and unbalanced parentheses and braces, a control character, and offsets on text with reminder text, leading or trailing spaces on a line, and non-ASCII characters
+- [ ] 3.4 Add the normalizer, token classes, self references with printed forms and possessive endings, reminder removal, whitespace, and the offset map to `src/backend/Grimoire.GameRules/Compilation/`, all `internal` (design Decision 3). Its input is the stored facts text, not the snapshot's trimmed text. Add tests for each token class, every self-reference form, possessives, accented letters, loyalty costs, unsigned power and toughness, a character of the `other` class such as a superscript digit, nested and unbalanced parentheses and braces, a control character, and offsets on text with reminder text, leading or trailing spaces on a line, and non-ASCII characters
 - [ ] 3.5 Add the symbology test over `src/catalog-seed/mtg/symbology_seed.json` and the Commander-legal texts (design Decision 3, item 6)
 - [ ] 3.6 Add `CompilationReasons` and `SupportTierReasons` with `All` sets to the library, list both in `CodeSetCatalog.All` and in `FoundationRecordTests`' hand-written list, and add the emission site and producing test of each member slice A produces (`malformed_text`). List every other member in `CodeSetCatalog.KnownUnproduced` with a comment naming the slice that produces it (design Decision 8)
 - [ ] 3.7 Run the library tests, the server integration test, the architecture and purity tests, `pnpm check:naming`, and `pnpm run check:openspec`. Get an independent implementation review of slice A, fix and rereview until no material findings remain, and commit
@@ -47,16 +47,16 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md` by norma
 
 - [ ] 4.1 Add templates, the closed slot set, the matcher (ordered, whole line, ambiguity without a winner), the renderer, and the round trip (design Decision 4)
 - [ ] 4.2 Add the tree records with canonical encodings, the node kinds, the tree digest through `CanonicalHash.OfRecord` under `oracle-tree`, the static grammar registry with a closed lowering-kind enumeration and no stored delegates, the descriptor record, the grammar digest under `oracle-grammar`, the text digest under `oracle-text`, the input digest under `oracle-input`, and `ParserVersion = "oracle-parser-1"` (design Decisions 4, 5, and 9)
-- [ ] 4.3 Add the four productions and the keyword table (design Decision 6), confirming each capability identifier against the committed taxonomy. The `pt_change` slot keeps its printed text
+- [ ] 4.3 Add the four productions and the keyword table (design Decision 6), with a test that reads the committed taxonomy and finds every capability identifier the grammar, keyword table, and blocker table name. The `pt_change` slot keeps its printed text
 - [ ] 4.4 Add the goldens harness, `OracleGoldenTests`, and `GRIMOIRE_ORACLE_GOLDENS_WRITE=1`. Add one goldens file per production, each with at least three accepted cases from seed Oracle texts and at least one near miss (design Decision 10)
-- [ ] 4.5 Add tests for unmapped lines, ambiguity between two test-only productions, recognized-not-lowerable keywords (including "has haste" on an Aura), signed-zero `pt_change` round trips, a round-trip mismatch from a deliberately faulty test-only renderer, and equal results on recompiling. Remove the `KnownUnproduced` entries this slice produces
+- [ ] 4.5 Emit `unmapped_span`, `ambiguous_production`, `not_lowerable`, and `round_trip_mismatch` from the matcher and round trip as card reasons (slice C adds the outcome rules over them). Add tests for unmapped lines, ambiguity between two test-only productions, recognized-not-lowerable keywords (including "has haste" on an Aura), signed-zero `pt_change` round trips, a round-trip mismatch from a deliberately faulty test-only renderer, and equal results on recompiling. Remove the `KnownUnproduced` entries this slice produces
 - [ ] 4.6 Run `pnpm check:naming` and `pnpm run check:openspec`. Get an independent implementation review of slice B, fix and rereview, and commit
 
 ## 5. Slice C: Characteristics, Lowering, Outcomes, Comparison
 
 - [ ] 5.1 Add the three characteristic rules with their capabilities, the blocker table with its default `card_type:<type>` row, the keyword-facts check, the layout and snapshot gates, and their goldens (design Decision 6)
 - [ ] 5.2 Add lowering with the record order of design Decision 7, schema validation through `CapabilityBundle.FromCapabilities`, and the outcome rules of design Decision 8
-- [ ] 5.3 Add the provider comparison (design Decision 12) and tests for each of its five categories on curated cards. Include one card from each pattern family and a basic land, each of which must compare `same`
+- [ ] 5.3 Add the provider comparison (design Decision 12) and tests for each of its five categories on curated cards. Include one card from each pattern family, a basic land, and Wastes, each of which must compare `same`
 - [ ] 5.4 Add a test that building a bundle after compiling the curated cards gives the same digest as building it without compiling. Remove the `KnownUnproduced` entries this slice produces
 - [ ] 5.5 Run `pnpm check:naming` and `pnpm run check:openspec`. Get an independent implementation review of slice C, fix and rereview, and commit
 
@@ -85,11 +85,11 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md` by norma
 - [ ] 7.7 Record two lists in Implementation Evidence for checkpoint 2:
   - for each no-capability blocker, the number of cards that are otherwise Complete;
   - for every D5 staple and milestone-deck card with no unmapped line, its parser-derived blocking capabilities against D5's `requires`, with differences listed
-- [ ] 7.8 Update the rules-library paragraph of `docs/architecture.md` (the compiler in shadow mode, the manifest, and that nothing grants support). Update `docs/development/development.md`: the goldens and manifest regeneration commands, and a step in Regenerating The Seed Bundle to regenerate the manifest after replacing the bundle
+- [ ] 7.8 Update the rules-library paragraph of `docs/architecture.md` (the compiler in shadow mode, the manifest, and that nothing grants support), and its `src/catalog-seed/mtg` line, which now also holds the derived manifest. Update `docs/development/development.md`: the goldens and manifest regeneration commands, and a step in Regenerating The Seed Bundle to regenerate the manifest after replacing the bundle
 - [ ] 7.9 Fill the eight evidence items of design Decision 17. Run `pnpm check:naming` and `pnpm run check:openspec`. Get an independent implementation review of slice E, fix and rereview, and commit
 
 ## 8. Implementation Closeout
 
 - [ ] 8.1 Add the CI step durations of design Decision 17, or flag them as owed to checkpoint 2. Run independent implementation and evidence review of the whole change against the delta, the design, and the evidence. Fix and rereview until no material findings remain, and record the closeout
 - [ ] 8.2 Get the owner's approval of the evidence and the sample tables
-- [ ] 8.3 Archive with normal spec sync after validation, and commit the archive move and main-spec change together
+- [ ] 8.3 Archive with normal spec sync after strict validation, `pnpm check:naming`, and `pnpm run check:openspec`, and commit the archive move and main-spec change together
