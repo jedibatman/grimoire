@@ -53,8 +53,7 @@ internal static class CodeSetCatalog
     /// set, still unreferenced), so the list empties when the codes are removed.
     /// </summary>
     public static ImmutableArray<(CodeSet Set, string Constant)> KnownUnproduced { get; } =
-    [
-    ];
+    [];
 
     public static bool IsKnownUnproduced(CodeSet set, string constant) =>
         KnownUnproduced.Any(entry => entry.Set == set && entry.Constant == constant);

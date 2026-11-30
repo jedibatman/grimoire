@@ -1,6 +1,6 @@
 # Reviewed Samples
 
-TL;DR: Task 7.3 drew the samples of design Decision 13 from the uncommitted regeneration of the support manifest, for the four productions and three characteristic rules. An independent review lane, a subagent that did not write the grammar, checked each card's tree, spans, round trip, and lowered records against its Oracle text. It found no misread in 820 sampled cards, so the grammar was not changed and the manifest was committed as drawn. The owner signs these tables off at task 8.2.
+TL;DR: Task 7.3 drew the samples of design Decision 13 from the uncommitted regeneration of the support manifest, for the four productions and three characteristic rules. An independent review lane, a subagent that did not write the grammar, checked each card's tree, spans, round trip, and lowered records against its Oracle text. It found no misread in 820 sample rows (502 distinct cards, since a card is sampled under each template it uses), so the grammar was not changed and the manifest was committed as drawn. The owner signs these tables off at task 8.2.
 
 ## Description
 
