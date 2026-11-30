@@ -54,17 +54,6 @@ internal static class CodeSetCatalog
     /// </summary>
     public static ImmutableArray<(CodeSet Set, string Constant)> KnownUnproduced { get; } =
     [
-        // compile-cards-from-oracle-text stages its two sets: each slice removes the entries it produces.
-
-        // Slice D (support tiers).
-        (SupportTierReasonCodes, nameof(SupportTierReasons.NotComplete)),
-        (SupportTierReasonCodes, nameof(SupportTierReasons.TemplateUntested)),
-        (SupportTierReasonCodes, nameof(SupportTierReasons.ScenarioCostUnpayable)),
-        (SupportTierReasonCodes, nameof(SupportTierReasons.ScenarioActionUnavailable)),
-        (SupportTierReasonCodes, nameof(SupportTierReasons.ScenarioRulesError)),
-        (SupportTierReasonCodes, nameof(SupportTierReasons.ScenarioEffectDeferred)),
-        (SupportTierReasonCodes, nameof(SupportTierReasons.ScenarioProbeUnobserved)),
-        (SupportTierReasonCodes, nameof(SupportTierReasons.ScenarioNondeterministic)),
     ];
 
     public static bool IsKnownUnproduced(CodeSet set, string constant) =>

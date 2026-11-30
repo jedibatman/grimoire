@@ -62,10 +62,10 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md` by norma
 
 ## 6. Slice D: Engine Template Cases, Generated Scenarios, Tiers
 
-- [ ] 6.1 Add `EngineTemplateCases` and their tests for the four productions and three rules (design Decision 10), each test method tagged with `[Rule]` for its capability's anchors. Add the test that every production and rule has at least one golden and one engine case, and the reflection test that each registered case's method declares every anchor of its capability
-- [ ] 6.2 Add the generated scenario harness: synthetic colored and colorless mana sources activated through `activate_mana_ability` before the cast, the Aura target choice, the hand baseline after the cast, the probe for each record kind, the payability check, and the double run, reporting a `GeneratedScenarioResult`. Add tests that produce each result
-- [ ] 6.3 Add `GeneratedScenarioResult` and `SupportTiers.Evaluate` to the library, emitting every `SupportTierReasons` member, sharing case runners with the tests. Add tests that produce each tier reason, and remove the `KnownUnproduced` entries this slice produces
-- [ ] 6.4 Run `pnpm check:naming` and `pnpm run check:openspec`. Get an independent implementation review of slice D, fix and rereview, and commit
+- [x] 6.1 Add `EngineTemplateCases` and their tests for the four productions and three rules (design Decision 10), each test method tagged with `[Rule]` for its capability's anchors. Add the test that every production and rule has at least one golden and one engine case, and the reflection test that each registered case's method declares every anchor of its capability
+- [x] 6.2 Add the generated scenario harness: synthetic colored and colorless mana sources activated through `activate_mana_ability` before the cast, the Aura target choice, the hand baseline after the cast, the probe for each record kind, the payability check, and the double run, reporting a `GeneratedScenarioResult`. Add tests that produce each result
+- [x] 6.3 Add `GeneratedScenarioResult` and `SupportTiers.Evaluate` to the library, emitting every `SupportTierReasons` member, sharing case runners with the tests. Add tests that produce each tier reason, and remove the `KnownUnproduced` entries this slice produces
+- [x] 6.4 Run `pnpm check:naming` and `pnpm run check:openspec`. Get an independent implementation review of slice D, fix and rereview, and commit
 
 ## 7. Slice E: Support Manifest, Documentation, Evidence
 
