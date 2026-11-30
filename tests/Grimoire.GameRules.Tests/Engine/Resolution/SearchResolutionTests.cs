@@ -34,7 +34,7 @@ public sealed class SearchResolutionTests
     {
         var game = SearchFor("seed-search-missing", TestCards.Land("Forest"), selected: null);
 
-        // A search for a card with a stated quality may find nothing (rule 701.23b).
+        // With no selection, the search finds nothing and the matching land stays in the library (rule 701.23b).
         Assert.Empty(Deferred(game, "search_library_to_battlefield"));
         Assert.Equal("found-land", Assert.Single(game.Players["p1"].Zones.Library).CardId);
         Assert.DoesNotContain(game.Players["p1"].Zones.Battlefield, static card => card.CardId == "found-land");
