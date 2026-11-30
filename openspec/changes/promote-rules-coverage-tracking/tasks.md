@@ -2,7 +2,7 @@
 - The work paused on 2026-11-27 and resumed today.
 - Plan review ran three rounds (design Plan Review Evidence): two material and six minor findings in round 1, one material and four minor in round 2, and a round-3 closeout with no material findings. Every finding was accepted and fixed.
 - Tasks 1.1 to 1.3 are done.
-- **Apply:** started 2026-11-30. Slices A to C are done; next is slice D (task 5.1).
+- **Apply:** started 2026-11-30. Slices A to D are done; next is closeout (task 6.1).
 
 Status: drafted 2026-11-27 on branch `claude/busy-matsumoto-41cc8d`. Plan review is recorded in design Plan Review Evidence. Apply waits on task 1.4. One contributor works at a time, and the orchestrator commits (design Decision 10).
 
@@ -51,9 +51,9 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md`. The arc
 
 ## 5. Slice D: Live Evidence
 
-- [ ] 5.1 In the disposable `grimoire-validate` project only, under the guards in design Decision 7, generate `.tmp/rules-coverage/commander-catalog-coverage.json` with `pnpm playtest:coverage --profile validate --commander-catalog --json`. Record the exit code, size, SHA-256, both image IDs, and the stop. Never use `grimoire-app`
-- [ ] 5.2 Run `extract --variant V2` and `deck-support` over that report into a scratch directory. Record that each extract equals the committed one in every field except `coverageSha256`. If any support fact differs, stop and ask the owner
-- [ ] 5.3 Run `pnpm validate`, then `pnpm check:naming`, and record both results
+- [x] 5.1 In the disposable `grimoire-validate` project only, under the guards in design Decision 7, generate `.tmp/rules-coverage/commander-catalog-coverage.json` with `pnpm playtest:coverage --profile validate --commander-catalog --json`. Record the exit code, size, SHA-256, both image IDs, and the stop. Never use `grimoire-app`
+- [x] 5.2 Run `extract --variant V2` and `deck-support` over that report into a scratch directory. Record that each extract equals the committed one in every field except `coverageSha256`. If any support fact differs, stop and ask the owner
+- [x] 5.3 Run `pnpm validate`, then `pnpm check:naming`, and record both results
 
 ## 6. Closeout
 

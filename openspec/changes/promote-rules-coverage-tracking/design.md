@@ -175,7 +175,7 @@ The synthetic seed uses invented card names and text, so the fixtures hold no re
 - **The streaming fix, live.** The fix is proved in the disposable `grimoire-validate` project only, under these guards, carried over from archived design Decision 6. The README states the same guards in full, because it is the lasting procedure for later changes.
   1. **Check the project first.** Run `pnpm status --profile validate`. If another session's containers are running, wait; do not reset or take over the project. If `migrate` refuses an existing `grimoire-validate` volume left by another branch, ask the owner before running `pnpm reset --profile validate`.
   2. **Bootstrap and report from this worktree.** Run `pnpm catalog:bootstrap --profile validate`, then `pnpm playtest:coverage --profile validate --commander-catalog --json .tmp/rules-coverage/commander-catalog-coverage.json`. Do not pass `--no-build`, so the image is rebuilt from this worktree just before the report.
-  3. **Match the image IDs.** Record `docker image inspect grimoire-validate:local --format '{{.Id}}'` right after the bootstrap and again right after the report. If they differ, another session's build got in between: discard the report and rerun. After two mismatches with no other session active, record both IDs and ask the owner instead of looping. Also record the report's capability version.
+  3. **Match the image IDs.** Record `docker image inspect --platform "linux/$(docker version --format '{{.Server.Arch}}')" grimoire-validate:local --format '{{.Id}}'` right after the bootstrap and again right after the report. (Corrected during apply, task 5.1: the plan first recorded the plain `{{.Id}}`, which is the manifest list's digest under the containerd image store and changes on every build.) If they differ, another session's build got in between: discard the report and rerun. After two mismatches with no other session active, record both IDs and ask the owner instead of looping. Also record the report's capability version.
   4. **Stop.** Run `pnpm stop --profile validate` to stop the containers this run started.
 
   The evidence records the report's exit code, size, and SHA-256. `grimoire-app` is never used.
@@ -418,3 +418,25 @@ Apply started 2026-11-30 from `main` at `e2bd5942`, which holds all three approv
   - **Nit, a whitespace-sensitive source-order regex:** kept, as the neighbouring tests do the same.
 
   No material finding means no rereview round.
+
+### Slice D: Live Evidence
+
+- **Project check (guard 1).** `pnpm status --profile validate` showed no `grimoire-validate` container running. Its two volumes existed from earlier work, and `migrate` accepted them. `grimoire-app` was not touched.
+- **Report (task 5.1, guards 2 and 4).** `pnpm catalog:bootstrap --profile validate` loaded 120,184 prints and 39,412 Oracle cards. Then `pnpm playtest:coverage --profile validate --commander-catalog --json .tmp/rules-coverage/commander-catalog-coverage.json` ran without `--no-build`.
+  - It exited 0 in 14 s and printed `report written to …`.
+  - The file is 97,519,828 bytes, and its SHA-256 is `237c0a8ded483e250e91f3e8fe580fe1a85804f4c21d3c1bbe60304b5a37b1d3`.
+  - Capability version `initial-capabilities-v1`, with 704 of 32,643 Commander-legal cards supported.
+  - The report is byte-identical to the archived report that `inputs.json` pins.
+  - Under the old wrapper the same command failed with `ENOBUFS`.
+  - `pnpm stop --profile validate` then exited 0.
+- **Image IDs (guard 3) and a guard correction.**
+  - **The mismatch.** The first run's image IDs differed: `cbb74ae4…` after the bootstrap, `9731f4c9…` after the report. So the report was discarded and rerun. The second run differed too: `53c8b9dc…`, then `a33bc3e0…`.
+  - **Not another session.** Docker's image events showed no other build tagging `grimoire-validate:local`. One more cached bootstrap gave yet another ID, `3489d63a…`. Its layers and config were identical, as were the platform manifest `345d051e…` and config `96164dc9…` in every build log.
+  - **The cause.** Under Docker's containerd image store, the plain `{{.Id}}` is the manifest list's digest. Each build adds a new provenance attestation, so that digest changes on every build.
+  - **The correction.** Guard 3 in this design and in the README now records the platform form of the inspect command, which answers the stable manifest digest. Under it, both runs' bootstrap and report images were `sha256:345d051e7036334aa679d4d7e283558e5ccb89eb82603498499f64107d71f940`, so the second run's report stands.
+  - **No owner question.** This is a mechanical fix to the guard's command: the guard still detects another session's build, and nothing in the requirement or the tasks changes.
+- **Support still holds (task 5.2).** `extract --variant V2` and `deck-support` over the fresh report, written to a scratch directory, are byte-identical to the committed `staple-support.json` and `deck-support.json`. That covers every field, `coverageSha256` included, because the report itself is unchanged. No support fact moved. `data/` and the report pin are untouched.
+- **Validation (task 5.3).**
+  - **`pnpm validate`, first run:** the prefix, the `dotnet` lane (7m33s), and the `frontend` lane (4m12s, e2e included) passed. The `stack` lane passed `test:scripts` and the image build. Its compose step failed in 5 s because host port `127.0.0.1:55434` was already in use when `grimoire-validate-db-1` started. The port was free again moments later, and no `grimoire-validate` container of this run was left.
+  - **The `stack` lane alone:** `node scripts/stack/stack.mjs validate-lane stack` passed all three steps in 65 s, the clean-volume start, verify, restart gates, and stop included.
+  - **`pnpm check:naming`:** no hits.
