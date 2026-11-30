@@ -15,6 +15,7 @@ One defect blocks that loop today. `pnpm playtest:coverage --commander-catalog -
   - a `check` mode regenerates both outputs in memory and compares them byte for byte with the committed files, and needs no stack;
   - a seed or seed-manifest digest that differs from its pin fails with a distinct `seed-mismatch` error and exit code 3;
   - a `deck-support` mode rebuilds the deck support extract from the committed milestone decks and a fresh coverage report, without the ignored MTGJSON files;
+  - a `deck-reseed` mode re-resolves the committed milestone decks against a refreshed catalog seed, also without MTGJSON;
   - a `pin` mode rewrites the digests in `inputs.json` from the files on disk.
 - Add tests for the tool, run by `pnpm test:scripts`. That puts the byte-identical check into `pnpm validate` and CI without a new CI step.
 - Add `pnpm rules-coverage` (the tool) and `pnpm check:rules-coverage` (its `check` mode).
@@ -40,5 +41,6 @@ This change changes no card's support and no rules behavior. The committed suppo
 - **New files:** `scripts/rules-coverage/` with the tool, its tests and small synthetic fixtures, a README, and `data/` with the nine promoted JSON files.
 - **Edited files:** `scripts/stack/stack.mjs` and `scripts/stack/stack.test.mjs` (streamed JSON report), `scripts/naming/terms.json` (`rulesPaths`), `package.json` (two scripts, plus the test in `test:scripts`), `docs/development/development.md` (commands, tools, and the seed-refresh rule), and `docs/operations/operations.md` (Playtest Coverage).
 - **Unchanged:** the rules library, the server, the frontend, the database, the Compose topology, CI workflow files, the engine version, the AI policy version, walks, and fingerprints. The archived analysis is not touched.
-- **Data:** the committed JSON holds Oracle IDs, card names, capability IDs, and digests only. It contains no Oracle text and no Comprehensive Rules text (decision record 0002), and no EDHREC data (archived design Decision 5).
+- **Data:** the committed JSON holds Oracle IDs, card names, seed ranks, capability IDs with their own one-line definitions, rule numbers, mapping notes, and digests. It contains no Oracle text and no Comprehensive Rules text (decision record 0002), and no EDHREC data (archived design Decision 5).
+- **Active change bound by the new requirement:** `surface-card-interactions` (entry 4) lands `cap.closed-events-with-causes`. When it is rebased, it gains tasks to mark that capability present and regenerate the tracking (design Decision 8). This change does not edit it.
 - **Roadmap:** entry 1 of 37, estimated at 5 structural points outside D2. It carries no checkpoint. Entries 2 and 3 depend on it: entry 2 adds its owner-run rules-file procedure to this change's README, and entry 3 adds parse outcomes to the tracked measures.

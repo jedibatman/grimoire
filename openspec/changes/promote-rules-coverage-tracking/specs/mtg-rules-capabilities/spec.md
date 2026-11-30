@@ -7,12 +7,14 @@ A check SHALL regenerate both outputs from the committed inputs and the committe
 
 A change that does any of the following SHALL, in the same change, update the taxonomy and the maps to match, regenerate both support extracts from a catalog coverage report it generated itself, re-pin, rerun the ranking and the deck milestones twice with byte-identical output, and commit inputs, pins, and outputs together:
 - adds, splits, merges, or removes a capability;
-- marks a capability present, or changes its effort or prerequisites;
+- lands a capability, meaning it implements what a taxonomy entry defines, which SHALL also mark that entry present;
+- changes a capability's effort or prerequisites;
 - changes which cards the rules library supports.
 
 A change that replaces the committed catalog seed SHALL, in the same change:
 - re-pin the seed and manifest digests;
 - re-derive the staple list;
+- re-resolve the milestone decks against the new seed;
 - map each card that enters the list and drop each card that leaves it;
 - update milestone-deck Oracle IDs that changed;
 - regenerate the support extracts and both outputs.
@@ -38,8 +40,8 @@ Progress, meaning staples supported, the staple-curve position, milestone decks 
 - **THEN** the check fails with the seed-mismatch error and its distinct exit code, so the refresh cannot land with stale tracking
 
 #### Scenario: A capability lands
-- **WHEN** a change marks a capability present
-- **THEN** the same change regenerates the support extracts from its own coverage report, re-pins, and commits regenerated outputs that the check reproduces
+- **WHEN** a change implements a capability, whether or not any card's support changes
+- **THEN** the same change marks it present, regenerates the support extracts from its own coverage report, re-pins, and commits regenerated outputs that the check reproduces
 
 #### Scenario: Running the tool changes no support
 - **WHEN** the tool or the check runs
@@ -59,5 +61,5 @@ A read-only `playtest-coverage` runtime mode SHALL produce both coverage reports
 - **THEN** the wrapper writes a report whose groups and counts equal the rules library's grouping of the fixture catalog's Commander-legal cards, and the container writes no file
 
 #### Scenario: A report larger than any capture buffer is written whole
-- **WHEN** the operator runs catalog mode with `--json` and the report is larger than 64 MiB
+- **WHEN** the operator runs catalog mode with `--json` over the full Commander-legal catalog, a report of about 97 MB and larger than 64 MiB
 - **THEN** the wrapper writes the whole report to the host path, the file parses as JSON, and the command exits 0
