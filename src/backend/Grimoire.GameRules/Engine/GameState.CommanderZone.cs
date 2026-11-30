@@ -83,7 +83,7 @@ public sealed partial record GameState
         }
 
         return RulesResult.Success(game.AppendEvent(
-            "commander_zone_chosen",
+            GameEventTypes.CommanderZoneChosen,
             playerId,
             card.Id,
             destination == CommandDestination ? Zone.Command : Zone.Graveyard,

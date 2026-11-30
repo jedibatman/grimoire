@@ -16,7 +16,7 @@ public sealed partial record GameState
             return (this with { Stack = Stack.RemoveAt(0) }).ResolveStackItem(Stack[0]);
         }
 
-        return AppendEvent("priority_round_completed", ActivePlayerId, null, null, OneEntryMap("stack_empty", true))
+        return AppendEvent(GameEventTypes.PriorityRoundCompleted, ActivePlayerId, null, null, OneEntryMap("stack_empty", true))
             .AdvanceEmptyStackTurnStep();
     }
 }

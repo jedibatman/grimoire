@@ -23,7 +23,7 @@ internal sealed record CodeSet(Type Holder, ImmutableSortedSet<string> All, stri
             .Select(static field => KeyValuePair.Create(field.Name, (string)field.GetRawConstantValue()!)));
 }
 
-/// <summary>The seven closed sets the code-set checks cover.</summary>
+/// <summary>The eight closed sets the code-set checks cover.</summary>
 internal static class CodeSetCatalog
 {
     public static CodeSet RulesErrors { get; } = new(typeof(RulesErrorCodes), RulesErrorCodes.All, "Engine/RulesErrorCodes.cs");
@@ -44,8 +44,10 @@ internal static class CodeSetCatalog
     public static CodeSet SupportTierReasonCodes { get; } =
         new(typeof(SupportTierReasons), SupportTierReasons.All, "Compilation/SupportTierReasons.cs");
 
+    public static CodeSet EventTypes { get; } = new(typeof(GameEventTypes), GameEventTypes.All, "Engine/GameEventTypes.cs");
+
     public static ImmutableArray<CodeSet> All { get; } =
-        [RulesErrors, SchemaErrors, DeferredReasons, UnsupportedReasons, ScenarioErrors, CompilationReasonCodes, SupportTierReasonCodes];
+        [RulesErrors, SchemaErrors, DeferredReasons, UnsupportedReasons, ScenarioErrors, CompilationReasonCodes, SupportTierReasonCodes, EventTypes];
 
     /// <summary>
     /// Codes that nothing in the library produces any more, so no test can. Each entry names its

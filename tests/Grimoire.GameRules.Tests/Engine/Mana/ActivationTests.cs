@@ -63,7 +63,7 @@ public sealed class ActivationTests
         Assert.Equal((StackItemType.ActivatedAbility, "p1", "p1:battlefield:0"), (item.Type, item.ControllerId, item.SourceObjectId));
         Assert.Equal([new UntapEffect("artifact")], item.Payload.Effects);
         Assert.Equal("p1:battlefield:1", Assert.Single(item.Payload.Targets).Id);
-        var activated = Assert.Single(EventsOfType(game, "activated_ability_activated"));
+        var activated = Assert.Single(EventsOfType(game, GameEventTypes.ActivatedAbilityActivated));
         Assert.Equal(RulesValue.Map([("ability_index", 0L), ("card_id", "voltaic-key"), ("stack_item_id", item.Id)]), activated.Details);
 
         game = PassRoundLegal(game);
@@ -71,7 +71,7 @@ public sealed class ActivationTests
         Assert.False(OnBattlefield(game, "p1:battlefield:1").Tapped);
         Assert.True(OnBattlefield(game, "p1:battlefield:0").Tapped);
         Assert.Equal(0, ManaPayment.Total(Pool(game, "p1")));
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
         Assert.True(UntapApplied(game, "p1:battlefield:1", untapped: true));
     }
 
@@ -99,12 +99,12 @@ public sealed class ActivationTests
 
         game = PassRoundLegal(game);
 
-        Assert.Contains(EventsOfType(game, "capability_effect_deferred"), static e =>
+        Assert.Contains(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred), static e =>
             e.Details.Entries["effect"] == (RulesValue)"untap" && e.Details.Entries["reason"] == (RulesValue)DeferredEffectReasons.TargetMissing);
     }
 
     private static bool UntapApplied(GameState game, string targetId, bool untapped) =>
-        EventsOfType(game, "capability_effect_applied").Any(e =>
+        EventsOfType(game, GameEventTypes.CapabilityEffectApplied).Any(e =>
             e.Details.Entries["effect"] == (RulesValue)"untap" &&
             e.Details.Entries["target_id"] == (RulesValue)targetId &&
             e.Details.Entries["untapped"] == (RulesValue)untapped);
@@ -149,8 +149,8 @@ public sealed class ActivationTests
 
         Assert.Empty(game.Stack);
         Assert.Equal(["second-card", "top-card"], game.Players["p1"].Zones.Library.Select(static card => card.CardId));
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
-        Assert.Contains(EventsOfType(game, "capability_effect_applied"), static e =>
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
+        Assert.Contains(EventsOfType(game, GameEventTypes.CapabilityEffectApplied), static e =>
             e.Details.Entries["effect"] == (RulesValue)"scry" && e.Details.Entries["moved_to_bottom"] == (RulesValue)true);
     }
 
@@ -177,7 +177,7 @@ public sealed class ActivationTests
         var item = Assert.Single(game.Stack);
         Assert.Equal((StackItemType.ActivatedAbility, "p1", "p1:hand:0", (Zone?)Zone.Hand), (item.Type, item.ControllerId, item.SourceObjectId, item.Payload.SourceZone));
         Assert.Equal([new DrawCardsEffect(1, false, "controller", null)], item.Payload.Effects);
-        Assert.Equal((Zone?)Zone.Graveyard, Assert.Single(EventsOfType(game, "activated_ability_activated")).Zone);
+        Assert.Equal((Zone?)Zone.Graveyard, Assert.Single(EventsOfType(game, GameEventTypes.ActivatedAbilityActivated)).Zone);
 
         game = PassRoundLegal(game);
 
@@ -257,7 +257,7 @@ public sealed class ActivationTests
 
         Assert.Empty(game.Players["p1"].Zones.Battlefield);
         Assert.Equal("nonland-artifact", Assert.Single(game.Players["p1"].Zones.Library).CardId);
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
     }
 
     [Fact]
@@ -361,7 +361,7 @@ public sealed class ActivationTests
         game = AssertSuccess(ApplyLegal(game, "p1", action.Id, ("library_card_id", "p1:library:0")));
 
         Assert.Equal(39, game.Players["p1"].Life);
-        Assert.Equal((RulesValue)1L, Assert.Single(EventsOfType(game, "life_paid")).Details.Entries["amount"]);
+        Assert.Equal((RulesValue)1L, Assert.Single(EventsOfType(game, GameEventTypes.LifePaid)).Details.Entries["amount"]);
         AssertSacrificed(game, "flooded-strand", "p1:hand:0");
         ResolveSearch(game, "p1:library:0", "hallowed-fountain", tapped: false);
     }
@@ -383,7 +383,7 @@ public sealed class ActivationTests
         Assert.Equal(3, game.Players["p1"].Life);
         Assert.Equal(new ManaPool(), Pool(game, "p1"));
         Assert.True(Object(game, "p1", Zone.Battlefield, 0).Tapped);
-        var paid = Assert.Single(EventsOfType(game, "life_paid"));
+        var paid = Assert.Single(EventsOfType(game, GameEventTypes.LifePaid));
         Assert.Equal(("p1", (RulesValue)2L), (paid.PlayerId, paid.Details.Entries["amount"]));
         Assert.Equal([new DrawCardsEffect(1, false, "controller", null)], Assert.Single(game.Stack).Payload.Effects);
 
@@ -417,12 +417,12 @@ public sealed class ActivationTests
         Assert.Equal(0, Assert.IsType<ActivationCostRequest>(Assert.Single(LegalAction(colorless, "p1", "activate:p1:battlefield:0:0").Costs)).Life);
         colorless = AssertSuccess(ApplyLegal(colorless, "p1", "activate:p1:battlefield:0:0"));
         Assert.Equal(5, colorless.Players["p1"].Life);
-        Assert.Empty(EventsOfType(colorless, "life_paid"));
+        Assert.Empty(EventsOfType(colorless, GameEventTypes.LifePaid));
 
         var lethal = AssertSuccess(ApplyLegal(WarRoomGame("seed-war-room-lethal", 2, "W", "B"), "p1", "activate:p1:battlefield:0:0"));
         Assert.Equal(0, lethal.Players["p1"].Life);
         Assert.True(lethal.Players["p1"].HasLost);
-        Assert.Contains(lethal.Events, static e => e.Type == "state_based_action_applied" && e.PlayerId == "p1" && e.Details.Entries["action"] == (RulesValue)"player_lost");
+        Assert.Contains(lethal.Events, static e => e.Type == GameEventTypes.StateBasedActionApplied && e.PlayerId == "p1" && e.Details.Entries["action"] == (RulesValue)"player_lost");
     }
 
     private static SnapshotBundle CyclingLands => DerivedBundle(
@@ -451,9 +451,9 @@ public sealed class ActivationTests
 
     private static void AssertDrewOne(GameState game)
     {
-        Assert.Contains(EventsOfType(game, "capability_effect_applied"), static e =>
+        Assert.Contains(EventsOfType(game, GameEventTypes.CapabilityEffectApplied), static e =>
             e.PlayerId == "p1" && e.Details.Entries["effect"] == (RulesValue)"draw_cards" && e.Details.Entries["amount"] == (RulesValue)1L);
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
     }
 
     private static void AssertSacrificed(GameState game, string cardId, string objectId)

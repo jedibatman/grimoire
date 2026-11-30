@@ -411,4 +411,18 @@ Minor findings accepted: `ChangeLife` sets `LifeLossCause` only on a loss; task 
 
 ## Implementation Evidence
 
-Empty until apply. Each slice's independent review, the slice A chain-equality check, the performance results, and the requirement-to-test map are recorded here.
+Each slice's independent review, the slice A chain-equality check, the performance results, and the requirement-to-test map are recorded here.
+
+### Slice A: Closed Event Type Catalog
+
+**Chain equality (task 2.8).** The independent reviewer ran all 32 `DeterminismWalks` seeds (400 steps each) at the parent commit `6612655f` and on the slice's working tree. For each seed it wrote the final event count, `EventChain`, `StateHash`, log length, and the event types seen. The two outputs are byte-identical, with SHA-256 `f6d5c35759d25fc98fdba57618b3798b2a5d9f7383c5332b8e623ffa26f19ab5` for each. As a source check, swapping every `GameEventTypes` constant back to its value, and the four removed private constants back to theirs, makes the 16 changed engine files byte-identical to the parent. The playtester's 28 walk tests pass with `tests/Fixtures/playtest/walks/walks.json` untouched. The library test project passes 1077 tests, with 5 skipped.
+
+**Deviation from task 2.5.** Eight event types got new behavior assertions, not seven. `land_played` had been named only by the old event-chain vector, which this slice rewrote, so `Engine/Mana/LandPlayTests` now asserts its `land_played` event. The reviewer confirmed that the eight types are exactly the ones no test named at the parent outside that vector.
+
+**Review.** One independent reviewer read the diff and reran the chains.
+- **Material finding (fixed).** The `AppendEvent` sink matcher treated any identifier before the name as a declaration, and the tokenizer reads keywords as identifiers. So `return AppendEvent(` at `Engine/GameState.Stack.cs` escaped the strict check: a mutation there to a ternary with a made-up literal passed every closure test. The matcher now skips only a real declaration, whose parentheses open with a parameter type and name. The probe gained a `return AppendEvent("made_up_event", ...)` line.
+- **Minor findings, recorded as hardening and not changed.**
+  - The bare-name branch of `IsOneConstantOf` accepts any identifier equal to a constant name in a file with `using static` of the set. No library file has one.
+  - The `GameEvent.Create` guard checks only which file calls it. The task allows that form.
+- **Rereview.** The same reviewer, on a fresh copy of the fixed tree, repeated the `GameState.Stack.cs` mutation. Two tests now fail on it, `EventTypesReachEventsOnlyAsOneConstantOfTheirSet` and `CodeSinksNeverTakeAStringLiteral`. The matcher finds all 47 library `AppendEvent` call sites and skips only the declaration in `Engine/GameState.cs`. One edge case remains: a call whose first argument opens with two identifiers in a row, such as `await X()`, would still be skipped. No such call exists, so it is not material. The reviewer stated no material findings.
+- **Validation.** `pnpm validate` passed on the reviewed tree before the matcher fix. On the final tree it passed every lane but one test, `JobRecoveryPostgreSqlTests.Case19AttemptOnAnotherCheckedInInstanceIsNotRescued(claim: "ordinary")`. That test timed out waiting for a worker to check in, under load from the parallel lanes. It is server job recovery, outside this change, and its class passes 19 of 19 on rerun. `pnpm check:naming` passed.

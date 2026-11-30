@@ -58,7 +58,7 @@ public sealed class CommanderZoneChoiceTests
         game = game.CheckStateBasedActions();
 
         Assert.Equal(
-            ["state_based_action_applied", "state_based_action_applied", "state_based_action_applied", "state_based_actions_checked"],
+            [GameEventTypes.StateBasedActionApplied, GameEventTypes.StateBasedActionApplied, GameEventTypes.StateBasedActionApplied, GameEventTypes.StateBasedActionsChecked],
             game.Events.Skip(eventCount).Select(static e => e.Type));
         Assert.DoesNotContain(game.Events, static e => e.Type == "state_based_action_deferred");
         Assert.Empty(game.Players["p1"].Zones.Battlefield);
@@ -99,7 +99,7 @@ public sealed class CommanderZoneChoiceTests
             ("p1:battlefield:0", "niv", Zone.Command, "p1", 0L, false, false),
             (returned.Id, returned.CardId, returned.Zone, returned.ControllerId, returned.Damage, returned.Tapped, returned.SummoningSick));
         var chosen = Assert.Single(game.Events.Skip(eventCount));
-        Assert.Equal(("commander_zone_chosen", "p1", "p1:battlefield:0", Zone.Command), (chosen.Type, chosen.PlayerId, chosen.ObjectId, chosen.Zone));
+        Assert.Equal((GameEventTypes.CommanderZoneChosen, "p1", "p1:battlefield:0", Zone.Command), (chosen.Type, chosen.PlayerId, chosen.ObjectId, chosen.Zone));
         Assert.Equal(
             RulesValue.Map([("card_id", "niv"), ("commander_designation_id", Designation), ("destination", "command")]),
             chosen.Details);
@@ -126,7 +126,7 @@ public sealed class CommanderZoneChoiceTests
         Assert.Empty(game.Players["p1"].Zones.Command);
         Assert.Equal("niv", Assert.Single(game.Players["p1"].Zones.Graveyard).CardId);
         var chosen = Assert.Single(game.Events.Skip(eventCount));
-        Assert.Equal(("commander_zone_chosen", Zone.Graveyard), (chosen.Type, chosen.Zone));
+        Assert.Equal((GameEventTypes.CommanderZoneChosen, Zone.Graveyard), (chosen.Type, chosen.Zone));
         Assert.Equal((RulesValue)"graveyard", chosen.Details.Entries["destination"]);
         Assert.Contains("pass_priority", LegalActionIds(game, "p1"));
     }

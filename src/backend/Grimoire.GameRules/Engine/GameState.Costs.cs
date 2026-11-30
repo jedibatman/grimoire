@@ -31,7 +31,7 @@ public sealed partial record GameState
             },
         };
         return RulesResult.Success(game.AppendEvent(
-            "commander_tax_increased",
+            GameEventTypes.CommanderTaxIncreased,
             null,
             null,
             null,
@@ -130,7 +130,7 @@ public sealed partial record GameState
             },
         };
         return game.AppendEvent(
-            "commander_cast_recorded",
+            GameEventTypes.CommanderCastRecorded,
             playerId,
             null,
             null,

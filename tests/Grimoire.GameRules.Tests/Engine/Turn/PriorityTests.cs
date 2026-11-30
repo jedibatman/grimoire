@@ -74,7 +74,7 @@ public sealed class PriorityTests
         Assert.Empty(game.Stack);
         var resolved = Assert.Single(game.Players["p1"].Zones.Graveyard);
         Assert.Equal(("opt", Zone.Graveyard), (resolved.CardId, resolved.Zone));
-        Assert.Equal("stack_item_resolved", game.Events[^1].Type);
+        Assert.Equal(GameEventTypes.StackItemResolved, game.Events[^1].Type);
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public sealed class PriorityTests
         game = TestGames.ApplyAll(game, Pass("p1"));
         Assert.Equal("p2", game.PriorityPlayerId);
         Assert.Equal(["p1"], game.PriorityPassPlayerIds);
-        Assert.Equal("priority_passed", game.Events[^1].Type);
+        Assert.Equal(GameEventTypes.PriorityPassed, game.Events[^1].Type);
 
         game = game.LosePlayer("p3", "player_lost", RulesValue.EmptyMap);
         game = TestGames.ApplyAll(game, Pass("p2"));

@@ -7,7 +7,6 @@ namespace Grimoire.GameRules.Engine;
 /// <summary>The state-based-action framework: lethal damage, zero toughness, zero life, and game end.</summary>
 public sealed partial record GameState
 {
-    private const string StateBasedActionApplied = "state_based_action_applied";
 
     /// <summary>
     /// Applies state-based actions until none applies (rule 704.3): creature deaths, attachment
@@ -71,7 +70,7 @@ public sealed partial record GameState
         var applied = !destroyed.Actions.IsEmpty || !preLossAttachmentActions.IsEmpty || !emptyLibraryDraws.IsEmpty ||
             !losingPlayerIds.IsEmpty || !postLossAttachmentActions.IsEmpty;
         game = game.AppendEvent(
-            "state_based_actions_checked",
+            GameEventTypes.StateBasedActionsChecked,
             game.ActivePlayerId,
             null,
             null,
@@ -112,7 +111,7 @@ public sealed partial record GameState
         };
         game = game with { Combat = game.CombatWithout(playerId) };
 
-        return game.AppendEvent(StateBasedActionApplied, playerId, null, null, RulesValue.Map(details.Entries.SetItem("action", lossType)));
+        return game.AppendEvent(GameEventTypes.StateBasedActionApplied, playerId, null, null, RulesValue.Map(details.Entries.SetItem("action", lossType)));
     }
 
     /// <summary>Finishes the game when at most one player has not lost; a finished game holds no command-zone choice.</summary>
@@ -165,7 +164,7 @@ public sealed partial record GameState
         foreach (var action in actions)
         {
             game = game.AppendEvent(
-                StateBasedActionApplied,
+                GameEventTypes.StateBasedActionApplied,
                 Text(action, "player_id"),
                 Text(action, "object_id"),
                 Zone.Graveyard,

@@ -105,7 +105,7 @@ public sealed class CombatTests
         game = AssertSuccess(game.AssignCombatDamage());
 
         Assert.Equal(40, game.Players["p2"].Life);
-        Assert.Empty(Events(game, "combat_damage_dealt"));
+        Assert.Empty(Events(game, GameEventTypes.CombatDamageDealt));
         Assert.Equal(0, game.Players["p1"].Zones.Battlefield.Single(static card => card.Id == "p1:battlefield:1").Damage);
     }
 
@@ -125,7 +125,7 @@ public sealed class CombatTests
         game = AssertSuccess(game.AssignCombatDamage());
 
         Assert.Equal(40, game.Players["p2"].Life);
-        Assert.Empty(Events(game, "combat_damage_dealt"));
+        Assert.Empty(Events(game, GameEventTypes.CombatDamageDealt));
         Assert.Equal(CombatPhase.Complete, game.Combat.Phase);
     }
 
@@ -146,7 +146,7 @@ public sealed class CombatTests
         Assert.Equal("p1:battlefield:1", game.Combat.Blockers["p2:battlefield:0"]);
         game = AssertSuccess(game.AssignCombatDamage());
         Assert.Equal(40, game.Players["p2"].Life);
-        Assert.Empty(Events(game, "combat_damage_dealt"));
+        Assert.Empty(Events(game, GameEventTypes.CombatDamageDealt));
     }
 
     [Fact]
@@ -187,6 +187,7 @@ public sealed class CombatTests
 
         Assert.Equal(CombatPhase.DeclareAttackers, game.Combat.Phase);
         Assert.Equal(["declare_attackers"], LegalActionIds(game, "p1"));
+        Assert.Single(game.Events, static gameEvent => gameEvent.Type == GameEventTypes.CombatBegun);
     }
 
     [Fact]
@@ -212,6 +213,7 @@ public sealed class CombatTests
         Assert.Empty(RulesEngine.LegalActions(game, "p2", Viewer.Seat("p2")));
 
         game = AssertSuccess(ApplyLegal(game, "p1", "declare_attackers", ("attackers", Attacks(("p1:battlefield:0", "p2"), ("p1:battlefield:1", "p2")))));
+        Assert.Single(game.Events, static gameEvent => gameEvent.Type == GameEventTypes.AttackersDeclared && gameEvent.PlayerId == "p1");
 
         Assert.Empty(RulesEngine.LegalActions(game, "p1", Viewer.Seat("p1")));
         Assert.Empty(RulesEngine.LegalActions(game, "p3", Viewer.Seat("p3")));
@@ -223,11 +225,13 @@ public sealed class CombatTests
         Assert.Equal(["p2:battlefield:0:blocks:p1:battlefield:0", "p2:battlefield:0:blocks:p1:battlefield:1"], blockInput.Options.Select(static option => option.Id));
 
         game = AssertSuccess(ApplyLegal(game, "p2", "declare_blockers"));
+        Assert.Single(game.Events, static gameEvent => gameEvent.Type == GameEventTypes.BlockersDeclared && gameEvent.PlayerId == "p2");
 
         Assert.Equal(["assign_combat_damage"], LegalActionIds(game, "p1"));
 
         game = AssertSuccess(ApplyLegal(game, "p1", "assign_combat_damage"));
 
+        Assert.Single(game.Events, static gameEvent => gameEvent.Type == GameEventTypes.CombatDamageAssigned);
         Assert.Equal(17, game.Players["p2"].Life);
         Assert.True(game.Players["p2"].HasLost);
         Assert.Equal(21, CommanderDamage(game, "p2", P1Commander));
@@ -320,7 +324,7 @@ public sealed class CombatTests
         Assert.True(game.Players["p2"].HasLost);
         Assert.Empty(game.Players["p2"].Zones.Battlefield);
         Assert.Empty(game.Players["p2"].Zones.Command);
-        var loss = Assert.Single(Events(game, "state_based_action_applied"), static gameEvent => Detail(gameEvent, "action") == (RulesValue)"commander_damage_loss");
+        var loss = Assert.Single(Events(game, GameEventTypes.StateBasedActionApplied), static gameEvent => Detail(gameEvent, "action") == (RulesValue)"commander_damage_loss");
         Assert.Equal("p2", loss.PlayerId);
         Assert.Equal((RulesValue)P1Commander, Detail(loss, "commander_designation_id"));
         Assert.Equal(CombatPhase.Complete, game.Combat.Phase);
@@ -343,7 +347,7 @@ public sealed class CombatTests
         Assert.Contains(game.Players["p1"].Zones.Graveyard, static card => card.Id == "p1:battlefield:1");
         Assert.Contains(game.Players["p2"].Zones.Graveyard, static card => card.Id == "p2:battlefield:0");
         Assert.Equal(40, game.Players["p2"].Life);
-        var dealt = Assert.Single(Events(game, "combat_damage_dealt"));
+        var dealt = Assert.Single(Events(game, GameEventTypes.CombatDamageDealt));
         Assert.Equal((RulesValue)"p2:battlefield:0", Detail(dealt, "blocker_id"));
         Assert.Equal((RulesValue)2L, Detail(dealt, "attacker_damage"));
         Assert.Equal((RulesValue)2L, Detail(dealt, "blocker_damage"));
@@ -394,7 +398,7 @@ public sealed class CombatTests
 
         Assert.Empty(game.Players["p1"].Zones.Battlefield);
         Assert.Empty(game.Players["p2"].Zones.Battlefield);
-        Assert.Single(Events(game, "state_based_actions_checked"));
+        Assert.Single(Events(game, GameEventTypes.StateBasedActionsChecked));
     }
 
     [Fact]
@@ -409,7 +413,7 @@ public sealed class CombatTests
         game = AssertSuccess(game.AssignCombatDamage());
 
         Assert.Equal(40, game.Players["p2"].Life);
-        Assert.Equal((RulesValue)0L, Detail(Assert.Single(Events(game, "combat_damage_dealt")), "damage"));
+        Assert.Equal((RulesValue)0L, Detail(Assert.Single(Events(game, GameEventTypes.CombatDamageDealt)), "damage"));
     }
 
     [Fact]

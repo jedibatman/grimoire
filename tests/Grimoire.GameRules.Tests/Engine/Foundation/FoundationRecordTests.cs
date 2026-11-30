@@ -50,6 +50,7 @@ public sealed class FoundationRecordTests
                      (typeof(ScenarioErrorCodes), ScenarioErrorCodes.All),
                      (typeof(CompilationReasons), CompilationReasons.All),
                      (typeof(SupportTierReasons), SupportTierReasons.All),
+                     (typeof(GameEventTypes), GameEventTypes.All),
                  })
         {
             Assert.NotEmpty(all);
@@ -62,6 +63,23 @@ public sealed class FoundationRecordTests
             Assert.Equal(all.ToArray(), constants);
         }
     }
+
+    [Fact]
+    [LibraryContract]
+    public void TheEventTypeCatalogHoldsTheInventoriedTypes() =>
+        Assert.Equal(
+            [
+                "activated_ability_activated", "attackers_declared", "blockers_declared", "capability_effect_applied",
+                "capability_effect_deferred", "card_drawn", "card_revealed", "combat_begun", "combat_damage_assigned",
+                "combat_damage_dealt", "commander_cast_recorded", "commander_tax_increased", "commander_zone_chosen",
+                "draw_effect_failed", "empty_library_draw", "game_started", "land_played", "life_gained", "life_lost",
+                "life_paid", "mana_ability_activated", "mana_ability_effect_applied", "mulligan_declared", "mulligan_taken",
+                "object_attached", "object_detached", "opening_hand_bottomed", "opening_hand_kept", "permanents_untapped",
+                "priority_passed", "priority_round_completed", "spell_cast", "stack_item_resolved",
+                "state_based_action_applied", "state_based_actions_checked", "triggered_ability_put_on_stack",
+                "turn_step_advanced",
+            ],
+            GameEventTypes.All);
 
     [Fact]
     [LibraryContract]
@@ -124,7 +142,7 @@ public sealed class FoundationRecordTests
         Assert.Equal(state.StateHash, (state with { Seats = [new Seat { PlayerId = "p1" }] }).StateHash);
         Assert.Equal(state.StateHash, (state with { SnapshotBundle = new SnapshotBundle { Catalog = new CatalogManifest { Version = "c" } } }).StateHash);
         Assert.NotEqual(state.StateHash, (state with { SnapshotDigest = new string('1', 64) }).StateHash);
-        Assert.NotEqual(state.StateHash, state.AppendEvent("priority_passed", "p1", null, null, RulesValue.EmptyMap).StateHash);
+        Assert.NotEqual(state.StateHash, state.AppendEvent(GameEventTypes.PriorityPassed, "p1", null, null, RulesValue.EmptyMap).StateHash);
     }
 
     [Fact]
@@ -180,7 +198,7 @@ public sealed class FoundationRecordTests
             Setup = new SetupState { OpeningHandSize = 7 },
             Combat = new CombatState { Phase = CombatPhase.Complete },
             Commander = new CommanderState { Tax = SortedKeyed.From([KeyValuePair.Create("c1", 2L)]) },
-            Events = [GameEvent.Create(0, "card_drawn", "p1", null, null, RulesValue.EmptyMap)],
+            Events = [GameEvent.Create(0, GameEventTypes.CardDrawn, "p1", null, null, RulesValue.EmptyMap)],
             EventChain = new string('2', 64),
         };
         var blank = new GameState();

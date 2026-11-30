@@ -82,7 +82,7 @@ public sealed partial record GameState
                     PriorityPassPlayerIds = [],
                 };
                 return RulesResult.Success(game.AppendEvent(
-                    "spell_cast",
+                    GameEventTypes.SpellCast,
                     playerId,
                     spell.Id,
                     Zone.Stack,

@@ -30,14 +30,14 @@ public sealed class AttachmentTests
         Assert.Equal("p2:battlefield:0", Battlefield(attached, "p1", "p1:battlefield:0").AttachedToId);
         var publicView = RulesEngine.View(attached, Viewer.Public);
         Assert.Equal("p2:battlefield:0", publicView.Players["p1"].Zones.Battlefield[0].Card.AttachedToId);
-        var attachedEvent = Assert.Single(Events(attached, "object_attached"));
+        var attachedEvent = Assert.Single(Events(attached, GameEventTypes.ObjectAttached));
         Assert.Equal("p1:battlefield:0", attachedEvent.ObjectId);
         Assert.Equal((RulesValue)"p2:battlefield:0", Detail(attachedEvent, "attached_to_id"));
 
         var detached = AssertSuccess(attached.DetachObject("p1", "p1:battlefield:0"));
 
         Assert.Null(Battlefield(detached, "p1", "p1:battlefield:0").AttachedToId);
-        var detachedEvent = Assert.Single(Events(detached, "object_detached"));
+        var detachedEvent = Assert.Single(Events(detached, GameEventTypes.ObjectDetached));
         Assert.Equal("p1:battlefield:0", detachedEvent.ObjectId);
         Assert.Equal((RulesValue)"manual", Detail(detachedEvent, "reason"));
         Assert.Equal((RulesValue)"p2:battlefield:0", Detail(detachedEvent, "attached_to_id"));
@@ -133,7 +133,7 @@ public sealed class AttachmentTests
         Assert.Equal((RulesValue)"p1:battlefield:1", Detail(action, "attached_to_id"));
         Assert.Equal((RulesValue)"missing_attachment_host", Detail(action, "reason"));
 
-        var check = Assert.Single(Events(checkedGame, "state_based_actions_checked"));
+        var check = Assert.Single(Events(checkedGame, GameEventTypes.StateBasedActionsChecked));
         var recorded = Assert.IsType<RulesMap>(Assert.Single(Assert.IsType<RulesList>(Detail(check, "attachment_actions")).Items));
         Assert.Equal((RulesValue)"battlefield", recorded.Entries["destination"]);
         Assert.Equal((RulesValue)"p1", recorded.Entries["player_id"]);
@@ -349,7 +349,7 @@ public sealed class AttachmentTests
         Assert.Null(curse.AttachedToId);
         Assert.Contains(checkedGame.Players["p1"].Zones.Graveyard, static card => card.CardId == "host-creature");
         Assert.Contains(
-            Events(checkedGame, "state_based_action_applied"),
+            Events(checkedGame, GameEventTypes.StateBasedActionApplied),
             static gameEvent => gameEvent.ObjectId == "p1:battlefield:1" && Detail(gameEvent, "action") == (RulesValue)"creature_zero_toughness");
         var action = Assert.Single(AttachmentActions(checkedGame));
         Assert.Equal("p1:battlefield:0", action.ObjectId);

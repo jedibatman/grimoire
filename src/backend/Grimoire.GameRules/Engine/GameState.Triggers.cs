@@ -66,7 +66,7 @@ public sealed partial record GameState
         };
 
         return (this with { Stack = Stack.Insert(0, item) }).AppendEvent(
-            "triggered_ability_put_on_stack",
+            GameEventTypes.TriggeredAbilityPutOnStack,
             item.ControllerId,
             item.SourceObjectId,
             null,

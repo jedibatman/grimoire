@@ -38,7 +38,7 @@ public sealed class TurnTests
         Assert.Equal(8, ownView.Hand?.Length);
         Assert.Null(ownView.Library);
         Assert.NotEqual(game.StateHash, drawn.StateHash);
-        Assert.Equal("card_drawn", drawn.Events[^1].Type);
+        Assert.Equal(GameEventTypes.CardDrawn, drawn.Events[^1].Type);
         Assert.Matches("^[0-9a-f]{64}$", drawn.Events[^1].Hash);
 
         var replay = RulesEngine.ReplayFromGame(game, [.. setupActions, .. upkeepPasses, draw]);
@@ -152,7 +152,7 @@ public sealed class TurnTests
         Assert.Empty(game.PriorityPassPlayerIds);
         Assert.Equal(CombatPhase.None, game.Combat.Phase);
 
-        var advanced = game.Events.Last(static e => e.Type == "turn_step_advanced");
+        var advanced = game.Events.Last(static e => e.Type == GameEventTypes.TurnStepAdvanced);
         Assert.Equal(
             RulesValue.Map(
             [
@@ -161,7 +161,7 @@ public sealed class TurnTests
                 ("active_player_id", "p3"),
             ]),
             advanced.Details);
-        Assert.Equal("priority_round_completed", game.Events.Last(static e => e.Type != "turn_step_advanced").Type);
+        Assert.Equal(GameEventTypes.PriorityRoundCompleted, game.Events.Last(static e => e.Type != GameEventTypes.TurnStepAdvanced).Type);
     }
 
     [Fact]
@@ -191,7 +191,7 @@ public sealed class TurnTests
         Assert.Equal((1L, TurnPhase.Beginning, TurnStep.Draw), (game.Turn.Number, game.Turn.Phase, game.Turn.Step));
         Assert.Equal("p2", game.PriorityPlayerId);
         Assert.Equal(
-            ["empty_library_draw", "state_based_action_applied", "state_based_actions_checked"],
+            [GameEventTypes.EmptyLibraryDraw, GameEventTypes.StateBasedActionApplied, GameEventTypes.StateBasedActionsChecked],
             game.Events.Skip(eventCount).Select(static e => e.Type));
         var attempt = game.Events[eventCount];
         Assert.Equal(("p1", Zone.Library), (attempt.PlayerId, attempt.Zone));
@@ -284,7 +284,7 @@ public sealed class TurnTests
         Assert.Equal("p2", game.PriorityPlayerId);
         Assert.True(Assert.Single(game.Players["p1"].Zones.Battlefield).Tapped);
         Assert.False(Assert.Single(game.Players["p2"].Zones.Battlefield).Tapped);
-        Assert.Contains(game.Events, static e => e.Type == "permanents_untapped" && e.PlayerId == "p2");
+        Assert.Contains(game.Events, static e => e.Type == GameEventTypes.PermanentsUntapped && e.PlayerId == "p2");
     }
 
     [Fact]
@@ -321,9 +321,9 @@ public sealed class TurnTests
             [("unwinding-clock", false, false), ("artifact-creature", false, true), ("nonartifact-creature", true, false)],
             game.Players["p1"].Zones.Battlefield.Select(static card => (card.CardId, card.Tapped, card.SummoningSick)));
         Assert.False(Assert.Single(game.Players["p2"].Zones.Battlefield).Tapped);
-        Assert.Contains(game.Events, static e => e.Type == "permanents_untapped" && e.PlayerId == "p1" &&
+        Assert.Contains(game.Events, static e => e.Type == GameEventTypes.PermanentsUntapped && e.PlayerId == "p1" &&
                                                  e.Details == RulesValue.Map([("count", 2L), ("reason", "static_untap"), ("scope", "controller_artifacts")]));
-        Assert.Contains(game.Events, static e => e.Type == "permanents_untapped" && e.PlayerId == "p2" && e.Details == RulesValue.Map([("count", 1L)]));
+        Assert.Contains(game.Events, static e => e.Type == GameEventTypes.PermanentsUntapped && e.PlayerId == "p2" && e.Details == RulesValue.Map([("count", 1L)]));
     }
 
     [Fact]

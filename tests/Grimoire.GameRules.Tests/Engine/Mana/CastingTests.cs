@@ -35,7 +35,7 @@ public sealed class CastingTests
 
         var placed = Assert.Single(game.Players["p1"].Zones.Battlefield);
         Assert.Equal(("p1:hand:0", Zone.Battlefield, true), (placed.Id, placed.Zone, placed.Tapped));
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public sealed class CastingTests
         game = PassRoundLegal(AssertSuccess(ApplyLegal(game, "p1", cast.Id)));
 
         // The untap-step behavior is covered by TurnTests.StaticArtifactUntapEffectsUntapControllerArtifactsOnOtherPlayersTurns.
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
         var clock = Assert.Single(game.Players["p1"].Zones.Battlefield);
         Assert.Equal(("unwinding-clock", "Unwinding Clock"), (clock.CardId, clock.Characteristics.Capability?.Name));
         Assert.Equal([new StaticUntapEffect("controller_artifacts", "each_other_player_untap_step")], clock.Characteristics.Effects);
@@ -119,7 +119,7 @@ public sealed class CastingTests
         Assert.Equal(0, ManaPayment.Total(Pool(game, "p1")));
         var item = Assert.Single(game.Stack);
         Assert.Equal(("p1:command:0", (Zone?)Zone.Command, Designation), (item.SourceObjectId, item.Payload.SourceZone, item.Payload.CommanderDesignationId));
-        Assert.Single(EventsOfType(game, "commander_cast_recorded"));
+        Assert.Single(EventsOfType(game, GameEventTypes.CommanderCastRecorded));
 
         game = PassRoundLegal(game);
 
@@ -221,7 +221,7 @@ public sealed class CastingTests
         var taxed = AssertSuccess(game.IncrementCommanderTax(Designation));
 
         Assert.Equal((2L, 1L), (taxed.Commander.Tax[Designation], taxed.Commander.Casts[Designation]));
-        var increased = Assert.Single(EventsOfType(taxed, "commander_tax_increased"));
+        var increased = Assert.Single(EventsOfType(taxed, GameEventTypes.CommanderTaxIncreased));
         Assert.Equal(RulesValue.Map([("casts", 1L), ("commander_designation_id", Designation), ("tax", 2L)]), increased.Details);
         AssertFails(RulesErrorCodes.UnknownCommanderDesignation, game.IncrementCommanderTax("p9:commander:0"));
     }
@@ -341,9 +341,9 @@ public sealed class CastingTests
 
         Assert.Empty(game.Players["p1"].Zones.Battlefield);
         Assert.Equal(expectedLibrary, game.Players["p1"].Zones.Library.Select(static card => card.CardId));
-        var applied = Assert.Single(EventsOfType(game, "capability_effect_applied"));
+        var applied = Assert.Single(EventsOfType(game, GameEventTypes.CapabilityEffectApplied));
         Assert.Equal(RulesValue.Null, applied.Details.Entries["selected_object_id"]);
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
     }
 
     /// <summary>A spell whose target player draws X cards.</summary>

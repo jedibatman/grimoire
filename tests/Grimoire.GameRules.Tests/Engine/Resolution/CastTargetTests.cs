@@ -105,7 +105,7 @@ public sealed class CastTargetTests
 
         Assert.Equal((p1Hand - 1 + 3, p2Hand + 3), (game.Players["p1"].Zones.Hand.Length, game.Players["p2"].Zones.Hand.Length));
         Assert.Equal(["secret-rendezvous"], CardIds(game.Players["p1"].Zones.Graveyard));
-        Assert.Equal(3, Events(game, "card_drawn").Count(static e => e.PlayerId == "p1" && Detail(e, "source") == (RulesValue)"effect"));
+        Assert.Equal(3, Events(game, GameEventTypes.CardDrawn).Count(static e => e.PlayerId == "p1" && Detail(e, "source") == (RulesValue)"effect"));
     }
 
     private static RulesResult<GameState> CastWithTargets(GameState game, string objectId, params RulesValue[] targets) =>

@@ -38,7 +38,7 @@ public sealed partial record GameState
 
         return RulesResult.Success(UpdateBattlefieldObject(playerId, attachmentId, card => card with { AttachedToId = hostId })
             .AppendEvent(
-                "object_attached",
+                GameEventTypes.ObjectAttached,
                 playerId,
                 attachmentId,
                 Zone.Battlefield,
@@ -65,7 +65,7 @@ public sealed partial record GameState
 
         return RulesResult.Success(UpdateBattlefieldObject(playerId, attachmentId, static card => card with { AttachedToId = null })
             .AppendEvent(
-                "object_detached",
+                GameEventTypes.ObjectDetached,
                 playerId,
                 attachmentId,
                 Zone.Battlefield,
@@ -133,7 +133,7 @@ public sealed partial record GameState
         {
             var entries = action.Entries;
             game = game.AppendEvent(
-                StateBasedActionApplied,
+                GameEventTypes.StateBasedActionApplied,
                 ((RulesText)entries["player_id"]).Value,
                 ((RulesText)entries["object_id"]).Value,
                 entries["destination"] is RulesText { Value: "graveyard" } ? Zone.Graveyard : Zone.Battlefield,

@@ -52,7 +52,7 @@ public sealed partial record GameState
             if (entry.RevealedCardId is { } revealedCardId)
             {
                 game = game.AppendEvent(
-                    "card_revealed",
+                    GameEventTypes.CardRevealed,
                     playerId,
                     revealedCardId,
                     Zone.Hand,
@@ -62,14 +62,14 @@ public sealed partial record GameState
             if (entry.LifePaid > 0)
             {
                 game = game.AppendEvent(
-                    "life_paid",
+                    GameEventTypes.LifePaid,
                     playerId,
                     entered.Id,
                     Zone.Battlefield,
                     RulesValue.Map([("amount", entry.LifePaid), ("reason", "land_entry")]));
             }
 
-            return RulesResult.Success(game.AppendEvent("land_played", playerId, entered.Id, Zone.Battlefield, OneEntryMap("card_id", entered.CardId))
+            return RulesResult.Success(game.AppendEvent(GameEventTypes.LandPlayed, playerId, entered.Id, Zone.Battlefield, OneEntryMap("card_id", entered.CardId))
                 .PutEntersBattlefieldTriggersOnStack(entered));
         });
     }

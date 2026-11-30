@@ -174,7 +174,7 @@ internal static class ManaTestGames
         var found = Assert.Single(game.Players["p1"].Zones.Battlefield, card => card.Id == selectedId);
         Assert.Equal((cardId, Zone.Battlefield, tapped), (found.CardId, found.Zone, found.Tapped));
         Assert.Equal(expectedLibrary, game.Players["p1"].Zones.Library.Select(static card => card.CardId));
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
         return game;
     }
 

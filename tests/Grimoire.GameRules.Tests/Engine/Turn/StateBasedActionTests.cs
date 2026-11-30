@@ -51,7 +51,7 @@ public sealed class StateBasedActionTests
         Assert.True(checkedGame.Players["p2"].HasLost);
         Assert.Empty(checkedGame.Turn.EmptyLibraryDrawPlayerIds);
         Assert.Contains(checkedGame.Events, static e =>
-            e.Type == "state_based_action_applied" && e.PlayerId == "p2" && e.Details == RulesValue.Map([("action", "empty_library_draw_loss")]));
+            e.Type == GameEventTypes.StateBasedActionApplied && e.PlayerId == "p2" && e.Details == RulesValue.Map([("action", "empty_library_draw_loss")]));
         Assert.Equal(RulesValue.List(["p2"]), checkedGame.Events[^1].Details.Entries["applied"]);
     }
 
@@ -65,9 +65,9 @@ public sealed class StateBasedActionTests
 
         Assert.True(checkedGame.Players["p2"].HasLost);
         Assert.Contains(checkedGame.Events, static e =>
-            e.Type == "state_based_action_applied" && e.PlayerId == "p2" && e.Details == RulesValue.Map([("action", "player_lost")]));
+            e.Type == GameEventTypes.StateBasedActionApplied && e.PlayerId == "p2" && e.Details == RulesValue.Map([("action", "player_lost")]));
         var summary = checkedGame.Events[^1];
-        Assert.Equal("state_based_actions_checked", summary.Type);
+        Assert.Equal(GameEventTypes.StateBasedActionsChecked, summary.Type);
         Assert.Equal(RulesValue.List(["p2"]), summary.Details.Entries["applied"]);
     }
 
@@ -107,7 +107,7 @@ public sealed class StateBasedActionTests
 
         // p3's loss takes the Aura away, and the second pass of the same check kills the creature (rule 704.3).
         Assert.Equal(
-            ["priority_passed", "state_based_action_applied", "state_based_actions_checked", "state_based_action_applied", "state_based_actions_checked"],
+            [GameEventTypes.PriorityPassed, GameEventTypes.StateBasedActionApplied, GameEventTypes.StateBasedActionsChecked, GameEventTypes.StateBasedActionApplied, GameEventTypes.StateBasedActionsChecked],
             game.Events.Skip(eventCount).Select(static e => e.Type));
         Assert.True(game.Players["p3"].HasLost);
         Assert.Empty(game.Players["p3"].Zones.Battlefield);
@@ -211,7 +211,7 @@ public sealed class StateBasedActionTests
         Assert.Empty(lost.Combat.DeclaredBlockerPlayerIds);
 
         var loss = lost.Events[^1];
-        Assert.Equal(("state_based_action_applied", "p3"), (loss.Type, loss.PlayerId));
+        Assert.Equal((GameEventTypes.StateBasedActionApplied, "p3"), (loss.Type, loss.PlayerId));
         Assert.Equal(RulesValue.Map([("action", "commander_damage_loss"), ("commander_designation_id", "p1:commander:0")]), loss.Details);
         Assert.Same(lost, lost.LosePlayer("p3", "player_lost", RulesValue.EmptyMap));
     }
@@ -285,7 +285,7 @@ public sealed class StateBasedActionTests
 
         game = AssertSuccess(ApplyLegal(game, "p1", "pass_priority"));
 
-        Assert.Equal(["priority_passed", "state_based_action_applied", "state_based_actions_checked"], game.Events.Skip(eventCount).Select(static e => e.Type));
+        Assert.Equal([GameEventTypes.PriorityPassed, GameEventTypes.StateBasedActionApplied, GameEventTypes.StateBasedActionsChecked], game.Events.Skip(eventCount).Select(static e => e.Type));
         Assert.Equal("survivor", Assert.Single(game.Players["p2"].Zones.Battlefield).CardId);
         Assert.Equal("damaged-creature", Assert.Single(game.Players["p2"].Zones.Graveyard).CardId);
         Assert.Equal("p2", game.PriorityPlayerId);
@@ -293,7 +293,7 @@ public sealed class StateBasedActionTests
         // With nothing left to apply, the next pass adds no check.
         eventCount = game.Events.Count;
         game = AssertSuccess(ApplyLegal(game, "p2", "pass_priority"));
-        Assert.Equal(["priority_passed"], game.Events.Skip(eventCount).Select(static e => e.Type));
+        Assert.Equal([GameEventTypes.PriorityPassed], game.Events.Skip(eventCount).Select(static e => e.Type));
     }
 
     [Theory]
@@ -323,7 +323,7 @@ public sealed class StateBasedActionTests
         game = AssertSuccess(ApplyLegal(game, "p1", actionId == "play_land" ? "play_land:p1:hand:0" : actionId));
 
         Assert.True(game.Players["p2"].HasLost);
-        Assert.Equal("state_based_actions_checked", game.Events[^1].Type);
+        Assert.Equal(GameEventTypes.StateBasedActionsChecked, game.Events[^1].Type);
         Assert.DoesNotContain(game.Players["p1"].Zones.Battlefield, static card => card.CardId == "niv");
         Assert.Contains(game.Players["p1"].Zones.Graveyard, static card => card.CardId == "niv");
         Assert.Equal(
@@ -347,8 +347,8 @@ public sealed class StateBasedActionTests
     {
         Assert.Equal(0, game.Players[loserId].Life);
         Assert.True(game.Players[loserId].HasLost);
-        Assert.Contains(game.Events, e => e.Type == "state_based_action_applied" && e.PlayerId == loserId && e.Details == RulesValue.Map([("action", lossType)]));
-        Assert.Equal("state_based_actions_checked", game.Events[^1].Type);
+        Assert.Contains(game.Events, e => e.Type == GameEventTypes.StateBasedActionApplied && e.PlayerId == loserId && e.Details == RulesValue.Map([("action", lossType)]));
+        Assert.Equal(GameEventTypes.StateBasedActionsChecked, game.Events[^1].Type);
         Assert.Equal(nextPriorityId, game.PriorityPlayerId);
         Assert.Empty(RulesEngine.LegalActions(game, loserId, Viewer.Seat(loserId)));
         Assert.Contains(RulesEngine.LegalActions(game, nextPriorityId, Viewer.Seat(nextPriorityId)), static action => action.Type == "pass_priority");
@@ -361,7 +361,7 @@ public sealed class StateBasedActionTests
         Assert.Equal(Zone.Graveyard, Assert.Single(game.Players["p1"].Zones.Graveyard, static card => card.CardId == "damaged-creature").Zone);
         Assert.Equal(Zone.Graveyard, Assert.Single(game.Players["p1"].Zones.Graveyard, static card => card.CardId == "zero-toughness").Zone);
 
-        var applied = game.Events.Where(static e => e.Type == "state_based_action_applied").ToArray();
+        var applied = game.Events.Where(static e => e.Type == GameEventTypes.StateBasedActionApplied).ToArray();
         Assert.Contains(applied, static e => e.PlayerId == "p1" && e.ObjectId == "p1:battlefield:0" && e.Zone == Zone.Graveyard &&
                                              e.Details == RulesValue.Map([("action", "creature_lethal_damage"), ("card_id", "damaged-creature")]));
         Assert.Contains(applied, static e => e.PlayerId == "p1" && e.ObjectId == "p1:battlefield:1" &&

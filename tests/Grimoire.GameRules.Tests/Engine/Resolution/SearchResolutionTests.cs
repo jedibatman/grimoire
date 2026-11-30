@@ -38,7 +38,7 @@ public sealed class SearchResolutionTests
         Assert.Empty(Deferred(game, "search_library_to_battlefield"));
         Assert.Equal("found-land", Assert.Single(game.Players["p1"].Zones.Library).CardId);
         Assert.DoesNotContain(game.Players["p1"].Zones.Battlefield, static card => card.CardId == "found-land");
-        var applied = Assert.Single(EffectEvents(game, "capability_effect_applied", "search_library_to_battlefield"));
+        var applied = Assert.Single(EffectEvents(game, GameEventTypes.CapabilityEffectApplied, "search_library_to_battlefield"));
         Assert.Equal(RulesValue.Null, Detail(applied, "selected_object_id"));
     }
 

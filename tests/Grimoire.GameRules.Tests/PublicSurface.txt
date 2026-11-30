@@ -1015,6 +1015,45 @@ sealed class Grimoire.GameRules.Engine.GameEvent : System.IEquatable<Grimoire.Ga
   override System.String ToString()
   static System.Boolean op_Equality(Grimoire.GameRules.Engine.GameEvent left, Grimoire.GameRules.Engine.GameEvent right)
   static System.Boolean op_Inequality(Grimoire.GameRules.Engine.GameEvent left, Grimoire.GameRules.Engine.GameEvent right)
+static class Grimoire.GameRules.Engine.GameEventTypes
+  const System.String ActivatedAbilityActivated = activated_ability_activated
+  const System.String AttackersDeclared = attackers_declared
+  const System.String BlockersDeclared = blockers_declared
+  const System.String CapabilityEffectApplied = capability_effect_applied
+  const System.String CapabilityEffectDeferred = capability_effect_deferred
+  const System.String CardDrawn = card_drawn
+  const System.String CardRevealed = card_revealed
+  const System.String CombatBegun = combat_begun
+  const System.String CombatDamageAssigned = combat_damage_assigned
+  const System.String CombatDamageDealt = combat_damage_dealt
+  const System.String CommanderCastRecorded = commander_cast_recorded
+  const System.String CommanderTaxIncreased = commander_tax_increased
+  const System.String CommanderZoneChosen = commander_zone_chosen
+  const System.String DrawEffectFailed = draw_effect_failed
+  const System.String EmptyLibraryDraw = empty_library_draw
+  const System.String GameStarted = game_started
+  const System.String LandPlayed = land_played
+  const System.String LifeGained = life_gained
+  const System.String LifeLost = life_lost
+  const System.String LifePaid = life_paid
+  const System.String ManaAbilityActivated = mana_ability_activated
+  const System.String ManaAbilityEffectApplied = mana_ability_effect_applied
+  const System.String MulliganDeclared = mulligan_declared
+  const System.String MulliganTaken = mulligan_taken
+  const System.String ObjectAttached = object_attached
+  const System.String ObjectDetached = object_detached
+  const System.String OpeningHandBottomed = opening_hand_bottomed
+  const System.String OpeningHandKept = opening_hand_kept
+  const System.String PermanentsUntapped = permanents_untapped
+  const System.String PriorityPassed = priority_passed
+  const System.String PriorityRoundCompleted = priority_round_completed
+  const System.String SpellCast = spell_cast
+  const System.String StackItemResolved = stack_item_resolved
+  const System.String StateBasedActionApplied = state_based_action_applied
+  const System.String StateBasedActionsChecked = state_based_actions_checked
+  const System.String TriggeredAbilityPutOnStack = triggered_ability_put_on_stack
+  const System.String TurnStepAdvanced = turn_step_advanced
+  static readonly System.Collections.Immutable.ImmutableSortedSet<System.String> All
 sealed class Grimoire.GameRules.Engine.GameObject : System.IEquatable<Grimoire.GameRules.Engine.GameObject>
   Grimoire.GameRules.Engine.GameObject <Clone>$()
   Grimoire.GameRules.Engine.ObjectCharacteristics Characteristics { get; }

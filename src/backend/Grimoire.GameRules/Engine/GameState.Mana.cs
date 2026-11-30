@@ -47,7 +47,7 @@ public sealed partial record GameState
                 PriorityPassPlayerIds = [],
             };
             game = game.AppendEvent(
-                "mana_ability_activated",
+                GameEventTypes.ManaAbilityActivated,
                 playerId,
                 card.Id,
                 Zone.Battlefield,
@@ -235,7 +235,7 @@ public sealed partial record GameState
         return player.Life < life
             ? RulesResult.Failure<GameState>(RulesErrorCodes.InsufficientLife)
             : RulesResult.Success(game.WithPlayer(player with { Life = player.Life - life })
-                .AppendEvent("life_paid", playerId, null, null, OneEntryMap("amount", life)));
+                .AppendEvent(GameEventTypes.LifePaid, playerId, null, null, OneEntryMap("amount", life)));
     }
 
     /// <summary>The error a tap cost meets: the object is tapped, or it is a creature with summoning sickness.</summary>
@@ -303,7 +303,7 @@ public sealed partial record GameState
             var amount = damage.Amount > 0 ? damage.Amount : 0;
             var player = game.Players[playerId];
             game = game.WithPlayer(player with { Life = player.Life - amount }).AppendEvent(
-                "mana_ability_effect_applied",
+                GameEventTypes.ManaAbilityEffectApplied,
                 playerId,
                 card.Id,
                 Zone.Battlefield,

@@ -116,7 +116,7 @@ internal static class EngineTemplateCases
         var run = PassedScenario(visionary);
 
         var zones = run.Final!.Players["p1"].Zones;
-        Assert.Single(Events(run.Final, "triggered_ability_put_on_stack"));
+        Assert.Single(Events(run.Final, GameEventTypes.TriggeredAbilityPutOnStack));
         Assert.Equal(["generated-scenario-vanilla"], CardIds(zones.Hand));
         Assert.Equal(9, zones.Library.Length);
         Assert.Contains(zones.Battlefield, card => card.CardId == visionary.OracleCardId);
@@ -158,7 +158,7 @@ internal static class EngineTemplateCases
 
         Assert.Empty(run.Final!.Stack);
         Assert.Contains(run.Final.Players["p1"].Zones.Battlefield, card => card.CardId == ornament.OracleCardId);
-        Assert.Single(Events(run.Final, "stack_item_resolved"));
+        Assert.Single(Events(run.Final, GameEventTypes.StackItemResolved));
     }
 
     /// <summary>Compiles synthetic card facts under the starter grammar and returns the Complete card's capability.</summary>

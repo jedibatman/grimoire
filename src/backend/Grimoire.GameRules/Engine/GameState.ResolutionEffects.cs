@@ -73,13 +73,13 @@ public sealed partial record GameState
         if (player.Zones.Library.IsEmpty)
         {
             return (this with { Turn = Turn with { EmptyLibraryDrawPlayerIds = AppendUnique(Turn.EmptyLibraryDrawPlayerIds, playerId) } })
-                .AppendEvent("draw_effect_failed", playerId, null, null, OneEntryMap("reason", "empty_library"));
+                .AppendEvent(GameEventTypes.DrawEffectFailed, playerId, null, null, OneEntryMap("reason", "empty_library"));
         }
 
         var drawn = MoveToZone(player.Zones.Library[0], Zone.Hand);
         var zones = player.Zones with { Library = player.Zones.Library.RemoveAt(0), Hand = player.Zones.Hand.Insert(0, drawn) };
         return WithPlayer(player with { Zones = zones })
-            .AppendEvent("card_drawn", playerId, drawn.Id, Zone.Hand, RulesValue.Map([("card_id", drawn.CardId), ("source", "effect")]));
+            .AppendEvent(GameEventTypes.CardDrawn, playerId, drawn.Id, Zone.Hand, RulesValue.Map([("card_id", drawn.CardId), ("source", "effect")]));
     }
 
     private GameState ApplyScry(StackItem item)
@@ -133,7 +133,7 @@ public sealed partial record GameState
         if (effect.Amount > 0 && recipient is not null && Players.TryGetValue(recipient, out var player) && !player.HasLost)
         {
             game = WithPlayer(player with { Life = player.Life - effect.Amount })
-                .AppendEvent("life_lost", recipient, null, null, OneEntryMap("amount", effect.Amount));
+                .AppendEvent(GameEventTypes.LifeLost, recipient, null, null, OneEntryMap("amount", effect.Amount));
         }
 
         return game.Applied(item, recipient, RulesValue.Map([("effect", "lose_life"), ("amount", effect.Amount)]));
@@ -442,7 +442,7 @@ public sealed partial record GameState
         }
 
         return WithPlayer(player with { Life = player.Life + amount })
-            .AppendEvent("life_gained", playerId, null, null, OneEntryMap("amount", amount));
+            .AppendEvent(GameEventTypes.LifeGained, playerId, null, null, OneEntryMap("amount", amount));
     }
 
     private static bool IsModeledCharacteristics(CreatureCharacteristicsEffect effect) =>

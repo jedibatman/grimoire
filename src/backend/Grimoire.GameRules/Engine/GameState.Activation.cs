@@ -67,7 +67,7 @@ public sealed partial record GameState
         {
             var payer = game.Players[playerId];
             game = game.WithPlayer(payer with { Life = payer.Life - life })
-                .AppendEvent("life_paid", playerId, null, null, OneEntryMap("amount", life));
+                .AppendEvent(GameEventTypes.LifePaid, playerId, null, null, OneEntryMap("amount", life));
         }
 
         var (afterSource, eventZone) = game.PayActivationSourceCost(playerId, card, sourceZone, ability);
@@ -93,7 +93,7 @@ public sealed partial record GameState
 
         game = afterSource with { Stack = afterSource.Stack.Insert(0, item), PriorityPassPlayerIds = [] };
         return RulesResult.Success(game.AppendEvent(
-            "activated_ability_activated",
+            GameEventTypes.ActivatedAbilityActivated,
             playerId,
             card.Id,
             eventZone,

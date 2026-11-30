@@ -7,9 +7,6 @@ namespace Grimoire.GameRules.Engine;
 /// <summary>Effect resolution, resolution-time target checks, and deferred effects.</summary>
 public sealed partial record GameState
 {
-    private const string CapabilityEffectApplied = "capability_effect_applied";
-    private const string CapabilityEffectDeferred = "capability_effect_deferred";
-    private const string StackItemResolved = "stack_item_resolved";
     private const string TargetPlayerIdInput = "target_player_id";
     private const string ScryBottomInput = "scry_bottom";
 
@@ -24,7 +21,7 @@ public sealed partial record GameState
         if (item.Type != StackItemType.Spell)
         {
             return game.AppendEvent(
-                    StackItemResolved,
+                    GameEventTypes.StackItemResolved,
                     item.ControllerId,
                     item.SourceObjectId,
                     null,
@@ -40,7 +37,7 @@ public sealed partial record GameState
         if (item.Card is not { } card || item.OwnerId is null || !game.Players.TryGetValue(item.OwnerId, out var owner))
         {
             return game.AppendEvent(
-                    StackItemResolved,
+                    GameEventTypes.StackItemResolved,
                     item.ControllerId,
                     item.SourceObjectId,
                     null,
@@ -67,7 +64,7 @@ public sealed partial record GameState
         if (destination.AttachedToId is { } hostId)
         {
             game = game.AppendEvent(
-                CapabilityEffectApplied,
+                GameEventTypes.CapabilityEffectApplied,
                 item.ControllerId,
                 item.SourceObjectId,
                 null,
@@ -79,7 +76,7 @@ public sealed partial record GameState
             KeyValuePair.Create("card_id", (RulesValue)card.CardId),
             KeyValuePair.Create("stack_item_id", (RulesValue)item.Id),
         ]));
-        game = game.AppendEvent(StackItemResolved, item.ControllerId, item.SourceObjectId, destination.Zone, details)
+        game = game.AppendEvent(GameEventTypes.StackItemResolved, item.ControllerId, item.SourceObjectId, destination.Zone, details)
             .ApplyResolutionStateBasedActions(item);
         return destination.Zone == Zone.Battlefield ? game.PutEntersBattlefieldTriggersOnStack(resolved) : game;
     }
@@ -326,7 +323,7 @@ public sealed partial record GameState
     /// <summary>Records that an effect was deferred, with its reason and any extra details.</summary>
     private GameState Deferred(StackItem item, string effect, string reason, RulesMap details) =>
         AppendEvent(
-            CapabilityEffectDeferred,
+            GameEventTypes.CapabilityEffectDeferred,
             item.ControllerId,
             item.SourceObjectId,
             null,
@@ -339,7 +336,7 @@ public sealed partial record GameState
 
     private GameState Applied(StackItem item, string? playerId, RulesMap details) =>
         AppendEvent(
-            CapabilityEffectApplied,
+            GameEventTypes.CapabilityEffectApplied,
             playerId,
             item.SourceObjectId,
             null,

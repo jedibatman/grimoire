@@ -36,7 +36,7 @@ public sealed partial record GameState
                 },
                 PriorityPassPlayerIds = [],
             };
-            return RulesResult.Success(attempted.AppendEvent("empty_library_draw", playerId, null, Zone.Library, RulesValue.EmptyMap));
+            return RulesResult.Success(attempted.AppendEvent(GameEventTypes.EmptyLibraryDraw, playerId, null, Zone.Library, RulesValue.EmptyMap));
         }
 
         var drawn = MoveToZone(player.Zones.Library[0], Zone.Hand);
@@ -46,7 +46,7 @@ public sealed partial record GameState
             Turn = Turn with { DrawStepDrawn = true },
             PriorityPassPlayerIds = [],
         };
-        return RulesResult.Success(game.AppendEvent("card_drawn", playerId, drawn.Id, Zone.Hand, OneEntryMap("card_id", drawn.CardId)));
+        return RulesResult.Success(game.AppendEvent(GameEventTypes.CardDrawn, playerId, drawn.Id, Zone.Hand, OneEntryMap("card_id", drawn.CardId)));
     }
 
     /// <summary>
@@ -128,7 +128,7 @@ public sealed partial record GameState
     /// </summary>
     private GameState RecordPass(string playerId)
     {
-        var game = AppendEvent("priority_passed", playerId, null, null, RulesValue.EmptyMap);
+        var game = AppendEvent(GameEventTypes.PriorityPassed, playerId, null, null, RulesValue.EmptyMap);
         game = game with
         {
             PriorityPassPlayerIds = game.PriorityPassPlayerIds.Contains(playerId, StringComparer.Ordinal)
@@ -160,7 +160,7 @@ public sealed partial record GameState
         }
 
         return game.AppendEvent(
-            "turn_step_advanced",
+            GameEventTypes.TurnStepAdvanced,
             game.ActivePlayerId,
             null,
             null,
@@ -235,7 +235,7 @@ public sealed partial record GameState
         var game = WithPlayer(player with { Zones = player.Zones with { Battlefield = [.. battlefield] } });
         return count == 0
             ? game
-            : game.AppendEvent("permanents_untapped", playerId, null, Zone.Battlefield, OneEntryMap("count", count));
+            : game.AppendEvent(GameEventTypes.PermanentsUntapped, playerId, null, Zone.Battlefield, OneEntryMap("count", count));
     }
 
     private bool ControlsStaticArtifactUntap(string playerId) =>
@@ -254,7 +254,7 @@ public sealed partial record GameState
         return count == 0
             ? game
             : game.AppendEvent(
-                "permanents_untapped",
+                GameEventTypes.PermanentsUntapped,
                 playerId,
                 null,
                 Zone.Battlefield,

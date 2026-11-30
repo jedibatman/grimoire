@@ -33,7 +33,7 @@ public sealed partial record GameState
     /// <summary>Opens attacker declarations when the turn reaches the beginning of combat with no combat begun.</summary>
     internal GameState StartCombatDeclarations() =>
         (this with { Combat = new CombatState { Phase = CombatPhase.DeclareAttackers } })
-            .AppendEvent("combat_begun", ActivePlayerId, null, null, RulesValue.EmptyMap);
+            .AppendEvent(GameEventTypes.CombatBegun, ActivePlayerId, null, null, RulesValue.EmptyMap);
 
     /// <summary>Declares attackers; <paramref name="attackers"/> is a list of attacker and defending-player maps.</summary>
     internal RulesResult<GameState> DeclareAttackers(string playerId, RulesValue attackers)
@@ -81,7 +81,7 @@ public sealed partial record GameState
                 RequiredBlockerPlayerIds = [.. TurnOrder.Where(defenders.Contains)],
             },
         };
-        return RulesResult.Success(game.AppendEvent("attackers_declared", playerId, null, null, OneEntryMap("attackers", TextMap(attackMap))));
+        return RulesResult.Success(game.AppendEvent(GameEventTypes.AttackersDeclared, playerId, null, null, OneEntryMap("attackers", TextMap(attackMap))));
     }
 
     /// <summary>Declares a defending player's blockers; <paramref name="blockers"/> is a list of blocker and attacker maps.</summary>
@@ -134,7 +134,7 @@ public sealed partial record GameState
                 DeclaredBlockerPlayerIds = Combat.DeclaredBlockerPlayerIds.Add(playerId),
             },
         };
-        return RulesResult.Success(game.AppendEvent("blockers_declared", playerId, null, null, OneEntryMap("blockers", TextMap(blockMap))));
+        return RulesResult.Success(game.AppendEvent(GameEventTypes.BlockersDeclared, playerId, null, null, OneEntryMap("blockers", TextMap(blockMap))));
     }
 
     /// <summary>
@@ -169,7 +169,7 @@ public sealed partial record GameState
             if (blockerId is null)
             {
                 game = game.DamagePlayer(defenderId, attacker, attackerDamage).AppendEvent(
-                    "combat_damage_dealt",
+                    GameEventTypes.CombatDamageDealt,
                     attacker.ControllerId,
                     attacker.Id,
                     null,
@@ -185,7 +185,7 @@ public sealed partial record GameState
 
             var blockerDamage = Math.Max(CurrentPower(blocker), 0);
             game = game.DamageObject(attacker.Id, blockerDamage).DamageObject(blocker.Id, attackerDamage).AppendEvent(
-                "combat_damage_dealt",
+                GameEventTypes.CombatDamageDealt,
                 attacker.ControllerId,
                 attacker.Id,
                 null,
@@ -193,7 +193,7 @@ public sealed partial record GameState
         }
 
         game = (game with { Combat = game.Combat with { Phase = CombatPhase.Complete } })
-            .AppendEvent("combat_damage_assigned", game.ActivePlayerId, null, null, RulesValue.EmptyMap)
+            .AppendEvent(GameEventTypes.CombatDamageAssigned, game.ActivePlayerId, null, null, RulesValue.EmptyMap)
             .ApplyCommanderDamageLosses();
         return RulesResult.Success(game.CheckStateBasedActions());
     }

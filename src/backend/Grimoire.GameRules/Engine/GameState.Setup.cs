@@ -27,7 +27,7 @@ public sealed partial record GameState
             Setup = Setup with { MulliganDeclarations = Setup.MulliganDeclarations.SetItem(playerId, MulliganDeclaration.Mulligan) },
         };
         return RulesResult.Success(
-            declared.AppendEvent("mulligan_declared", playerId, null, null, RulesValue.EmptyMap).ProcessMulliganDeclarations());
+            declared.AppendEvent(GameEventTypes.MulliganDeclared, playerId, null, null, RulesValue.EmptyMap).ProcessMulliganDeclarations());
     }
 
     /// <summary>Keeps the opening hand for the current declaration round.</summary>
@@ -47,7 +47,7 @@ public sealed partial record GameState
             },
         };
         return RulesResult.Success(
-            kept.AppendEvent("opening_hand_kept", playerId, null, null, RulesValue.EmptyMap).ProcessMulliganDeclarations());
+            kept.AppendEvent(GameEventTypes.OpeningHandKept, playerId, null, null, RulesValue.EmptyMap).ProcessMulliganDeclarations());
     }
 
     /// <summary>
@@ -95,7 +95,7 @@ public sealed partial record GameState
         var game = WithPlayer(player with { Zones = zones });
         game = game with { Setup = game.Setup with { BottomedPlayerIds = AppendUnique(game.Setup.BottomedPlayerIds, playerId) } };
         game = game.AppendEvent(
-            "opening_hand_bottomed",
+            GameEventTypes.OpeningHandBottomed,
             playerId,
             null,
             Zone.Library,
@@ -232,7 +232,7 @@ public sealed partial record GameState
             },
         };
         game = game.AppendEvent(
-            "mulligan_taken",
+            GameEventTypes.MulliganTaken,
             playerId,
             null,
             null,

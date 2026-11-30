@@ -99,7 +99,7 @@ public sealed class TargetTests
         Assert.Empty(game.Stack);
         Assert.Equal(["counterspell", "divination"], CardIds(game.Players["p1"].Zones.Graveyard));
         Assert.Equal((RulesValue)targetId, Detail(Assert.Single(Applied(game, "counter_spell")), "target_id"));
-        Assert.Empty(Events(game, "card_drawn").Where(static gameEvent => Detail(gameEvent, "source") == (RulesValue)"effect"));
+        Assert.Empty(Events(game, GameEventTypes.CardDrawn).Where(static gameEvent => Detail(gameEvent, "source") == (RulesValue)"effect"));
     }
 
     [Fact]
@@ -172,9 +172,9 @@ public sealed class TargetTests
         var view = Assert.Single(RulesEngine.View(game, Viewer.Public).Players["p2"].Zones.Battlefield);
         Assert.Equal((3L, 3L), (view.Power, view.Toughness));
         Assert.Equal(["flying"], view.Keywords);
-        Assert.Empty(Events(game, "capability_effect_deferred"));
+        Assert.Empty(Events(game, GameEventTypes.CapabilityEffectDeferred));
         Assert.Equal((RulesValue)"p2:battlefield:0", Detail(Assert.Single(Applied(game, "attachment")), "target_id"));
-        var resolution = Assert.Single(Events(game, "stack_item_resolved"));
+        var resolution = Assert.Single(Events(game, GameEventTypes.StackItemResolved));
         Assert.Equal((Zone?)Zone.Battlefield, resolution.Zone);
         Assert.Equal((RulesValue)"p2:battlefield:0", Detail(resolution, "attached_to_id"));
     }
@@ -196,7 +196,7 @@ public sealed class TargetTests
         Assert.Null(aura.AttachedToId);
         Assert.Equal((RulesValue)"target_missing", Detail(Assert.Single(Deferred(game, "attachment")), "reason"));
         Assert.Empty(Applied(game, "attachment"));
-        Assert.Equal((RulesValue)"target_missing", Detail(Assert.Single(Events(game, "stack_item_resolved")), "resolution"));
+        Assert.Equal((RulesValue)"target_missing", Detail(Assert.Single(Events(game, GameEventTypes.StackItemResolved)), "resolution"));
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public sealed class TargetTests
         Assert.Equal(["bears"], CardIds(game.Players["p2"].Zones.Graveyard));
         Assert.Empty(game.Players["p2"].Zones.Battlefield);
         Assert.Contains(
-            Events(game, "state_based_action_applied"),
+            Events(game, GameEventTypes.StateBasedActionApplied),
             static gameEvent => gameEvent.ObjectId == "p2:battlefield:0" && Detail(gameEvent, "action") == (RulesValue)"creature_zero_toughness");
         var action = Assert.Single(AttachmentActions(game));
         Assert.Equal("p1:hand:0", action.ObjectId);
@@ -304,7 +304,7 @@ public sealed class TargetTests
         Assert.True(opponent.Players["p2"].HasLost);
         Assert.Equal("p1", opponent.PriorityPlayerId);
         Assert.Contains(
-            Events(opponent, "state_based_action_applied"),
+            Events(opponent, GameEventTypes.StateBasedActionApplied),
             static gameEvent => gameEvent.PlayerId == "p2" && Detail(gameEvent, "action") == (RulesValue)"player_lost");
 
         var self = WithHand(TargetedSpellGame("seed-self-damage-sba"), "p1", Card("bolt", Bolt));
@@ -373,9 +373,9 @@ public sealed class TargetTests
         Assert.Equal(39, game.Players["p1"].Life);
         Assert.Equal(
             ["scry", "cost_reduction", "dynamic_damage"],
-            Events(game, "capability_effect_deferred").Select(static gameEvent => ((RulesText)Detail(gameEvent, "effect")).Value));
+            Events(game, GameEventTypes.CapabilityEffectDeferred).Select(static gameEvent => ((RulesText)Detail(gameEvent, "effect")).Value));
         Assert.All(
-            Events(game, "capability_effect_deferred"),
+            Events(game, GameEventTypes.CapabilityEffectDeferred),
             static gameEvent => Assert.Equal((RulesValue)DeferredEffectReasons.TargetOrEffectNotModeled, Detail(gameEvent, "reason")));
     }
 }

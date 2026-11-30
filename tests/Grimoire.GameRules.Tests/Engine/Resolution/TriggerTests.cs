@@ -70,7 +70,7 @@ public sealed class TriggerTests
         var source = Assert.Single(game.Players["p1"].Zones.Battlefield);
         Assert.Equal((artifactId, Zone.Battlefield), (source.Id, source.Zone));
         Assert.Equal(handBefore - 1, game.Players["p1"].Zones.Hand.Length);
-        Assert.Single(Events(game, "triggered_ability_put_on_stack"));
+        Assert.Single(Events(game, GameEventTypes.TriggeredAbilityPutOnStack));
 
         game = TestGames.PassPriorityRound(game);
 
@@ -79,7 +79,7 @@ public sealed class TriggerTests
         Assert.Empty(game.Players["p1"].Zones.Graveyard);
         Assert.Equal(handBefore, game.Players["p1"].Zones.Hand.Length);
         Assert.Equal(libraryBefore - 1, game.Players["p1"].Zones.Library.Length);
-        Assert.True(HasEvent(game, "stack_item_resolved", ("resolution", "triggered_ability")));
+        Assert.True(HasEvent(game, GameEventTypes.StackItemResolved, ("resolution", "triggered_ability")));
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public sealed class TriggerTests
         Assert.Equal("malformed-trigger", Assert.Single(game.Players["p1"].Zones.Battlefield).CardId);
         Assert.Empty(game.Players["p1"].Zones.Hand);
         Assert.Equal(libraryBefore, game.Players["p1"].Zones.Library.Length);
-        Assert.Empty(Events(game, "triggered_ability_put_on_stack"));
+        Assert.Empty(Events(game, GameEventTypes.TriggeredAbilityPutOnStack));
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public sealed class TriggerTests
 
         Assert.Equal([0L, 1L], game.Stack.Select(static item => item.Payload.AbilityIndex ?? -1));
         Assert.All(game.Stack, static item => Assert.Equal(("enters_battlefield", "self"), (item.Payload.Trigger!.Event, item.Payload.Trigger.Source)));
-        Assert.Equal(2, Events(game, "triggered_ability_put_on_stack").Length);
+        Assert.Equal(2, Events(game, GameEventTypes.TriggeredAbilityPutOnStack).Length);
         Assert.StartsWith("trigger:", game.Stack[0].Id, StringComparison.Ordinal);
         Assert.EndsWith(":p1:battlefield:0:0", game.Stack[0].Id, StringComparison.Ordinal);
     }

@@ -166,7 +166,7 @@ public sealed partial record GameState
         };
 
         return game.AppendEvent(
-            "game_started",
+            GameEventTypes.GameStarted,
             firstPlayerId,
             null,
             null,

@@ -147,7 +147,7 @@ internal static class GeneratedScenario
             game = passed.Value;
         }
 
-        if (game.Events.Any(static gameEvent => gameEvent.Type == "capability_effect_deferred"))
+        if (game.Events.Any(static gameEvent => gameEvent.Type == GameEventTypes.CapabilityEffectDeferred))
         {
             return new Run(GeneratedScenarioResult.EffectDeferred, game, "deferred");
         }

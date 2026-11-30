@@ -82,7 +82,7 @@ public sealed class SpellEffectTests
         var applied = Assert.Single(Applied(game, "dynamic_damage"));
         Assert.Equal((RulesValue)4L, Detail(applied, "amount"));
         Assert.Equal((RulesValue)4L, Detail(applied, "target_count"));
-        Assert.Empty(Events(game, "capability_effect_deferred"));
+        Assert.Empty(Events(game, GameEventTypes.CapabilityEffectDeferred));
     }
 
     [Fact]
@@ -116,8 +116,8 @@ public sealed class SpellEffectTests
         var applied = Assert.Single(Applied(game, "destroy_all_creatures"));
         Assert.Equal((RulesValue)3L, Detail(applied, "destroyed_count"));
         Assert.Equal((RulesValue)3L, Detail(applied, "life_gained"));
-        Assert.True(HasEvent(game, "life_gained", ("amount", 3L)));
-        Assert.Empty(Events(game, "capability_effect_deferred"));
+        Assert.True(HasEvent(game, GameEventTypes.LifeGained, ("amount", 3L)));
+        Assert.Empty(Events(game, GameEventTypes.CapabilityEffectDeferred));
     }
 
     [Fact]
@@ -172,8 +172,8 @@ public sealed class SpellEffectTests
         Assert.Equal((RulesValue)3L, Detail(applied, "destroyed_count"));
         Assert.Equal((RulesValue)0L, Detail(applied, "life_gained"));
         Assert.Equal((RulesValue)"prevented", Detail(applied, "regeneration"));
-        Assert.Empty(Events(game, "life_gained"));
-        Assert.Empty(Events(game, "capability_effect_deferred"));
+        Assert.Empty(Events(game, GameEventTypes.LifeGained));
+        Assert.Empty(Events(game, GameEventTypes.CapabilityEffectDeferred));
     }
 
     [Fact]
@@ -207,7 +207,7 @@ public sealed class SpellEffectTests
         Assert.Equal("p2:battlefield:1", enchanted.Players["p2"].Zones.Battlefield[0].AttachedToId);
         var applied = Assert.Single(Applied(enchanted, "destroy_all_creatures"));
         Assert.Equal((RulesValue)1L, Detail(applied, "destroyed_count"));
-        Assert.Empty(Events(enchanted, "capability_effect_deferred"));
+        Assert.Empty(Events(enchanted, GameEventTypes.CapabilityEffectDeferred));
     }
 
     [Fact]
@@ -235,7 +235,7 @@ public sealed class SpellEffectTests
         var applied = Assert.Single(Applied(game, "destroy"));
         Assert.Equal((RulesValue)"artifact_enchantment_or_planeswalker", Detail(applied, "target"));
         Assert.Equal((RulesValue)"p2:battlefield:1", Detail(applied, "target_id"));
-        Assert.Empty(Events(game, "capability_effect_deferred"));
+        Assert.Empty(Events(game, GameEventTypes.CapabilityEffectDeferred));
     }
 
     [Fact]
@@ -274,9 +274,9 @@ public sealed class SpellEffectTests
         var destroy = Assert.Single(Applied(game, "destroy"));
         Assert.Equal((RulesValue)"creature", Detail(destroy, "target"));
         Assert.Equal((RulesValue)"p2:battlefield:0", Detail(destroy, "target_id"));
-        Assert.Contains(Events(game, "life_lost"), static gameEvent => gameEvent.PlayerId == "p1" && Detail(gameEvent, "amount") == (RulesValue)2L);
+        Assert.Contains(Events(game, GameEventTypes.LifeLost), static gameEvent => gameEvent.PlayerId == "p1" && Detail(gameEvent, "amount") == (RulesValue)2L);
         Assert.Equal((RulesValue)2L, Detail(Assert.Single(Applied(game, "lose_life")), "amount"));
-        Assert.Empty(Events(game, "capability_effect_deferred"));
+        Assert.Empty(Events(game, GameEventTypes.CapabilityEffectDeferred));
     }
 
     [Fact]
@@ -295,7 +295,7 @@ public sealed class SpellEffectTests
         Assert.Equal(["infernal-grasp"], CardIds(game.Players["p1"].Zones.Graveyard));
         Assert.Equal(40, game.Players["p1"].Life);
         Assert.Equal((RulesValue)"target_missing", Detail(Assert.Single(Deferred(game, "destroy")), "reason"));
-        Assert.Empty(Events(game, "life_lost"));
+        Assert.Empty(Events(game, GameEventTypes.LifeLost));
         Assert.Empty(Applied(game, "lose_life"));
     }
 
@@ -314,7 +314,7 @@ public sealed class SpellEffectTests
         Assert.Equal(40, game.Players["p1"].Life);
         var deferred = AssertCommanderDeferral(game, "destroy");
         Assert.Equal((RulesValue)"p2:battlefield:0", Detail(deferred, "target_id"));
-        Assert.Empty(Events(game, "life_lost"));
+        Assert.Empty(Events(game, GameEventTypes.LifeLost));
     }
 
     [Fact]
@@ -337,8 +337,8 @@ public sealed class SpellEffectTests
         Assert.Equal((RulesValue)"p2:battlefield:0", Detail(applied, "target_id"));
         Assert.Equal((RulesValue)"p2", Detail(applied, "life_gain_player_id"));
         Assert.Equal((RulesValue)5L, Detail(applied, "life_gained"));
-        Assert.Contains(Events(game, "life_gained"), static gameEvent => gameEvent.PlayerId == "p2" && Detail(gameEvent, "amount") == (RulesValue)5L);
-        Assert.Empty(Events(game, "capability_effect_deferred"));
+        Assert.Contains(Events(game, GameEventTypes.LifeGained), static gameEvent => gameEvent.PlayerId == "p2" && Detail(gameEvent, "amount") == (RulesValue)5L);
+        Assert.Empty(Events(game, GameEventTypes.CapabilityEffectDeferred));
     }
 
     [Fact]
@@ -394,7 +394,7 @@ public sealed class SpellEffectTests
         Assert.Equal(["swords-to-plowshares"], CardIds(game.Players["p1"].Zones.Graveyard));
         Assert.Equal(40, game.Players["p2"].Life);
         Assert.Equal((RulesValue)"target_missing", Detail(Assert.Single(Deferred(game, "exile")), "reason"));
-        Assert.Empty(Events(game, "life_gained"));
+        Assert.Empty(Events(game, GameEventTypes.LifeGained));
     }
 
     [Fact]
@@ -410,7 +410,7 @@ public sealed class SpellEffectTests
         Assert.Empty(game.Players["p2"].Zones.Exile);
         Assert.Equal(40, game.Players["p2"].Life);
         AssertCommanderDeferral(game, "exile");
-        Assert.Empty(Events(game, "life_gained"));
+        Assert.Empty(Events(game, GameEventTypes.LifeGained));
     }
 
     [Fact]
@@ -440,9 +440,9 @@ public sealed class SpellEffectTests
         var applied = Assert.Single(Applied(game, "exile"));
         Assert.Equal((RulesValue)"nonland_permanent", Detail(applied, "target"));
         Assert.Equal((RulesValue)0L, Detail(applied, "life_gained"));
-        Assert.Contains(Events(game, "life_lost"), static gameEvent => gameEvent.PlayerId == "p1" && Detail(gameEvent, "amount") == (RulesValue)3L);
+        Assert.Contains(Events(game, GameEventTypes.LifeLost), static gameEvent => gameEvent.PlayerId == "p1" && Detail(gameEvent, "amount") == (RulesValue)3L);
         Assert.Equal((RulesValue)3L, Detail(Assert.Single(Applied(game, "lose_life")), "amount"));
-        Assert.Empty(Events(game, "capability_effect_deferred"));
+        Assert.Empty(Events(game, GameEventTypes.CapabilityEffectDeferred));
     }
 
     [Fact]
@@ -461,7 +461,7 @@ public sealed class SpellEffectTests
         Assert.Equal(["anguished-unmaking"], CardIds(game.Players["p1"].Zones.Graveyard));
         Assert.Equal(40, game.Players["p1"].Life);
         Assert.Equal((RulesValue)"target_missing", Detail(Assert.Single(Deferred(game, "exile")), "reason"));
-        Assert.Empty(Events(game, "life_lost"));
+        Assert.Empty(Events(game, GameEventTypes.LifeLost));
         Assert.Empty(Applied(game, "lose_life"));
     }
 
@@ -478,7 +478,7 @@ public sealed class SpellEffectTests
         Assert.Empty(game.Players["p2"].Zones.Exile);
         Assert.Equal(40, game.Players["p1"].Life);
         AssertCommanderDeferral(game, "exile");
-        Assert.Empty(Events(game, "life_lost"));
+        Assert.Empty(Events(game, GameEventTypes.LifeLost));
     }
 
     [Fact]
@@ -496,10 +496,10 @@ public sealed class SpellEffectTests
         Assert.Equal(["nights-whisper"], CardIds(game.Players["p1"].Zones.Graveyard));
         Assert.Equal(38, game.Players["p1"].Life);
         Assert.Equal((RulesValue)2L, Detail(Assert.Single(Applied(game, "draw_cards")), "amount"));
-        Assert.Contains(Events(game, "life_lost"), static gameEvent => gameEvent.PlayerId == "p1" && Detail(gameEvent, "amount") == (RulesValue)2L);
+        Assert.Contains(Events(game, GameEventTypes.LifeLost), static gameEvent => gameEvent.PlayerId == "p1" && Detail(gameEvent, "amount") == (RulesValue)2L);
         Assert.Equal((RulesValue)2L, Detail(Assert.Single(Applied(game, "lose_life")), "amount"));
         Assert.False(game.Players["p1"].HasLost);
-        Assert.Empty(Events(game, "capability_effect_deferred"));
+        Assert.Empty(Events(game, GameEventTypes.CapabilityEffectDeferred));
 
         var losing = WithHand(
             game,
@@ -512,7 +512,7 @@ public sealed class SpellEffectTests
         Assert.Equal(0, losing.Players["p1"].Life);
         Assert.True(losing.Players["p1"].HasLost);
         Assert.Contains(
-            Events(losing, "state_based_action_applied"),
+            Events(losing, GameEventTypes.StateBasedActionApplied),
             static gameEvent => gameEvent.PlayerId == "p1" && Detail(gameEvent, "action") == (RulesValue)"player_lost");
     }
 
@@ -531,11 +531,11 @@ public sealed class SpellEffectTests
         Assert.Equal((10, 1), (game.Players["p1"].Zones.Hand.Length, game.Players["p1"].Zones.Library.Length));
         Assert.Equal((10, 2), (game.Players["p2"].Zones.Hand.Length, game.Players["p2"].Zones.Library.Length));
         Assert.Equal(["secret-rendezvous"], CardIds(game.Players["p1"].Zones.Graveyard));
-        Assert.Equal(3, Events(game, "card_drawn").Count(static gameEvent => gameEvent.PlayerId == "p1" && Detail(gameEvent, "source") == (RulesValue)"effect"));
-        Assert.Equal(3, Events(game, "card_drawn").Count(static gameEvent => gameEvent.PlayerId == "p2" && Detail(gameEvent, "source") == (RulesValue)"effect"));
+        Assert.Equal(3, Events(game, GameEventTypes.CardDrawn).Count(static gameEvent => gameEvent.PlayerId == "p1" && Detail(gameEvent, "source") == (RulesValue)"effect"));
+        Assert.Equal(3, Events(game, GameEventTypes.CardDrawn).Count(static gameEvent => gameEvent.PlayerId == "p2" && Detail(gameEvent, "source") == (RulesValue)"effect"));
         Assert.Equal(["p1", "p2"], Applied(game, "draw_cards").Select(static gameEvent => gameEvent.PlayerId));
         Assert.All(Applied(game, "draw_cards"), static gameEvent => Assert.Equal((RulesValue)3L, Detail(gameEvent, "amount")));
-        Assert.Empty(Events(game, "capability_effect_deferred"));
+        Assert.Empty(Events(game, GameEventTypes.CapabilityEffectDeferred));
     }
 
     [Fact]
@@ -568,16 +568,16 @@ public sealed class SpellEffectTests
 
         Assert.Equal(4, zero.Players["p1"].Zones.Library.Length);
         Assert.Equal(["stroke-of-genius"], CardIds(zero.Players["p1"].Zones.Graveyard));
-        Assert.DoesNotContain(Events(zero, "card_drawn"), static gameEvent => Detail(gameEvent, "source") == (RulesValue)"effect");
+        Assert.DoesNotContain(Events(zero, GameEventTypes.CardDrawn), static gameEvent => Detail(gameEvent, "source") == (RulesValue)"effect");
         var appliedZero = Assert.Single(Applied(zero, "draw_cards"));
         Assert.Equal(("p1", (RulesValue)0L), (appliedZero.PlayerId, Detail(appliedZero, "amount")));
-        Assert.Empty(Events(zero, "capability_effect_deferred"));
+        Assert.Empty(Events(zero, GameEventTypes.CapabilityEffectDeferred));
 
         var three = Resolve(game, PlayerTarget("p1"), xValue: 3);
 
         Assert.Equal((10, 1), (three.Players["p1"].Zones.Hand.Length, three.Players["p1"].Zones.Library.Length));
         Assert.Equal(7, three.Players["p2"].Zones.Hand.Length);
-        Assert.Equal(3, Events(three, "card_drawn").Count(static gameEvent => gameEvent.PlayerId == "p1" && Detail(gameEvent, "source") == (RulesValue)"effect"));
+        Assert.Equal(3, Events(three, GameEventTypes.CardDrawn).Count(static gameEvent => gameEvent.PlayerId == "p1" && Detail(gameEvent, "source") == (RulesValue)"effect"));
         Assert.Equal((RulesValue)3L, Detail(Assert.Single(Applied(three, "draw_cards")), "amount"));
 
         var missingX = Resolve(game, PlayerTarget("p1"));
@@ -615,12 +615,12 @@ public sealed class SpellEffectTests
 
         game = Resolve(game);
 
-        Assert.Equal(["empty_library", "empty_library"], Events(game, "draw_effect_failed").Select(static gameEvent => ((RulesText)Detail(gameEvent, "reason")).Value));
+        Assert.Equal(["empty_library", "empty_library"], Events(game, GameEventTypes.DrawEffectFailed).Select(static gameEvent => ((RulesText)Detail(gameEvent, "reason")).Value));
         Assert.True(game.Players["p1"].HasLost);
         Assert.Contains(
-            Events(game, "state_based_action_applied"),
+            Events(game, GameEventTypes.StateBasedActionApplied),
             static gameEvent => gameEvent.PlayerId == "p1" && Detail(gameEvent, "action") == (RulesValue)"empty_library_draw_loss");
-        Assert.Equal("state_based_actions_checked", game.Events[^1].Type);
+        Assert.Equal(GameEventTypes.StateBasedActionsChecked, game.Events[^1].Type);
         Assert.Equal("p2", game.PriorityPlayerId);
     }
 
