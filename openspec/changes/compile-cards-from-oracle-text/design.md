@@ -251,7 +251,7 @@ Rows with no capability are evidence for the checkpoints. The taxonomy has no le
   - Line 1, the header: `format` (`rules-support-manifest-v1`), `parserVersion`, `grammarDigest`, `seedCardsSha256`, `seedManifestSha256`, `cards`, `rows`, and `counts` of cards by outcome, tier, and comparison.
   - Then one row per face of every Commander-legal Oracle card, ordered by Oracle ID and then face.
     - Card-level fields, repeated on each face row: `oracleId`, `name`, `inputDigest`, `outcome`, `tier`, `tierReasons`, and `comparison`.
-    - Face-level fields: `face`, `textDigest`, `reasons` located on that face (each with `code`, optional `start`, `end`, `capability`, and `detail`; a card-level reason with no span goes on face 0), and `treeDigest`.
+    - Face-level fields: `face`, `textDigest`, `reasons` located on that face (each with `code`, optional `start`, `end`, `capability`, and `detail`; a card-level reason with no span goes on face 0, except that a Failed card's `unsupported_layout` reason, which the compiler reports for each face, sits on every face), and `treeDigest`.
 - **Size.** About 34,000 rows at about 200 bytes, roughly 7 MB, measured at task 7.4. Rows change only when a card's text, outcome, tree, tier, or comparison changes, so diffs stay reviewable.
 - **Comparison.** For each card, the provider-built capability is computed: the record that `CapabilityBundle.Build(…, includeInitialCapabilities: true, …, DefaultProviders)` validates. The compiled side counts as supported only when the outcome is Complete; a Partial or Failed card's lowered records are not compared. When both are supported, their canonical bytes are compared. The categories are `same`, `records_differ`, `provider_only`, `compiler_only`, and `neither`. Entry 4a's gate is "no `records_differ` or `provider_only` row".
 - **Checks** (`SupportManifestTests`, one regeneration per test run, shared by the three facts):
@@ -261,7 +261,7 @@ Rows with no capability are evidence for the checkpoints. The taxonomy has no le
 - **Regeneration.** Run the following, review the printed summary and the diff, and commit:
 
   ```bash
-  GRIMOIRE_SUPPORT_MANIFEST_WRITE=1 dotnet test --project tests/Grimoire.GameRules.Tests -c Release --filter-class Grimoire.GameRules.Tests.Compilation.SupportManifestTests
+  GRIMOIRE_SUPPORT_MANIFEST_WRITE=1 dotnet test --project tests/Grimoire.GameRules.Tests -c Release --filter-class Grimoire.GameRules.Tests.Compilation.SupportManifestTests --show-live-output on --output detailed
   ```
 
   The summary also lists the reason codes, productions, and capabilities that block the most cards. That list is the catalog-wide diff the roadmap asks CI to report, and the auditor's first input.
@@ -273,7 +273,7 @@ For each production and characteristic rule, task 7.3 draws the sample the Behav
 - otherwise up to 25 Complete users and up to 10 other users, ranked by `SeededRank.Compute(<production id>, oracle id)`;
 - plus every matched staple and milestone-deck card, from the tracking data of entry 1.
 
-An independent review lane, a subagent that did not write the grammar, checks each sampled card. It compares the tree, the spans, the round trip, and the lowered records with the card's Oracle text, and records a verdict and a note. The table goes into Implementation Evidence, and the owner signs it off with the change (task 8.2). The roadmap's wording asks for a person to review; this plan uses a subagent for the per-card check and the owner's sign-off as the person, a deliberate departure the owner approves at task 1.4 or replaces by reviewing the tables personally.
+An independent review lane, a subagent that did not write the grammar, checks each sampled card. It compares the tree, the spans, the round trip, and the lowered records with the card's Oracle text, and records a verdict and a note; each row also carries the card's tree digest and round-trip result. The table goes into Implementation Evidence ([reviewed samples](samples/reviewed-samples.md)), and the owner signs it off with the change (task 8.2). The roadmap's wording asks for a person to review; this plan uses a subagent for the per-card check and the owner's sign-off as the person, a deliberate departure the owner approves at task 1.4 or replaces by reviewing the tables personally.
 - **What a clean sample shows.** A clean 25-card sample bounds the misread rate among a production's Complete users at about 12 percent with 95 percent confidence (the rule of three). It is a check, not a proof. The other four defenses are the round trip, the goldens, the catalog-wide diff, and, from 4a, Verified walk cards.
 - **When the sample finds a misread.** The grammar is fixed, the manifest regenerated, and the sample redrawn and reviewed again before the manifest is committed. A fix that changes the digest also changes the sample.
 
@@ -315,7 +315,7 @@ One contributor works at a time, and the orchestrator commits. Each slice compil
 | B | Templates, slots, matcher, renderer, round trip, tree, grammar registry and digest, parser version, the four productions, their goldens | `Compilation/**`, `CodeSetCatalog.cs` (staging entries it produces) |
 | C | Characteristic rules, lowering and record order, outcomes, the comparison with providers, characteristic goldens | `Compilation/**`, `CodeSetCatalog.cs` (staging entries it produces) |
 | D | Engine template cases, generated scenarios, probes, `GeneratedScenarioResult`, `SupportTiers` | `Compilation/**`, `CodeSetCatalog.cs` (staging entries it produces) |
-| E | Manifest builder, checks, writer guard, summary, committed manifest, documentation, evidence | `Compilation/**` tests, `CodeSetCatalog.cs` (confirming the staging list is empty), the manifest, the two docs |
+| E | Manifest builder, checks, writer guard, summary, committed manifest, documentation, evidence | `Compilation/**` tests, `CodeSetCatalog.cs` (confirming the staging list is empty), the manifest, the two docs, and the seed file list that `scripts/stack/stack.test.mjs` pins (found by task 7.5) |
 
 ### Decision 17: Validation And Evidence
 
@@ -461,3 +461,100 @@ Recorded by tasks 3 to 8.
 | B | Independent implementation review (subagent): 947 rules tests passed; a seed-wide probe compiled all 32,643 Commander-legal cards with no ambiguity or round-trip mismatch, and the node records of all 259 provider-supported pattern cards matched the providers' once assembled in Decision 7 order. Focused rereview of the fixes: 949 tests passed, no material finding | The not-lowerable marker holds a list of capabilities while the spec and Decision 5 said one: fixed by amending the spec's Parse bullet and Decisions 5, 6, and 10 to the list, which 256 seed nodes need | Templates refuse unknown elements and class digit runs as numbers; rendering capitalizes the first letter outside a brace symbol; a lone surrogate is malformed; a Failed card keeps only its failure reasons; the grammar digest test covers every rule and keyword field; seed-sourced goldens are checked against the committed seed; Decision 8's reason order names the capability and detail tie-break. Carried to slice C: merge modifier keywords into the card's one `KeywordModifierEffect`; expect about 20 `compiler_only` cards (Auras whose reminder text breaks the provider pattern, keyword-plus-draw creatures) |
 | C | Independent implementation review (subagent): 985 rules tests passed; a seed-wide probe compiled all 32,643 Commander-legal cards with no exception and compared each with the providers: 592 `same`, 0 `records_differ`, 112 `provider_only` (all exact-name provider cards handed to entry 4a, none from the four pattern families or the basic lands), 17 `compiler_only` (keyword-plus-draw creatures, Auras whose reminder text breaks the provider pattern, one reminder-only creature), 31,922 `neither`; 23 synthetic edge cases probed | None | A default `CardFaces` array is treated as no faces instead of throwing; the blocker test pins the exact `characteristic_not_modeled` reasons; the goldens note that a characteristic case's capability holds only the golden's facts. Left for entry 4a: a `normal` card with several faces, a textless Instant, or an unrecognized type compiles Complete with no characteristic rule (none in the seed; Decision 6's layout rule admits `normal` as stated); `Assemble` keeps only the record kinds the four productions emit; some shapes the providers reject (an Artifact Aura, a flying noncreature artifact) compile Complete; three Complete cards have hybrid or snow costs, which slice D's `scenario_cost_unpayable` reports |
 | D | Independent implementation review (subagent): 1,024 rules tests passed; a seed-wide probe ran the generated scenario twice for each of the 609 Complete cards in about 3.2 s with no exception and at most 8 loop steps: 593 passed and 16 cost unpayable (hybrid, snow, and Phyrexian costs), giving 593 `covered`; all 11 declared rule numbers exist in the 2026-11-06 edition and cover every anchor. Focused rereview of the fixes: probe mutations each caught, no material finding | A tier reason could not name the untested production the spec's scenario requires: fixed with a tier reason record holding the template as its detail, one per untested template, recorded in Decision 8. No test failed when any probe was disabled or the host toughness formula flattened: fixed with a test that tampers a passed state for each record kind, and Dead Weight among the seed cases | No first-action fallback while the stack resolves; the step-limit overrun reported as a rules error, documented; `UntestedTemplates` tested with injected failing cases; any exception fails a case; the anchor check extracted and tested by the anchors it names; the Aura case chooses between two creatures; the rules-error detail and a Phyrexian cost pinned. Left as is: the combat case calls the engine's declaration methods directly, like the existing combat tests; a single-select list input is answered with a scalar (never reached in the seed) |
+| E | Independent implementation review (subagent): 1,046 rules tests passed and the committed manifest regenerated byte for byte; every catalog-wide count, list, and table in this section recomputed independently from the manifest and matched, and the sample draw recomputed from Decision 13 gave the same 820 cards in the same order. Focused rereview of the fixes: 1,048 tests passed, tampering experiments on a copy of the manifest each caught, no material finding | The byte check compared a parsed reconstruction, so a missing final newline or a blank line passed: fixed by comparing the file's raw bytes first, with a test for each case. The sample tables lacked each card's tree and round trip, which the spec's evidence requirement names: fixed with tree digest and round-trip columns, recorded in Decision 13 | The regenerate command prints its summary (`--show-live-output on --output detailed`); the write path is one guarded method with a test that a refusal leaves the file unchanged; an unparsable committed manifest gives a message to check out or delete it; Decision 12 notes the per-face `unsupported_layout` reason; evidence item 5 says the covered deck cards are all basic lands; the test counts note when they were taken |
+
+### Catalog-Wide Results (Task 7.4)
+
+From the committed manifest, `src/catalog-seed/mtg/rules_support_manifest.jsonl`, over the 32,643 Commander-legal cards of the committed seed.
+
+| Count | Cards |
+| --- | --- |
+| Outcome `complete` / `partial` / `failed` | 609 / 30,848 / 1,186 |
+| Tier `covered` / `not_supported` | 593 / 32,050 |
+| Tier reason `not_complete` / `scenario_cost_unpayable` | 32,034 / 16 (hybrid, snow, and Phyrexian costs) |
+| Comparison `same` / `records_differ` / `provider_only` / `compiler_only` / `neither` | 592 / 0 / 112 / 17 / 31,922 |
+
+**Top 20 blockers.** Cards blocked, across the summary's reason codes, productions, capabilities, and characteristics; one card counts under each blocker it has.
+
+| Rank | Blocker | Cards |
+| --- | --- | --- |
+| 1 | reason `unmapped_span` | 30,455 |
+| 2 | reason `keyword_facts_mismatch` | 10,415 |
+| 3 | reason `characteristic_not_modeled` | 6,207 |
+| 4 | characteristic `supertype:Legendary` | 4,178 |
+| 5 | reason `not_lowerable` | 3,469 |
+| 6 | production `keyword.list` | 3,407 |
+| 7 | reason `unsupported_layout` | 1,186 |
+| 8 | characteristic `card_type:Land` | 1,119 |
+| 9 | capability `cap.trample` | 926 |
+| 10 | capability `cap.equipment` (and characteristic `subtype:Equipment`) | 613 |
+| 11 | capability `cap.haste` | 607 |
+| 12 | capability `cap.flash-and-timing-permissions` | 603 |
+| 13 | capability `cap.first-and-double-strike` | 460 |
+| 14 | capability `cap.menace` | 359 |
+| 15 | capability `cap.lifelink` | 325 |
+| 16 | capability `cap.deathtouch` | 309 |
+| 17 | capability `cap.planeswalkers` (and characteristic `card_type:Planeswalker`) | 300 |
+| 18 | capability `cap.computed-amounts` (and characteristic `power_toughness`) | 219 |
+| 19 | characteristic `subtype:Vehicle` | 182 |
+| 20 | capability `cap.indestructible` | 105 |
+
+Below the top 20: production `static.enchanted-creature-modifier` 76, capability `cap.hexproof-and-ward` 73, characteristic `card_type:Kindred` 73, characteristic `mana_cost` 26, characteristic `subtype:Fortification` 2.
+
+**`records_differ` list.** Empty.
+
+**`provider_only` list (112 cards, all Partial).** Every one is an exact-name provider card handed to entry 4a; none comes from the four pattern families or the basic lands: Adarkar Wastes, Ancient Den, Anguished Unmaking, Arcane Signet, Azorius Signet, Blood Crypt, Bojuka Bog, Boros Signet, Breeding Pool, Cascade Bluffs, Caves of Koilos, Chain Reaction, Clifftop Retreat, Command Tower, Counterspell, Desolate Mire, Dimir Signet, Divination, Eclipsed Steppe, Elvish Mystic, Enthusiastic Mechanaut, Etherium Sculptor, Exotic Orchard, Fabled Passage, Fellwar Stone, Festering Thicket, Fetid Heath, Flooded Grove, Flooded Strand, Fracture, Fumigate, Glacial Fortress, Godless Shrine, Golgari Signet, Great Furnace, Gruul Signet, Hallowed Fountain, Haunted Mire, Hinterland Harbor, Infernal Grasp, Isolated Chapel, Izzet Signet, Lightning Bolt, Llanowar Wastes, Murder, Nature's Lore, Necroblossom Snarl, Night's Whisper, Orzhov Signet, Overflowing Basin, Overgrown Tomb, Quandrix Campus, Radiant Summit, Rain-Slicked Copse, Rakdos Signet, Raugrin Triome, Razortide Bridge, Reliquary Tower, Rugged Prairie, Rustvale Bridge, Sacred Foundry, Sakura-Tribe Elder, Seat of the Synod, Secret Rendezvous, Selesnya Signet, Shineshadow Snarl, Silverbluff Bridge, Silverquill Campus, Simic Signet, Sodden Verdure, Sol Ring, Steam Vents, Stomping Ground, Stormcarved Coast, Stroke of Genius, Sulfur Falls, Sundown Pass, Sunlit Marsh, Swords to Plowshares, Talisman of Hierarchy, Tangled Islet, Temple Garden, Temple of Enlightenment, Temple of Epiphany, Temple of Malady, Temple of Mystery, Temple of Silence, Temple of Triumph, Temple of the False God, Terramorphic Expanse, Thought Vessel, Three Visits, Transcendent Envoy, Tree of Tales, Turbulent Fen, Turbulent Moor, Turbulent Steppe, Turbulent Wilderness, Twilight Mire, Umbral Expanse, Unwinding Clock, Vault of Whispers, Vernal Fen, Vineglimmer Snarl, Viridescent Bog, Voltaic Key, War Room, Watery Grave, Winds of Rath, Witherbloom Campus, Woodland Cemetery, Yavimaya Coast.
+
+**`compiler_only` list (17 cards).** Keyword-plus-draw creatures, Auras whose reminder text breaks the provider pattern, and one reminder-only creature: Carven Caryatid, Cloudkin Seer, Enfeeblement, Gryff Vanguard, Icehide Golem, Jungle Barrier, Mantle of Webs, Marked by Honor, Messenger Falcons, Muse Drake, Riot Spikes, Skyscanner, Tome Raider, Vigilance, Wall of Blossoms, Wall of Omens, Web.
+
+**The 48 walk-fixture cards** (`tests/Fixtures/playtest/walks/cards.json`).
+
+| Cards | Outcome | Tier | Comparison | Blockers |
+| --- | --- | --- | --- | --- |
+| Plains, Island, Swamp, Mountain, Forest, Grizzly Bears | `complete` | `covered` | `same` | None |
+| Breeding Pool, Stomping Ground, Hallowed Fountain, Blood Crypt, Vineglimmer Snarl, Shineshadow Snarl, Bojuka Bog, Terramorphic Expanse, Command Tower | `partial` | `not_supported` | `provider_only` | `characteristic_not_modeled` (`card_type:Land`), `unmapped_span` |
+| Temple of Enlightenment, Temple of Malady, Rain-Slicked Copse, Quandrix Campus | `partial` | `not_supported` | `provider_only` | `characteristic_not_modeled` (`card_type:Land`), `keyword_facts_mismatch`, `unmapped_span` |
+| Sol Ring, Arcane Signet, Fellwar Stone, Voltaic Key, Elvish Mystic, Divination, Lightning Bolt, Murder, Counterspell, Night's Whisper, Stroke of Genius, Swords to Plowshares, Infernal Grasp, Nature's Lore | `partial` | `not_supported` | `provider_only` | `unmapped_span` |
+| Verdant Mantle, Archive Courier, Skyline Gull, Simic Envoy, Thornback Grazer, Kelp Strider, Gruul Envoy, Cinder Hound, Ridge Boar, Azorius Envoy, Lantern Warden, Harbor Sentinel, Rakdos Envoy, Gravel Ghoul, Ember Imp | Not in the seed | | | Fixture-only cards with no Oracle card, so the manifest has no row |
+
+**Manifest size.** 18,247,346 bytes (5.7 MB gzipped), 33,490 lines: the header and 33,489 face rows. Decision 12 estimated about 200 bytes a row and about 7 MB; the measured average is about 545 bytes, because each row carries the three 64-character digests and the card-level fields Decision 12 names. The rows still change only with a card's text, outcome, tree, tier, or comparison.
+
+**Wall times (Release).**
+- `SupportManifestTests`: the shared regeneration takes 4.1 s, and the class runs in 9.1 s of real time, well under the 120-second flag of Decision 17.
+- Generated scenarios: the 609 Complete cards, two runs each, take 1.2 s.
+- Full backend run after slice E: `dotnet test --solution src/backend/Grimoire.slnx -c Release --no-build` took 396 seconds of wall time (5,750 tests, 5 skipped), against task 2.5's 450 seconds: rules library tests 66 seconds (52 before), server tests 6 seconds, and server integration tests 6 minutes 35 seconds, which run in parallel with the others and set the total. The one-minute load average went from 3.6 to 7.5 on a shared machine. The rules library's 14 extra seconds include the manifest regeneration; the shorter total comes from the integration tests, which this change does not touch, so the difference is machine noise rather than a gain. Task 8.1 adds the CI figures.
+
+**Validation (task 7.5).** `pnpm validate` passed in 10 minutes: format, build, frontend checks, the stack script tests, the image build, and the validate stack's clean start, `verify`, restart gates, and stop. `verify` hashes every file of the image's seed copy, so it accepts the manifest as one more committed seed file. The first run found two defects, both fixed in slice E with no effect on compile output, so the manifest was not redrawn: the stack script test that pins the seed directory's file list now names `rules_support_manifest.jsonl`, and `GeneratedScenario.cs` from slice D had its imports reordered by `dotnet format`. The catalog seed tests and the 1,046 rules library tests (5 explicit performance tests skipped) passed in the same run; the slice E review fixes then added 2 tests, and the rules library run after them gave 1,048 tests, 1,043 passed and 5 skipped. The wall-time and full-run counts above were taken before those fixes.
+
+### Checkpoint 2 Lists (Task 7.7)
+
+**No-capability blockers, with the cards otherwise Complete.** A card counts when its only reasons are `characteristic_not_modeled` with no capability; in every case the blocker below was the card's sole reason.
+
+| Blocker | Cards Blocked | Otherwise Complete |
+| --- | --- | --- |
+| `supertype:Legendary` | 4,178 | 26 |
+| `card_type:Land` | 1,119 | 11 |
+| `subtype:Vehicle` | 182 | 0 |
+| `card_type:Kindred` | 73 | 0 |
+| `mana_cost` | 26 | 0 |
+| `subtype:Fortification` | 2 | 0 |
+
+**D5 comparison.** The 549 cards of the staple map and the deck map, plus the 11 milestone-deck cards in neither map, are all in the Commander-legal seed. 547 of the mapped cards have an unmapped line or failed, so only two are compared, and both agree:
+
+| Card | Outcome | Parser-Derived Blocking Capabilities | D5 `requires` | Difference |
+| --- | --- | --- | --- | --- |
+| Baleful Strix | `partial` | `cap.deathtouch` | `cap.deathtouch` | None |
+| Vampire Nighthawk | `partial` | `cap.deathtouch`, `cap.lifelink` | `cap.deathtouch`, `cap.lifelink` | None |
+
+Of the 11 milestone-deck cards in neither map, the five basic lands compile Complete with no blocking capability, and the other six have an unmapped line.
+
+### Decision 17 Evidence Items (Task 7.9)
+
+1. **Estimate.** 13.
+2. **Actual in hindsight.** 13. Commits: the checkpoint 1 record (`b28904ef`), slices A to D (`e3038f6f`, `900a1bec`, `75f78b7f`, `8e1e1017`), slice E, then the closeout and the archive; task 8.3 gives the final count.
+3. **Capabilities.** None added, split, or found unneeded. The no-capability blockers are the six characteristics of the checkpoint 2 lists above; `supertype:Legendary` (26 otherwise Complete cards) and `card_type:Land` (11) are the only ones that hold back a card that is otherwise Complete.
+4. **D5 and deck-map corrections.** None at checkpoint 1 (task 2.3). The D5 comparison of task 7.7 found no difference for the two comparable cards and goes to checkpoint 2.
+5. **Staples and decks, predicted against actual.** Predicted: 82 unlocked, no deck, and no support change. Actual: no support change and no deck, since a tier is recorded and never granted. None of the 300 D5 staples reaches `covered`: 299 have an unmapped line or failed, and Baleful Strix is blocked by `cap.deathtouch`. The four milestone decks have 3, 3, 5, and 4 cards in `covered`, all basic lands, against 92, 88, 87, and 83 distinct cards. The 82 unlocks are therefore not realized by this change alone; checkpoint 2 should restate the figure for entry 4a.
+6. **Performance.** The explicit performance command, with a one-minute load average of 5.8 to 6.0 on a shared machine: NewGame with four 100-card seats p95 0.93 ms against 25 ms; a decision step p95 4.13 ms against 5 ms (1.2x headroom, as before this change, which touches no engine code); replay of 1,000 actions max 9.36 ms against 2,000 ms. `SupportManifestTests` regenerates in 4.1 s and runs in 9.1 s; the generated scenarios take 1.2 s for the 609 Complete cards.
+7. **Templates, samples, and would-be Covered counts.** The four productions (`keyword.list`, `keyword.enchant-creature`, `static.enchanted-creature-modifier`, `triggered.self-enters-draw`) and three characteristic rules (`characteristic.creature-stats`, `characteristic.basic-land-mana`, `characteristic.permanent-card`) each have goldens and an engine template case. The [reviewed samples](samples/reviewed-samples.md) hold 820 cards with no misread. Would-be Covered: 593 cards; by template, `keyword.list` 210, `keyword.enchant-creature` 39, `static.enchanted-creature-modifier` 39, `triggered.self-enters-draw` 23, `characteristic.creature-stats` 542, `characteristic.basic-land-mana` 12, and `characteristic.permanent-card` 581.
+8. **Walks, AI, and fingerprints.** Unchanged. Since `289798bd` the change touches no file under the library's engine, capability, or snapshot code, the server, `tests/Fixtures/playtest/**`, or `PublicSurface.txt`; the 24 walks pass with their committed hashes, and the snapshot contract tests still read `rules-engine-2` and `initial-capabilities-v1`.

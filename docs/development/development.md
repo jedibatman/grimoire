@@ -139,6 +139,7 @@ dotnet run --project src/backend/Grimoire.Server --no-launch-profile -- \
 - It exits `0` once written, `1` on failure (event `1555`), and `2` for invalid arguments.
 - Write to a scratch directory. Replace the committed bundle under `src/catalog-seed/mtg` only in a deliberate, reviewed change, and only with the command's unedited output: the image, `verify`, and the performance corpus all read it.
 - The same change re-pins and regenerates the rules coverage tracking data, following the Seed Refresh steps in [`scripts/rules-coverage/README.md`](../../scripts/rules-coverage/README.md). Until it does, `pnpm check:rules-coverage` fails with `seed-mismatch`.
+- The same change regenerates the rules support manifest, `src/catalog-seed/mtg/rules_support_manifest.jsonl`, with the command in [Rules Library Tests](#rules-library-tests). Until it does, `SupportManifestTests.ManifestPinsTheCommittedSeed` fails with its seed-mismatch message.
 - This differs from the console's seed refresh, which reimports the committed bundle through the worker and writes no file.
 
 ### Performance, Evidence, And Coverage Tools
@@ -330,6 +331,18 @@ The engine behavior tests are indexed by Comprehensive Rules number. Each test u
 
 ```bash
 dotnet test --project tests/Grimoire.GameRules.Tests -c Release --filter-trait "Rule=704"
+```
+
+The Oracle-text compiler under `Compilation/` has a goldens file per grammar production or characteristic rule in `tests/Grimoire.GameRules.Tests/Compilation/Goldens`. After an intended change, rewrite the expected values, review the diff of the goldens files, and commit them:
+
+```bash
+GRIMOIRE_ORACLE_GOLDENS_WRITE=1 dotnet test --project tests/Grimoire.GameRules.Tests -c Release --filter-class Grimoire.GameRules.Tests.Compilation.Goldens.OracleGoldenTests
+```
+
+`SupportManifestTests` regenerates the committed support manifest from the committed seed once per run and fails with a seed-mismatch message when the seed digests differ from its header, a version-mismatch message when the parser version or grammar digest differs, and otherwise a summary of the changed rows by kind. To accept a change, run the following, review the printed summary and the diff, and commit the manifest. The writer refuses when a card's outcome or tree changed for an unchanged input while the parser version and grammar digest are unchanged, so a change to compile output also bumps `OracleGrammar.ParserVersion` or changes the grammar.
+
+```bash
+GRIMOIRE_SUPPORT_MANIFEST_WRITE=1 dotnet test --project tests/Grimoire.GameRules.Tests -c Release --filter-class Grimoire.GameRules.Tests.Compilation.SupportManifestTests --show-live-output on --output detailed
 ```
 
 `AnchorCoverageTests` fails when an anchor of a capability that `scripts/rules-coverage/data/capability-taxonomy.json` marks present has no test declaring it or a rule beneath it, so a change that marks a capability present tags its tests in the same change. It lists the uncovered anchors of absent capabilities. To see that list and the index counts, run `--filter-namespace '*RuleIndex*' --show-live-output on --output detailed`. An explicit check compares the anchors and declared numbers with a rules file the owner downloaded; its procedure and command are in `scripts/rules-coverage/README.md`, "Local Rules Reference".

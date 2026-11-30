@@ -4,9 +4,9 @@ using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Capabilities;
 using Grimoire.GameRules.Compilation;
 using Grimoire.GameRules.Engine;
-using Grimoire.GameRules.Tests.Support;
 using Grimoire.GameRules.Tests.Engine.Mana;
 using Grimoire.GameRules.Tests.Engine.Turn;
+using Grimoire.GameRules.Tests.Support;
 
 namespace Grimoire.GameRules.Tests.Compilation;
 

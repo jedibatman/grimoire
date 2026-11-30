@@ -1909,6 +1909,7 @@ describe('catalog-bootstrap', () => {
     assert.deepEqual([...hashSeedDirectory(join(repositoryRoot, SEED_DIRECTORY)).keys()].sort(), [
       'default_cards_seed.json.gz',
       SEED_MANIFEST,
+      'rules_support_manifest.jsonl',
       'sets_seed.json',
       'symbology_seed.json',
     ])

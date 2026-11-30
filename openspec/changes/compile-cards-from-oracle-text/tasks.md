@@ -69,10 +69,10 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md` by norma
 
 ## 7. Slice E: Support Manifest, Documentation, Evidence
 
-- [ ] 7.1 Add the manifest builder, its canonical JSON Lines writer, `SupportManifestTests` with the three checks and their messages, the shared one-per-run regeneration, the writer guard of design Decision 9 keyed on the input digest, and the summary (design Decision 12). Add tests over a small synthetic seed that produce the seed-mismatch, version-mismatch, and writer-guard failures, and one where changed keywords with unchanged text regenerate without a guard failure. Task 7.3 switches task 3.3's count test to the header's `cards` count
-- [ ] 7.2 Confirm `CodeSetCatalog.KnownUnproduced` is empty again and every member of both reason sets has a library emission site and a producing test
-- [ ] 7.3 Regenerate the manifest without committing it. Draw the samples of design Decision 13 from it for the four productions and three rules, run an independent review lane over them, and record each table with verdicts. If a misread is found, fix it, regenerate, and redraw and rereview. Then regenerate `src/catalog-seed/mtg/rules_support_manifest.jsonl` twice, confirm the bytes are identical, switch task 3.3's count test to the header's `cards` count, and stage both; it is committed with slice E at task 7.9
-- [ ] 7.4 Record the catalog-wide evidence in design Implementation Evidence (design Decision 17):
+- [x] 7.1 Add the manifest builder, its canonical JSON Lines writer, `SupportManifestTests` with the three checks and their messages, the shared one-per-run regeneration, the writer guard of design Decision 9 keyed on the input digest, and the summary (design Decision 12). Add tests over a small synthetic seed that produce the seed-mismatch, version-mismatch, and writer-guard failures, and one where changed keywords with unchanged text regenerate without a guard failure. Task 7.3 switches task 3.3's count test to the header's `cards` count
+- [x] 7.2 Confirm `CodeSetCatalog.KnownUnproduced` is empty again and every member of both reason sets has a library emission site and a producing test
+- [x] 7.3 Regenerate the manifest without committing it. Draw the samples of design Decision 13 from it for the four productions and three rules, run an independent review lane over them, and record each table with verdicts. If a misread is found, fix it, regenerate, and redraw and rereview. Then regenerate `src/catalog-seed/mtg/rules_support_manifest.jsonl` twice, confirm the bytes are identical, switch task 3.3's count test to the header's `cards` count, and stage both; it is committed with slice E at task 7.9
+- [x] 7.4 Record the catalog-wide evidence in design Implementation Evidence (design Decision 17):
   - outcome, tier, and comparison counts;
   - the top 20 blockers;
   - the full `records_differ` and `provider_only` lists;
@@ -80,13 +80,13 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md` by norma
   - manifest size and row count;
   - the Release wall time of `SupportManifestTests` and of the scenarios;
   - the local Release wall time of the full backend test run after slice E, against task 2.5's figure (task 8.1 adds the CI figures)
-- [ ] 7.5 Run `pnpm validate`, including the stack tests, `verify`'s seed-directory hash in the validate stack, and the catalog seed tests, and confirm they accept the extra file. Confirm the 24 walks, snapshot contract tests, and `PublicSurface.txt` are unchanged. If a fix is needed after task 7.3, redo tasks 7.3 to 7.5
-- [ ] 7.6 Run the explicit performance command and record p95 values with machine load
-- [ ] 7.7 Record two lists in Implementation Evidence for checkpoint 2:
+- [x] 7.5 Run `pnpm validate`, including the stack tests, `verify`'s seed-directory hash in the validate stack, and the catalog seed tests, and confirm they accept the extra file. Confirm the 24 walks, snapshot contract tests, and `PublicSurface.txt` are unchanged. If a fix is needed after task 7.3, redo tasks 7.3 to 7.5
+- [x] 7.6 Run the explicit performance command and record p95 values with machine load
+- [x] 7.7 Record two lists in Implementation Evidence for checkpoint 2:
   - for each no-capability blocker, the number of cards that are otherwise Complete;
   - for every D5 staple and milestone-deck card with no unmapped line, its parser-derived blocking capabilities against D5's `requires`, with differences listed
-- [ ] 7.8 Update the rules-library paragraph of `docs/architecture.md` (the compiler in shadow mode, the manifest, and that nothing grants support), and its `src/catalog-seed/mtg` line, which now also holds the derived manifest. Update `docs/development/development.md`: the goldens and manifest regeneration commands, and a step in Regenerating The Seed Bundle to regenerate the manifest after replacing the bundle
-- [ ] 7.9 Fill the eight evidence items of design Decision 17. Run `pnpm check:naming` and `pnpm run check:openspec`. Get an independent implementation review of slice E, fix and rereview, and commit
+- [x] 7.8 Update the rules-library paragraph of `docs/architecture.md` (the compiler in shadow mode, the manifest, and that nothing grants support), and its `src/catalog-seed/mtg` line, which now also holds the derived manifest. Update `docs/development/development.md`: the goldens and manifest regeneration commands, and a step in Regenerating The Seed Bundle to regenerate the manifest after replacing the bundle
+- [x] 7.9 Fill the eight evidence items of design Decision 17. Run `pnpm check:naming` and `pnpm run check:openspec`. Get an independent implementation review of slice E, fix and rereview, and commit
 
 ## 8. Implementation Closeout
 

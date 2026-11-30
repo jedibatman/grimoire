@@ -71,6 +71,13 @@ public sealed class OracleGoldenTests
 
     [Theory]
     [MemberData(nameof(Rules))]
+    public void TheSharedGoldensCheckPassesForEachRule(string ruleId) => Assert.True(GoldensPass(ruleId), ruleId);
+
+    [Fact]
+    public void TheSharedGoldensCheckFailsForAnUnknownRule() => Assert.False(GoldensPass("keyword.unknown"));
+
+    [Theory]
+    [MemberData(nameof(Rules))]
     public void EachGoldensFileHasThreeAcceptedSeedCasesAndANearMiss(string ruleId)
     {
         var cases = JsonNode.Parse(File.ReadAllText(Path.Combine(GoldensDirectory, ruleId + ".json")))!["cases"]!.AsArray();
@@ -122,6 +129,26 @@ public sealed class OracleGoldenTests
                     stored => OracleTokens.SameText(stored.Tokens, line.Tokens));
             }
         }
+    }
+
+    /// <summary>
+    /// Whether the rule's goldens file exists and passes: every case compiles to its expected value,
+    /// with at least three accepted seed cases and a near miss. The support manifest calls this, so a
+    /// tier follows the goldens the tests check.
+    /// </summary>
+    internal static bool GoldensPass(string ruleId)
+    {
+        var rule = OracleGrammar.Starter.Rule(ruleId);
+        var path = Path.Combine(GoldensDirectory, ruleId + ".json");
+        if (rule is null || !File.Exists(path))
+        {
+            return false;
+        }
+
+        var cases = JsonNode.Parse(File.ReadAllText(path))!["cases"]!.AsArray();
+        return cases.Count(static golden => (string?)golden!["source"] != SyntheticSource && golden["expected"] is JsonObject) >= 3 &&
+            cases.Any(static golden => golden!["expected"] is JsonValue value && (string?)value == Rejected) &&
+            cases.All(golden => JsonNode.DeepEquals(golden!["expected"], Evaluate(rule, golden)));
     }
 
     /// <summary>A production case's node and line reasons, a characteristic case's results, or <c>rejected</c>.</summary>

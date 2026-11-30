@@ -63,8 +63,8 @@ public sealed class CatalogSeedReaderTests
     {
         var cards = CatalogSeedReader.CommittedCommanderLegalCards;
 
-        // Task 7.3 switches this pin to the committed support manifest header's card count.
-        Assert.Equal(32_643, cards.Length);
+        // The committed support manifest pins the count its regeneration saw.
+        Assert.Equal(SupportManifest.Parse(File.ReadAllText(SupportManifest.ManifestPath)).Header.Cards, cards.Length);
     }
 
     /// <summary>The facts as JSON, with legalities in ordinal key order.</summary>
