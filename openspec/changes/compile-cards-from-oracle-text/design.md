@@ -76,7 +76,7 @@ The compiler's input is a card's `CatalogCardFacts`. It derives the snapshot the
    - `other`: any remaining character that is not a control character, such as a no-break space, a combining mark, or `½`, one token per character. No production accepts it, so its line stays unmapped;
    - `line_break`.
 
-   Only a control character other than a line break or tab, an unbalanced or nested parenthesis, or an unbalanced or nested brace fails the face (`malformed_text`). That admits every character in Commander-legal text (rechecked 2026-11-30), including what an ASCII-only class set would fail: loyalty costs such as `[−2]` and `+1:`, "and/or", unsigned power and toughness such as `2/2`, possessives after a name, `!`, `?`, `|`, accented names, and the superscript digits of one card, which are `other` tokens. Matching compares `ToLowerInvariant` forms. No regular expression is used.
+   Only a control character other than a line break or tab, an unbalanced or nested parenthesis, or an unbalanced or nested brace, including a brace group that spans a line break or a parenthesis, fails the face (`malformed_text`). That admits every character in Commander-legal text (rechecked 2026-11-30), including what an ASCII-only class set would fail: loyalty costs such as `[−2]` and `+1:`, "and/or", unsigned power and toughness such as `2/2`, possessives after a name, `!`, `?`, `|`, and accented names. The one card with superscript digits prints them only in reminder text, which is removed, so today's seed has no `other` token; a synthetic test covers the class. Matching compares `ToLowerInvariant` forms. No regular expression is used.
 5. **Offsets.** The normalizer keeps a map from every token to its UTF-16 start and end in the face's stored text. Spans in the tree and the manifest use those offsets, which is what entry 5a's overlay needs.
 6. **Symbology.** Tokenization is lexical, so the library needs no symbol table. A test reads `src/catalog-seed/mtg/symbology_seed.json` and checks two things: every listed symbol tokenizes as one symbol token, and every symbol token found in Commander-legal Oracle text is listed. That is the "existing symbology" check without I/O in the library.
 
@@ -452,3 +452,9 @@ No further material feedback after round 4. Task 1.3 is complete. Two choices we
 ## Implementation Evidence
 
 Recorded by tasks 3 to 8.
+
+### Slice Reviews
+
+| Slice | Reviewer Lane | Material Findings | Minor Findings Taken |
+| --- | --- | --- | --- |
+| A | Independent implementation review (subagent), isolated copy of slice A: 917 rules tests and the server agreement test passed, fixture and expected facts rederived independently, all 33,489 Commander-legal faces probed | None | Surrogate pairs stay one `other` token; a `pt_change` next to a `/` is not one; a self name joined to a word by a hyphen or apostrophe is not a self reference; a brace group holding a line break or parenthesis is malformed; the seed reader skips an empty `oracle_id`; Decision 3's superscript claim corrected; offset tests after reminder text and for self tokens. Left as is: reminder text removed inside a word joins it (no seed case), and the zero-width line-break token sits at the next line's start |

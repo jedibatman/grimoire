@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Reflection;
 using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Capabilities;
+using Grimoire.GameRules.Compilation;
 using Grimoire.GameRules.Engine;
 using Grimoire.GameRules.Scenarios;
 
@@ -22,7 +23,7 @@ internal sealed record CodeSet(Type Holder, ImmutableSortedSet<string> All, stri
             .Select(static field => KeyValuePair.Create(field.Name, (string)field.GetRawConstantValue()!)));
 }
 
-/// <summary>The five closed sets the code-set checks cover.</summary>
+/// <summary>The seven closed sets the code-set checks cover.</summary>
 internal static class CodeSetCatalog
 {
     public static CodeSet RulesErrors { get; } = new(typeof(RulesErrorCodes), RulesErrorCodes.All, "Engine/RulesErrorCodes.cs");
@@ -37,7 +38,14 @@ internal static class CodeSetCatalog
 
     public static CodeSet ScenarioErrors { get; } = new(typeof(ScenarioErrorCodes), ScenarioErrorCodes.All, "Scenarios/ScenarioError.cs");
 
-    public static ImmutableArray<CodeSet> All { get; } = [RulesErrors, SchemaErrors, DeferredReasons, UnsupportedReasons, ScenarioErrors];
+    public static CodeSet CompilationReasonCodes { get; } =
+        new(typeof(CompilationReasons), CompilationReasons.All, "Compilation/CompilationReasons.cs");
+
+    public static CodeSet SupportTierReasonCodes { get; } =
+        new(typeof(SupportTierReasons), SupportTierReasons.All, "Compilation/SupportTierReasons.cs");
+
+    public static ImmutableArray<CodeSet> All { get; } =
+        [RulesErrors, SchemaErrors, DeferredReasons, UnsupportedReasons, ScenarioErrors, CompilationReasonCodes, SupportTierReasonCodes];
 
     /// <summary>
     /// Codes that nothing in the library produces any more, so no test can. Each entry names its
@@ -45,7 +53,31 @@ internal static class CodeSetCatalog
     /// set, still unreferenced), so the list empties when the codes are removed.
     /// </summary>
     public static ImmutableArray<(CodeSet Set, string Constant)> KnownUnproduced { get; } =
-    [];
+    [
+        // compile-cards-from-oracle-text stages its two sets: each slice removes the entries it produces.
+        // Slice B (matcher and round trip).
+        (CompilationReasonCodes, nameof(CompilationReasons.UnmappedSpan)),
+        (CompilationReasonCodes, nameof(CompilationReasons.AmbiguousProduction)),
+        (CompilationReasonCodes, nameof(CompilationReasons.NotLowerable)),
+        (CompilationReasonCodes, nameof(CompilationReasons.RoundTripMismatch)),
+
+        // Slice C (characteristics, lowering, and outcomes).
+        (CompilationReasonCodes, nameof(CompilationReasons.UnsupportedLayout)),
+        (CompilationReasonCodes, nameof(CompilationReasons.CatalogFactsInsufficient)),
+        (CompilationReasonCodes, nameof(CompilationReasons.CharacteristicNotModeled)),
+        (CompilationReasonCodes, nameof(CompilationReasons.KeywordFactsMismatch)),
+        (CompilationReasonCodes, nameof(CompilationReasons.LoweringRejected)),
+
+        // Slice D (support tiers).
+        (SupportTierReasonCodes, nameof(SupportTierReasons.NotComplete)),
+        (SupportTierReasonCodes, nameof(SupportTierReasons.TemplateUntested)),
+        (SupportTierReasonCodes, nameof(SupportTierReasons.ScenarioCostUnpayable)),
+        (SupportTierReasonCodes, nameof(SupportTierReasons.ScenarioActionUnavailable)),
+        (SupportTierReasonCodes, nameof(SupportTierReasons.ScenarioRulesError)),
+        (SupportTierReasonCodes, nameof(SupportTierReasons.ScenarioEffectDeferred)),
+        (SupportTierReasonCodes, nameof(SupportTierReasons.ScenarioProbeUnobserved)),
+        (SupportTierReasonCodes, nameof(SupportTierReasons.ScenarioNondeterministic)),
+    ];
 
     public static bool IsKnownUnproduced(CodeSet set, string constant) =>
         KnownUnproduced.Any(entry => entry.Set == set && entry.Constant == constant);
