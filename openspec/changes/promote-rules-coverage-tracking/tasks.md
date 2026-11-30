@@ -2,7 +2,7 @@
 - The work paused on 2026-11-27 and resumed today.
 - Plan review ran three rounds (design Plan Review Evidence): two material and six minor findings in round 1, one material and four minor in round 2, and a round-3 closeout with no material findings. Every finding was accepted and fixed.
 - Tasks 1.1 to 1.3 are done.
-- **Next step:** apply slice A (task 2.1). Changes apply one at a time in roadmap order, and this change is first.
+- **Apply:** started 2026-11-30. Slice A is done; next is slice B (task 3.1).
 
 Status: drafted 2026-11-27 on branch `claude/busy-matsumoto-41cc8d`. Plan review is recorded in design Plan Review Evidence. Apply waits on task 1.4. One contributor works at a time, and the orchestrator commits (design Decision 10).
 
@@ -24,11 +24,11 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md`. The arc
 
 ## 2. Slice A: Promote The Tool And Data Unchanged
 
-- [ ] 2.1 Copy `analysis/tools/staple-coverage.mjs` to `scripts/rules-coverage/staple-coverage.mjs`, and the eight data files plus `inputs.json` to `scripts/rules-coverage/data/` (design Decision 1). Check each copy's SHA-256 against the archived file, and the six pinned inputs against `inputs.json` `digests`
-- [ ] 2.2 Edit `data/inputs.json` `coverageReport.path` to the `.tmp/rules-coverage/` note, and confirm the file is still in `stableStringify` form
-- [ ] 2.3 Add `scripts/rules-coverage/**` to `scripts/naming/terms.json` `rulesPaths.paths`, and run `pnpm check:naming`
-- [ ] 2.4 Run `rank` and `deck` from the new home with explicit arguments, twice each, into a scratch directory. Record in design Implementation Evidence that the outputs are `fe3544cc…` and `ee5d5676…` both times
-- [ ] 2.5 Confirm `git status` shows no change under the archive, then commit slice A
+- [x] 2.1 Copy `analysis/tools/staple-coverage.mjs` to `scripts/rules-coverage/staple-coverage.mjs`, and the eight data files plus `inputs.json` to `scripts/rules-coverage/data/` (design Decision 1). Check each copy's SHA-256 against the archived file, and the six pinned inputs against `inputs.json` `digests`
+- [x] 2.2 Edit `data/inputs.json` `coverageReport.path` to the `.tmp/rules-coverage/` note, and confirm the file is still in `stableStringify` form
+- [x] 2.3 Add `scripts/rules-coverage/**` to `scripts/naming/terms.json` `rulesPaths.paths`, and run `pnpm check:naming`
+- [x] 2.4 Run `rank` and `deck` from the new home with explicit arguments, twice each, into a scratch directory. Record in design Implementation Evidence that the outputs are `fe3544cc…` and `ee5d5676…` both times
+- [x] 2.5 Confirm `git status` shows no change under the archive, then commit slice A
 
 ## 3. Slice B: Maintain The Tool
 

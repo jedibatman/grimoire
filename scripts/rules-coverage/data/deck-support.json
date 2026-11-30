@@ -1,0 +1,3321 @@
+{
+  "capabilityVersion": "initial-capabilities-v1",
+  "cards": [
+    {
+      "name": "Kindred Discovery",
+      "oracleId": "005ee549-1bf5-478f-bc3f-3e791bd7eecf",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "replacement_or_prevention",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Talisman of Progress",
+      "oracleId": "00e35322-1a9a-41e3-9ce1-359c8eaa3bc7",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Urborg Volcano",
+      "oracleId": "018129dd-f578-4fc9-b6f8-b13ed0c75a8d",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "New Blood",
+      "oracleId": "021d654e-b731-40d0-a18e-eaff43f9fdb9",
+      "requirementCodes": [
+        "capability_not_authored",
+        "cost_modification",
+        "replacement_or_prevention",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Mirrorweave",
+      "oracleId": "026b7221-0caf-4c8b-8c1b-e7de836797b7",
+      "requirementCodes": [
+        "capability_not_authored",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Glacial Fortress",
+      "oracleId": "027dd013-baa7-4111-b3c9-f4d1414e9c45",
+      "status": "supported"
+    },
+    {
+      "name": "Bojuka Bog",
+      "oracleId": "04b7362d-0490-4cb0-b5d7-2a7732f659ce",
+      "status": "supported"
+    },
+    {
+      "name": "Utvara Hellkite",
+      "oracleId": "05a6a571-643e-429e-8e5c-1c3f8b0dc746",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Tithe Drinker",
+      "oracleId": "06b1fd96-a3ad-4ebd-9ea4-b3cfb4c9c43d",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Command Tower",
+      "oracleId": "0895c9b7-ae7d-4bb3-af17-3b75deb50a25",
+      "status": "supported"
+    },
+    {
+      "name": "Rakdos Carnarium",
+      "oracleId": "0a023964-2905-4928-9c3e-dc63e6ebd218",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Scourge of Valkas",
+      "oracleId": "0a147009-a57c-4ac1-ab81-d8bd8b737631",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "keyword_ability",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Sungrass Prairie",
+      "oracleId": "0a28dff0-2bd6-4105-b73a-b6c4735833fd",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Idyllic Beachfront",
+      "oracleId": "0aea7e5d-40d7-46c7-a8a6-479cb8061e49",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Commander's Sphere",
+      "oracleId": "0b67c4e2-f88b-4e01-85a1-9d5f5b8db13b",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "mana_ability",
+        "sacrifice"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Lingering Souls",
+      "oracleId": "0b8c3337-04dd-4798-8203-6d8b8cfb936b",
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "token_creation"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Arcane Signet",
+      "oracleId": "0bc7f093-bef0-4f1a-852c-4b75ebf54838",
+      "status": "supported"
+    },
+    {
+      "name": "Anowon, the Ruin Sage",
+      "oracleId": "0c201f79-9eca-48c8-88ba-a20fa6918a07",
+      "requirementCodes": [
+        "capability_not_authored",
+        "sacrifice",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Crucible of Fire",
+      "oracleId": "0c572396-4e53-4c86-9b04-f41341dcea05",
+      "requirementCodes": [
+        "capability_not_authored",
+        "static_modifier"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Observed Stasis",
+      "oracleId": "0c729806-3a23-491e-847f-23a394d27291",
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "card_draw",
+        "keyword_ability",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Teferi's Protection",
+      "oracleId": "0d4ecdb1-ec90-497f-a7a4-1c68092b8757",
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Dreamstone Hedron",
+      "oracleId": "0e2575be-c596-4c8c-bf07-7941ca065721",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "sacrifice"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Festercreep",
+      "oracleId": "0f7f841a-1913-4396-9c94-bbd49dfdb9d1",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "static_modifier"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Murderous Rider // Swift End",
+      "oracleId": "1080c5b5-6651-4c6a-93e6-099fbe389e26",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "life_gain_loss",
+        "multi_face_card",
+        "removal_effect",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Vulturous Zombie",
+      "oracleId": "11a28f60-2456-4ed5-b1cc-03c395f55e59",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "graveyard_interaction",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Disdainful Stroke",
+      "oracleId": "11e02134-7b1a-46a4-a89e-7539dd1efada",
+      "requirementCodes": [
+        "capability_not_authored",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Dreadship Reef",
+      "oracleId": "130a8cf5-1354-4d17-91c8-c073642eb3db",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "mana_ability",
+        "nonbasic_mana_source"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Wasitora, Nekoru Queen",
+      "oracleId": "13fc4168-fcc2-4011-804f-211d5d86b7dd",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "sacrifice",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Duneblast",
+      "oracleId": "14104a52-c4e8-4755-8196-7fa5c5a35f36",
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Fractured Identity",
+      "oracleId": "1515b0c2-1b55-4cd4-ad81-fb6b1f3e8188",
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting",
+        "token_creation"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Kodama's Reach",
+      "oracleId": "1593ea18-2f2f-4ab4-83fb-6ccc0bec8a90",
+      "requirementCodes": [
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Azorius Chancery",
+      "oracleId": "189fc8f4-17ac-4f1d-82c8-8401445bdaf4",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Juniper Order Ranger",
+      "oracleId": "18ca77c9-e7d2-4afc-a72b-98772578fad7",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Golgari Rot Farm",
+      "oracleId": "1b301478-b14f-4ef8-94e6-9647d582eabe",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Astral Cornucopia",
+      "oracleId": "1bc42024-52da-4d93-8b47-544f0a4a72a1",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "mana_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Terramorphic Expanse",
+      "oracleId": "1bd3e453-aa21-4ee6-95c2-d6d920ee8e7a",
+      "status": "supported"
+    },
+    {
+      "name": "Reveillark",
+      "oracleId": "1be13ede-98f8-497e-800c-03e5802932b3",
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "keyword_ability",
+        "sacrifice",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Territorial Hellkite",
+      "oracleId": "1c772df4-bd88-4f7e-853c-5dd06f4cf70e",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Golgari Signet",
+      "oracleId": "1cf51f50-24e4-48d0-95b3-1dad3ffa4bf5",
+      "status": "supported"
+    },
+    {
+      "name": "Mathas, Fiend Seeker",
+      "oracleId": "1e8d9d0c-185b-4149-9ec9-74a2f2fe8764",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "life_gain_loss",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Hypnotic Sprite // Mesmeric Glare",
+      "oracleId": "1f9efad1-9f51-47aa-a5a7-9c8103435a01",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "multi_face_card",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Fell the Mighty",
+      "oracleId": "1fbb2a7c-8093-4729-b8fe-cf032d99470f",
+      "requirementCodes": [
+        "capability_not_authored",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Scavenging Ooze",
+      "oracleId": "1ff25f67-36a7-4cfa-a2b1-2135b5b6fb67",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "graveyard_interaction",
+        "life_gain_loss",
+        "removal_effect",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Vivid Marsh",
+      "oracleId": "20b32052-f66f-4eb8-b56e-00d531907f19",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Black Market",
+      "oracleId": "21338b71-37f5-4121-9b84-565025ebcd17",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "mana_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Summon: Good King Mog XII",
+      "oracleId": "2148820c-85b6-4598-adf2-10873001a779",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "replacement_or_prevention",
+        "sacrifice",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Monastery Siege",
+      "oracleId": "240a33a8-23a0-4cb2-a9fd-1a2a21966bb8",
+      "requirementCodes": [
+        "capability_not_authored",
+        "replacement_or_prevention",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Enduring Scalelord",
+      "oracleId": "270a21c1-4c44-46ef-8c4f-e08484f360e1",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Exotic Orchard",
+      "oracleId": "27b047e3-0d41-45e2-98e9-9391d7923a1e",
+      "status": "supported"
+    },
+    {
+      "name": "Ojutai, Soul of Winter",
+      "oracleId": "27d7f737-59a4-4948-9b2e-599ae848e054",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Damnable Pact",
+      "oracleId": "28dd0ae4-fc56-4abf-af24-6c6c8d0a10cd",
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Estinien Varlineau",
+      "oracleId": "29cf1dc2-3a6a-4a8b-8d61-4b6f0e74f271",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "counter_manipulation",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Seaside Citadel",
+      "oracleId": "2ae77795-6a80-498b-bf69-6fd612f601e4",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Circle of Power",
+      "oracleId": "2d41fd1f-4a98-45dd-a3c5-f7c5e0152109",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "life_gain_loss",
+        "static_modifier",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Vivid Creek",
+      "oracleId": "2da7c49f-cc1e-45d9-9cbf-067e92b0daef",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Jungle Shrine",
+      "oracleId": "2e69537c-c898-4e13-a72d-ce3957a90304",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Forgotten Ancient",
+      "oracleId": "2ef75cf3-30dc-4852-a6d1-1d6391fad022",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Go for the Throat",
+      "oracleId": "2f092562-9e17-43cd-aeb8-d0567f99363e",
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Vorel of the Hull Clade",
+      "oracleId": "3001f971-c4db-4176-89b5-e7f4a8890c0f",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "O-Kagachi, Vengeful Kami",
+      "oracleId": "300715a0-4f95-4212-9e13-558434c9d1a4",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "removal_effect",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Return to Dust",
+      "oracleId": "3029df1d-d02a-4fed-8ab4-000a2096f823",
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Blood Artist",
+      "oracleId": "310f141c-7f37-4729-aed6-dd9c09db448d",
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Wayfarer's Bauble",
+      "oracleId": "31f15274-301b-47c5-ba19-0ced04520878",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "sacrifice",
+        "search_library",
+        "shuffle_library"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Snuff Out",
+      "oracleId": "324824cb-f938-401c-b9b5-d8908b431ef0",
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Y'shtola, Night's Blessed",
+      "oracleId": "3268251a-8292-44f9-9267-c961b182f739",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "keyword_ability",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Blood Baron of Vizkopa",
+      "oracleId": "326adf88-3f6d-4bc2-aafa-dd55c6c95784",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "static_modifier"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Rakish Heir",
+      "oracleId": "3318c391-7aa1-4550-88a0-b29d8dca28b7",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Solidarity of Heroes",
+      "oracleId": "3319b2df-7354-44b5-afa1-b9bc4a577254",
+      "requirementCodes": [
+        "capability_not_authored",
+        "cost_modification",
+        "counter_manipulation",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Papalymo Totolymo",
+      "oracleId": "334e83cd-b513-4bd4-89a2-86875667e6c4",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "life_gain_loss",
+        "sacrifice",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Akoum Refuge",
+      "oracleId": "354fecd1-2371-49e3-81c6-7e47728dbb1f",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "life_gain_loss",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Rakdos Guildgate",
+      "oracleId": "361f534b-39d1-4421-b5a8-d3813c62f86d",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Rain of Thorns",
+      "oracleId": "363b0504-27bf-40df-96ec-9e3cb1e47588",
+      "requirementCodes": [
+        "capability_not_authored",
+        "modal_choice",
+        "removal_effect",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Falkenrath Noble",
+      "oracleId": "3739b179-bc81-4737-8376-66a57e16b942",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "life_gain_loss",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Baleful Strix",
+      "oracleId": "37688720-03de-4eca-a82d-a0afe8d58adc",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Fandaniel, Telophoroi Ascian",
+      "oracleId": "3909ff79-2103-407c-a812-a5a5a996fce2",
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "life_gain_loss",
+        "political_choice",
+        "sacrifice",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Armillary Sphere",
+      "oracleId": "3963140c-da67-43e6-9514-fe9dc0a43c4d",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "sacrifice",
+        "search_library",
+        "shuffle_library"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Underworld Connections",
+      "oracleId": "39c10798-9dfc-47a2-9da3-b4038509aebe",
+      "requirementCodes": [
+        "activated_ability",
+        "attachment",
+        "capability_not_authored",
+        "card_draw"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Rakdos Signet",
+      "oracleId": "3adb7681-977f-4a32-9ec8-51481b958268",
+      "status": "supported"
+    },
+    {
+      "name": "Merciless Eviction",
+      "oracleId": "3c8d4999-e18b-48d8-8ed9-f2feaa38300d",
+      "requirementCodes": [
+        "capability_not_authored",
+        "modal_choice"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Crimson Honor Guard",
+      "oracleId": "3e638aa1-31ff-4e57-9e4e-444211031eb5",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Reyhan, Last of the Abzan",
+      "oracleId": "3e7df01c-75af-440d-97fd-1b1b794281b9",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Ramos, Dragon Engine",
+      "oracleId": "3ed41d2d-211b-4013-8562-8c64d54cc43a",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "mana_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Desolate Mire",
+      "oracleId": "3edf9201-265f-4cd9-b27b-8073bf1a4cf2",
+      "status": "supported"
+    },
+    {
+      "name": "Citadel Siege",
+      "oracleId": "40f66e21-5b60-4e42-927d-65397e7ad544",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "replacement_or_prevention",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Boros Signet",
+      "oracleId": "41c84665-1f99-40ab-aaca-1188649eb263",
+      "status": "supported"
+    },
+    {
+      "name": "Edgar Markov",
+      "oracleId": "41e2790d-49f5-4e98-b8d9-04179f47f13a",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Murmuring Bosk",
+      "oracleId": "42b9d383-3fe2-4fc8-ab86-f80a288d502b",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Fetid Heath",
+      "oracleId": "42bf259d-4bb9-49c3-b4ec-223dca62f4d6",
+      "status": "supported"
+    },
+    {
+      "name": "Simic Signet",
+      "oracleId": "44503105-3e13-408d-a44f-37d503c61d72",
+      "status": "supported"
+    },
+    {
+      "name": "Hraesvelgr of the First Brood",
+      "oracleId": "44cbf70c-61cf-473e-901d-039956ced642",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "static_modifier",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Port Town",
+      "oracleId": "458d2b12-f578-4392-98d3-c3bc83f316c4",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Nomad Outpost",
+      "oracleId": "4619de7e-3d6e-4c6b-8e6e-e24db324839d",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Ancient Excavation",
+      "oracleId": "46db3dc2-9eb1-4be3-96f9-0013119fcd97",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Lyse Hext",
+      "oracleId": "47bce63e-8edb-43c1-b273-4b86da5c616b",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Darkwater Catacombs",
+      "oracleId": "4869a530-757f-4364-8d8e-4dc8001f433c",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Farseek",
+      "oracleId": "495e52e6-4c2b-4574-9474-eadbdcc8b4ac",
+      "requirementCodes": [
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Ishai, Ojutai Dragonspeaker",
+      "oracleId": "4aae7102-301a-429d-b169-4f462384d55d",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Alisaie Leveilleur",
+      "oracleId": "4bd1d079-314e-4fb5-9b43-c9c83e5528bc",
+      "requirementCodes": [
+        "capability_not_authored",
+        "cost_modification",
+        "shuffle_library",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Talisman of Dominance",
+      "oracleId": "4c0a0448-b9d6-43a0-8549-64066dac63f0",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Grip of Phyresis",
+      "oracleId": "4c95b2fe-d107-44f9-b877-8bd4799f5a65",
+      "requirementCodes": [
+        "capability_not_authored",
+        "targeting",
+        "token_creation"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Frontier Siege",
+      "oracleId": "4cfaa5cf-cc3d-49a7-9544-38a8bb7e9ec1",
+      "requirementCodes": [
+        "capability_not_authored",
+        "mana_ability",
+        "replacement_or_prevention",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Palace Siege",
+      "oracleId": "4d819d35-5cd3-48f1-a77a-b7c3ff82c62e",
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "life_gain_loss",
+        "replacement_or_prevention",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Relic of Legends",
+      "oracleId": "4d9554de-c005-41ab-a941-39328ebff9de",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Astrologian's Planisphere",
+      "oracleId": "4dcd0583-cee0-46a6-ba43-93bca5eb0428",
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Brave the Sands",
+      "oracleId": "4e89bd75-f59d-4f08-be51-5660fbbba3c2",
+      "requirementCodes": [
+        "capability_not_authored",
+        "static_modifier"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Crux of Fate",
+      "oracleId": "52a0dae4-2a95-487e-acd4-eabdb2d031e2",
+      "requirementCodes": [
+        "capability_not_authored",
+        "modal_choice"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Prairie Stream",
+      "oracleId": "5330e24a-8568-446e-840a-594cd08bd1bc",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Sandsteppe Citadel",
+      "oracleId": "544dbabd-cbfc-40da-a5ba-2fea9cddb453",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Krile Baldesion",
+      "oracleId": "546a217a-ac24-4fc0-97a8-424cfe1aafc0",
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "keyword_ability",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Authority of the Consuls",
+      "oracleId": "55f3c721-e13a-406e-bc8e-d6cdc91ac477",
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Sublime Epiphany",
+      "oracleId": "56148ae7-a9df-4771-8d53-d9ffb815c884",
+      "requirementCodes": [
+        "capability_not_authored",
+        "modal_choice",
+        "targeting",
+        "token_creation"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Skeletal Scrying",
+      "oracleId": "561c68d8-b727-48d8-a832-2e42d1345fac",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "cost_modification",
+        "graveyard_interaction",
+        "life_gain_loss",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Swamp",
+      "oracleId": "56719f6a-1a6c-4c0a-8d21-18f7d7350b68",
+      "status": "supported"
+    },
+    {
+      "name": "Licia, Sanguine Tribune",
+      "oracleId": "57170e91-6ebe-4b14-bf56-96d8cf6a4d03",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "cost_modification",
+        "counter_manipulation",
+        "keyword_ability",
+        "life_gain_loss"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Orzhov Guildgate",
+      "oracleId": "57b37df5-fee4-4720-931f-f0cb0a8b338c",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Champions from Beyond",
+      "oracleId": "57e4a1c0-4218-4a07-88e7-d6083884c2b6",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "static_modifier",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Cauldron of Souls",
+      "oracleId": "5811d905-cae5-4f92-a78e-abb43f8864a7",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Ash Barrens",
+      "oracleId": "58257464-278e-45fa-8e0b-bcd9a7500bc1",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "search_library",
+        "shuffle_library"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Painful Truths",
+      "oracleId": "58a2d15f-1b4b-4303-b524-8cc0d1b3e7d2",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "life_gain_loss"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Stromkirk Captain",
+      "oracleId": "599c3fd6-3309-4b5d-adec-9c4062848ad5",
+      "requirementCodes": [
+        "capability_not_authored",
+        "static_modifier"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Treasure Cruise",
+      "oracleId": "5b6bdf5a-2742-4851-92cd-a857a3852836",
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Read the Bones",
+      "oracleId": "5bf4d8d9-a2b2-4dba-ac05-9d4470a89db2",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "life_gain_loss"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Duelist's Heritage",
+      "oracleId": "5cdc4654-b8c5-4599-a1d2-9e9d5f6509cb",
+      "requirementCodes": [
+        "capability_not_authored",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Blind Obedience",
+      "oracleId": "5d998c09-7d89-4265-ada4-6d80cbf56dae",
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Ryusei, the Falling Star",
+      "oracleId": "5e99ba3b-dc2b-4c3c-84ce-228d4772cfee",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Crystalline Crawler",
+      "oracleId": "5ea3e672-ae14-49a4-badb-f713497dd126",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "mana_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Scavenger Grounds",
+      "oracleId": "5ece7d03-9ee7-4953-a06e-9d8e41874903",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "graveyard_interaction",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "sacrifice"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "White Auracite",
+      "oracleId": "6022608a-6cf2-45bd-adec-63211710a5ed",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "removal_effect",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Blue Mage's Cane",
+      "oracleId": "6290233b-b015-4909-8aba-bf8d65cc37b5",
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "graveyard_interaction",
+        "keyword_ability",
+        "static_modifier",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Tyrant's Familiar",
+      "oracleId": "63394e24-a456-4cc6-9885-8c62447b050a",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "static_modifier",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Emet-Selch of the Third Seat",
+      "oracleId": "634475d9-a1d7-4146-9a37-645d3d162af1",
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "life_gain_loss",
+        "replacement_or_prevention",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Vindicate",
+      "oracleId": "63c1ac21-e3d8-40c2-8c09-3f31c52992ef",
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Hermes, Overseer of Elpis",
+      "oracleId": "63e2cba7-ec1a-44bf-b915-d2ae75851430",
+      "requirementCodes": [
+        "capability_not_authored",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Bloodfell Caves",
+      "oracleId": "64e29bfc-9313-4e8c-808c-bc27f6b018a6",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "life_gain_loss",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Skullclamp",
+      "oracleId": "65986c1b-8e51-4604-b685-d82fa7d1263a",
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "card_draw",
+        "keyword_ability",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Drana, Kalastria Bloodchief",
+      "oracleId": "67391f99-739a-490a-ba16-7fa1d758ec34",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "keyword_ability",
+        "static_modifier",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Final Judgment",
+      "oracleId": "69ef9308-bc25-4f3c-a5fd-1ebaed6e4842",
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Dragonspeaker Shaman",
+      "oracleId": "6a29f36b-7911-4d84-a3ae-546b131d5159",
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Sol Ring",
+      "oracleId": "6ad8011d-3471-4369-9d68-b264cc027487",
+      "status": "supported"
+    },
+    {
+      "name": "Curse of Disturbance",
+      "oracleId": "6cbd36d9-de47-41b0-9ef4-a72ca01adccd",
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Curse of Vitality",
+      "oracleId": "6d2eb412-e09b-4ab3-8653-b458e9f38eff",
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Hildibrand Manderville // Gentleman's Rise",
+      "oracleId": "6df03db9-e4b3-4931-94e3-c582d2b04110",
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "multi_face_card",
+        "replacement_or_prevention",
+        "static_modifier",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Steel Hellkite",
+      "oracleId": "6e64f1e0-ddd6-4ee7-8797-086e234b02e8",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "keyword_ability",
+        "static_modifier"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Fist of Suns",
+      "oracleId": "6fd5e591-fae8-4128-a4d3-a848c8a8ffda",
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Vein Drinker",
+      "oracleId": "705d89f6-13a8-4f40-a01a-3d5d0ce4f34e",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "removal_effect",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Tataru Taru",
+      "oracleId": "70dd5013-f18f-4501-882f-70590c424e20",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "political_choice",
+        "targeting",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Void Rend",
+      "oracleId": "713f16db-95ec-479e-a48c-7a69f7668d7f",
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Crumbling Necropolis",
+      "oracleId": "7190debf-708b-4f41-9714-0d0a5bd5a74e",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Deathbringer Regent",
+      "oracleId": "71b5fdf2-4475-4102-85eb-9be164a9ae29",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Sanguine Bond",
+      "oracleId": "73089a39-a2f6-4aa2-a058-e6551475153d",
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Dromoka, the Eternal",
+      "oracleId": "73520b5a-3d55-40c9-af60-90fdd811934f",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Boros Guildgate",
+      "oracleId": "73c423b7-cab8-4e69-8070-9edbf96a6c2c",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Dancer's Chakrams",
+      "oracleId": "7465d02f-3eee-483c-8de3-404381aa21eb",
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "keyword_ability",
+        "static_modifier",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Skycloud Expanse",
+      "oracleId": "76f335d0-7f71-4b1a-b60d-73de954cbe2c",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Transpose",
+      "oracleId": "77d5f298-06b4-49d1-9b33-f1f176665ba2",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "life_gain_loss",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Kalonian Hydra",
+      "oracleId": "7bd36106-04fe-481f-b16e-e076dcbb183b",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Heirloom Blade",
+      "oracleId": "7c3a8766-e440-48c5-a561-197490efdba5",
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "keyword_ability",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Urianger Augurelt",
+      "oracleId": "7ca584e7-4621-4b4e-a381-a0051acbf66a",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Arcane Sanctum",
+      "oracleId": "7d7cf15c-06b9-4062-a1eb-32614c458a3b",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Isolated Chapel",
+      "oracleId": "7e5d9efe-48a9-434b-bb09-056e0e09cc9a",
+      "status": "supported"
+    },
+    {
+      "name": "Atraxa, Praetors' Voice",
+      "oracleId": "7e6b9b59-cd68-4e3c-827b-38833c92d6eb",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "proliferate",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Skeletal Vampire",
+      "oracleId": "7ed8a69b-fba0-4d4d-98b2-311a92373669",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "keyword_ability",
+        "sacrifice",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Exsanguinate",
+      "oracleId": "8164b1e8-3350-465e-8a17-75f57d326344",
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Drowned Catacomb",
+      "oracleId": "819fc966-434e-470f-91e9-a38df974ad17",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Archmage Emeritus",
+      "oracleId": "8305d576-21d8-4ce7-8eda-a7cd9793aca5",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Mystic Monastery",
+      "oracleId": "834b8f71-9a45-42ae-9e99-e749fa6fb45e",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Ambition's Cost",
+      "oracleId": "84de4fec-2f38-4293-93d3-b3882c5aac14",
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Underground River",
+      "oracleId": "857febd9-cdd7-4f8e-a852-d88084b0cfbc",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Broodmate Dragon",
+      "oracleId": "86529f12-6f0f-4b0d-96f1-785474f6763a",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Spellbound Dragon",
+      "oracleId": "86b8a9ef-7cdf-47e9-accb-16fe1eab718f",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "keyword_ability",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Malakir Bloodwitch",
+      "oracleId": "870e199e-1d54-44ec-8e24-f24af93ae9c5",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "The Ur-Dragon",
+      "oracleId": "87b22b09-4f6d-4bc5-9cfc-663e4c7c6981",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Blade of the Bloodchief",
+      "oracleId": "8985e545-07c3-45f9-9058-fe3c1f50de04",
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "replacement_or_prevention",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Niv-Mizzet, Dracogenius",
+      "oracleId": "899d58dc-60b2-4013-9f91-c1888c585d66",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "keyword_ability",
+        "removal_effect",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Cut a Deal",
+      "oracleId": "8b5cffd5-5db3-4151-9275-d91387554412",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Cultivate",
+      "oracleId": "8b755881-a72d-4e21-a369-d2924eb4585a",
+      "requirementCodes": [
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Abzan Falconer",
+      "oracleId": "8b972819-507a-40a9-ab1f-1a674ea56083",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "static_modifier"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Patron of the Vein",
+      "oracleId": "8dbc8fdb-36ce-4f30-b679-9c2029fcd9c6",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "removal_effect",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Boros Garrison",
+      "oracleId": "8fa3ac81-3dfe-4565-be99-5554f7597b4b",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Stone Quarry",
+      "oracleId": "90bccf66-58ec-445d-ac96-c6013054a1b4",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Sangromancer",
+      "oracleId": "920445ab-0ac2-4de7-bc1c-f5e58eb4424c",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Demolition Field",
+      "oracleId": "93953926-a644-49bb-9b5a-4c8f19114c7e",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "removal_effect",
+        "sacrifice",
+        "search_library",
+        "shuffle_library",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Fathom Mage",
+      "oracleId": "93d0e129-e3b5-4aff-9e50-f34771ed00ff",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "counter_manipulation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Bloodhusk Ritualist",
+      "oracleId": "93e1d3a6-e12f-4a0a-be0f-fbf568d89f1a",
+      "requirementCodes": [
+        "capability_not_authored",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Forsaken Sanctuary",
+      "oracleId": "941b0dd1-0df2-48ee-8829-615e9c3177a7",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Intet, the Dreamer",
+      "oracleId": "9518ffbc-bb3d-4f48-a900-f5bad8302a87",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Fellwar Stone",
+      "oracleId": "95560508-7ac9-4be9-8a3f-3c7d5b52807b",
+      "status": "supported"
+    },
+    {
+      "name": "Dark Impostor",
+      "oracleId": "96e25887-e556-423a-8a69-0cd148216f6a",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "removal_effect",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Sage's Nouliths",
+      "oracleId": "97248734-6e99-42a2-8f11-f3337b25f8ab",
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "keyword_ability",
+        "static_modifier",
+        "targeting",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Coveted Jewel",
+      "oracleId": "98492d7d-3b9e-4ae1-ac45-1b508d6d2670",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Thought Vessel",
+      "oracleId": "9965d9c5-2ebf-4a6c-930e-55c5890979be",
+      "status": "supported"
+    },
+    {
+      "name": "Earthquake",
+      "oracleId": "9a40614b-50a3-422c-849e-53c8b7d3d204",
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Disrupt Decorum",
+      "oracleId": "9b084cd4-cc21-4f3a-9ac5-1e1160a31aa6",
+      "requirementCodes": [
+        "capability_not_authored",
+        "goad"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Putrefy",
+      "oracleId": "9b271430-f53d-42d6-a547-2f286dd9bcb6",
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Door of Destinies",
+      "oracleId": "9b6d3dcf-aa5a-4516-bd48-a0723e86bfd1",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "replacement_or_prevention",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Inspiring Call",
+      "oracleId": "9b9a10ff-5a5d-4df8-88aa-18d84ff9117c",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "counter_manipulation"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Pawn of Ulamog",
+      "oracleId": "9bcaf141-1f1f-491f-aced-13dc093b9e2c",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "sacrifice",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Manifold Insights",
+      "oracleId": "9c793037-6ba8-400a-b24d-6032141e8dae",
+      "requirementCodes": [
+        "capability_not_authored",
+        "political_choice"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Scalelord Reckoner",
+      "oracleId": "9da65d66-71f0-4e17-a1f9-6da6cd1cfa8a",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "removal_effect",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Sublime Exhalation",
+      "oracleId": "9e0c66e9-7d2b-46bd-890e-886d0c029d1d",
+      "requirementCodes": [
+        "capability_not_authored",
+        "cost_modification"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Mirror of the Forebears",
+      "oracleId": "9eaeb54b-73a8-43cc-b4d8-ed8b5eb19646",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "replacement_or_prevention",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Consuming Vapors",
+      "oracleId": "a10ce333-48d7-499b-9355-f381f2395497",
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "sacrifice",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Ikra Shidiqi, the Usurper",
+      "oracleId": "a1a1761c-88e5-40b4-ba4c-60735c054b09",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Hardened Scales",
+      "oracleId": "a1f3da21-af6d-450e-bf0b-985d158418e6",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Darksteel Ingot",
+      "oracleId": "a2529491-7389-4cfa-92d2-145eda779603",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "keyword_ability",
+        "mana_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Spitting Image",
+      "oracleId": "a30dee74-86e3-4888-980e-b22437fbbb66",
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "targeting",
+        "token_creation"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Savage Lands",
+      "oracleId": "a3292406-3f49-42d6-a547-e43dd5797f84",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Mountain",
+      "oracleId": "a3fb7228-e76b-4e96-a40e-20b5fed75685",
+      "status": "supported"
+    },
+    {
+      "name": "Sunlit Marsh",
+      "oracleId": "a5e5a259-5fa7-4b01-93cb-a2b4aaf80927",
+      "status": "supported"
+    },
+    {
+      "name": "Bloodsworn Steward",
+      "oracleId": "a5ec7ccd-d1fe-4ca6-b019-d4616c233771",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "static_modifier"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Torrential Gearhulk",
+      "oracleId": "a6395447-677d-4c39-8eda-2d57e527c94e",
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "keyword_ability",
+        "replacement_or_prevention",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Evolving Wilds",
+      "oracleId": "a75445d3-1303-4bb5-89ad-26ea93fecd48",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "sacrifice",
+        "search_library",
+        "shuffle_library"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Butcher of Malakir",
+      "oracleId": "a85197ab-dc94-4b72-9716-8dbdbbe90ff8",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "sacrifice",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Ardbert, Warrior of Darkness",
+      "oracleId": "a9243760-b9b1-4d43-8550-3528b5571dae",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Orzhov Basilica",
+      "oracleId": "aa00ae0b-7c0f-427e-8102-ce0e2a6af5df",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Tuskguard Captain",
+      "oracleId": "aa149597-087a-4e1f-953c-2cd04e90a93b",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Necroplasm",
+      "oracleId": "aa1c40fb-c230-4e7f-99b1-4e2e8c39a168",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "counter_manipulation",
+        "graveyard_interaction",
+        "replacement_or_prevention",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Blood Tribute",
+      "oracleId": "aa2da79c-b36c-4120-8d7d-f5571e87e45e",
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Opal Palace",
+      "oracleId": "aa6723a2-75da-49f5-a1ba-cbfa82c55301",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "mana_ability",
+        "nonbasic_mana_source"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Syphon Mind",
+      "oracleId": "abc37d6c-6300-47b5-a679-9db5b83eb54f",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Haven of the Spirit Dragon",
+      "oracleId": "acc9c16a-5e72-43bd-87e1-56a16aa892f5",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "graveyard_interaction",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "sacrifice",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Captivating Vampire",
+      "oracleId": "acd382ee-94fb-4a29-b14e-c2a3c6dde7e0",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "static_modifier",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Sylvan Reclamation",
+      "oracleId": "aeec8e85-6571-4da6-8a48-f5d3985ca10b",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Master Biomancer",
+      "oracleId": "afeba4d7-b659-4fb1-84dd-27704fbb2621",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Cleansing Nova",
+      "oracleId": "aff34f28-f707-4458-8af3-1bd5b13a6b10",
+      "requirementCodes": [
+        "capability_not_authored",
+        "modal_choice"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Well of Lost Dreams",
+      "oracleId": "b0394cf2-12a0-4d4f-87e0-fe8937e6faff",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Wind-Scarred Crag",
+      "oracleId": "b0af0c54-2a59-4075-8543-d41ff20c4c87",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "life_gain_loss",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Reaper's Scythe",
+      "oracleId": "b0f7c2a9-914a-48c1-871c-6f72946d61d8",
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "life_gain_loss",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Swords to Plowshares",
+      "oracleId": "b1544f21-7e98-461b-aed5-e748b0168c52",
+      "status": "supported"
+    },
+    {
+      "name": "Worn Powerstone",
+      "oracleId": "b166b670-febc-4821-855e-f8d465644c03",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Silumgar, the Drifting Death",
+      "oracleId": "b26c91d9-87de-45f7-a24c-bbe0cef3a35c",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Island",
+      "oracleId": "b2c6aa39-2d2a-459c-a555-fb48ba993373",
+      "status": "supported"
+    },
+    {
+      "name": "Tezzeret's Gambit",
+      "oracleId": "b33d2b77-f068-4fdc-a1a8-0353a35e3973",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "proliferate"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Forest",
+      "oracleId": "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6",
+      "status": "supported"
+    },
+    {
+      "name": "Kabira Crossroads",
+      "oracleId": "b3dbb16f-fa8f-4406-bcf3-e647e4337619",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "life_gain_loss",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Scion of the Ur-Dragon",
+      "oracleId": "b4031540-584b-4c8a-9e4e-d68ae5cdec5b",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "graveyard_interaction",
+        "keyword_ability",
+        "search_library",
+        "shuffle_library"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Path of Ancestry",
+      "oracleId": "b473e293-59e3-4e04-acf2-622604aeb25f",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Curse of Bounty",
+      "oracleId": "b6689782-08d8-48e1-a05d-cd040dfe85bc",
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Talisman of Hierarchy",
+      "oracleId": "b693c3de-2eaf-4850-b405-e79d00adefda",
+      "status": "supported"
+    },
+    {
+      "name": "Nihil Spellbomb",
+      "oracleId": "b713e49f-1b13-42d1-91f2-cc7a579e7614",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "graveyard_interaction",
+        "removal_effect",
+        "sacrifice",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Vivid Grove",
+      "oracleId": "b7a68899-c0d3-49e0-854b-19268ae9b89d",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Elite Scaleguard",
+      "oracleId": "b90af42d-edb6-4654-b7dc-10f0f272c883",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Dragon Tempest",
+      "oracleId": "b9bacb46-fd1d-459b-81c2-d7d08fe73848",
+      "requirementCodes": [
+        "capability_not_authored",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Curse of Opulence",
+      "oracleId": "ba0d3df2-3acf-46d7-8d64-8d67d1579adc",
+      "requirementCodes": [
+        "activated_ability",
+        "attachment",
+        "capability_not_authored",
+        "mana_ability",
+        "sacrifice",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Plains",
+      "oracleId": "bc71ebf6-2056-41f7-be35-b2e5c34afa99",
+      "status": "supported"
+    },
+    {
+      "name": "Herald's Horn",
+      "oracleId": "c02c5547-b9c9-4b2d-9d12-e87bfba8f2d2",
+      "requirementCodes": [
+        "capability_not_authored",
+        "replacement_or_prevention",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Atarka, World Render",
+      "oracleId": "c0b3bbce-977c-42a9-afcb-dabdfc717c97",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Bladewing the Risen",
+      "oracleId": "c22cc70a-9533-4bfc-b3ce-b2d43a73f0c1",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "graveyard_interaction",
+        "keyword_ability",
+        "static_modifier",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Contaminated Aquifer",
+      "oracleId": "c27b771d-b5ec-459a-a101-f078cb8d0184",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Eye of Nidhogg",
+      "oracleId": "c288f184-0beb-4cc9-9b0a-5f3c4b9e70d7",
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "goad",
+        "graveyard_interaction",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Lethal Scheme",
+      "oracleId": "c4660b3c-a234-4a3e-83e7-e2fa9d556685",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "cost_modification",
+        "counter_manipulation",
+        "removal_effect",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Champion of Lambholt",
+      "oracleId": "c549b0fd-1e08-4873-952e-a14dc45a0fd2",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Curse of Verbosity",
+      "oracleId": "c6f76fa7-095e-4bfe-a38c-5c4531880880",
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "card_draw",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Custodi Soulbinders",
+      "oracleId": "c7a8daff-9913-4970-8765-52ba9d9d01db",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "static_modifier",
+        "token_creation"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Bastion of Remembrance",
+      "oracleId": "c7f33cea-2ec8-4081-9208-a5b1d86721b3",
+      "requirementCodes": [
+        "capability_not_authored",
+        "life_gain_loss",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Sunscorch Regent",
+      "oracleId": "c8ff464f-0059-4055-a2f2-556fe6db8fbf",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "life_gain_loss",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Bane of the Living",
+      "oracleId": "c99e4768-192c-49bf-8f51-c204a2248326",
+      "requirementCodes": [
+        "capability_not_authored",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Shineshadow Snarl",
+      "oracleId": "c9fc13d6-bd10-47bc-b2b6-7f67a1f3371e",
+      "status": "supported"
+    },
+    {
+      "name": "Corpsejack Menace",
+      "oracleId": "ca0cc02b-b106-4eca-9388-d4b48dd3be49",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Lightning Greaves",
+      "oracleId": "ca204b66-8d0c-431a-8d34-282f7c2d17da",
+      "requirementCodes": [
+        "attachment",
+        "capability_not_authored",
+        "keyword_ability",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Tome of Legends",
+      "oracleId": "cada2a1c-5db2-4702-9a57-cbe7da1bf208",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "card_draw",
+        "counter_manipulation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Cathars' Crusade",
+      "oracleId": "cc65ac73-5bef-4ecb-ad8e-39199084c027",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Sunken Hollow",
+      "oracleId": "cd2c90ac-2b04-461c-92f3-939871b6b6a3",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Temple of the False God",
+      "oracleId": "cfdd5dc6-593e-495a-8cfe-3a56b3c4c7df",
+      "status": "supported"
+    },
+    {
+      "name": "Alphinaud Leveilleur",
+      "oracleId": "d16783a4-9980-451b-9af0-33866980bc8d",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "keyword_ability",
+        "shuffle_library",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Scoured Barrens",
+      "oracleId": "d37f858e-03c8-4594-9b92-cd03699a1591",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "life_gain_loss",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Teneb, the Harvester",
+      "oracleId": "d41f0357-f1d6-45cc-b8ea-4efa41da1448",
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "keyword_ability",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Choked Estuary",
+      "oracleId": "d473b507-8c33-4118-bc10-b0a268776074",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Hellkite Charger",
+      "oracleId": "d4f28a4b-d821-4132-bdec-4c528318f8e2",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Orzhov Advokist",
+      "oracleId": "d5e9942e-096f-433f-8668-4b594f3c1b02",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Fortunate Few",
+      "oracleId": "d732d9b8-dea0-41c4-8cff-67b2b3d36ecb",
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Bloodlord of Vaasgoth",
+      "oracleId": "d8560ee9-8cbb-440b-a132-e102a1eb3e89",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Vivid Crag",
+      "oracleId": "d8e2efe0-33a4-4303-9e83-ac42ea5df8cb",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Elemental Bond",
+      "oracleId": "d9a7e5a6-3e41-4fc6-987a-18fe1b9d67dd",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Thancred Waters",
+      "oracleId": "dc36f81e-d1b0-44a4-bf82-4cd276bc0812",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Orzhov Signet",
+      "oracleId": "de3dcb5d-775a-479f-99f5-d1883ed9b1b5",
+      "status": "supported"
+    },
+    {
+      "name": "Deepglow Skate",
+      "oracleId": "debce64a-18bd-42f5-9e85-158c2242e9e9",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Vivid Meadow",
+      "oracleId": "dee99df5-628f-4a4e-a203-4dfddc927373",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Kheru Mind-Eater",
+      "oracleId": "dfea918b-5702-4c12-ba36-e6aa4ace09c7",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Taigam, Ojutai Master",
+      "oracleId": "e4cf3710-8600-4f95-abb2-faefdc25693d",
+      "requirementCodes": [
+        "capability_not_authored",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Frontier Bivouac",
+      "oracleId": "e4cf6c2f-0f1e-4980-9ef9-e4eabcae42a9",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Ghave, Guru of Spores",
+      "oracleId": "e579a72f-4933-40fe-9e57-96f8d65370bc",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "sacrifice",
+        "targeting",
+        "token_creation"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Sunken Ruins",
+      "oracleId": "e6415ffb-8b7a-41c3-bedf-0d4112b7b795",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Propaganda",
+      "oracleId": "ea9709b6-4c37-4d5a-b04d-cd4c42e4f9dd",
+      "requirementCodes": [
+        "capability_not_authored",
+        "static_modifier"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Thrummingbird",
+      "oracleId": "eac94269-4baa-4b8e-a0fd-d6b227d1cde3",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "proliferate",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Kindred Charge",
+      "oracleId": "eb0b5b5f-54d3-49c6-9ad8-d44a5551acdb",
+      "requirementCodes": [
+        "capability_not_authored",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Outpost Siege",
+      "oracleId": "ebb24fc7-dc71-4712-8c2a-b5920f78e55d",
+      "requirementCodes": [
+        "capability_not_authored",
+        "replacement_or_prevention",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Crucible of the Spirit Dragon",
+      "oracleId": "ecfbebc9-7fc7-474e-8c59-8ede800e082e",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "mana_ability",
+        "nonbasic_mana_source"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Crackling Doom",
+      "oracleId": "ee81f37b-2a81-46d7-8d2f-9091123846c4",
+      "requirementCodes": [
+        "capability_not_authored",
+        "sacrifice"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Boneyard Scourge",
+      "oracleId": "eef40ab2-9e17-4e8d-9e58-1a82ab871b5b",
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Languish",
+      "oracleId": "ef1a83f2-6707-41a2-b5ed-861c8e45ae07",
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Archaeomancer's Map",
+      "oracleId": "ef833546-f755-4ac5-867a-3926984e68a0",
+      "requirementCodes": [
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Kindred Boon",
+      "oracleId": "f04441b0-755c-4e7b-a9e4-4e03b8175ab6",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "counter_manipulation",
+        "replacement_or_prevention",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Cinder Barrens",
+      "oracleId": "f155a05f-9f5e-4875-a407-103b85ce30ee",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Crosis, the Purger",
+      "oracleId": "f1ae1dcd-76cd-4714-9df2-1ab0ebd2ca41",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Into the Story",
+      "oracleId": "f290c2e4-ab52-44d4-bdeb-31aeb835b18d",
+      "requirementCodes": [
+        "capability_not_authored",
+        "cost_modification",
+        "graveyard_interaction"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Bloodline Necromancer",
+      "oracleId": "f2a54e85-dd8b-462c-a811-c9553dc349a5",
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction",
+        "keyword_ability",
+        "targeting",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "G'raha Tia, Scion Reborn",
+      "oracleId": "f558c758-8f12-45f9-8683-eee33ba1fb0d",
+      "requirementCodes": [
+        "capability_not_authored",
+        "counter_manipulation",
+        "keyword_ability",
+        "token_creation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Migratory Route",
+      "oracleId": "f6a74582-62b6-48d1-89d6-e26059229840",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "search_library",
+        "shuffle_library",
+        "token_creation"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Kolaghan, the Storm's Fury",
+      "oracleId": "f6e160c1-b29f-4f3d-ab55-43ffe3ab4acf",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "static_modifier",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Savage Ventmaw",
+      "oracleId": "f743d85f-754e-4e70-9907-af54acb9e8d4",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "mana_ability",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Dig Through Time",
+      "oracleId": "f8b17b89-26ce-4208-874a-9e1d66514640",
+      "requirementCodes": [
+        "capability_not_authored",
+        "graveyard_interaction"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Opulent Palace",
+      "oracleId": "f9e7e855-1e3b-42d3-91b0-64ba8b5b8982",
+      "requirementCodes": [
+        "activated_ability",
+        "capability_not_authored",
+        "mana_ability",
+        "nonbasic_mana_source",
+        "replacement_or_prevention"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Mortify",
+      "oracleId": "faa01ed1-ccfa-4e58-951f-cd81f9068027",
+      "requirementCodes": [
+        "capability_not_authored",
+        "removal_effect",
+        "targeting"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Dragonlord's Servant",
+      "oracleId": "faf81ae0-0b35-45ef-a50d-6cecf0c0eeeb",
+      "requirementCodes": [
+        "capability_not_authored"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Rite of Replication",
+      "oracleId": "fb60739e-1dc3-481d-a056-ad72e665c680",
+      "requirementCodes": [
+        "capability_not_authored",
+        "replacement_or_prevention",
+        "targeting",
+        "token_creation"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Orator of Ojutai",
+      "oracleId": "fbed6f1a-e224-413c-b13e-3555caaef02a",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "cost_modification",
+        "keyword_ability",
+        "replacement_or_prevention",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Bred for the Hunt",
+      "oracleId": "fc7cda6f-7e5e-4a56-8d67-ffdea7edf269",
+      "requirementCodes": [
+        "capability_not_authored",
+        "card_draw",
+        "counter_manipulation",
+        "triggered_ability"
+      ],
+      "status": "unsupported"
+    },
+    {
+      "name": "Vampire Nighthawk",
+      "oracleId": "feb244f8-bcb1-44cf-9940-2719221a7309",
+      "requirementCodes": [
+        "capability_not_authored",
+        "keyword_ability",
+        "life_gain_loss"
+      ],
+      "status": "unsupported"
+    }
+  ],
+  "coverageSha256": "237c0a8ded483e250e91f3e8fe580fe1a85804f4c21d3c1bbe60304b5a37b1d3"
+}

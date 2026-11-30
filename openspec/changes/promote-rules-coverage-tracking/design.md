@@ -348,4 +348,12 @@ Two material and six minor findings, all accepted:
 
 ## Implementation Evidence
 
-To be filled by tasks 2.4, 3.8, 4.4, and 5.x.
+Apply started 2026-11-30 from `main` at `e2bd5942`, which holds all three approved M0 plans.
+
+### Slice A: Promote
+
+- **Copies (task 2.1).** The tool and the nine data files are byte-identical to the archived copies. The six pinned inputs match `inputs.json` `digests`.
+- **Pins (task 2.2).** `data/inputs.json` changes only `coverageReport.path`, to `.tmp/rules-coverage/commander-catalog-coverage.json (ignored, not committed)`. The file is still in `stableStringify` form.
+- **Naming (task 2.3).** `scripts/rules-coverage/**` is in `rulesPaths`. `pnpm check:naming` reports no hits, and `pnpm test:naming` passes 114 of 114.
+- **Outputs (task 2.4).** Run twice each from the new home with explicit arguments, into a scratch directory, `rank` gave `fe3544cc…` both times and `deck` gave `ee5d5676…` both times. Both equal the archived digests.
+- **Archive (task 2.5).** `git status` shows no change under the archive.
