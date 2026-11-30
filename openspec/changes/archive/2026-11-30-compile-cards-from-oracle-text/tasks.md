@@ -1,8 +1,8 @@
-**Status 2026-11-30: implementation complete through task 8.1; waiting on the owner's approval of the evidence and sample tables (task 8.2), then archive (task 8.3).**
+**Status 2026-11-30: complete and archived with spec sync (task 8.3), after the owner approved the evidence and sample tables (task 8.2).**
 - **Done.** Plan review (task 1.3) ran four rounds on 2026-11-30, recorded in design Plan Review Evidence. Rounds 1 to 3 found material defects that were fixed and committed; round 4 found none. Strict validate, `check:openspec`, `check:naming`, and `check:docs` pass.
 - **Approved.** On 2026-11-30 the owner approved the plan as planned, including both flagged choices: the structural ratio is applied at checkpoint 1 (design Decision 14), and samples are checked by a subagent lane with owner sign-off at task 8.2 (design Decision 13).
 - **Built.** Checkpoint 1 and slices A to E are committed, each after an independent implementation review recorded in design Slice Reviews; the closeout review (task 8.1) found no material finding.
-- **Next step.** Task 8.2: the owner approves the evidence and the [reviewed samples](samples/reviewed-samples.md), then task 8.3 archives.
+- **Evidence approved.** On 2026-11-30 the owner approved the evidence and the [reviewed samples](samples/reviewed-samples.md), relayed by the orchestrator, after seeing the flags: the manifest size against its estimate, no staple covered against 82 predicted, the gaps left for entry 4a, the missing manifest step in the rules-coverage Seed Refresh steps, and the CI durations owed to checkpoint 2.
 
 Status: drafted 2026-11-27; plan review closed 2026-11-30 and recorded in design Plan Review Evidence. The owner approved the plan on 2026-11-30 (task 1.4). One contributor works at a time, and the orchestrator commits (design Decision 16). The write set is:
 - `src/backend/Grimoire.GameRules/Compilation/**`
@@ -93,5 +93,5 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md` by norma
 ## 8. Implementation Closeout
 
 - [x] 8.1 Add the CI step durations of design Decision 17, or flag them as owed to checkpoint 2. Run independent implementation and evidence review of the whole change against the delta, the design, and the evidence. Fix and rereview until no material findings remain, and record the closeout
-- [ ] 8.2 Get the owner's approval of the evidence and the sample tables
-- [ ] 8.3 Archive with normal spec sync after strict validation, `pnpm check:naming`, and `pnpm run check:openspec`, and commit the archive move and main-spec change together
+- [x] 8.2 Get the owner's approval of the evidence and the sample tables
+- [x] 8.3 Archive with normal spec sync after strict validation, `pnpm check:naming`, and `pnpm run check:openspec`, and commit the archive move and main-spec change together
