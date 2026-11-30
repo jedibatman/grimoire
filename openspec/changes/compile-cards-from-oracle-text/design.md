@@ -288,7 +288,7 @@ The comparison between parser-derived requirements and D5 (task 7.7) is new evid
 
 ### Decision 15: Sequencing And Overlap
 
-- **Entries 1 and 2 first.** Task 1.2 confirms both have archived. Engine template cases use entry 2's `[Rule]` attribute and its anchor check; the samples and the D5 comparison read entry 1's data. If either renamed a file or attribute at apply, this change follows the synced main spec. Entry 2 also modifies "Behavioral Test Specification" (the roadmap's Effects Table, row 2). So task 1.2's rediff is load-bearing: it diffs this delta's MODIFIED blocks against the main spec as synced then and carries the synced wording into them, because a MODIFIED block replaces the whole requirement and would otherwise erase entry 2's text at archive.
+- **Entries 1 and 2 first.** Task 1.2 confirms both have archived. Engine template cases use entry 2's `[Rule]` attribute and its anchor check; the samples and the D5 comparison read entry 1's data. If either renamed a file or attribute at apply, this change follows the synced main spec. The roadmap's Effects Table (row 2) expected entry 2 to modify "Behavioral Test Specification", so task 1.2 diffs this delta's MODIFIED blocks against the main spec as synced then and carries any synced wording into them, because a MODIFIED block replaces the whole requirement. At apply, entry 2 had added its own requirement instead, and the rediff found nothing to carry (Re-Plan Checkpoint).
 - **`surface-card-interactions` (entry 4).** Entries run one at a time in roadmap order, so this change lands first.
   - Three files are shared. In `CodeSetCatalog.cs` both add `CodeSet` entries. In `FoundationRecordTests.cs` both add sets to the hand-written list of `CodeSetsAreOrdinalSnakeCaseAndMatchTheirConstants` (surface's task 2.5). In `docs/architecture.md` both edit the rules-library paragraph (surface's task 6.2, this change's task 7.8). Surface rebases onto this change's lines in all three.
   - This change adds no event type, no `AppendEvent` call site, and no effect or ability kind, so surface's Decision 9 inventory is unchanged.
@@ -354,7 +354,28 @@ Nothing migrates. The change adds code, tests, fixtures, a data file, and docume
 
 ## Re-Plan Checkpoint
 
-Filled by task 2.5 at apply.
+Checkpoint 1, run on 2026-11-30 against `main` at `289798bd`, after entries 1 and 2 archived (`openspec/changes/archive/2026-11-30-promote-rules-coverage-tracking/` and `openspec/changes/archive/2026-11-30-index-rules-tests-by-number/`).
+
+**Task 1.2 (sync check).** Both entries archived. The tracking data lives under `scripts/rules-coverage/data/` (taxonomy `capability-taxonomy.json`), as planned. Entry 2's attribute is `[Rule("…")]`, with `[LibraryContract]` for contract tests, in namespace `Grimoire.GameRules.Tests.RuleIndex`, and its requirement is "Rule-Indexed Behavior Tests And Local Rules Anchor Check". Entry 2 added that requirement rather than modifying "Behavioral Test Specification", and entry 1 modified only "Capability Coverage Commands". Diffing this delta's two MODIFIED blocks against the synced main text shows that they differ only by this change's own additions, so no synced wording had to be carried in. The delta now names the rule attribute's requirement instead of "the repository's rule-number test index".
+
+**2.1 Entries 1 and 2.**
+
+| Entry | Estimate | Actual (Hindsight) | Commits |
+| --- | --- | --- | --- |
+| 1 `promote-rules-coverage-tracking` | 5 | 5 | 6 (four slices, closeout, archive) |
+| 2 `index-rules-tests-by-number` | 3 | 3 | 10 (slices A to D, review fix, evidence, retag, closeout, archive, count correction) |
+
+**2.2 Ratios.** The structural ratio, approved at task 1.4, is (5 + 3) / 8 = 1.00, with two structural entries landed. Scaled and snapped, old to new: 4a 8 to 8, 4b 5 to 5, 5a 8 to 8, 13 5 to 5. No framework or mechanic has landed, so neither of those ratios applies, and their efforts are unchanged.
+
+**2.3 Mapping corrections.** None: both entries recorded "none" for D5 and the deck map (evidence item 4 of each). `rank` and `deck` were rerun twice into a scratch directory; both runs gave `fe3544cc…` and `ee5d5676…`, equal to the committed `staple-coverage.json` and `deck-milestones.json`. Nothing under `scripts/rules-coverage/data/` was written.
+
+**2.4 Order.** The roadmap's order holds for the follow-ups not yet proposed, since no capability moved: 4a, 4b, 5, 5a, then 6 onward, after the existing entry 4, `surface-card-interactions`.
+
+**Items carried from entry 2 (its evidence item 3).** Both are recorded follow-ups, outside this change's write set and capability scope:
+- `tests/Grimoire.GameRules.Tests/Properties/Redaction/RevealAllowlist.cs` cites the pre-shift keyword-action numbers 701.19 (search) and 701.18 (scry) in two `Reason` strings of its allowance records; the 2026-11-06 edition numbers them 701.23 and 701.22. This is a mechanical string correction with no requirement or task effect, so it is a trivial change of its own, for the orchestrator to schedule; checkpoint 2 (entry 4a) carries it forward if it is still open.
+- Whether removing a losing player's objects follows 800.4a for a permanent whose control passed to that player (`StateBasedActionTests.ALosingPlayerLeavesWithTheirObjectsStackItemsAndCombatAssignments`) is a behavior question that belongs with `cap.control-change`, which is absent; roadmap entry 21, `add-control-and-equipment`, which lands control change, takes it up, and checkpoint 2 carries it forward until then.
+
+**Baseline wall time (Decision 17).** Before slice A, at `289798bd`, `dotnet test --solution src/backend/Grimoire.slnx -c Release --no-build` took 450 seconds of wall time (5,596 tests, 5 skipped): rules library tests 52 seconds, server tests 8 seconds, and server integration tests 7 minutes 30 seconds, which run in parallel with the others. The one-minute load average was 7 to 5 on a shared machine, and one short build of this branch overlapped the run. The binaries were built from `289798bd` at the start of the run, before any slice A file existed; the integration project's 4,266 tests exclude the facts agreement test added later.
 
 ## Resolved Questions
 

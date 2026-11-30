@@ -21,17 +21,17 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md` by norma
 ## 1. Plan Approval (Orchestrator)
 
 - [x] 1.1 Run `pnpm exec openspec validate compile-cards-from-oracle-text --strict`, `pnpm run check:openspec`, `pnpm check:naming`, and `pnpm run check:docs`
-- [ ] 1.2 At apply, confirm `promote-rules-coverage-tracking` and `index-rules-tests-by-number` have archived. Read their synced requirements for the tracking data paths and the `[Rule]` attribute, and adjust this change's references to the synced names. Diff this delta's two MODIFIED blocks against the synced main text and carry any new wording into them (design Decision 15)
+- [x] 1.2 At apply, confirm `promote-rules-coverage-tracking` and `index-rules-tests-by-number` have archived. Read their synced requirements for the tracking data paths and the `[Rule]` attribute, and adjust this change's references to the synced names. Diff this delta's two MODIFIED blocks against the synced main text and carry any new wording into them (design Decision 15)
 - [x] 1.3 Run independent plan review of the proposal, the delta, the design, and this ledger against the rules library, its tests, the committed seed, the archived roadmap, and decision records 0002 and 0005. Fix and rereview material findings until none remain, and record each round in design Plan Review Evidence
 - [x] 1.4 Get the owner's approval of the plan, including the structural-ratio extension of design Decision 14 and the sample-review departure of design Decision 13
 
 ## 2. Checkpoint 1 (Design Decision 14)
 
-- [ ] 2.1 From the Implementation Evidence of entries 1 and 2, record each one's estimate, actual points, and commit count
-- [ ] 2.2 Compute the structural ratio (actual over 8). If the owner approved the extension at task 1.4, scale entries 4a, 4b, 5a, and 13, snap each to the roadmap's Decision 8 scale (1, 2, 3, 5, 8, 13, 21) with ties going up, and record the old and new estimates; otherwise record the ratio only. Leave framework and mechanic efforts unchanged, because none has landed
-- [ ] 2.3 Fold in the D5 and deck-map corrections that entries 1 and 2 recorded, under the tracking requirement, by updating `scripts/rules-coverage/data/`. Rerun `rank` and `deck` twice with byte-identical output in either case. With corrections, commit inputs, pins, and outputs together; with none, confirm the reruns match the committed outputs and record "none"
-- [ ] 2.4 Record the order of the follow-ups not yet proposed: the roadmap's order unless 2.3 moved a capability
-- [ ] 2.5 Write the design's Re-Plan Checkpoint section from 2.1 to 2.4, and record the local Release wall time of the full backend test run before slice A (design Decision 17). Run `pnpm check:naming` and `pnpm run check:openspec`. Get an independent review of the checkpoint, and commit
+- [x] 2.1 From the Implementation Evidence of entries 1 and 2, record each one's estimate, actual points, and commit count
+- [x] 2.2 Compute the structural ratio (actual over 8). If the owner approved the extension at task 1.4, scale entries 4a, 4b, 5a, and 13, snap each to the roadmap's Decision 8 scale (1, 2, 3, 5, 8, 13, 21) with ties going up, and record the old and new estimates; otherwise record the ratio only. Leave framework and mechanic efforts unchanged, because none has landed
+- [x] 2.3 Fold in the D5 and deck-map corrections that entries 1 and 2 recorded, under the tracking requirement, by updating `scripts/rules-coverage/data/`. Rerun `rank` and `deck` twice with byte-identical output in either case. With corrections, commit inputs, pins, and outputs together; with none, confirm the reruns match the committed outputs and record "none"
+- [x] 2.4 Record the order of the follow-ups not yet proposed: the roadmap's order unless 2.3 moved a capability
+- [x] 2.5 Write the design's Re-Plan Checkpoint section from 2.1 to 2.4, and record the local Release wall time of the full backend test run before slice A (design Decision 17). Run `pnpm check:naming` and `pnpm run check:openspec`. Get an independent review of the checkpoint, and commit
 
 ## 3. Slice A: Seed Reader, Facts Agreement, Normalizer
 
