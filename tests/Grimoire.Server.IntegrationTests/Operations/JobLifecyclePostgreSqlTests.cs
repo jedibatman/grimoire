@@ -146,12 +146,23 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
             Assert.Equal(scheduled, reused.Id);
             Assert.Equal(JobStates.Executing, reused.State);
 
-            // Two more schedule fires while it runs reuse it too.
-            await harness.PumpForAsync(TimeSpan.FromMinutes(2), cancellationToken);
+            // Two more schedule fires while it runs reuse it too. Pump until both have logged the
+            // reuse, not for a fixed span: on a busy machine a fire can trail the clock.
+            await harness.PumpUntilAsync(
+                () => Task.FromResult(harness.Logs.Entries.Count(static entry => entry.EventId.Id == 1601) >= 3),
+                cancellationToken,
+                fakeLimit: TimeSpan.FromMinutes(5));
             Assert.Equal([scheduled], await OperationsTestDatabase.JobIdsAsync(fixture, OperationsTestKinds.Signal.Kind, cancellationToken));
-            Assert.True(harness.Logs.Entries.Count(static entry => entry.EventId.Id == 1601) >= 3);
 
+            // Hand over with the clock still: once no schedule fire is due or running, release the
+            // job and wait for it to finish, so no fire can land between its completion and the
+            // operator's enqueue below.
+            await OperationsHarness.WaitWithoutAdvancingAsync(() => ScheduleQuietAsync("test-signal", harness.Time.GetUtcNow(), cancellationToken), cancellationToken);
             gate.TrySetResult();
+            await OperationsHarness.WaitWithoutAdvancingAsync(
+                async () => (await OperationsTestDatabase.ReadJobAsync(fixture, scheduled, cancellationToken))!.State == JobStates.Completed
+                    && (await OperationsTestDatabase.AttemptTriggersAsync(fixture, scheduled, cancellationToken)).Count == 0,
+                cancellationToken);
             var first = await harness.AssertTerminalAsync(scheduled, JobStates.Completed, attempts: 1, effects: 1, cancellationToken);
             Assert.Equal("scheduled", Label((await reader.GetAsync(first.Id, cancellationToken))!));
 
@@ -435,9 +446,10 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
     /// <summary>
     /// Case 17: retrying a <c>retryable</c> job with a pending backoff trigger replaces that
     /// trigger, and the job runs once. The replacement shares the backoff trigger's name and is
-    /// due now, so the worker may acquire, fire, or even finish it before the test reads the
-    /// trigger tables; the proof of replacement is that attempt 2 completes while the fake
-    /// clock is still short of the backoff time.
+    /// due now, and the retry reads the job back after its commit, so the test holds that fire
+    /// before its claim until the retry has returned and the trigger tables are read; the proof
+    /// of replacement is that attempt 2 then completes while the fake clock is still short of
+    /// the backoff time.
     /// </summary>
     [Fact]
     public async Task Case17RetryReplacesThePendingBackoffTriggerAndRunsOnce()
@@ -452,10 +464,25 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
         await AssertOnlyAttemptTriggerAsync(job.Id, 2, cancellationToken);
         Assert.True(failed.ScheduledAt > harness.Time.GetUtcNow());
 
-        var retried = await worker.Recovery.RetryAsync(job.Id, "cli", cancellationToken);
-        Assert.Equal(JobRecoveryOutcome.Succeeded, retried.Outcome);
-        Assert.Equal(JobStates.Available, retried.Job!.State);
-        await AssertOnlyAttemptTriggerAsync(job.Id, 2, cancellationToken, dueNow: true);
+        var retryReturned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        worker.Faults.On(OperationsFaultPoint.BeforeFireRegistered, async (jobId, _) =>
+        {
+            if (jobId == job.Id)
+            {
+                await retryReturned.Task;
+            }
+        });
+        try
+        {
+            var retried = await worker.Recovery.RetryAsync(job.Id, "cli", cancellationToken);
+            Assert.Equal(JobRecoveryOutcome.Succeeded, retried.Outcome);
+            Assert.Equal(JobStates.Available, retried.Job!.State);
+            await AssertOnlyAttemptTriggerAsync(job.Id, 2, cancellationToken);
+        }
+        finally
+        {
+            retryReturned.TrySetResult();
+        }
 
         // Step the clock in tenths of a second, stopping a second short of the backoff.
         await harness.WaitForJobAsync(
@@ -543,6 +570,35 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
         Assert.True(names.Count(static name => name.StartsWith("trigger:", StringComparison.Ordinal)) <= 1);
         Assert.True(names.Count(static name => name.StartsWith("fired:", StringComparison.Ordinal)) <= 1);
     }
+
+    /// <summary>
+    /// The schedule cannot fire while the clock stands still at <paramref name="now"/>, read in one
+    /// statement (Quartz.NET stores fire times as UTC ticks). Either its next fire is later than
+    /// now and no fire of it is running (an entry merely acquired waits for the clock), or its next
+    /// fire is past the misfire threshold and not even acquired, so <c>DoNothing</c> skips it.
+    /// </summary>
+    private Task<bool> ScheduleQuietAsync(string name, DateTimeOffset now, CancellationToken cancellationToken) =>
+        OperationsTestDatabase.ScalarAsync<bool>(
+            fixture,
+            """
+            WITH schedule AS (
+                SELECT t.next_fire_time,
+                       count(f.entry_id) AS entries,
+                       count(f.entry_id) FILTER (WHERE f.state <> 'ACQUIRED') AS running
+                FROM grimoire_operations.qrtz_triggers t
+                LEFT JOIN grimoire_operations.qrtz_fired_triggers f
+                    ON f.sched_name = t.sched_name AND f.trigger_group = t.trigger_group AND f.trigger_name = t.trigger_name
+                WHERE t.sched_name = 'grimoire' AND t.trigger_group = @group AND t.trigger_name = @name
+                GROUP BY t.next_fire_time)
+            SELECT COALESCE(bool_or(
+                (next_fire_time > @now AND running = 0) OR (next_fire_time < @misfired AND entries = 0)), false)
+            FROM schedule
+            """,
+            cancellationToken,
+            ("group", OperationsJobKeys.ScheduleTriggerGroup),
+            ("name", OperationsJobKeys.Schedule(name).Name),
+            ("now", now.UtcTicks),
+            ("misfired", (now - OperationsQuartzConfiguration.MisfireThreshold).UtcTicks));
 
     private Task SetFinalAtAsync(long jobId, string column, DateTimeOffset at, CancellationToken cancellationToken) =>
         OperationsTestDatabase.ExecuteAsync(
