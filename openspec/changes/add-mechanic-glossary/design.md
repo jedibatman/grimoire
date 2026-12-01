@@ -1,0 +1,570 @@
+## TL;DR
+
+Add an in-app glossary of Magic's keyword abilities and keyword actions, for signed-in users in the browser only.
+- **Rule text.** It comes only from the owner's hand-downloaded rules file through `rules-ingest --file`; a `--url` ingest stores structure without text. It goes into a new `mtg_rule_texts` table, which a new `migrate` shape creates without touching existing tables. The parser also learns to skip the file's table of contents, so each rule's stored line is its body line, and it keeps the few unnumbered continuation lines with their rule.
+- **The mechanic list.** No committed list. Every keyword rule (701.N and 702.N, N of 2 or more) of the latest loaded edition is a mechanic. Its identifier comes from its name, and its capabilities come from 4a's keyword table and the taxonomy's rule anchors. The only committed glossary data is a small alias table for catalog keyword forms such as landwalk variants.
+- **Status and coverage.** Engine status, coverage counts, and example cards come from one new published `Catalog` contract over `report-engine-coverage`'s support data and the catalog list query, which gains a `keywords[]` filter.
+- **Where it lives.** The `Playtesting` feature, which owns the rule tables, serves `/app-api/rules/mtg/mechanics` and `/{id}`. The Vue app adds `/glossary` and `/glossary/:id` to the header.
+- **Keyword matching.** Every keyword comparison lowercases both sides in .NET with `ToLowerInvariant`, as the Oracle compiler does, and compares ordinally, because the engine's keyword table is lowercase, rule names are capitalized, and catalog keywords use their own casing.
+- **Exclusions.** No bearer route serves rule text. Ability words and edition-change markers are out.
+- **Sequencing.** The change carries roadmap checkpoint 3 as its first task group after plan approval. Decision record 0006 is accepted now and becomes current, superseding 0002, when this change archives. The main-spec requirement keeps its name; only its body changes.
+
+## Context
+
+- **Rules storage today.**
+  - `RulesetStructureParser` (`src/backend/Grimoire.GameRules/Provenance/RulesetStructureParser.cs`, version `structural-v1`) returns each numbered line's number, parent, depth, order, a title for all-digit numbers, and a SHA-256 of the trimmed line, never the text.
+  - `rules-ingest` (`Playtesting/Internal/Commands/RulesIngestCommand.cs`) keeps the first occurrence of each number and stores provenance and entries in `mtg_rulesets` and `mtg_rule_entries`.
+  - The `rules` shape (`RulesShape.v1.json`, step at 900) creates or verifies those two tables and never alters them. A duplicate SHA-256 and parser version is refused.
+- **The rules file's shape (owner's 2026-11-06 edition, read for counts and line positions only).**
+  - It opens with a table of contents: the first numbered line (number `1`, line 13) recurs at line 183, just before the first subrule line (`100.1`, line 187). Because ingest keeps the first occurrence, every section and top-level rule today is stored from its table of contents line, with that line's order position.
+  - After the last rule comes an end-of-file glossary whose numbered senses (`1.` to `5.`) also look like rule numbers.
+  - 278 unnumbered lines begin with `Example:` and follow the rule they illustrate; none follows the last rule.
+  - Three other unnumbered, non-blank lines inside the rules body continue the rule above them (after 205.4c, 509.1b, and 704.5z). The first unnumbered line after the last subrule (905.6) starts the end-of-file glossary, not a continuation.
+  - It has 266 keyword rules: 195 under 702 and 71 under 701, not counting the general rules 701.1 and 702.1.
+- **Decision records.** 0002 forbids storing or showing rule text. 0005 says rule text needs a new decision. The owner made it on 2026-12-01, and record 0006 holds it.
+- **4a (`switch-bundles-to-compiled-cards`, drafted, not yet applied), Decision 3.** `KeywordEntry` holds a list of capabilities per keyword instead of one. The table gains Partner, Prowess, Extort, Skulk, eight landwalk forms, Shroud, Phasing, and Station, about 30 entries in all. The keyword slot also accepts any keyword in a card's catalog keyword list as a recognized, not lowerable node with no capability. 4a's Decision 13 places this change after `report-engine-coverage`, assigns it checkpoint 3, and says the glossary must follow the keyword table's new shape.
+- **`report-engine-coverage` (drafted 2026-12-01, using 4a's manifest loader).** In its draft:
+  - `Catalog` owns the one parsed support manifest behind 4a's `ICatalogSupportManifest`.
+  - `Catalog` embeds the capability taxonomy (ID, name, kind, rule numbers, present flag).
+  - `Catalog` builds one in-memory snapshot per catalog import. The snapshot holds each card's stored keywords, legal formats, `Decide` result, and effective tier, reached internally through `IRulesSupportReads`.
+  - Requests await one shared single-flight build per import (budgeted at 15 seconds p95). A failed build is remembered with backoff and answered as unavailable with reason `snapshot_failed`; there is no `building` state.
+  - Covered means granted by `CapabilityBundle.Decide`: `current`, tier `covered` or `verified`, and no catalog blocker.
+  - Its Decision 10 lists what the glossary may reuse.
+  - It modifies "Catalog Read Feature", which this change also modifies; this change's delta already carries that change's text.
+- **Catalog keywords.** The committed seed has 941 distinct card keywords across 39,412 Oracle cards: keyword abilities, keyword actions, ability words, and forms such as landwalk and typecycling names. 223 of the 266 keyword rule names equal a seed keyword exactly, and 238 when letter case is ignored. One seed keyword has a non-ASCII letter. The engine's keyword table (`OracleGrammar`) holds its names in lowercase. They live in `catalog_oracle_cards.payload` (`keywords` array), with no column or index, and the catalog list has no keyword filter.
+- **Feature edges today.** `Playtesting` consumes `Catalog`'s published contracts. `Catalog` consumes nothing from `Playtesting`, and `Playtesting` publishes no type for other features. Only `Decks` and `Playtesting` reference the rules library; `report-engine-coverage` adds `Catalog`.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- A glossary entry for every keyword ability and keyword action of the loaded edition, with name, kind, rule number, official rule text and examples, engine status, parser recognition, coverage counts, example cards, and a link into catalog browse.
+- Rule text only from the owner's local file, only in the database, never in Git, logs, or fixtures, and shown only on signed-in browser routes.
+- Each rule stored from its body line, not the table of contents.
+- No change to any existing table shape; the owner's database gains one table through `migrate`.
+- Each missing input says what is missing: no edition, an edition without text, missing coverage data, or no catalog.
+- Search over names, catalog keywords, rule numbers, and rule text, accessible and usable at phone width.
+- Checkpoint 3 run and recorded.
+
+**Non-Goals:**
+
+- **Bearer exposure.** No `/api/v1` glossary operation, no public OpenAPI entry, and no bearer path to stored rule text (orchestrator decision, 2026-12-01).
+- Ability words, the rules file's end-of-file glossary, and rules outside a mechanic's own subtree.
+- The card rules overlay (`show-card-rules-overlay`, 5a), and links from a card's keyword list to the glossary. 5a makes those links with a frontend join: it reads the glossary list and matches a card's keywords against each mechanic's `catalog_keywords` under keyword equality, so `Catalog` never depends on `Playtesting`.
+- Edition-change markers (changed, unchanged, or new since the previous edition). They need a second-edition read path and comparison for a page whose purpose is the current text. A later change may add them.
+- Any change to card support, tiers, bundles, readiness, games, walks, AI policy, or fingerprints.
+- A new OAuth scope, a keyword picker in the catalog filter panel, or a keyword index in the catalog shape.
+- Removing `rules-ingest --url`, or storing text from it. A URL ingest keeps structure and provenance only, so no automated fetch ever puts rule text in the database.
+- Any edit to decision record 0005 (5a's call).
+
+## Decisions
+
+### Decision 1: Decision Records
+
+Record 0006 (`docs/decisions/0006-local-rule-text-in-the-app.md`) is written now with `Status: Accepted` and `Current state: Not current`, and names this change under `Becomes Current When`. It says signed-in users see the text in the browser only, and that the only committed glossary data is the alias table of Decision 2. The index lists it. Record 0005 is not touched.
+
+Record 0002 keeps its status for now. The index says acceptance never claims something is running, and a record's current state says whether the app implements it. Until this change archives, the app and the main spec still forbid rule text, so 0002 is the current description. 0002's metadata list stays as the index defines it; one sentence in its Consequences names the accepted successor, as an in-place wording edit.
+
+In the archive commit, after the main-spec sync:
+- 0002 becomes `Superseded` in both fields, with `Superseded by` linking 0006, and loses the successor line;
+- 0006 becomes `Current` with a dated line;
+- the index rows change to match;
+- `scripts/rules-coverage/README.md`, which cites 0002 for "no Comprehensive Rules text", cites 0006 and says the data holds no rule bodies or examples;
+- `pnpm check:docs` passes.
+
+The provenance requirement keeps its name, "Versioned Rules And Banlist Provenance Without Verbatim Redistribution", and only its body changes. `openspec/specs/deck-management-and-import/spec.md` cites that name, and the records link its anchor, so no reference needs to change. The name still fits: the text is stored locally and never redistributed.
+
+*Alternative: supersede 0002 now.* Rejected: it would leave no current record for what runs.
+
+### Decision 2: Mechanics Are Derived From The Edition, Not A Committed Registry
+
+**The derivation.** For the latest completed ruleset with text, the library derives each mechanic as the "Mechanic Glossary Read Model" requirement defines:
+- **Which rules.** Every keyword rule (701.N and 702.N, N of 2 or more) is one mechanic.
+- **Kind.** `keyword_action` under 701 and `keyword_ability` under 702.
+- **Name.** The first line of the rule's own text, trimmed, with one trailing period removed.
+- **Identifier.** A slug of the name. On a clash, the later mechanic gets its rule number added.
+- **Catalog keywords.** The name plus its aliases.
+- **Capabilities.** The keyword table's capability lists for those keywords, the capabilities of every production that declares one of them in its `keywordFacts`, and taxonomy capabilities anchored on a rule in its subtree.
+- **Parser recognition.** Read from 4a's grammar, not only the keyword table, because 4a's keyword slot accepts any catalog keyword as a generic node and productions declare keywords they consume (`activated.scry` and `triggered.self-enters-scry` declare `Scry`; the enchant production declares `Enchant`):
+  - `lowerable`: a lowerable keyword-table entry names one of the mechanic's catalog keywords, or a production declares one in its `keywordFacts`;
+  - `recognized`: a keyword-table entry names one and is not lowerable, and no production declares one;
+  - `catalog_only`: neither holds, so only the generic keyword node (detail `keyword:<name>`, no capability) would read it. `report-engine-coverage` reports the same node as a card's `keyword:<name>` blocker, so a `catalog_only` mechanic and that blocker describe one gap.
+
+**Engine status** (Decision 7) has a fourth value, `no_capability_needed`, for a `lowerable` mechanic with no capability. 4a lowers plain Partner "to no records" because deck construction already handles it; calling that `not_implemented` would be false. The page labels it "No engine support needed".
+
+**Keyword equality.** Three sources spell the same keyword differently: `OracleGrammar`'s keyword table is lowercase (`"flying"`, `"first strike"`), rule names are capitalized, and seed keywords use their own casing. 223 of the 266 rule names equal a seed keyword exactly, and 238 do once case is ignored. Every keyword comparison in the glossary therefore lowercases both sides with `ToLowerInvariant` and compares with `StringComparer.Ordinal`: alias keys and targets, keyword-table and production lookups, catalog keyword matching, coverage counting, the catalog filter, and the drift check. Lowering happens in .NET, never in PostgreSQL, because PostgreSQL's `lower()` depends on the database's character-type setting and could disagree with .NET on the one non-ASCII seed keyword.
+
+**One lowering.** Keyword equality uses `ToLowerInvariant` everywhere, in the library and in `Catalog`. That mirrors the compiler, which already lowers catalog keywords this way (`OracleCompiler.cs`, `OracleCharacteristics.cs`, `OracleTokens.cs`), so the glossary agrees with what the grammar matches.
+- `TextCaseMapping.Downcase`, which catalog search text uses, differs from `ToLowerInvariant` only on U+0130. No seed keyword contains U+0130, so the difference cannot change a keyword match.
+- Search text keeps its own mapping; nothing about search changes.
+- No helper is shared across the library boundary, and slice C does not depend on slice A.
+
+`MechanicKind` is a public enum written to the wire as `keyword_ability` and `keyword_action` through `CanonicalNames.Of`.
+
+**The only committed data.** `src/backend/Grimoire.GameRules/Glossary/KeywordAliases.cs` is a static table from a catalog keyword form to the mechanic name it belongs to, such as one landwalk or typecycling form, or a "Partner with" form. Slice A seeds it from the drift check's candidate report over the committed seed. A form joins only when the keyword rule's own text says the form is that mechanic; the implementer checks that by reading the local file, never by copying it.
+
+**Why not the 266-entry registry of the first draft.**
+- **It duplicates.** Names and kinds repeat what the edition already says. Capabilities repeat what 4a's keyword table now holds per keyword, as a list, and what the taxonomy's anchors already say. Three copies drift.
+- **It costs upkeep.** A new edition with a new keyword would need a registry edit before the glossary showed it. Derivation shows it on ingest.
+- **The edition is needed anyway.** The glossary's purpose is rule text. Without a loaded edition the page could only show names and counts, and the empty state tells the owner how to load one.
+- **Identifiers still survive renumbering.** They come from names, so a URL like `/glossary/landwalk` outlives the 2026-11-06 renumbering of keyword actions. A renamed mechanic gets a new URL; the old one answers not found.
+
+The alias table is the one piece neither the edition nor the keyword table knows. 4a's keyword table lists the landwalk forms with their capabilities, but not which rule they belong to.
+
+**Following 4a's grammar.** The library reads the internal `OracleGrammar` keyword table directly, as `KeywordEntry(Name, Lowerable, Capabilities)` with the list 4a introduces, and each production descriptor's `keywordFacts` and capabilities. No capability ID is copied into glossary code. If 4a lands with different member names, task 1.2 adjusts this design's wording only.
+
+**Staying in step.**
+- **Default run (CI):** `KeywordAliasTests` checks that keys are unique, that no key equals its target, that no target is also a key, and that every key equals a keyword of the committed seed, all under keyword equality. Without an edition there is nothing else to check in CI.
+- **Owner-run:** `GlossaryDriftCheck`, an explicit test beside the local rules anchor check, uses the same environment variable and file rules. It derives the glossary from the local edition and fails when:
+  - an alias target names no keyword rule;
+  - a keyword-table entry resolves to no mechanic, directly or through an alias;
+  - two keyword rules share a normalized name.
+
+  It reports candidate aliases without failing, in two groups:
+  - **contains:** after lowercasing, the seed keyword contains a mechanic's name;
+  - **shares an ending:** the keyword and a mechanic's name end with the same run of at least four characters, shorter than the name.
+
+  On the committed seed and the 2026-11-06 edition, 703 seed keywords resolve to no mechanic. The "contains" group lists 77 of them, including all 12 typecycling forms but only 3 of the 8 landwalk forms. The "shares an ending" group brings the total to 204 and holds the other 5 landwalk forms, because those share only "walk" with the landwalk rule's name; it also lists Wind Walk, which is not a landwalk form and stays out of the alias table. Whole-word matching, the earlier rule, found none of the typecycling forms. The report is long but never fails, and task 3.3 reads it to seed the alias table. It prints numbers, IDs, and seed keyword names only. The rules-coverage README's owner-run procedure gains one step for it.
+
+### Decision 3: Ability Words Are Out
+
+Orchestrator decision, 2026-12-01. Ability words have no rules meaning of their own and no keyword rule, so the derivation never produces them, and the alias table may not name them. The catalog keyword filter still accepts them by URL (`keywords[]=Landfall`).
+
+### Decision 4: Rule Text Lives In A New Table With Its Own Shape
+
+**Why a new table.** `migrate` never alters a shape it finds, so a text column on `mtg_rule_entries` would make every existing database `incompatible`. A new table in a new shape is created where it is missing and verified where it exists.
+
+**Schema** (`Playtesting/Internal/Persistence/RulesTextShape.v1.json`, DDL in `RulesTextShapeDdl.cs`):
+
+```sql
+CREATE TABLE public.mtg_rule_texts (
+    id uuid NOT NULL,
+    ruleset_id uuid NOT NULL,
+    number character varying(255) NOT NULL,
+    body text NOT NULL,
+    examples jsonb NOT NULL,
+    inserted_at timestamp(0) without time zone NOT NULL,
+    CONSTRAINT mtg_rule_texts_examples_must_be_array CHECK (jsonb_typeof(examples) = 'array')
+);
+ALTER TABLE ONLY public.mtg_rule_texts ADD CONSTRAINT mtg_rule_texts_pkey PRIMARY KEY (id);
+CREATE UNIQUE INDEX mtg_rule_texts_ruleset_id_number_index
+    ON public.mtg_rule_texts USING btree (ruleset_id, number);
+ALTER TABLE ONLY public.mtg_rule_texts
+    ADD CONSTRAINT mtg_rule_texts_ruleset_id_fkey FOREIGN KEY (ruleset_id)
+        REFERENCES public.mtg_rulesets(id) ON DELETE CASCADE;
+```
+
+No `updated_at`: rows are never updated, and the web role cannot update them. The foreign key points at `mtg_rulesets(id)` like the entries' does, so the rules shape's verification sees nothing new.
+
+**Step.** `RulesTextShapeStep` at `MigrationStepOrder.RulesTextShape = 950` mirrors `RulesShapeStep`:
+- a read-only preflight for ownership and name and type collisions;
+- create-or-verify in one transaction, then the `rules_text` stamp with `v1`;
+- a grant list of exactly `SELECT, INSERT` on `mtg_rule_texts`;
+- owned-table registration, and privilege facts forbidding `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, and `TRIGGER`.
+
+Feature availability adds a `RulesText` probe. Ingest requires it, and the glossary uses it only to choose the `unavailable` rules state.
+
+**Parser.** `RulesetRuleEntry` gains `Body` (string) and `Examples` (`ImmutableArray<string>`), and `RulesetStructureParser.Version` becomes `structural-v2`.
+- `Body` is the regex's existing `body` group, trimmed, followed by each continuation line after a line feed. A continuation line is a later non-blank unnumbered line, trimmed, that does not start with `Example:`, before the next numbered line.
+- Each later line, trimmed, that starts with `Example:` (ordinal) is added to the current numbered line's examples until the next numbered line.
+- Blank lines and lines before the first kept numbered line are dropped. When some numbered line's number contains a period, every line after the last such line is dropped too, so the last subrule never carries a continuation line or example; when none does (as in `RulesetStructureParserTests`' one-line `100. General`), nothing is cut. On the 2026-11-06 layout that keeps the three continuation lines inside the rules body and drops the end-of-file glossary, which starts right after the last subrule.
+- Entry digests stay the SHA-256 of the trimmed numbered line.
+- The class summary changes from "never returns rule bodies" to "returns rule text for storage; callers must never print it".
+
+**Table of contents (the first-occurrence fix).** The parser, not ingest, now decides which occurrence of a number is kept, so the local anchor check and ingest agree:
+1. When some numbered line's number contains a period, find the number of the first numbered line. If that number occurs again before the first numbered line whose number contains a period, every line before that second occurrence is a table of contents and is skipped. A source with no such line skips nothing.
+2. Of the remaining lines, keep the first occurrence of each number, with that occurrence's examples.
+
+On the 2026-11-06 layout, step 1 skips lines 13 to 182, and step 2 keeps the body occurrences of sections 1 to 9 over the end-of-file glossary's numbered senses. A file with no table of contents skips nothing: its first number recurs, if at all, only after the first subrule. Ingest's `FirstOfEachNumber` stays as a guard and now finds nothing to drop. Section and top-level titles and line digests do not change, because the table of contents lines and body lines are identical on that layout. Order positions move to the body, which puts top-level rules beside their subrules in source order. That is what the glossary's subtree ordering needs, and it is part of why the parser version changes.
+
+**Ingest.**
+- `IsStorable` also checks `Body` and every example.
+- For a `--file` source, one `RuleTextRow` per entry is added in the same `SaveChangesAsync`. A `--url` source stores no text row, so a URL ingest reads as `no_text` and no automated fetch ever puts rule text in the database.
+- A `--file` source whose SHA-256 and parser version match a completed ruleset with no text rows (one fetched by URL) adds that ruleset's text rows in one transaction and changes nothing else. The unique `(source_sha256, parser_version)` index would refuse a second ruleset row, and filling in text avoids it without any shape change. Any other match is refused as a duplicate, as today. Two fill-ins of the same ruleset can race. The loser hits the unique index `mtg_rule_texts_ruleset_id_number_index`, and the command maps that violation, as it maps `SourceIndex` today (`RulesIngestCommand.cs`), to the duplicate outcome: exit `2`, no row added.
+- Diagnostics live in `Infrastructure/Diagnostics/DiagnosticEvents.Playtesting.cs`. Event 2180 (`RulesIngestCompleted`) gains a numeric text-row count and a `text_added` outcome for the fill-in case. The rules text shape step logs four new events in the rules shape block, where 2170 to 2173 are taken: 2174 `PlaytestRulesTextShapeCreated`, 2175 `PlaytestRulesTextShapeVerified`, 2176 `PlaytestRulesTextShapeRefused`, and 2177 `PlaytestRulesTextShapeOwnershipRefused`. The block comment changes to "the rules and rules text shape steps", and `DiagnosticEventRegistryTests` covers the new events. No event carries text. The delivery-and-operability "Playtest Diagnostics" requirement assigned 2170–2199 to "the rules shape step" and the ingest modes, which does not name the new step, so this change carries a small delta for it. `report-engine-coverage` and 4a both modify "Structured Redacted Local Diagnostics"; this change does not touch that requirement.
+
+**Where the version bump lands.** Slice A changes the parser and its version together, so that slice also updates the three tests that read the parser's output or version:
+- `RulesetStructureParserTests` (the version);
+- `tests/Grimoire.Server.IntegrationTests/Playtesting/Commands/RulesIngestPostgreSqlTests.cs` (asserts `structural-v1` at line 52);
+- `LocalRulesAnchorCheckLogicTests` (the summary's parser line, and entry counts that now equal distinct numbers).
+
+`RulesIngestPostgreSqlTests.ARepeatedRuleNumberKeepsItsFirstLine` also changes meaning. It ingests a contents list (`100.`, `903.`) before the rules and today expects the contents lines to win: numbers `[100, 903, 100.1, 100.1a, 903.1]` at order positions `[1, 2, 5, 6, 8]`. With the table-of-contents skip, the body lines win: `[100, 100.1, 100.1a, 903, 903.1]` at `[4, 5, 6, 7, 8]`. Slice A rewrites it as `TableOfContentsLinesYieldToTheRulesBody`, with that expectation and a summary saying the body occurrence is stored.
+
+Slice B touches two more pins when `PlaytestingDbContext` maps `mtg_rule_texts`. `ArchitectureBoundaryTests` pins Playtesting's mapped tables to the four it maps today, and gains `mtg_rule_texts`. `PostgreSqlFixture` builds schemas for tests that skip `migrate`: `ApplyMigrationsDirectlyAsync` runs each shape's DDL, ending with `RulesShapeDdl.CreateSql`, and then grants the web role `SELECT, INSERT` on the ruleset tables. It gains a `RulesTextShapeDdl.CreateSql` run after the rules shape DDL and before that grant, and the same grant on `mtg_rule_texts`.
+
+Other `structural-v1` literals in the test suite are stored fixture values that do not come from the parser, and stay.
+
+**The local anchor check.** It reads the parser's output, so the version bump changes what it sees. It now gets one entry per number with body-line digests, instead of every occurrence. `LocalRulesAnchorCheck.Diff` and `Index` group entries by number and join their digests; with one entry per number the join is a no-op, and the comment saying "only top-level numbers repeat in an edition" becomes "each number occurs once". Slice A updates that comment and the logic tests. Missing-number results are unchanged, because the same numbers are present. Entry counts and the diff statuses of section and top-level numbers may change, because those numbers no longer join table-of-contents and glossary lines. Task 3.2 records the check's output before and after the bump, and explains every line that differs.
+
+**Re-ingest.** A database whose latest ruleset was stored under `structural-v1` reads as `no_text`. The owner runs `pnpm rules:ingest --file <name> --rules-version <version> --effective-date <date>` on the same file, repeating the version and date given the first time, because an absent rules version falls back to the source SHA-256. That is a new SHA-256 and parser-version pair, so it is accepted and becomes the latest completed ruleset. Old rulesets are kept; the web role cannot delete them.
+
+**Effect on playtest snapshots.** The playtest snapshot's `RulesetManifest` includes `parserVersion` (`Snapshots/Manifests.cs`), and the bundle digest covers the manifest (`Snapshots/SnapshotBundle.cs`). Sessions started after the re-ingest therefore record `structural-v2` and get a different snapshot digest from sessions started before it, even though the rules engine is unchanged. Sessions already running keep their snapshot. This is expected: the digest records which ruleset a session read. No fingerprint or walk changes, because walk fixtures pin their own manifests.
+
+### Decision 5: Identifiers, Duplicates, And Subtrees
+
+- **Normalized name.** The name lowered with `ToLowerInvariant`, as keyword equality does. The identifier replaces each run of characters other than ASCII letters and digits with one hyphen and trims hyphens at the ends.
+- **Duplicates.** Two keyword rules with the same normalized name keep only the first in source order. The drift check fails on this, so it never reaches the owner silently. Two names with the same identifier (such as a hyphen against a space) keep the first identifier, and the later one gets `-` plus its rule number with periods as hyphens.
+- **Subtree.** A mechanic's rules are every stored entry whose number equals its keyword rule's or starts with it followed by `.` or a lowercase letter, in order-position order. Depth is relative: the keyword rule is 0 and its lettered subrules are 1. The keyword rule's own text is the name, so the page shows it as the heading of the rules list.
+
+### Decision 6: One Edition At A Time
+
+The glossary reads only the latest completed ruleset, as readiness does, and shows which edition its text comes from. It does not compare editions. Edition-change markers would need a second ruleset read, a pairing rule, and a comparison that ignores the 2026-11-06 renumbering, all for a page whose purpose is the current text. They are a non-goal, and a later change can add them on top of name-derived identifiers.
+
+### Decision 7: Engine Status, Coverage, And Examples Come Through One Catalog Contract
+
+This change computes no support data. It reuses `report-engine-coverage`'s, as that change's Decision 10 offers, through one new published `Catalog` contract, `ICatalogMechanicSupport` (`Features/Catalog/Contracts/ICatalogMechanicSupport.cs`, beside 4a's `ICatalogSupportManifest`). `Catalog` implements it over its own embedded taxonomy, its internal `IRulesSupportReads`, and its list query. It uses only the per-card data `IRulesSupportReads` exposes: each card's stored keywords, legal formats, and `Decide` result. It does not use the per-format, per-capability, or per-keyword aggregate counts, which `report-engine-coverage` is dropping from that interface. It needs no library member beyond the read surface 4a lets `Catalog` use; the taxonomy is embedded JSON and keyword cards come from SQL.
+
+| Method | Answers | Source |
+| --- | --- | --- |
+| `CapabilityPresence()` | Every taxonomy capability, in taxonomy order, with its present flag and rule anchors | The embedded taxonomy, compiled into the server, so it is always available |
+| `KeywordCoverageAsync(keywordSets)` | Per set of catalog keyword names: the support state (`available` or `unavailable`). While `available`, the number of distinct Oracle cards legal or restricted in Commander with a keyword equal to any name in the set, and how many of those count as covered (granted by `CapabilityBundle.Decide`) | The current snapshot, with keyword equality applied in .NET. `stale`, `not_assessed`, and catalog-blocked cards count as not covered, as in that change. A set counts as a union, so a card with two landwalk forms counts once |
+| `KeywordCardsAsync(keywords, limit)` | The catalog state, and while `available`, the keyword-filtered browse total and its first concepts | The catalog list query (Decision 10) |
+
+`KeywordCoverageAsync` follows `report-engine-coverage`'s lifecycle: with no snapshot for the current import, it awaits the same shared single-flight build the format routes await (budgeted there at 15 seconds p95), and a cancelled request stops waiting without stopping the build. A remembered build failure or an unavailable support manifest answers `unavailable`, and the glossary still serves everything else. Keyword coverage also answers `unavailable` while the catalog is `absent`, `incompatible`, or `not_ready`, and when a permission failure (`42501`) ends its read, rather than throwing. Commander is the only format counted, because the support manifest covers Commander-legal cards only. The glossary does not separate `verified` from `covered`.
+
+Engine status uses `CapabilityPresence()` and parser recognition:
+- `implemented` when the mechanic has at least one capability and all are present;
+- `partial` when some are present;
+- `no_capability_needed` when it has no capability and its recognition is `lowerable` (labelled "No engine support needed");
+- `not_implemented` otherwise.
+
+**When `report-engine-coverage` changes before it archives.** Task 1.2 reads its synced main specs and `Catalog` code, then maps names and shapes onto the three methods. If its snapshot does not keep each card's keywords and Commander legality, `KeywordCoverageAsync` is computed in that snapshot's build pass, not in a second pass. If it does not archive, this change stops for the orchestrator.
+
+### Decision 8: The Glossary Lives In `Playtesting`
+
+Three homes were weighed, judged by how many feature edges and library consumers each adds.
+
+| Home | Rule text | Support data and examples | New edges | Verdict |
+| --- | --- | --- | --- | --- |
+| `Playtesting` | Its own tables | One new published `Catalog` contract | None: `Playtesting` already depends on `Catalog` | Chosen |
+| `Catalog` | Needs a new published `Playtesting` contract | Its own | `Catalog` to `Playtesting`, while `Playtesting` already depends on `Catalog`: a cycle through contracts, and `Playtesting` would stop being "publishes no type" | Rejected |
+| A new rules-reference feature | Needs a `Playtesting` contract, or moves the ruleset tables, contexts, shape, and ingest out of `Playtesting` | Needs the `Catalog` contract | Two new edges and a third library consumer, or a table-ownership migration | Rejected: most moving parts for no behavior gain |
+
+`Playtesting` owns the rule tables, the ingest, and a rules-library reference. The one thing it lacks, support data and catalog examples, comes over the edge it already has. The feature's name is narrower than its job now; a rename, or moving the rules reference out together with the tables, is a later cleanup.
+
+**The edge stays one-way for 5a too.** When 5a links a card's keywords to glossary entries, the Vue app joins them: it reads the glossary list once and matches each card keyword against the mechanics' `catalog_keywords` under keyword equality. No server code in `Catalog` asks `Playtesting` for anything.
+
+**Library** (`Grimoire.GameRules/Glossary/`, public):
+- `MechanicGlossary.Build(edition, capabilities)` returns the rule-dependent model. `edition` is a `GlossaryEdition` value: ruleset provenance plus `(number, orderIndex, body, examples)` rows. `capabilities` is presence plus rule anchors. The alias table and keyword table are read inside the library.
+- `MechanicGlossary.Search(model, query, kind, status)` returns ordered matches with their match kinds.
+
+Both are pure, with ordinal and invariant comparisons only, and are covered by the purity and determinism tests.
+
+**Server** (`Playtesting/Internal/Glossary/GlossaryReadService`):
+1. Probe `rules` and `rules_text`. If either is unavailable, the rules state is `unavailable` and no rule table is read.
+2. Read the latest completed ruleset with readiness's ordering, and whether it has text rows (one `EXISTS`).
+3. When it has text, read its 701 and 702 rows (`number LIKE '701.%' OR number LIKE '702.%'`) from `mtg_rule_texts` joined to `mtg_rule_entries`, in one read-only transaction.
+4. Build the rule-dependent model once per ruleset identifier, in a singleton cache of one entry, and only once that ruleset has text rows. The model includes capabilities and their presence. Presence comes from the taxonomy embedded in the server at build time, so it never changes within a process and is safe to cache with the rules. Entries are never updated and a ruleset's text rows are all added in one transaction, so the key is exact even when text is filled in after a URL ingest.
+5. Per request, read capability presence and keyword coverage through `ICatalogMechanicSupport` (one call for all mechanics' keyword sets), then apply search and filters. The detail operation also asks for 12 example cards.
+
+No glossary operation returns `503`.
+
+### Decision 9: Routes And The Auth Boundary
+
+| Route | Pipeline and auth | Failures |
+| --- | --- | --- |
+| `GET /app-api/rules/mtg/mechanics` | Authenticated-session policy; application OpenAPI document | Problem Details `400` (the catalog list's invalid-request shape), `401` |
+| `GET /app-api/rules/mtg/mechanics/{id}` | Same | Adds `404` `urn:grimoire:problem:mechanic-not-found`, carrying `rulesState` |
+
+Order inside each operation: the session policy, then query validation, then reads. `{id}` is matched against the derived identifiers only; nothing from it reaches SQL. A bearer token without a session gets `401`, as on every `/app-api` route. Nothing is mapped under `/api/v1`, and the public OpenAPI document gains nothing from the glossary. A test asserts both. The routes are mapped in `PlaytestingModule` through a `GlossaryEndpoints` class.
+
+### Decision 10: Catalog Keyword Filter
+
+`CatalogParameterBinder` binds `keywords[]` and plain `keywords` like `types[]`: trimmed, blanks dropped, order kept. Both catalog transports get it, so bearer clients can filter catalog cards by keyword; no rule text is involved. Catalog search adds one predicate when any keyword is given:
+
+Keyword equality is applied in .NET, not in SQL:
+1. `Catalog` keeps, per latest completed import identifier, the catalog's distinct stored keyword spellings, read with one query, `SELECT DISTINCT jsonb_array_elements_text(c.payload -> 'keywords') FROM public.catalog_oracle_cards AS c WHERE c.game = 'mtg' AND c.provider = 'scryfall'`, with the same game and provider scope as `CatalogSearchSql`'s base filter (about 950 values). The identifier check is the same one indexed read the support snapshot uses.
+2. The request's keywords are lowercased with `ToLowerInvariant` and matched ordinally against the lowercased spellings, giving the exact stored spellings to look for. When none matches, the result is empty.
+3. The search adds one exact predicate:
+
+```sql
+EXISTS (
+  SELECT 1 FROM jsonb_array_elements_text(c.payload -> 'keywords') AS k(value)
+  WHERE k.value = ANY(@keyword_spellings))
+```
+
+So PostgreSQL's `lower()`, whose behavior depends on the database's character-type setting, never decides a match, and the one non-ASCII seed keyword matches the same way the glossary and coverage match it. The catalog shape and its indexes do not change. The filter scans the Oracle cards the other predicates leave, at most about 39,000 rows. Slice C records its p95 and stops for the owner if a keyword browse is more than twice as slow as the same browse without it.
+
+The filter options endpoint offers no keywords; the list shows "Keyword" chips from the URL only.
+
+`KeywordCardsAsync` takes keyword names and a limit of at most 24. It runs the list query with only the keyword filter, page 1, in the list's order, and returns the catalog state, the total, and the first concepts as `(Id, Name, TypeLine, ManaCost, ThumbnailUri)`, with the list's display-print rules. A test proves its total and order equal the list operation's for the fixture catalog.
+
+### Decision 11: Wire Shape
+
+List. The mechanic name and rule number are real (keyword-rule names and rule numbers may be committed, per record 0006); every count is a placeholder:
+
+```json
+{
+  "data": [
+    {
+      "id": "flying",
+      "name": "Flying",
+      "kind": "keyword_ability",
+      "rule_number": "702.9",
+      "engine_status": "implemented",
+      "parser_recognition": "lowerable",
+      "catalog_keywords": ["Flying"],
+      "coverage": { "covered": 120, "total": 2900 },
+      "match": null
+    }
+  ],
+  "meta": {
+    "total_entries": 1,
+    "rules": { "state": "available", "rules_version": "2026-11-06", "effective_date": "2026-11-06", "parser_version": "structural-v2" },
+    "coverage": { "state": "available" }
+  }
+}
+```
+
+Detail adds the following. The subrule and example texts are placeholders, and the depth 0 text is the keyword rule's name:
+
+```json
+{
+  "rules": [
+    { "number": "702.9", "depth": 0, "text": "Flying", "examples": [] },
+    { "number": "702.9a", "depth": 1, "text": "Placeholder text for a subrule.", "examples": ["Example: Placeholder example text."] }
+  ],
+  "capabilities": [ { "id": "cap.basic-combat-keywords", "present": true } ],
+  "examples": { "catalog_state": "available", "total": 2900, "cards": [ { "id": "00000000-0000-0000-0000-000000000001", "name": "Placeholder Card", "type_line": "Creature", "mana_cost": "{1}{W}", "thumbnail_uri": null } ] }
+}
+```
+
+`meta.total_entries` counts the summaries in `data` after the query and filters, so it is 266 only for an unfiltered list of the 2026-11-06 edition. Names are snake_case, as in the catalog contract. Representation records live in `Playtesting/Internal/Glossary/GlossaryRepresentations.cs`.
+
+### Decision 12: Frontend
+
+- **Feature:** `src/frontend/src/features/glossary/` with:
+  - `index.ts` (route records, type-only and `import()` imports, registered in `scripts/check-boundaries.mjs`);
+  - `GlossaryListView.vue`, `GlossaryDetailView.vue`, `MechanicStatusBadge.vue`, `RuleTextList.vue`, and `ExampleCards.vue`;
+  - `useGlossary.ts` (TanStack Query hooks).
+- **API:** `src/frontend/src/api/glossary.ts` in the app-owned adapter, with `listMechanics({ q, kind, status })` and `getMechanic(id)`. The URL and adapter call the filter `status`; the adapter sends it as the API's `engine_status` with the same value, and drops an unknown value before sending. Both functions return typed success or Problem outcomes. Query keys are `['glossary', 'list', q, kind, status]` and `['glossary', 'mechanic', id]`, with a 5-minute stale time. The first read after a catalog import may wait for the support snapshot build; the loading state says the counts are being prepared.
+- **Header:** a "Glossary" `RouterLink` in `AppShell.vue`, next to `report-engine-coverage`'s "Rules Support" link, shown whenever the session is signed in.
+- **URL state:** `q`, `kind`, and `status`. Input is debounced 300 milliseconds and written with `router.replace`. Unknown `kind` or `status` values are dropped. A `q` over 100 characters shows the validation message and sends no request.
+- **Catalog list:** reads `keywords[]` into filter state, renders a removable chip "Keyword: <value>" per value, and carries keywords through back-to-search and print-family links.
+- **Accessibility:**
+  - one `h1` per route, with `h2` sections (Rules, Engine Support, Coverage, Example Cards);
+  - results in a `ul`, and status as text, not color alone;
+  - the polite live region for the result count, loading, and errors;
+  - examples labelled "Example" once: stored examples keep their leading `Example:`, and `RuleTextList.vue` removes that prefix (and the space after it) for display, so the label is not doubled;
+  - a rule's continuation lines kept on their own lines (`white-space: pre-line`);
+  - interpolation only, never `v-html`;
+  - card names as thumbnail `alt` text.
+- **Mobile:** single column under 768 pixels, `overflow-wrap: anywhere` for rule text and numbers, controls above results, and a two-column example grid at 390 pixels.
+- **Budget:** a lazy `glossary` chunk group of at most 40 KiB gzip.
+
+### Decision 13: Tests (Synthetic Only)
+
+No test reads the real rules text except the two explicit local checks, which print no text.
+
+**Fixtures.**
+- `tests/Fixtures/glossary/rules-edition.txt`, a synthetic edition with:
+  - a table of contents;
+  - general rules 701.1 and 702.1;
+  - keyword rules with synthetic mechanic names in capitalized words, lettered subrules with placeholder text, and `Example:` lines;
+  - a continuation line under a subrule, and blank lines;
+  - unnumbered lines and numbered senses after the last subrule;
+  - two keyword rules whose names differ only by a hyphen.
+- `tests/Fixtures/glossary/rules-edition-renumbered.txt`, the same edition with one mechanic under a different number, for the identifier test.
+- A no-table-of-contents fixture for the parser.
+- The existing `tests/Fixtures/playtest/e2e-ingest/rules.txt`, extended with a 702 keyword rule whose name is a keyword in `tests/Fixtures/catalog/catalog.v1.data.sql`, such as `Flying`, with placeholder subrule and example text. The fixture ends at `903.1`, so the new rule is inserted before `903.`; appended after `903.1`, it would become the last subrule and the cut rule would drop its example. A keyword-rule name may be committed; its subrules may not. The browser rows run on the `playtest` e2e server, which ingests this fixture, so the glossary there has an edition with text, except the `no_ruleset` row, which runs on the `available` e2e server, where no ruleset is ingested.
+
+Library tests use synthetic alias and keyword-table inputs through internal overloads where the real tables would tie a test to real names.
+
+| Layer | Tests |
+| --- | --- |
+| Library | Parser: text, continuation lines, examples, blank-line drop, lines after the last subrule dropped, table-of-contents skip, end-of-file senses, no-table-of-contents file, `structural-v2`. Anchor check logic tests for one entry per number. Aliases: default-run checks under keyword equality. Read model: every rules state, derivation, kinds, general rules excluded, identifiers and clashes, identifiers kept across renumbering, duplicates, subtree order and depth, capabilities from table and anchors, parser recognition, keyword casing that differs across the rule name, keyword table, and catalog keyword, every engine status, every match kind and ordering, determinism, purity. Explicit: `GlossaryDriftCheck` skipped without a file. `PublicSurface.txt` updated |
+| Server unit | Keyword binder, keyword spelling expansion including a synthetic uppercase non-ASCII spelling, lowered with `ToLowerInvariant`, glossary query validation, the architecture rule that `Playtesting` uses only published `Catalog` contracts, no `/api/v1` glossary route |
+| Integration | Rules text shape: create on clean, add to an existing v1 rules database with rows, verify, mismatch and partial refusal, ownership, collisions, grants, the excess-privilege fact. Ingest: text rows, continuation lines, examples, table-of-contents skip through the real command, `--url` through a local stub storing no text, text filled in by a later `--file` of the same bytes, re-ingest of a `structural-v1` source, duplicates, failed and unstorable sources, captured output and logs holding no fixture rule body or example, exit `3` without the shape, the new diagnostic events. Mechanic support contract: union counts with differing case, a shared build awaited, `unavailable` for a missing manifest and a remembered build failure, keyword cards equal to the list's first page. Glossary: every rules state including `no_text` after a URL ingest, coverage unavailable, catalog not ready, session refusals, `400` and `404`, read-only statements. OpenAPI: the application document regenerated; the public document unchanged except catalog `keywords[]` |
+| Frontend unit | Adapter, URL state, debounce, status text, markup-like text rendered literally |
+| Browser (on the `playtest` e2e server unless noted) | `glossary.e2e.ts`: header link, search, kind, shared URL, detail with synthetic text, the browse-all link to catalog chips, and the `no_ruleset` state on the `available` e2e server, which has no ruleset. `accessibility-matrix.e2e.ts`: both routes, available and empty states, at 390 and 1440 pixels, in the matrix's three color schemes (light, dark, and a stored choice that contradicts the operating system setting) |
+
+### Decision 14: Documentation
+
+- `README.md`: a Glossary row in the features table; the catalog `keywords[]` filter; rules text loads from a local file and shows only in the browser.
+- `docs/architecture.md`: the glossary in the `Playtesting` section (routes, pipeline, auth boundary, the `Catalog` contract edge, read model, cache), `mtg_rule_texts` and the `rules_text` shape, the step order, grants, and `rules-ingest` storing text and skipping the table of contents.
+- `docs/development/development.md`: loading rules for the glossary locally (the owner downloads by hand into `.tmp/catalog-imports/`, then `pnpm rules:ingest --file <name>`), synthetic fixtures, the drift check.
+- `docs/operations/operations.md`: "What is stored" for `rules-ingest` (text from `--file` only; `--url` stores structure only, and a later `--file` of the same bytes fills in its text); re-ingest after upgrade, repeating `--rules-version` and `--effective-date`, and that new playtest sessions then record a different snapshot digest; the glossary's rules states and their fixes; the `rules_text` shape and events 2174 to 2177 in migrate diagnosis.
+- `scripts/rules-coverage/README.md`: the drift check in the owner-run rules-file procedure.
+
+### Decision 15: Slices, Ownership, And Review Gates
+
+| Slice | Write set | Depends on |
+| --- | --- | --- |
+| Checkpoint 3 | `scripts/rules-coverage/data/**` (only if a mapping correction is found), this design's Re-Plan Checkpoint section | Plan approval; 4a and `report-engine-coverage` archived |
+| A. Rules library | `src/backend/Grimoire.GameRules/Provenance/**`, `src/backend/Grimoire.GameRules/Glossary/**`, `tests/Grimoire.GameRules.Tests/**` (including `RuleIndex/LocalRulesAnchorCheck.cs` and its logic tests), `tests/Fixtures/glossary/**`, and in `tests/Grimoire.Server.IntegrationTests/Playtesting/Commands/RulesIngestPostgreSqlTests.cs` the parser-version assertion and `ARepeatedRuleNumberKeepsItsFirstLine` | Checkpoint 3 |
+| B. Persistence and ingest | `Playtesting/Internal/Persistence/**`, `Playtesting/Internal/Commands/**`, `Infrastructure/Persistence/PlatformPersistenceContracts.cs`, `Infrastructure/Diagnostics/DiagnosticEvents.Playtesting.cs`, the availability probe, their integration tests including `Diagnostics/DiagnosticEventRegistryTests.cs`, the Playtesting table pin in `tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs`, and in `tests/Grimoire.Server.IntegrationTests/Persistence/PostgreSqlFixture.cs` the `RulesTextShapeDdl.CreateSql` run in `ApplyMigrationsDirectlyAsync` and the `mtg_rule_texts` grant | A |
+| C. Catalog filter and contract | `Features/Catalog/**`, catalog tests, the catalog list route, both OpenAPI documents (catalog parts), `src/frontend/src/api/generated/schema.ts`, `src/frontend/src/api/catalog.ts`, `src/frontend/e2e/catalog-journeys.e2e.ts` | Checkpoint 3 |
+| D. Glossary service and routes | `Playtesting/Internal/Glossary/**`, `PlaytestingModule.cs`, glossary integration tests, `tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs`, the application OpenAPI document, `src/frontend/src/api/generated/schema.ts` | A, B, C |
+| E. Frontend glossary | `src/frontend/src/features/glossary/**`, `src/frontend/src/api/**`, `AppShell.vue`, boundaries and budget scripts, `src/frontend/e2e/**`, the e2e rules fixture | C, D |
+| F. Docs and evidence | The files in Decision 14, this design's evidence sections | A to E |
+
+C may run beside A and B with a separate contributor: their write sets are disjoint, and C uses no library type from A, because keyword equality is plain `ToLowerInvariant` on both sides. B and D both edit `ArchitectureBoundaryTests.cs`, and C, D, and E all touch the generated browser schema, but those slices run in order (B before D, C before D before E), so no two contributors hold a file at once. The orchestrator alone then edits `tasks.md`, regenerates the OpenAPI documents, and commits. Every slice ends with an independent implementation review, fixes, and rereview until no material findings remain. F ends with an evidence review across all slices.
+
+### Decision 16: Validation
+
+Each slice runs `pnpm validate` and `pnpm check:naming` before its commit. Browser checks run in the `grimoire-validate` project only. Evidence maps every added and modified scenario to a passing test.
+
+Slice F also records:
+- the drift check and the local anchor check on the owner's local edition, as numbers, IDs, and digests only;
+- the anchor check's output before and after the parser version bump: identical missing-number lines, and an explanation for each changed entry count or section and top-level diff status;
+- glossary list and detail p95, warm and on the first request after a start;
+- the keyword browse p95.
+
+No slice touches the owner's `grimoire-app` project. Running `migrate` and the re-ingest there is the owner's step after merge.
+
+### Decision 17: Checkpoint 3 And Roadmap Duties
+
+This change is a structural entry outside D2, placed by 4a's checkpoint 2 (4a design Decision 13). It adds no capability and changes no support, engine, walk, AI policy, fingerprint, or performance budget. Its estimate is 13 on the Decision 8 scale, as 4a's Decision 13 set it. Dropping the registry is offset by the parser work (table-of-contents skip, continuation lines), the alias table and drift check, and the URL fill-in path. Plan review confirms or changes it, and it stays out of cumulative D2 totals.
+
+**Checkpoint 3** is task group 2. It runs the area 15 procedure (archived `analyze-rules-engine-architecture`, `analysis/target-architecture.md`) before slice A, and changes no support model, invariant, or decision record:
+
+1. **Actuals.** Take 4a's and `report-engine-coverage`'s estimates, actual points, and commit counts from their Implementation Evidence.
+2. **Ratios and efforts.**
+   - Structural: entries 1, 2, 3, 4a, and `report-engine-coverage`, whose estimate 4a's Decision 13 set at 8. Scale the remaining structural entries (4b, 5a, 13, and this change), snap them to the scale with ties going up, and record old and new values.
+   - Framework: still only entry 4 has landed, so its ratio is recorded but not applied.
+   - Mechanic: none landed, and none is applied.
+3. **Mapping corrections.** Fold in any corrections recorded by 4a and `report-engine-coverage`. Rerun `rank` and `deck` twice. With corrections, commit inputs, pins, and outputs together under the tracking requirement. With none, confirm both runs match the committed outputs.
+4. **Order.** Record the order of the follow-ups not yet proposed: 4b, 5, then 5a (checkpoint 4), then 6 onward with carriers 8, 11, 14, 17, 20, 23, 24a, 27, 28a, 30a, 33, and 36. Anything moves only if step 3 moved a capability.
+5. **Carried items.** From checkpoint 2:
+   - 800.4a for borrowed permanents, carried to entry 21;
+   - CI time: the full backend run and `SupportManifestTests`, remeasured;
+   - the 82 figure: 4b's staple target, with the Covered and Verified staple counts 4a actually measured beside it.
+
+**Per-change evidence** (area 15), recorded in Implementation Evidence:
+1. the estimate;
+2. the actual points and commit count;
+3. capabilities added, split, merged, or found unneeded: none expected;
+4. D5 or deck-map corrections: none expected;
+5. staples and decks unlocked: none, predicted and actual;
+6. the explicit performance command's p95 values with machine load, which should be unchanged because the engine is untouched;
+7. productions, templates, and tier moves: none;
+8. walk, AI policy, and fingerprint effects: none.
+
+## Re-Plan Checkpoint
+
+Checkpoint 3. Drafted 2026-12-01 before 4a and `report-engine-coverage` have landed. Task group 2 fills every placeholder from their Implementation Evidence at apply, confirms or corrects every other figure here, and records the run's commit.
+
+**Actuals.**
+
+| Entry | Kind | Estimate | Actual | Commits |
+| --- | --- | --- | --- | --- |
+| 4a `switch-bundles-to-compiled-cards` | structural | 8 | from its evidence | from its evidence |
+| `report-engine-coverage` | structural, outside D2 | 8 (4a Decision 13) | from its evidence | from its evidence |
+
+**Ratios.**
+- Structural: (entries 1, 2, 3, 4a, and `report-engine-coverage`) actual over estimate, computed at apply. Checkpoint 2's value was 1.00 over entries 1 to 3. Entries 4b (5), 5a (8), 13 (5), and this change (13) are rescaled from it.
+- Framework: 1.625 from entry 4 alone, recorded and not applied.
+- Mechanic: none.
+
+**Mapping corrections.** None known at drafting. Task 2.3 reruns `rank` and `deck`.
+
+**Order of follow-ups not yet proposed.**
+
+| Position | Change | Checkpoint |
+| --- | --- | --- |
+| landed | 4a `switch-bundles-to-compiled-cards` | 2 |
+| landed | `report-engine-coverage` | none |
+| this | `add-mechanic-glossary` | 3 |
+| next | 4b `cover-capability-ready-cards` | none |
+| next | 5 `route-effects-through-handlers` | none |
+| next | 5a `show-card-rules-overlay` | 4 |
+| then | 6 onward in roadmap order | carriers 8, 11, 14, 17, 20, 23, 24a, 27, 28a, 30a, 33, 36 |
+
+Reasons: 4a design Decision 13. This change does not move anything.
+
+**Carried items.** 800.4a for borrowed permanents: still carried to entry 21. CI time: remeasured at task 2.5. The 82 figure: 4b's target, beside 4a's measured Covered and Verified staple counts.
+
+## Risks / Trade-offs
+
+- **No glossary before an edition is loaded.** With mechanics derived from the edition, a fresh database shows only the "load the rules" message. Accepted: rule text is the point of the page, and the owner has the file.
+- **Name-derived identifiers.** A mechanic renamed by an edition gets a new URL; the old URL answers not found with the rules state. Renumbering, which is far more common, costs nothing.
+- **Alias gaps.** A catalog keyword form missing from the alias table makes coverage and examples undercount for that mechanic. The drift check lists candidates at every owner-run check.
+- **Coverage while a snapshot builds.** The first glossary read after a start or catalog import waits for `report-engine-coverage`'s shared snapshot build, budgeted there at 15 seconds p95. The loading state says the counts are being prepared. A failed build shows "Coverage unknown" and the rest of the glossary.
+- **New playtest snapshot digests after re-ingest.** Sessions started after the owner re-ingests record `structural-v2` in their ruleset manifest, so their snapshot digest differs from earlier sessions' (Decision 4). Expected, and documented in the operations guide.
+- **Two changes modify one requirement.** Both this change and `report-engine-coverage` modify "Catalog Read Feature". This delta already carries that change's drafted text plus the mechanic support contract. Task 1.2 checks it against the synced text and fixes any difference.
+- **Feature name drift.** `Playtesting` now also serves reference data. A rename is deferred.
+- **Rule text exposure.** Visible to every signed-in user in the browser, as accepted. Record 0006's reassessment trigger covers a wider audience.
+
+## Migration Plan
+
+1. Deploy: `migrate` creates `mtg_rule_texts` and stamps `rules_text`. Existing rows are untouched, and the glossary reads `no_text` or `no_ruleset`.
+2. The owner runs `pnpm rules:ingest --file <name> --rules-version <version> --effective-date <date>` on the hand-downloaded file, repeating the version and date given at the first ingest. The new `structural-v2` ruleset becomes the latest, and the glossary fills in.
+3. Rollback is fix-forward, per the owner's preference. An older image does not register `mtg_rule_texts` as owned, so its privilege facts would refuse the web role's grant on it. Rolling back therefore needs the table and its shape row dropped by hand, which is the owner's call.
+
+## Later Changes
+
+- Link a card's keywords on Oracle detail to glossary entries, which 5a may do with a frontend join on `catalog_keywords` (Decision 8).
+- Edition-change markers between the latest and previous editions (Decision 6).
+- Ability words as a glossary kind, if the owner wants them.
+- Cross-references between rules (number pairs), as area 13 suggested.
+- Moving the rules reference (tables, ingest, glossary) out of `Playtesting` into its own feature, or renaming the feature.
+
+## Assumptions
+
+- 4a archives with `KeywordEntry` holding a capability list, as its Decision 3 states.
+- `report-engine-coverage` archives first with an embedded taxonomy carrying present flags and rule anchors, and a snapshot with each card's stored keywords, legal formats, and `Decide` result, awaited by requests, so `Catalog` can implement `ICatalogMechanicSupport` (Decision 7).
+- The 2026-11-06 layout holds for later editions: continuation lines sit inside the rules body, and the first unnumbered line after the last subrule starts the end-of-file glossary. So the last subrule (905.6 in that edition) has no continuation line or example. If a later edition gave it one, the cut rule would drop it.
+- The owner's rules file keeps one rule per line, `Example:` lines after their rule, a table of contents whose first number recurs before the first subrule, and keyword rules under 701 and 702 whose text is the mechanic's name, as the 2026-11-06 edition does.
+- 12 example cards in the catalog list's order are enough for study.
+- 266 mechanics in one unpaginated response stay under 100 KB uncompressed.
+
+## Resolved Questions
+
+- **Ability words:** out (orchestrator, 2026-12-01).
+- **Bearer routes:** none; rule text only on the signed-in browser route (orchestrator, 2026-12-01).
+- **Decision record 0005:** left alone; 5a decides what the overlay shows (orchestrator, 2026-12-01).
+- **Registry or derivation:** derivation plus a small alias table (Decision 2).
+- **Feature home:** `Playtesting` (Decision 8).
+- **Table of contents occurrences:** fixed in the parser in this change (Decision 4).
+- **Requirement name:** kept; only the provenance requirement's body changes (orchestrator, 2026-12-01).
+- **What may be committed:** rule numbers, section and top-level headings, and keyword-rule names; never rule bodies or examples (orchestrator, 2026-12-01).
+- **Text from `--url`:** none; text comes only from `--file` (orchestrator, 2026-12-01).
+- **Keyword case:** lowercase both sides with `ToLowerInvariant`, as the compiler does, then compare ordinally (orchestrator, 2026-12-01; Decision 2).
+- **Edition-change markers:** deferred (orchestrator, 2026-12-01).
+
+## Plan Review Evidence
+
+Independent plan review lane (orchestrator-run reviewer, 2026-12-01). Task 1.3 records later rounds and the no-further-material-feedback closeout here.
+
+**Round 1: five material, seven minor.** Material:
+- keyword casing differed across the engine table, rule names, and the seed;
+- the requirement rename broke a deck spec reference;
+- the "no headings" ban contradicted committed names;
+- slice A was not committable alone (parser version test, diagnostics IDs);
+- `--url` versus text was unclear.
+
+Changes: keyword equality everywhere; requirement name kept; the ban narrowed to rule bodies and examples; the version bump with its tests in slice A and the diagnostics in slice B; `--url` stores no text, with a `--file` fill-in. Minor items: continuation lines, a narrowed anchor-check claim, the 0002 metadata line, the 5a frontend join, the snapshot digest note, the third color scheme, and deferred edition markers.
+
+**Round 2: three material, nine minor.** Material:
+- slice tests that pin the table-of-contents order, the mapped tables, and the fixture grants were missing from the write sets;
+- parser recognition ignored 4a's grammar;
+- the alias-candidate rule missed most typecycling and walk forms.
+
+Changes: those tests added to slices A and B; recognition from the grammar, with `catalog_only` and `no_capability_needed`; containment plus shared-ending candidates. Minor items: the no-subrule cut, the concurrent fill-in, the estimate of 13, the `Example:` prefix, the `status` mapping, `total_entries`, the keyword query scope, and one case mapping.
+
+**Round 3: two material, ten minor.** Material:
+- the duplicated case mapping, replaced by `ToLowerInvariant` everywhere, as the compiler does;
+- the exit `3` guard refusal, restored.
+
+Minor items:
+- these review records;
+- the fixture DDL run, and keyword coverage while the catalog is not ready;
+- the diagnostics delta, and the two stale references;
+- normalized-name wording and the presence cache;
+- the slice C and D write sets;
+- browser rows on the `playtest` server with a fixture keyword;
+- landwalk counts.
+
+**Final cross-change review: no material findings for the glossary, four minor.** Fixed:
+- slice B's write set names the fixture DDL run;
+- the e2e rule is inserted before `903.`;
+- the `no_ruleset` browser check runs on the `available` server;
+- the status lines are updated.
+
+**Closing verification (2026-12-01): no material findings.**
+
+**Closeout.** No further material feedback. Plan review is closed, and the plan awaits the Repository Owner's approval (task 1.4).
+
+## Implementation Evidence
+
+Pending. Each slice records its tests, reviews, and measurements here, with the area 15 items of Decision 17.

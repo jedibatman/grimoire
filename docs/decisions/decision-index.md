@@ -41,3 +41,4 @@ Among repository files, a record links only main specs (`openspec/specs/`), arch
 | [0003](0003-vue-frontend.md) | Vue 3 frontend | Accepted | Current |
 | [0004](0004-dotnet-feature-first-modular-monolith.md) | .NET 11 feature-first modular monolith | Accepted | Current |
 | [0005](0005-rules-engine-architecture-direction.md) | Rules engine architecture direction | Accepted | Not current |
+| [0006](0006-local-rule-text-in-the-app.md) | Local rule text in the app | Accepted | Not current |
