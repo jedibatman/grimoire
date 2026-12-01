@@ -16,12 +16,12 @@ Status: drafted 2026-12-01; plan review closed after two rounds with no further 
 
 ## 3. Slice B: Reader, Mapping, Resolution, And Preview Model
 
-- [ ] 3.1 Add `CollectionCsvReader` (design Decision 2) with unit tests for quoting, doubled quotes, quoted newlines, the three record ends, BOM, blank records, unterminated quotes, field-count mismatch, and a 2 MiB adversarial input
-- [ ] 3.2 Add ManaBox header recognition and field mapping (design Decisions 1 and 5) with unit tests for both ManaBox headers, a binder export, missing and duplicate columns, a Dragon Shield header, and every finish, condition, quantity, language, and flag value
-- [ ] 3.3 Add `CollectionImportResolver` over the slice A contract (design Decision 4) with the spec's error codes, order, and warnings
-- [ ] 3.4 Add the preview builder, totals, import groups, completeness, and fingerprint canonical text (design Decision 6) with unit tests for fingerprint stability and sensitivity to each canonical field
-- [ ] 3.5 Add ManaBox fixtures under `tests/Fixtures/collection/manabox/` built from catalog-fixture prints, including the foreign-row cases of assumption A2
-- [ ] 3.6 Independent implementation review of slice B, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
+- [x] 3.1 Add `CollectionCsvReader` (design Decision 2) with unit tests for quoting, doubled quotes, quoted newlines, the three record ends, BOM, blank records, unterminated quotes, field-count mismatch, and a 2 MiB adversarial input
+- [x] 3.2 Add ManaBox header recognition and field mapping (design Decisions 1 and 5) with unit tests for both ManaBox headers, a binder export, missing and duplicate columns, a Dragon Shield header, and every finish, condition, quantity, language, and flag value
+- [x] 3.3 Add `CollectionImportResolver` over the slice A contract (design Decision 4) with the spec's error codes, order, and warnings
+- [x] 3.4 Add the preview builder, totals, import groups, completeness, and fingerprint canonical text (design Decision 6) with unit tests for fingerprint stability and sensitivity to each canonical field
+- [x] 3.5 Add ManaBox fixtures under `tests/Fixtures/collection/manabox/` built from catalog-fixture prints, including the foreign-row cases of assumption A2
+- [x] 3.6 Independent implementation review of slice B, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
 
 ## 4. Slice C: Services, Routes, And Diagnostics
 

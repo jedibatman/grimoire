@@ -231,6 +231,7 @@ The drafted order put this change first. When slice A started, it turned out 4a 
 - **Files both must touch.** Each change adds only its own lines, entries, or sections and edits nothing else in them:
   - `tests/Grimoire.Server.IntegrationTests/OpenApi/AppOpenApiDocumentTests.cs`, the app route and problem-type lists (slice C);
   - `tests/Grimoire.Server.IntegrationTests/Diagnostics/DiagnosticEventRegistryTests.cs`, which `add-mechanic-glossary` also extends; each change adds only its own event ranges (slice C);
+  - `tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs`, where this change adds only `Import` to the Collection internal areas (slice B);
   - `src/frontend/src/app/router.ts`, `src/frontend/src/app/AppShell.vue`, `src/frontend/src/app/collection.test.ts`, `src/frontend/src/app/collectionFixtures.ts`, `src/frontend/src/api/index.ts`, `src/frontend/e2e/collection-journeys.e2e.ts`, and `src/frontend/e2e/accessibility-matrix.e2e.ts` (slice D);
   - `scripts/stack/stack.mjs` and its test, and `README.md`, `docs/architecture.md`, and `docs/development/development.md`, each in separate sections. The second merge resolves any conflicts in them.
   - The generated OpenAPI documents and `schema.ts` are never merged by hand. Whichever change merges second regenerates them from the merged tree.
@@ -329,3 +330,35 @@ The Repository Owner approved the plan with the default for each choice: Decisio
 
   Minor: list the read-only files apart from the owned ones; mark the original approval clause as superseded; make the A1 test cover every print. All were fixed.
 - **Review round 3** (independent finding reviewer). It confirmed the round 2 fixes and found no further material findings.
+
+### Slice B (2026-12-01)
+
+- **Code.** `Features/Collection/Internal/Import/`: `Csv/CollectionCsvReader.cs`, `ManaBox/ManaBoxHeader.cs`, `ManaBox/ManaBoxFieldMapping.cs`, `CollectionImportParser.cs` (decoding and the file-level checks before resolution), `CollectionImportResolver.cs`, `CollectionImportPreviewBuilder.cs`, `CollectionImportFingerprint.cs`, and `CollectionImportRecords.cs`. Collection passes raw keys to `ICatalogPrintLookup.ResolveForImportAsync` and never normalizes card names itself. `ArchitectureBoundaryTests` gains `Import` among the Collection areas, recorded as a shared file in Decision 15.
+- **Test location.** The unit tests are in `tests/Grimoire.Server.IntegrationTests/Collection/Import/`, not `tests/Grimoire.Server.Tests` as Decision 13 says. Only the integration project can see the feature's internal types, and the deck parser's unit tests already live there. These tests use no database.
+- **Choices where the spec was silent**:
+  - An entirely empty file reports `empty_import`. The spec delta now reads "no header or no data record".
+  - Warnings attach only to importable records, and the spec delta now says so. A skipped record carries only its error.
+  - A repeated optional column uses its first occurrence.
+  - A stray quote inside an unquoted field, or text after a closing quote, is kept as literal text.
+  - DEL and C1 count as refused control characters, as well as C0. The spec says "a control character", which covers them.
+  - A `finish_unavailable` row keeps its resolved print.
+  - File-level problems found before resolution list no rows. `import_too_large` and `no_importable_rows` keep the rows listed.
+- **Assumption A2.** `tests/Fixtures/collection/manabox/foreign-rows.csv` has a German row with the English name, which resolves with `scryfall_id_not_in_catalog` and `language_not_recorded`. It also has the same row under its German name, which is skipped with `print_name_mismatch`. Here these run against a stand-in catalog. Slice C repeats them against the catalog fixture.
+- **Tests.** 110 tests in three classes pass:
+  - `CollectionCsvReaderTests`, 20 tests: quoting, doubled quotes, quoted line breaks under each record end, the byte-order mark, blank records, an unterminated quote, field counts, and five 2 MiB adversarial inputs, each within a time bound.
+  - `CollectionImportParserTests`, 70 tests: every fixture header, a Dragon Shield export, missing and repeated columns, the file-level code order, size and row limits, encoding and control characters, newline normalization and the source-text round trip, and every finish, condition, quantity, language, and flag value.
+  - `CollectionImportPreviewBuilderTests`, 20 tests: resolution by Scryfall ID and by key, the A2 rows, the row-error order, `catalog_not_synced`, `no_importable_rows`, `import_too_large` at and over 25,000 copies, import groups, fingerprint stability (including a byte-order-mark round trip), and sensitivity to each canonical field.
+
+  `ArchitectureBoundaryTests` passes 74 of 74. `pnpm validate` passed: the dotnet, frontend, and stack lanes. The review round's minor fixes landed after that run and were checked by the three test classes, `dotnet format --verify-no-changes`, and the fast OpenSpec, docs, and naming checks.
+- **Review round 1** (independent code reviewer). No material findings. Minor findings, all fixed:
+  - Record the two spec-wording choices above.
+  - A comment on the source fields was inaccurate.
+  - Too-large source text with a lone surrogate now reports `file_too_large` first.
+  - Add byte-order-mark parser and fingerprint round-trip tests.
+  - Use `SearchValues` for the control-character scan and stop copying the normalized bytes twice.
+  - Record the test location.
+
+  Deferred to slice C:
+  - Repeat the A2 rows against the catalog fixture.
+  - The apply's check for a blank `sourceText` must not trim, because trimming would drop a leading byte-order mark.
+  - A preview of 2 MiB of control characters returns about 12 MiB of JSON, and sending it back answers `413`.
