@@ -80,11 +80,39 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md`, `opensp
 - [ ] 6.10 Add server tests for a missing, malformed, and version-mismatched manifest, a stale row, a card with no row, a `not_supported` row, a card with withheld legality, and a legality-only change, each giving its outcome; extend `CatalogCardFactsAgreementTests` so the 12 fixture prints assess `current` with stored and withheld legalities. Record the bundle build time for a four-deck table and the catalog coverage report, and the committed manifest's parse time from the startup test
 - [ ] 6.11 Before the slice commit, measure read-only how many of the 704 pinned cards go `stale` or `not_assessed` against a freshly synced catalog: sync the catalog in the disposable `grimoire-validate` stack (`--profile validate`, never `grimoire-app`), assess each pinned card's facts there against the committed manifest, and record the counts by state and the staple and milestone-deck cards among them in Implementation Evidence for the owner (design Risks)
 - [ ] 6.12 Regenerate the coverage report, extracts, pins, and outputs under `scripts/rules-coverage/data/` under the tracking requirement, so the slice commit leaves no stale tracking data
-- [ ] 6.13 Run `pnpm validate`. Get an independent implementation review of slice D with a targeted lane on the server wiring and the walk evidence, fix and rereview, and commit
+- [ ] 6.14 Add the legend rule to the engine (design Decision 18):
+  - legend groups computed from the battlefield;
+  - the legal-actions gate after the commander-zone gate, and the dispatch gate;
+  - `keep_legendary_permanent` and its handler;
+  - `ZoneChangeReason.LegendRule` with the canonical name `legend_rule`;
+  - `legend_rule_choice_pending` and `legend_rule_choice_not_pending`;
+  - `rules-engine-4`, and `PublicSurface.txt`.
+
+  Add `Engine/Turn/LegendRuleTests.cs`, tagged `[Rule("704.5j")]`, covering:
+  - the choice and its result;
+  - three copies;
+  - an indestructible copy;
+  - different names, different controllers, and nonlegendary duplicates;
+  - the gates and both error codes;
+  - commander-zone ordering, and a commander put into the graveyard;
+  - lethal damage first, setup not gated, APNAP order, and replay determinism.
+
+  Also add the zone-change reachability scenario and the walk-coverage unlisted action, and update the engine-version pins.
+- [ ] 6.15 Add `characteristic.legendary-permanent` to the compiler. Narrow the `supertype:Legendary` row to name no capability and apply it only when the new rule does not, and remove the legendary-Aura exemption. Add the rule's golden file (Isamaru, Timeless Lotus, and two more seed cards, with a Legendary Sorcery and a nonlegendary creature as near misses) and its engine template case keeping one of two copies. Update the card-check, grammar, and compiler tests the change touches.
+- [ ] 6.16 Regenerate the seed and walk fixture manifests and record their header counts. List every card that becomes Covered through the new rule in Implementation Evidence for owner gate 8.2. Review `characteristic.legendary-permanent`'s sample through the sample lane, as design Decision 15 and "Behavioral Test Specification" require: up to 25 Complete users and up to 10 other users by seeded rank, every matched staple and milestone-deck card (the commanders included), and every newly Covered card. Record the sample in `samples/reviewed-samples.md`.
+- [ ] 6.17 Server tests:
+  - delete `LegendRuleStandInSupport` and its host parameter, with every caller: `CardCapabilitySupportTests` (the stand-in tests become a test that a vanilla legendary creature is granted Covered), `PlaytestReadinessPostgreSqlTests`, `PlaytestHttpRestartLossTests`, and `PlaytestDeckFreshnessPostgreSqlTests`;
+  - turn the two legendary-commander blocking tests into tests that a vanilla legendary commander is ready;
+  - read the grammar digest in the loader test from the library;
+  - add the opponent-policy test that it picks one `keep_legendary_permanent` action.
+- [ ] 6.18 Mark `cap.legend-rule` present with effort 0 and drop it from the staple and deck maps. Then redo task 6.12's refresh in `grimoire-validate` from the seed catalog, with `inputs.json`'s `rulesContract.engineVersion` at `rules-engine-4`, so the tracking data reflects the legend rule.
+- [ ] 6.19 Repin the 24 walk `finalStateHash` values after 6.14 and 6.15, and confirm action counts, reason sets, and decision traces are unchanged
+- [ ] 6.20 Add the browser playtest fixture manifest of design Decision 18 at `tests/Fixtures/playtest/e2e-seed/rules_support_manifest.jsonl`. `SupportManifestTests` generates it with `SupportManifestBuilder.Build` from the `catalog_oracle_cards` payloads of the three fixture SQL files, with no database, and compares it byte for byte or writes it. Add the database-backed agreement test in `Grimoire.Server.IntegrationTests`: same Oracle ID set, and every card assesses `current`. Set `Catalog__SeedDirectory` to that directory as an absolute path in the `playtest` and `playtest-restart` servers' web settings only, and confirm nothing else in web mode reads the seed directory. Add the regeneration command to the development guide in slice E (task 7.1).
+- [ ] 6.13 After 6.14 to 6.20, run `pnpm validate`. Get an independent implementation review of slice D with a targeted lane on the server wiring and the walk evidence, plus a lane on the legend rule, fix and rereview, and commit
 
 ## 7. Slice E: Docs, Evidence
 
-- [ ] 7.1 Update `scripts/rules-coverage/README.md` for the v2 manifest and the digest version; `docs/architecture.md` (rules library: compiled grants, the manifest read by `Catalog` at startup, the version digest; the Catalog and Decks contracts; `Catalog` as a library consumer); `docs/development/development.md` (both manifests, the pinned gate set, Verified cases, the walk pins); and `docs/operations/operations.md` (events `1500` and `1501`, and the sub-block)
+- [ ] 7.1 Update `scripts/rules-coverage/README.md` for the v2 manifest and the digest version; `docs/architecture.md` (rules library: compiled grants, the manifest read by `Catalog` at startup, the version digest; the Catalog and Decks contracts; `Catalog` as a library consumer); `docs/development/development.md` (the three manifests and their regeneration commands, the pinned gate set, Verified cases, the walk pins); and `docs/operations/operations.md` (events `1500` and `1501`, and the sub-block)
 - [ ] 7.2 Delete the walk capture and its test after recording the walk evidence (design Decision 16)
 - [ ] 7.3 Remeasure the full backend run and `SupportManifestTests`, and apply design Decision 14's CI rule
 - [ ] 7.4 Record the roadmap's per-change evidence items 1 to 8, the Covered and Verified counts for the catalog, staples, and milestone decks, and the actual points
@@ -93,5 +121,5 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md`, `opensp
 ## 8. Closeout (Orchestrator)
 
 - [ ] 8.1 Run an independent closeout review of the whole change and its evidence against the deltas; fix and rereview until no material finding remains
-- [ ] 8.2 Get the owner's approval of the evidence, the reviewed samples, the gains, the 13 lost cards, and task 6.11's stale count
-- [ ] 8.3 Archive with spec sync. In the same commit, update the link in `docs/decisions/0005-rules-engine-architecture-direction.md` from `#requirement-verified-typed-primitives-and-authored-provider-coverage` to `#requirement-verified-typed-primitives-and-covered-grammar-templates` (a mechanical link fix; the record's text is unchanged), run strict validation and `pnpm run check:docs`, and commit the archive move with the synced main specs
+- [ ] 8.2 Get the owner's approval of the evidence, the reviewed samples, the gains (including the cards newly Covered through the legend rule, task 6.16), the 13 lost cards, task 6.11's stale count, the move to `rules-engine-4`, and the note that browser playtest readiness depends on the fixture manifest of task 6.20, not on the committed seed
+- [ ] 8.3 Archive with spec sync. In the same commit, update the link in `docs/decisions/0005-rules-engine-architecture-direction.md` from `#requirement-verified-typed-primitives-and-authored-provider-coverage` to `#requirement-verified-typed-primitives-and-covered-grammar-templates` (a mechanical link fix; the record's text is unchanged), run strict validation and `pnpm run check:docs`, and commit the archive move with the synced main specs. Archive with the repository's pinned OpenSpec (`pnpm exec openspec archive`); a newer global `openspec` rejects the MODIFIED requirements that drop provider-era scenarios, which this change intends to drop.
