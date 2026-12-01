@@ -289,6 +289,18 @@ sealed class Grimoire.GameRules.Capabilities.CardCapability : System.IEquatable<
   override System.String ToString()
   static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.CardCapability left, Grimoire.GameRules.Capabilities.CardCapability right)
   static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.CardCapability left, Grimoire.GameRules.Capabilities.CardCapability right)
+sealed class Grimoire.GameRules.Capabilities.CardInteractionProfile : System.IEquatable<Grimoire.GameRules.Capabilities.CardInteractionProfile>
+  Grimoire.GameRules.Capabilities.CardInteractionProfile <Clone>$()
+  Grimoire.GameRules.Capabilities.SupportStatus SupportStatus { get; }
+  System.Boolean Equals(Grimoire.GameRules.Capabilities.CardInteractionProfile other)
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Capabilities.InteractionCount> Entries { get; }
+  System.Collections.Immutable.ImmutableArray<System.String> Emits { get; }
+  System.String OracleCardId { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.CardInteractionProfile left, Grimoire.GameRules.Capabilities.CardInteractionProfile right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.CardInteractionProfile left, Grimoire.GameRules.Capabilities.CardInteractionProfile right)
 sealed class Grimoire.GameRules.Capabilities.CostReductionEffect : Grimoire.GameRules.Capabilities.CapabilityEffect, System.IEquatable<Grimoire.GameRules.Capabilities.CapabilityEffect>, System.IEquatable<Grimoire.GameRules.Capabilities.CostReductionEffect>
   .ctor(System.String Scope, System.Int64 Generic)
   System.Boolean Equals(Grimoire.GameRules.Capabilities.CostReductionEffect other)
@@ -583,6 +595,74 @@ sealed class Grimoire.GameRules.Capabilities.IndestructibleEffect : Grimoire.Gam
   static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.IndestructibleEffect left, Grimoire.GameRules.Capabilities.IndestructibleEffect right)
   static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.IndestructibleEffect left, Grimoire.GameRules.Capabilities.IndestructibleEffect right)
   virtual Grimoire.GameRules.Capabilities.IndestructibleEffect <Clone>$()
+enum Grimoire.GameRules.Capabilities.InteractionCategory : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  System.Int32 value__
+  const Grimoire.GameRules.Capabilities.InteractionCategory Blocking = 13
+  const Grimoire.GameRules.Capabilities.InteractionCategory CardAdvantage = 4
+  const Grimoire.GameRules.Capabilities.InteractionCategory CardSelection = 5
+  const Grimoire.GameRules.Capabilities.InteractionCategory CostReduction = 3
+  const Grimoire.GameRules.Capabilities.InteractionCategory Disruption = 7
+  const Grimoire.GameRules.Capabilities.InteractionCategory Evasion = 12
+  const Grimoire.GameRules.Capabilities.InteractionCategory GraveyardHate = 8
+  const Grimoire.GameRules.Capabilities.InteractionCategory KeywordGrant = 11
+  const Grimoire.GameRules.Capabilities.InteractionCategory LandSearch = 1
+  const Grimoire.GameRules.Capabilities.InteractionCategory LifeGain = 14
+  const Grimoire.GameRules.Capabilities.InteractionCategory LifeLoss = 15
+  const Grimoire.GameRules.Capabilities.InteractionCategory ManaProduction = 0
+  const Grimoire.GameRules.Capabilities.InteractionCategory Protection = 9
+  const Grimoire.GameRules.Capabilities.InteractionCategory Ramp = 2
+  const Grimoire.GameRules.Capabilities.InteractionCategory Removal = 6
+  const Grimoire.GameRules.Capabilities.InteractionCategory StatModification = 10
+  const Grimoire.GameRules.Capabilities.InteractionCategory Untap = 16
+sealed class Grimoire.GameRules.Capabilities.InteractionCount : System.IEquatable<Grimoire.GameRules.Capabilities.InteractionCount>
+  .ctor(Grimoire.GameRules.Capabilities.InteractionCategory Category, Grimoire.GameRules.Capabilities.InteractionSubject Subject, System.Int64 Count)
+  Grimoire.GameRules.Capabilities.InteractionCategory Category { get; init; }
+  Grimoire.GameRules.Capabilities.InteractionCount <Clone>$()
+  Grimoire.GameRules.Capabilities.InteractionSubject Subject { get; init; }
+  System.Boolean Equals(Grimoire.GameRules.Capabilities.InteractionCount other)
+  System.Int64 Count { get; init; }
+  System.Void Deconstruct(out Grimoire.GameRules.Capabilities.InteractionCategory Category, out Grimoire.GameRules.Capabilities.InteractionSubject Subject, out System.Int64 Count)
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.InteractionCount left, Grimoire.GameRules.Capabilities.InteractionCount right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.InteractionCount left, Grimoire.GameRules.Capabilities.InteractionCount right)
+sealed class Grimoire.GameRules.Capabilities.InteractionEntry : System.IEquatable<Grimoire.GameRules.Capabilities.InteractionEntry>
+  .ctor(Grimoire.GameRules.Capabilities.InteractionCategory Category, Grimoire.GameRules.Capabilities.InteractionSubject Subject)
+  Grimoire.GameRules.Capabilities.InteractionCategory Category { get; init; }
+  Grimoire.GameRules.Capabilities.InteractionEntry <Clone>$()
+  Grimoire.GameRules.Capabilities.InteractionSubject Subject { get; init; }
+  System.Boolean Equals(Grimoire.GameRules.Capabilities.InteractionEntry other)
+  System.Void Deconstruct(out Grimoire.GameRules.Capabilities.InteractionCategory Category, out Grimoire.GameRules.Capabilities.InteractionSubject Subject)
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.InteractionEntry left, Grimoire.GameRules.Capabilities.InteractionEntry right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.InteractionEntry left, Grimoire.GameRules.Capabilities.InteractionEntry right)
+static class Grimoire.GameRules.Capabilities.InteractionProfiles
+  static Grimoire.GameRules.Capabilities.CardInteractionProfile Profile(Grimoire.GameRules.Capabilities.CardCapability card)
+  static System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Capabilities.CardInteractionProfile> Build(Grimoire.GameRules.Capabilities.CapabilityBundle bundle)
+sealed class Grimoire.GameRules.Capabilities.InteractionSignature : System.IEquatable<Grimoire.GameRules.Capabilities.InteractionSignature>
+  Grimoire.GameRules.Capabilities.InteractionSignature <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Capabilities.InteractionSignature other)
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Capabilities.InteractionEntry> Entries { get; }
+  System.Collections.Immutable.ImmutableArray<System.String> Emits { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.InteractionSignature left, Grimoire.GameRules.Capabilities.InteractionSignature right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.InteractionSignature left, Grimoire.GameRules.Capabilities.InteractionSignature right)
+static class Grimoire.GameRules.Capabilities.InteractionSignatures
+  System.Collections.Immutable.ImmutableArray<System.String> BookkeepingTypes { static get; }
+  static Grimoire.GameRules.Capabilities.InteractionSignature Of(Grimoire.GameRules.Capabilities.CapabilityAbility ability)
+  static Grimoire.GameRules.Capabilities.InteractionSignature Of(Grimoire.GameRules.Capabilities.CapabilityEffect effect)
+enum Grimoire.GameRules.Capabilities.InteractionSubject : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  System.Int32 value__
+  const Grimoire.GameRules.Capabilities.InteractionSubject All = 4
+  const Grimoire.GameRules.Capabilities.InteractionSubject AttachedObject = 2
+  const Grimoire.GameRules.Capabilities.InteractionSubject Chosen = 3
+  const Grimoire.GameRules.Capabilities.InteractionSubject Controller = 1
+  const Grimoire.GameRules.Capabilities.InteractionSubject Self = 0
 sealed class Grimoire.GameRules.Capabilities.KeywordAbility : Grimoire.GameRules.Capabilities.CapabilityAbility, System.IEquatable<Grimoire.GameRules.Capabilities.CapabilityAbility>, System.IEquatable<Grimoire.GameRules.Capabilities.KeywordAbility>
   .ctor(System.String Keyword)
   System.Boolean Equals(Grimoire.GameRules.Capabilities.KeywordAbility other)

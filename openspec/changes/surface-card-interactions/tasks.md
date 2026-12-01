@@ -45,13 +45,13 @@ Status: drafted 2026-11-24 on branch `plan/surface-card-interactions`; refreshed
 
 ## 5. Slice D: Interaction Signatures And Profiles
 
-- [ ] 5.1 Add the `InteractionCategory` (17 members) and `InteractionSubject` (5 members) enums with their `CanonicalNames.Of` mappings and their entries in the enum list of `FoundationRecordTests`
-- [ ] 5.2 Add `Capabilities/InteractionSignatures.cs` with the `InteractionSignature` and `InteractionEntry` records and the two exhaustive `Of` functions, implementing the table in design Decision 6. Where the engine's apply path contradicts an emits cell, correct the table in the design in the same commit
-- [ ] 5.3 Add `Capabilities/CardInteractionProfile.cs` and `InteractionProfiles.Build`, with the `Ramp` rule of design Decision 7 and the empty profile for an unsupported card
-- [ ] 5.4 Add the reflection totality test over every sealed subtype of `CapabilityEffect` and `CapabilityAbility`; table tests for every row of the Decision 6 table, including the value-dependent `DrawCardsEffect`, `DamageEffect`, `ExileEffect`, `DestroyAllCreaturesEffect`, and `KeywordAbility` rows; the walk property that every event whose cause names an effect kind has a type in that kind's emits or is one of the four bookkeeping types; and the per-row emits reachability test that applies each kind and requires every listed type to be observed
-- [ ] 5.5 Add curated-card profile tests covering every provider family, a basic land, a fetch land, a card with unknown card types, and an unsupported card; the determinism test (equal results and order on a second build; unchanged bundle digest); the test that building profiles leaves a game's legal actions and state hash unchanged; and the reachability test that every category and subject member is produced
-- [ ] 5.6 Update `PublicSurface.txt`; run the library test project
-- [ ] 5.7 Independent implementation review of slice D, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
+- [x] 5.1 Add the `InteractionCategory` (17 members) and `InteractionSubject` (5 members) enums with their `CanonicalNames.Of` mappings and their entries in the enum list of `FoundationRecordTests`
+- [x] 5.2 Add `Capabilities/InteractionSignatures.cs` with the `InteractionSignature` and `InteractionEntry` records and the two exhaustive `Of` functions, implementing the table in design Decision 6. Where the engine's apply path contradicts an emits cell, correct the table in the design in the same commit
+- [x] 5.3 Add `Capabilities/CardInteractionProfile.cs` and `InteractionProfiles.Build`, with the `Ramp` rule of design Decision 7 and the empty profile for an unsupported card
+- [x] 5.4 Add the reflection totality test over every sealed subtype of `CapabilityEffect` and `CapabilityAbility`; table tests for every row of the Decision 6 table, including the value-dependent `DrawCardsEffect`, `DamageEffect`, `ExileEffect`, `DestroyAllCreaturesEffect`, and `KeywordAbility` rows; the walk property that every event whose cause names an effect kind has a type in that kind's emits or is one of the four bookkeeping types; and the per-row emits reachability test that applies each kind and requires every listed type to be observed
+- [x] 5.5 Add curated-card profile tests covering every provider family, a basic land, a fetch land, a card with unknown card types, and an unsupported card; the determinism test (equal results and order on a second build; unchanged bundle digest); the test that building profiles leaves a game's legal actions and state hash unchanged; and the reachability test that every category and subject member is produced
+- [x] 5.6 Update `PublicSurface.txt`; run the library test project
+- [x] 5.7 Independent implementation review of slice D, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
 
 ## 6. Slice E: Evidence, Tracking, And Documentation (Orchestrator)
 

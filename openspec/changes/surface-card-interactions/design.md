@@ -221,7 +221,7 @@ The category set holds only categories something produces today, because the lib
 
 ### Decision 7: Profiles Are A Pure Projection Of A Bundle
 
-Add `Capabilities/CardInteractionProfile.cs` and `InteractionProfiles.Build(CapabilityBundle)`, returning profiles in ordinal card-identifier order. A profile holds `OracleCardId`, `SupportStatus`, `Entries` (category, subject, count; ordered by category name then subject name), and `Emits`. Counts come from the signatures of the card's abilities and of its top-level effects; an effect inside an ability is counted once, through the ability. It is a plain record with value equality; it has no canonical encoding or hash, because nothing consumes one yet.
+Add `Capabilities/CardInteractionProfile.cs` and `InteractionProfiles.Build(CapabilityBundle)`, returning profiles in ordinal card-identifier order. A profile holds `OracleCardId`, `SupportStatus`, `Entries` (category, subject, count; ordered by canonical category name, then canonical subject name), and `Emits`. Counts come from the signatures of the card's abilities and of its top-level effects; an effect inside an ability is counted once, through the ability. It is a plain record with value equality; it has no canonical encoding or hash, because nothing consumes one yet.
 
 The one profile-level rule is `Ramp`: a supported card whose `CardTypes` is not empty and does not contain `Land`, and that has a `ManaAbility` or a `SearchLibraryToBattlefieldEffect`, gets one `Ramp`, `Controller` entry. A fetch land therefore has `LandSearch` and no `Ramp`, and a card with unknown types gets no `Ramp`. An unsupported card gets a profile with no entries.
 
@@ -555,3 +555,51 @@ A mutation that drops the resolution's `RecordZoneChange` makes the walk-step pr
 | walk-22 | 301 | `56860a60f729c2912bccc406239efc55778724b0ac9205f12c5aa40e9970dccc` | `f00788b3e7f8b468d76b4b10d4eea4f0e054ac0c79faa8c7420461ad7cb7d7e9` |
 | walk-23 | 302 | `993130c32dd9bef6a9b39793166ba67beba09a377a72796075f3cb2e1eff0c92` | `7731531c1f41d4cb6316a18efcb6e8d512962418950e8eaf9f7c4206566d74c4` |
 | walk-24 | 303 | `dfc852b4cc03b75ca7d06ae1cf30ab35840c54d0d4a80d7325a51b94ffc267bc` | `157813b0591bcc4a124ff9d203bc57463f25651a47c4b966584908d2535c9885` |
+
+### Slice D: Interaction Signatures And Profiles
+
+**What changed.** New public types: the `InteractionCategory` enum (17 members), the `InteractionSubject` enum (5 members), `InteractionEntry`, `InteractionSignature`, `InteractionSignatures`, `InteractionCount`, `CardInteractionProfile`, and `InteractionProfiles`. `CanonicalNames` maps both enums to snake_case names, and the profile entries are ordered by those names.
+- `InteractionSignatures.Of` has one exhaustive switch over each sealed hierarchy and implements the Decision 6 table as written. The reviewer traced every event the engine appends under an effect cause and found no cell to correct, so task 5.2 changed nothing in the table.
+- `InteractionProfiles.Build` applies the Ramp rule of Decision 7. A mana ability, a top-level library search, or a search inside an ability qualifies a nonland card with known types.
+
+No engine file changed, and no hash, event, or walk pin moved.
+
+**Deviation.** Three statements the first draft used are outside the library's purity allowlist. `PurityRuleTests` caught them and they were replaced:
+- a string hash in `CardInteractionProfile.GetHashCode`, now the entry count;
+- a `List<T>` while building entries, now `Append`;
+- a reflected type name in the "no declared signature" exception.
+
+**Tests.**
+- **`Capabilities/InteractionSignatureTests`:**
+  - totality by reflection over all 27 effect kinds and all 4 ability kinds;
+  - one row test for each table row and value variant: 32 effect rows and 10 ability rows, including draw, damage, exile, sweeper, keyword, and an unmodeled keyword;
+  - a check that the four bookkeeping types are catalog members that no signature lists;
+  - the emits walk property on all 32 determinism seeds (700.1), plus scripted scenarios for the paths the walks miss: shock-land life payment, revealing a land, a pain land, the static untap, an empty-library draw, and seven removal and damage spells;
+  - emits reachability over those scenarios and the walks;
+  - a test that rows sharing an effect name emit the same types.
+- **`Capabilities/CardInteractionProfileTests`:**
+  - curated profiles from all 15 default providers: a basic land, a fetch land, a card with unknown types, and an unsupported card, among others;
+  - an unsupported card that keeps executable records and still gets no entries;
+  - order and equality on a second build, with an unchanged bundle digest;
+  - entry ordering;
+  - an effect inside an ability counted once;
+  - one Ramp entry for two mana abilities;
+  - an unchanged game in progress;
+  - reachability of every category and subject.
+
+`FoundationRecordTests` checks the two new canonical name sets.
+
+**Results.** The library test project has 1292 tests: 1287 pass, 0 fail, and 5 are skipped by their own explicit filters. `pnpm validate` passed every lane, and `pnpm check:naming` passed.
+
+**Review.** One independent reviewer checked `Of` against every row of Decision 6 and against the engine's apply paths, the profile rules against Decision 7, the tests against tasks 5.4 and 5.5, and the repository conventions. In a scratch copy, its full library run had no failures. Its mutations covered each Ramp condition and the ordering, and each failed a test. It found no material defects.
+- **Minor findings (fixed).**
+  - A cause names an effect by name, so the walk property and the reachability test pool the two damage rows and the two continuous modifiers. Dropping `life_lost` from the targeted-damage row in both `Of` and its expected row passed the whole signature class. The new same-name test fails on that mutation and keeps the emits fixed per kind.
+  - No test had a nonland card with two mana abilities. One now asserts a single Ramp entry.
+- **Recorded, not changed.**
+  - Reachability is checked per effect name across all scripted scenarios and walks, not by applying each row on its own. That meets the per-kind wording of the requirement.
+  - The "no declared signature" exception no longer names the kind, because the purity rules exclude reflection. The totality test and the row theories still name it.
+- **Rereview.** The same reviewer worked in a fresh copy. The unmutated suite passed 1287 of 1292 tests, with 5 skipped by explicit filter and 0 failed.
+  - Dropping `life_lost` from the targeted-damage arm failed the new same-name test, its row test, and the curated Lightning Bolt profile.
+  - Adding one Ramp entry per mana ability failed the new single-Ramp test.
+
+  The reviewer stated no material findings.

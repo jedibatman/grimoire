@@ -102,6 +102,8 @@ public sealed class FoundationRecordTests
             [.. Enum.GetValues<SupportStatus>().Select(CanonicalNames.Of)],
             [.. Enum.GetValues<EventCauseKind>().Select(CanonicalNames.Of)],
             [.. Enum.GetValues<ZoneChangeReason>().Select(CanonicalNames.Of)],
+            [.. Enum.GetValues<InteractionCategory>().Select(CanonicalNames.Of)],
+            [.. Enum.GetValues<InteractionSubject>().Select(CanonicalNames.Of)],
         ];
 
         foreach (var set in names)

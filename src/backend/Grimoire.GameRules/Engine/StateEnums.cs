@@ -275,6 +275,38 @@ internal static class CanonicalNames
         _ => throw Unmapped(value),
     };
 
+    public static string Of(InteractionCategory value) => value switch
+    {
+        InteractionCategory.ManaProduction => "mana_production",
+        InteractionCategory.LandSearch => "land_search",
+        InteractionCategory.Ramp => "ramp",
+        InteractionCategory.CostReduction => "cost_reduction",
+        InteractionCategory.CardAdvantage => "card_advantage",
+        InteractionCategory.CardSelection => "card_selection",
+        InteractionCategory.Removal => "removal",
+        InteractionCategory.Disruption => "disruption",
+        InteractionCategory.GraveyardHate => "graveyard_hate",
+        InteractionCategory.Protection => "protection",
+        InteractionCategory.StatModification => "stat_modification",
+        InteractionCategory.KeywordGrant => "keyword_grant",
+        InteractionCategory.Evasion => "evasion",
+        InteractionCategory.Blocking => "blocking",
+        InteractionCategory.LifeGain => "life_gain",
+        InteractionCategory.LifeLoss => "life_loss",
+        InteractionCategory.Untap => "untap",
+        _ => throw Unmapped(value),
+    };
+
+    public static string Of(InteractionSubject value) => value switch
+    {
+        InteractionSubject.Self => "self",
+        InteractionSubject.Controller => "controller",
+        InteractionSubject.AttachedObject => "attached_object",
+        InteractionSubject.Chosen => "chosen",
+        InteractionSubject.All => "all",
+        _ => throw Unmapped(value),
+    };
+
     public static string Of(SupportStatus value) => value switch
     {
         SupportStatus.Unsupported => "unsupported",
