@@ -229,7 +229,7 @@ Slice A is built on `change/adopt-independent-change-conventions/a`, cut from th
 
 ## Open Questions
 
-- **Trunk: decided.** The Repository Owner chose `main` on 2026-12-01. The trunk constant is `main`, and task 1.3's fast-forward and checkout switch are still to be done.
+- **Trunk: decided.** The Repository Owner chose `main` on 2026-12-01; `main` was fast-forwarded to `migrate/bootstrap-slice-4` (98ea457c) and the main checkout switched to it the same day.
 - Pushing to `origin` remains the owner's (Decision 9, task 8.1).
 
 ## Plan Review Evidence
@@ -265,7 +265,9 @@ Slice A is built on `change/adopt-independent-change-conventions/a`, cut from th
 - A sliced change returning to `planned` between slices dropped its requirement and event id claims (task 4.12 made it concrete) → once `building`, a change stays `building` until it archives, with `owned` narrowed to nothing between slices (governance delta; Decisions 5, 6, 11; tasks 2.2, 2.11, and each slice's first and review tasks).
 - Minor: the old `change/<name>` form removed from the proposal, the TL;DR, and the merge command; the proposal names task 4.12's later MODIFIED requirement; processes under the validate-profile lock register themselves, and the lock is reclaimed only when all are gone (governance delta; Decision 9; task 2.7).
 
-**Round 5 (2026-12-01, same reviewer, closing).** All round-4 findings confirmed resolved, with `planned` and `building` wording consistent across the artifacts. Two minor findings, both incorporated: `change:claim` refuses a `building` to `planned` rewrite (governance delta; Decision 6; task 2.4), and task 4.12 no longer asks for a separate claim. **No further material feedback; plan review is closed.** The plan awaits the Repository Owner's approval, slice A sharing exception, and trunk decision (task 1.3).
+**Round 5 (2026-12-01, same reviewer, closing).** All round-4 findings confirmed resolved, with `planned` and `building` wording consistent across the artifacts. Two minor findings, both incorporated: `change:claim` refuses a `building` to `planned` rewrite (governance delta; Decision 6; task 2.4), and task 4.12 no longer asks for a separate claim. **No further material feedback; plan review is closed.**
+
+**Owner approval (2026-12-01).** The Repository Owner approved the plan and the slice A sharing exception of Decision 11, and chose `main` as the trunk.
 
 ## Implementation Evidence
 

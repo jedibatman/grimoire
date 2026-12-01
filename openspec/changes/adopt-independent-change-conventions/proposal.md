@@ -4,7 +4,7 @@ The owner wants to run several changes at once, each in its own Claude session a
 
 The fix is the same one the backend already uses for diagnostic events (`DiagnosticEvents.<Feature>.cs` partials) and feature modules (`IFeatureModule`, discovered by reflection): each feature adds its own file and a small collector discovers it. With that in place, two changes touch the same file only when their work truly overlaps, and a machine-checked write set catches that at claim time instead of at merge time.
 
-**Status: drafted 2026-12-01; plan review closed after five rounds with no further material feedback (design, Plan Review Evidence). Trunk decided: `main`. Awaiting the Repository Owner's approval and the slice A sharing exception. No implementation has started.**
+**Status: drafted 2026-12-01; plan review closed after five rounds with no further material feedback (design, Plan Review Evidence). Approved by the Repository Owner on 2026-12-01, with the slice A sharing exception; `main` is the trunk. No implementation has started.**
 
 ## What Changes
 
