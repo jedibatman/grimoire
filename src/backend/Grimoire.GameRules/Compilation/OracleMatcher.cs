@@ -7,10 +7,40 @@ namespace Grimoire.GameRules.Compilation;
 /// <summary>One rule that matched a whole line: the rule, the variant that matched first, and its slot values.</summary>
 internal sealed record OracleMatch(GrammarRule Rule, int Variant, ImmutableArray<OracleSlotValue> Slots);
 
-/// <summary>What slot matching needs to know about the card: the keyword table and the card's self-type word.</summary>
+/// <summary>What slot matching needs to know about the card: the keyword table, its self-type phrases, and its catalog keywords.</summary>
 /// <param name="Keywords">The grammar's keyword table.</param>
-/// <param name="SelfTypeWord">The word for the card's first permanent type (creature, artifact, enchantment), or null.</param>
-internal sealed record OracleMatchContext(ImmutableArray<KeywordEntry> Keywords, string? SelfTypeWord);
+/// <param name="SelfTypePhrases">
+/// The phrases a <c>self</c> slot accepts after <c>this</c>, each as lowercase words: every card type
+/// and subtype on the card's own type line, and <c>spell</c> on an instant or sorcery.
+/// </param>
+/// <param name="CatalogKeywords">The card's catalog keywords, which the keyword slot also accepts.</param>
+internal sealed record OracleMatchContext(ImmutableArray<KeywordEntry> Keywords, ImmutableArray<ImmutableArray<string>> SelfTypePhrases, ImmutableArray<string> CatalogKeywords)
+{
+    /// <summary>A context with the keyword table alone: no self-type phrase and no catalog keyword.</summary>
+    public OracleMatchContext(ImmutableArray<KeywordEntry> keywords)
+        : this(keywords, [], [])
+    {
+    }
+
+    /// <summary>The keywords the keyword slot accepts: the table's entries, then each catalog keyword the table lacks, lowercased.</summary>
+    public ImmutableArray<(string Name, ImmutableArray<string> Words)> AcceptedKeywords { get; } = Accepted(keywords: Keywords, catalog: CatalogKeywords);
+
+    private static ImmutableArray<(string Name, ImmutableArray<string> Words)> Accepted(ImmutableArray<KeywordEntry> keywords, ImmutableArray<string> catalog)
+    {
+        var accepted = ImmutableArray.CreateBuilder<(string Name, ImmutableArray<string> Words)>();
+        accepted.AddRange(keywords.Select(static entry => (entry.Name, entry.Words)));
+        foreach (var keyword in catalog.IsDefault ? [] : catalog)
+        {
+            var name = keyword.ToLowerInvariant();
+            if (name.Length > 0 && !accepted.Any(entry => entry.Name == name))
+            {
+                accepted.Add((name, OracleGrammar.SpaceSeparated(name)));
+            }
+        }
+
+        return accepted.ToImmutable();
+    }
+}
 
 /// <summary>
 /// Matches whole ability lines against rule templates and renders matches back to text. Literals
@@ -164,11 +194,11 @@ internal static class OracleMatcher
         int at,
         OracleMatchContext context) => slot switch
         {
-            OracleSlotKind.Keyword => KeywordCandidates(tokens, at, context.Keywords),
-            OracleSlotKind.KeywordList => KeywordListCandidates(tokens, at, context.Keywords),
+            OracleSlotKind.Keyword => KeywordCandidates(tokens, at, context.AcceptedKeywords),
+            OracleSlotKind.KeywordList => KeywordListCandidates(tokens, at, context.AcceptedKeywords),
             OracleSlotKind.PtChange => at < tokens.Length && tokens[at].Class == OracleTokenClass.PtChange ? [(1, [])] : [],
             OracleSlotKind.CardCount => CardCountCandidates(tokens, at),
-            OracleSlotKind.Self => SelfCandidates(tokens, at, context.SelfTypeWord),
+            OracleSlotKind.Self => SelfCandidates(tokens, at, context.SelfTypePhrases),
             OracleSlotKind.ManaSymbol => at < tokens.Length && tokens[at].Class == OracleTokenClass.Symbol &&
                 tokens[at].Text.Length == 3 && OracleGrammar.ManaSymbolColors.Contains(tokens[at].Text[1..2])
                 ? [(1, [tokens[at].Text[1..2]])]
@@ -179,7 +209,7 @@ internal static class OracleMatcher
     private static ImmutableArray<(int Length, ImmutableArray<string> Values)> KeywordCandidates(
         ImmutableArray<OracleToken> tokens,
         int at,
-        ImmutableArray<KeywordEntry> keywords)
+        ImmutableArray<(string Name, ImmutableArray<string> Words)> keywords)
     {
         var candidates = ImmutableArray.CreateBuilder<(int Length, ImmutableArray<string> Values)>();
         foreach (var keyword in keywords)
@@ -205,7 +235,7 @@ internal static class OracleMatcher
     private static ImmutableArray<(int Length, ImmutableArray<string> Values)> KeywordListCandidates(
         ImmutableArray<OracleToken> tokens,
         int at,
-        ImmutableArray<KeywordEntry> keywords)
+        ImmutableArray<(string Name, ImmutableArray<string> Words)> keywords)
     {
         var candidates = ImmutableArray.CreateBuilder<(int Length, ImmutableArray<string> Values)>();
         var frontier = ImmutableArray.Create((Length: 0, Values: ImmutableArray<string>.Empty));
@@ -257,17 +287,37 @@ internal static class OracleMatcher
         return index >= 0 && noun == "cards" ? [(2, [(index + 2).ToString(CultureInfo.InvariantCulture)])] : [];
     }
 
-    private static ImmutableArray<(int Length, ImmutableArray<string> Values)> SelfCandidates(ImmutableArray<OracleToken> tokens, int at, string? selfTypeWord)
+    private static ImmutableArray<(int Length, ImmutableArray<string> Values)> SelfCandidates(
+        ImmutableArray<OracleToken> tokens,
+        int at,
+        ImmutableArray<ImmutableArray<string>> selfTypePhrases)
     {
         if (at < tokens.Length && tokens[at].Class == OracleTokenClass.Self)
         {
             return [(1, ["self"])];
         }
 
-        return selfTypeWord is not null && at + 1 < tokens.Length &&
-            tokens[at].Class == OracleTokenClass.Word && tokens[at].Lowered == "this" &&
-            tokens[at + 1].Class == OracleTokenClass.Word && tokens[at + 1].Lowered == selfTypeWord
-            ? [(2, ["this", selfTypeWord])]
-            : [];
+        if (at >= tokens.Length || tokens[at].Class != OracleTokenClass.Word || tokens[at].Lowered != "this")
+        {
+            return [];
+        }
+
+        var candidates = ImmutableArray.CreateBuilder<(int Length, ImmutableArray<string> Values)>();
+        foreach (var phrase in selfTypePhrases.IsDefault ? [] : selfTypePhrases)
+        {
+            var matches = at + phrase.Length < tokens.Length;
+            for (var offset = 0; offset < phrase.Length && matches; offset++)
+            {
+                var token = tokens[at + 1 + offset];
+                matches = token.Class == OracleTokenClass.Word && token.Lowered == phrase[offset];
+            }
+
+            if (matches && !candidates.Any(candidate => candidate.Length == phrase.Length + 1))
+            {
+                candidates.Add((phrase.Length + 1, ["this", .. phrase]));
+            }
+        }
+
+        return [.. candidates.OrderBy(static candidate => candidate.Length)];
     }
 }

@@ -242,6 +242,10 @@ internal static class GeneratedScenario
                     return "host keywords";
                 case KeywordModifierEffect { AppliesTo: "attached_host" }:
                     break;
+                case IndestructibleEffect when !card.Characteristics.IsIndestructible:
+                    return "indestructible";
+                case IndestructibleEffect:
+                    break;
                 default:
                     return "no probe for " + effect.GetType().Name;
             }

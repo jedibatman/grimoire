@@ -20,7 +20,7 @@ public sealed class OracleGrammarTests
 
         var named = new SortedSet<string>(
             Starter.Productions.Concat(Starter.CharacteristicRules).SelectMany(static rule => rule.Capabilities)
-                .Concat(Starter.Keywords.Select(static keyword => keyword.Capability))
+                .Concat(Starter.Keywords.SelectMany(static keyword => keyword.Capabilities))
                 .Concat(Starter.Blockers.Select(static blocker => blocker.Capability).OfType<string>())
                 .Append(OracleGrammar.ComputedAmounts),
             StringComparer.Ordinal);
@@ -30,21 +30,31 @@ public sealed class OracleGrammarTests
     }
 
     [Fact]
-    public void TheStarterGrammarHasFourProductionsThreeRulesAndADistinctKeywordTable()
+    public void TheGrammarHasItsProductionsRulesAndADistinctKeywordTable()
     {
         Assert.Equal(
             [OracleGrammar.KeywordList, OracleGrammar.EnchantCreature, OracleGrammar.EnchantedCreatureModifier, OracleGrammar.SelfEntersDraw],
             Starter.Productions.Select(static rule => rule.Id));
         Assert.All(Starter.Productions, static rule => Assert.True(rule.IsProduction));
         Assert.Equal(
-            [OracleGrammar.CreatureStats, OracleGrammar.BasicLandMana, OracleGrammar.PermanentCard],
+            [OracleGrammar.CreatureStats, OracleGrammar.BasicLandMana, OracleGrammar.PermanentCard, OracleGrammar.LandCard],
             Starter.CharacteristicRules.Select(static rule => rule.Id));
         Assert.All(Starter.CharacteristicRules, static rule => Assert.False(rule.IsProduction));
         Assert.Equal(Starter.Keywords.Length, Starter.Keywords.Select(static keyword => keyword.Name).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(Starter.Keywords, static keyword => Assert.Equal(keyword.Name.ToLowerInvariant(), keyword.Name));
         Assert.Equal(
             ["defender", "flying", "reach", "vigilance"],
-            Starter.Keywords.Where(static keyword => keyword.Lowerable).Select(static keyword => keyword.Name).Order(StringComparer.Ordinal));
-        Assert.Equal("oracle-parser-1", OracleGrammar.ParserVersion);
+            Starter.Keywords.Where(static keyword => keyword.Lowering == OracleKeywordLowering.KeywordAbility).Select(static keyword => keyword.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            [("indestructible", OracleKeywordLowering.IndestructibleEffect), ("partner", OracleKeywordLowering.NoRecords)],
+            Starter.Keywords.Where(static keyword => keyword.Lowerable && keyword.Lowering != OracleKeywordLowering.KeywordAbility).Select(static keyword => (keyword.Name, keyword.Lowering)));
+        Assert.All(Starter.Keywords.Where(static keyword => keyword.Name != "partner"), static keyword => Assert.NotEmpty(keyword.Capabilities));
+        Assert.Empty(Starter.Keywords.Single(static keyword => keyword.Name == "partner").Capabilities);
+        Assert.Equal(["Enchant"], Starter.Rule(OracleGrammar.EnchantCreature)!.KeywordFacts);
+        Assert.All(Starter.Productions.Where(static rule => rule.Id != OracleGrammar.EnchantCreature), static rule => Assert.Empty(rule.KeywordFacts));
+        Assert.Equal(OracleGrammar.LegendRule, Starter.Blockers.Single(static blocker => blocker.Detail == OracleGrammar.LegendaryDetail).Capability);
+        Assert.Contains(Starter.Blockers, static blocker => blocker.Detail == OracleGrammar.CardShapeDetail && blocker.Capability is null);
+        Assert.Equal("oracle-parser-2", OracleGrammar.ParserVersion);
     }
 
     [Fact]
@@ -76,9 +86,10 @@ public sealed class OracleGrammarTests
         Assert.NotEqual(digest, (Starter with { Productions = Starter.Productions.Reverse().ToImmutableArray() }).Digest);
         Assert.NotEqual(digest, (Starter with { Productions = Starter.Productions.SetItem(2, modifier with { Variants = modifier.Variants.RemoveAt(2) }) }).Digest);
         Assert.NotEqual(digest, (Starter with { CharacteristicRules = Starter.CharacteristicRules.RemoveAt(0) }).Digest);
-        Assert.NotEqual(digest, (Starter with { Keywords = Starter.Keywords.SetItem(4, Starter.Keywords[4] with { Lowerable = true }) }).Digest);
-        Assert.NotEqual(digest, (Starter with { Keywords = Starter.Keywords.SetItem(4, Starter.Keywords[4] with { Capability = "cap.haste" }) }).Digest);
+        Assert.NotEqual(digest, (Starter with { Keywords = Starter.Keywords.SetItem(4, Starter.Keywords[4] with { Lowering = OracleKeywordLowering.KeywordAbility }) }).Digest);
+        Assert.NotEqual(digest, (Starter with { Keywords = Starter.Keywords.SetItem(4, Starter.Keywords[4] with { Capabilities = ["cap.haste"] }) }).Digest);
         Assert.NotEqual(digest, (Starter with { Productions = Starter.Productions.SetItem(2, modifier with { Capabilities = [] }) }).Digest);
+        Assert.NotEqual(digest, (Starter with { Productions = Starter.Productions.SetItem(2, modifier with { KeywordFacts = ["Scry"] }) }).Digest);
         Assert.NotEqual(digest, (Starter with { Productions = Starter.Productions.SetItem(2, modifier with { Lowering = OracleLoweringKind.EnchantCreature }) }).Digest);
         Assert.NotEqual(digest, (Starter with { Productions = Starter.Productions.SetItem(2, modifier with { NodeKind = OracleNodeKind.Keyword }) }).Digest);
         Assert.NotEqual(digest, (Starter with { Productions = Starter.Productions.SetItem(2, modifier with { IsProduction = false }) }).Digest);

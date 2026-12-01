@@ -3,6 +3,7 @@ using Grimoire.GameRules.Capabilities;
 using Grimoire.GameRules.Compilation;
 using Grimoire.GameRules.Engine;
 using Grimoire.GameRules.Snapshots;
+using Grimoire.GameRules.Tests.Engine.Mana;
 using Grimoire.GameRules.Tests.Support;
 using static Grimoire.GameRules.Tests.Engine.Resolution.ResolutionTestGames;
 using static Grimoire.GameRules.Tests.Engine.Turn.TurnTestGames;
@@ -28,6 +29,9 @@ internal static class EngineTemplateCases
         new(nameof(CompiledCreatureStatsHoldOnTheBattlefield), [OracleGrammar.CreatureStats], CompiledCreatureStatsHoldOnTheBattlefield),
         new(nameof(ACompiledBasicLandTapsForItsColor), [OracleGrammar.BasicLandMana], ACompiledBasicLandTapsForItsColor),
         new(nameof(ACompiledTextlessPermanentResolvesOntoTheBattlefield), [OracleGrammar.PermanentCard], ACompiledTextlessPermanentResolvesOntoTheBattlefield),
+        new(nameof(ACompiledIndestructibleCreatureSurvivesLethalDamage), [OracleGrammar.KeywordList], ACompiledIndestructibleCreatureSurvivesLethalDamage),
+        new(nameof(ACompiledPartnerLineLowersToNoRecords), [OracleGrammar.KeywordList], ACompiledPartnerLineLowersToNoRecords),
+        new(nameof(ACompiledLandIsPlayedAsTheTurnsLandPlay), [OracleGrammar.LandCard], ACompiledLandIsPlayedAsTheTurnsLandPlay),
     ];
 
     /// <summary>
@@ -159,6 +163,52 @@ internal static class EngineTemplateCases
         Assert.Empty(run.Final!.Stack);
         Assert.Contains(run.Final.Players["p1"].Zones.Battlefield, card => card.CardId == ornament.OracleCardId);
         Assert.Single(Events(run.Final, GameEventTypes.StackItemResolved));
+    }
+
+    /// <summary>An indestructible creature keeps lethal damage without being destroyed, and its line adds no keyword ability.</summary>
+    public static void ACompiledIndestructibleCreatureSurvivesLethalDamage()
+    {
+        var golem = Compiled("Test Golem", "Artifact Creature — Golem", "{3}", "Indestructible", "2", "2", "Indestructible");
+        Assert.Empty(golem.Abilities);
+        Assert.Single(golem.Effects.OfType<IndestructibleEffect>());
+        var run = PassedScenario(golem);
+
+        var damaged = EditZone(run.Final!, "p1", Zone.Battlefield, card => card.CardId == golem.OracleCardId ? card with { Damage = 3 } : card)
+            .DestroyLethallyDamagedCreatures();
+
+        var survivor = Assert.Single(damaged.Players["p1"].Zones.Battlefield, card => card.CardId == golem.OracleCardId);
+        Assert.True(survivor.Characteristics.IsIndestructible);
+        Assert.Equal(3, survivor.Damage);
+        Assert.DoesNotContain(damaged.Players["p1"].Zones.Graveyard, card => card.CardId == golem.OracleCardId);
+    }
+
+    /// <summary>A Partner line lowers to no records: the creature resolves with its printed stats and no keyword.</summary>
+    public static void ACompiledPartnerLineLowersToNoRecords()
+    {
+        var scout = Compiled("Test Scout", "Creature — Human Scout", "{1}{W}", "Partner", "2", "1", "Partner");
+        Assert.Empty(scout.Abilities);
+        Assert.IsType<CreatureCharacteristicsEffect>(Assert.Single(scout.Effects));
+        var run = PassedScenario(scout);
+
+        var resolved = Assert.Single(run.Final!.Players["p1"].Zones.Battlefield, card => card.CardId == scout.OracleCardId);
+        Assert.Empty(run.Final.CurrentKeywords(resolved));
+        Assert.Equal((2L, 1L), (run.Final.CurrentPower(resolved), run.Final.CurrentToughness(resolved)));
+    }
+
+    /// <summary>A nonbasic land is played from hand as the turn's one land play, without the stack.</summary>
+    public static void ACompiledLandIsPlayedAsTheTurnsLandPlay()
+    {
+        var ruins = Compiled("Test Ruins", "Land", "", "", null, null);
+        var run = PassedScenario(ruins);
+
+        var final = run.Final!;
+        Assert.Contains(final.Players["p1"].Zones.Battlefield, card => card.CardId == ruins.OracleCardId);
+        Assert.Empty(final.Stack);
+        Assert.Empty(Events(final, GameEventTypes.StackItemResolved));
+        Assert.Equal(1, final.LandPlays["p1"]);
+        var another = ManaTestGames.Place(final, final.SnapshotBundle, "p1", Zone.Hand, TestCards.Card(ruins.OracleCardId));
+        Assert.DoesNotContain("play_land:p1:hand:0", LegalActionIds(another, "p1"));
+        Assert.Contains("play_land:p1:hand:0", LegalActionIds(another with { LandPlays = another.LandPlays.Remove("p1") }, "p1"));
     }
 
     /// <summary>Compiles synthetic card facts under the starter grammar and returns the Complete card's capability.</summary>

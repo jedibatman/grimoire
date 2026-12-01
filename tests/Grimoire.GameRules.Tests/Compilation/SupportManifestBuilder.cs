@@ -31,7 +31,7 @@ internal sealed record ParsedManifest(ManifestHeader Header, ImmutableArray<Mani
 /// files alone, by the same compiler, comparison, engine template cases, goldens, and generated
 /// scenarios the tests run.
 /// </summary>
-internal static class SupportManifest
+internal static class SupportManifestBuilder
 {
     public const string Format = "rules-support-manifest-v1";
     public const string WriteVariable = "GRIMOIRE_SUPPORT_MANIFEST_WRITE";

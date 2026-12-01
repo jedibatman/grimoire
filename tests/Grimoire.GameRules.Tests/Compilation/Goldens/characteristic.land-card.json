@@ -1,0 +1,275 @@
+{
+  "rule": "characteristic.land-card",
+  "cases": [
+    {
+      "source": "0895c9b7-ae7d-4bb3-af17-3b75deb50a25",
+      "name": "Command Tower",
+      "typeLine": "Land",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "{T}: Add one mana of any color in your commander's color identity.",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.land-card",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "partial",
+        "reasons": [
+          {
+            "code": "unmapped_span",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 66
+            },
+            "capability": null,
+            "detail": null
+          }
+        ],
+        "capability": null
+      }
+    },
+    {
+      "source": "6cb37ac1-dd11-4a8c-bca5-ef44d828059f",
+      "name": "Razortide Bridge",
+      "typeLine": "Artifact Land",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "This land enters tapped.\nIndestructible\n{T}: Add {W} or {U}.",
+      "keywords": [
+        "Indestructible"
+      ],
+      "expected": {
+        "application": {
+          "rule": "characteristic.land-card",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "partial",
+        "reasons": [
+          {
+            "code": "unmapped_span",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 24
+            },
+            "capability": null,
+            "detail": null
+          },
+          {
+            "code": "unmapped_span",
+            "face": 0,
+            "span": {
+              "start": 40,
+              "end": 60
+            },
+            "capability": null,
+            "detail": null
+          }
+        ],
+        "capability": null
+      }
+    },
+    {
+      "source": "02f16726-f2f6-4943-b71a-93f8e26251d3",
+      "name": "Ancient Den",
+      "typeLine": "Artifact Land",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "{T}: Add {W}.",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.land-card",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "partial",
+        "reasons": [
+          {
+            "code": "unmapped_span",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 13
+            },
+            "capability": null,
+            "detail": null
+          }
+        ],
+        "capability": null
+      }
+    },
+    {
+      "source": "89f43e27-790b-4ca1-8ba7-0882b31e0783",
+      "name": "Temple of Enlightenment",
+      "typeLine": "Land",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {W} or {U}.",
+      "keywords": [
+        "Scry"
+      ],
+      "expected": {
+        "application": {
+          "rule": "characteristic.land-card",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "partial",
+        "reasons": [
+          {
+            "code": "keyword_facts_mismatch",
+            "face": 0,
+            "span": null,
+            "capability": null,
+            "detail": null
+          },
+          {
+            "code": "unmapped_span",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 24
+            },
+            "capability": null,
+            "detail": null
+          },
+          {
+            "code": "unmapped_span",
+            "face": 0,
+            "span": {
+              "start": 25,
+              "end": 55
+            },
+            "capability": null,
+            "detail": null
+          },
+          {
+            "code": "unmapped_span",
+            "face": 0,
+            "span": {
+              "start": 133,
+              "end": 153
+            },
+            "capability": null,
+            "detail": null
+          }
+        ],
+        "capability": null
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Ruins",
+      "typeLine": "Land",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.land-card",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "00000000-0000-0000-0000-000000000000",
+          "name": "Test Ruins",
+          "supportStatus": "supported",
+          "typeLine": "Land",
+          "supertypes": [],
+          "cardTypes": [
+            "Land"
+          ],
+          "subtypes": [],
+          "manaCosts": [],
+          "colorIdentity": [],
+          "abilities": [],
+          "effects": [],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Bridge",
+      "typeLine": "Artifact Land",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "Indestructible",
+      "keywords": [
+        "Indestructible"
+      ],
+      "expected": {
+        "application": {
+          "rule": "characteristic.land-card",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "00000000-0000-0000-0000-000000000000",
+          "name": "Test Bridge",
+          "supportStatus": "supported",
+          "typeLine": "Artifact Land",
+          "supertypes": [],
+          "cardTypes": [
+            "Artifact",
+            "Land"
+          ],
+          "subtypes": [],
+          "manaCosts": [],
+          "colorIdentity": [],
+          "abilities": [],
+          "effects": [
+            {
+              "type": "indestructible"
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "e996cd67-739c-40f4-b276-0042acf26c71",
+      "name": "Dryad Arbor",
+      "typeLine": "Land Creature — Forest Dryad",
+      "manaCost": "",
+      "power": "1",
+      "toughness": "1",
+      "text": "(This land isn't a spell, it's affected by summoning sickness, and it has \"{T}: Add {G}.\")",
+      "keywords": [],
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Saga Land",
+      "typeLine": "Enchantment Land — Urza's Saga",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "",
+      "keywords": [],
+      "expected": "rejected"
+    }
+  ]
+}

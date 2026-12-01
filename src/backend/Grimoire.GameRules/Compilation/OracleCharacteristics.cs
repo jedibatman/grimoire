@@ -5,8 +5,8 @@ using Grimoire.GameRules.Snapshots;
 namespace Grimoire.GameRules.Compilation;
 
 /// <summary>
-/// The card-level checks of design Decision 6: the layout gate, when each characteristic rule
-/// applies, the blocker table, and the keyword-facts check.
+/// The card-level checks: the layout gate, when each characteristic rule applies, the blocker
+/// table, and the keyword-facts check.
 /// </summary>
 internal static class OracleCharacteristics
 {
@@ -15,11 +15,13 @@ internal static class OracleCharacteristics
 
     private static ImmutableArray<string> PermanentCardTypes { get; } = ["Artifact", "Creature", "Enchantment"];
 
+    private static ImmutableArray<string> LandCardTypes { get; } = ["Artifact", "Land"];
+
     private static ImmutableArray<string> NonlandPermanentCardTypes { get; } = ["Artifact", "Battle", "Creature", "Enchantment", "Planeswalker"];
 
-    /// <summary>Only <c>normal</c>, or an absent layout with a single face, is compiled.</summary>
+    /// <summary>Only a <c>normal</c> or absent layout with at most one face is compiled.</summary>
     public static bool CompilableLayout(CatalogCardFacts facts) =>
-        facts.Layout == "normal" || (facts.Layout is null && (facts.CardFaces is not { IsDefaultOrEmpty: false } faces || faces.Length == 1));
+        facts.Layout is null or "normal" && (facts.CardFaces is not { IsDefaultOrEmpty: false } faces || faces.Length == 1);
 
     /// <summary><c>characteristic.creature-stats</c>: the card types include Creature and power and toughness are integers.</summary>
     public static bool CreatureStatsApply(CatalogCardSnapshot snapshot) => snapshot.IsCreature && IntegerStats(snapshot);
@@ -34,6 +36,24 @@ internal static class OracleCharacteristics
         HasManaCost(snapshot) &&
         snapshot.FaceNames.Length <= 1 && snapshot.FaceOracleTexts.Length <= 1;
 
+    /// <summary>The basic land types, each of which grants a land its mana ability.</summary>
+    private static ImmutableArray<string> BasicLandTypes { get; } = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+
+    /// <summary>
+    /// <c>characteristic.land-card</c>: layout <c>normal</c> or absent, no Basic supertype, card types
+    /// Land with at most Artifact beside it, no mana cost, and a single face. Until
+    /// <c>characteristic.land-type-mana</c> reads the mana a basic land type grants, a land with a
+    /// basic land type is not claimed, so it never compiles without that mana ability.
+    /// </summary>
+    public static bool LandCardApplies(CatalogCardSnapshot snapshot) =>
+        snapshot.Layout is null or "normal" &&
+        !snapshot.Subtypes.Any(static subtype => BasicLandTypes.Contains(subtype, StringComparer.Ordinal)) &&
+        !snapshot.Supertypes.Contains("Basic", StringComparer.Ordinal) &&
+        snapshot.CardTypes.Contains("Land", StringComparer.Ordinal) &&
+        snapshot.CardTypes.All(type => LandCardTypes.Contains(type, StringComparer.Ordinal)) &&
+        !HasManaCost(snapshot) &&
+        snapshot.FaceNames.Length <= 1 && snapshot.FaceOracleTexts.Length <= 1;
+
     /// <summary>
     /// The card-level half of <c>characteristic.basic-land-mana</c>: a basic land with known produced
     /// colors. The compiler checks the text half against the normalized lines.
@@ -42,15 +62,29 @@ internal static class OracleCharacteristics
 
     /// <summary>
     /// The blocker table's rows that apply to the card, in table order, then a <c>card_type:&lt;type&gt;</c>
-    /// row with no capability for each other card type no rule or production models.
+    /// row with no capability for each other card type no rule or production models. The
+    /// <c>card_type:Land</c> row applies to a land no applied rule claims, and the <c>card_shape</c>
+    /// row to a card no shape rule claims.
     /// </summary>
-    public static ImmutableArray<CharacteristicBlocker> Blockers(CatalogCardSnapshot snapshot, ImmutableArray<CharacteristicBlocker> table)
+    public static ImmutableArray<CharacteristicBlocker> Blockers(
+        CatalogCardSnapshot snapshot,
+        ImmutableArray<CharacteristicBlocker> table,
+        ImmutableArray<string> appliedRules,
+        bool shaped)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         var blockers = ImmutableArray.CreateBuilder<CharacteristicBlocker>();
         foreach (var row in table)
         {
-            if (Applies(row.Detail, snapshot))
+            var applies = row.Detail switch
+            {
+                OracleGrammar.CardShapeDetail => !shaped,
+                _ when row.Detail == OracleGrammar.CardTypePrefix + "Land" => snapshot.IsLand &&
+                    !appliedRules.Contains(OracleGrammar.BasicLandMana, StringComparer.Ordinal) &&
+                    !appliedRules.Contains(OracleGrammar.LandCard, StringComparer.Ordinal),
+                _ => Applies(row.Detail, snapshot),
+            };
+            if (applies)
             {
                 blockers.Add(row);
             }
@@ -69,14 +103,16 @@ internal static class OracleCharacteristics
     }
 
     /// <summary>
-    /// Whether the catalog keywords equal the keywords the card's keyword nodes name, ignoring case
-    /// and order, with the enchant node counted as <c>Enchant</c>.
+    /// Whether the catalog keywords equal, ignoring case and order, the keywords the card's keyword
+    /// nodes name together with the declared <c>keywordFacts</c> of every rule a node matched.
     /// </summary>
-    public static bool KeywordFactsAgree(CatalogCardSnapshot snapshot, ImmutableArray<OracleNode> nodes)
+    public static bool KeywordFactsAgree(CatalogCardSnapshot snapshot, ImmutableArray<OracleNode> nodes, Grammar grammar)
     {
+        ArgumentNullException.ThrowIfNull(grammar);
         var named = nodes
             .Where(static node => node.Kind == OracleNodeKind.Keyword)
-            .SelectMany(static node => node.Rule == OracleGrammar.EnchantCreature ? ImmutableArray.Create("enchant") : [.. node.Slots.SelectMany(static slot => slot.Values)]);
+            .SelectMany(static node => node.Slots.Where(static slot => slot.Slot is OracleSlotKind.Keyword or OracleSlotKind.KeywordList).SelectMany(static slot => slot.Values))
+            .Concat(nodes.SelectMany(node => grammar.Rule(node.Rule)?.KeywordFacts ?? []));
         return Lowered(snapshot.Keywords).SequenceEqual(Lowered(named), StringComparer.Ordinal);
 
         static ImmutableArray<string> Lowered(IEnumerable<string> keywords) =>
@@ -90,7 +126,6 @@ internal static class OracleCharacteristics
             snapshot.CardTypes.Any(type => NonlandPermanentCardTypes.Contains(type, StringComparer.Ordinal)) &&
             !HasManaCost(snapshot),
         OracleGrammar.PowerToughnessDetail => snapshot.IsCreature && !IntegerStats(snapshot),
-        _ when detail == OracleGrammar.CardTypePrefix + "Land" => snapshot.IsLand && !snapshot.IsBasicLand,
         _ when detail.StartsWith(OracleGrammar.CardTypePrefix, StringComparison.Ordinal) =>
             snapshot.CardTypes.Contains(detail[OracleGrammar.CardTypePrefix.Length..], StringComparer.Ordinal),
         _ when detail.StartsWith(OracleGrammar.SubtypePrefix, StringComparison.Ordinal) =>

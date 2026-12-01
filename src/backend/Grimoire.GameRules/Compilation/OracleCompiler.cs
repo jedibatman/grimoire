@@ -13,8 +13,8 @@ namespace Grimoire.GameRules.Compilation;
 /// </summary>
 internal static class OracleCompiler
 {
-    /// <summary>The permanent types whose word a <c>self</c> slot accepts after <c>this</c>, in preference order.</summary>
-    private static ImmutableArray<string> SelfTypes { get; } = ["Creature", "Artifact", "Enchantment"];
+    /// <summary>The characteristic rules that give a card its shape; a Complete card is claimed by exactly one.</summary>
+    private static ImmutableArray<string> ShapeRules { get; } = [OracleGrammar.PermanentCard, OracleGrammar.BasicLandMana, OracleGrammar.LandCard];
 
     public static CompiledCard Compile(CatalogCardFacts facts) => Compile(facts, OracleGrammar.Starter);
 
@@ -35,7 +35,7 @@ internal static class OracleCompiler
             return Failed(facts, grammar, [new CompilationReason(CompilationReasons.CatalogFactsInsufficient, 0, null, null, null)]);
         }
 
-        var context = new OracleMatchContext(grammar.Keywords, SelfTypeWord(snapshot));
+        var context = new OracleMatchContext(grammar.Keywords, SelfTypePhrases(snapshot), snapshot.Keywords);
         var basicLand = OracleCharacteristics.BasicLandMayApply(snapshot) ? grammar.CharacteristicRules.FirstOrDefault(static rule => rule.Id == OracleGrammar.BasicLandMana) : null;
         var basicLandApplies = false;
         var reasons = ImmutableArray.CreateBuilder<CompilationReason>();
@@ -78,14 +78,24 @@ internal static class OracleCompiler
                     continue;
                 }
 
-                var node = Lower(matches[0], span, grammar.Keywords);
+                var node = Lower(matches[0], span, grammar.Keywords, snapshot);
                 nodes.Add(node);
                 if (!node.Lowerable)
                 {
-                    ImmutableArray<string?> capabilities = node.NotLowerableCapabilities.IsEmpty ? [null] : [.. node.NotLowerableCapabilities];
-                    foreach (var capability in capabilities)
+                    var unlisted = UnlistedKeywords(node, grammar.Keywords);
+                    foreach (var capability in node.NotLowerableCapabilities)
                     {
                         reasons.Add(new CompilationReason(CompilationReasons.NotLowerable, index, span, capability, null));
+                    }
+
+                    foreach (var keyword in unlisted)
+                    {
+                        reasons.Add(new CompilationReason(CompilationReasons.NotLowerable, index, span, null, OracleGrammar.KeywordDetailPrefix + keyword));
+                    }
+
+                    if (node.NotLowerableCapabilities.IsEmpty && unlisted.IsEmpty)
+                    {
+                        reasons.Add(new CompilationReason(CompilationReasons.NotLowerable, index, span, null, null));
                     }
                 }
 
@@ -97,12 +107,13 @@ internal static class OracleCompiler
 
         ImmutableArray<OracleNode> allNodes = [.. faces.SelectMany(static face => face.Nodes)];
         var rules = Rules(grammar, snapshot, basicLandApplies);
-        foreach (var blocker in OracleCharacteristics.Blockers(snapshot, grammar.Blockers))
+        var applied = rules.Select(static rule => rule.Rule).ToImmutableArray();
+        foreach (var blocker in OracleCharacteristics.Blockers(snapshot, grammar.Blockers, applied, applied.Any(static rule => ShapeRules.Contains(rule, StringComparer.Ordinal))))
         {
             reasons.Add(new CompilationReason(CompilationReasons.CharacteristicNotModeled, 0, null, blocker.Capability, blocker.Detail));
         }
 
-        if (!OracleCharacteristics.KeywordFactsAgree(snapshot, allNodes))
+        if (!OracleCharacteristics.KeywordFactsAgree(snapshot, allNodes, grammar))
         {
             reasons.Add(new CompilationReason(CompilationReasons.KeywordFactsMismatch, 0, null, null, null));
         }
@@ -110,7 +121,7 @@ internal static class OracleCompiler
         CardCapability? lowered = null;
         if (reasons.Count == 0)
         {
-            lowered = Assemble(snapshot, allNodes, rules);
+            lowered = Assemble(snapshot, allNodes, rules, grammar.Keywords);
             if (!Accepted(lowered))
             {
                 reasons.Add(new CompilationReason(CompilationReasons.LoweringRejected, 0, null, null, null));
@@ -140,10 +151,13 @@ internal static class OracleCompiler
         _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),
     };
 
-    /// <summary>Each face's name and stored text (<c>face.OracleText ?? facts.OracleText</c>), or the card's own text as one unnamed face.</summary>
+    /// <summary>
+    /// Each face's name and its own stored text, absent when the face has none, or the card's own text
+    /// as one unnamed face when the card has no faces. A face never borrows the card-level text.
+    /// </summary>
     internal static ImmutableArray<(string? Name, string? Text)> StoredFaces(CatalogCardFacts facts) =>
         facts.CardFaces is { IsDefaultOrEmpty: false } cardFaces
-            ? [.. cardFaces.Select(face => (face.Name, face.OracleText ?? facts.OracleText))]
+            ? [.. cardFaces.Select(static face => (face.Name, face.OracleText))]
             : [(null, facts.OracleText)];
 
     private static CompiledCard Failed(CatalogCardFacts facts, Grammar grammar, ImmutableArray<CompilationReason> reasons) =>
@@ -183,6 +197,9 @@ internal static class OracleCompiler
                 case OracleLoweringKind.PermanentCard when OracleCharacteristics.PermanentCardApplies(snapshot):
                     rules.Add(new OracleRuleApplication(rule.Id, [], []));
                     break;
+                case OracleLoweringKind.LandCard when OracleCharacteristics.LandCardApplies(snapshot):
+                    rules.Add(new OracleRuleApplication(rule.Id, [], []));
+                    break;
             }
         }
 
@@ -190,24 +207,63 @@ internal static class OracleCompiler
     }
 
     /// <summary>
-    /// The card's one capability in the record order of design Decision 7. Abilities: keyword
-    /// abilities in the catalog keywords' order, triggered abilities in line order, then the basic
-    /// land's mana ability. Effects: the attachment, power and toughness modifiers in line order, one
-    /// keyword modifier with the distinct modifier keywords in line order, then the creature's stats.
+    /// The card's one capability in the record order of design Decision 5. Abilities: a keyword ability
+    /// for each catalog keyword whose table entry lowers to one, in catalog order; then mana abilities,
+    /// characteristic rules first and then lines in order; then non-mana activated abilities in line
+    /// order; then triggered abilities in line order. Effects: the attachment, power and toughness
+    /// modifiers, one keyword modifier with the distinct modifier keywords in line order, the
+    /// creature's stats, then every other effect in line order. A record a node or rule lowers to
+    /// that this order does not place throws.
     /// </summary>
-    private static CardCapability Assemble(CatalogCardSnapshot snapshot, ImmutableArray<OracleNode> nodes, ImmutableArray<OracleRuleApplication> rules)
+    private static CardCapability Assemble(
+        CatalogCardSnapshot snapshot,
+        ImmutableArray<OracleNode> nodes,
+        ImmutableArray<OracleRuleApplication> rules,
+        ImmutableArray<KeywordEntry> keywords)
     {
+        foreach (var node in nodes)
+        {
+            foreach (var ability in node.Abilities)
+            {
+                if (!Placed(node.Kind, ability))
+                {
+                    throw new InvalidOperationException("Assembly does not place a " + KindName(ability) + " from a " + OracleGrammar.NameOf(node.Kind) + " node of " + node.Rule + ".");
+                }
+            }
+        }
+
+        foreach (var rule in rules)
+        {
+            if (rule.Abilities.FirstOrDefault(static ability => ability is not ManaAbility) is { } ability)
+            {
+                throw new InvalidOperationException("Assembly does not place a " + KindName(ability) + " from characteristic rule " + rule.Rule + ".");
+            }
+
+            if (rule.Effects.FirstOrDefault(static effect => effect is not CreatureCharacteristicsEffect) is { } effect)
+            {
+                throw new InvalidOperationException("Assembly places only creature characteristics among the effects of characteristic rule " + rule.Rule + ".");
+            }
+        }
+
         var abilities = ImmutableArray.CreateBuilder<CapabilityAbility>();
         abilities.AddRange(ProviderSupport.Distinct(snapshot.Keywords.Select(static keyword => keyword.ToLowerInvariant()))
-            .Where(static keyword => keyword != "enchant")
+            .Where(keyword => keywords.FirstOrDefault(entry => entry.Name == keyword)?.Lowering == OracleKeywordLowering.KeywordAbility)
             .Select(static keyword => new KeywordAbility(keyword)));
-        abilities.AddRange(nodes.Where(static node => node.Kind == OracleNodeKind.Triggered).SelectMany(static node => node.Abilities));
-        abilities.AddRange(rules.Where(static rule => rule.Rule == OracleGrammar.BasicLandMana).SelectMany(static rule => rule.Abilities));
+        var nodeAbilities = nodes.SelectMany(static node => node.Abilities).ToImmutableArray();
+        abilities.AddRange(rules.SelectMany(static rule => rule.Abilities));
+        abilities.AddRange(nodeAbilities.OfType<ManaAbility>());
+        abilities.AddRange(nodeAbilities.OfType<ActivatedAbility>());
+        abilities.AddRange(nodeAbilities.OfType<TriggeredAbility>());
 
         var nodeEffects = nodes.SelectMany(static node => node.Effects).ToImmutableArray();
         var effects = ImmutableArray.CreateBuilder<CapabilityEffect>();
         effects.AddRange(nodeEffects.OfType<AttachmentEffect>());
         effects.AddRange(nodeEffects.OfType<PowerToughnessModifierEffect>());
+        if (nodeEffects.OfType<KeywordModifierEffect>().FirstOrDefault(static effect => effect is not { AppliesTo: "attached_host", Duration: "static" }) is { } unmerged)
+        {
+            throw new InvalidOperationException("Assembly merges only static keyword modifiers of the attached host, not one for " + unmerged.AppliesTo + ".");
+        }
+
         var modifierKeywords = ProviderSupport.Distinct(nodeEffects.OfType<KeywordModifierEffect>().SelectMany(static effect => effect.AddKeywords));
         if (!modifierKeywords.IsEmpty)
         {
@@ -215,25 +271,62 @@ internal static class OracleCompiler
         }
 
         effects.AddRange(rules.SelectMany(static rule => rule.Effects));
+        effects.AddRange(nodeEffects.Where(static effect => effect is not (AttachmentEffect or PowerToughnessModifierEffect or KeywordModifierEffect)));
         return ProviderSupport.Supported(snapshot, abilities.ToImmutable(), effects.ToImmutable());
     }
+
+    /// <summary>
+    /// Whether assembly places an ability a node of this kind lowered to. A keyword node's keyword
+    /// abilities come from the catalog keyword list, so they are placed by being left out.
+    /// </summary>
+    private static bool Placed(OracleNodeKind kind, CapabilityAbility ability) => (kind, ability) switch
+    {
+        (OracleNodeKind.Keyword, KeywordAbility or ActivatedAbility) => true,
+        (OracleNodeKind.Triggered, TriggeredAbility) => true,
+        (OracleNodeKind.Activated, ManaAbility or ActivatedAbility) => true,
+        _ => false,
+    };
+
+    /// <summary>The record kind of an ability, named in assembly errors without reflection.</summary>
+    private static string KindName(CapabilityAbility ability) => ability switch
+    {
+        KeywordAbility => nameof(KeywordAbility),
+        ManaAbility => nameof(ManaAbility),
+        ActivatedAbility => nameof(ActivatedAbility),
+        TriggeredAbility => nameof(TriggeredAbility),
+        _ => nameof(CapabilityAbility),
+    };
 
     /// <summary>Whether the capability survives <c>CapabilityBundle.FromCapabilities</c>'s schema validation as supported.</summary>
     private static bool Accepted(CardCapability capability) =>
         CapabilityBundle.FromCapabilities(ImmutableArray.Create(capability), OracleGrammar.ParserVersion, default)
             .CardsByOracleId[capability.OracleCardId].SupportStatus == SupportStatus.Supported;
 
-    private static string? SelfTypeWord(CatalogCardSnapshot snapshot) =>
-        SelfTypes.FirstOrDefault(type => snapshot.CardTypes.Contains(type, StringComparer.Ordinal))?.ToLowerInvariant();
+    /// <summary>
+    /// The phrases a <c>self</c> slot accepts after <c>this</c>: each card type and subtype on the
+    /// card's own type line, lowercased, then <c>spell</c> on an instant or sorcery.
+    /// </summary>
+    internal static ImmutableArray<ImmutableArray<string>> SelfTypePhrases(CatalogCardSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var phrases = ImmutableArray.CreateBuilder<string>();
+        phrases.AddRange(snapshot.CardTypes.Concat(snapshot.Subtypes).Select(static type => type.ToLowerInvariant()));
+        if (snapshot.CardTypes.Any(static type => type is "Instant" or "Sorcery"))
+        {
+            phrases.Add("spell");
+        }
+
+        return [.. phrases.Distinct(StringComparer.Ordinal).Select(OracleGrammar.SpaceSeparated)];
+    }
 
     /// <summary>Lowers one matched production; the switch over the closed lowering kinds is the only lowering code.</summary>
-    private static OracleNode Lower(OracleMatch match, OracleSpan span, ImmutableArray<KeywordEntry> keywords)
+    private static OracleNode Lower(OracleMatch match, OracleSpan span, ImmutableArray<KeywordEntry> keywords, CatalogCardSnapshot snapshot)
     {
         var rule = match.Rule;
         var slots = match.Slots;
         return rule.Lowering switch
         {
-            OracleLoweringKind.KeywordAbilities => LowerKeywords(match, span, keywords),
+            OracleLoweringKind.KeywordAbilities => LowerKeywords(match, span, keywords, snapshot.IsCreature),
             OracleLoweringKind.EnchantCreature => Node(match, span, [], [new AttachmentEffect("creature")]),
             OracleLoweringKind.AttachedHostModifier => LowerModifier(match, span, keywords),
             OracleLoweringKind.SelfEntersDraw => Node(
@@ -246,19 +339,55 @@ internal static class OracleCompiler
                         new DrawCardsEffect(long.Parse(Slot(slots, OracleSlotKind.CardCount).Values[0], CultureInfo.InvariantCulture), false, "controller", null)),
                 ],
                 []),
-            OracleLoweringKind.CreatureCharacteristics or OracleLoweringKind.BasicLandMana or OracleLoweringKind.PermanentCard =>
+            OracleLoweringKind.CreatureCharacteristics or OracleLoweringKind.BasicLandMana or OracleLoweringKind.PermanentCard or OracleLoweringKind.LandCard =>
                 throw new InvalidOperationException("Lowering " + OracleGrammar.NameOf(rule.Lowering) + " belongs to a characteristic rule, not production " + rule.Id + "."),
             _ => throw new ArgumentOutOfRangeException(nameof(match), rule.Lowering, null),
         };
     }
 
-    private static OracleNode LowerKeywords(OracleMatch match, OracleSpan span, ImmutableArray<KeywordEntry> keywords)
+    /// <summary>
+    /// A keyword line: each distinct keyword lowers by its table entry, a combat keyword only on a
+    /// creature card (otherwise it waits for <c>cap.type-changing</c>). The line is not lowerable when
+    /// any keyword is not, naming the capabilities they wait for; a keyword the table lacks names none.
+    /// </summary>
+    private static OracleNode LowerKeywords(OracleMatch match, OracleSpan span, ImmutableArray<KeywordEntry> keywords, bool creature)
     {
-        var names = Slot(match.Slots, OracleSlotKind.KeywordList).Values;
-        var blocked = Blocked(names, keywords);
-        return blocked.IsEmpty
-            ? Node(match, span, [.. names.Distinct(StringComparer.Ordinal).Select(static name => new KeywordAbility(name))], [])
-            : NotLowerable(match, span, blocked);
+        var abilities = ImmutableArray.CreateBuilder<CapabilityAbility>();
+        var effects = ImmutableArray.CreateBuilder<CapabilityEffect>();
+        var blocked = ImmutableArray.CreateBuilder<string>();
+        var lowerable = true;
+        foreach (var name in Slot(match.Slots, OracleSlotKind.KeywordList).Values.Distinct(StringComparer.Ordinal))
+        {
+            var entry = keywords.FirstOrDefault(entry => entry.Name == name);
+            switch (entry?.Lowering)
+            {
+                case null:
+                    lowerable = false;
+                    break;
+                case OracleKeywordLowering.NotLowerable:
+                    lowerable = false;
+                    blocked.AddRange(entry.Capabilities);
+                    break;
+                case OracleKeywordLowering.KeywordAbility when !creature:
+                    lowerable = false;
+                    blocked.Add(OracleGrammar.TypeChanging);
+                    break;
+                case OracleKeywordLowering.KeywordAbility:
+                    abilities.Add(new KeywordAbility(name));
+                    break;
+                case OracleKeywordLowering.IndestructibleEffect:
+                    effects.Add(new IndestructibleEffect());
+                    break;
+                case OracleKeywordLowering.NoRecords:
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(keywords), entry.Lowering, null);
+            }
+        }
+
+        return lowerable
+            ? Node(match, span, abilities.ToImmutable(), effects.ToImmutable())
+            : NotLowerable(match, span, [.. blocked.Distinct(StringComparer.Ordinal)]);
     }
 
     private static OracleNode LowerModifier(OracleMatch match, OracleSpan span, ImmutableArray<KeywordEntry> keywords)
@@ -277,29 +406,32 @@ internal static class OracleCompiler
             }
         }
 
+        var lowerable = blocked.Count == 0;
         if (match.Slots.FirstOrDefault(static slot => slot.Slot == OracleSlotKind.Keyword) is { } keyword)
         {
-            var keywordBlocked = Blocked(keyword.Values, keywords);
-            if (keywordBlocked.IsEmpty)
+            // Only a keyword the engine reads as a keyword ability can be granted to the host.
+            var entry = keywords.FirstOrDefault(entry => entry.Name == keyword.Values[0]);
+            if (entry?.Lowering == OracleKeywordLowering.KeywordAbility)
             {
                 effects.Add(new KeywordModifierEffect("attached_host", "static", keyword.Values));
             }
             else
             {
-                blocked.AddRange(keywordBlocked);
+                lowerable = false;
+                blocked.AddRange(entry?.Capabilities ?? []);
             }
         }
 
-        return blocked.Count == 0 ? Node(match, span, [], effects.ToImmutable()) : NotLowerable(match, span, [.. blocked.Distinct(StringComparer.Ordinal)]);
+        return lowerable ? Node(match, span, [], effects.ToImmutable()) : NotLowerable(match, span, [.. blocked.Distinct(StringComparer.Ordinal)]);
     }
 
-    /// <summary>The distinct capabilities of the keywords that are not lowerable, in line order.</summary>
-    private static ImmutableArray<string> Blocked(ImmutableArray<string> names, ImmutableArray<KeywordEntry> keywords) =>
+    /// <summary>The keywords a node's keyword slots name that the keyword table lacks, in line order.</summary>
+    private static ImmutableArray<string> UnlistedKeywords(OracleNode node, ImmutableArray<KeywordEntry> keywords) =>
     [
-        .. names
-            .Select(name => keywords.First(entry => entry.Name == name))
-            .Where(static entry => !entry.Lowerable)
-            .Select(static entry => entry.Capability)
+        .. node.Slots
+            .Where(static slot => slot.Slot is OracleSlotKind.Keyword or OracleSlotKind.KeywordList)
+            .SelectMany(static slot => slot.Values)
+            .Where(name => !keywords.Any(entry => entry.Name == name))
             .Distinct(StringComparer.Ordinal),
     ];
 

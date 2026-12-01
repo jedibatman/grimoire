@@ -13,7 +13,8 @@ namespace Grimoire.GameRules.Tests.Compilation.Goldens;
 
 /// <summary>
 /// One goldens file per production or characteristic rule. A production case is one ability line
-/// compiled under that production alone, giving its node and line reasons or <c>rejected</c>. A
+/// compiled under that production alone, with the catalog keywords the case lists if any, giving
+/// its node and line reasons or <c>rejected</c>. A
 /// characteristic case is a card's facts compiled under the starter grammar, giving the rule's
 /// records, the lines it claims, the outcome, reasons, and capability, or <c>rejected</c> when the
 /// rule does not apply. A characteristic case's capability is built from the golden's facts alone, so
@@ -118,6 +119,11 @@ public sealed class OracleGoldenTests
                     continue;
                 }
 
+                if (golden["keywords"] is not null)
+                {
+                    Assert.Equal(string.Join(",", card.Keywords ?? []), string.Join(",", Keywords(golden)));
+                }
+
                 var selfNames = OracleNormalizer.SelfNames(card.Name, null, (card.PayloadTypeLine ?? "").Contains("Legendary", StringComparison.Ordinal));
                 var text = (string)golden["text"]!;
                 Assert.DoesNotContain('(', text);
@@ -194,7 +200,7 @@ public sealed class OracleGoldenTests
             OracleText = (string)golden["text"]!,
         };
         return rule.IsProduction
-            ? OracleCompiler.Compile(facts, OracleGrammar.Starter with { Productions = [rule] })
+            ? OracleCompiler.Compile(facts with { Keywords = golden["keywords"] is null ? [] : Keywords(golden) }, OracleGrammar.Starter with { Productions = [rule] })
             : OracleCompiler.Compile(facts with
             {
                 PayloadManaCost = (string?)golden["manaCost"],

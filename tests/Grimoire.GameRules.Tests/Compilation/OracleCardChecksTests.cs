@@ -38,6 +38,41 @@ public sealed class OracleCardChecksTests
     }
 
     [Fact]
+    public void ANormalCardWithSeveralFacesFailsAsAnUnsupportedLayout()
+    {
+        var twoFaces = Card("Test Bear", "Creature — Bear", "") with
+        {
+            CardFaces = [new CatalogCardFace { Name = "Up", OracleText = "Flying" }, new CatalogCardFace { Name = "Down", OracleText = "" }],
+        };
+        var oneFace = Card("Test Bear", "Creature — Bear", "") with { CardFaces = [new CatalogCardFace { Name = "Test Bear", OracleText = "" }] };
+
+        var card = OracleCompiler.Compile(twoFaces);
+
+        Assert.Equal(CompilationOutcome.Failed, card.Outcome);
+        Assert.Equal(
+            [
+                new CompilationReason(CompilationReasons.UnsupportedLayout, 0, null, null, null),
+                new CompilationReason(CompilationReasons.UnsupportedLayout, 1, null, null, null),
+            ],
+            card.Reasons);
+        Assert.Equal(CompilationOutcome.Complete, OracleCompiler.Compile(oneFace).Outcome);
+    }
+
+    [Fact]
+    public void AFaceReadsItsOwnTextAndNeverTheCardText()
+    {
+        var facts = Card("Test Bird", "Creature — Bird", "Flying", "Flying") with { CardFaces = [new CatalogCardFace { Name = "Test Bird" }] };
+
+        var card = OracleCompiler.Compile(facts);
+
+        var face = Assert.Single(card.Faces);
+        Assert.Equal(OracleCompiler.TextDigest(null), face.TextDigest);
+        Assert.Empty(face.Nodes);
+        Assert.Equal([(null as string, "Test Bird")], OracleCompiler.StoredFaces(facts).Select(static stored => (stored.Text, stored.Name)));
+        Assert.Equal([new CompilationReason(CompilationReasons.KeywordFactsMismatch, 0, null, null, null)], card.Reasons);
+    }
+
+    [Fact]
     public void ASnapshotMissingFactsFailsAsCatalogFactsInsufficient()
     {
         var card = OracleCompiler.Compile(Card("Test Bear", "Creature — Bear", "Flying", "Flying") with { PayloadTypeLine = null });
@@ -47,13 +82,13 @@ public sealed class OracleCardChecksTests
     }
 
     [Theory]
-    [InlineData("Legendary Creature — Bear", "{1}{G}", "2", "2", "supertype:Legendary", null)]
+    [InlineData("Legendary Creature — Bear", "{1}{G}", "2", "2", "supertype:Legendary", "cap.legend-rule")]
     [InlineData("Artifact — Equipment", "{1}", null, null, "subtype:Equipment", "cap.equipment")]
     [InlineData("Artifact — Vehicle", "{1}", null, null, "subtype:Vehicle", null)]
     [InlineData("Artifact — Fortification", "{1}", null, null, "subtype:Fortification", null)]
     [InlineData("Planeswalker — Jace", "{1}{U}", null, null, "card_type:Planeswalker", "cap.planeswalkers")]
     [InlineData("Battle — Siege", "{1}{R}", null, null, "card_type:Battle", null)]
-    [InlineData("Land", "", null, null, "card_type:Land", null)]
+    [InlineData("Land Creature — Forest Dryad", "", "1", "1", "card_type:Land", null)]
     [InlineData("Kindred Enchantment — Elf", "{G}", null, null, "card_type:Kindred", null)]
     [InlineData("Creature — Bear", "", "2", "2", "mana_cost", null)]
     [InlineData("Creature — Lhurgoyf", "{1}{G}", "*", "1+*", "power_toughness", "cap.computed-amounts")]
@@ -64,8 +99,153 @@ public sealed class OracleCardChecksTests
         Assert.Equal(CompilationOutcome.Partial, card.Outcome);
         Assert.Equal(
             [new CompilationReason(CompilationReasons.CharacteristicNotModeled, 0, null, capability, detail)],
-            card.Reasons.Where(static reason => reason.Code == CompilationReasons.CharacteristicNotModeled));
+            card.Reasons.Where(static reason => reason.Code == CompilationReasons.CharacteristicNotModeled && reason.Detail != OracleGrammar.CardShapeDetail));
         Assert.Null(card.Capability);
+    }
+
+    [Theory]
+    [InlineData("Planeswalker — Jace", "{1}{U}", null, null)]
+    [InlineData("Instant", "{R}", null, null)]
+    [InlineData("Land Creature — Forest Dryad", "", "1", "1")]
+    [InlineData("Creature — Bear", "", "2", "2")]
+    public void ACardNoShapeRuleClaimsIsNotModeledAsCardShape(string typeLine, string manaCost, string? power, string? toughness)
+    {
+        var card = OracleCompiler.Compile(Card("Test Card", typeLine, "") with { PayloadManaCost = manaCost, Power = power, Toughness = toughness });
+
+        Assert.Equal(CompilationOutcome.Partial, card.Outcome);
+        Assert.Contains(new CompilationReason(CompilationReasons.CharacteristicNotModeled, 0, null, null, OracleGrammar.CardShapeDetail), card.Reasons);
+        Assert.DoesNotContain(card.Rules, static rule => rule.Rule is OracleGrammar.PermanentCard or OracleGrammar.BasicLandMana or OracleGrammar.LandCard);
+    }
+
+    [Theory]
+    [InlineData("Land")]
+    [InlineData("Land — Gate")]
+    [InlineData("Artifact Land")]
+    [InlineData("Snow Land")]
+    public void ANonbasicLandWithNoManaCostIsClaimedByTheLandCardRule(string typeLine)
+    {
+        var card = OracleCompiler.Compile(Card("Test Land", typeLine, "") with { PayloadManaCost = "" });
+
+        Assert.Equal(CompilationOutcome.Complete, card.Outcome);
+        Assert.Equal([OracleGrammar.LandCard], card.Rules.Select(static rule => rule.Rule));
+        Assert.Empty(card.Capability!.Abilities);
+        Assert.Empty(card.Capability.Effects);
+    }
+
+    [Theory]
+    [InlineData("Basic Land", "")]
+    [InlineData("Land Creature — Forest Dryad", "")]
+    [InlineData("Enchantment Land — Urza's Saga", "")]
+    [InlineData("Land", "{1}")]
+    [InlineData("Land — Plains Island", "")]
+    public void TheLandCardRuleDoesNotClaimABasicAnotherCardTypeAManaCostOrABasicLandType(string typeLine, string manaCost)
+    {
+        var card = OracleCompiler.Compile(Card("Test Land", typeLine, "") with { PayloadManaCost = manaCost, Power = null, Toughness = null });
+
+        Assert.DoesNotContain(card.Rules, static rule => rule.Rule == OracleGrammar.LandCard);
+    }
+
+    [Fact]
+    public void ACombatKeywordOnANoncreatureCardWaitsForTypeChanging()
+    {
+        var card = OracleCompiler.Compile(Card("Test Kite", "Artifact", "Flying", "Flying"));
+        var aura = OracleCompiler.Compile(Card("Test Wings", "Enchantment — Aura", "Enchant creature\nEnchanted creature has flying.", "Enchant"));
+
+        var node = Assert.Single(Assert.Single(card.Faces).Nodes);
+        Assert.False(node.Lowerable);
+        Assert.Equal([OracleGrammar.TypeChanging], node.NotLowerableCapabilities);
+        Assert.Equal([new CompilationReason(CompilationReasons.NotLowerable, 0, new OracleSpan(0, 6), OracleGrammar.TypeChanging, null)], card.Reasons);
+        Assert.Equal(CompilationOutcome.Complete, aura.Outcome);
+    }
+
+    [Fact]
+    public void AnArtifactAuraThatEnchantsACreatureCompilesAsAnAura()
+    {
+        var card = OracleCompiler.Compile(Card("Test Plating", "Artifact Enchantment — Aura", "Enchant creature\nEnchanted creature gets +1/+1.", "Enchant"));
+
+        Assert.Equal(CompilationOutcome.Complete, card.Outcome);
+        Assert.Equal(
+            Encoded<CapabilityEffect>([new AttachmentEffect("creature"), new PowerToughnessModifierEffect("attached_host", "static", 1, 1)]),
+            Encoded(card.Capability!.Effects));
+    }
+
+    [Fact]
+    public void ATextlessInstantWaitsForACardShape()
+    {
+        var card = OracleCompiler.Compile(Card("Test Nothing", "Instant", ""));
+
+        Assert.Equal(CompilationOutcome.Partial, card.Outcome);
+        Assert.Equal([new CompilationReason(CompilationReasons.CharacteristicNotModeled, 0, null, null, OracleGrammar.CardShapeDetail)], card.Reasons);
+    }
+
+    [Fact]
+    public void IndestructibleLowersToItsEffectAndPartnerToNoRecords()
+    {
+        var bridge = OracleCompiler.Compile(Card("Test Bridge", "Artifact Land", "Indestructible", "Indestructible") with { PayloadManaCost = "" });
+        var golem = OracleCompiler.Compile(Card("Test Golem", "Artifact Creature — Golem", "Flying, indestructible\nPartner", "Partner", "Indestructible", "Flying"));
+
+        Assert.Equal(CompilationOutcome.Complete, bridge.Outcome);
+        Assert.Empty(bridge.Capability!.Abilities);
+        Assert.Equal(Encoded<CapabilityEffect>([new IndestructibleEffect()]), Encoded(bridge.Capability.Effects));
+        Assert.Equal(CompilationOutcome.Complete, golem.Outcome);
+        Assert.Equal(Encoded<CapabilityAbility>([new KeywordAbility("flying")]), Encoded(golem.Capability!.Abilities));
+        Assert.Equal(Encoded<CapabilityEffect>([new CreatureCharacteristicsEffect("2", "2"), new IndestructibleEffect()]), Encoded(golem.Capability.Effects));
+        Assert.Empty(golem.Faces[0].Nodes[1].Abilities);
+        Assert.Empty(golem.Faces[0].Nodes[1].Effects);
+        Assert.True(golem.Faces[0].Nodes[1].Lowerable);
+    }
+
+    [Fact]
+    public void AKeywordOnlyTheCatalogListNamesIsRecognizedNotLowerable()
+    {
+        var listed = OracleCompiler.Compile(Card("Test Eldrazi", "Creature — Eldrazi", "Devoid\nFlying, devoid", "Devoid", "Flying"));
+        var unlisted = OracleCompiler.Compile(Card("Test Eldrazi", "Creature — Eldrazi", "Devoid"));
+
+        Assert.All(listed.Faces[0].Nodes, static node => Assert.Equal((OracleGrammar.KeywordList, false), (node.Rule, node.Lowerable)));
+        Assert.Equal(["devoid"], listed.Faces[0].Nodes[0].Slots[0].Values);
+        Assert.Equal(
+            [
+                new CompilationReason(CompilationReasons.NotLowerable, 0, new OracleSpan(0, 6), null, "keyword:devoid"),
+                new CompilationReason(CompilationReasons.NotLowerable, 0, new OracleSpan(7, 21), null, "keyword:devoid"),
+            ],
+            listed.Reasons);
+        Assert.Equal([CompilationReasons.UnmappedSpan], unlisted.Reasons.Select(static reason => reason.Code));
+    }
+
+    [Fact]
+    public void AProductionsDeclaredKeywordFactsCountInTheKeywordFactsCheck()
+    {
+        var scry = new GrammarRule("test.scry", true, OracleNodeKind.Triggered, [OracleGrammar.Template("{T} : scry {card_count} .")], OracleLoweringKind.SelfEntersDraw, [OracleGrammar.SelfEntryTriggers]);
+        var declared = OracleGrammar.Starter with { Productions = [scry with { KeywordFacts = ["Scry"] }] };
+        var undeclared = OracleGrammar.Starter with { Productions = [scry] };
+        var facts = Card("Test Seer", "Artifact", "{T}: Scry a card.", "Scry");
+
+        Assert.DoesNotContain(OracleCompiler.Compile(facts, declared).Reasons, static reason => reason.Code == CompilationReasons.KeywordFactsMismatch);
+        Assert.Contains(OracleCompiler.Compile(facts, undeclared).Reasons, static reason => reason.Code == CompilationReasons.KeywordFactsMismatch);
+        Assert.Contains(OracleCompiler.Compile(facts with { OracleText = "" }, declared).Reasons, static reason => reason.Code == CompilationReasons.KeywordFactsMismatch);
+    }
+
+    [Fact]
+    public void ARecordAssemblyDoesNotPlaceThrows()
+    {
+        var misplaced = new GrammarRule("test.static-draw", true, OracleNodeKind.Static, [OracleGrammar.Template("when {self} enters , draw {card_count} .")], OracleLoweringKind.SelfEntersDraw, [OracleGrammar.SelfEntryTriggers]);
+
+        var thrown = Assert.Throws<InvalidOperationException>(() => OracleCompiler.Compile(Card("Test Bear", "Creature — Bear", "When this creature enters, draw a card."), OracleGrammar.Starter with { Productions = [misplaced] }));
+
+        Assert.Contains("TriggeredAbility from a static node of test.static-draw", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AKeywordAProductionAccountsForAddsNoKeywordAbility()
+    {
+        var scry = new GrammarRule("test.scry", true, OracleNodeKind.Triggered, [OracleGrammar.Template("when {self} enters , scry {card_count} .")], OracleLoweringKind.SelfEntersDraw, [OracleGrammar.SelfEntryTriggers]) { KeywordFacts = ["Scry"] };
+        var cycling = new GrammarRule("test.cycling", true, OracleNodeKind.Triggered, [OracleGrammar.Template("when {self} dies , draw {card_count} .")], OracleLoweringKind.SelfEntersDraw, [OracleGrammar.SelfEntryTriggers]) { KeywordFacts = ["Cycling"] };
+        var grammar = OracleGrammar.Starter with { Productions = [.. OracleGrammar.Starter.Productions, scry, cycling] };
+
+        var card = OracleCompiler.Compile(Card("Test Seer", "Creature — Human", "Flying\nWhen this creature enters, scry a card.\nWhen this creature dies, draw a card.", "Flying", "Scry", "Cycling"), grammar);
+
+        Assert.Equal(CompilationOutcome.Complete, card.Outcome);
+        Assert.Equal("flying", Assert.Single(card.Capability!.Abilities.OfType<KeywordAbility>()).Keyword);
     }
 
     [Fact]
@@ -103,7 +283,7 @@ public sealed class OracleCardChecksTests
     {
         var grammar = OracleGrammar.Starter with
         {
-            Keywords = OracleGrammar.Starter.Keywords.Select(static keyword => keyword.Name == "haste" ? keyword with { Lowerable = true } : keyword).ToImmutableArray(),
+            Keywords = OracleGrammar.Starter.Keywords.Select(static keyword => keyword.Name == "haste" ? keyword with { Lowering = OracleKeywordLowering.KeywordAbility } : keyword).ToImmutableArray(),
         };
 
         var card = OracleCompiler.Compile(Card("Test Bear", "Creature — Bear", "Haste", "Haste"), grammar);
@@ -158,7 +338,13 @@ public sealed class OracleCardChecksTests
         Assert.Equal(
             Encoded<CapabilityAbility>([ProviderSupport.TapFor(ProviderSupport.Mana("C"))]),
             Encoded(wastes.Capability!.Abilities));
-        Assert.Equal([new CompilationReason(CompilationReasons.UnmappedSpan, 0, new OracleSpan(0, 13), null, null)], wrongColor.Reasons);
+        Assert.Equal(
+            [
+                new CompilationReason(CompilationReasons.CharacteristicNotModeled, 0, null, null, OracleGrammar.CardShapeDetail),
+                new CompilationReason(CompilationReasons.CharacteristicNotModeled, 0, null, null, "card_type:Land"),
+                new CompilationReason(CompilationReasons.UnmappedSpan, 0, new OracleSpan(0, 13), null, null),
+            ],
+            wrongColor.Reasons);
         Assert.Empty(wrongColor.Rules);
     }
 
@@ -171,7 +357,8 @@ public sealed class OracleCardChecksTests
         Assert.Equal([OracleGrammar.CreatureStats, OracleGrammar.PermanentCard], bear.Rules.Select(static rule => rule.Rule));
         Assert.Equal(Encoded<CardCapability>([ProviderSupport.Supported(CardSnapshotNormalizer.Normalize(Card("Test Bear", "Artifact Creature — Bear", "")), [], [new CreatureCharacteristicsEffect("2", "2")])]), Encoded<CardCapability>([bear.Capability!]));
         Assert.Empty(bolt.Rules);
-        Assert.Equal([CompilationReasons.UnmappedSpan], bolt.Reasons.Select(static reason => reason.Code));
+        Assert.Equal([CompilationReasons.CharacteristicNotModeled, CompilationReasons.UnmappedSpan], bolt.Reasons.Select(static reason => reason.Code));
+        Assert.Equal(OracleGrammar.CardShapeDetail, bolt.Reasons[0].Detail);
     }
 
     /// <summary>Canonical encodings, since records holding immutable arrays compare those by reference.</summary>

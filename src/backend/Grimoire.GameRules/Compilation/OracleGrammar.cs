@@ -6,7 +6,7 @@ namespace Grimoire.GameRules.Compilation;
 /// <summary>The closed set of typed template slots.</summary>
 internal enum OracleSlotKind
 {
-    /// <summary>One entry of the keyword table.</summary>
+    /// <summary>One entry of the keyword table, or one keyword the card's catalog keyword list names.</summary>
     Keyword,
 
     /// <summary>One or more keywords separated by commas.</summary>
@@ -18,7 +18,10 @@ internal enum OracleSlotKind
     /// <summary><c>a card</c>, or a number word from two to ten followed by <c>cards</c>.</summary>
     CardCount,
 
-    /// <summary>A self token, or <c>this</c> and the word for the card's first permanent type.</summary>
+    /// <summary>
+    /// A self token, <c>this</c> and the lowercased name of a card type or subtype on the card's own
+    /// type line, or <c>this spell</c> on an instant or sorcery.
+    /// </summary>
     Self,
 
     /// <summary>One brace symbol for a single color or colorless.</summary>
@@ -34,6 +37,28 @@ internal enum OracleNodeKind
 
     /// <summary>A line a characteristic rule claims.</summary>
     Characteristic,
+
+    /// <summary>A mana or non-mana activated ability.</summary>
+    Activated,
+
+    /// <summary>An instant or sorcery effect line.</summary>
+    Spell,
+}
+
+/// <summary>What a keyword-table entry lowers to.</summary>
+internal enum OracleKeywordLowering
+{
+    /// <summary>Recognized, not lowerable: the engine does not execute it.</summary>
+    NotLowerable,
+
+    /// <summary>A <c>KeywordAbility</c>, one per catalog keyword, on a creature card only.</summary>
+    KeywordAbility,
+
+    /// <summary>An <c>IndestructibleEffect</c>.</summary>
+    IndestructibleEffect,
+
+    /// <summary>No records: the keyword changes nothing the engine plays.</summary>
+    NoRecords,
 }
 
 /// <summary>The closed set of lowerings; one switch in the compiler implements each.</summary>
@@ -46,6 +71,7 @@ internal enum OracleLoweringKind
     CreatureCharacteristics,
     BasicLandMana,
     PermanentCard,
+    LandCard,
 }
 
 /// <summary>One template element: a literal token in its printed case, or a typed slot.</summary>
@@ -66,7 +92,8 @@ internal sealed record TemplateElement(OracleTokenClass? LiteralClass, string? L
 
 /// <summary>
 /// One production or characteristic rule: its identifier, whether it is a production, the node
-/// kind it makes, its template variants, its lowering, and the taxonomy capabilities it lowers to.
+/// kind it makes, its template variants, its lowering, the taxonomy capabilities it lowers to, and
+/// the catalog keywords its wording accounts for (<see cref="KeywordFacts"/>).
 /// </summary>
 internal sealed record GrammarRule(
     string Id,
@@ -76,6 +103,12 @@ internal sealed record GrammarRule(
     OracleLoweringKind Lowering,
     ImmutableArray<string> Capabilities) : ICanonicalRecord
 {
+    /// <summary>
+    /// The catalog keywords, such as the keyword action <c>Scry</c>, that a line this rule reads
+    /// accounts for in the keyword-facts check, in their catalog spelling.
+    /// </summary>
+    public ImmutableArray<string> KeywordFacts { get; init; } = [];
+
     void ICanonicalRecord.WriteCanonical(CanonicalWriter writer) => writer.BeginObject()
         .Field("id", Id)
         .Field("kind", IsProduction ? "production" : "characteristic")
@@ -83,19 +116,26 @@ internal sealed record GrammarRule(
         .FieldArray("variants", Variants, static (inner, variant) => inner.WriteRecords(variant))
         .Field("lowering", OracleGrammar.NameOf(Lowering))
         .Field("capabilities", Capabilities)
+        .Field("keywordFacts", KeywordFacts)
         .EndObject();
 }
 
-/// <summary>One keyword the grammar recognizes, whether the engine executes it, and its capability.</summary>
-internal sealed record KeywordEntry(string Name, bool Lowerable, string Capability) : ICanonicalRecord
+/// <summary>
+/// One keyword the grammar recognizes, what it lowers to, and the taxonomy capabilities it needs, in
+/// table order: the capabilities a not-lowerable entry waits for, or those a lowerable one lowers to.
+/// </summary>
+internal sealed record KeywordEntry(string Name, OracleKeywordLowering Lowering, ImmutableArray<string> Capabilities) : ICanonicalRecord
 {
     /// <summary>The entry's words, lowercase.</summary>
     public ImmutableArray<string> Words => OracleGrammar.SpaceSeparated(Name);
 
+    /// <summary>Whether the engine executes the keyword.</summary>
+    public bool Lowerable => Lowering != OracleKeywordLowering.NotLowerable;
+
     void ICanonicalRecord.WriteCanonical(CanonicalWriter writer) => writer.BeginObject()
         .Field("name", Name)
-        .Field("lowerable", Lowerable)
-        .Field("capability", Capability)
+        .Field("lowering", OracleGrammar.NameOf(Lowering))
+        .Field("capabilities", Capabilities)
         .EndObject();
 }
 
@@ -131,14 +171,14 @@ internal sealed record Grammar(
 }
 
 /// <summary>
-/// The starter grammar <c>oracle-parser-1</c>: four line-level productions, three characteristic
-/// rules, the keyword table, and the blocker table. Templates are data; lowering is one switch over the closed
+/// The grammar <c>oracle-parser-2</c>: its line-level productions, its characteristic rules, the
+/// keyword table, and the blocker table. Templates are data; lowering is one switch over the closed
 /// lowering kinds, so nothing here stores a function.
 /// </summary>
 internal static class OracleGrammar
 {
     /// <summary>The parser version; bump it by hand when the normalizer, matcher, renderer, or lowering changes output.</summary>
-    public const string ParserVersion = "oracle-parser-1";
+    public const string ParserVersion = "oracle-parser-2";
 
     public const string GrammarTag = "oracle-grammar";
     public const string TreeTag = "oracle-tree";
@@ -152,6 +192,7 @@ internal static class OracleGrammar
     public const string CreatureStats = "characteristic.creature-stats";
     public const string BasicLandMana = "characteristic.basic-land-mana";
     public const string PermanentCard = "characteristic.permanent-card";
+    public const string LandCard = "characteristic.land-card";
 
     public const string BasicCombatKeywords = "cap.basic-combat-keywords";
     public const string SimpleAuras = "cap.simple-auras";
@@ -162,10 +203,17 @@ internal static class OracleGrammar
     public const string ComputedAmounts = "cap.computed-amounts";
     public const string Equipment = "cap.equipment";
     public const string Planeswalkers = "cap.planeswalkers";
+    public const string Indestructible = "cap.indestructible";
+    public const string LandPlay = "cap.land-play";
+    public const string LegendRule = "cap.legend-rule";
+    public const string TypeChanging = "cap.type-changing";
+    public const string Restrictions = "cap.restrictions";
 
     public const string LegendaryDetail = "supertype:Legendary";
     public const string ManaCostDetail = "mana_cost";
     public const string PowerToughnessDetail = "power_toughness";
+    public const string CardShapeDetail = "card_shape";
+    public const string KeywordDetailPrefix = "keyword:";
     public const string CardTypePrefix = "card_type:";
     public const string SubtypePrefix = "subtype:";
 
@@ -177,8 +225,8 @@ internal static class OracleGrammar
 
     public static Grammar Starter { get; } = new(
         [
-            new(KeywordList, true, OracleNodeKind.Keyword, [Template("{keyword_list}")], OracleLoweringKind.KeywordAbilities, [BasicCombatKeywords]),
-            new(EnchantCreature, true, OracleNodeKind.Keyword, [Template("enchant creature")], OracleLoweringKind.EnchantCreature, [SimpleAuras]),
+            new(KeywordList, true, OracleNodeKind.Keyword, [Template("{keyword_list}")], OracleLoweringKind.KeywordAbilities, [BasicCombatKeywords, Indestructible]),
+            new(EnchantCreature, true, OracleNodeKind.Keyword, [Template("enchant creature")], OracleLoweringKind.EnchantCreature, [SimpleAuras]) { KeywordFacts = ["Enchant"] },
             new(
                 EnchantedCreatureModifier,
                 true,
@@ -196,25 +244,41 @@ internal static class OracleGrammar
             new(CreatureStats, false, OracleNodeKind.Characteristic, [], OracleLoweringKind.CreatureCharacteristics, [BasicCastingAndCosts]),
             new(BasicLandMana, false, OracleNodeKind.Characteristic, [Template("{T} : Add {mana_symbol} .")], OracleLoweringKind.BasicLandMana, [ManaAbilities]),
             new(PermanentCard, false, OracleNodeKind.Characteristic, [], OracleLoweringKind.PermanentCard, [BasicCastingAndCosts]),
+            new(LandCard, false, OracleNodeKind.Characteristic, [], OracleLoweringKind.LandCard, [LandPlay]),
         ],
         [
-            new("flying", true, BasicCombatKeywords),
-            new("reach", true, BasicCombatKeywords),
-            new("defender", true, BasicCombatKeywords),
-            new("vigilance", true, BasicCombatKeywords),
-            new("first strike", false, "cap.first-and-double-strike"),
-            new("double strike", false, "cap.first-and-double-strike"),
-            new("deathtouch", false, "cap.deathtouch"),
-            new("haste", false, "cap.haste"),
-            new("trample", false, "cap.trample"),
-            new("lifelink", false, "cap.lifelink"),
-            new("menace", false, "cap.menace"),
-            new("hexproof", false, "cap.hexproof-and-ward"),
-            new("flash", false, "cap.flash-and-timing-permissions"),
-            new("indestructible", false, "cap.indestructible"),
+            Keyword("flying", OracleKeywordLowering.KeywordAbility, BasicCombatKeywords),
+            Keyword("reach", OracleKeywordLowering.KeywordAbility, BasicCombatKeywords),
+            Keyword("defender", OracleKeywordLowering.KeywordAbility, BasicCombatKeywords),
+            Keyword("vigilance", OracleKeywordLowering.KeywordAbility, BasicCombatKeywords),
+            Keyword("first strike", OracleKeywordLowering.NotLowerable, "cap.first-and-double-strike"),
+            Keyword("double strike", OracleKeywordLowering.NotLowerable, "cap.first-and-double-strike"),
+            Keyword("deathtouch", OracleKeywordLowering.NotLowerable, "cap.deathtouch"),
+            Keyword("haste", OracleKeywordLowering.NotLowerable, "cap.haste"),
+            Keyword("trample", OracleKeywordLowering.NotLowerable, "cap.trample"),
+            Keyword("lifelink", OracleKeywordLowering.NotLowerable, "cap.lifelink"),
+            Keyword("menace", OracleKeywordLowering.NotLowerable, "cap.menace"),
+            Keyword("hexproof", OracleKeywordLowering.NotLowerable, "cap.hexproof-and-ward"),
+            Keyword("flash", OracleKeywordLowering.NotLowerable, "cap.flash-and-timing-permissions"),
+            Keyword("indestructible", OracleKeywordLowering.IndestructibleEffect, Indestructible),
+            Keyword("partner", OracleKeywordLowering.NoRecords),
+            Keyword("prowess", OracleKeywordLowering.NotLowerable, "cap.trigger-system", "cap.until-end-of-turn-effects"),
+            Keyword("extort", OracleKeywordLowering.NotLowerable, "cap.trigger-system", "cap.resolution-payments", "cap.life-gain-and-loss-effects", "cap.mana-cost-symbols"),
+            Keyword("skulk", OracleKeywordLowering.NotLowerable, Restrictions),
+            Keyword("swampwalk", OracleKeywordLowering.NotLowerable, Restrictions),
+            Keyword("islandwalk", OracleKeywordLowering.NotLowerable, Restrictions),
+            Keyword("forestwalk", OracleKeywordLowering.NotLowerable, Restrictions),
+            Keyword("mountainwalk", OracleKeywordLowering.NotLowerable, Restrictions),
+            Keyword("plainswalk", OracleKeywordLowering.NotLowerable, Restrictions),
+            Keyword("desertwalk", OracleKeywordLowering.NotLowerable, Restrictions),
+            Keyword("legendary landwalk", OracleKeywordLowering.NotLowerable, Restrictions),
+            Keyword("nonbasic landwalk", OracleKeywordLowering.NotLowerable, Restrictions),
+            Keyword("shroud", OracleKeywordLowering.NotLowerable, "cap.hexproof-and-ward"),
+            Keyword("phasing", OracleKeywordLowering.NotLowerable, "cap.phasing"),
+            Keyword("station", OracleKeywordLowering.NotLowerable, "cap.station"),
         ],
         [
-            new(LegendaryDetail, null),
+            new(LegendaryDetail, LegendRule),
             new(SubtypePrefix + "Equipment", Equipment),
             new(SubtypePrefix + "Vehicle", null),
             new(SubtypePrefix + "Fortification", null),
@@ -223,7 +287,10 @@ internal static class OracleGrammar
             new(CardTypePrefix + "Land", null),
             new(ManaCostDetail, null),
             new(PowerToughnessDetail, ComputedAmounts),
+            new(CardShapeDetail, null),
         ]);
+
+    private static KeywordEntry Keyword(string name, OracleKeywordLowering lowering, params ImmutableArray<string> capabilities) => new(name, lowering, capabilities);
 
     /// <summary>
     /// A template from space-separated elements: <c>{name}</c> is a slot when it names one, any
@@ -288,12 +355,23 @@ internal static class OracleGrammar
         _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),
     };
 
+    public static string NameOf(OracleKeywordLowering value) => value switch
+    {
+        OracleKeywordLowering.NotLowerable => "recognized_only",
+        OracleKeywordLowering.KeywordAbility => "keyword_ability",
+        OracleKeywordLowering.IndestructibleEffect => "indestructible_effect",
+        OracleKeywordLowering.NoRecords => "no_records",
+        _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),
+    };
+
     public static string NameOf(OracleNodeKind value) => value switch
     {
         OracleNodeKind.Keyword => "keyword",
         OracleNodeKind.Triggered => "triggered",
         OracleNodeKind.Static => "static",
         OracleNodeKind.Characteristic => "characteristic",
+        OracleNodeKind.Activated => "activated",
+        OracleNodeKind.Spell => "spell",
         _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),
     };
 
@@ -306,6 +384,7 @@ internal static class OracleGrammar
         OracleLoweringKind.CreatureCharacteristics => "creature_characteristics",
         OracleLoweringKind.BasicLandMana => "basic_land_mana",
         OracleLoweringKind.PermanentCard => "permanent_card",
+        OracleLoweringKind.LandCard => "land_card",
         _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),
     };
 }

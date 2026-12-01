@@ -45,6 +45,19 @@ public sealed class EngineTemplateCaseTests
     public void ACompiledTextlessPermanentResolvesOntoTheBattlefield() => EngineTemplateCases.ACompiledTextlessPermanentResolvesOntoTheBattlefield();
 
     [Fact]
+    [Rule("702.12b")]
+    public void ACompiledIndestructibleCreatureSurvivesLethalDamage() => EngineTemplateCases.ACompiledIndestructibleCreatureSurvivesLethalDamage();
+
+    [Fact]
+    [Rule("702.124")]
+    public void ACompiledPartnerLineLowersToNoRecords() => EngineTemplateCases.ACompiledPartnerLineLowersToNoRecords();
+
+    [Fact]
+    [Rule("305.1")]
+    [Rule("305.2")]
+    public void ACompiledLandIsPlayedAsTheTurnsLandPlay() => EngineTemplateCases.ACompiledLandIsPlayedAsTheTurnsLandPlay();
+
+    [Fact]
     public void EveryProductionAndRuleHasAGoldensFileAndAnEngineCase()
     {
         foreach (var rule in OracleGrammar.Starter.Productions.Concat(OracleGrammar.Starter.CharacteristicRules))
@@ -56,8 +69,13 @@ public sealed class EngineTemplateCaseTests
         Assert.All(EngineTemplateCases.All, static testCase => Assert.All(testCase.Templates, static template => Assert.NotNull(OracleGrammar.Starter.Rule(template))));
     }
 
+    /// <summary>
+    /// Every case is a rule-indexed test method, and the case methods naming a template together
+    /// declare every anchor of that template's capabilities, so a template whose keywords lower
+    /// differently can be played by one case per keyword.
+    /// </summary>
     [Fact]
-    public void EachCaseMethodDeclaresEveryAnchorOfItsTemplatesCapabilities()
+    public void TheCaseMethodsOfEachTemplateDeclareEveryAnchorOfItsCapabilities()
     {
         var anchors = Anchors();
         foreach (var testCase in EngineTemplateCases.All)
@@ -65,22 +83,38 @@ public sealed class EngineTemplateCaseTests
             var method = typeof(EngineTemplateCaseTests).GetMethod(testCase.Name);
             Assert.NotNull(method);
             Assert.NotNull(method.GetCustomAttribute<FactAttribute>());
-            Assert.Empty(MissingAnchors(method, testCase.Templates, anchors));
+        }
+
+        foreach (var rule in OracleGrammar.Starter.Productions.Concat(OracleGrammar.Starter.CharacteristicRules))
+        {
+            Assert.Empty(MissingAnchors(CaseMethods(rule.Id), [rule.Id], anchors));
         }
     }
 
     [Fact]
-    public void TheAnchorCheckNamesEachAnchorACaseMethodDoesNotDeclare()
+    public void TheAnchorCheckNamesEachAnchorTheCaseMethodsDoNotDeclare()
     {
         var auraMethod = typeof(EngineTemplateCaseTests).GetMethod(nameof(ACompiledAuraEntersAttachedAndModifiesItsCreature))!;
+        var combatMethod = typeof(EngineTemplateCaseTests).GetMethod(nameof(CompiledCombatKeywordsGovernAttacksAndBlocks))!;
 
-        Assert.Equal(["603.6a", "121"], MissingAnchors(auraMethod, [OracleGrammar.EnchantCreature, OracleGrammar.SelfEntersDraw], Anchors()));
+        Assert.Equal(["603.6a", "121"], MissingAnchors([auraMethod], [OracleGrammar.EnchantCreature, OracleGrammar.SelfEntersDraw], Anchors()));
+        Assert.Equal(["702.12"], MissingAnchors([combatMethod], [OracleGrammar.KeywordList], Anchors()));
+        Assert.Empty(MissingAnchors(CaseMethods(OracleGrammar.KeywordList), [OracleGrammar.KeywordList], Anchors()));
     }
 
-    /// <summary>The anchors of the templates' capabilities that the method declares neither directly nor through a rule beneath them.</summary>
-    private static IReadOnlyList<string> MissingAnchors(MethodInfo method, IEnumerable<string> templates, Dictionary<string, IReadOnlyList<string>> anchors)
+    private static ImmutableArray<MethodInfo> CaseMethods(string template) =>
+    [
+        .. EngineTemplateCases.All
+            .Where(testCase => testCase.Templates.Contains(template))
+            .Select(static testCase => typeof(EngineTemplateCaseTests).GetMethod(testCase.Name)!),
+    ];
+
+    /// <summary>The anchors of the templates' capabilities that the methods declare neither directly nor through a rule beneath them.</summary>
+    private static IReadOnlyList<string> MissingAnchors(IEnumerable<MethodInfo> methods, IEnumerable<string> templates, Dictionary<string, IReadOnlyList<string>> anchors)
     {
-        var covered = method.GetCustomAttributes<RuleAttribute>().SelectMany(static rule => RuleNumbers.SelfAndAncestors(rule.Number)).ToHashSet(StringComparer.Ordinal);
+        var covered = methods.SelectMany(static method => method.GetCustomAttributes<RuleAttribute>())
+            .SelectMany(static rule => RuleNumbers.SelfAndAncestors(rule.Number))
+            .ToHashSet(StringComparer.Ordinal);
         return
         [
             .. templates.SelectMany(static template => OracleGrammar.Starter.Rule(template)!.Capabilities)
