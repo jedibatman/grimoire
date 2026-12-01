@@ -157,7 +157,7 @@ A consumer reads "dies" as battlefield to graveyard; there is no separate event 
 
 **Life.** One private `ChangeLife(string playerId, long delta, EventCause cause)` replaces the scattered life writes for losses and gains, emits `life_lost` or `life_gained` when the delta is not zero, and sets `LifeLossCause` when the delta is negative. One private `PayLife` replaces the three payment writes and keeps `life_paid`.
 
-**Order.** Within one effect: per-object events first, consecutively, in the order the engine already moves or damages the objects (which is deterministic), then the effect's existing `capability_effect_applied` summary. At every other site that moves a card object, its `object_zone_changed` events come before the other events of that move and before the site builds any stack item identifier: the land play (before `card_revealed`, `life_paid`, `land_played`, and triggers), casting (before `commander_cast_recorded`, `spell_cast`, and the new stack item's identifier), the sacrifice and discard costs (before `life_paid`, `activated_ability_activated`, and the ability's identifier, so the activation pays life after the sacrifice or discard is recorded), resolution (after the item's own effect events and any attachment deferral, then before the Aura's `capability_effect_applied` and `stack_item_resolved`), state-based deaths (before their `state_based_action_applied` events), and the command-zone return (before `commander_zone_chosen`). Combat damage goes pair by pair in the engine's existing order: for a blocked pair, the attacker's damage event, then the blocker's, then that pair's `combat_damage_dealt`; for an unblocked attacker, `damage_dealt` and `life_lost`, then its `combat_damage_dealt`. A mana ability records `life_paid`, then `mana_ability_activated`, then its effect's `damage_dealt` and `life_lost`, then `mana_ability_effect_applied`. Effect damage to a player records `damage_dealt`, then `life_lost`, then the summary. Existing summary events and their details are unchanged.
+**Order.** Within one effect: per-object events first, consecutively, in the order the engine already moves or damages the objects (which is deterministic), then the effect's existing `capability_effect_applied` summary. At every other site that moves a card object, its `object_zone_changed` events come before the other events of that move and before the site builds any stack item identifier: the land play (before `card_revealed`, `life_paid`, `land_played`, and triggers), casting (before `commander_cast_recorded`, `spell_cast`, and the new stack item's identifier), the sacrifice and discard costs (before `life_paid`, `activated_ability_activated`, and the ability's identifier, so the activation pays life after the sacrifice or discard is recorded), resolution (after the item's own effect events and any attachment deferral, then before the Aura's `capability_effect_applied` and `stack_item_resolved`), state-based deaths (before their `state_based_action_applied` events), and the command-zone return (before `commander_zone_chosen`). Combat damage goes pair by pair in the engine's existing order: for a blocked pair, the `damage_dealt` marked on the attacker (dealt by the blocker), then the one marked on the blocker, then that pair's `combat_damage_dealt`; for an unblocked attacker, `damage_dealt` and `life_lost`, then its `combat_damage_dealt`. A mana ability records `life_paid`, then `mana_ability_activated`, then its effect's `damage_dealt` and `life_lost`, then `mana_ability_effect_applied`. Effect damage to a player records `damage_dealt`, then `life_lost`, then the summary. Existing summary events and their details are unchanged.
 
 **Completeness is proven by state difference, not by scanning source.** A test helper compares two consecutive states and requires events that cover the net difference: every card object whose public zone changed, every increase in marked damage, and every life change. It checks net effect, because one transition can move an object twice (stack to battlefield to graveyard). The helper runs after every step of every seeded walk and inside the behavior test of every reason in the table above, since the walks' coverage test asserts action types only and may not reach every destroy, counter, sweeper, or sacrifice path. The helper's exemptions are exactly the three in the spec.
 
@@ -344,6 +344,7 @@ Recorded so the boundary of this change is clear; none is a requirement here.
 1. A general trigger system (abilities that listen for other objects' events), with listens-for declarations and pairwise candidate edges.
 2. Coverage by leverage: mechanics chosen from the coverage grouping by how many Commander-legal cards they unlock, each new effect arriving with its signature.
 3. A measurement harness: with-and-without scenarios over seeded games that turn caused events into interaction densities and weights, with its own consumer boundary, decision policy, and versioning of what it stores.
+4. Owner's graveyard: sacrifices, state-based deaths, and Aura burials put the card in its controller's graveyard, while `object_zone_changed` names the owner. The two agree until a control-changing effect exists, and that change must route these moves to the owner's graveyard.
 
 ## Resolved Questions
 
@@ -490,3 +491,67 @@ Also new: the cause walk property in `Properties/Determinism/EventPropertyTests`
 | walk-22 | 301 | `40164f6bbbeb1db2befaa6605c51b9a0fb7a9c2f97fdd2948bff27bd62f376c5` | `56860a60f729c2912bccc406239efc55778724b0ac9205f12c5aa40e9970dccc` |
 | walk-23 | 302 | `5d94133d6813241936693554df819d245956ba8d983be0757edc67b13a282270` | `993130c32dd9bef6a9b39793166ba67beba09a377a72796075f3cb2e1eff0c92` |
 | walk-24 | 303 | `ccd711494f313d91b6ea73cc8adbeb94e54c024090ba86514f522ecd4d5988cb` | `dfc852b4cc03b75ca7d06ae1cf30ab35840c54d0d4a80d7325a51b94ffc267bc` |
+
+### Slice C: Complete Zone-Change, Damage, And Life Events
+
+**What changed.** `ZoneChangeReason` (13 members) is new, and `object_zone_changed` and `damage_dealt` join the event catalog, which now holds 39 types. A new partial file, `GameState.Records.cs`, holds the helpers every zone change, damage, and life change goes through:
+- `RecordZoneChange` appends `object_zone_changed` with the owner as the event's player, the destination as its zone, and the object's controller before the move.
+- `DamageObject` and `DealDamageToPlayer` append `damage_dealt` for a positive amount. The `combat` detail is true exactly when a combat cause deals the damage, so the flag cannot disagree with the cause.
+- `ChangeLife` replaces `LowerLife` and `GainLife` and emits `life_lost` or `life_gained`. It sets `LifeLossCause` only on a loss, and does nothing for a zero delta or a player who is missing or has lost.
+- `PayLife` replaces the three payment writes and keeps `life_paid`.
+
+Every site in Decision 5's table records its move in the order Decision 5 gives. The activation now pays its sacrifice or discard cost before its life cost, so the zone change precedes `life_paid`. No legal action, cost check, or action count changed.
+
+**Deviation.** `ChangeLife` also skips a player who has lost. Before this slice, damage to such a player lowered a life total no one reads. No path reaches it: target checks exclude lost players, a loser's attackers leave combat, and a mana ability damages its own controller. The walk-step helper would report any life change without an event.
+
+**Tests.** Each new test ends with the state-difference helper and declares its rules per Decision 12:
+- **Reasons:** `LandPlayTests` (played, with the payment order), `CastingTests` (cast and resolved; a commander cast from the command zone), `TargetTests` (destroyed; countered), `SpellEffectTests` (the sweeper; battlefield exile), `TriggerTests` (graveyard exile), `ActivationTests` (sacrificed with the cost cause before `life_paid`; discarded; searched), `StateBasedActionTests` (lethal damage and zero toughness), `AttachmentTests` (invalid attachment), and `CommanderZoneChoiceTests` (returned to the command zone with its player-action cause).
+- **Other scenarios:** effect damage to a player, a spell-damage death, the mass damage effect, a drawn card, an unblocked attacker, an attacker with no power, combat deaths, a player who loses with permanents, and a commander left in the graveyard.
+- **Slice B tests extended:** the pain land asserts its order and the causes on `damage_dealt` and `life_lost`; the enters trigger asserts the resolution's zone change carries the resolution cause.
+- **Properties:** `Support/StateDifference.cs` runs after every step of all 32 determinism walks (700.1), and the walk property's combat clause now covers `damage_dealt`. `Engine/Foundation/ZoneChangeReasonReachabilityTests` runs its own scripted scenarios plus the walks and requires all 13 reasons.
+- **Updated assertions:** four event-order assertions in `CommanderZoneChoiceTests` and `StateBasedActionTests` now include the zone changes.
+
+A mutation that drops the resolution's `RecordZoneChange` makes the walk-step property fail ("p1:library:13 moved stack to battlefield with no object_zone_changed").
+
+**Results.**
+- **Library tests:** 1182 tests: 1177 passed, 0 failed, and 5 skipped by their own explicit filters. No pinned format vector changed. The walk-step state-difference property passes on every step of all 32 walks, and `SupportManifestTests` passes with `src/catalog-seed/mtg/rules_support_manifest.jsonl` unchanged.
+- **Playtester tests:** all 618 pass, including `TheWalksTogetherReachAiAttacksBlocksAndACommanderReturn`.
+- **`pnpm validate`:** every lane passed except one frontend end-to-end test, the mobile keyboard-only deck journey, which hit its 90-second timeout under full-validate load. This slice changes no frontend code; the test file rerun alone passed 44 of 44.
+
+**Review.** One independent reviewer checked every zone-collection write and `MoveToZone` call against Decision 5, the event order at every site, the damage and life helpers, the tests, the walk pins, and the public surface. In a scratch copy it ran five mutations (dropping the cast, the battlefield-move, and the state-based-death zone changes, the object `damage_dealt`, and the `life_lost` append), and each failed both the walk-step property and a behavior test (the object `damage_dealt` drop failed only 2 of 32 seeds, the net-comparison blind spot the helper's remarks name). It found no material defects.
+- **Minor findings (fixed).**
+  - The state-difference helper now also requires an object's zone-change events to chain and, when the object's net zone is unchanged or private, to start and end where it did. Its doc comment names the blind spots net comparison leaves to the behavior tests: an extra event that records a real move correctly, an extra event for an object that left the game with its owner, the recorded reason, damage on a creature that leaves in the same transition, and player `damage_dealt` beyond the life change.
+  - The commander-cast test now asserts the whole zone-change event and its player-action cause.
+  - The `GameState.Records.cs` summary no longer says "three helpers".
+  - Decision 5 now says which damage event of a blocked pair comes first.
+- **Recorded, not fixed.** Sacrifices, state-based deaths, and Aura burials put the card in its controller's graveyard while the event names the owner. This predates the slice and diverges only once a control-changing effect exists; it is listed under Later Changes.
+- **Rereview.** The same reviewer reran the unmutated suite in a refreshed copy: 1177 of 1182 passed, 5 skipped by explicit filter, 0 failed. A duplicated cast event failed all 32 walk seeds through the chain check, and a wrong cast `from_zone` failed all 32 through the start and end check. An extra zone change for a losing player's permanents passed the walks and failed `StateBasedActionTests`; the helper's remarks now name that blind spot. Its two wording minors are applied, and it stated no material findings.
+
+**Walk pins.** The new events change every walk's event chain, so every final state hash changed. No action count changed, and no seed, name, or walk count changed.
+
+| Walk | Actions | Old Final State Hash | New Final State Hash |
+| --- | --- | --- | --- |
+| walk-01 | 303 | `8c1543f141ebf94f9b430e769842091ea6b98a00ea8f18061ed5c41b7a49b09a` | `eb49cd6bf607209e71288334a79c171df50c57a3d30065cf1868d84bc8473ef5` |
+| walk-02 | 302 | `74f67c3d2bd7bcb69597f8217c4d4f35836524650f040a9e3ca83e68d8c1cbcc` | `fba59191a44daf0dcbe1140d10947c6abf29ca0013047d77e4c9310e4257f021` |
+| walk-03 | 300 | `0a6e49628a2fbc6808b76babdb9f6ff6ec7db545c28e45287b96e5c712cebf24` | `764270853b49f7a57a50c13b7dd02f2736aa45834fa8199548127f5cf283edf7` |
+| walk-04 | 303 | `067a107a5c6bae3f833521e69aa6179f201f647304dd81e6a710df4c44066a35` | `e1f21c140b9935aa9232d1db33d6327a3219cada6137641d67ad9d5caa96c54c` |
+| walk-05 | 300 | `f39a32d7ffe6323aacbb16a4c3567d9e3a250d3b5c6a391bfeceaacbf7a4c35d` | `e278ff4c455d63015ac9088c9e10066ec6661dd40772a433932541d45b6eb6a2` |
+| walk-06 | 303 | `d65a9fefce4ed509d93126b395306df928e761d4be2cceaea18991341e9cca3b` | `96ac0ffe705e93eaa8832445b78bab73f070d058318cd3f41368b26d4d8d62bf` |
+| walk-07 | 302 | `dfecd6052660d9870d6924922076a37696a8596a21701b0d8d331d0c827a7533` | `c76469c0b77404a379782dbc6d186c2615d5749ecf0a31605957b6c349ded1c5` |
+| walk-08 | 300 | `67ab5ef2ee4d4eacbcca38b49f66b9a42c93dcd84a36698a0b462fe554f59b81` | `cbc37da134803750a25599d80b1474b85d3cfa8f97470ff7a134fcfbb6c2225d` |
+| walk-09 | 303 | `92d5d74ab85134a2d3e0c6d6384d99853be5db25c0616ebf8fc593a3f9f8c51c` | `83adb54957baa35a7d6cf2173fd493e8c903933577777f39fad856c17fed11c6` |
+| walk-10 | 303 | `5a9d7d1fcd60ff646f505de3a65725480c29cdf5feadf3c24ae7a63bc7d10262` | `b374667af5a26dbda20d5c1b571404a2b2909f48cdb2fa35461c0fb406b43b38` |
+| walk-11 | 301 | `750195c9dceb034510b5b79b3fe835f37ee5819febf47fdd1b57524b6a958912` | `e6794d3bed2fa56741edc2578569d23330c2ad8e230f1953d50d4f2d106b12bb` |
+| walk-12 | 305 | `6c5750204d119e168361dad3ca5863cedabeafa2979c05a17aafd6a1a48dbbc6` | `178a4c00a0a9865a3aa779327ce758d3564c2fac8a8f2949a9ed2ff487152d1b` |
+| walk-13 | 301 | `3d5d83bee3847281aff3ed69236667662d518f5babe1b4ba6bd05d1424b40963` | `90bff2807fa68d92747cdde1d35e89011c49375ce5958f075fce39b4811c351a` |
+| walk-14 | 301 | `1feeb4f0f9bdd723f7c8db782a3b195b847cf409954ac16f810acc7186564f6f` | `68f673fc1386f584cc3f1703b1948ebcf313d8f9710115ba15504a75b2d5ca67` |
+| walk-15 | 301 | `64da838f2d19089e847564dd82e5fe5882bdb59a982006dee167938157f7bb2b` | `7af3ee0af6661c06c739390402ddfff15e48ffb38a84a151504949deaaf8353a` |
+| walk-16 | 301 | `6426479a3d60dcd39f6bdeb381446489f0453141c89f608b6dafdb37ed15b746` | `4cd9987139560ea2ec875f7f84331fef013220516eb31d34851f6f5d2af93900` |
+| walk-17 | 300 | `de6f8ea5c0db35677b455fe9e70a003abcba2244fa6405c8136156e1e919a355` | `1dec7844d49388d27befdd29ab5d8e7f95be99219d98c2da02f7a51e4f754f1a` |
+| walk-18 | 303 | `b2dbbac03a4bc2f0e20ca6683538497c0fe3ea14921fa9e3657594923660d8ec` | `67e64b7153f81c6f4383cf791840b2fde59ab8266017fb58bce767c814a8970b` |
+| walk-19 | 300 | `ac52d7a14fe9075d177f3c4df663c12f33b6f455e83aceb72a3c0c76a7d65e1d` | `6592ebd38b64bfb5ab6f137540180dcb5f1ff11f182eb08e5fde641b3a1b8245` |
+| walk-20 | 301 | `4ebee234b8f6e5dce8364619a3b20b0f2a5379667950202de2a24fe1efe5826d` | `580d47a62905b87f564b866240ee1c187d0a786427f4fa51e2bbfd4282cbeff0` |
+| walk-21 | 300 | `3e6a1c8051c1fbe80149d6a4ca07c2c8b6dab593222b135b6501b0bf900af71f` | `bf6716597666a465bbcc565a67ea171f26c11429844fbc3e5d079eb833a2d16c` |
+| walk-22 | 301 | `56860a60f729c2912bccc406239efc55778724b0ac9205f12c5aa40e9970dccc` | `f00788b3e7f8b468d76b4b10d4eea4f0e054ac0c79faa8c7420461ad7cb7d7e9` |
+| walk-23 | 302 | `993130c32dd9bef6a9b39793166ba67beba09a377a72796075f3cb2e1eff0c92` | `7731531c1f41d4cb6316a18efcb6e8d512962418950e8eaf9f7c4206566d74c4` |
+| walk-24 | 303 | `dfc852b4cc03b75ca7d06ae1cf30ab35840c54d0d4a80d7325a51b94ffc267bc` | `157813b0591bcc4a124ff9d203bc57463f25651a47c4b966584908d2535c9885` |

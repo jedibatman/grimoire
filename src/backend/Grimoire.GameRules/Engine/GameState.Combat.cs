@@ -285,12 +285,12 @@ public sealed partial record GameState
     /// <summary>Combat damage to a player, also recorded as commander damage when a commander deals it.</summary>
     private GameState DamagePlayer(string playerId, GameObject attacker, long damage, EventCause cause)
     {
-        if (!Players.TryGetValue(playerId, out var player))
+        if (!Players.ContainsKey(playerId))
         {
             return this;
         }
 
-        var game = LowerLife(player, damage, cause);
+        var game = DealDamageToPlayer(playerId, damage, cause);
         if (attacker.CommanderDesignationId is not { } designationId)
         {
             return game;

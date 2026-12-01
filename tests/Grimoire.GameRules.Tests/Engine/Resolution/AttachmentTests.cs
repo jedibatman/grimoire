@@ -187,6 +187,25 @@ public sealed class AttachmentTests
 
     [Fact]
     [Rule("704.5m")]
+    public void AnAuraPutIntoTheGraveyardRecordsAnInvalidAttachmentMove()
+    {
+        var game = Started("seed-zone-invalid-attachment");
+        game = WithBattlefield(game, "p1", Card("test-aura", Aura(), attachedToId: "p2:battlefield:0"));
+        game = WithBattlefield(game, "p2", Card("host-creature", Creature(2, 2)));
+        game = EditBattlefield(game, "p2", "p2:battlefield:0", static card => card with { Damage = 2 });
+        var before = game;
+
+        game = game.CheckStateBasedActions();
+
+        var aura = EventAssert.ZoneChangeOf(game, "p1:battlefield:0", before.Events.Count);
+        EventAssert.ZoneChanged(aura, "p1:battlefield:0", "test-aura", "p1", "p1", Zone.Battlefield, Zone.Graveyard, ZoneChangeReason.InvalidAttachment);
+        Assert.Null(CauseAssert.StateBased(aura.Cause));
+        Assert.True(aura.Index < Assert.Single(AttachmentActions(game)).Index);
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
+    [Rule("704.5m")]
     [Rule("704.5n")]
     [Rule("704.5p")]
     public void StateBasedActionsPutUnattachedAurasIntoTheGraveyardAndCleanUpUnmodeledAttachments()

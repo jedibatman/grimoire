@@ -136,6 +136,7 @@ public sealed partial record GameState
         var choices = ImmutableArray.CreateBuilder<CommanderZoneChoice>();
         var actions = ImmutableArray.CreateBuilder<RulesMap>();
         var causes = ImmutableArray.CreateBuilder<EventCause>();
+        var dead = ImmutableArray.CreateBuilder<(GameObject Card, ZoneChangeReason Reason)>();
         foreach (var playerId in TurnOrder)
         {
             var player = game.Players[playerId];
@@ -156,6 +157,8 @@ public sealed partial record GameState
             // A lethal-damage death carries the recorded cause of the object's last damage; a
             // zero-toughness death has none. The record is read before the move clears it.
             causes.AddRange(lethal.Select(card => EventCause.StateBased(game.CurrentToughness(card) <= 0 ? null : card.DamageCause)));
+            dead.AddRange(lethal.Select(card =>
+                (card, game.CurrentToughness(card) <= 0 ? ZoneChangeReason.ZeroToughness : ZoneChangeReason.LethalDamage)));
             choices.AddRange(lethal.Where(IsCommander).Select(static card => new CommanderZoneChoice
             {
                 ObjectId = card.Id,
@@ -169,6 +172,12 @@ public sealed partial record GameState
                 Graveyard = [.. lethal.Select(static card => MoveToZone(card, Zone.Graveyard)).Concat(player.Zones.Graveyard)],
             };
             game = game.WithPlayer(player with { Zones = zones });
+        }
+
+        // Every death's zone change precedes the applied actions, with the same cause.
+        foreach (var ((card, reason), cause) in dead.Zip(causes))
+        {
+            game = game.RecordZoneChange(card, Zone.Graveyard, reason, cause);
         }
 
         foreach (var (action, cause) in actions.Zip(causes))

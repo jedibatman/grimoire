@@ -62,16 +62,15 @@ public sealed partial record GameState
             game = game with { ManaPools = ManaPools.SetItem(playerId, paid.Value) };
         }
 
+        // The sacrifice or discard is recorded before the life payment and the ability's identifier.
+        var payment = EventCause.Cost(playerId, card, null);
+        var (afterSource, eventZone) = game.PayActivationSourceCost(playerId, card, sourceZone, ability, payment);
         var life = ActivationLifeCost(playerId, ability);
         if (life > 0)
         {
-            var payer = game.Players[playerId];
-            var payment = EventCause.Cost(playerId, card, null);
-            game = game.LowerLife(payer, life, payment)
-                .AppendEvent(GameEventTypes.LifePaid, playerId, null, null, OneEntryMap("amount", life), payment);
+            afterSource = afterSource.PayLife(playerId, life, payment, null, null, OneEntryMap("amount", life));
         }
 
-        var (afterSource, eventZone) = game.PayActivationSourceCost(playerId, card, sourceZone, ability);
         var item = new StackItem
         {
             Id = "ability:" + afterSource.Events.Count.ToString(CultureInfo.InvariantCulture) + ":" + card.Id + ":" +
@@ -275,7 +274,7 @@ public sealed partial record GameState
     /// Pays the cost that moves or taps the source: a battlefield source taps or is sacrificed, and a
     /// hand source is discarded. Returns the zone the source ends in.
     /// </summary>
-    private (GameState Game, Zone Zone) PayActivationSourceCost(string playerId, GameObject card, Zone sourceZone, ActivatedAbility ability)
+    private (GameState Game, Zone Zone) PayActivationSourceCost(string playerId, GameObject card, Zone sourceZone, ActivatedAbility ability, EventCause payment)
     {
         var player = Players[playerId];
         if (sourceZone == Zone.Hand || ability.Cost.SacrificeSelf)
@@ -288,7 +287,8 @@ public sealed partial record GameState
             {
                 Graveyard = player.Zones.Graveyard.Insert(0, discarded),
             };
-            return (WithPlayer(player with { Zones = zones }), Zone.Graveyard);
+            var reason = sourceZone == Zone.Hand ? ZoneChangeReason.Discarded : ZoneChangeReason.Sacrificed;
+            return (WithPlayer(player with { Zones = zones }).RecordZoneChange(card, Zone.Graveyard, reason, payment), Zone.Graveyard);
         }
 
         return (UpdateBattlefieldObject(playerId, card.Id, current => current with { Tapped = current.Tapped || ability.Cost.Tap }), Zone.Battlefield);

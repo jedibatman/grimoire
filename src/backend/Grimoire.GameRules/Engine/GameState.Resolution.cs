@@ -63,7 +63,7 @@ public sealed partial record GameState
             zones = owner.Zones with { Graveyard = owner.Zones.Graveyard.Insert(0, resolved) };
         }
 
-        game = game.WithPlayer(owner with { Zones = zones });
+        game = game.WithPlayer(owner with { Zones = zones }).RecordZoneChange(card, destination.Zone, ZoneChangeReason.Resolved, resolution);
         if (destination.AttachedToId is { } hostId)
         {
             game = game.AppendEvent(

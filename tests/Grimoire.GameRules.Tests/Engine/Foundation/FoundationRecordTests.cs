@@ -72,9 +72,9 @@ public sealed class FoundationRecordTests
                 "activated_ability_activated", "attackers_declared", "blockers_declared", "capability_effect_applied",
                 "capability_effect_deferred", "card_drawn", "card_revealed", "combat_begun", "combat_damage_assigned",
                 "combat_damage_dealt", "commander_cast_recorded", "commander_tax_increased", "commander_zone_chosen",
-                "draw_effect_failed", "empty_library_draw", "game_started", "land_played", "life_gained", "life_lost",
+                "damage_dealt", "draw_effect_failed", "empty_library_draw", "game_started", "land_played", "life_gained", "life_lost",
                 "life_paid", "mana_ability_activated", "mana_ability_effect_applied", "mulligan_declared", "mulligan_taken",
-                "object_attached", "object_detached", "opening_hand_bottomed", "opening_hand_kept", "permanents_untapped",
+                "object_attached", "object_detached", "object_zone_changed", "opening_hand_bottomed", "opening_hand_kept", "permanents_untapped",
                 "priority_passed", "priority_round_completed", "spell_cast", "stack_item_resolved",
                 "state_based_action_applied", "state_based_actions_checked", "triggered_ability_put_on_stack",
                 "turn_step_advanced",
@@ -101,6 +101,7 @@ public sealed class FoundationRecordTests
             [.. Enum.GetValues<ManaColor>().Select(CanonicalNames.Of)],
             [.. Enum.GetValues<SupportStatus>().Select(CanonicalNames.Of)],
             [.. Enum.GetValues<EventCauseKind>().Select(CanonicalNames.Of)],
+            [.. Enum.GetValues<ZoneChangeReason>().Select(CanonicalNames.Of)],
         ];
 
         foreach (var set in names)

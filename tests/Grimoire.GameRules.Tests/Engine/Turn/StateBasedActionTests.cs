@@ -112,6 +112,51 @@ public sealed class StateBasedActionTests
     }
 
     [Fact]
+    [Rule("704.5g")]
+    [Rule("704.5f")]
+    public void LethalDamageAndZeroToughnessDeathsRecordTheirMovesBeforeTheirActions()
+    {
+        var damage = EventCause.Combat(null);
+        var game = TestGames.CompleteSetup(TestGames.New("seed-zone-sba-deaths"));
+        game = WithBattlefield(game, "p1", DamagedZeroAndSurvivor, card => card.CardId == "damaged-creature" ? card with { Damage = 2, DamageCause = damage } : card);
+        var before = game;
+
+        game = game.CheckStateBasedActions();
+
+        Assert.Equal(
+            [
+                GameEventTypes.ObjectZoneChanged, GameEventTypes.ObjectZoneChanged, GameEventTypes.StateBasedActionApplied,
+                GameEventTypes.StateBasedActionApplied, GameEventTypes.StateBasedActionsChecked,
+            ],
+            EventAssert.TypesSince(game, before.Events.Count));
+        var lethal = EventAssert.ZoneChangeOf(game, "p1:battlefield:0", before.Events.Count);
+        EventAssert.ZoneChanged(lethal, "p1:battlefield:0", "damaged-creature", "p1", "p1", Zone.Battlefield, Zone.Graveyard, ZoneChangeReason.LethalDamage);
+        Assert.Equal(damage, CauseAssert.StateBased(lethal.Cause));
+        var zero = EventAssert.ZoneChangeOf(game, "p1:battlefield:1", before.Events.Count);
+        EventAssert.ZoneChanged(zero, "p1:battlefield:1", "zero-toughness", "p1", "p1", Zone.Battlefield, Zone.Graveyard, ZoneChangeReason.ZeroToughness);
+        Assert.Null(CauseAssert.StateBased(zero.Cause));
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
+    [Rule("800.4a")]
+    [Rule("704.5a")]
+    public void APlayerWhoLosesWithPermanentsRecordsTheLossAndNoZoneChange()
+    {
+        var game = TestGames.CompleteSetup(TestGames.New("seed-zone-loss"));
+        game = WithBattlefield(game, "p2", [TestCards.Card("lost-creature", characteristics: TestCards.Creature(2, 2))]);
+        game = WithPlayer(game, "p2", static player => player with { Life = 0 });
+        var before = game;
+
+        game = game.CheckStateBasedActions();
+
+        Assert.True(game.Players["p2"].HasLost);
+        Assert.Single(EventAssert.Since(game, before.Events.Count, GameEventTypes.StateBasedActionApplied), static gameEvent => gameEvent.PlayerId == "p2");
+        Assert.Empty(EventAssert.Since(game, before.Events.Count, GameEventTypes.ObjectZoneChanged));
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
     [Rule("704.3")]
     [Rule("704.5a")]
     [Rule("704.5g")]
@@ -128,7 +173,10 @@ public sealed class StateBasedActionTests
 
         // p3's loss takes the Aura away, and the second pass of the same check kills the creature (rule 704.3).
         Assert.Equal(
-            [GameEventTypes.PriorityPassed, GameEventTypes.StateBasedActionApplied, GameEventTypes.StateBasedActionsChecked, GameEventTypes.StateBasedActionApplied, GameEventTypes.StateBasedActionsChecked],
+            [
+                GameEventTypes.PriorityPassed, GameEventTypes.StateBasedActionApplied, GameEventTypes.StateBasedActionsChecked,
+                GameEventTypes.ObjectZoneChanged, GameEventTypes.StateBasedActionApplied, GameEventTypes.StateBasedActionsChecked,
+            ],
             game.Events.Skip(eventCount).Select(static e => e.Type));
         Assert.True(game.Players["p3"].HasLost);
         Assert.Empty(game.Players["p3"].Zones.Battlefield);
@@ -317,7 +365,9 @@ public sealed class StateBasedActionTests
 
         game = AssertSuccess(ApplyLegal(game, "p1", "pass_priority"));
 
-        Assert.Equal([GameEventTypes.PriorityPassed, GameEventTypes.StateBasedActionApplied, GameEventTypes.StateBasedActionsChecked], game.Events.Skip(eventCount).Select(static e => e.Type));
+        Assert.Equal(
+            [GameEventTypes.PriorityPassed, GameEventTypes.ObjectZoneChanged, GameEventTypes.StateBasedActionApplied, GameEventTypes.StateBasedActionsChecked],
+            game.Events.Skip(eventCount).Select(static e => e.Type));
         Assert.Equal("survivor", Assert.Single(game.Players["p2"].Zones.Battlefield).CardId);
         Assert.Equal("damaged-creature", Assert.Single(game.Players["p2"].Zones.Graveyard).CardId);
         Assert.Equal("p2", game.PriorityPlayerId);

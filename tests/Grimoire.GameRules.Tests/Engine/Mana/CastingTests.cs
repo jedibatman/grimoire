@@ -94,6 +94,55 @@ public sealed class CastingTests
     }
 
     [Fact]
+    [Rule("601.2a")]
+    [Rule("608.3")]
+    public void APermanentSpellRecordsItsCastAndItsResolutionOntoTheBattlefield()
+    {
+        var bear = TestCards.Creature(2, 2) with { IsCastable = true };
+        var game = TestGames.WithZone(MainPhase(seed: "seed-zone-cast"), "p1", Zone.Hand, TestCards.Card("bear", "Bear", bear));
+        var before = game;
+
+        game = AssertSuccess(ApplyLegal(game, "p1", "cast:p1:hand:0"));
+
+        Assert.Equal([GameEventTypes.ObjectZoneChanged, GameEventTypes.SpellCast], EventAssert.TypesSince(game, before.Events.Count));
+        var cast = EventAssert.ZoneChangeOf(game, "p1:hand:0", before.Events.Count);
+        EventAssert.ZoneChanged(cast, "p1:hand:0", "bear", "p1", "p1", Zone.Hand, Zone.Stack, ZoneChangeReason.Cast);
+        CauseAssert.Is(cast.Cause, EventCauseKind.PlayerAction, "p1", sourceObjectId: "p1:hand:0", sourceCardId: "bear");
+        StateDifference.AssertCovered(before, game);
+        var stackItemId = Assert.Single(game.Stack).Id;
+        var onStack = game;
+
+        game = PassRoundLegal(game);
+
+        var resolved = EventAssert.ZoneChangeOf(game, "p1:hand:0", onStack.Events.Count);
+        EventAssert.ZoneChanged(resolved, "p1:hand:0", "bear", "p1", "p1", Zone.Stack, Zone.Battlefield, ZoneChangeReason.Resolved);
+        CauseAssert.Is(resolved.Cause, EventCauseKind.StackItem, "p1", stackItemId, "p1:hand:0", "bear");
+        Assert.Equal(resolved.Index + 1, Assert.Single(EventAssert.Since(game, onStack.Events.Count, GameEventTypes.StackItemResolved)).Index);
+        StateDifference.AssertCovered(onStack, game);
+    }
+
+    [Fact]
+    [Rule("601.2a")]
+    [Rule("903.8")]
+    public void ACommanderCastFromTheCommandZoneIsRecordedBeforeTheCommanderCast()
+    {
+        var game = TestGames.WithZone(CommanderGame("seed-zone-cast-commander"), "p1", Zone.Battlefield,
+            TestCards.Card("test-rock", "Test Rock", Permanent([TapFor(Produce("C", 2))])));
+        game = AssertSuccess(ApplyLegal(game, "p1", "activate_mana:p1:battlefield:0:0"));
+        var before = game;
+
+        game = AssertSuccess(ApplyLegal(game, "p1", "cast_commander:p1:command:0"));
+
+        Assert.Equal(
+            [GameEventTypes.ObjectZoneChanged, GameEventTypes.CommanderCastRecorded, GameEventTypes.SpellCast],
+            EventAssert.TypesSince(game, before.Events.Count));
+        var cast = EventAssert.ZoneChangeOf(game, "p1:command:0", before.Events.Count);
+        EventAssert.ZoneChanged(cast, "p1:command:0", "test-commander", "p1", "p1", Zone.Command, Zone.Stack, ZoneChangeReason.Cast);
+        CauseAssert.Is(cast.Cause, EventCauseKind.PlayerAction, "p1", sourceObjectId: "p1:command:0", sourceCardId: "test-commander");
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
     [Rule("903.8")]
     [Rule("608.3a")]
     public void CommanderCastsFromCommandZoneUseLegalActionsAndIncreaseTax()

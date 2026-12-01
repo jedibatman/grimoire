@@ -98,6 +98,9 @@ public sealed class TriggerTests
         var put = Assert.Single(Events(game, GameEventTypes.TriggeredAbilityPutOnStack));
         CauseAssert.Is(put.Cause, EventCauseKind.StackItem, "p1", spellId, artifactId, "enter-draw-artifact");
         Assert.Equal(Assert.Single(Events(game, GameEventTypes.StackItemResolved)).Cause, put.Cause);
+        var entered = Assert.Single(Events(game, GameEventTypes.ObjectZoneChanged), gameEvent => Detail(gameEvent, "reason") == (RulesValue)"resolved");
+        EventAssert.ZoneChanged(entered, artifactId, "enter-draw-artifact", "p1", "p1", Zone.Stack, Zone.Battlefield, ZoneChangeReason.Resolved);
+        Assert.Equal(put.Cause, entered.Cause);
 
         game = TestGames.PassPriorityRound(game);
 
@@ -224,6 +227,26 @@ public sealed class TriggerTests
         var applied = Assert.Single(Applied(game, "exile_graveyard"));
         Assert.Equal((RulesValue)"p2", Detail(applied, "target_player_id"));
         Assert.Equal((RulesValue)2L, Detail(applied, "exiled_count"));
+    }
+
+    [Fact]
+    [Rule("701.13a")]
+    public void AGraveyardExileRecordsEachExiledCardConsecutivelyBeforeItsSummary()
+    {
+        var game = WithTriggers("seed-zone-graveyard-exile", TriggerPermanent(new ExileGraveyardEffect("player")));
+        game = TestGames.WithZone(game, "p2", Zone.Graveyard, TestCards.Cards("dead-1", "dead-2"));
+        var before = game;
+
+        game = PassOthers(Pass(game, "p1", ("target_player_id", "p2")));
+
+        var exiled = EventAssert.Since(game, before.Events.Count, GameEventTypes.ObjectZoneChanged);
+        Assert.Equal(2, exiled.Length);
+        EventAssert.ZoneChanged(exiled[0], "p2:graveyard:0", "dead-1", "p2", "p2", Zone.Graveyard, Zone.Exile, ZoneChangeReason.Exiled);
+        EventAssert.ZoneChanged(exiled[1], "p2:graveyard:1", "dead-2", "p2", "p2", Zone.Graveyard, Zone.Exile, ZoneChangeReason.Exiled);
+        var applied = Assert.Single(Applied(game, "exile_graveyard"));
+        Assert.Equal([exiled[0].Index + 1, exiled[0].Index + 2], [exiled[1].Index, applied.Index]);
+        Assert.All(exiled, gameEvent => Assert.Equal(applied.Cause, gameEvent.Cause));
+        StateDifference.AssertCovered(before, game);
     }
 
     [Fact]

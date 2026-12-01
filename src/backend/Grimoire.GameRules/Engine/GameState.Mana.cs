@@ -235,8 +235,7 @@ public sealed partial record GameState
         var player = game.Players[playerId];
         return player.Life < life
             ? RulesResult.Failure<GameState>(RulesErrorCodes.InsufficientLife)
-            : RulesResult.Success(game.LowerLife(player, life, EventCause.Cost(playerId, card, null))
-                .AppendEvent(GameEventTypes.LifePaid, playerId, null, null, OneEntryMap("amount", life), EventCause.Cost(playerId, card, null)));
+            : RulesResult.Success(game.PayLife(playerId, life, EventCause.Cost(playerId, card, null), null, null, OneEntryMap("amount", life)));
     }
 
     /// <summary>The error a tap cost meets: the object is tapped, or it is a creature with summoning sickness.</summary>
@@ -302,9 +301,8 @@ public sealed partial record GameState
         foreach (var damage in ability.Effects.OfType<DamageEffect>().Where(static effect => effect.Recipient == "controller"))
         {
             var amount = damage.Amount > 0 ? damage.Amount : 0;
-            var player = game.Players[playerId];
             var cause = EventCause.ForManaAbility(playerId, card, abilityIndex, EffectName(damage));
-            game = game.LowerLife(player, amount, cause).AppendEvent(
+            game = game.DealDamageToPlayer(playerId, amount, cause).AppendEvent(
                 GameEventTypes.ManaAbilityEffectApplied,
                 playerId,
                 card.Id,

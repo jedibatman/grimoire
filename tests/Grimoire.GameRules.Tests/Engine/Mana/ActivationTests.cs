@@ -425,6 +425,62 @@ public sealed class ActivationTests
         Assert.Contains(lethal.Events, static e => e.Type == GameEventTypes.StateBasedActionApplied && e.PlayerId == "p1" && e.Details.Entries["action"] == (RulesValue)"player_lost");
     }
 
+    [Fact]
+    [Rule("701.21a")]
+    [Rule("119.4")]
+    public void ASacrificeCostIsRecordedWithACostCauseBeforeTheLifePayment()
+    {
+        var game = PlayedFetch(FloodedStrand, "seed-zone-sacrifice", BasicLandCard("basic-island", "Island"));
+        var before = game;
+
+        game = AssertSuccess(ApplyLegal(game, "p1", "activate:p1:hand:0:0", ("library_card_id", "p1:library:0")));
+
+        Assert.Equal(
+            [GameEventTypes.ObjectZoneChanged, GameEventTypes.LifePaid, GameEventTypes.ActivatedAbilityActivated],
+            EventAssert.TypesSince(game, before.Events.Count));
+        var sacrificed = EventAssert.ZoneChangeOf(game, "p1:hand:0", before.Events.Count);
+        EventAssert.ZoneChanged(sacrificed, "p1:hand:0", "flooded-strand", "p1", "p1", Zone.Battlefield, Zone.Graveyard, ZoneChangeReason.Sacrificed);
+        CauseAssert.Is(sacrificed.Cause, EventCauseKind.Cost, "p1", sourceObjectId: "p1:hand:0", sourceCardId: "flooded-strand");
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
+    [Rule("701.23a")]
+    public void ASearchRecordsTheFoundCardMovingFromTheLibraryToTheBattlefield()
+    {
+        var game = PlayedFetch(TerramorphicExpanse, "seed-zone-search", BasicLandCard("basic-island", "Island"));
+        game = AssertSuccess(ApplyLegal(game, "p1", "activate:p1:hand:0:0", ("library_card_id", "p1:library:0")));
+        var before = game;
+
+        game = PassRoundLegal(game);
+
+        var found = EventAssert.ZoneChangeOf(game, "p1:library:0", before.Events.Count);
+        EventAssert.ZoneChanged(found, "p1:library:0", "basic-island", "p1", "p1", Zone.Library, Zone.Battlefield, ZoneChangeReason.Searched);
+        var applied = Assert.Single(EventAssert.Since(game, before.Events.Count, GameEventTypes.CapabilityEffectApplied));
+        Assert.Equal(applied.Cause, found.Cause);
+        CauseAssert.Is(found.Cause, EventCauseKind.StackItem, "p1", before.Stack[0].Id, "p1:hand:0", "terramorphic-expanse", "search_library_to_battlefield", 0);
+        Assert.True(found.Index < applied.Index);
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
+    [Rule("701.9a")]
+    [Rule("702.29a")]
+    public void ADiscardCostIsRecordedWithACostCause()
+    {
+        var game = WithPool(Place(MainPhase(CyclingLands, "seed-zone-discard"), CyclingLands, "p1", Zone.Hand, TestCards.Card("rain-slicked-copse")),
+            "p1", new ManaPool { Colorless = 2 });
+        var before = game;
+
+        game = AssertSuccess(ApplyLegal(game, "p1", "activate:p1:hand:0:0"));
+
+        Assert.Equal([GameEventTypes.ObjectZoneChanged, GameEventTypes.ActivatedAbilityActivated], EventAssert.TypesSince(game, before.Events.Count));
+        var discarded = EventAssert.ZoneChangeOf(game, "p1:hand:0", before.Events.Count);
+        EventAssert.ZoneChanged(discarded, "p1:hand:0", "rain-slicked-copse", "p1", "p1", Zone.Hand, Zone.Graveyard, ZoneChangeReason.Discarded);
+        CauseAssert.Is(discarded.Cause, EventCauseKind.Cost, "p1", sourceObjectId: "p1:hand:0", sourceCardId: "rain-slicked-copse");
+        StateDifference.AssertCovered(before, game);
+    }
+
     private static SnapshotBundle CyclingLands => DerivedBundle(
         Snapshot("Rain-Slicked Copse", "({T}: Add {G} or {U}.)\nThis land enters tapped.\nCycling {2} ({2}, Discard this card: Draw a card.)",
             "Land — Forest Island", subtypes: ["Forest", "Island"], keywords: ["Cycling"]),

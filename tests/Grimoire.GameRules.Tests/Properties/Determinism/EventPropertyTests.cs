@@ -1,11 +1,12 @@
 using Grimoire.GameRules.Engine;
+using Grimoire.GameRules.Tests.Support;
 
 namespace Grimoire.GameRules.Tests.Properties.Determinism;
 
 /// <summary>
 /// Properties every event of every determinism walk holds: anything that happens in a game is an
 /// event (rule 700.1); every event names its type from the closed <see cref="GameEventTypes"/> set;
-/// and every event carries a well-formed cause.
+/// every event carries a well-formed cause; and every step's zone, damage, and life changes have events.
 /// </summary>
 public sealed class EventPropertyTests
 {
@@ -46,10 +47,23 @@ public sealed class EventPropertyTests
         Assert.All(final.Players.Values.SelectMany(static player => player.Zones.Battlefield), static card => Assert.Null(card.DamageCause?.Origin));
     }
 
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    [Rule("700.1")]
+    public void EveryWalkStepRecordsEventsForItsStateDifference(int seed)
+    {
+        var trace = DeterminismWalks.Trace(seed);
+
+        for (var step = 0; step < trace.Walk.Log.Length; step++)
+        {
+            StateDifference.AssertCovered(trace.States[step], trace.States[step + 1], DeterminismWalks.Describe(seed, trace.Walk.Log[step]));
+        }
+    }
+
     /// <summary>
     /// True when the cause carries the fields its kind must: a stack item names its item; a mana
     /// ability its source, card, and ability index; a cost its object and card; and a combat cause on
-    /// a life event, or an origin, the object and card that dealt the damage.
+    /// a damage or life event, or an origin, the object and card that dealt the damage.
     /// </summary>
     private static bool WellFormed(string? eventType, EventCause cause) =>
         cause.Kind switch
@@ -57,7 +71,7 @@ public sealed class EventPropertyTests
             EventCauseKind.StackItem => cause.StackItemId is not null,
             EventCauseKind.ManaAbility => cause is { SourceObjectId: not null, SourceCardId: not null, AbilityIndex: not null },
             EventCauseKind.Cost => cause is { SourceObjectId: not null, SourceCardId: not null },
-            EventCauseKind.Combat when eventType is null or GameEventTypes.LifeLost or GameEventTypes.LifeGained =>
+            EventCauseKind.Combat when eventType is null or GameEventTypes.DamageDealt or GameEventTypes.LifeLost or GameEventTypes.LifeGained =>
                 cause is { SourceObjectId: not null, SourceCardId: not null },
             _ => true,
         };

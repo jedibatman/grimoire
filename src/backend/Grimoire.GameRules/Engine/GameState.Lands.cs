@@ -38,18 +38,13 @@ public sealed partial record GameState
         {
             var entered = MoveToZone(card, Zone.Battlefield) with { Tapped = EntersTapped(card, player, entry.RevealedCardId, entry.LifePaid) };
             entered = entered.Characteristics.IsCreature ? entered with { SummoningSick = true } : entered;
-            var lifePayment = EventCause.Cost(playerId, entered, EntryEffectName<EntersTappedUnlessPaysLifeEffect>(card));
-            var played = player with
-            {
-                Life = player.Life - entry.LifePaid,
-                LifeLossCause = entry.LifePaid > 0 ? lifePayment : player.LifeLossCause,
-                Zones = player.Zones with { Hand = hand, Battlefield = player.Zones.Battlefield.Insert(0, entered) },
-            };
-            var game = WithPlayer(played) with
+            var play = EventCause.PlayerAction(playerId, entered);
+            var played = player with { Zones = player.Zones with { Hand = hand, Battlefield = player.Zones.Battlefield.Insert(0, entered) } };
+            var game = (WithPlayer(played) with
             {
                 LandPlays = LandPlays.SetItem(playerId, CountFor(LandPlays, playerId) + 1),
                 PriorityPassPlayerIds = [],
-            };
+            }).RecordZoneChange(card, Zone.Battlefield, ZoneChangeReason.Played, play);
 
             if (entry.RevealedCardId is { } revealedCardId)
             {
@@ -64,16 +59,15 @@ public sealed partial record GameState
 
             if (entry.LifePaid > 0)
             {
-                game = game.AppendEvent(
-                    GameEventTypes.LifePaid,
+                game = game.PayLife(
                     playerId,
+                    entry.LifePaid,
+                    EventCause.Cost(playerId, entered, EntryEffectName<EntersTappedUnlessPaysLifeEffect>(card)),
                     entered.Id,
                     Zone.Battlefield,
-                    RulesValue.Map([("amount", entry.LifePaid), ("reason", "land_entry")]),
-                    lifePayment);
+                    RulesValue.Map([("amount", entry.LifePaid), ("reason", "land_entry")]));
             }
 
-            var play = EventCause.PlayerAction(playerId, entered);
             return RulesResult.Success(game.AppendEvent(GameEventTypes.LandPlayed, playerId, entered.Id, Zone.Battlefield, OneEntryMap("card_id", entered.CardId), play)
                 .PutEntersBattlefieldTriggersOnStack(entered, play));
         });

@@ -277,6 +277,25 @@ public sealed class LandPlayTests
     }
 
     [Fact]
+    [Rule("305.1")]
+    [Rule("119.4")]
+    public void PlayingALandRecordsItsMoveBeforeItsLifePaymentAndThePlay()
+    {
+        var game = InHand(DerivedBundle(HallowedFountain), "seed-zone-played", "hallowed-fountain");
+        var before = game;
+
+        game = AssertSuccess(ApplyLegal(game, "p1", "play_land:p1:hand:0", ("pay_life", true)));
+
+        Assert.Equal(
+            [GameEventTypes.ObjectZoneChanged, GameEventTypes.LifePaid, GameEventTypes.LandPlayed],
+            EventAssert.TypesSince(game, before.Events.Count));
+        var played = EventAssert.ZoneChangeOf(game, "p1:hand:0", before.Events.Count);
+        EventAssert.ZoneChanged(played, "p1:hand:0", "hallowed-fountain", "p1", "p1", Zone.Hand, Zone.Battlefield, ZoneChangeReason.Played);
+        CauseAssert.Is(played.Cause, EventCauseKind.PlayerAction, "p1", sourceObjectId: "p1:hand:0", sourceCardId: "hallowed-fountain");
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
     [Rule("119.4")]
     [Rule("704.5a")]
     public void AShockLandsLifePaymentCarriesACostCauseIntoALoss()

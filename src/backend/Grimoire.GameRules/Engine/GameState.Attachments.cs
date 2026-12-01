@@ -83,6 +83,7 @@ public sealed partial record GameState
         var hosts = SortedKeyed.From(BattlefieldObjects().Select(static card => KeyValuePair.Create(card.Id, card)));
         var game = this;
         var actions = ImmutableArray.CreateBuilder<RulesMap>();
+        var buried = ImmutableArray.CreateBuilder<GameObject>();
         foreach (var player in Players.Values)
         {
             var battlefield = ImmutableArray.CreateBuilder<GameObject>();
@@ -100,6 +101,7 @@ public sealed partial record GameState
                 if (toGraveyard)
                 {
                     graveyard.Add(MoveToZone(card, Zone.Graveyard));
+                    buried.Add(card);
                 }
                 else
                 {
@@ -131,6 +133,8 @@ public sealed partial record GameState
             }
         }
 
+        game = buried.Aggregate(game, static (current, card) =>
+            current.RecordZoneChange(card, Zone.Graveyard, ZoneChangeReason.InvalidAttachment, EventCause.StateBased(null)));
         foreach (var action in actions)
         {
             var entries = action.Entries;

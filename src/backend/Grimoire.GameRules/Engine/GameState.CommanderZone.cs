@@ -79,7 +79,8 @@ public sealed partial record GameState
                 Tapped = false,
                 SummoningSick = false,
             };
-            game = game.WithPlayer(owner with { Zones = owner.Zones with { Command = owner.Zones.Command.Add(returned) } });
+            game = game.WithPlayer(owner with { Zones = owner.Zones with { Command = owner.Zones.Command.Add(returned) } })
+                .RecordZoneChange(card, Zone.Command, ZoneChangeReason.ReturnedToCommandZone, EventCause.PlayerAction(playerId, card));
         }
 
         return RulesResult.Success(game.AppendEvent(

@@ -36,6 +36,8 @@ public static class GameEventTypes
 
     public const string CommanderZoneChosen = "commander_zone_chosen";
 
+    public const string DamageDealt = "damage_dealt";
+
     public const string DrawEffectFailed = "draw_effect_failed";
 
     public const string EmptyLibraryDraw = "empty_library_draw";
@@ -61,6 +63,8 @@ public static class GameEventTypes
     public const string ObjectAttached = "object_attached";
 
     public const string ObjectDetached = "object_detached";
+
+    public const string ObjectZoneChanged = "object_zone_changed";
 
     public const string OpeningHandBottomed = "opening_hand_bottomed";
 
@@ -100,6 +104,7 @@ public static class GameEventTypes
         CommanderCastRecorded,
         CommanderTaxIncreased,
         CommanderZoneChosen,
+        DamageDealt,
         DrawEffectFailed,
         EmptyLibraryDraw,
         GameStarted,
@@ -113,6 +118,7 @@ public static class GameEventTypes
         MulliganTaken,
         ObjectAttached,
         ObjectDetached,
+        ObjectZoneChanged,
         OpeningHandBottomed,
         OpeningHandKept,
         PermanentsUntapped,

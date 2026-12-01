@@ -121,6 +121,111 @@ public sealed class SpellEffectTests
     }
 
     [Fact]
+    [Rule("701.8a")]
+    public void ASweeperRecordsEachDestroyedCreatureConsecutivelyBeforeItsSummary()
+    {
+        var game = SpellGame("seed-zone-sweeper", Fumigate, "fumigate");
+        game = WithBattlefield(game, "p1", Card("friendly-creature", Creature(2, 2)));
+        game = WithBattlefield(game, "p2", Card("opposing-creature", Creature(3, 3)));
+        game = WithBattlefield(game, "p3", Card("third-creature", Creature(1, 1)));
+        game = Cast(game, "p1", FirstHandId(game));
+        var before = game;
+
+        game = TestGames.PassPriorityRound(game);
+
+        var destroyed = EventAssert.Since(game, before.Events.Count, GameEventTypes.ObjectZoneChanged)
+            .Where(static gameEvent => Detail(gameEvent, "reason") == (RulesValue)"destroyed")
+            .ToImmutableArray();
+        Assert.Equal(3, destroyed.Length);
+        EventAssert.ZoneChanged(destroyed[0], "p1:battlefield:0", "friendly-creature", "p1", "p1", Zone.Battlefield, Zone.Graveyard, ZoneChangeReason.Destroyed);
+        EventAssert.ZoneChanged(destroyed[1], "p2:battlefield:0", "opposing-creature", "p2", "p2", Zone.Battlefield, Zone.Graveyard, ZoneChangeReason.Destroyed);
+        EventAssert.ZoneChanged(destroyed[2], "p3:battlefield:0", "third-creature", "p3", "p3", Zone.Battlefield, Zone.Graveyard, ZoneChangeReason.Destroyed);
+        Assert.Equal([destroyed[0].Index, destroyed[0].Index + 1, destroyed[0].Index + 2], destroyed.Select(static gameEvent => gameEvent.Index));
+        var applied = Assert.Single(Applied(game, "destroy_all_creatures"));
+        Assert.True(destroyed[2].Index < applied.Index);
+        Assert.All(destroyed, gameEvent => Assert.Equal(applied.Cause, gameEvent.Cause));
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
+    [Rule("120.3e")]
+    public void AMassDamageEffectRecordsEachCreaturesDamageConsecutivelyBeforeItsSummary()
+    {
+        var game = SpellGame("seed-damage-mass", ChainReaction, "chain-reaction");
+        game = WithBattlefield(game, "p1", Card("small-creature", Creature(2, 2)), Card("large-creature", Creature(5, 5)));
+        game = WithBattlefield(game, "p2", Card("opposing-creature", Creature(3, 3)));
+        game = WithBattlefield(game, "p3", Card("third-creature", Creature(1, 1)));
+        game = Cast(game, "p1", FirstHandId(game));
+        var before = game;
+
+        game = TestGames.PassPriorityRound(game);
+
+        var damage = EventAssert.Since(game, before.Events.Count, GameEventTypes.DamageDealt);
+        Assert.Equal(4, damage.Length);
+        Assert.Equal(
+            ["p1:battlefield:0", "p1:battlefield:1", "p2:battlefield:0", "p3:battlefield:0"],
+            damage.Select(static gameEvent => gameEvent.ObjectId!).Order(StringComparer.Ordinal));
+        foreach (var gameEvent in damage)
+        {
+            var (cardId, controllerId) = gameEvent.ObjectId switch
+            {
+                "p1:battlefield:0" => ("small-creature", "p1"),
+                "p1:battlefield:1" => ("large-creature", "p1"),
+                "p2:battlefield:0" => ("opposing-creature", "p2"),
+                _ => ("third-creature", "p3"),
+            };
+            EventAssert.DamagedObject(gameEvent, gameEvent.ObjectId!, cardId, controllerId, 4, combat: false);
+        }
+
+        var applied = Assert.Single(Applied(game, "dynamic_damage"));
+        Assert.Equal(
+            [damage[0].Index, damage[0].Index + 1, damage[0].Index + 2, damage[0].Index + 3, applied.Index],
+            [.. damage.Select(static gameEvent => gameEvent.Index), applied.Index]);
+        Assert.All(damage, gameEvent => Assert.Equal(applied.Cause, gameEvent.Cause));
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
+    [Rule("701.13a")]
+    [Rule("119.3")]
+    public void AnExileEffectRecordsTheExiledCreatureBeforeTheLifeGainAndItsSummary()
+    {
+        var game = SpellGame("seed-zone-exile", Swords, "swords-to-plowshares");
+        game = WithBattlefield(game, "p2", Card("target-creature", Creature(5, 5)));
+        game = Cast(game, "p1", FirstHandId(game), ObjectTarget("p2:battlefield:0"));
+        var before = game;
+
+        game = TestGames.PassPriorityRound(game);
+
+        var exiled = EventAssert.ZoneChangeOf(game, "p2:battlefield:0", before.Events.Count);
+        EventAssert.ZoneChanged(exiled, "p2:battlefield:0", "target-creature", "p2", "p2", Zone.Battlefield, Zone.Exile, ZoneChangeReason.Exiled);
+        var gained = Assert.Single(EventAssert.Since(game, before.Events.Count, GameEventTypes.LifeGained));
+        EventAssert.LifeChanged(gained, GameEventTypes.LifeGained, "p2", 5);
+        var applied = Assert.Single(Applied(game, "exile"));
+        Assert.Equal((exiled.Index + 1, exiled.Index + 2), (gained.Index, applied.Index));
+        Assert.All([exiled.Cause, gained.Cause], cause => Assert.Equal(applied.Cause, cause));
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
+    [Rule("121.1")]
+    [Rule("119.3")]
+    public void ACardDrawnByAnEffectKeepsItsDrawEventAndHasNoZoneChange()
+    {
+        var game = MainPhase("seed-zone-draw", Seats(Copies("nights-whisper", 12)), NightsWhisper);
+        game = Cast(game, "p1", FirstHandId(game));
+        var before = game;
+
+        game = TestGames.PassPriorityRound(game);
+
+        Assert.Equal(2, EventAssert.Since(game, before.Events.Count, GameEventTypes.CardDrawn).Length);
+        var moved = Assert.Single(EventAssert.Since(game, before.Events.Count, GameEventTypes.ObjectZoneChanged));
+        Assert.Equal((RulesValue)"resolved", Detail(moved, "reason"));
+        EventAssert.LifeChanged(Assert.Single(EventAssert.Since(game, before.Events.Count, GameEventTypes.LifeLost)), GameEventTypes.LifeLost, "p1", 2);
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
     [Rule("903.9a")]
     public void FumigateDefersInsteadOfDestroyingACommander()
     {

@@ -1056,6 +1056,7 @@ static class Grimoire.GameRules.Engine.GameEventTypes
   const System.String CommanderCastRecorded = commander_cast_recorded
   const System.String CommanderTaxIncreased = commander_tax_increased
   const System.String CommanderZoneChosen = commander_zone_chosen
+  const System.String DamageDealt = damage_dealt
   const System.String DrawEffectFailed = draw_effect_failed
   const System.String EmptyLibraryDraw = empty_library_draw
   const System.String GameStarted = game_started
@@ -1069,6 +1070,7 @@ static class Grimoire.GameRules.Engine.GameEventTypes
   const System.String MulliganTaken = mulligan_taken
   const System.String ObjectAttached = object_attached
   const System.String ObjectDetached = object_detached
+  const System.String ObjectZoneChanged = object_zone_changed
   const System.String OpeningHandBottomed = opening_hand_bottomed
   const System.String OpeningHandKept = opening_hand_kept
   const System.String PermanentsUntapped = permanents_untapped
@@ -1672,6 +1674,21 @@ enum Grimoire.GameRules.Engine.Zone : System.IComparable, System.IConvertible, S
   const Grimoire.GameRules.Engine.Zone Hand = 1
   const Grimoire.GameRules.Engine.Zone Library = 0
   const Grimoire.GameRules.Engine.Zone Stack = 6
+enum Grimoire.GameRules.Engine.ZoneChangeReason : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  System.Int32 value__
+  const Grimoire.GameRules.Engine.ZoneChangeReason Cast = 1
+  const Grimoire.GameRules.Engine.ZoneChangeReason Countered = 3
+  const Grimoire.GameRules.Engine.ZoneChangeReason Destroyed = 4
+  const Grimoire.GameRules.Engine.ZoneChangeReason Discarded = 7
+  const Grimoire.GameRules.Engine.ZoneChangeReason Exiled = 5
+  const Grimoire.GameRules.Engine.ZoneChangeReason InvalidAttachment = 11
+  const Grimoire.GameRules.Engine.ZoneChangeReason LethalDamage = 9
+  const Grimoire.GameRules.Engine.ZoneChangeReason Played = 0
+  const Grimoire.GameRules.Engine.ZoneChangeReason Resolved = 2
+  const Grimoire.GameRules.Engine.ZoneChangeReason ReturnedToCommandZone = 12
+  const Grimoire.GameRules.Engine.ZoneChangeReason Sacrificed = 6
+  const Grimoire.GameRules.Engine.ZoneChangeReason Searched = 8
+  const Grimoire.GameRules.Engine.ZoneChangeReason ZeroToughness = 10
 sealed class Grimoire.GameRules.Provenance.RulesetRuleEntry : System.IEquatable<Grimoire.GameRules.Provenance.RulesetRuleEntry>
   .ctor()
   Grimoire.GameRules.Provenance.RulesetRuleEntry <Clone>$()

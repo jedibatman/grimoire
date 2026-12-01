@@ -120,7 +120,9 @@ public sealed partial record GameState
 
         ImmutableArray<GameObject> exiled = [.. player.Zones.Graveyard.Select(static card => MoveToZone(card, Zone.Exile))];
         var zones = player.Zones with { Graveyard = [], Exile = exiled.AddRange(player.Zones.Exile) };
-        return WithPlayer(player with { Zones = zones }).Applied(
+        return player.Zones.Graveyard
+            .Aggregate(WithPlayer(player with { Zones = zones }), (game, card) => game.RecordZoneChange(card, Zone.Exile, ZoneChangeReason.Exiled, cause))
+            .Applied(
             item,
             item.ControllerId,
             RulesValue.Map(
@@ -137,10 +139,9 @@ public sealed partial record GameState
     {
         var recipient = EffectRecipient(item, effect.Recipient);
         var game = this;
-        if (effect.Amount > 0 && recipient is not null && Players.TryGetValue(recipient, out var player) && !player.HasLost)
+        if (effect.Amount > 0 && recipient is not null)
         {
-            game = LowerLife(player, effect.Amount, cause)
-                .AppendEvent(GameEventTypes.LifeLost, recipient, null, null, OneEntryMap("amount", effect.Amount), cause);
+            game = ChangeLife(recipient, -effect.Amount, cause);
         }
 
         return game.Applied(item, recipient, RulesValue.Map([("effect", "lose_life"), ("amount", effect.Amount)]), cause);
@@ -152,8 +153,7 @@ public sealed partial record GameState
         var target = SelectedTarget(item)!;
         if (target.Type == TargetType.Player)
         {
-            var player = Players[target.Id];
-            return LowerLife(player, effect.Amount, cause).Applied(
+            return DealDamageToPlayer(target.Id, effect.Amount, cause).Applied(
                 item,
                 target.Id,
                 RulesValue.Map([("effect", "damage"), ("amount", effect.Amount), ("target_id", target.Id), ("target_type", "player")]),
@@ -211,7 +211,7 @@ public sealed partial record GameState
             return Applied(item, null, RulesValue.Map(details.Entries.SetItem("prevented_by", "indestructible")), cause);
         }
 
-        return MoveFromBattlefield(target, Zone.Graveyard).Applied(item, null, details, cause);
+        return MoveFromBattlefield(target, Zone.Graveyard, ZoneChangeReason.Destroyed, cause).Applied(item, null, details, cause);
     }
 
     /// <summary>Exiles the selected permanent; its controller may gain life equal to its power.</summary>
@@ -225,8 +225,8 @@ public sealed partial record GameState
         var lifeGained = string.Equals(effect.TargetControllerGainsLife, PowerLifeGain, StringComparison.Ordinal)
             ? Math.Max(CurrentPower(target), 0)
             : 0;
-        return MoveFromBattlefield(target, Zone.Exile)
-            .GainLife(target.ControllerId, lifeGained, cause)
+        return MoveFromBattlefield(target, Zone.Exile, ZoneChangeReason.Exiled, cause)
+            .ChangeLife(target.ControllerId, lifeGained, cause)
             .Applied(
                 item,
                 null,
@@ -288,24 +288,25 @@ public sealed partial record GameState
         }
 
         var game = this;
-        long destroyedCount = 0;
+        var destroyed = ImmutableArray.CreateBuilder<GameObject>();
         foreach (var player in Players.Values)
         {
-            ImmutableArray<GameObject> destroyed =
-                [.. player.Zones.Battlefield.Where(Destroyable).Select(static card => MoveToZone(card, Zone.Graveyard))];
-            destroyedCount += destroyed.Length;
+            var dying = player.Zones.Battlefield.Where(Destroyable).ToImmutableArray();
+            destroyed.AddRange(dying);
             game = game.WithPlayer(player with
             {
                 Zones = player.Zones with
                 {
                     Battlefield = [.. player.Zones.Battlefield.Where(card => !Destroyable(card))],
-                    Graveyard = destroyed.AddRange(player.Zones.Graveyard),
+                    Graveyard = dying.Select(static card => MoveToZone(card, Zone.Graveyard)).ToImmutableArray().AddRange(player.Zones.Graveyard),
                 },
             });
         }
 
+        game = destroyed.Aggregate(game, (current, card) => current.RecordZoneChange(card, Zone.Graveyard, ZoneChangeReason.Destroyed, cause));
+        long destroyedCount = destroyed.Count;
         var lifeGained = destroyedCount * (effect.ControllerLifeGainPerDestroyed ?? 0);
-        return game.GainLife(item.ControllerId, lifeGained, cause).Applied(
+        return game.ChangeLife(item.ControllerId, lifeGained, cause).Applied(
             item,
             item.ControllerId,
             RulesValue.Map(
@@ -337,10 +338,8 @@ public sealed partial record GameState
         var game = this with { Stack = [.. Stack.Where(candidate => !string.Equals(candidate.Id, target.Id, StringComparison.Ordinal))] };
         if (target.Card is { } card && target.OwnerId is { } ownerId && game.Players.TryGetValue(ownerId, out var owner))
         {
-            game = game.WithPlayer(owner with
-            {
-                Zones = owner.Zones with { Graveyard = owner.Zones.Graveyard.Insert(0, MoveToZone(card, Zone.Graveyard)) },
-            });
+            var zones = owner.Zones with { Graveyard = owner.Zones.Graveyard.Insert(0, MoveToZone(card, Zone.Graveyard)) };
+            game = game.WithPlayer(owner with { Zones = zones }).RecordZoneChange(card, Zone.Graveyard, ZoneChangeReason.Countered, cause);
         }
 
         return game.Applied(item, item.ControllerId, RulesValue.Map([("effect", "counter_spell"), ("target_id", target.Id)]), cause);
@@ -401,7 +400,7 @@ public sealed partial record GameState
             placed = placed.UpdateBattlefieldObject(player.Id, entered.Id, static card => card with { Tapped = false });
         }
 
-        return placed.Applied(
+        return placed.RecordZoneChange(selected, Zone.Battlefield, ZoneChangeReason.Searched, cause).Applied(
             item,
             player.Id,
             RulesValue.Map(
@@ -427,22 +426,8 @@ public sealed partial record GameState
             ? SelectedTargetId(item, TargetType.Player)
             : item.ControllerId;
 
-    /// <summary>Marks damage on a battlefield object and, when the amount is positive, records its cause.</summary>
-    private GameState DamageObject(string objectId, long amount, EventCause cause) =>
-        FindBattlefieldObject(objectId) is { } card
-            ? UpdateBattlefieldObject(card.ControllerId, objectId, damaged => damaged with
-            {
-                Damage = damaged.Damage + amount,
-                DamageCause = amount > 0 ? cause : damaged.DamageCause,
-            })
-            : this;
-
-    /// <summary>Lowers a player's life total and, when the amount is positive, records the loss's cause.</summary>
-    private GameState LowerLife(PlayerState player, long amount, EventCause cause) =>
-        WithPlayer(player with { Life = player.Life - amount, LifeLossCause = amount > 0 ? cause : player.LifeLossCause });
-
-    /// <summary>Moves a battlefield object to the front of its owner's graveyard or exile.</summary>
-    private GameState MoveFromBattlefield(GameObject card, Zone destination)
+    /// <summary>Moves a battlefield object to the front of its owner's graveyard or exile and records the move.</summary>
+    private GameState MoveFromBattlefield(GameObject card, Zone destination, ZoneChangeReason reason, EventCause cause)
     {
         var holder = Players.Values.First(player => player.Zones.Battlefield.Any(candidate => candidate.Id == card.Id));
         var game = WithPlayer(holder with
@@ -455,18 +440,7 @@ public sealed partial record GameState
         var zones = destination == Zone.Exile
             ? owner.Zones with { Exile = owner.Zones.Exile.Insert(0, moved) }
             : owner.Zones with { Graveyard = owner.Zones.Graveyard.Insert(0, moved) };
-        return game.WithPlayer(owner with { Zones = zones });
-    }
-
-    private GameState GainLife(string playerId, long amount, EventCause cause)
-    {
-        if (amount <= 0 || !Players.TryGetValue(playerId, out var player) || player.HasLost)
-        {
-            return this;
-        }
-
-        return WithPlayer(player with { Life = player.Life + amount })
-            .AppendEvent(GameEventTypes.LifeGained, playerId, null, null, OneEntryMap("amount", amount), cause);
+        return game.WithPlayer(owner with { Zones = zones }).RecordZoneChange(card, destination, reason, cause);
     }
 
     private static bool IsModeledCharacteristics(CreatureCharacteristicsEffect effect) =>

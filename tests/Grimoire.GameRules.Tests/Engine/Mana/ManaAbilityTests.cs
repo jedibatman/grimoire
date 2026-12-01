@@ -160,6 +160,7 @@ public sealed class ManaAbilityTests
     {
         var game = PlayedPainLand(LlanowarWastes, "seed-cause-pain-land");
         var land = Assert.Single(game.Players["p1"].Zones.Battlefield);
+        var before = game;
 
         game = AssertSuccess(ApplyLegal(game, "p1", "activate_mana:p1:hand:0:1", ("color", "G")));
 
@@ -173,6 +174,17 @@ public sealed class ManaAbilityTests
         var damage = Assert.Single(EventsOfType(game, GameEventTypes.ManaAbilityEffectApplied)).Cause;
         CauseAssert.Is(damage, EventCauseKind.ManaAbility, "p1", sourceObjectId: land.Id, sourceCardId: land.CardId, effect: "damage", abilityIndex: 1);
         Assert.Equal(damage, game.Players["p1"].LifeLossCause);
+
+        // The ability is recorded, then its damage and the life loss, then its effect summary.
+        Assert.Equal(
+            [GameEventTypes.ManaAbilityActivated, GameEventTypes.DamageDealt, GameEventTypes.LifeLost, GameEventTypes.ManaAbilityEffectApplied],
+            EventAssert.TypesSince(game, before.Events.Count));
+        var dealt = Assert.Single(EventsOfType(game, GameEventTypes.DamageDealt));
+        EventAssert.DamagedPlayer(dealt, "p1", 1, combat: false);
+        var lost = Assert.Single(EventsOfType(game, GameEventTypes.LifeLost));
+        EventAssert.LifeChanged(lost, GameEventTypes.LifeLost, "p1", 1);
+        Assert.All([dealt.Cause, lost.Cause], cause => Assert.Equal(damage, cause));
+        StateDifference.AssertCovered(before, game);
     }
 
     [Fact]

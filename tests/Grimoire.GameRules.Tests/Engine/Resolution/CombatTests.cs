@@ -381,6 +381,86 @@ public sealed class CombatTests
     }
 
     [Fact]
+    [Rule("510.2")]
+    [Rule("119.3")]
+    public void AnUnblockedAttackerRecordsItsCombatDamageAndTheLifeLossBeforeItsCombatDamageEvent()
+    {
+        var game = InCombat("seed-damage-unblocked");
+        var attacker = Battlefield(game, "p1", "p1:battlefield:1");
+        game = AssertSuccess(game.DeclareAttackers("p1", Attacks((attacker.Id, "p2"))));
+        game = AssertSuccess(game.DeclareBlockers("p2", Blocks()));
+        var before = game;
+
+        game = AssertSuccess(game.AssignCombatDamage());
+
+        Assert.Equal(
+            [
+                GameEventTypes.DamageDealt, GameEventTypes.LifeLost, GameEventTypes.CombatDamageDealt, GameEventTypes.CombatDamageAssigned,
+                GameEventTypes.StateBasedActionsChecked,
+            ],
+            EventAssert.TypesSince(game, before.Events.Count));
+        var dealt = Assert.Single(EventAssert.Since(game, before.Events.Count, GameEventTypes.DamageDealt));
+        EventAssert.DamagedPlayer(dealt, "p2", 2, combat: true);
+        var lost = Assert.Single(EventAssert.Since(game, before.Events.Count, GameEventTypes.LifeLost));
+        EventAssert.LifeChanged(lost, GameEventTypes.LifeLost, "p2", 2);
+        Assert.All(
+            [dealt.Cause, lost.Cause],
+            cause => CauseAssert.Is(cause, EventCauseKind.Combat, "p1", sourceObjectId: attacker.Id, sourceCardId: attacker.CardId));
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
+    [Rule("510.1a")]
+    public void AnAttackerWithNoPowerRecordsNoDamageOrLifeLoss()
+    {
+        var seats = ImmutableArray.Create(Seat("p1", battlefield: [Card("wall", Creature(0, 3))]), Seat("p2"), Seat("p3"), Seat("p4"));
+        var game = InCombat("seed-damage-no-power", seats);
+        game = AssertSuccess(game.DeclareAttackers("p1", Attacks(("p1:battlefield:0", "p2"))));
+        game = AssertSuccess(game.DeclareBlockers("p2", Blocks()));
+        var before = game;
+
+        game = AssertSuccess(game.AssignCombatDamage());
+
+        Assert.Equal(
+            [GameEventTypes.CombatDamageDealt, GameEventTypes.CombatDamageAssigned, GameEventTypes.StateBasedActionsChecked],
+            EventAssert.TypesSince(game, before.Events.Count));
+        Assert.Equal(40, game.Players["p2"].Life);
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
+    [Rule("510.2")]
+    [Rule("704.5g")]
+    public void CombatDeathsRecordEachDamageAndEachMoveWithTheirCauses()
+    {
+        var game = InCombat("seed-zone-combat-death");
+        var attacker = Battlefield(game, "p1", "p1:battlefield:1");
+        var blocker = Battlefield(game, "p2", "p2:battlefield:0");
+        game = AssertSuccess(game.DeclareAttackers("p1", Attacks((attacker.Id, "p2"))));
+        game = AssertSuccess(game.DeclareBlockers("p2", Blocks((blocker.Id, attacker.Id))));
+        var before = game;
+
+        game = AssertSuccess(game.AssignCombatDamage());
+
+        Assert.Equal(
+            [GameEventTypes.DamageDealt, GameEventTypes.DamageDealt, GameEventTypes.CombatDamageDealt, GameEventTypes.CombatDamageAssigned],
+            EventAssert.TypesSince(game, before.Events.Count).Take(4));
+        var damage = EventAssert.Since(game, before.Events.Count, GameEventTypes.DamageDealt);
+        EventAssert.DamagedObject(damage[0], attacker.Id, attacker.CardId, "p1", 2, combat: true);
+        CauseAssert.Is(damage[0].Cause, EventCauseKind.Combat, "p2", sourceObjectId: blocker.Id, sourceCardId: blocker.CardId);
+        EventAssert.DamagedObject(damage[1], blocker.Id, blocker.CardId, "p2", 2, combat: true);
+        CauseAssert.Is(damage[1].Cause, EventCauseKind.Combat, "p1", sourceObjectId: attacker.Id, sourceCardId: attacker.CardId);
+
+        var attackerDied = EventAssert.ZoneChangeOf(game, attacker.Id, before.Events.Count);
+        EventAssert.ZoneChanged(attackerDied, attacker.Id, attacker.CardId, "p1", "p1", Zone.Battlefield, Zone.Graveyard, ZoneChangeReason.LethalDamage);
+        Assert.Equal(damage[0].Cause, CauseAssert.StateBased(attackerDied.Cause));
+        var blockerDied = EventAssert.ZoneChangeOf(game, blocker.Id, before.Events.Count);
+        EventAssert.ZoneChanged(blockerDied, blocker.Id, blocker.CardId, "p2", "p2", Zone.Battlefield, Zone.Graveyard, ZoneChangeReason.LethalDamage);
+        Assert.Equal(damage[1].Cause, CauseAssert.StateBased(blockerDied.Cause));
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
     [Rule("510.1c")]
     [Rule("510.1d")]
     [Rule("704.5g")]

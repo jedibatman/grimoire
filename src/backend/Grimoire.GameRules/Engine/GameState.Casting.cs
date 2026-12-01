@@ -49,7 +49,8 @@ public sealed partial record GameState
             ? RulesResult.Failure<GameState>(inputError)
             : PayCastingCost(playerId, card, sourceZone, args).Then(paid =>
             {
-                var game = paid.RecordCommanderCast(playerId, card, sourceZone);
+                var game = paid.RecordZoneChange(card, Zone.Stack, ZoneChangeReason.Cast, EventCause.PlayerAction(playerId, card))
+                    .RecordCommanderCast(playerId, card, sourceZone);
                 var spell = MoveToZone(card, Zone.Stack);
                 var xValue = XValueRequired(card) ? ReadXValue(args) : null;
                 var item = new StackItem

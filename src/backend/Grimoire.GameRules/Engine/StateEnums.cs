@@ -257,6 +257,24 @@ internal static class CanonicalNames
         _ => throw Unmapped(value),
     };
 
+    public static string Of(ZoneChangeReason value) => value switch
+    {
+        ZoneChangeReason.Played => "played",
+        ZoneChangeReason.Cast => "cast",
+        ZoneChangeReason.Resolved => "resolved",
+        ZoneChangeReason.Countered => "countered",
+        ZoneChangeReason.Destroyed => "destroyed",
+        ZoneChangeReason.Exiled => "exiled",
+        ZoneChangeReason.Sacrificed => "sacrificed",
+        ZoneChangeReason.Discarded => "discarded",
+        ZoneChangeReason.Searched => "searched",
+        ZoneChangeReason.LethalDamage => "lethal_damage",
+        ZoneChangeReason.ZeroToughness => "zero_toughness",
+        ZoneChangeReason.InvalidAttachment => "invalid_attachment",
+        ZoneChangeReason.ReturnedToCommandZone => "returned_to_command_zone",
+        _ => throw Unmapped(value),
+    };
+
     public static string Of(SupportStatus value) => value switch
     {
         SupportStatus.Unsupported => "unsupported",
