@@ -49,7 +49,8 @@ public sealed partial record GameState
             ? RulesResult.Failure<GameState>(inputError)
             : PayCastingCost(playerId, card, sourceZone, args).Then(paid =>
             {
-                var game = paid.RecordCommanderCast(playerId, card, sourceZone);
+                var game = paid.RecordZoneChange(card, Zone.Stack, ZoneChangeReason.Cast, EventCause.PlayerAction(playerId, card))
+                    .RecordCommanderCast(playerId, card, sourceZone);
                 var spell = MoveToZone(card, Zone.Stack);
                 var xValue = XValueRequired(card) ? ReadXValue(args) : null;
                 var item = new StackItem
@@ -82,7 +83,7 @@ public sealed partial record GameState
                     PriorityPassPlayerIds = [],
                 };
                 return RulesResult.Success(game.AppendEvent(
-                    "spell_cast",
+                    GameEventTypes.SpellCast,
                     playerId,
                     spell.Id,
                     Zone.Stack,
@@ -94,7 +95,8 @@ public sealed partial record GameState
                         ("targets", RulesValue.List(targets.Select(static target => (RulesValue)TargetValue(target)))),
                         ("x_value", xValue is { } x ? (RulesValue)x : RulesValue.Null),
                         ("stack_item_id", item.Id),
-                    ])));
+                    ]),
+                    EventCause.PlayerAction(playerId, spell)));
             }));
     }
 

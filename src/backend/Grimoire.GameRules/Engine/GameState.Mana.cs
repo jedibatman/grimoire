@@ -47,11 +47,12 @@ public sealed partial record GameState
                 PriorityPassPlayerIds = [],
             };
             game = game.AppendEvent(
-                "mana_ability_activated",
+                GameEventTypes.ManaAbilityActivated,
                 playerId,
                 card.Id,
                 Zone.Battlefield,
-                RulesValue.Map([("card_id", card.CardId), ("ability_index", abilityIndex), ("produced", ManaPayment.ProducedValue(produced))]));
+                RulesValue.Map([("card_id", card.CardId), ("ability_index", abilityIndex), ("produced", ManaPayment.ProducedValue(produced))]),
+                EventCause.ForManaAbility(playerId, card, abilityIndex, null));
             return RulesResult.Success(game.ApplyManaAbilityEffects(playerId, card, ability, abilityIndex));
         }));
     }
@@ -234,8 +235,7 @@ public sealed partial record GameState
         var player = game.Players[playerId];
         return player.Life < life
             ? RulesResult.Failure<GameState>(RulesErrorCodes.InsufficientLife)
-            : RulesResult.Success(game.WithPlayer(player with { Life = player.Life - life })
-                .AppendEvent("life_paid", playerId, null, null, OneEntryMap("amount", life)));
+            : RulesResult.Success(game.PayLife(playerId, life, EventCause.Cost(playerId, card, null), null, null, OneEntryMap("amount", life)));
     }
 
     /// <summary>The error a tap cost meets: the object is tapped, or it is a creature with summoning sickness.</summary>
@@ -301,9 +301,9 @@ public sealed partial record GameState
         foreach (var damage in ability.Effects.OfType<DamageEffect>().Where(static effect => effect.Recipient == "controller"))
         {
             var amount = damage.Amount > 0 ? damage.Amount : 0;
-            var player = game.Players[playerId];
-            game = game.WithPlayer(player with { Life = player.Life - amount }).AppendEvent(
-                "mana_ability_effect_applied",
+            var cause = EventCause.ForManaAbility(playerId, card, abilityIndex, EffectName(damage));
+            game = game.DealDamageToPlayer(playerId, amount, cause).AppendEvent(
+                GameEventTypes.ManaAbilityEffectApplied,
                 playerId,
                 card.Id,
                 Zone.Battlefield,
@@ -314,7 +314,8 @@ public sealed partial record GameState
                     ("card_id", card.CardId),
                     ("effect", "damage"),
                     ("recipient", "controller"),
-                ]));
+                ]),
+                cause);
         }
 
         return game;

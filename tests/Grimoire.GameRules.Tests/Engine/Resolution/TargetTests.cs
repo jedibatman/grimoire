@@ -99,7 +99,7 @@ public sealed class TargetTests
         Assert.Empty(game.Stack);
         Assert.Equal(["counterspell", "divination"], CardIds(game.Players["p1"].Zones.Graveyard));
         Assert.Equal((RulesValue)targetId, Detail(Assert.Single(Applied(game, "counter_spell")), "target_id"));
-        Assert.Empty(Events(game, "card_drawn").Where(static gameEvent => Detail(gameEvent, "source") == (RulesValue)"effect"));
+        Assert.Empty(Events(game, GameEventTypes.CardDrawn).Where(static gameEvent => Detail(gameEvent, "source") == (RulesValue)"effect"));
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public sealed class TargetTests
     {
         var game = CounterspellGame("seed-counterspell-ability");
         game = WithBattlefield(game, "p1", Card("scry-permanent", Typed("Artifact") with { Abilities = [new TriggeredAbility("enters_battlefield", "self", new ScryEffect(1))] }));
-        game = game.PutEntersBattlefieldTriggersOnStack(game.Players["p1"].Zones.Battlefield[0]);
+        game = game.PutEntersBattlefieldTriggersOnStack(game.Players["p1"].Zones.Battlefield[0], EventCause.PlayerAction("p1", null));
         var triggerId = Assert.Single(game.Stack).Id;
 
         Assert.Empty(TargetOptions(game, "p1", "p1:hand:0"));
@@ -172,9 +172,9 @@ public sealed class TargetTests
         var view = Assert.Single(RulesEngine.View(game, Viewer.Public).Players["p2"].Zones.Battlefield);
         Assert.Equal((3L, 3L), (view.Power, view.Toughness));
         Assert.Equal(["flying"], view.Keywords);
-        Assert.Empty(Events(game, "capability_effect_deferred"));
+        Assert.Empty(Events(game, GameEventTypes.CapabilityEffectDeferred));
         Assert.Equal((RulesValue)"p2:battlefield:0", Detail(Assert.Single(Applied(game, "attachment")), "target_id"));
-        var resolution = Assert.Single(Events(game, "stack_item_resolved"));
+        var resolution = Assert.Single(Events(game, GameEventTypes.StackItemResolved));
         Assert.Equal((Zone?)Zone.Battlefield, resolution.Zone);
         Assert.Equal((RulesValue)"p2:battlefield:0", Detail(resolution, "attached_to_id"));
     }
@@ -196,7 +196,7 @@ public sealed class TargetTests
         Assert.Null(aura.AttachedToId);
         Assert.Equal((RulesValue)"target_missing", Detail(Assert.Single(Deferred(game, "attachment")), "reason"));
         Assert.Empty(Applied(game, "attachment"));
-        Assert.Equal((RulesValue)"target_missing", Detail(Assert.Single(Events(game, "stack_item_resolved")), "resolution"));
+        Assert.Equal((RulesValue)"target_missing", Detail(Assert.Single(Events(game, GameEventTypes.StackItemResolved)), "resolution"));
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public sealed class TargetTests
         Assert.Equal(["bears"], CardIds(game.Players["p2"].Zones.Graveyard));
         Assert.Empty(game.Players["p2"].Zones.Battlefield);
         Assert.Contains(
-            Events(game, "state_based_action_applied"),
+            Events(game, GameEventTypes.StateBasedActionApplied),
             static gameEvent => gameEvent.ObjectId == "p2:battlefield:0" && Detail(gameEvent, "action") == (RulesValue)"creature_zero_toughness");
         var action = Assert.Single(AttachmentActions(game));
         Assert.Equal("p1:hand:0", action.ObjectId);
@@ -289,6 +289,153 @@ public sealed class TargetTests
     }
 
     [Fact]
+    [Rule("608.2")]
+    [Rule("120.3a")]
+    [Rule("119.3")]
+    public void ASpellsEffectEventsCarryItsStackItemCause()
+    {
+        var game = WithHand(TargetedSpellGame("seed-cause-spell"), "p1", Card("bolt", Bolt));
+
+        game = CastAndResolve(game, "p1:hand:0", PlayerTarget("p2"));
+
+        var stackItemId = SpellStackItemId(game);
+        CauseAssert.Is(Assert.Single(Events(game, GameEventTypes.SpellCast)).Cause, EventCauseKind.PlayerAction, "p1", sourceObjectId: "p1:hand:0", sourceCardId: "bolt");
+        CauseAssert.Is(Assert.Single(Applied(game, "damage")).Cause, EventCauseKind.StackItem, "p1", stackItemId, "p1:hand:0", "bolt", "damage");
+        CauseAssert.Is(game.Players["p2"].LifeLossCause, EventCauseKind.StackItem, "p1", stackItemId, "p1:hand:0", "bolt", "damage");
+        CauseAssert.Is(Assert.Single(Events(game, GameEventTypes.StackItemResolved)).Cause, EventCauseKind.StackItem, "p1", stackItemId, "p1:hand:0", "bolt");
+    }
+
+    [Fact]
+    [Rule("120.3e")]
+    [Rule("704.5g")]
+    public void ACreatureKilledByASpellsDamageCarriesTheSpellAsItsOrigin()
+    {
+        var game = WithHand(TargetedSpellGame("seed-cause-creature-death"), "p1", Card("bolt", Bolt));
+
+        game = CastAndResolve(game, "p1:hand:0", ObjectTarget("p2:battlefield:0"));
+
+        var death = Assert.Single(Events(game, GameEventTypes.StateBasedActionApplied), static gameEvent => gameEvent.ObjectId == "p2:battlefield:0");
+        CauseAssert.Is(CauseAssert.StateBased(death.Cause), EventCauseKind.StackItem, "p1", SpellStackItemId(game), "p1:hand:0", "bolt", "damage");
+        Assert.Null(Assert.Single(game.Players["p2"].Zones.Graveyard).DamageCause);
+    }
+
+    [Fact]
+    [Rule("120.3a")]
+    [Rule("704.5a")]
+    public void APlayerBurnedToZeroLifeCarriesTheSpellAsTheLossOrigin()
+    {
+        var game = WithHand(TargetedSpellGame("seed-cause-burn"), "p1", Card("bolt", Bolt));
+        game = WithPlayer(game, "p2", static player => player with { Life = 3 });
+
+        game = CastAndResolve(game, "p1:hand:0", PlayerTarget("p2"));
+
+        var loss = Assert.Single(
+            Events(game, GameEventTypes.StateBasedActionApplied),
+            static gameEvent => gameEvent.PlayerId == "p2" && Detail(gameEvent, "action") == (RulesValue)"player_lost");
+        CauseAssert.Is(CauseAssert.StateBased(loss.Cause), EventCauseKind.StackItem, "p1", SpellStackItemId(game), "p1:hand:0", "bolt", "damage");
+    }
+
+    [Fact]
+    [Rule("120.3e")]
+    [Rule("514.2")]
+    public void DamageWearingOffClearsItsRecordedCause()
+    {
+        var seats = ImmutableArray.Create(Seat("p1", Copies("blank", 8)), Seat("p2", battlefield: [Card("ox", Creature(1, 5), name: "Ox")]), Seat("p3"), Seat("p4"));
+        var game = WithHand(MainPhase("seed-cause-damage-wears-off", seats), "p1", Card("bolt", Bolt));
+
+        game = CastAndResolve(game, "p1:hand:0", ObjectTarget("p2:battlefield:0"));
+
+        var ox = Battlefield(game, "p2", "p2:battlefield:0");
+        Assert.Equal(3, ox.Damage);
+        CauseAssert.Is(ox.DamageCause, EventCauseKind.StackItem, "p1", SpellStackItemId(game), "p1:hand:0", "bolt", "damage");
+
+        game = TestGames.PassPriorityRound(AtStep(game, TurnPhase.Ending, TurnStep.EndStep));
+
+        ox = Battlefield(game, "p2", "p2:battlefield:0");
+        Assert.Equal((0L, (EventCause?)null), (ox.Damage, ox.DamageCause));
+    }
+
+    [Fact]
+    [Rule("701.8a")]
+    public void ADestroyEffectRecordsTheDestroyedCreatureBeforeItsSummary()
+    {
+        var game = Cast(WithHand(TargetedSpellGame("seed-zone-destroy"), "p1", Card("murder", Murder)), "p1", "p1:hand:0", ObjectTarget("p2:battlefield:0"));
+        var before = game;
+
+        game = TestGames.PassPriorityRound(game);
+
+        var destroyed = EventAssert.ZoneChangeOf(game, "p2:battlefield:0", before.Events.Count);
+        EventAssert.ZoneChanged(destroyed, "p2:battlefield:0", "bears", "p2", "p2", Zone.Battlefield, Zone.Graveyard, ZoneChangeReason.Destroyed);
+        var applied = Assert.Single(Applied(game, "destroy"));
+        Assert.Equal((applied.Cause, destroyed.Index + 1), (destroyed.Cause, applied.Index));
+        CauseAssert.Is(destroyed.Cause, EventCauseKind.StackItem, "p1", before.Stack[0].Id, "p1:hand:0", "murder", "destroy");
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
+    [Rule("701.6a")]
+    public void ACounteredSpellIsRecordedMovingFromTheStackToTheGraveyard()
+    {
+        var game = Cast(CounterspellGame("seed-zone-counter"), "p1", "p1:hand:1");
+        var targetId = Assert.Single(game.Stack).Id;
+        game = Cast(game, "p1", "p1:hand:0", StackTarget(targetId));
+        var before = game;
+
+        game = TestGames.PassPriorityRound(game);
+
+        var countered = EventAssert.ZoneChangeOf(game, "p1:hand:1", before.Events.Count);
+        EventAssert.ZoneChanged(countered, "p1:hand:1", "divination", "p1", "p1", Zone.Stack, Zone.Graveyard, ZoneChangeReason.Countered);
+        var applied = Assert.Single(Applied(game, "counter_spell"));
+        Assert.Equal((applied.Cause, countered.Index + 1), (countered.Cause, applied.Index));
+        var resolved = EventAssert.ZoneChangeOf(game, "p1:hand:0", before.Events.Count);
+        EventAssert.ZoneChanged(resolved, "p1:hand:0", "counterspell", "p1", "p1", Zone.Stack, Zone.Graveyard, ZoneChangeReason.Resolved);
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
+    [Rule("120.3a")]
+    [Rule("119.3")]
+    public void ADamageEffectOnAPlayerRecordsTheDamageThenTheLifeLossBeforeItsSummary()
+    {
+        var game = Cast(WithHand(TargetedSpellGame("seed-damage-player"), "p1", Card("bolt", Bolt)), "p1", "p1:hand:0", PlayerTarget("p2"));
+        var before = game;
+
+        game = TestGames.PassPriorityRound(game);
+
+        var damage = Assert.Single(EventAssert.Since(game, before.Events.Count, GameEventTypes.DamageDealt));
+        EventAssert.DamagedPlayer(damage, "p2", 3, combat: false);
+        var lost = Assert.Single(EventAssert.Since(game, before.Events.Count, GameEventTypes.LifeLost));
+        EventAssert.LifeChanged(lost, GameEventTypes.LifeLost, "p2", 3);
+        var applied = Assert.Single(Applied(game, "damage"));
+        Assert.Equal((damage.Index + 1, damage.Index + 2), (lost.Index, applied.Index));
+        Assert.All([damage.Cause, lost.Cause], cause => Assert.Equal(applied.Cause, cause));
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
+    [Rule("120.3e")]
+    [Rule("704.5g")]
+    public void ASpellDamageDeathRecordsTheDamageAndTheMoveWithTheirCauses()
+    {
+        var game = Cast(WithHand(TargetedSpellGame("seed-zone-spell-damage-death"), "p1", Card("bolt", Bolt)), "p1", "p1:hand:0", ObjectTarget("p2:battlefield:0"));
+        var before = game;
+
+        game = TestGames.PassPriorityRound(game);
+
+        var damage = Assert.Single(EventAssert.Since(game, before.Events.Count, GameEventTypes.DamageDealt));
+        EventAssert.DamagedObject(damage, "p2:battlefield:0", "bears", "p2", 3, combat: false);
+        CauseAssert.Is(damage.Cause, EventCauseKind.StackItem, "p1", before.Stack[0].Id, "p1:hand:0", "bolt", "damage");
+        var died = EventAssert.ZoneChangeOf(game, "p2:battlefield:0", before.Events.Count);
+        EventAssert.ZoneChanged(died, "p2:battlefield:0", "bears", "p2", "p2", Zone.Battlefield, Zone.Graveyard, ZoneChangeReason.LethalDamage);
+        Assert.Equal(damage.Cause, CauseAssert.StateBased(died.Cause));
+        StateDifference.AssertCovered(before, game);
+    }
+
+    /// <summary>The stack item identifier of the game's one cast spell.</summary>
+    private static string SpellStackItemId(GameState game) =>
+        Assert.IsType<RulesText>(Detail(Assert.Single(Events(game, GameEventTypes.SpellCast)), "stack_item_id")).Value;
+
+    [Fact]
     [Rule("117.5")]
     [Rule("120.3a")]
     [Rule("704.5a")]
@@ -304,7 +451,7 @@ public sealed class TargetTests
         Assert.True(opponent.Players["p2"].HasLost);
         Assert.Equal("p1", opponent.PriorityPlayerId);
         Assert.Contains(
-            Events(opponent, "state_based_action_applied"),
+            Events(opponent, GameEventTypes.StateBasedActionApplied),
             static gameEvent => gameEvent.PlayerId == "p2" && Detail(gameEvent, "action") == (RulesValue)"player_lost");
 
         var self = WithHand(TargetedSpellGame("seed-self-damage-sba"), "p1", Card("bolt", Bolt));
@@ -373,9 +520,9 @@ public sealed class TargetTests
         Assert.Equal(39, game.Players["p1"].Life);
         Assert.Equal(
             ["scry", "cost_reduction", "dynamic_damage"],
-            Events(game, "capability_effect_deferred").Select(static gameEvent => ((RulesText)Detail(gameEvent, "effect")).Value));
+            Events(game, GameEventTypes.CapabilityEffectDeferred).Select(static gameEvent => ((RulesText)Detail(gameEvent, "effect")).Value));
         Assert.All(
-            Events(game, "capability_effect_deferred"),
+            Events(game, GameEventTypes.CapabilityEffectDeferred),
             static gameEvent => Assert.Equal((RulesValue)DeferredEffectReasons.TargetOrEffectNotModeled, Detail(gameEvent, "reason")));
     }
 }

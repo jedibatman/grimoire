@@ -20,28 +20,33 @@ public sealed partial record GameState
     /// here because they act while the permanent is on the battlefield; anything the engine does not
     /// model is deferred.
     /// </summary>
-    private GameState ApplyStackEffect(StackItem item, CapabilityEffect effect) => effect switch
+    private GameState ApplyStackEffect(StackItem item, CapabilityEffect effect)
     {
-        DrawCardsEffect draw => ApplyDrawCards(item, draw),
-        ScryEffect { Amount: 1 } => ApplyScry(item),
-        ExileGraveyardEffect { Target: TargetPlayer } => ApplyExileGraveyard(item),
-        LoseLifeEffect loseLife => ApplyLoseLife(item, loseLife),
-        DamageEffect { Target: TargetAny } damage => ApplyDamage(item, damage),
-        DynamicDamageEffect { Amount: CreaturesOnBattlefieldAmount, Scope: AllCreaturesScope } => ApplyDynamicDamage(item),
-        DestroyEffect { Target: TargetCreature or TargetArtifactEnchantmentOrPlaneswalker } destroy => ApplyDestroy(item, destroy),
-        ExileEffect { Target: TargetCreature or TargetNonlandPermanent } exile => ApplyExile(item, exile),
-        UntapEffect { Target: TargetArtifact } => ApplyUntap(item),
-        DestroyAllCreaturesEffect { Scope: AllCreaturesScope or UnenchantedCreaturesScope } wrath => ApplyDestroyAllCreatures(item, wrath),
-        CounterSpellEffect { Target: TargetSpell } => ApplyCounterSpell(item),
-        SearchLibraryToBattlefieldEffect search => ApplySearchLibrary(item, search),
-        CreatureCharacteristicsEffect characteristics when IsModeledCharacteristics(characteristics) => this,
-        CostReductionEffect reduction when IsModeledCostReduction(reduction) => this,
-        EntersTappedEffect or NoMaximumHandSizeEffect or IndestructibleEffect or StaticUntapEffect or AttachmentEffect
-            or PowerToughnessModifierEffect or KeywordModifierEffect => this,
-        _ => Deferred(item, EffectName(effect), DeferredEffectReasons.TargetOrEffectNotModeled, RulesValue.EmptyMap),
-    };
+        // Every event the effect produces names the item and the effect's kind.
+        var cause = EventCause.ForStackItem(item, EffectName(effect));
+        return effect switch
+        {
+            DrawCardsEffect draw => ApplyDrawCards(item, draw, cause),
+            ScryEffect { Amount: 1 } => ApplyScry(item, cause),
+            ExileGraveyardEffect { Target: TargetPlayer } => ApplyExileGraveyard(item, cause),
+            LoseLifeEffect loseLife => ApplyLoseLife(item, loseLife, cause),
+            DamageEffect { Target: TargetAny } damage => ApplyDamage(item, damage, cause),
+            DynamicDamageEffect { Amount: CreaturesOnBattlefieldAmount, Scope: AllCreaturesScope } => ApplyDynamicDamage(item, cause),
+            DestroyEffect { Target: TargetCreature or TargetArtifactEnchantmentOrPlaneswalker } destroy => ApplyDestroy(item, destroy, cause),
+            ExileEffect { Target: TargetCreature or TargetNonlandPermanent } exile => ApplyExile(item, exile, cause),
+            UntapEffect { Target: TargetArtifact } => ApplyUntap(item, cause),
+            DestroyAllCreaturesEffect { Scope: AllCreaturesScope or UnenchantedCreaturesScope } wrath => ApplyDestroyAllCreatures(item, wrath, cause),
+            CounterSpellEffect { Target: TargetSpell } => ApplyCounterSpell(item, cause),
+            SearchLibraryToBattlefieldEffect search => ApplySearchLibrary(item, search, cause),
+            CreatureCharacteristicsEffect characteristics when IsModeledCharacteristics(characteristics) => this,
+            CostReductionEffect reduction when IsModeledCostReduction(reduction) => this,
+            EntersTappedEffect or NoMaximumHandSizeEffect or IndestructibleEffect or StaticUntapEffect or AttachmentEffect
+                or PowerToughnessModifierEffect or KeywordModifierEffect => this,
+            _ => Deferred(item, EffectName(effect), DeferredEffectReasons.TargetOrEffectNotModeled, RulesValue.EmptyMap),
+        };
+    }
 
-    private GameState ApplyDrawCards(StackItem item, DrawCardsEffect effect)
+    private GameState ApplyDrawCards(StackItem item, DrawCardsEffect effect, EventCause cause)
     {
         var amount = effect.AmountIsX ? item.Payload.XValue : effect.Amount;
         if (amount is not { } count || count < 0)
@@ -53,17 +58,17 @@ public sealed partial record GameState
         var game = this;
         for (var drawn = 0L; drawn < count && recipient is not null; drawn++)
         {
-            game = game.DrawForEffect(recipient);
+            game = game.DrawForEffect(recipient, cause);
         }
 
-        return game.Applied(item, recipient, RulesValue.Map([("effect", "draw_cards"), ("amount", count)]));
+        return game.Applied(item, recipient, RulesValue.Map([("effect", "draw_cards"), ("amount", count)]), cause);
     }
 
     /// <summary>
     /// Draws one card for an effect. Drawing from an empty library records the attempt, so the next
     /// state-based-action check makes the player lose.
     /// </summary>
-    private GameState DrawForEffect(string playerId)
+    private GameState DrawForEffect(string playerId, EventCause cause)
     {
         if (!Players.TryGetValue(playerId, out var player) || player.HasLost)
         {
@@ -73,16 +78,16 @@ public sealed partial record GameState
         if (player.Zones.Library.IsEmpty)
         {
             return (this with { Turn = Turn with { EmptyLibraryDrawPlayerIds = AppendUnique(Turn.EmptyLibraryDrawPlayerIds, playerId) } })
-                .AppendEvent("draw_effect_failed", playerId, null, null, OneEntryMap("reason", "empty_library"));
+                .AppendEvent(GameEventTypes.DrawEffectFailed, playerId, null, null, OneEntryMap("reason", "empty_library"), cause);
         }
 
         var drawn = MoveToZone(player.Zones.Library[0], Zone.Hand);
         var zones = player.Zones with { Library = player.Zones.Library.RemoveAt(0), Hand = player.Zones.Hand.Insert(0, drawn) };
         return WithPlayer(player with { Zones = zones })
-            .AppendEvent("card_drawn", playerId, drawn.Id, Zone.Hand, RulesValue.Map([("card_id", drawn.CardId), ("source", "effect")]));
+            .AppendEvent(GameEventTypes.CardDrawn, playerId, drawn.Id, Zone.Hand, RulesValue.Map([("card_id", drawn.CardId), ("source", "effect")]), cause);
     }
 
-    private GameState ApplyScry(StackItem item)
+    private GameState ApplyScry(StackItem item, EventCause cause)
     {
         var game = this;
         var bottom = item.Payload.ScryBottom == true;
@@ -102,10 +107,11 @@ public sealed partial record GameState
         return game.Applied(
             item,
             item.ControllerId,
-            RulesValue.Map([("effect", "scry"), ("amount", 1L), ("moved_to_bottom", moved), ("top_card_id", topCardId)]));
+            RulesValue.Map([("effect", "scry"), ("amount", 1L), ("moved_to_bottom", moved), ("top_card_id", topCardId)]),
+            cause);
     }
 
-    private GameState ApplyExileGraveyard(StackItem item)
+    private GameState ApplyExileGraveyard(StackItem item, EventCause cause)
     {
         if (item.Payload.TargetPlayerId is not { } targetPlayerId || !Players.TryGetValue(targetPlayerId, out var player))
         {
@@ -114,7 +120,9 @@ public sealed partial record GameState
 
         ImmutableArray<GameObject> exiled = [.. player.Zones.Graveyard.Select(static card => MoveToZone(card, Zone.Exile))];
         var zones = player.Zones with { Graveyard = [], Exile = exiled.AddRange(player.Zones.Exile) };
-        return WithPlayer(player with { Zones = zones }).Applied(
+        return player.Zones.Graveyard
+            .Aggregate(WithPlayer(player with { Zones = zones }), (game, card) => game.RecordZoneChange(card, Zone.Exile, ZoneChangeReason.Exiled, cause))
+            .Applied(
             item,
             item.ControllerId,
             RulesValue.Map(
@@ -123,33 +131,33 @@ public sealed partial record GameState
                 ("target_player_id", targetPlayerId),
                 ("exiled_count", (long)exiled.Length),
                 ("exiled_card_ids", RulesValue.List(exiled.Select(static card => (RulesValue)card.CardId))),
-            ]));
+            ]),
+            cause);
     }
 
-    private GameState ApplyLoseLife(StackItem item, LoseLifeEffect effect)
+    private GameState ApplyLoseLife(StackItem item, LoseLifeEffect effect, EventCause cause)
     {
         var recipient = EffectRecipient(item, effect.Recipient);
         var game = this;
-        if (effect.Amount > 0 && recipient is not null && Players.TryGetValue(recipient, out var player) && !player.HasLost)
+        if (effect.Amount > 0 && recipient is not null)
         {
-            game = WithPlayer(player with { Life = player.Life - effect.Amount })
-                .AppendEvent("life_lost", recipient, null, null, OneEntryMap("amount", effect.Amount));
+            game = ChangeLife(recipient, -effect.Amount, cause);
         }
 
-        return game.Applied(item, recipient, RulesValue.Map([("effect", "lose_life"), ("amount", effect.Amount)]));
+        return game.Applied(item, recipient, RulesValue.Map([("effect", "lose_life"), ("amount", effect.Amount)]), cause);
     }
 
     /// <summary>Deals damage to the selected player or creature, which the target check confirmed is still legal.</summary>
-    private GameState ApplyDamage(StackItem item, DamageEffect effect)
+    private GameState ApplyDamage(StackItem item, DamageEffect effect, EventCause cause)
     {
         var target = SelectedTarget(item)!;
         if (target.Type == TargetType.Player)
         {
-            var player = Players[target.Id];
-            return WithPlayer(player with { Life = player.Life - effect.Amount }).Applied(
+            return DealDamageToPlayer(target.Id, effect.Amount, cause).Applied(
                 item,
                 target.Id,
-                RulesValue.Map([("effect", "damage"), ("amount", effect.Amount), ("target_id", target.Id), ("target_type", "player")]));
+                RulesValue.Map([("effect", "damage"), ("amount", effect.Amount), ("target_id", target.Id), ("target_type", "player")]),
+                cause);
         }
 
         if (FindBattlefieldObject(target.Id) is null)
@@ -157,19 +165,20 @@ public sealed partial record GameState
             return Deferred(item, "damage", DeferredEffectReasons.TargetMissing, RulesValue.EmptyMap);
         }
 
-        return DamageObject(target.Id, effect.Amount).Applied(
+        return DamageObject(target.Id, effect.Amount, cause).Applied(
             item,
             null,
-            RulesValue.Map([("effect", "damage"), ("amount", effect.Amount), ("target_id", target.Id), ("target_type", "object")]));
+            RulesValue.Map([("effect", "damage"), ("amount", effect.Amount), ("target_id", target.Id), ("target_type", "object")]),
+            cause);
     }
 
     /// <summary>Deals damage equal to the number of creatures on the battlefield to each of them.</summary>
-    private GameState ApplyDynamicDamage(StackItem item)
+    private GameState ApplyDynamicDamage(StackItem item, EventCause cause)
     {
         ImmutableArray<string> creatureIds =
             [.. BattlefieldObjects().Where(static card => card.Characteristics.IsCreature).Select(static card => card.Id)];
         long amount = creatureIds.Length;
-        return creatureIds.Aggregate(this, (game, objectId) => game.DamageObject(objectId, amount)).Applied(
+        return creatureIds.Aggregate(this, (game, objectId) => game.DamageObject(objectId, amount, cause)).Applied(
             item,
             null,
             RulesValue.Map(
@@ -178,11 +187,12 @@ public sealed partial record GameState
                 ("amount", amount),
                 ("scope", AllCreaturesScope),
                 ("target_count", amount),
-            ]));
+            ]),
+            cause);
     }
 
     /// <summary>Destroys the selected permanent; an indestructible one stays and the event says why.</summary>
-    private GameState ApplyDestroy(StackItem item, DestroyEffect effect)
+    private GameState ApplyDestroy(StackItem item, DestroyEffect effect, EventCause cause)
     {
         if (SelectedBattlefieldObject(item) is not { } target)
         {
@@ -198,14 +208,14 @@ public sealed partial record GameState
         ]);
         if (IsIndestructible(target))
         {
-            return Applied(item, null, RulesValue.Map(details.Entries.SetItem("prevented_by", "indestructible")));
+            return Applied(item, null, RulesValue.Map(details.Entries.SetItem("prevented_by", "indestructible")), cause);
         }
 
-        return MoveFromBattlefield(target, Zone.Graveyard).Applied(item, null, details);
+        return MoveFromBattlefield(target, Zone.Graveyard, ZoneChangeReason.Destroyed, cause).Applied(item, null, details, cause);
     }
 
     /// <summary>Exiles the selected permanent; its controller may gain life equal to its power.</summary>
-    private GameState ApplyExile(StackItem item, ExileEffect effect)
+    private GameState ApplyExile(StackItem item, ExileEffect effect, EventCause cause)
     {
         if (SelectedBattlefieldObject(item) is not { } target)
         {
@@ -215,8 +225,8 @@ public sealed partial record GameState
         var lifeGained = string.Equals(effect.TargetControllerGainsLife, PowerLifeGain, StringComparison.Ordinal)
             ? Math.Max(CurrentPower(target), 0)
             : 0;
-        return MoveFromBattlefield(target, Zone.Exile)
-            .GainLife(target.ControllerId, lifeGained)
+        return MoveFromBattlefield(target, Zone.Exile, ZoneChangeReason.Exiled, cause)
+            .ChangeLife(target.ControllerId, lifeGained, cause)
             .Applied(
                 item,
                 null,
@@ -228,10 +238,11 @@ public sealed partial record GameState
                     ("target_type", "object"),
                     ("life_gain_player_id", target.ControllerId),
                     ("life_gained", lifeGained),
-                ]));
+                ]),
+                cause);
     }
 
-    private GameState ApplyUntap(StackItem item)
+    private GameState ApplyUntap(StackItem item, EventCause cause)
     {
         if (SelectedBattlefieldObject(item) is not { } target)
         {
@@ -248,14 +259,15 @@ public sealed partial record GameState
                 ("target_id", target.Id),
                 ("target_type", "object"),
                 ("untapped", target.Tapped),
-            ]));
+            ]),
+            cause);
     }
 
     /// <summary>
     /// Destroys every creature in scope that is not indestructible. When a commander is among them
     /// nothing is destroyed and the effect defers, because the command-zone replacement is not modeled.
     /// </summary>
-    private GameState ApplyDestroyAllCreatures(StackItem item, DestroyAllCreaturesEffect effect)
+    private GameState ApplyDestroyAllCreatures(StackItem item, DestroyAllCreaturesEffect effect, EventCause cause)
     {
         var enchantedIds = SortedKeyed.SetFrom(
             BattlefieldObjects()
@@ -276,24 +288,25 @@ public sealed partial record GameState
         }
 
         var game = this;
-        long destroyedCount = 0;
+        var destroyed = ImmutableArray.CreateBuilder<GameObject>();
         foreach (var player in Players.Values)
         {
-            ImmutableArray<GameObject> destroyed =
-                [.. player.Zones.Battlefield.Where(Destroyable).Select(static card => MoveToZone(card, Zone.Graveyard))];
-            destroyedCount += destroyed.Length;
+            var dying = player.Zones.Battlefield.Where(Destroyable).ToImmutableArray();
+            destroyed.AddRange(dying);
             game = game.WithPlayer(player with
             {
                 Zones = player.Zones with
                 {
                     Battlefield = [.. player.Zones.Battlefield.Where(card => !Destroyable(card))],
-                    Graveyard = destroyed.AddRange(player.Zones.Graveyard),
+                    Graveyard = dying.Select(static card => MoveToZone(card, Zone.Graveyard)).ToImmutableArray().AddRange(player.Zones.Graveyard),
                 },
             });
         }
 
+        game = destroyed.Aggregate(game, (current, card) => current.RecordZoneChange(card, Zone.Graveyard, ZoneChangeReason.Destroyed, cause));
+        long destroyedCount = destroyed.Count;
         var lifeGained = destroyedCount * (effect.ControllerLifeGainPerDestroyed ?? 0);
-        return game.GainLife(item.ControllerId, lifeGained).Applied(
+        return game.ChangeLife(item.ControllerId, lifeGained, cause).Applied(
             item,
             item.ControllerId,
             RulesValue.Map(
@@ -303,11 +316,12 @@ public sealed partial record GameState
                 ("destroyed_count", destroyedCount),
                 ("life_gained", lifeGained),
                 ("regeneration", effect.Regeneration),
-            ]));
+            ]),
+            cause);
     }
 
     /// <summary>Counters the selected spell: it leaves the stack for its owner's graveyard.</summary>
-    private GameState ApplyCounterSpell(StackItem item)
+    private GameState ApplyCounterSpell(StackItem item, EventCause cause)
     {
         if (SelectedTarget(item) is not { } selected || FindStackSpell(selected.Id) is not { } target)
         {
@@ -324,13 +338,11 @@ public sealed partial record GameState
         var game = this with { Stack = [.. Stack.Where(candidate => !string.Equals(candidate.Id, target.Id, StringComparison.Ordinal))] };
         if (target.Card is { } card && target.OwnerId is { } ownerId && game.Players.TryGetValue(ownerId, out var owner))
         {
-            game = game.WithPlayer(owner with
-            {
-                Zones = owner.Zones with { Graveyard = owner.Zones.Graveyard.Insert(0, MoveToZone(card, Zone.Graveyard)) },
-            });
+            var zones = owner.Zones with { Graveyard = owner.Zones.Graveyard.Insert(0, MoveToZone(card, Zone.Graveyard)) };
+            game = game.WithPlayer(owner with { Zones = zones }).RecordZoneChange(card, Zone.Graveyard, ZoneChangeReason.Countered, cause);
         }
 
-        return game.Applied(item, item.ControllerId, RulesValue.Map([("effect", "counter_spell"), ("target_id", target.Id)]));
+        return game.Applied(item, item.ControllerId, RulesValue.Map([("effect", "counter_spell"), ("target_id", target.Id)]), cause);
     }
 
     /// <summary>
@@ -338,7 +350,7 @@ public sealed partial record GameState
     /// effect says, then shuffles the rest of the library. With no card chosen the search finds
     /// nothing and the library is still shuffled (rule 701.19b).
     /// </summary>
-    private GameState ApplySearchLibrary(StackItem item, SearchLibraryToBattlefieldEffect effect)
+    private GameState ApplySearchLibrary(StackItem item, SearchLibraryToBattlefieldEffect effect, EventCause cause)
     {
         const string SearchEffect = "search_library_to_battlefield";
         if (!Players.TryGetValue(item.ControllerId, out var player))
@@ -352,7 +364,8 @@ public sealed partial record GameState
             return WithPlayer(player with { Zones = shuffled }).Applied(
                 item,
                 player.Id,
-                RulesValue.Map([("effect", SearchEffect), ("selected_object_id", RulesValue.Null), ("selected_card_id", RulesValue.Null), ("tapped", RulesValue.Null)]));
+                RulesValue.Map([("effect", SearchEffect), ("selected_object_id", RulesValue.Null), ("selected_card_id", RulesValue.Null), ("tapped", RulesValue.Null)]),
+                cause);
         }
 
         if (!TryTakeObject(player.Zones.Library, selectedId, out var selected, out var library))
@@ -387,7 +400,7 @@ public sealed partial record GameState
             placed = placed.UpdateBattlefieldObject(player.Id, entered.Id, static card => card with { Tapped = false });
         }
 
-        return placed.Applied(
+        return placed.RecordZoneChange(selected, Zone.Battlefield, ZoneChangeReason.Searched, cause).Applied(
             item,
             player.Id,
             RulesValue.Map(
@@ -396,7 +409,8 @@ public sealed partial record GameState
                 ("selected_object_id", entered.Id),
                 ("selected_card_id", entered.CardId),
                 ("tapped", entered.Tapped),
-            ]));
+            ]),
+            cause);
     }
 
     /// <summary>
@@ -412,13 +426,8 @@ public sealed partial record GameState
             ? SelectedTargetId(item, TargetType.Player)
             : item.ControllerId;
 
-    private GameState DamageObject(string objectId, long amount) =>
-        FindBattlefieldObject(objectId) is { } card
-            ? UpdateBattlefieldObject(card.ControllerId, objectId, damaged => damaged with { Damage = damaged.Damage + amount })
-            : this;
-
-    /// <summary>Moves a battlefield object to the front of its owner's graveyard or exile.</summary>
-    private GameState MoveFromBattlefield(GameObject card, Zone destination)
+    /// <summary>Moves a battlefield object to the front of its owner's graveyard or exile and records the move.</summary>
+    private GameState MoveFromBattlefield(GameObject card, Zone destination, ZoneChangeReason reason, EventCause cause)
     {
         var holder = Players.Values.First(player => player.Zones.Battlefield.Any(candidate => candidate.Id == card.Id));
         var game = WithPlayer(holder with
@@ -431,18 +440,7 @@ public sealed partial record GameState
         var zones = destination == Zone.Exile
             ? owner.Zones with { Exile = owner.Zones.Exile.Insert(0, moved) }
             : owner.Zones with { Graveyard = owner.Zones.Graveyard.Insert(0, moved) };
-        return game.WithPlayer(owner with { Zones = zones });
-    }
-
-    private GameState GainLife(string playerId, long amount)
-    {
-        if (amount <= 0 || !Players.TryGetValue(playerId, out var player) || player.HasLost)
-        {
-            return this;
-        }
-
-        return WithPlayer(player with { Life = player.Life + amount })
-            .AppendEvent("life_gained", playerId, null, null, OneEntryMap("amount", amount));
+        return game.WithPlayer(owner with { Zones = zones }).RecordZoneChange(card, destination, reason, cause);
     }
 
     private static bool IsModeledCharacteristics(CreatureCharacteristicsEffect effect) =>

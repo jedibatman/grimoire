@@ -36,7 +36,7 @@ public sealed partial record GameState
                 },
                 PriorityPassPlayerIds = [],
             };
-            return RulesResult.Success(attempted.AppendEvent("empty_library_draw", playerId, null, Zone.Library, RulesValue.EmptyMap));
+            return RulesResult.Success(attempted.AppendEvent(GameEventTypes.EmptyLibraryDraw, playerId, null, Zone.Library, RulesValue.EmptyMap, EventCause.TurnRule(null, null)));
         }
 
         var drawn = MoveToZone(player.Zones.Library[0], Zone.Hand);
@@ -46,7 +46,7 @@ public sealed partial record GameState
             Turn = Turn with { DrawStepDrawn = true },
             PriorityPassPlayerIds = [],
         };
-        return RulesResult.Success(game.AppendEvent("card_drawn", playerId, drawn.Id, Zone.Hand, OneEntryMap("card_id", drawn.CardId)));
+        return RulesResult.Success(game.AppendEvent(GameEventTypes.CardDrawn, playerId, drawn.Id, Zone.Hand, OneEntryMap("card_id", drawn.CardId), EventCause.TurnRule(null, null)));
     }
 
     /// <summary>
@@ -128,7 +128,7 @@ public sealed partial record GameState
     /// </summary>
     private GameState RecordPass(string playerId)
     {
-        var game = AppendEvent("priority_passed", playerId, null, null, RulesValue.EmptyMap);
+        var game = AppendEvent(GameEventTypes.PriorityPassed, playerId, null, null, RulesValue.EmptyMap, EventCause.PlayerAction(playerId, null));
         game = game with
         {
             PriorityPassPlayerIds = game.PriorityPassPlayerIds.Contains(playerId, StringComparer.Ordinal)
@@ -160,11 +160,12 @@ public sealed partial record GameState
         }
 
         return game.AppendEvent(
-            "turn_step_advanced",
+            GameEventTypes.TurnStepAdvanced,
             game.ActivePlayerId,
             null,
             null,
-            RulesValue.Map([("from", TurnValue(from)), ("to", TurnValue(game.Turn)), ("active_player_id", game.ActivePlayerId)]));
+            RulesValue.Map([("from", TurnValue(from)), ("to", TurnValue(game.Turn)), ("active_player_id", game.ActivePlayerId)]),
+            EventCause.TurnRule(null, null));
     }
 
     private GameState NextEmptyStackTurnStep() => (Turn.Phase, Turn.Step) switch
@@ -211,6 +212,7 @@ public sealed partial record GameState
         return game.WithTurnStep(TurnPhase.Beginning, TurnStep.Upkeep, Turn.Number + 1);
     }
 
+    /// <summary>Removes the marked damage from every permanent, and the recorded cause with it.</summary>
     private GameState ClearMarkedDamage() =>
         this with
         {
@@ -218,7 +220,7 @@ public sealed partial record GameState
                 entry.Key,
                 entry.Value with
                 {
-                    Zones = entry.Value.Zones with { Battlefield = [.. entry.Value.Zones.Battlefield.Select(static card => card with { Damage = 0 })] },
+                    Zones = entry.Value.Zones with { Battlefield = [.. entry.Value.Zones.Battlefield.Select(static card => card with { Damage = 0, DamageCause = null })] },
                 }))),
         };
 
@@ -235,18 +237,26 @@ public sealed partial record GameState
         var game = WithPlayer(player with { Zones = player.Zones with { Battlefield = [.. battlefield] } });
         return count == 0
             ? game
-            : game.AppendEvent("permanents_untapped", playerId, null, Zone.Battlefield, OneEntryMap("count", count));
+            : game.AppendEvent(GameEventTypes.PermanentsUntapped, playerId, null, Zone.Battlefield, OneEntryMap("count", count), EventCause.TurnRule(null, null));
     }
 
-    private bool ControlsStaticArtifactUntap(string playerId) =>
-        Players.TryGetValue(playerId, out var player) &&
-        player.Zones.Battlefield.Any(static card => card.Characteristics.Effects.OfType<StaticUntapEffect>().Any(static effect =>
-            string.Equals(effect.Scope, StaticUntapScope, StringComparison.Ordinal) &&
-            string.Equals(effect.Timing, StaticUntapTiming, StringComparison.Ordinal)));
+    private bool ControlsStaticArtifactUntap(string playerId) => StaticArtifactUntapSource(playerId) is not null;
+
+    /// <summary>
+    /// The first permanent, in the player's battlefield order, with the static artifact untap; the
+    /// event credits it alone even when another also has the effect.
+    /// </summary>
+    private GameObject? StaticArtifactUntapSource(string playerId) =>
+        Players.TryGetValue(playerId, out var player)
+            ? player.Zones.Battlefield.FirstOrDefault(static card => card.Characteristics.Effects.OfType<StaticUntapEffect>().Any(static effect =>
+                string.Equals(effect.Scope, StaticUntapScope, StringComparison.Ordinal) &&
+                string.Equals(effect.Timing, StaticUntapTiming, StringComparison.Ordinal)))
+            : null;
 
     /// <summary>Untaps the player's tapped artifacts, leaving summoning sickness unchanged.</summary>
     private GameState UntapArtifactsForStaticEffect(string playerId)
     {
+        var source = StaticArtifactUntapSource(playerId);
         var player = Players[playerId];
         long count = player.Zones.Battlefield.Count(static card => card.Tapped && IsArtifact(card));
         var battlefield = player.Zones.Battlefield.Select(static card => card.Tapped && IsArtifact(card) ? card with { Tapped = false } : card);
@@ -254,11 +264,12 @@ public sealed partial record GameState
         return count == 0
             ? game
             : game.AppendEvent(
-                "permanents_untapped",
+                GameEventTypes.PermanentsUntapped,
                 playerId,
                 null,
                 Zone.Battlefield,
-                RulesValue.Map([("count", count), ("reason", "static_untap"), ("scope", StaticUntapScope)]));
+                RulesValue.Map([("count", count), ("reason", "static_untap"), ("scope", StaticUntapScope)]),
+                EventCause.TurnRule(source, "static_untap"));
     }
 
     /// <summary>Moves to a step, keeping the turn number unless one is given, and empties every mana pool.</summary>

@@ -20,7 +20,7 @@ public sealed class TriggerTests
     {
         var game = MainPhase(seed, Seats(p1Library.IsDefault ? Copies("blank", 10) : p1Library));
         game = WithBattlefield(game, "p1", Card("trigger-permanent", permanent));
-        return game.PutEntersBattlefieldTriggersOnStack(game.Players["p1"].Zones.Battlefield[0]);
+        return game.PutEntersBattlefieldTriggersOnStack(game.Players["p1"].Zones.Battlefield[0], EventCause.PlayerAction("p1", null));
     }
 
     private static GameState Pass(GameState game, string playerId, params ImmutableArray<(string Key, RulesValue Value)> args) =>
@@ -70,7 +70,7 @@ public sealed class TriggerTests
         var source = Assert.Single(game.Players["p1"].Zones.Battlefield);
         Assert.Equal((artifactId, Zone.Battlefield), (source.Id, source.Zone));
         Assert.Equal(handBefore - 1, game.Players["p1"].Zones.Hand.Length);
-        Assert.Single(Events(game, "triggered_ability_put_on_stack"));
+        Assert.Single(Events(game, GameEventTypes.TriggeredAbilityPutOnStack));
 
         game = TestGames.PassPriorityRound(game);
 
@@ -79,7 +79,34 @@ public sealed class TriggerTests
         Assert.Empty(game.Players["p1"].Zones.Graveyard);
         Assert.Equal(handBefore, game.Players["p1"].Zones.Hand.Length);
         Assert.Equal(libraryBefore - 1, game.Players["p1"].Zones.Library.Length);
-        Assert.True(HasEvent(game, "stack_item_resolved", ("resolution", "triggered_ability")));
+        Assert.True(HasEvent(game, GameEventTypes.StackItemResolved, ("resolution", "triggered_ability")));
+    }
+
+    [Fact]
+    [Rule("603.2")]
+    [Rule("603.6a")]
+    public void AnEntersTriggerCarriesTheCauseOfThePermanentsEntry()
+    {
+        var bundle = CapabilityBundle(CapabilityTestSupport.Card(
+            "enter-draw-artifact", "Enter Draw Artifact", "Artifact", ["Artifact"], "When this artifact enters, draw a card.", ["{0}"]));
+        var game = MainPhase("seed-cause-etb", Seats(Copies("enter-draw-artifact", 10)), bundle);
+        var artifactId = game.Players["p1"].Zones.Hand[0].Id;
+
+        game = TestGames.PassPriorityRound(Cast(game, "p1", artifactId));
+
+        var spellId = Assert.IsType<RulesText>(Detail(Assert.Single(Events(game, GameEventTypes.SpellCast)), "stack_item_id")).Value;
+        var put = Assert.Single(Events(game, GameEventTypes.TriggeredAbilityPutOnStack));
+        CauseAssert.Is(put.Cause, EventCauseKind.StackItem, "p1", spellId, artifactId, "enter-draw-artifact");
+        Assert.Equal(Assert.Single(Events(game, GameEventTypes.StackItemResolved)).Cause, put.Cause);
+        var entered = Assert.Single(Events(game, GameEventTypes.ObjectZoneChanged), gameEvent => Detail(gameEvent, "reason") == (RulesValue)"resolved");
+        EventAssert.ZoneChanged(entered, artifactId, "enter-draw-artifact", "p1", "p1", Zone.Stack, Zone.Battlefield, ZoneChangeReason.Resolved);
+        Assert.Equal(put.Cause, entered.Cause);
+
+        game = TestGames.PassPriorityRound(game);
+
+        var triggerId = Assert.IsType<RulesText>(Detail(put, "stack_item_id")).Value;
+        var drawn = Assert.Single(Events(game, GameEventTypes.CardDrawn), static gameEvent => Detail(gameEvent, "source") == (RulesValue)"effect");
+        CauseAssert.Is(drawn.Cause, EventCauseKind.StackItem, "p1", triggerId, artifactId, "enter-draw-artifact", "draw_cards", 0);
     }
 
     [Fact]
@@ -108,7 +135,7 @@ public sealed class TriggerTests
         Assert.Equal("malformed-trigger", Assert.Single(game.Players["p1"].Zones.Battlefield).CardId);
         Assert.Empty(game.Players["p1"].Zones.Hand);
         Assert.Equal(libraryBefore, game.Players["p1"].Zones.Library.Length);
-        Assert.Empty(Events(game, "triggered_ability_put_on_stack"));
+        Assert.Empty(Events(game, GameEventTypes.TriggeredAbilityPutOnStack));
     }
 
     [Fact]
@@ -120,7 +147,7 @@ public sealed class TriggerTests
 
         Assert.Equal([0L, 1L], game.Stack.Select(static item => item.Payload.AbilityIndex ?? -1));
         Assert.All(game.Stack, static item => Assert.Equal(("enters_battlefield", "self"), (item.Payload.Trigger!.Event, item.Payload.Trigger.Source)));
-        Assert.Equal(2, Events(game, "triggered_ability_put_on_stack").Length);
+        Assert.Equal(2, Events(game, GameEventTypes.TriggeredAbilityPutOnStack).Length);
         Assert.StartsWith("trigger:", game.Stack[0].Id, StringComparison.Ordinal);
         Assert.EndsWith(":p1:battlefield:0:0", game.Stack[0].Id, StringComparison.Ordinal);
     }
@@ -200,6 +227,26 @@ public sealed class TriggerTests
         var applied = Assert.Single(Applied(game, "exile_graveyard"));
         Assert.Equal((RulesValue)"p2", Detail(applied, "target_player_id"));
         Assert.Equal((RulesValue)2L, Detail(applied, "exiled_count"));
+    }
+
+    [Fact]
+    [Rule("701.13a")]
+    public void AGraveyardExileRecordsEachExiledCardConsecutivelyBeforeItsSummary()
+    {
+        var game = WithTriggers("seed-zone-graveyard-exile", TriggerPermanent(new ExileGraveyardEffect("player")));
+        game = TestGames.WithZone(game, "p2", Zone.Graveyard, TestCards.Cards("dead-1", "dead-2"));
+        var before = game;
+
+        game = PassOthers(Pass(game, "p1", ("target_player_id", "p2")));
+
+        var exiled = EventAssert.Since(game, before.Events.Count, GameEventTypes.ObjectZoneChanged);
+        Assert.Equal(2, exiled.Length);
+        EventAssert.ZoneChanged(exiled[0], "p2:graveyard:0", "dead-1", "p2", "p2", Zone.Graveyard, Zone.Exile, ZoneChangeReason.Exiled);
+        EventAssert.ZoneChanged(exiled[1], "p2:graveyard:1", "dead-2", "p2", "p2", Zone.Graveyard, Zone.Exile, ZoneChangeReason.Exiled);
+        var applied = Assert.Single(Applied(game, "exile_graveyard"));
+        Assert.Equal([exiled[0].Index + 1, exiled[0].Index + 2], [exiled[1].Index, applied.Index]);
+        Assert.All(exiled, gameEvent => Assert.Equal(applied.Cause, gameEvent.Cause));
+        StateDifference.AssertCovered(before, game);
     }
 
     [Fact]

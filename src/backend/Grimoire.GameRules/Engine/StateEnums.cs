@@ -244,6 +244,69 @@ internal static class CanonicalNames
         _ => throw Unmapped(value),
     };
 
+    public static string Of(EventCauseKind value) => value switch
+    {
+        EventCauseKind.Setup => "setup",
+        EventCauseKind.PlayerAction => "player_action",
+        EventCauseKind.Cost => "cost",
+        EventCauseKind.ManaAbility => "mana_ability",
+        EventCauseKind.StackItem => "stack_item",
+        EventCauseKind.Combat => "combat",
+        EventCauseKind.TurnRule => "turn_rule",
+        EventCauseKind.StateBasedAction => "state_based_action",
+        _ => throw Unmapped(value),
+    };
+
+    public static string Of(ZoneChangeReason value) => value switch
+    {
+        ZoneChangeReason.Played => "played",
+        ZoneChangeReason.Cast => "cast",
+        ZoneChangeReason.Resolved => "resolved",
+        ZoneChangeReason.Countered => "countered",
+        ZoneChangeReason.Destroyed => "destroyed",
+        ZoneChangeReason.Exiled => "exiled",
+        ZoneChangeReason.Sacrificed => "sacrificed",
+        ZoneChangeReason.Discarded => "discarded",
+        ZoneChangeReason.Searched => "searched",
+        ZoneChangeReason.LethalDamage => "lethal_damage",
+        ZoneChangeReason.ZeroToughness => "zero_toughness",
+        ZoneChangeReason.InvalidAttachment => "invalid_attachment",
+        ZoneChangeReason.ReturnedToCommandZone => "returned_to_command_zone",
+        _ => throw Unmapped(value),
+    };
+
+    public static string Of(InteractionCategory value) => value switch
+    {
+        InteractionCategory.ManaProduction => "mana_production",
+        InteractionCategory.LandSearch => "land_search",
+        InteractionCategory.Ramp => "ramp",
+        InteractionCategory.CostReduction => "cost_reduction",
+        InteractionCategory.CardAdvantage => "card_advantage",
+        InteractionCategory.CardSelection => "card_selection",
+        InteractionCategory.Removal => "removal",
+        InteractionCategory.Disruption => "disruption",
+        InteractionCategory.GraveyardHate => "graveyard_hate",
+        InteractionCategory.Protection => "protection",
+        InteractionCategory.StatModification => "stat_modification",
+        InteractionCategory.KeywordGrant => "keyword_grant",
+        InteractionCategory.Evasion => "evasion",
+        InteractionCategory.Blocking => "blocking",
+        InteractionCategory.LifeGain => "life_gain",
+        InteractionCategory.LifeLoss => "life_loss",
+        InteractionCategory.Untap => "untap",
+        _ => throw Unmapped(value),
+    };
+
+    public static string Of(InteractionSubject value) => value switch
+    {
+        InteractionSubject.Self => "self",
+        InteractionSubject.Controller => "controller",
+        InteractionSubject.AttachedObject => "attached_object",
+        InteractionSubject.Chosen => "chosen",
+        InteractionSubject.All => "all",
+        _ => throw Unmapped(value),
+    };
+
     public static string Of(SupportStatus value) => value switch
     {
         SupportStatus.Unsupported => "unsupported",

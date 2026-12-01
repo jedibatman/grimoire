@@ -161,7 +161,7 @@ public sealed class RedactionScenarioTests
         var run = new ScenarioRun("reveal", game);
 
         run.Act("p1", "play_land:p1:hand:0", ("reveal_card_id", "p1:hand:1"));
-        Assert.Contains(run.Game.Events, static e => e.Type == "card_revealed" && e.ObjectId == "p1:hand:1");
+        Assert.Contains(run.Game.Events, static e => e.Type == GameEventTypes.CardRevealed && e.ObjectId == "p1:hand:1");
         Assert.Contains(run.Game.Players["p1"].Zones.Hand, static card => card.Id == "p1:hand:1");
 
         run.Act("p1", "activate:p1:hand:2:0");

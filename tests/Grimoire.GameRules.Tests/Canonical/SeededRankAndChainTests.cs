@@ -3,7 +3,7 @@ using Grimoire.GameRules.Engine;
 
 namespace Grimoire.GameRules.Tests.Canonical;
 
-/// <summary>Pinned <c>sha256-rank-v1</c> ranks and shuffle order, and a pinned three-event chain.</summary>
+/// <summary>Pinned <c>sha256-rank-v1</c> ranks and shuffle order, and a pinned three-digest event chain.</summary>
 public sealed class SeededRankAndChainTests
 {
     [Fact]
@@ -32,23 +32,35 @@ public sealed class SeededRankAndChainTests
         Assert.Equal("search:s7", SeededRank.SearchScope("s7"));
     }
 
+    /// <summary>
+    /// Pins <c>CanonicalHash.ExtendChain</c> over three fixed raw digests. No event record is
+    /// involved, so the vector depends only on the chain rule, never on what an event carries.
+    /// </summary>
     [Fact]
     public void ChainsThreeEventsOverRawDigests()
     {
-        var state = new GameState()
-            .AppendEvent("card_drawn", "p1", "o1", Zone.Hand, RulesValue.EmptyMap)
-            .AppendEvent("land_played", "p1", "o1", Zone.Battlefield, RulesValue.EmptyMap)
-            .AppendEvent("priority_passed", "p2", null, null, RulesValue.EmptyMap);
+        string[] digests =
+        [
+            "42b4f93ae0734d2a967f9f91e775a3075df1ddffa2449f248e5f99a5e69a5bca",
+            "a42553a4b16906387e1f9a5083e363a0ebd9c2a3e5fa16dcfc3fff97fd96023a",
+            "629bb239e1e7ecfb1c7a2ceb621115cda78e902c737daf29a240d2631ada43b6",
+        ];
 
-        Assert.Equal([0L, 1L, 2L], state.Events.Select(static gameEvent => gameEvent.Index));
+        var chains = new List<string>();
+        var chain = CanonicalHash.InitialChain;
+        foreach (var digest in digests)
+        {
+            chain = CanonicalHash.ExtendChain(chain, digest);
+            chains.Add(chain);
+        }
+
         Assert.Equal(
             [
-                "42b4f93ae0734d2a967f9f91e775a3075df1ddffa2449f248e5f99a5e69a5bca",
-                "a42553a4b16906387e1f9a5083e363a0ebd9c2a3e5fa16dcfc3fff97fd96023a",
-                "629bb239e1e7ecfb1c7a2ceb621115cda78e902c737daf29a240d2631ada43b6",
+                "13626bb9e82bc1c3b6198f21cf1cbe94c988ef15e63b1a0d548ccd2d8a2df482",
+                "27f76e080772c4d7a40bdcf8743affb8acc93422fc69a03a00b1c307d7cc0986",
+                "975c5166f90f45209425d818f30b0492ac829bd133f6f8f9be6382961db86a4e",
             ],
-            state.Events.Select(static gameEvent => gameEvent.Hash));
-        Assert.Equal("975c5166f90f45209425d818f30b0492ac829bd133f6f8f9be6382961db86a4e", state.EventChain);
+            chains);
     }
 
     [Fact]

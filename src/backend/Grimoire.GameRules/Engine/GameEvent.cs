@@ -26,11 +26,14 @@ public sealed record GameEvent : ICanonicalRecord
 
     public RulesMap Details { get; internal init; } = RulesValue.EmptyMap;
 
+    /// <summary>What produced the event.</summary>
+    public EventCause Cause { get; internal init; } = EventCause.StateBased(null);
+
     /// <summary>The lowercase hex hash of <c>["event", event without its hash]</c>.</summary>
     public string Hash { get; internal init; } = string.Empty;
 
     /// <summary>Builds an event and computes its hash.</summary>
-    internal static GameEvent Create(long index, string type, string? playerId, string? objectId, Zone? zone, RulesMap details)
+    internal static GameEvent Create(long index, string type, string? playerId, string? objectId, Zone? zone, RulesMap details, EventCause cause)
     {
         var unhashed = new GameEvent
         {
@@ -40,6 +43,7 @@ public sealed record GameEvent : ICanonicalRecord
             ObjectId = objectId,
             Zone = zone,
             Details = details,
+            Cause = cause,
         };
 
         return unhashed with { Hash = CanonicalHash.Hex(CanonicalHash.Digest(CanonicalHash.EventTag, unhashed.WriteContent)) };
@@ -65,5 +69,6 @@ public sealed record GameEvent : ICanonicalRecord
         .Field("playerId", PlayerId)
         .Field("objectId", ObjectId)
         .Field("zone", CanonicalNames.Of(Zone))
-        .Field("details", Details);
+        .Field("details", Details)
+        .Field("cause", Cause);
 }

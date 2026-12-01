@@ -104,7 +104,7 @@ public sealed partial record GameState
     }
 
     /// <summary>The object in a new zone, detached from anything it was attached to.</summary>
-    internal static GameObject MoveToZone(GameObject card, Zone zone) => card with { Zone = zone, AttachedToId = null };
+    internal static GameObject MoveToZone(GameObject card, Zone zone) => card with { Zone = zone, AttachedToId = null, DamageCause = null };
 
     /// <summary>Removes the object with <paramref name="objectId"/>, keeping the others in order.</summary>
     internal static bool TryTakeObject(

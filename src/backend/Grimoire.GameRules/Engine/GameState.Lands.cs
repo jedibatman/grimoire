@@ -38,39 +38,38 @@ public sealed partial record GameState
         {
             var entered = MoveToZone(card, Zone.Battlefield) with { Tapped = EntersTapped(card, player, entry.RevealedCardId, entry.LifePaid) };
             entered = entered.Characteristics.IsCreature ? entered with { SummoningSick = true } : entered;
-            var played = player with
-            {
-                Life = player.Life - entry.LifePaid,
-                Zones = player.Zones with { Hand = hand, Battlefield = player.Zones.Battlefield.Insert(0, entered) },
-            };
-            var game = WithPlayer(played) with
+            var play = EventCause.PlayerAction(playerId, entered);
+            var played = player with { Zones = player.Zones with { Hand = hand, Battlefield = player.Zones.Battlefield.Insert(0, entered) } };
+            var game = (WithPlayer(played) with
             {
                 LandPlays = LandPlays.SetItem(playerId, CountFor(LandPlays, playerId) + 1),
                 PriorityPassPlayerIds = [],
-            };
+            }).RecordZoneChange(card, Zone.Battlefield, ZoneChangeReason.Played, play);
 
             if (entry.RevealedCardId is { } revealedCardId)
             {
                 game = game.AppendEvent(
-                    "card_revealed",
+                    GameEventTypes.CardRevealed,
                     playerId,
                     revealedCardId,
                     Zone.Hand,
-                    RulesValue.Map([("reason", "land_entry"), ("source_object_id", entered.Id)]));
+                    RulesValue.Map([("reason", "land_entry"), ("source_object_id", entered.Id)]),
+                    EventCause.Cost(playerId, entered, EntryEffectName<EntersTappedUnlessRevealsLandSubtypeEffect>(card)));
             }
 
             if (entry.LifePaid > 0)
             {
-                game = game.AppendEvent(
-                    "life_paid",
+                game = game.PayLife(
                     playerId,
+                    entry.LifePaid,
+                    EventCause.Cost(playerId, entered, EntryEffectName<EntersTappedUnlessPaysLifeEffect>(card)),
                     entered.Id,
                     Zone.Battlefield,
                     RulesValue.Map([("amount", entry.LifePaid), ("reason", "land_entry")]));
             }
 
-            return RulesResult.Success(game.AppendEvent("land_played", playerId, entered.Id, Zone.Battlefield, OneEntryMap("card_id", entered.CardId))
-                .PutEntersBattlefieldTriggersOnStack(entered));
+            return RulesResult.Success(game.AppendEvent(GameEventTypes.LandPlayed, playerId, entered.Id, Zone.Battlefield, OneEntryMap("card_id", entered.CardId), play)
+                .PutEntersBattlefieldTriggersOnStack(entered, play));
         });
     }
 
@@ -184,6 +183,11 @@ public sealed partial record GameState
             .FirstOrDefault(static reveal => !reveal.LandSubtypes.IsDefaultOrEmpty) is { } condition
             ? condition.LandSubtypes
             : [];
+
+    /// <summary>The kind of the land's entry condition of type <typeparamref name="T"/>, which asks for an entry payment.</summary>
+    private static string? EntryEffectName<T>(GameObject land)
+        where T : CapabilityEffect =>
+        land.Characteristics.EntersTappedUnless.OfType<T>().FirstOrDefault() is { } condition ? EffectName(condition) : null;
 
     /// <summary>The life the first pay-life condition asks for; 0 when there is none.</summary>
     private static long EntryLifeCost(GameObject card) =>

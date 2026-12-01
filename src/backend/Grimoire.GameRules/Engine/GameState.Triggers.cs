@@ -13,15 +13,16 @@ public sealed partial record GameState
     /// <summary>
     /// Puts the self enters-the-battlefield triggers of an object that just entered on the stack, so
     /// the first trigger ends on top. Only triggers the engine can resolve are modeled: drawing a fixed
-    /// number of cards, scry 1, and exiling a target player's graveyard.
+    /// number of cards, scry 1, and exiling a target player's graveyard. Each stack event carries
+    /// <paramref name="cause"/>, the cause of the transition that made the object enter.
     /// </summary>
-    internal GameState PutEntersBattlefieldTriggersOnStack(GameObject entered)
+    internal GameState PutEntersBattlefieldTriggersOnStack(GameObject entered, EventCause cause)
     {
         ImmutableArray<TriggeredAbility> triggers = [.. entered.Characteristics.Abilities.OfType<TriggeredAbility>().Where(IsModeledSelfEntersTrigger)];
         var game = this;
         for (var index = triggers.Length - 1; index >= 0; index--)
         {
-            game = game.PutTriggerOnStack(entered, triggers[index], index);
+            game = game.PutTriggerOnStack(entered, triggers[index], index, cause);
         }
 
         return game;
@@ -38,7 +39,7 @@ public sealed partial record GameState
             _ => false,
         };
 
-    private GameState PutTriggerOnStack(GameObject source, TriggeredAbility ability, int index)
+    private GameState PutTriggerOnStack(GameObject source, TriggeredAbility ability, int index, EventCause cause)
     {
         var item = new StackItem
         {
@@ -66,10 +67,11 @@ public sealed partial record GameState
         };
 
         return (this with { Stack = Stack.Insert(0, item) }).AppendEvent(
-            "triggered_ability_put_on_stack",
+            GameEventTypes.TriggeredAbilityPutOnStack,
             item.ControllerId,
             item.SourceObjectId,
             null,
-            RulesValue.Map([("card_id", source.CardId), ("event", EntersBattlefieldEvent), ("stack_item_id", item.Id)]));
+            RulesValue.Map([("card_id", source.CardId), ("event", EntersBattlefieldEvent), ("stack_item_id", item.Id)]),
+            cause);
     }
 }

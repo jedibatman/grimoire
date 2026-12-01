@@ -1246,14 +1246,13 @@
       "name": "Steel Hellkite",
       "supported": false,
       "requires": [
-        "cap.closed-events-with-causes",
         "cap.commander-zone-choice-any-cause",
         "cap.general-activated-abilities",
         "cap.general-sweepers",
         "cap.until-end-of-turn-effects",
         "cap.x-costs"
       ],
-      "note": "Needs absent capabilities. Firebreathing pump for the turn; the once-each-turn X ability destroys nonland permanents of mana value X whose controllers this creature dealt combat damage to this turn, which needs damage records with their source; destroyed commanders need the zone choice."
+      "note": "Needs absent capabilities. Firebreathing pump for the turn; the once-each-turn X ability destroys nonland permanents of mana value X whose controllers this creature dealt combat damage to this turn, read from the damage records with their source that the closed event catalog now provides; destroyed commanders need the zone choice."
     },
     {
       "oracleId": "705d89f6-13a8-4f40-a01a-3d5d0ce4f34e",

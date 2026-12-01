@@ -127,7 +127,7 @@ internal static class ResolutionTestGames
             Stack = game.Stack.Insert(0, item),
             PriorityPassPlayerIds = [],
         };
-        return game.AppendEvent("spell_cast", playerId, card.Id, Zone.Stack, GameState.OneEntryMap("stack_item_id", item.Id));
+        return game.AppendEvent(GameEventTypes.SpellCast, playerId, card.Id, Zone.Stack, GameState.OneEntryMap("stack_item_id", item.Id), EventCause.PlayerAction(playerId, card));
     }
 
     /// <summary>Casts the first hand card and resolves it with one priority round.</summary>
@@ -156,12 +156,12 @@ internal static class ResolutionTestGames
     public static ImmutableArray<GameEvent> EffectEvents(GameState game, string type, string effect) =>
         [.. Events(game, type).Where(gameEvent => Detail(gameEvent, "effect") == (RulesValue)effect)];
 
-    public static ImmutableArray<GameEvent> Applied(GameState game, string effect) => EffectEvents(game, "capability_effect_applied", effect);
+    public static ImmutableArray<GameEvent> Applied(GameState game, string effect) => EffectEvents(game, GameEventTypes.CapabilityEffectApplied, effect);
 
     /// <summary>The deferred effect events of one kind, each with a reason from the closed deferral set.</summary>
     public static ImmutableArray<GameEvent> Deferred(GameState game, string effect)
     {
-        var deferred = EffectEvents(game, "capability_effect_deferred", effect);
+        var deferred = EffectEvents(game, GameEventTypes.CapabilityEffectDeferred, effect);
         Assert.All(deferred, static gameEvent => Assert.Contains(Assert.IsType<RulesText>(Detail(gameEvent, "reason")).Value, DeferredEffectReasons.All));
         return deferred;
     }
@@ -169,7 +169,7 @@ internal static class ResolutionTestGames
     /// <summary>Every state-based action that detached an attachment or put it into a graveyard.</summary>
     public static ImmutableArray<GameEvent> AttachmentActions(GameState game) =>
     [
-        .. Events(game, "state_based_action_applied")
+        .. Events(game, GameEventTypes.StateBasedActionApplied)
             .Where(static gameEvent => Detail(gameEvent, "action") is RulesText { Value: "attachment_detached" or "attachment_put_into_graveyard" }),
     ];
 

@@ -11,7 +11,7 @@ public static class RulesContract
     public static string HashFormat => "canonical-json-sha256-v1";
 
     /// <summary>The rules engine version, bound into every snapshot bundle digest.</summary>
-    public static string EngineVersion => "rules-engine-2";
+    public static string EngineVersion => "rules-engine-3";
 
     /// <summary>The seeded shuffle algorithm, bound into every snapshot bundle digest.</summary>
     public static string ShuffleAlgorithm => "sha256-rank-v1";

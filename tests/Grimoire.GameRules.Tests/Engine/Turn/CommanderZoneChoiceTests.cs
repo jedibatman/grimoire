@@ -58,7 +58,10 @@ public sealed class CommanderZoneChoiceTests
         game = game.CheckStateBasedActions();
 
         Assert.Equal(
-            ["state_based_action_applied", "state_based_action_applied", "state_based_action_applied", "state_based_actions_checked"],
+            [
+                GameEventTypes.ObjectZoneChanged, GameEventTypes.ObjectZoneChanged, GameEventTypes.StateBasedActionApplied,
+                GameEventTypes.StateBasedActionApplied, GameEventTypes.StateBasedActionApplied, GameEventTypes.StateBasedActionsChecked,
+            ],
             game.Events.Skip(eventCount).Select(static e => e.Type));
         Assert.DoesNotContain(game.Events, static e => e.Type == "state_based_action_deferred");
         Assert.Empty(game.Players["p1"].Zones.Battlefield);
@@ -98,8 +101,9 @@ public sealed class CommanderZoneChoiceTests
         Assert.Equal(
             ("p1:battlefield:0", "niv", Zone.Command, "p1", 0L, false, false),
             (returned.Id, returned.CardId, returned.Zone, returned.ControllerId, returned.Damage, returned.Tapped, returned.SummoningSick));
-        var chosen = Assert.Single(game.Events.Skip(eventCount));
-        Assert.Equal(("commander_zone_chosen", "p1", "p1:battlefield:0", Zone.Command), (chosen.Type, chosen.PlayerId, chosen.ObjectId, chosen.Zone));
+        Assert.Equal([GameEventTypes.ObjectZoneChanged, GameEventTypes.CommanderZoneChosen], game.Events.Skip(eventCount).Select(static e => e.Type));
+        var chosen = game.Events[^1];
+        Assert.Equal((GameEventTypes.CommanderZoneChosen, "p1", "p1:battlefield:0", Zone.Command), (chosen.Type, chosen.PlayerId, chosen.ObjectId, chosen.Zone));
         Assert.Equal(
             RulesValue.Map([("card_id", "niv"), ("commander_designation_id", Designation), ("destination", "command")]),
             chosen.Details);
@@ -126,9 +130,38 @@ public sealed class CommanderZoneChoiceTests
         Assert.Empty(game.Players["p1"].Zones.Command);
         Assert.Equal("niv", Assert.Single(game.Players["p1"].Zones.Graveyard).CardId);
         var chosen = Assert.Single(game.Events.Skip(eventCount));
-        Assert.Equal(("commander_zone_chosen", Zone.Graveyard), (chosen.Type, chosen.Zone));
+        Assert.Equal((GameEventTypes.CommanderZoneChosen, Zone.Graveyard), (chosen.Type, chosen.Zone));
         Assert.Equal((RulesValue)"graveyard", chosen.Details.Entries["destination"]);
         Assert.Contains("pass_priority", LegalActionIds(game, "p1"));
+    }
+
+    [Fact]
+    [Rule("903.9a")]
+    public void ReturningADeadCommanderRecordsItsMoveWithAPlayerActionCauseBeforeTheChoice()
+    {
+        var game = DamagedCommander("seed-zone-commander-return").CheckStateBasedActions();
+        var before = game;
+
+        game = AssertSuccess(ApplyLegal(game, "p1", ReturnNiv));
+
+        Assert.Equal([GameEventTypes.ObjectZoneChanged, GameEventTypes.CommanderZoneChosen], EventAssert.TypesSince(game, before.Events.Count));
+        var returned = EventAssert.ZoneChangeOf(game, "p1:battlefield:0", before.Events.Count);
+        EventAssert.ZoneChanged(returned, "p1:battlefield:0", "niv", "p1", "p1", Zone.Graveyard, Zone.Command, ZoneChangeReason.ReturnedToCommandZone);
+        CauseAssert.Is(returned.Cause, EventCauseKind.PlayerAction, "p1", sourceObjectId: "p1:battlefield:0", sourceCardId: "niv");
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
+    [Rule("903.9a")]
+    public void LeavingADeadCommanderInTheGraveyardRecordsNoZoneChange()
+    {
+        var game = DamagedCommander("seed-zone-commander-leave").CheckStateBasedActions();
+        var before = game;
+
+        game = AssertSuccess(ApplyLegal(game, "p1", LeaveNiv));
+
+        Assert.Equal([GameEventTypes.CommanderZoneChosen], EventAssert.TypesSince(game, before.Events.Count));
+        StateDifference.AssertCovered(before, game);
     }
 
     [Theory]
@@ -210,7 +243,7 @@ public sealed class CommanderZoneChoiceTests
         game = game.CheckStateBasedActions();
         Assert.Single(game.Commander.ZoneChoices);
 
-        game = game.LosePlayer("p2", "player_lost", RulesValue.EmptyMap);
+        game = game.LosePlayer("p2", "player_lost", RulesValue.EmptyMap, EventCause.StateBased(null));
 
         Assert.Empty(game.Commander.ZoneChoices);
         Assert.Contains("pass_priority", LegalActionIds(game, "p1"));

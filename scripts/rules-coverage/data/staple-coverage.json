@@ -12,22 +12,22 @@
         "step": 6
       },
       {
-        "cumulativeCost": 188,
+        "cumulativeCost": 172,
         "staples": 150,
         "step": 20
       },
       {
-        "cumulativeCost": 221,
+        "cumulativeCost": 205,
         "staples": 200,
         "step": 29
       },
       {
-        "cumulativeCost": 306,
+        "cumulativeCost": 290,
         "staples": 250,
         "step": 38
       },
       {
-        "cumulativeCost": 488,
+        "cumulativeCost": 472,
         "staples": 300,
         "step": 57
       }
@@ -44,22 +44,22 @@
         "step": 3
       },
       {
-        "cumulativeCost": 106,
+        "cumulativeCost": 92,
         "staples": 150,
-        "step": 12
+        "step": 10
       },
       {
-        "cumulativeCost": 171,
+        "cumulativeCost": 163,
         "staples": 200,
         "step": 22
       },
       {
-        "cumulativeCost": 224,
+        "cumulativeCost": 216,
         "staples": 250,
         "step": 34
       },
       {
-        "cumulativeCost": 372,
+        "cumulativeCost": 364,
         "staples": 300,
         "step": 57
       }
@@ -76,22 +76,22 @@
         "step": 4
       },
       {
-        "cumulativeCost": 104,
+        "cumulativeCost": 93,
         "staples": 150,
-        "step": 11
+        "step": 10
       },
       {
-        "cumulativeCost": 176,
+        "cumulativeCost": 168,
         "staples": 200,
         "step": 23
       },
       {
-        "cumulativeCost": 221,
+        "cumulativeCost": 213,
         "staples": 250,
         "step": 34
       },
       {
-        "cumulativeCost": 372,
+        "cumulativeCost": 364,
         "staples": 300,
         "step": 57
       }
@@ -105,10 +105,6 @@
     {
       "id": "cap.object-identity",
       "staplesNeeding": 113
-    },
-    {
-      "id": "cap.closed-events-with-causes",
-      "staplesNeeding": 111
     },
     {
       "id": "cap.trigger-system",
@@ -550,7 +546,7 @@
       "name": "Force of Will",
       "position": 155,
       "supported": false,
-      "unlockedAtStep": 11
+      "unlockedAtStep": 10
     },
     {
       "group": "nonland",
@@ -583,7 +579,7 @@
   ],
   "inputs": {
     "acceptedVariant": "V2",
-    "capabilityTaxonomySha256": "980672efeeaddbd7680f37f6fcdf277db5f9a4c26fde1899c7e23323a1c963cc",
+    "capabilityTaxonomySha256": "df03af1cd3624b3e2242b22bf9bc867e6ba0a94ccb3bd2239e1aed5e4b373a50",
     "seedManifestSha256": "7f7ddb5fd3a59c14a3c8b0b00fb9edb3922fd0345126bbfe5a31e74cd7279020",
     "seedSha256": "9fa16e97b944e6382cb892856acb55ed3a63e1255f356501cae1485b5fb3d555",
     "stapleCapabilityMapSha256": "4527d567e1821811267e4261ec17c9e1b8c199d03783d9d78d7495eeaffff46d",
@@ -969,14 +965,13 @@
           "step": 19
         },
         {
-          "cost": 84,
-          "cumulativeCost": 188,
+          "cost": 68,
+          "cumulativeCost": 172,
           "cumulativeGain": 177,
           "cumulativeStaples": 177,
           "gain": 33,
           "members": [
             "cap.characteristic-model",
-            "cap.closed-events-with-causes",
             "cap.leaves-battlefield-triggers",
             "cap.object-identity",
             "cap.sacrifice-self-mana-cost",
@@ -1022,7 +1017,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 191,
+          "cumulativeCost": 175,
           "cumulativeGain": 181,
           "cumulativeStaples": 181,
           "gain": 4,
@@ -1039,7 +1034,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 194,
+          "cumulativeCost": 178,
           "cumulativeGain": 185,
           "cumulativeStaples": 185,
           "gain": 4,
@@ -1056,7 +1051,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 197,
+          "cumulativeCost": 181,
           "cumulativeGain": 188,
           "cumulativeStaples": 188,
           "gain": 3,
@@ -1072,7 +1067,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 202,
+          "cumulativeCost": 186,
           "cumulativeGain": 191,
           "cumulativeStaples": 191,
           "gain": 3,
@@ -1088,7 +1083,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 204,
+          "cumulativeCost": 188,
           "cumulativeGain": 192,
           "cumulativeStaples": 192,
           "gain": 1,
@@ -1102,7 +1097,7 @@
         },
         {
           "cost": 6,
-          "cumulativeCost": 210,
+          "cumulativeCost": 194,
           "cumulativeGain": 195,
           "cumulativeStaples": 195,
           "gain": 3,
@@ -1119,7 +1114,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 212,
+          "cumulativeCost": 196,
           "cumulativeGain": 196,
           "cumulativeStaples": 196,
           "gain": 1,
@@ -1133,7 +1128,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 217,
+          "cumulativeCost": 201,
           "cumulativeGain": 198,
           "cumulativeStaples": 198,
           "gain": 2,
@@ -1149,7 +1144,7 @@
         },
         {
           "cost": 4,
-          "cumulativeCost": 221,
+          "cumulativeCost": 205,
           "cumulativeGain": 200,
           "cumulativeStaples": 200,
           "gain": 2,
@@ -1165,7 +1160,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 223,
+          "cumulativeCost": 207,
           "cumulativeGain": 201,
           "cumulativeStaples": 201,
           "gain": 1,
@@ -1179,7 +1174,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 228,
+          "cumulativeCost": 212,
           "cumulativeGain": 203,
           "cumulativeStaples": 203,
           "gain": 2,
@@ -1194,7 +1189,7 @@
         },
         {
           "cost": 8,
-          "cumulativeCost": 236,
+          "cumulativeCost": 220,
           "cumulativeGain": 206,
           "cumulativeStaples": 206,
           "gain": 3,
@@ -1211,7 +1206,7 @@
         },
         {
           "cost": 57,
-          "cumulativeCost": 293,
+          "cumulativeCost": 277,
           "cumulativeGain": 227,
           "cumulativeStaples": 227,
           "gain": 21,
@@ -1250,7 +1245,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 295,
+          "cumulativeCost": 279,
           "cumulativeGain": 239,
           "cumulativeStaples": 239,
           "gain": 12,
@@ -1275,7 +1270,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 298,
+          "cumulativeCost": 282,
           "cumulativeGain": 245,
           "cumulativeStaples": 245,
           "gain": 6,
@@ -1294,7 +1289,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 300,
+          "cumulativeCost": 284,
           "cumulativeGain": 247,
           "cumulativeStaples": 247,
           "gain": 2,
@@ -1309,7 +1304,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 303,
+          "cumulativeCost": 287,
           "cumulativeGain": 249,
           "cumulativeStaples": 249,
           "gain": 2,
@@ -1324,7 +1319,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 306,
+          "cumulativeCost": 290,
           "cumulativeGain": 251,
           "cumulativeStaples": 251,
           "gain": 2,
@@ -1339,7 +1334,7 @@
         },
         {
           "cost": 11,
-          "cumulativeCost": 317,
+          "cumulativeCost": 301,
           "cumulativeGain": 258,
           "cumulativeStaples": 258,
           "gain": 7,
@@ -1360,7 +1355,7 @@
         },
         {
           "cost": 11,
-          "cumulativeCost": 328,
+          "cumulativeCost": 312,
           "cumulativeGain": 263,
           "cumulativeStaples": 263,
           "gain": 5,
@@ -1379,7 +1374,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 333,
+          "cumulativeCost": 317,
           "cumulativeGain": 265,
           "cumulativeStaples": 265,
           "gain": 2,
@@ -1394,7 +1389,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 338,
+          "cumulativeCost": 322,
           "cumulativeGain": 267,
           "cumulativeStaples": 267,
           "gain": 2,
@@ -1410,7 +1405,7 @@
         },
         {
           "cost": 11,
-          "cumulativeCost": 349,
+          "cumulativeCost": 333,
           "cumulativeGain": 271,
           "cumulativeStaples": 271,
           "gain": 4,
@@ -1428,7 +1423,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 352,
+          "cumulativeCost": 336,
           "cumulativeGain": 272,
           "cumulativeStaples": 272,
           "gain": 1,
@@ -1442,7 +1437,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 355,
+          "cumulativeCost": 339,
           "cumulativeGain": 273,
           "cumulativeStaples": 273,
           "gain": 1,
@@ -1456,7 +1451,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 358,
+          "cumulativeCost": 342,
           "cumulativeGain": 274,
           "cumulativeStaples": 274,
           "gain": 1,
@@ -1470,7 +1465,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 361,
+          "cumulativeCost": 345,
           "cumulativeGain": 275,
           "cumulativeStaples": 275,
           "gain": 1,
@@ -1484,7 +1479,7 @@
         },
         {
           "cost": 10,
-          "cumulativeCost": 371,
+          "cumulativeCost": 355,
           "cumulativeGain": 278,
           "cumulativeStaples": 278,
           "gain": 3,
@@ -1500,7 +1495,7 @@
         },
         {
           "cost": 55,
-          "cumulativeCost": 426,
+          "cumulativeCost": 410,
           "cumulativeGain": 291,
           "cumulativeStaples": 291,
           "gain": 13,
@@ -1530,7 +1525,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 431,
+          "cumulativeCost": 415,
           "cumulativeGain": 293,
           "cumulativeStaples": 293,
           "gain": 2,
@@ -1545,7 +1540,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 436,
+          "cumulativeCost": 420,
           "cumulativeGain": 294,
           "cumulativeStaples": 294,
           "gain": 1,
@@ -1559,7 +1554,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 441,
+          "cumulativeCost": 425,
           "cumulativeGain": 295,
           "cumulativeStaples": 295,
           "gain": 1,
@@ -1573,7 +1568,7 @@
         },
         {
           "cost": 6,
-          "cumulativeCost": 447,
+          "cumulativeCost": 431,
           "cumulativeGain": 296,
           "cumulativeStaples": 296,
           "gain": 1,
@@ -1588,7 +1583,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 452,
+          "cumulativeCost": 436,
           "cumulativeGain": 297,
           "cumulativeStaples": 297,
           "gain": 1,
@@ -1603,7 +1598,7 @@
         },
         {
           "cost": 7,
-          "cumulativeCost": 459,
+          "cumulativeCost": 443,
           "cumulativeGain": 298,
           "cumulativeStaples": 298,
           "gain": 1,
@@ -1618,7 +1613,7 @@
         },
         {
           "cost": 8,
-          "cumulativeCost": 467,
+          "cumulativeCost": 451,
           "cumulativeGain": 299,
           "cumulativeStaples": 299,
           "gain": 1,
@@ -1632,7 +1627,7 @@
         },
         {
           "cost": 21,
-          "cumulativeCost": 488,
+          "cumulativeCost": 472,
           "cumulativeGain": 300,
           "cumulativeStaples": 300,
           "gain": 1,
@@ -1880,44 +1875,13 @@
           "step": 9
         },
         {
-          "cost": 3,
-          "cumulativeCost": 56,
-          "cumulativeGain": 28.8188,
-          "cumulativeStaples": 131,
-          "gain": 0.301,
-          "members": [
-            "cap.attack-taxes"
-          ],
-          "staplesUnlocked": [
-            "Ghostly Prison",
-            "Propaganda"
-          ],
-          "step": 10
-        },
-        {
-          "cost": 3,
-          "cumulativeCost": 59,
-          "cumulativeGain": 29.1015,
-          "cumulativeStaples": 133,
-          "gain": 0.2827,
-          "members": [
-            "cap.library-manipulation"
-          ],
-          "staplesUnlocked": [
-            "Ponder",
-            "Preordain"
-          ],
-          "step": 11
-        },
-        {
-          "cost": 47,
-          "cumulativeCost": 106,
-          "cumulativeGain": 33.431,
-          "cumulativeStaples": 162,
-          "gain": 4.3295,
+          "cost": 39,
+          "cumulativeCost": 92,
+          "cumulativeGain": 32.7148,
+          "cumulativeStaples": 157,
+          "gain": 4.197,
           "members": [
             "cap.characteristic-model",
-            "cap.closed-events-with-causes",
             "cap.leaves-battlefield-triggers",
             "cap.object-identity",
             "cap.sacrifice-self-mana-cost",
@@ -1950,18 +1914,17 @@
             "Stroke of Midnight",
             "Swan Song",
             "Tatyova, Benthic Druid",
-            "Teval, the Balanced Scale",
             "Tiamat",
             "Whirlwind of Thought",
             "Zulaport Cutthroat"
           ],
-          "step": 12
+          "step": 10
         },
         {
           "cost": 6,
-          "cumulativeCost": 112,
-          "cumulativeGain": 34.4444,
-          "cumulativeStaples": 168,
+          "cumulativeCost": 98,
+          "cumulativeGain": 33.7282,
+          "cumulativeStaples": 163,
           "gain": 1.0134,
           "members": [
             "cap.computed-amounts",
@@ -1975,13 +1938,13 @@
             "Goblin Electromancer",
             "Temur Battlecrier"
           ],
-          "step": 13
+          "step": 11
         },
         {
           "cost": 3,
-          "cumulativeCost": 115,
-          "cumulativeGain": 34.9837,
-          "cumulativeStaples": 171,
+          "cumulativeCost": 101,
+          "cumulativeGain": 34.2675,
+          "cumulativeStaples": 166,
           "gain": 0.5393,
           "members": [
             "cap.unless-pays-choices"
@@ -1991,13 +1954,13 @@
             "Rhystic Study",
             "Smothering Tithe"
           ],
-          "step": 14
+          "step": 12
         },
         {
           "cost": 2,
-          "cumulativeCost": 117,
-          "cumulativeGain": 35.2891,
-          "cumulativeStaples": 173,
+          "cumulativeCost": 103,
+          "cumulativeGain": 34.5729,
+          "cumulativeStaples": 168,
           "gain": 0.3054,
           "members": [
             "cap.deathtouch"
@@ -2006,13 +1969,29 @@
             "Baleful Strix",
             "Elas il-Kor, Sadistic Pilgrim"
           ],
-          "step": 15
+          "step": 13
         },
         {
           "cost": 3,
-          "cumulativeCost": 120,
-          "cumulativeGain": 35.6924,
-          "cumulativeStaples": 176,
+          "cumulativeCost": 106,
+          "cumulativeGain": 34.988,
+          "cumulativeStaples": 171,
+          "gain": 0.4152,
+          "members": [
+            "cap.library-manipulation"
+          ],
+          "staplesUnlocked": [
+            "Ponder",
+            "Preordain",
+            "Teval, the Balanced Scale"
+          ],
+          "step": 14
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 109,
+          "cumulativeGain": 35.3914,
+          "cumulativeStaples": 174,
           "gain": 0.4033,
           "members": [
             "cap.discard-effects",
@@ -2023,13 +2002,13 @@
             "Impact Tremors",
             "Windfall"
           ],
-          "step": 16
+          "step": 15
         },
         {
           "cost": 3,
-          "cumulativeCost": 123,
-          "cumulativeGain": 36.2228,
-          "cumulativeStaples": 180,
+          "cumulativeCost": 112,
+          "cumulativeGain": 35.9218,
+          "cumulativeStaples": 178,
           "gain": 0.5304,
           "members": [
             "cap.general-activated-abilities"
@@ -2040,13 +2019,13 @@
             "Syr Konrad, the Grim",
             "Tireless Provisioner"
           ],
-          "step": 17
+          "step": 16
         },
         {
           "cost": 2,
-          "cumulativeCost": 125,
-          "cumulativeGain": 36.4838,
-          "cumulativeStaples": 182,
+          "cumulativeCost": 114,
+          "cumulativeGain": 36.1828,
+          "cumulativeStaples": 180,
           "gain": 0.261,
           "members": [
             "cap.extra-land-drops"
@@ -2055,11 +2034,26 @@
             "Aesi, Tyrant of Gyre Strait",
             "Explore"
           ],
+          "step": 17
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 117,
+          "cumulativeGain": 36.4838,
+          "cumulativeStaples": 182,
+          "gain": 0.301,
+          "members": [
+            "cap.attack-taxes"
+          ],
+          "staplesUnlocked": [
+            "Ghostly Prison",
+            "Propaganda"
+          ],
           "step": 18
         },
         {
           "cost": 2,
-          "cumulativeCost": 127,
+          "cumulativeCost": 119,
           "cumulativeGain": 36.6505,
           "cumulativeStaples": 183,
           "gain": 0.1667,
@@ -2073,7 +2067,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 132,
+          "cumulativeCost": 124,
           "cumulativeGain": 37.0649,
           "cumulativeStaples": 186,
           "gain": 0.4144,
@@ -2090,7 +2084,7 @@
         },
         {
           "cost": 12,
-          "cumulativeCost": 144,
+          "cumulativeCost": 136,
           "cumulativeGain": 38.0645,
           "cumulativeStaples": 193,
           "gain": 0.9996,
@@ -2112,7 +2106,7 @@
         },
         {
           "cost": 27,
-          "cumulativeCost": 171,
+          "cumulativeCost": 163,
           "cumulativeGain": 40.1959,
           "cumulativeStaples": 208,
           "gain": 2.1314,
@@ -2144,7 +2138,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 174,
+          "cumulativeCost": 166,
           "cumulativeGain": 40.7951,
           "cumulativeStaples": 212,
           "gain": 0.5993,
@@ -2161,7 +2155,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 177,
+          "cumulativeCost": 169,
           "cumulativeGain": 41.3335,
           "cumulativeStaples": 216,
           "gain": 0.5384,
@@ -2178,7 +2172,7 @@
         },
         {
           "cost": 7,
-          "cumulativeCost": 184,
+          "cumulativeCost": 176,
           "cumulativeGain": 42.5756,
           "cumulativeStaples": 225,
           "gain": 1.2421,
@@ -2201,7 +2195,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 186,
+          "cumulativeCost": 178,
           "cumulativeGain": 42.925,
           "cumulativeStaples": 227,
           "gain": 0.3494,
@@ -2216,7 +2210,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 189,
+          "cumulativeCost": 181,
           "cumulativeGain": 43.3788,
           "cumulativeStaples": 230,
           "gain": 0.4538,
@@ -2232,7 +2226,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 191,
+          "cumulativeCost": 183,
           "cumulativeGain": 43.6293,
           "cumulativeStaples": 232,
           "gain": 0.2505,
@@ -2247,7 +2241,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 196,
+          "cumulativeCost": 188,
           "cumulativeGain": 44.2041,
           "cumulativeStaples": 236,
           "gain": 0.5748,
@@ -2265,7 +2259,7 @@
         },
         {
           "cost": 8,
-          "cumulativeCost": 204,
+          "cumulativeCost": 196,
           "cumulativeGain": 45.0481,
           "cumulativeStaples": 240,
           "gain": 0.844,
@@ -2283,7 +2277,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 207,
+          "cumulativeCost": 199,
           "cumulativeGain": 45.3352,
           "cumulativeStaples": 242,
           "gain": 0.2871,
@@ -2298,7 +2292,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 210,
+          "cumulativeCost": 202,
           "cumulativeGain": 45.6039,
           "cumulativeStaples": 244,
           "gain": 0.2687,
@@ -2313,7 +2307,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 213,
+          "cumulativeCost": 205,
           "cumulativeGain": 45.8689,
           "cumulativeStaples": 246,
           "gain": 0.265,
@@ -2328,7 +2322,7 @@
         },
         {
           "cost": 11,
-          "cumulativeCost": 224,
+          "cumulativeCost": 216,
           "cumulativeGain": 46.8323,
           "cumulativeStaples": 253,
           "gain": 0.9634,
@@ -2349,7 +2343,7 @@
         },
         {
           "cost": 7,
-          "cumulativeCost": 231,
+          "cumulativeCost": 223,
           "cumulativeGain": 47.439,
           "cumulativeStaples": 257,
           "gain": 0.6067,
@@ -2367,7 +2361,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 233,
+          "cumulativeCost": 225,
           "cumulativeGain": 47.5853,
           "cumulativeStaples": 258,
           "gain": 0.1464,
@@ -2381,7 +2375,7 @@
         },
         {
           "cost": 11,
-          "cumulativeCost": 244,
+          "cumulativeCost": 236,
           "cumulativeGain": 48.3261,
           "cumulativeStaples": 263,
           "gain": 0.7407,
@@ -2400,7 +2394,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 246,
+          "cumulativeCost": 238,
           "cumulativeGain": 48.4571,
           "cumulativeStaples": 264,
           "gain": 0.1311,
@@ -2414,7 +2408,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 251,
+          "cumulativeCost": 243,
           "cumulativeGain": 48.7804,
           "cumulativeStaples": 266,
           "gain": 0.3233,
@@ -2429,7 +2423,7 @@
         },
         {
           "cost": 26,
-          "cumulativeCost": 277,
+          "cumulativeCost": 269,
           "cumulativeGain": 50.2755,
           "cumulativeStaples": 276,
           "gain": 1.4951,
@@ -2454,7 +2448,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 280,
+          "cumulativeCost": 272,
           "cumulativeGain": 50.5608,
           "cumulativeStaples": 278,
           "gain": 0.2853,
@@ -2469,7 +2463,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 285,
+          "cumulativeCost": 277,
           "cumulativeGain": 50.8478,
           "cumulativeStaples": 280,
           "gain": 0.287,
@@ -2484,7 +2478,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 288,
+          "cumulativeCost": 280,
           "cumulativeGain": 51.0171,
           "cumulativeStaples": 281,
           "gain": 0.1693,
@@ -2498,7 +2492,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 293,
+          "cumulativeCost": 285,
           "cumulativeGain": 51.2868,
           "cumulativeStaples": 283,
           "gain": 0.2696,
@@ -2513,7 +2507,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 298,
+          "cumulativeCost": 290,
           "cumulativeGain": 51.5474,
           "cumulativeStaples": 285,
           "gain": 0.2606,
@@ -2529,7 +2523,7 @@
         },
         {
           "cost": 8,
-          "cumulativeCost": 306,
+          "cumulativeCost": 298,
           "cumulativeGain": 51.9531,
           "cumulativeStaples": 288,
           "gain": 0.4057,
@@ -2545,7 +2539,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 309,
+          "cumulativeCost": 301,
           "cumulativeGain": 52.0825,
           "cumulativeStaples": 289,
           "gain": 0.1294,
@@ -2559,7 +2553,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 312,
+          "cumulativeCost": 304,
           "cumulativeGain": 52.2102,
           "cumulativeStaples": 290,
           "gain": 0.1277,
@@ -2573,7 +2567,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 315,
+          "cumulativeCost": 307,
           "cumulativeGain": 52.3361,
           "cumulativeStaples": 291,
           "gain": 0.1259,
@@ -2587,7 +2581,7 @@
         },
         {
           "cost": 8,
-          "cumulativeCost": 323,
+          "cumulativeCost": 315,
           "cumulativeGain": 52.5871,
           "cumulativeStaples": 293,
           "gain": 0.251,
@@ -2603,7 +2597,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 328,
+          "cumulativeCost": 320,
           "cumulativeGain": 52.7179,
           "cumulativeStaples": 294,
           "gain": 0.1308,
@@ -2617,7 +2611,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 333,
+          "cumulativeCost": 325,
           "cumulativeGain": 52.8439,
           "cumulativeStaples": 295,
           "gain": 0.126,
@@ -2631,7 +2625,7 @@
         },
         {
           "cost": 7,
-          "cumulativeCost": 340,
+          "cumulativeCost": 332,
           "cumulativeGain": 52.9972,
           "cumulativeStaples": 296,
           "gain": 0.1533,
@@ -2646,7 +2640,7 @@
         },
         {
           "cost": 6,
-          "cumulativeCost": 346,
+          "cumulativeCost": 338,
           "cumulativeGain": 53.1256,
           "cumulativeStaples": 297,
           "gain": 0.1284,
@@ -2661,7 +2655,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 351,
+          "cumulativeCost": 343,
           "cumulativeGain": 53.2911,
           "cumulativeStaples": 298,
           "gain": 0.1654,
@@ -2676,7 +2670,7 @@
         },
         {
           "cost": 8,
-          "cumulativeCost": 359,
+          "cumulativeCost": 351,
           "cumulativeGain": 53.4163,
           "cumulativeStaples": 299,
           "gain": 0.1253,
@@ -2690,7 +2684,7 @@
         },
         {
           "cost": 13,
-          "cumulativeCost": 372,
+          "cumulativeCost": 364,
           "cumulativeGain": 53.5531,
           "cumulativeStaples": 300,
           "gain": 0.1367,
@@ -2939,29 +2933,13 @@
           "step": 9
         },
         {
-          "cost": 3,
-          "cumulativeCost": 57,
-          "cumulativeGain": 132,
-          "cumulativeStaples": 132,
-          "gain": 2,
-          "members": [
-            "cap.library-manipulation"
-          ],
-          "staplesUnlocked": [
-            "Ponder",
-            "Preordain"
-          ],
-          "step": 10
-        },
-        {
-          "cost": 47,
-          "cumulativeCost": 104,
-          "cumulativeGain": 161,
-          "cumulativeStaples": 161,
-          "gain": 29,
+          "cost": 39,
+          "cumulativeCost": 93,
+          "cumulativeGain": 158,
+          "cumulativeStaples": 158,
+          "gain": 28,
           "members": [
             "cap.characteristic-model",
-            "cap.closed-events-with-causes",
             "cap.leaves-battlefield-triggers",
             "cap.object-identity",
             "cap.sacrifice-self-mana-cost",
@@ -2994,18 +2972,17 @@
             "Stroke of Midnight",
             "Swan Song",
             "Tatyova, Benthic Druid",
-            "Teval, the Balanced Scale",
             "Tiamat",
             "Whirlwind of Thought",
             "Zulaport Cutthroat"
           ],
-          "step": 11
+          "step": 10
         },
         {
           "cost": 1,
-          "cumulativeCost": 105,
-          "cumulativeGain": 162,
-          "cumulativeStaples": 162,
+          "cumulativeCost": 94,
+          "cumulativeGain": 159,
+          "cumulativeStaples": 159,
           "gain": 1,
           "members": [
             "cap.player-group-scopes"
@@ -3013,13 +2990,13 @@
           "staplesUnlocked": [
             "Impact Tremors"
           ],
-          "step": 12
+          "step": 11
         },
         {
           "cost": 2,
-          "cumulativeCost": 107,
-          "cumulativeGain": 164,
-          "cumulativeStaples": 164,
+          "cumulativeCost": 96,
+          "cumulativeGain": 161,
+          "cumulativeStaples": 161,
           "gain": 2,
           "members": [
             "cap.deathtouch"
@@ -3028,13 +3005,13 @@
             "Baleful Strix",
             "Elas il-Kor, Sadistic Pilgrim"
           ],
-          "step": 13
+          "step": 12
         },
         {
           "cost": 2,
-          "cumulativeCost": 109,
-          "cumulativeGain": 166,
-          "cumulativeStaples": 166,
+          "cumulativeCost": 98,
+          "cumulativeGain": 163,
+          "cumulativeStaples": 163,
           "gain": 2,
           "members": [
             "cap.extra-land-drops"
@@ -3043,11 +3020,27 @@
             "Aesi, Tyrant of Gyre Strait",
             "Explore"
           ],
+          "step": 13
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 101,
+          "cumulativeGain": 166,
+          "cumulativeStaples": 166,
+          "gain": 3,
+          "members": [
+            "cap.library-manipulation"
+          ],
+          "staplesUnlocked": [
+            "Ponder",
+            "Preordain",
+            "Teval, the Balanced Scale"
+          ],
           "step": 14
         },
         {
           "cost": 3,
-          "cumulativeCost": 112,
+          "cumulativeCost": 104,
           "cumulativeGain": 169,
           "cumulativeStaples": 169,
           "gain": 3,
@@ -3063,7 +3056,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 114,
+          "cumulativeCost": 106,
           "cumulativeGain": 171,
           "cumulativeStaples": 171,
           "gain": 2,
@@ -3078,7 +3071,7 @@
         },
         {
           "cost": 6,
-          "cumulativeCost": 120,
+          "cumulativeCost": 112,
           "cumulativeGain": 177,
           "cumulativeStaples": 177,
           "gain": 6,
@@ -3098,7 +3091,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 122,
+          "cumulativeCost": 114,
           "cumulativeGain": 179,
           "cumulativeStaples": 179,
           "gain": 2,
@@ -3113,7 +3106,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 125,
+          "cumulativeCost": 117,
           "cumulativeGain": 182,
           "cumulativeStaples": 182,
           "gain": 3,
@@ -3129,7 +3122,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 130,
+          "cumulativeCost": 122,
           "cumulativeGain": 185,
           "cumulativeStaples": 185,
           "gain": 3,
@@ -3146,7 +3139,7 @@
         },
         {
           "cost": 12,
-          "cumulativeCost": 142,
+          "cumulativeCost": 134,
           "cumulativeGain": 192,
           "cumulativeStaples": 192,
           "gain": 7,
@@ -3168,7 +3161,7 @@
         },
         {
           "cost": 7,
-          "cumulativeCost": 149,
+          "cumulativeCost": 141,
           "cumulativeGain": 196,
           "cumulativeStaples": 196,
           "gain": 4,
@@ -3186,7 +3179,7 @@
         },
         {
           "cost": 27,
-          "cumulativeCost": 176,
+          "cumulativeCost": 168,
           "cumulativeGain": 212,
           "cumulativeStaples": 212,
           "gain": 16,
@@ -3219,7 +3212,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 179,
+          "cumulativeCost": 171,
           "cumulativeGain": 219,
           "cumulativeStaples": 219,
           "gain": 7,
@@ -3239,7 +3232,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 182,
+          "cumulativeCost": 174,
           "cumulativeGain": 224,
           "cumulativeStaples": 224,
           "gain": 5,
@@ -3257,7 +3250,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 184,
+          "cumulativeCost": 176,
           "cumulativeGain": 226,
           "cumulativeStaples": 226,
           "gain": 2,
@@ -3272,7 +3265,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 186,
+          "cumulativeCost": 178,
           "cumulativeGain": 228,
           "cumulativeStaples": 228,
           "gain": 2,
@@ -3287,7 +3280,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 189,
+          "cumulativeCost": 181,
           "cumulativeGain": 231,
           "cumulativeStaples": 231,
           "gain": 3,
@@ -3303,7 +3296,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 194,
+          "cumulativeCost": 186,
           "cumulativeGain": 235,
           "cumulativeStaples": 235,
           "gain": 4,
@@ -3321,7 +3314,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 197,
+          "cumulativeCost": 189,
           "cumulativeGain": 237,
           "cumulativeStaples": 237,
           "gain": 2,
@@ -3336,7 +3329,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 200,
+          "cumulativeCost": 192,
           "cumulativeGain": 239,
           "cumulativeStaples": 239,
           "gain": 2,
@@ -3351,7 +3344,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 203,
+          "cumulativeCost": 195,
           "cumulativeGain": 241,
           "cumulativeStaples": 241,
           "gain": 2,
@@ -3366,7 +3359,7 @@
         },
         {
           "cost": 11,
-          "cumulativeCost": 214,
+          "cumulativeCost": 206,
           "cumulativeGain": 248,
           "cumulativeStaples": 248,
           "gain": 7,
@@ -3387,7 +3380,7 @@
         },
         {
           "cost": 7,
-          "cumulativeCost": 221,
+          "cumulativeCost": 213,
           "cumulativeGain": 252,
           "cumulativeStaples": 252,
           "gain": 4,
@@ -3405,7 +3398,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 223,
+          "cumulativeCost": 215,
           "cumulativeGain": 253,
           "cumulativeStaples": 253,
           "gain": 1,
@@ -3419,7 +3412,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 225,
+          "cumulativeCost": 217,
           "cumulativeGain": 254,
           "cumulativeStaples": 254,
           "gain": 1,
@@ -3433,7 +3426,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 227,
+          "cumulativeCost": 219,
           "cumulativeGain": 255,
           "cumulativeStaples": 255,
           "gain": 1,
@@ -3447,7 +3440,7 @@
         },
         {
           "cost": 8,
-          "cumulativeCost": 235,
+          "cumulativeCost": 227,
           "cumulativeGain": 259,
           "cumulativeStaples": 259,
           "gain": 4,
@@ -3465,7 +3458,7 @@
         },
         {
           "cost": 11,
-          "cumulativeCost": 246,
+          "cumulativeCost": 238,
           "cumulativeGain": 264,
           "cumulativeStaples": 264,
           "gain": 5,
@@ -3484,7 +3477,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 251,
+          "cumulativeCost": 243,
           "cumulativeGain": 266,
           "cumulativeStaples": 266,
           "gain": 2,
@@ -3499,7 +3492,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 256,
+          "cumulativeCost": 248,
           "cumulativeGain": 268,
           "cumulativeStaples": 268,
           "gain": 2,
@@ -3515,7 +3508,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 261,
+          "cumulativeCost": 253,
           "cumulativeGain": 270,
           "cumulativeStaples": 270,
           "gain": 2,
@@ -3530,7 +3523,7 @@
         },
         {
           "cost": 26,
-          "cumulativeCost": 287,
+          "cumulativeCost": 279,
           "cumulativeGain": 280,
           "cumulativeStaples": 280,
           "gain": 10,
@@ -3555,7 +3548,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 290,
+          "cumulativeCost": 282,
           "cumulativeGain": 282,
           "cumulativeStaples": 282,
           "gain": 2,
@@ -3570,7 +3563,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 295,
+          "cumulativeCost": 287,
           "cumulativeGain": 284,
           "cumulativeStaples": 284,
           "gain": 2,
@@ -3585,7 +3578,7 @@
         },
         {
           "cost": 11,
-          "cumulativeCost": 306,
+          "cumulativeCost": 298,
           "cumulativeGain": 288,
           "cumulativeStaples": 288,
           "gain": 4,
@@ -3603,7 +3596,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 309,
+          "cumulativeCost": 301,
           "cumulativeGain": 289,
           "cumulativeStaples": 289,
           "gain": 1,
@@ -3617,7 +3610,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 312,
+          "cumulativeCost": 304,
           "cumulativeGain": 290,
           "cumulativeStaples": 290,
           "gain": 1,
@@ -3631,7 +3624,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 315,
+          "cumulativeCost": 307,
           "cumulativeGain": 291,
           "cumulativeStaples": 291,
           "gain": 1,
@@ -3645,7 +3638,7 @@
         },
         {
           "cost": 8,
-          "cumulativeCost": 323,
+          "cumulativeCost": 315,
           "cumulativeGain": 293,
           "cumulativeStaples": 293,
           "gain": 2,
@@ -3661,7 +3654,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 328,
+          "cumulativeCost": 320,
           "cumulativeGain": 294,
           "cumulativeStaples": 294,
           "gain": 1,
@@ -3675,7 +3668,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 333,
+          "cumulativeCost": 325,
           "cumulativeGain": 295,
           "cumulativeStaples": 295,
           "gain": 1,
@@ -3689,7 +3682,7 @@
         },
         {
           "cost": 6,
-          "cumulativeCost": 339,
+          "cumulativeCost": 331,
           "cumulativeGain": 296,
           "cumulativeStaples": 296,
           "gain": 1,
@@ -3704,7 +3697,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 344,
+          "cumulativeCost": 336,
           "cumulativeGain": 297,
           "cumulativeStaples": 297,
           "gain": 1,
@@ -3719,7 +3712,7 @@
         },
         {
           "cost": 7,
-          "cumulativeCost": 351,
+          "cumulativeCost": 343,
           "cumulativeGain": 298,
           "cumulativeStaples": 298,
           "gain": 1,
@@ -3734,7 +3727,7 @@
         },
         {
           "cost": 8,
-          "cumulativeCost": 359,
+          "cumulativeCost": 351,
           "cumulativeGain": 299,
           "cumulativeStaples": 299,
           "gain": 1,
@@ -3748,7 +3741,7 @@
         },
         {
           "cost": 13,
-          "cumulativeCost": 372,
+          "cumulativeCost": 364,
           "cumulativeGain": 300,
           "cumulativeStaples": 300,
           "gain": 1,

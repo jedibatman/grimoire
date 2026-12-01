@@ -33,6 +33,7 @@ public sealed class SetupTests
 
         game = TestGames.ApplyAll(game, TestGames.Action("mulligan", "p1", "mulligan"));
         Assert.Equal(MulliganDeclaration.Mulligan, game.Setup.MulliganDeclarations["p1"]);
+        Assert.Equal((GameEventTypes.MulliganDeclared, "p1"), (game.Events[^1].Type, game.Events[^1].PlayerId));
         Assert.Equal(0, game.Setup.MulligansTaken["p1"]);
         Assert.Equal(originalHandIds, game.Players["p1"].Zones.Hand.Select(static card => card.Id));
         Assert.Empty(LegalActionIds(game, "p1"));
@@ -64,6 +65,7 @@ public sealed class SetupTests
 
         game = AssertSuccess(ApplyLegal(game, "p1", "bottom_hand", ("object_ids", TextList(bottomObject.Id))));
         Assert.Equal(6, game.Players["p1"].Zones.Hand.Length);
+        Assert.Equal((GameEventTypes.OpeningHandBottomed, "p1"), (game.Events[^1].Type, game.Events[^1].PlayerId));
         Assert.Equal(bottomObject.Id, game.Players["p1"].Zones.Library[^1].Id);
 
         AssertFails(
@@ -74,7 +76,7 @@ public sealed class SetupTests
         Assert.Equal(SetupPhase.Complete, game.Setup.Phase);
 
         var designationId = game.Players["p1"].Zones.Command[0].CommanderDesignationId!;
-        game = AssertSuccess(game.IncrementCommanderTax(designationId));
+        game = AssertSuccess(game.IncrementCommanderTax(designationId, EventCause.Cost("p1", game.Players["p1"].Zones.Command[0], null)));
         Assert.Equal(2, game.Commander.Tax[designationId]);
     }
 
@@ -87,7 +89,7 @@ public sealed class SetupTests
         Assert.Equal(SetupPhase.Complete, game.Setup.Phase);
         Assert.Equal(["p1", "p2", "p3", "p4"], game.Setup.KeptPlayerIds);
         Assert.Empty(game.Setup.MulliganDeclarations);
-        Assert.Equal(["opening_hand_kept", "opening_hand_kept", "opening_hand_kept", "opening_hand_kept"], game.Events.Skip(1).Select(static e => e.Type));
+        Assert.Equal([GameEventTypes.OpeningHandKept, GameEventTypes.OpeningHandKept, GameEventTypes.OpeningHandKept, GameEventTypes.OpeningHandKept], game.Events.Skip(1).Select(static e => e.Type));
     }
 
     [Fact]
@@ -142,7 +144,7 @@ public sealed class SetupTests
         Assert.Equal(10, zones.Library.Length + zones.Hand.Length);
         Assert.Equal(game.StateHash, again.StateHash);
 
-        var taken = Assert.Single(game.Events, static e => e.Type == "mulligan_taken");
+        var taken = Assert.Single(game.Events, static e => e.Type == GameEventTypes.MulliganTaken);
         Assert.Equal(RulesValue.Map([("mulligans_taken", 1L), ("bottom_count", 0L)]), taken.Details);
     }
 

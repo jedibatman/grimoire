@@ -8,11 +8,13 @@ using Grimoire.GameRules.Tests.Support;
 namespace Grimoire.GameRules.Tests.CodeSets;
 
 /// <summary>
-/// Both directions of the closed-set check for rules errors, capability-schema errors, deferral
-/// reasons, capability unsupported reasons, and scenario failure codes. Every code has an emission site in the library and
-/// a test that asserts it by its constant. Nothing the library emits is outside its set: the library
-/// spells a code's text only in its set's file, a code sink never takes a string literal, and every
-/// rules error and deferral reason seen while probing seeded walks is in its set. That each set's
+/// Both directions of the closed-set check for the eight sets of <see cref="CodeSetCatalog"/>: rules
+/// errors, capability-schema errors, deferral reasons, capability unsupported reasons, scenario
+/// failure codes, the compiler's reason and tier-reason codes, and game event types. Every code has
+/// an emission site in the library and a test that asserts it by its constant. Nothing the library
+/// emits is outside its set: the library spells a code's text only in its set's file, a code sink
+/// never takes a string literal, an event type reaches an event only as one constant of its set,
+/// and every rules error and deferral reason seen while probing seeded walks is in its set. That each set's
 /// constants equal its <c>All</c> is checked by <c>FoundationRecordTests</c>.
 /// </summary>
 public sealed class CodeSetClosureTests(ITestOutputHelper output)
@@ -24,6 +26,7 @@ public sealed class CodeSetClosureTests(ITestOutputHelper output)
     private static readonly ImmutableArray<(string File, string Text, string Meaning)> CoincidentLiterals =
     [
         ("Engine/GameState.StateBasedActions.cs", "player_lost", "the loss reason for a player at zero life"),
+        ("Engine/GameState.ResolutionEffects.cs", "life_gained", "the details key for the life an exile or sweeper effect gained"),
     ];
 
     [Fact]
@@ -91,6 +94,24 @@ public sealed class CodeSetClosureTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void EventTypesReachEventsOnlyAsOneConstantOfTheirSet()
+    {
+        var sinks = CodeSetSources.LibraryFiles
+            .SelectMany(static file => CodeSinks.Find(file).Select(sink => (File: file, Sink: sink)))
+            .ToImmutableArray();
+
+        var appends = sinks.Where(static entry => entry.Sink.Kind == "AppendEvent").ToImmutableArray();
+        Assert.NotEmpty(appends);
+        var loose = appends.Where(static entry => !CodeSinks.IsOneConstantOf(entry.File, entry.Sink.Argument, CodeSetCatalog.EventTypes));
+        Assert.True(!loose.Any(), "AppendEvent given something other than one GameEventTypes constant: " + string.Join(", ", loose.Select(static entry => $"{entry.Sink.File}:{entry.Sink.Line}")));
+
+        // GameEvent.Create is reached only through AppendEvent, which the check above holds.
+        Assert.Equal(
+            ["Engine/GameState.cs"],
+            sinks.Where(static entry => entry.Sink.Kind == "EventCreate").Select(static entry => entry.Sink.File).ToArray());
+    }
+
+    [Fact]
     public void TheSourceChecksSeeConstantsAliasesStaticImportsLiteralsAndSinks()
     {
         const string Probe = """
@@ -105,6 +126,11 @@ public sealed class CodeSetClosureTests(ITestOutputHelper output)
             Deferred(item, "draw_cards", DeferredEffectReasons.PlayerMissing, details);
             capability with { UnsupportedReasons = ["made_up"], Name = "kept" };
             return new ScenarioError("made_up_failure") { RulesError = created.Error };
+            internal GameState AppendEvent(string type, string? playerId) => this;
+            game.AppendEvent("made_up_event", null).AppendEvent(Alias, null).AppendEvent(GameEventTypes.CardDrawn, null);
+            game.AppendEvent(flag ? GameEventTypes.LifeLost : GameEventTypes.LifeGained, null);
+            var created = GameEvent.Create(0, "made_up_event", null);
+            return AppendEvent("made_up_event", null);
             """;
         var file = new SourceFile("Probe.cs", Probe);
 
@@ -112,11 +138,16 @@ public sealed class CodeSetClosureTests(ITestOutputHelper output)
         Assert.Equal(["PlayerMissing", "XValueMissing"], CodeSetSources.ConstantsNamed(Probe, CodeSetCatalog.DeferredReasons));
         Assert.Contains(CodeSetSources.Tokens(Probe), static token => token is { Kind: CodeTokenKind.Literal, Text: "verbatim_code", Line: 7 });
         Assert.Equal(
-            ["Deferred:8", "Failure:7", "RulesError:7", "ScenarioError:11", "UnsupportedReasons:10"],
+            ["AppendEvent:13", "AppendEvent:16", "Deferred:8", "EventCreate:15", "Failure:7", "RulesError:7", "ScenarioError:11", "UnsupportedReasons:10"],
             CodeSinks.Find(file)
                 .Where(static sink => sink.Argument.Any(static token => token.Kind == CodeTokenKind.Literal))
                 .Select(static sink => sink.Kind + ":" + sink.Line.ToString(CultureInfo.InvariantCulture))
                 .Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["13:made_up_event", "13:Alias", "14:flag", "16:made_up_event"],
+            CodeSinks.Find(file)
+                .Where(sink => sink.Kind == "AppendEvent" && !CodeSinks.IsOneConstantOf(file, sink.Argument, CodeSetCatalog.EventTypes))
+                .Select(static sink => sink.Line.ToString(CultureInfo.InvariantCulture) + ":" + sink.Argument[0].Text));
     }
 
     [Fact]
@@ -141,7 +172,7 @@ public sealed class CodeSetClosureTests(ITestOutputHelper output)
             }
 
             reasons.UnionWith(game.Events
-                .Where(static gameEvent => gameEvent.Type is "capability_effect_deferred" or "state_based_action_deferred")
+                .Where(static gameEvent => gameEvent.Type == GameEventTypes.CapabilityEffectDeferred)
                 .Select(static gameEvent => gameEvent.Details.Entries.TryGetValue("reason", out var reason) && reason is RulesText text ? text.Value : "(none)"));
         }
 
@@ -219,13 +250,14 @@ internal sealed record CodeSink(string File, int Line, string Kind, ImmutableArr
 /// <summary>
 /// Finds the library's code sinks: a rules error's code (<c>new RulesError</c> and the internal
 /// <c>RulesResult.Failure</c> overload), a schema error's code, a deferral's reason, a capability's
-/// unsupported reasons (<c>Unsupported(snapshot, reasons)</c> and <c>UnsupportedReasons =</c>), and
-/// a scenario failure's code (<c>new ScenarioError</c>).
+/// unsupported reasons (<c>Unsupported(snapshot, reasons)</c> and <c>UnsupportedReasons =</c>),
+/// a scenario failure's code (<c>new ScenarioError</c>), and an event's type (an
+/// <c>AppendEvent</c> call, whose declaration is skipped, and <c>GameEvent.Create</c>).
 /// </summary>
 internal static class CodeSinks
 {
     public static ImmutableArray<string> Kinds { get; } =
-        ["RulesError", "Failure", "CapabilitySchemaError", "Deferred", "Unsupported", "UnsupportedReasons", "ScenarioError"];
+        ["RulesError", "Failure", "CapabilitySchemaError", "Deferred", "Unsupported", "UnsupportedReasons", "ScenarioError", "AppendEvent", "EventCreate"];
 
     public static IEnumerable<CodeSink> Find(SourceFile file)
     {
@@ -277,6 +309,19 @@ internal static class CodeSinks
             return Punctuation(open, "(") ? ("Failure", open, 0) : (null, 0, 0);
         }
 
+        // A call, not the declaration: only a declaration's parentheses open with a parameter type and
+        // name, two identifiers in a row. A keyword before the name, as in `return AppendEvent(`, is a call.
+        if (Identifier(index, "AppendEvent") && Punctuation(index + 1, "(") &&
+            !(index + 3 < tokens.Length && tokens[index + 2].Kind == CodeTokenKind.Identifier && tokens[index + 3].Kind == CodeTokenKind.Identifier))
+        {
+            return ("AppendEvent", index + 1, 0);
+        }
+
+        if (Identifier(index, "GameEvent") && Punctuation(index + 1, ".") && Identifier(index + 2, "Create") && Punctuation(index + 3, "("))
+        {
+            return ("EventCreate", index + 3, 1);
+        }
+
         if (Identifier(index, "Deferred") && Punctuation(index + 1, "("))
         {
             return ("Deferred", index + 1, 2);
@@ -290,6 +335,22 @@ internal static class CodeSinks
         return Identifier(index, "UnsupportedReasons") && Punctuation(index + 1, "=") && !Punctuation(index + 2, "=")
             ? ("UnsupportedReasons", index + 2, 0)
             : (null, 0, 0);
+    }
+
+    /// <summary>
+    /// True when <paramref name="argument"/> is exactly one constant of <paramref name="set"/>:
+    /// <c>Set.Constant</c>, or a bare constant name in a file with a <c>using static</c> of the set.
+    /// </summary>
+    public static bool IsOneConstantOf(SourceFile file, ImmutableArray<CodeToken> argument, CodeSet set)
+    {
+        if (argument is [{ Kind: CodeTokenKind.Identifier } holder, { Kind: CodeTokenKind.Punctuation, Text: "." }, { Kind: CodeTokenKind.Identifier } constant])
+        {
+            return holder.Text == set.Name && set.Constants.ContainsKey(constant.Text);
+        }
+
+        return argument is [{ Kind: CodeTokenKind.Identifier } bare] &&
+            set.Constants.ContainsKey(bare.Text) &&
+            file.Text.Contains($"using static {set.Holder.FullName};", StringComparison.Ordinal);
     }
 
     /// <summary>The index after a balanced <c>&lt;...&gt;</c> at <paramref name="index"/>, or <paramref name="index"/> when there is none.</summary>

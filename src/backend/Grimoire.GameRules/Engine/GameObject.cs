@@ -36,6 +36,9 @@ public sealed record GameObject : ICanonicalRecord
 
     public long Damage { get; internal init; }
 
+    /// <summary>The cause of the most recent damage marked on the object; cleared with the damage or when it changes zones.</summary>
+    public EventCause? DamageCause { get; internal init; }
+
     public ObjectCharacteristics Characteristics { get; internal init; } = new();
 
     void ICanonicalRecord.WriteCanonical(CanonicalWriter writer) => writer.BeginObject()
@@ -50,6 +53,7 @@ public sealed record GameObject : ICanonicalRecord
         .Field("tapped", Tapped)
         .Field("summoningSick", SummoningSick)
         .Field("damage", Damage)
+        .Field("damageCause", DamageCause)
         .Field("characteristics", Characteristics)
         .EndObject();
 }

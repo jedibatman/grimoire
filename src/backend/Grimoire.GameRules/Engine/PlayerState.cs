@@ -16,6 +16,9 @@ public sealed record PlayerState : ICanonicalRecord
 
     public long Life { get; internal init; }
 
+    /// <summary>The cause of the player's most recent life loss, including a life payment.</summary>
+    public EventCause? LifeLossCause { get; internal init; }
+
     public bool HasLost { get; internal init; }
 
     public PlayerZones Zones { get; internal init; } = new();
@@ -24,6 +27,7 @@ public sealed record PlayerState : ICanonicalRecord
         .Field("id", Id)
         .Field("seatIndex", SeatIndex)
         .Field("life", Life)
+        .Field("lifeLossCause", LifeLossCause)
         .Field("hasLost", HasLost)
         .Field("zones", Zones)
         .EndObject();

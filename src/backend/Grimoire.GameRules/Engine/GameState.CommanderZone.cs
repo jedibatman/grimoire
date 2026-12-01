@@ -79,11 +79,12 @@ public sealed partial record GameState
                 Tapped = false,
                 SummoningSick = false,
             };
-            game = game.WithPlayer(owner with { Zones = owner.Zones with { Command = owner.Zones.Command.Add(returned) } });
+            game = game.WithPlayer(owner with { Zones = owner.Zones with { Command = owner.Zones.Command.Add(returned) } })
+                .RecordZoneChange(card, Zone.Command, ZoneChangeReason.ReturnedToCommandZone, EventCause.PlayerAction(playerId, card));
         }
 
         return RulesResult.Success(game.AppendEvent(
-            "commander_zone_chosen",
+            GameEventTypes.CommanderZoneChosen,
             playerId,
             card.Id,
             destination == CommandDestination ? Zone.Command : Zone.Graveyard,
@@ -92,7 +93,8 @@ public sealed partial record GameState
                 ("card_id", card.CardId),
                 ("commander_designation_id", next.CommanderDesignationId),
                 ("destination", destination),
-            ])));
+            ]),
+            EventCause.PlayerAction(playerId, card)));
     }
 
     /// <summary>The owner, when the choice's commander is still in that owner's graveyard; otherwise null.</summary>

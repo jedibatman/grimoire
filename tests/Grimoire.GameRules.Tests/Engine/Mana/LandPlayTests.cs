@@ -53,7 +53,7 @@ public sealed class LandPlayTests
         Assert.Empty(game.Stack);
         Assert.Empty(game.Players["p3"].Zones.Graveyard);
         Assert.Empty(game.Players["p3"].Zones.Exile);
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
     }
 
     [Fact]
@@ -68,6 +68,8 @@ public sealed class LandPlayTests
 
         var land = Assert.Single(game.Players["p1"].Zones.Battlefield);
         Assert.Equal(("p1:hand:0", true), (land.Id, land.Tapped));
+        var played = Assert.Single(EventsOfType(game, GameEventTypes.LandPlayed));
+        Assert.Equal(("p1", "p1:hand:0", Zone.Battlefield), (played.PlayerId, played.ObjectId, played.Zone));
         Assert.Equal(["pass_priority"], LegalActionIds(game, "p1"));
         AssertFails(RulesErrorCodes.ObjectTapped, ActivateMana(game, "p1", "p1:hand:0", 0));
     }
@@ -91,7 +93,7 @@ public sealed class LandPlayTests
         Assert.True(land.Characteristics.IsLand);
         Assert.Equal([new EntersTappedEffect()], land.Characteristics.Effects);
         Assert.DoesNotContain(RulesEngine.LegalActions(game, "p1", Viewer.Seat("p1")), static action => action.Type == ActionTypes.ActivateManaAbility);
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
         AssertFails(RulesErrorCodes.ObjectTapped, ActivateMana(game, "p1", land.Id, 0));
 
         game = EditZone(game, "p1", Zone.Battlefield, static card => card with { Tapped = false });
@@ -159,7 +161,7 @@ public sealed class LandPlayTests
         var land = Played(game, "glacial-fortress");
         Assert.True(land.Tapped);
         Assert.Equal(["Plains", "Island"], Assert.IsType<EntersTappedUnlessControllerControlsLandSubtypeEffect>(Assert.Single(land.Characteristics.Effects)).LandSubtypes);
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
         Assert.DoesNotContain("activate_mana:" + land.Id + ":0", LegalActionIds(game, "p1"));
         AssertFails(RulesErrorCodes.ObjectTapped, ActivateMana(game, "p1", land.Id, 0));
     }
@@ -182,7 +184,7 @@ public sealed class LandPlayTests
         game = AssertSuccess(ApplyLegal(game, "p1", activate.Id, ("color", "U")));
         Assert.Equal(1, Pool(game, "p1").Blue);
         Assert.True(Played(game, "glacial-fortress").Tapped);
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
     }
 
     [Theory]
@@ -223,7 +225,7 @@ public sealed class LandPlayTests
         var snarl = Played(game, "vineglimmer-snarl");
         Assert.False(snarl.Tapped);
         Assert.Equal(["Forest", "Island"], Assert.IsType<EntersTappedUnlessRevealsLandSubtypeEffect>(Assert.Single(snarl.Characteristics.Effects)).LandSubtypes);
-        var revealed = Assert.Single(EventsOfType(game, "card_revealed"));
+        var revealed = Assert.Single(EventsOfType(game, GameEventTypes.CardRevealed));
         Assert.Equal(("p1:hand:1", (Zone?)Zone.Hand), (revealed.ObjectId, revealed.Zone));
         Assert.Equal(RulesValue.Map([("reason", "land_entry"), ("source_object_id", snarl.Id)]), revealed.Details);
         var activate = LegalAction(game, "p1", "activate_mana:" + snarl.Id + ":0");
@@ -246,7 +248,7 @@ public sealed class LandPlayTests
 
         var snarl = Played(game, "vineglimmer-snarl");
         Assert.True(snarl.Tapped);
-        Assert.Empty(EventsOfType(game, "card_revealed"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CardRevealed));
         Assert.DoesNotContain("activate_mana:" + snarl.Id + ":0", LegalActionIds(game, "p1"));
     }
 
@@ -270,8 +272,58 @@ public sealed class LandPlayTests
         Assert.Equal(40, game.Players["p1"].Life);
         var fountain = Played(game, "hallowed-fountain");
         Assert.True(fountain.Tapped);
-        Assert.Empty(EventsOfType(game, "life_paid"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.LifePaid));
         Assert.DoesNotContain("activate_mana:" + fountain.Id + ":0", LegalActionIds(game, "p1"));
+    }
+
+    [Fact]
+    [Rule("305.1")]
+    [Rule("119.4")]
+    public void PlayingALandRecordsItsMoveBeforeItsLifePaymentAndThePlay()
+    {
+        var game = InHand(DerivedBundle(HallowedFountain), "seed-zone-played", "hallowed-fountain");
+        var before = game;
+
+        game = AssertSuccess(ApplyLegal(game, "p1", "play_land:p1:hand:0", ("pay_life", true)));
+
+        Assert.Equal(
+            [GameEventTypes.ObjectZoneChanged, GameEventTypes.LifePaid, GameEventTypes.LandPlayed],
+            EventAssert.TypesSince(game, before.Events.Count));
+        var played = EventAssert.ZoneChangeOf(game, "p1:hand:0", before.Events.Count);
+        EventAssert.ZoneChanged(played, "p1:hand:0", "hallowed-fountain", "p1", "p1", Zone.Hand, Zone.Battlefield, ZoneChangeReason.Played);
+        CauseAssert.Is(played.Cause, EventCauseKind.PlayerAction, "p1", sourceObjectId: "p1:hand:0", sourceCardId: "hallowed-fountain");
+        StateDifference.AssertCovered(before, game);
+    }
+
+    [Fact]
+    [Rule("119.4")]
+    [Rule("704.5a")]
+    public void AShockLandsLifePaymentCarriesACostCauseIntoALoss()
+    {
+        var game = InHand(DerivedBundle(HallowedFountain), "seed-cause-shock-land", "hallowed-fountain");
+
+        var paid = AssertSuccess(ApplyLegal(game, "p1", "play_land:p1:hand:0", ("pay_life", true)));
+
+        CauseAssert.Is(
+            Assert.Single(EventsOfType(paid, GameEventTypes.LifePaid)).Cause,
+            EventCauseKind.Cost,
+            "p1",
+            sourceObjectId: "p1:hand:0",
+            sourceCardId: "hallowed-fountain",
+            effect: "enters_tapped_unless_pays_life");
+        Assert.Equal(Assert.Single(EventsOfType(paid, GameEventTypes.LifePaid)).Cause, paid.Players["p1"].LifeLossCause);
+        CauseAssert.Is(Assert.Single(EventsOfType(paid, GameEventTypes.LandPlayed)).Cause, EventCauseKind.PlayerAction, "p1", sourceObjectId: "p1:hand:0", sourceCardId: "hallowed-fountain");
+
+        var losing = AssertSuccess(ApplyLegal(WithLife(game, "p1", 2), "p1", "play_land:p1:hand:0", ("pay_life", true)));
+
+        var loss = Assert.Single(EventsOfType(losing, GameEventTypes.StateBasedActionApplied), static gameEvent => gameEvent.PlayerId == "p1");
+        CauseAssert.Is(
+            CauseAssert.StateBased(loss.Cause),
+            EventCauseKind.Cost,
+            "p1",
+            sourceObjectId: "p1:hand:0",
+            sourceCardId: "hallowed-fountain",
+            effect: "enters_tapped_unless_pays_life");
     }
 
     [Fact]
@@ -286,14 +338,14 @@ public sealed class LandPlayTests
         var losing = AssertSuccess(ApplyLegal(WithLife(game, "p1", 2), "p1", "play_land:p1:hand:0", ("pay_life", true)));
         Assert.Equal(0, losing.Players["p1"].Life);
         Assert.True(losing.Players["p1"].HasLost);
-        Assert.Contains(losing.Events, static e => e.Type == "state_based_action_applied" && e.PlayerId == "p1" && e.Details.Entries["action"] == (RulesValue)"player_lost");
+        Assert.Contains(losing.Events, static e => e.Type == GameEventTypes.StateBasedActionApplied && e.PlayerId == "p1" && e.Details.Entries["action"] == (RulesValue)"player_lost");
 
         game = AssertSuccess(ApplyLegal(game, "p1", "play_land:p1:hand:0", ("pay_life", true)));
 
         Assert.Equal(38, game.Players["p1"].Life);
         var fountain = Played(game, "hallowed-fountain");
         Assert.False(fountain.Tapped);
-        var paid = Assert.Single(EventsOfType(game, "life_paid"));
+        var paid = Assert.Single(EventsOfType(game, GameEventTypes.LifePaid));
         Assert.Equal(fountain.Id, paid.ObjectId);
         Assert.Equal(RulesValue.Map([("amount", 2L), ("reason", "land_entry")]), paid.Details);
         var activate = LegalAction(game, "p1", "activate_mana:" + fountain.Id + ":0");
@@ -361,7 +413,7 @@ public sealed class LandPlayTests
         var land = Played(game, "radiant-summit");
         Assert.True(land.Tapped);
         Assert.Equal(2, Assert.IsType<EntersTappedUnlessControllerControlsBasicLandsEffect>(Assert.Single(land.Characteristics.Effects)).MinLands);
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
         Assert.DoesNotContain("activate_mana:" + land.Id + ":0", LegalActionIds(game, "p1"));
         AssertFails(RulesErrorCodes.ObjectTapped, ActivateMana(game, "p1", land.Id, 0));
     }
@@ -404,7 +456,7 @@ public sealed class LandPlayTests
         var land = Played(game, "stormcarved-coast");
         Assert.True(land.Tapped);
         Assert.Equal(2, Assert.IsType<EntersTappedUnlessControllerControlsOtherLandsEffect>(Assert.Single(land.Characteristics.Effects)).MinLands);
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
         Assert.DoesNotContain("activate_mana:" + land.Id + ":0", LegalActionIds(game, "p1"));
         AssertFails(RulesErrorCodes.ObjectTapped, ActivateMana(game, "p1", land.Id, 0));
     }
@@ -440,7 +492,7 @@ public sealed class LandPlayTests
         var land = Played(game, "turbulent-steppe");
         Assert.True(land.Tapped);
         Assert.Equal(8, Assert.IsType<EntersTappedUnlessOpponentsControlLandsEffect>(Assert.Single(land.Characteristics.Effects)).MinLands);
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
         Assert.DoesNotContain("activate_mana:" + land.Id + ":0", LegalActionIds(game, "p1"));
         AssertFails(RulesErrorCodes.ObjectTapped, ActivateMana(game, "p1", land.Id, 0));
     }
@@ -549,7 +601,7 @@ public sealed class LandPlayTests
         game = AssertSuccess(ApplyLegal(game, "p1", activate.Id, ("color", chosen)));
         Assert.Equal(1, ManaPayment.Total(Pool(game, "p1")));
         Assert.True(Played(game, cardId).Tapped);
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
     }
 
     private static SeatCard BasicLandCard(string cardId, string subtype) => TestCards.Card(cardId, subtype, TestCards.BasicLand(subtype));

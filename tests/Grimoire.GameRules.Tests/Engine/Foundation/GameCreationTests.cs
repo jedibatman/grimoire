@@ -61,7 +61,7 @@ public sealed class GameCreationTests
         Assert.NotEqual(first.StateHash, other.StateHash);
 
         var started = Assert.Single(first.Events);
-        Assert.Equal("game_started", started.Type);
+        Assert.Equal(GameEventTypes.GameStarted, started.Type);
         Assert.Equal(CanonicalHash.ExtendChain(CanonicalHash.InitialChain, started.Hash), first.EventChain);
         Assert.Equal(
             ["format", "opening_hand_size", "seed", "snapshot_digest", "turn_order"],
@@ -315,7 +315,7 @@ public sealed class GameCreationTests
             TestGames.Action("keep_hand", "p2", "keep_hand"),
             TestGames.Action("keep_hand", "p3", "keep_hand"),
             TestGames.Action("keep_hand", "p4", "keep_hand"));
-        Assert.Single(mulliganed.Events, static gameEvent => gameEvent.Type == "mulligan_taken");
+        Assert.Single(mulliganed.Events, static gameEvent => gameEvent.Type == GameEventTypes.MulliganTaken);
         var redealt = HandThenLibrary(mulliganed);
         Assert.Equal(ByRank(dealt, "mulligan:1"), redealt);
         Assert.NotEqual(dealt, redealt);

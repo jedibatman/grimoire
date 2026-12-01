@@ -33,7 +33,7 @@ public sealed partial record GameState
     /// <summary>Opens attacker declarations when the turn reaches the beginning of combat with no combat begun.</summary>
     internal GameState StartCombatDeclarations() =>
         (this with { Combat = new CombatState { Phase = CombatPhase.DeclareAttackers } })
-            .AppendEvent("combat_begun", ActivePlayerId, null, null, RulesValue.EmptyMap);
+            .AppendEvent(GameEventTypes.CombatBegun, ActivePlayerId, null, null, RulesValue.EmptyMap, EventCause.TurnRule(null, null));
 
     /// <summary>Declares attackers; <paramref name="attackers"/> is a list of attacker and defending-player maps.</summary>
     internal RulesResult<GameState> DeclareAttackers(string playerId, RulesValue attackers)
@@ -81,7 +81,7 @@ public sealed partial record GameState
                 RequiredBlockerPlayerIds = [.. TurnOrder.Where(defenders.Contains)],
             },
         };
-        return RulesResult.Success(game.AppendEvent("attackers_declared", playerId, null, null, OneEntryMap("attackers", TextMap(attackMap))));
+        return RulesResult.Success(game.AppendEvent(GameEventTypes.AttackersDeclared, playerId, null, null, OneEntryMap("attackers", TextMap(attackMap)), EventCause.PlayerAction(playerId, null)));
     }
 
     /// <summary>Declares a defending player's blockers; <paramref name="blockers"/> is a list of blocker and attacker maps.</summary>
@@ -134,7 +134,7 @@ public sealed partial record GameState
                 DeclaredBlockerPlayerIds = Combat.DeclaredBlockerPlayerIds.Add(playerId),
             },
         };
-        return RulesResult.Success(game.AppendEvent("blockers_declared", playerId, null, null, OneEntryMap("blockers", TextMap(blockMap))));
+        return RulesResult.Success(game.AppendEvent(GameEventTypes.BlockersDeclared, playerId, null, null, OneEntryMap("blockers", TextMap(blockMap)), EventCause.PlayerAction(playerId, null)));
     }
 
     /// <summary>
@@ -165,15 +165,17 @@ public sealed partial record GameState
             }
 
             var attackerDamage = Math.Max(CurrentPower(attacker), 0);
+            var attackerCause = EventCause.Combat(attacker);
             var blockerId = Combat.Blockers.FirstOrDefault(entry => string.Equals(entry.Value, attackerId, StringComparison.Ordinal)).Key;
             if (blockerId is null)
             {
-                game = game.DamagePlayer(defenderId, attacker, attackerDamage).AppendEvent(
-                    "combat_damage_dealt",
+                game = game.DamagePlayer(defenderId, attacker, attackerDamage, attackerCause).AppendEvent(
+                    GameEventTypes.CombatDamageDealt,
                     attacker.ControllerId,
                     attacker.Id,
                     null,
-                    RulesValue.Map([(DefendingPlayerIdKey, defenderId), ("damage", attackerDamage)]));
+                    RulesValue.Map([(DefendingPlayerIdKey, defenderId), ("damage", attackerDamage)]),
+                    attackerCause);
                 continue;
             }
 
@@ -184,16 +186,17 @@ public sealed partial record GameState
             }
 
             var blockerDamage = Math.Max(CurrentPower(blocker), 0);
-            game = game.DamageObject(attacker.Id, blockerDamage).DamageObject(blocker.Id, attackerDamage).AppendEvent(
-                "combat_damage_dealt",
+            game = game.DamageObject(attacker.Id, blockerDamage, EventCause.Combat(blocker)).DamageObject(blocker.Id, attackerDamage, attackerCause).AppendEvent(
+                GameEventTypes.CombatDamageDealt,
                 attacker.ControllerId,
                 attacker.Id,
                 null,
-                RulesValue.Map([(BlockerIdKey, blocker.Id), ("attacker_damage", attackerDamage), ("blocker_damage", blockerDamage)]));
+                RulesValue.Map([(BlockerIdKey, blocker.Id), ("attacker_damage", attackerDamage), ("blocker_damage", blockerDamage)]),
+                attackerCause);
         }
 
         game = (game with { Combat = game.Combat with { Phase = CombatPhase.Complete } })
-            .AppendEvent("combat_damage_assigned", game.ActivePlayerId, null, null, RulesValue.EmptyMap)
+            .AppendEvent(GameEventTypes.CombatDamageAssigned, game.ActivePlayerId, null, null, RulesValue.EmptyMap, EventCause.Combat(null))
             .ApplyCommanderDamageLosses();
         return RulesResult.Success(game.CheckStateBasedActions());
     }
@@ -280,14 +283,14 @@ public sealed partial record GameState
             : null;
 
     /// <summary>Combat damage to a player, also recorded as commander damage when a commander deals it.</summary>
-    private GameState DamagePlayer(string playerId, GameObject attacker, long damage)
+    private GameState DamagePlayer(string playerId, GameObject attacker, long damage, EventCause cause)
     {
-        if (!Players.TryGetValue(playerId, out var player))
+        if (!Players.ContainsKey(playerId))
         {
             return this;
         }
 
-        var game = WithPlayer(player with { Life = player.Life - damage });
+        var game = DealDamageToPlayer(playerId, damage, cause);
         if (attacker.CommanderDesignationId is not { } designationId)
         {
             return game;
@@ -301,7 +304,11 @@ public sealed partial record GameState
         };
     }
 
-    /// <summary>A player who has taken 21 or more combat damage from one commander loses (rule 704.6c).</summary>
+    /// <summary>
+    /// A player who has taken 21 or more combat damage from one commander loses (rule 704.6c). The
+    /// loss's origin is a combat cause naming the commander, which is still on the battlefield
+    /// because the loss is applied before the state-based check.
+    /// </summary>
     private GameState ApplyCommanderDamageLosses()
     {
         var game = this;
@@ -311,7 +318,9 @@ public sealed partial record GameState
             {
                 if (damage >= CommanderDamageLimit && game.Players.ContainsKey(playerId) && !game.IsLost(playerId))
                 {
-                    game = game.LosePlayer(playerId, "commander_damage_loss", OneEntryMap("commander_designation_id", designationId))
+                    var commander = game.BattlefieldObjects().FirstOrDefault(card => string.Equals(card.CommanderDesignationId, designationId, StringComparison.Ordinal));
+                    var cause = EventCause.StateBased(commander is null ? null : EventCause.Combat(commander));
+                    game = game.LosePlayer(playerId, "commander_damage_loss", OneEntryMap("commander_designation_id", designationId), cause)
                         .FinishIfDecided()
                         .NormalizePriorityAfterStateBasedActions();
                 }

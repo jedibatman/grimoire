@@ -64,16 +64,16 @@ public sealed class ManaAbilityTests
         var colorless = AssertSuccess(ApplyLegal(game, "p1", "activate_mana:p1:battlefield:0:0"));
         Assert.Equal(40, colorless.Players["p1"].Life);
         Assert.Equal(1, Pool(colorless, "p1").Colorless);
-        Assert.Empty(EventsOfType(colorless, "life_paid"));
+        Assert.Empty(EventsOfType(colorless, GameEventTypes.LifePaid));
 
         var colored = AssertSuccess(ApplyLegal(game, "p1", "activate_mana:p1:battlefield:0:1", ("color", "W")));
         Assert.Equal(39, colored.Players["p1"].Life);
         Assert.Equal(1, Pool(colored, "p1").White);
-        Assert.Equal((RulesValue)1L, Assert.Single(EventsOfType(colored, "life_paid")).Details.Entries["amount"]);
+        Assert.Equal((RulesValue)1L, Assert.Single(EventsOfType(colored, GameEventTypes.LifePaid)).Details.Entries["amount"]);
 
         var lethal = AssertSuccess(ApplyLegal(WithLife(game, "p1", 1), "p1", "activate_mana:p1:battlefield:0:1", ("color", "B")));
         Assert.True(lethal.Players["p1"].HasLost);
-        Assert.Contains(lethal.Events, static e => e.Type == "state_based_action_applied" && e.PlayerId == "p1" && e.Details.Entries["action"] == (RulesValue)"player_lost");
+        Assert.Contains(lethal.Events, static e => e.Type == GameEventTypes.StateBasedActionApplied && e.PlayerId == "p1" && e.Details.Entries["action"] == (RulesValue)"player_lost");
         Assert.Empty(LegalActionIds(lethal, "p1"));
     }
 
@@ -125,7 +125,9 @@ public sealed class ManaAbilityTests
         Assert.Equal(40, game.Players["p1"].Life);
         Assert.False(game.Players["p1"].HasLost);
         Assert.True(Object(game, "p1", Zone.Battlefield, 0).Tapped);
-        Assert.Empty(EventsOfType(game, "mana_ability_effect_applied"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.ManaAbilityEffectApplied));
+        var activated = Assert.Single(EventsOfType(game, GameEventTypes.ManaAbilityActivated));
+        Assert.Equal(("p1", "p1:hand:0"), (activated.PlayerId, activated.ObjectId));
     }
 
     [Theory]
@@ -147,8 +149,42 @@ public sealed class ManaAbilityTests
         Assert.Equal(1, ManaPayment.Total(Pool(game, "p1")));
         Assert.Equal(39, game.Players["p1"].Life);
         Assert.False(game.Players["p1"].HasLost);
-        var damage = Assert.Single(EventsOfType(game, "mana_ability_effect_applied")).Details.Entries;
+        var damage = Assert.Single(EventsOfType(game, GameEventTypes.ManaAbilityEffectApplied)).Details.Entries;
         Assert.Equal(((RulesValue)"damage", (RulesValue)1L, (RulesValue)"controller"), (damage["effect"], damage["amount"], damage["recipient"]));
+    }
+
+    [Fact]
+    [Rule("605.1a")]
+    [Rule("120.3a")]
+    public void APainLandsDamageCarriesItsManaAbilityCause()
+    {
+        var game = PlayedPainLand(LlanowarWastes, "seed-cause-pain-land");
+        var land = Assert.Single(game.Players["p1"].Zones.Battlefield);
+        var before = game;
+
+        game = AssertSuccess(ApplyLegal(game, "p1", "activate_mana:p1:hand:0:1", ("color", "G")));
+
+        CauseAssert.Is(
+            Assert.Single(EventsOfType(game, GameEventTypes.ManaAbilityActivated)).Cause,
+            EventCauseKind.ManaAbility,
+            "p1",
+            sourceObjectId: land.Id,
+            sourceCardId: land.CardId,
+            abilityIndex: 1);
+        var damage = Assert.Single(EventsOfType(game, GameEventTypes.ManaAbilityEffectApplied)).Cause;
+        CauseAssert.Is(damage, EventCauseKind.ManaAbility, "p1", sourceObjectId: land.Id, sourceCardId: land.CardId, effect: "damage", abilityIndex: 1);
+        Assert.Equal(damage, game.Players["p1"].LifeLossCause);
+
+        // The ability is recorded, then its damage and the life loss, then its effect summary.
+        Assert.Equal(
+            [GameEventTypes.ManaAbilityActivated, GameEventTypes.DamageDealt, GameEventTypes.LifeLost, GameEventTypes.ManaAbilityEffectApplied],
+            EventAssert.TypesSince(game, before.Events.Count));
+        var dealt = Assert.Single(EventsOfType(game, GameEventTypes.DamageDealt));
+        EventAssert.DamagedPlayer(dealt, "p1", 1, combat: false);
+        var lost = Assert.Single(EventsOfType(game, GameEventTypes.LifeLost));
+        EventAssert.LifeChanged(lost, GameEventTypes.LifeLost, "p1", 1);
+        Assert.All([dealt.Cause, lost.Cause], cause => Assert.Equal(damage, cause));
+        StateDifference.AssertCovered(before, game);
     }
 
     [Fact]
@@ -163,7 +199,7 @@ public sealed class ManaAbilityTests
         Assert.Equal(1, Pool(game, "p1").Green);
         Assert.Equal(0, game.Players["p1"].Life);
         Assert.True(game.Players["p1"].HasLost);
-        Assert.Contains(game.Events, static e => e.Type == "state_based_action_applied" && e.PlayerId == "p1" && e.Details.Entries["action"] == (RulesValue)"player_lost");
+        Assert.Contains(game.Events, static e => e.Type == GameEventTypes.StateBasedActionApplied && e.PlayerId == "p1" && e.Details.Entries["action"] == (RulesValue)"player_lost");
     }
 
     [Fact]
@@ -359,7 +395,7 @@ public sealed class ManaAbilityTests
         Assert.Equal([new NoMaximumHandSizeEffect()], source.Characteristics.Effects);
         Assert.True(source.Characteristics.HasNoMaximumHandSize);
         Assert.False(source.Tapped);
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
 
         game = AssertSuccess(ApplyLegal(game, "p1", "activate_mana:" + source.Id + ":0"));
 
@@ -388,14 +424,14 @@ public sealed class ManaAbilityTests
             Assert.Empty(action.Inputs);
             game = AssertSuccess(ApplyLegal(game, "p1", action.Id));
             Assert.Equal(1, Pool(game, "p1").Colorless);
-            Assert.Empty(EventsOfType(game, "mana_ability_effect_applied"));
+            Assert.Empty(EventsOfType(game, GameEventTypes.ManaAbilityEffectApplied));
         }
         else
         {
             Assert.Equal(["white", "black"], Assert.Single(action.Inputs).Options.Select(static option => option.Id));
             game = AssertSuccess(ApplyLegal(game, "p1", action.Id, ("color", color)));
             Assert.Equal(1, Pool(game, "p1").Black);
-            Assert.Single(EventsOfType(game, "mana_ability_effect_applied"));
+            Assert.Single(EventsOfType(game, GameEventTypes.ManaAbilityEffectApplied));
         }
 
         Assert.Equal(life, game.Players["p1"].Life);
@@ -413,7 +449,7 @@ public sealed class ManaAbilityTests
         var bluffs = Assert.Single(game.Players["p1"].Zones.Battlefield);
         Assert.False(bluffs.Tapped);
         Assert.Equal(7, GameState.ManaAbilitiesOf(bluffs).Length);
-        Assert.Empty(EventsOfType(game, "capability_effect_deferred"));
+        Assert.Empty(EventsOfType(game, GameEventTypes.CapabilityEffectDeferred));
         var ids = LegalActionIds(game, "p1");
         Assert.Contains("activate_mana:p1:hand:0:0", ids);
         Assert.DoesNotContain("activate_mana:p1:hand:0:5", ids);

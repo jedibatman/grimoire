@@ -8,8 +8,8 @@ public sealed partial record GameState
 {
     private const string GraveyardCleanup = "graveyard";
 
-    /// <summary>Attaches a modeled battlefield attachment to a legal battlefield host.</summary>
-    internal RulesResult<GameState> AttachObject(string playerId, string attachmentId, string hostId)
+    /// <summary>Attaches a modeled battlefield attachment to a legal battlefield host; the caller supplies the cause.</summary>
+    internal RulesResult<GameState> AttachObject(string playerId, string attachmentId, string hostId, EventCause cause)
     {
         if (AttachmentActorError(playerId) is { } actorError)
         {
@@ -38,15 +38,16 @@ public sealed partial record GameState
 
         return RulesResult.Success(UpdateBattlefieldObject(playerId, attachmentId, card => card with { AttachedToId = hostId })
             .AppendEvent(
-                "object_attached",
+                GameEventTypes.ObjectAttached,
                 playerId,
                 attachmentId,
                 Zone.Battlefield,
-                RulesValue.Map([("card_id", attachment.CardId), ("attached_to_id", hostId)])));
+                RulesValue.Map([("card_id", attachment.CardId), ("attached_to_id", hostId)]),
+                cause));
     }
 
-    /// <summary>Detaches a modeled battlefield attachment.</summary>
-    internal RulesResult<GameState> DetachObject(string playerId, string attachmentId)
+    /// <summary>Detaches a modeled battlefield attachment; the caller supplies the cause.</summary>
+    internal RulesResult<GameState> DetachObject(string playerId, string attachmentId, EventCause cause)
     {
         if (AttachmentActorError(playerId) is { } actorError)
         {
@@ -65,11 +66,12 @@ public sealed partial record GameState
 
         return RulesResult.Success(UpdateBattlefieldObject(playerId, attachmentId, static card => card with { AttachedToId = null })
             .AppendEvent(
-                "object_detached",
+                GameEventTypes.ObjectDetached,
                 playerId,
                 attachmentId,
                 Zone.Battlefield,
-                RulesValue.Map([("card_id", attachment.CardId), ("attached_to_id", hostId), ("reason", "manual")])));
+                RulesValue.Map([("card_id", attachment.CardId), ("attached_to_id", hostId), ("reason", "manual")]),
+                cause));
     }
 
     /// <summary>
@@ -81,6 +83,7 @@ public sealed partial record GameState
         var hosts = SortedKeyed.From(BattlefieldObjects().Select(static card => KeyValuePair.Create(card.Id, card)));
         var game = this;
         var actions = ImmutableArray.CreateBuilder<RulesMap>();
+        var buried = ImmutableArray.CreateBuilder<GameObject>();
         foreach (var player in Players.Values)
         {
             var battlefield = ImmutableArray.CreateBuilder<GameObject>();
@@ -98,6 +101,7 @@ public sealed partial record GameState
                 if (toGraveyard)
                 {
                     graveyard.Add(MoveToZone(card, Zone.Graveyard));
+                    buried.Add(card);
                 }
                 else
                 {
@@ -129,11 +133,13 @@ public sealed partial record GameState
             }
         }
 
+        game = buried.Aggregate(game, static (current, card) =>
+            current.RecordZoneChange(card, Zone.Graveyard, ZoneChangeReason.InvalidAttachment, EventCause.StateBased(null)));
         foreach (var action in actions)
         {
             var entries = action.Entries;
             game = game.AppendEvent(
-                StateBasedActionApplied,
+                GameEventTypes.StateBasedActionApplied,
                 ((RulesText)entries["player_id"]).Value,
                 ((RulesText)entries["object_id"]).Value,
                 entries["destination"] is RulesText { Value: "graveyard" } ? Zone.Graveyard : Zone.Battlefield,
@@ -143,7 +149,8 @@ public sealed partial record GameState
                     ("card_id", entries["card_id"]),
                     ("attached_to_id", entries["attached_to_id"]),
                     ("reason", entries["reason"]),
-                ]));
+                ]),
+                EventCause.StateBased(null));
         }
 
         return (game, actions.ToImmutable());

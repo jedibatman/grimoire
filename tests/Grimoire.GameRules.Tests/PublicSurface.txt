@@ -289,6 +289,18 @@ sealed class Grimoire.GameRules.Capabilities.CardCapability : System.IEquatable<
   override System.String ToString()
   static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.CardCapability left, Grimoire.GameRules.Capabilities.CardCapability right)
   static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.CardCapability left, Grimoire.GameRules.Capabilities.CardCapability right)
+sealed class Grimoire.GameRules.Capabilities.CardInteractionProfile : System.IEquatable<Grimoire.GameRules.Capabilities.CardInteractionProfile>
+  Grimoire.GameRules.Capabilities.CardInteractionProfile <Clone>$()
+  Grimoire.GameRules.Capabilities.SupportStatus SupportStatus { get; }
+  System.Boolean Equals(Grimoire.GameRules.Capabilities.CardInteractionProfile other)
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Capabilities.InteractionCount> Entries { get; }
+  System.Collections.Immutable.ImmutableArray<System.String> Emits { get; }
+  System.String OracleCardId { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.CardInteractionProfile left, Grimoire.GameRules.Capabilities.CardInteractionProfile right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.CardInteractionProfile left, Grimoire.GameRules.Capabilities.CardInteractionProfile right)
 sealed class Grimoire.GameRules.Capabilities.CostReductionEffect : Grimoire.GameRules.Capabilities.CapabilityEffect, System.IEquatable<Grimoire.GameRules.Capabilities.CapabilityEffect>, System.IEquatable<Grimoire.GameRules.Capabilities.CostReductionEffect>
   .ctor(System.String Scope, System.Int64 Generic)
   System.Boolean Equals(Grimoire.GameRules.Capabilities.CostReductionEffect other)
@@ -583,6 +595,74 @@ sealed class Grimoire.GameRules.Capabilities.IndestructibleEffect : Grimoire.Gam
   static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.IndestructibleEffect left, Grimoire.GameRules.Capabilities.IndestructibleEffect right)
   static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.IndestructibleEffect left, Grimoire.GameRules.Capabilities.IndestructibleEffect right)
   virtual Grimoire.GameRules.Capabilities.IndestructibleEffect <Clone>$()
+enum Grimoire.GameRules.Capabilities.InteractionCategory : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  System.Int32 value__
+  const Grimoire.GameRules.Capabilities.InteractionCategory Blocking = 13
+  const Grimoire.GameRules.Capabilities.InteractionCategory CardAdvantage = 4
+  const Grimoire.GameRules.Capabilities.InteractionCategory CardSelection = 5
+  const Grimoire.GameRules.Capabilities.InteractionCategory CostReduction = 3
+  const Grimoire.GameRules.Capabilities.InteractionCategory Disruption = 7
+  const Grimoire.GameRules.Capabilities.InteractionCategory Evasion = 12
+  const Grimoire.GameRules.Capabilities.InteractionCategory GraveyardHate = 8
+  const Grimoire.GameRules.Capabilities.InteractionCategory KeywordGrant = 11
+  const Grimoire.GameRules.Capabilities.InteractionCategory LandSearch = 1
+  const Grimoire.GameRules.Capabilities.InteractionCategory LifeGain = 14
+  const Grimoire.GameRules.Capabilities.InteractionCategory LifeLoss = 15
+  const Grimoire.GameRules.Capabilities.InteractionCategory ManaProduction = 0
+  const Grimoire.GameRules.Capabilities.InteractionCategory Protection = 9
+  const Grimoire.GameRules.Capabilities.InteractionCategory Ramp = 2
+  const Grimoire.GameRules.Capabilities.InteractionCategory Removal = 6
+  const Grimoire.GameRules.Capabilities.InteractionCategory StatModification = 10
+  const Grimoire.GameRules.Capabilities.InteractionCategory Untap = 16
+sealed class Grimoire.GameRules.Capabilities.InteractionCount : System.IEquatable<Grimoire.GameRules.Capabilities.InteractionCount>
+  .ctor(Grimoire.GameRules.Capabilities.InteractionCategory Category, Grimoire.GameRules.Capabilities.InteractionSubject Subject, System.Int64 Count)
+  Grimoire.GameRules.Capabilities.InteractionCategory Category { get; init; }
+  Grimoire.GameRules.Capabilities.InteractionCount <Clone>$()
+  Grimoire.GameRules.Capabilities.InteractionSubject Subject { get; init; }
+  System.Boolean Equals(Grimoire.GameRules.Capabilities.InteractionCount other)
+  System.Int64 Count { get; init; }
+  System.Void Deconstruct(out Grimoire.GameRules.Capabilities.InteractionCategory Category, out Grimoire.GameRules.Capabilities.InteractionSubject Subject, out System.Int64 Count)
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.InteractionCount left, Grimoire.GameRules.Capabilities.InteractionCount right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.InteractionCount left, Grimoire.GameRules.Capabilities.InteractionCount right)
+sealed class Grimoire.GameRules.Capabilities.InteractionEntry : System.IEquatable<Grimoire.GameRules.Capabilities.InteractionEntry>
+  .ctor(Grimoire.GameRules.Capabilities.InteractionCategory Category, Grimoire.GameRules.Capabilities.InteractionSubject Subject)
+  Grimoire.GameRules.Capabilities.InteractionCategory Category { get; init; }
+  Grimoire.GameRules.Capabilities.InteractionEntry <Clone>$()
+  Grimoire.GameRules.Capabilities.InteractionSubject Subject { get; init; }
+  System.Boolean Equals(Grimoire.GameRules.Capabilities.InteractionEntry other)
+  System.Void Deconstruct(out Grimoire.GameRules.Capabilities.InteractionCategory Category, out Grimoire.GameRules.Capabilities.InteractionSubject Subject)
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.InteractionEntry left, Grimoire.GameRules.Capabilities.InteractionEntry right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.InteractionEntry left, Grimoire.GameRules.Capabilities.InteractionEntry right)
+static class Grimoire.GameRules.Capabilities.InteractionProfiles
+  static Grimoire.GameRules.Capabilities.CardInteractionProfile Profile(Grimoire.GameRules.Capabilities.CardCapability card)
+  static System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Capabilities.CardInteractionProfile> Build(Grimoire.GameRules.Capabilities.CapabilityBundle bundle)
+sealed class Grimoire.GameRules.Capabilities.InteractionSignature : System.IEquatable<Grimoire.GameRules.Capabilities.InteractionSignature>
+  Grimoire.GameRules.Capabilities.InteractionSignature <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Capabilities.InteractionSignature other)
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Capabilities.InteractionEntry> Entries { get; }
+  System.Collections.Immutable.ImmutableArray<System.String> Emits { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.InteractionSignature left, Grimoire.GameRules.Capabilities.InteractionSignature right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.InteractionSignature left, Grimoire.GameRules.Capabilities.InteractionSignature right)
+static class Grimoire.GameRules.Capabilities.InteractionSignatures
+  System.Collections.Immutable.ImmutableArray<System.String> BookkeepingTypes { static get; }
+  static Grimoire.GameRules.Capabilities.InteractionSignature Of(Grimoire.GameRules.Capabilities.CapabilityAbility ability)
+  static Grimoire.GameRules.Capabilities.InteractionSignature Of(Grimoire.GameRules.Capabilities.CapabilityEffect effect)
+enum Grimoire.GameRules.Capabilities.InteractionSubject : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  System.Int32 value__
+  const Grimoire.GameRules.Capabilities.InteractionSubject All = 4
+  const Grimoire.GameRules.Capabilities.InteractionSubject AttachedObject = 2
+  const Grimoire.GameRules.Capabilities.InteractionSubject Chosen = 3
+  const Grimoire.GameRules.Capabilities.InteractionSubject Controller = 1
+  const Grimoire.GameRules.Capabilities.InteractionSubject Self = 0
 sealed class Grimoire.GameRules.Capabilities.KeywordAbility : Grimoire.GameRules.Capabilities.CapabilityAbility, System.IEquatable<Grimoire.GameRules.Capabilities.CapabilityAbility>, System.IEquatable<Grimoire.GameRules.Capabilities.KeywordAbility>
   .ctor(System.String Keyword)
   System.Boolean Equals(Grimoire.GameRules.Capabilities.KeywordAbility other)
@@ -970,6 +1050,32 @@ static class Grimoire.GameRules.Engine.DeferredEffectReasons
   const System.String TargetPlayerMissing = target_player_missing
   const System.String XValueMissing = x_value_missing
   static readonly System.Collections.Immutable.ImmutableSortedSet<System.String> All
+sealed class Grimoire.GameRules.Engine.EventCause : System.IEquatable<Grimoire.GameRules.Engine.EventCause>
+  Grimoire.GameRules.Engine.EventCause <Clone>$()
+  Grimoire.GameRules.Engine.EventCause Origin { get; }
+  Grimoire.GameRules.Engine.EventCauseKind Kind { get; }
+  System.Boolean Equals(Grimoire.GameRules.Engine.EventCause other)
+  System.Nullable<System.Int64> AbilityIndex { get; }
+  System.String ControllerId { get; }
+  System.String Effect { get; }
+  System.String SourceCardId { get; }
+  System.String SourceObjectId { get; }
+  System.String StackItemId { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Engine.EventCause left, Grimoire.GameRules.Engine.EventCause right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Engine.EventCause left, Grimoire.GameRules.Engine.EventCause right)
+enum Grimoire.GameRules.Engine.EventCauseKind : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  System.Int32 value__
+  const Grimoire.GameRules.Engine.EventCauseKind Combat = 5
+  const Grimoire.GameRules.Engine.EventCauseKind Cost = 2
+  const Grimoire.GameRules.Engine.EventCauseKind ManaAbility = 3
+  const Grimoire.GameRules.Engine.EventCauseKind PlayerAction = 1
+  const Grimoire.GameRules.Engine.EventCauseKind Setup = 0
+  const Grimoire.GameRules.Engine.EventCauseKind StackItem = 4
+  const Grimoire.GameRules.Engine.EventCauseKind StateBasedAction = 7
+  const Grimoire.GameRules.Engine.EventCauseKind TurnRule = 6
 sealed class Grimoire.GameRules.Engine.Format : System.IEquatable<Grimoire.GameRules.Engine.Format>
   .ctor()
   Grimoire.GameRules.Engine.Format <Clone>$()
@@ -1002,6 +1108,7 @@ sealed class Grimoire.GameRules.Engine.GameAction : System.IEquatable<Grimoire.G
   static System.Boolean op_Inequality(Grimoire.GameRules.Engine.GameAction left, Grimoire.GameRules.Engine.GameAction right)
 sealed class Grimoire.GameRules.Engine.GameEvent : System.IEquatable<Grimoire.GameRules.Engine.GameEvent>
   Grimoire.GameRules.Canonical.RulesMap Details { get; }
+  Grimoire.GameRules.Engine.EventCause Cause { get; }
   Grimoire.GameRules.Engine.GameEvent <Clone>$()
   System.Boolean Equals(Grimoire.GameRules.Engine.GameEvent other)
   System.Int64 Index { get; }
@@ -1015,7 +1122,49 @@ sealed class Grimoire.GameRules.Engine.GameEvent : System.IEquatable<Grimoire.Ga
   override System.String ToString()
   static System.Boolean op_Equality(Grimoire.GameRules.Engine.GameEvent left, Grimoire.GameRules.Engine.GameEvent right)
   static System.Boolean op_Inequality(Grimoire.GameRules.Engine.GameEvent left, Grimoire.GameRules.Engine.GameEvent right)
+static class Grimoire.GameRules.Engine.GameEventTypes
+  const System.String ActivatedAbilityActivated = activated_ability_activated
+  const System.String AttackersDeclared = attackers_declared
+  const System.String BlockersDeclared = blockers_declared
+  const System.String CapabilityEffectApplied = capability_effect_applied
+  const System.String CapabilityEffectDeferred = capability_effect_deferred
+  const System.String CardDrawn = card_drawn
+  const System.String CardRevealed = card_revealed
+  const System.String CombatBegun = combat_begun
+  const System.String CombatDamageAssigned = combat_damage_assigned
+  const System.String CombatDamageDealt = combat_damage_dealt
+  const System.String CommanderCastRecorded = commander_cast_recorded
+  const System.String CommanderTaxIncreased = commander_tax_increased
+  const System.String CommanderZoneChosen = commander_zone_chosen
+  const System.String DamageDealt = damage_dealt
+  const System.String DrawEffectFailed = draw_effect_failed
+  const System.String EmptyLibraryDraw = empty_library_draw
+  const System.String GameStarted = game_started
+  const System.String LandPlayed = land_played
+  const System.String LifeGained = life_gained
+  const System.String LifeLost = life_lost
+  const System.String LifePaid = life_paid
+  const System.String ManaAbilityActivated = mana_ability_activated
+  const System.String ManaAbilityEffectApplied = mana_ability_effect_applied
+  const System.String MulliganDeclared = mulligan_declared
+  const System.String MulliganTaken = mulligan_taken
+  const System.String ObjectAttached = object_attached
+  const System.String ObjectDetached = object_detached
+  const System.String ObjectZoneChanged = object_zone_changed
+  const System.String OpeningHandBottomed = opening_hand_bottomed
+  const System.String OpeningHandKept = opening_hand_kept
+  const System.String PermanentsUntapped = permanents_untapped
+  const System.String PriorityPassed = priority_passed
+  const System.String PriorityRoundCompleted = priority_round_completed
+  const System.String SpellCast = spell_cast
+  const System.String StackItemResolved = stack_item_resolved
+  const System.String StateBasedActionApplied = state_based_action_applied
+  const System.String StateBasedActionsChecked = state_based_actions_checked
+  const System.String TriggeredAbilityPutOnStack = triggered_ability_put_on_stack
+  const System.String TurnStepAdvanced = turn_step_advanced
+  static readonly System.Collections.Immutable.ImmutableSortedSet<System.String> All
 sealed class Grimoire.GameRules.Engine.GameObject : System.IEquatable<Grimoire.GameRules.Engine.GameObject>
+  Grimoire.GameRules.Engine.EventCause DamageCause { get; }
   Grimoire.GameRules.Engine.GameObject <Clone>$()
   Grimoire.GameRules.Engine.ObjectCharacteristics Characteristics { get; }
   Grimoire.GameRules.Engine.Zone Zone { get; }
@@ -1170,6 +1319,7 @@ sealed class Grimoire.GameRules.Engine.PermanentView : System.IEquatable<Grimoir
   static System.Boolean op_Equality(Grimoire.GameRules.Engine.PermanentView left, Grimoire.GameRules.Engine.PermanentView right)
   static System.Boolean op_Inequality(Grimoire.GameRules.Engine.PermanentView left, Grimoire.GameRules.Engine.PermanentView right)
 sealed class Grimoire.GameRules.Engine.PlayerState : System.IEquatable<Grimoire.GameRules.Engine.PlayerState>
+  Grimoire.GameRules.Engine.EventCause LifeLossCause { get; }
   Grimoire.GameRules.Engine.PlayerState <Clone>$()
   Grimoire.GameRules.Engine.PlayerZones Zones { get; }
   System.Boolean Equals(Grimoire.GameRules.Engine.PlayerState other)
@@ -1604,6 +1754,21 @@ enum Grimoire.GameRules.Engine.Zone : System.IComparable, System.IConvertible, S
   const Grimoire.GameRules.Engine.Zone Hand = 1
   const Grimoire.GameRules.Engine.Zone Library = 0
   const Grimoire.GameRules.Engine.Zone Stack = 6
+enum Grimoire.GameRules.Engine.ZoneChangeReason : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  System.Int32 value__
+  const Grimoire.GameRules.Engine.ZoneChangeReason Cast = 1
+  const Grimoire.GameRules.Engine.ZoneChangeReason Countered = 3
+  const Grimoire.GameRules.Engine.ZoneChangeReason Destroyed = 4
+  const Grimoire.GameRules.Engine.ZoneChangeReason Discarded = 7
+  const Grimoire.GameRules.Engine.ZoneChangeReason Exiled = 5
+  const Grimoire.GameRules.Engine.ZoneChangeReason InvalidAttachment = 11
+  const Grimoire.GameRules.Engine.ZoneChangeReason LethalDamage = 9
+  const Grimoire.GameRules.Engine.ZoneChangeReason Played = 0
+  const Grimoire.GameRules.Engine.ZoneChangeReason Resolved = 2
+  const Grimoire.GameRules.Engine.ZoneChangeReason ReturnedToCommandZone = 12
+  const Grimoire.GameRules.Engine.ZoneChangeReason Sacrificed = 6
+  const Grimoire.GameRules.Engine.ZoneChangeReason Searched = 8
+  const Grimoire.GameRules.Engine.ZoneChangeReason ZeroToughness = 10
 sealed class Grimoire.GameRules.Provenance.RulesetRuleEntry : System.IEquatable<Grimoire.GameRules.Provenance.RulesetRuleEntry>
   .ctor()
   Grimoire.GameRules.Provenance.RulesetRuleEntry <Clone>$()

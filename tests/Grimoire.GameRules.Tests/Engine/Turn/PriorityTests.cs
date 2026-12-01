@@ -74,7 +74,7 @@ public sealed class PriorityTests
         Assert.Empty(game.Stack);
         var resolved = Assert.Single(game.Players["p1"].Zones.Graveyard);
         Assert.Equal(("opt", Zone.Graveyard), (resolved.CardId, resolved.Zone));
-        Assert.Equal("stack_item_resolved", game.Events[^1].Type);
+        Assert.Equal(GameEventTypes.StackItemResolved, game.Events[^1].Type);
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public sealed class PriorityTests
         Assert.Equal(["p1", "p2", "p3", "p4"], game.ApnapOrder());
         Assert.Equal(["p3", "p4", "p1", "p2"], (game with { ActivePlayerId = "p3" }).ApnapOrder());
 
-        var lost = game.LosePlayer("p4", "player_lost", RulesValue.EmptyMap) with { ActivePlayerId = "p3" };
+        var lost = game.LosePlayer("p4", "player_lost", RulesValue.EmptyMap, EventCause.StateBased(null)) with { ActivePlayerId = "p3" };
         Assert.Equal(["p3", "p1", "p2"], lost.ApnapOrder());
         Assert.Equal(["p1", "p2", "p3"], (lost with { ActivePlayerId = "p4" }).ApnapOrder());
     }
@@ -132,7 +132,7 @@ public sealed class PriorityTests
 
         // The active player loses while holding priority: the seat after theirs takes it and leads APNAP.
         var activeLost = TurnTestGames.AtStep(game, TurnPhase.Main, TurnStep.PrecombatMain, "p3")
-            .LosePlayer("p3", "player_lost", RulesValue.EmptyMap)
+            .LosePlayer("p3", "player_lost", RulesValue.EmptyMap, EventCause.StateBased(null))
             .NormalizePriorityAfterStateBasedActions();
         Assert.Equal("p4", activeLost.PriorityPlayerId);
         Assert.Equal("p4", activeLost.LivingActivePlayerId());
@@ -144,7 +144,7 @@ public sealed class PriorityTests
 
         // A non-active player loses while holding priority: the next seat takes it, keeping earlier passes.
         var priorityLost = (game with { PriorityPlayerId = "p2", PriorityPassPlayerIds = ["p1"] })
-            .LosePlayer("p2", "player_lost", RulesValue.EmptyMap)
+            .LosePlayer("p2", "player_lost", RulesValue.EmptyMap, EventCause.StateBased(null))
             .NormalizePriorityAfterStateBasedActions();
         Assert.Equal("p3", priorityLost.PriorityPlayerId);
         Assert.Equal(["p1"], priorityLost.PriorityPassPlayerIds);
@@ -162,9 +162,9 @@ public sealed class PriorityTests
         game = TestGames.ApplyAll(game, Pass("p1"));
         Assert.Equal("p2", game.PriorityPlayerId);
         Assert.Equal(["p1"], game.PriorityPassPlayerIds);
-        Assert.Equal("priority_passed", game.Events[^1].Type);
+        Assert.Equal(GameEventTypes.PriorityPassed, game.Events[^1].Type);
 
-        game = game.LosePlayer("p3", "player_lost", RulesValue.EmptyMap);
+        game = game.LosePlayer("p3", "player_lost", RulesValue.EmptyMap, EventCause.StateBased(null));
         game = TestGames.ApplyAll(game, Pass("p2"));
         Assert.Equal("p4", game.PriorityPlayerId);
         Assert.Equal(["p1", "p2"], game.PriorityPassPlayerIds);

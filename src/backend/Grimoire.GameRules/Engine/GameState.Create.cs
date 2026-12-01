@@ -166,7 +166,7 @@ public sealed partial record GameState
         };
 
         return game.AppendEvent(
-            "game_started",
+            GameEventTypes.GameStarted,
             firstPlayerId,
             null,
             null,
@@ -177,7 +177,8 @@ public sealed partial record GameState
                 ("snapshot_digest", digest),
                 ("turn_order", RulesValue.List(playerIds.Select(static id => (RulesValue)id))),
                 ("opening_hand_size", OpeningHandSize),
-            ]));
+            ]),
+            EventCause.Setup(null));
     }
 
     private static string PlayerIdOf(Seat seat, int index) =>

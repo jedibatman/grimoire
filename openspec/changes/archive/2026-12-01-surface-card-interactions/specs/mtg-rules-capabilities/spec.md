@@ -36,6 +36,14 @@ The library SHALL emit a `damage_dealt` event for every instance of damage great
 - **WHEN** a state-based check moves a lethally damaged creature to its owner's graveyard
 - **THEN** an `object_zone_changed` event records the move with the lethal-damage reason
 
+#### Scenario: A dead commander returns to the command zone
+- **WHEN** a commander's owner chooses the command zone for their commander that a state-based action put into the graveyard
+- **THEN** one `object_zone_changed` event records the move from the graveyard to the command zone with the returned-to-command-zone reason and a player-action cause naming that owner and the commander's object and card, before the `commander_zone_chosen` event
+
+#### Scenario: A dead commander stays in the graveyard
+- **WHEN** a commander's owner chooses the graveyard for their commander that a state-based action put there
+- **THEN** the `commander_zone_chosen` event is recorded and no `object_zone_changed` event is
+
 #### Scenario: An effect deals damage to a player
 - **WHEN** a damage effect resolves against a player for 3
 - **THEN** a `damage_dealt` event for 3 naming that player and a `life_lost` event for 3 are recorded
