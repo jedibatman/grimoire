@@ -1,0 +1,159 @@
+{
+  "rule": "spell.destroy-target",
+  "cases": [
+    {
+      "source": "938b4e2c-88d9-4637-bc00-e228920c9a78",
+      "name": "Murder",
+      "typeLine": "Instant",
+      "text": "Destroy target creature.",
+      "expected": {
+        "node": {
+          "rule": "spell.destroy-target",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 24
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "destroy",
+              "target": "creature"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "f21d0319-0509-4ac1-b6e3-10955a26fd7a",
+      "name": "Fracture",
+      "typeLine": "Instant",
+      "text": "Destroy target artifact, enchantment, or planeswalker.",
+      "expected": {
+        "node": {
+          "rule": "spell.destroy-target",
+          "kind": "spell",
+          "variant": 1,
+          "span": {
+            "start": 0,
+            "end": 54
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "destroy",
+              "target": "artifact_enchantment_or_planeswalker"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "8f968470-ce00-43a3-95f5-2e3fe987be19",
+      "name": "Fell",
+      "typeLine": "Sorcery",
+      "text": "Destroy target creature.",
+      "expected": {
+        "node": {
+          "rule": "spell.destroy-target",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 24
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "destroy",
+              "target": "creature"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "9c51893f-9118-4d95-b88a-e264f4cbd7a8",
+      "name": "Foolish Fate",
+      "typeLine": "Instant",
+      "text": "Destroy target creature.",
+      "expected": {
+        "node": {
+          "rule": "spell.destroy-target",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 24
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "destroy",
+              "target": "creature"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "45d5cd4c-7285-4507-8cbf-eace7a734f41",
+      "name": "Price of Fame",
+      "typeLine": "Instant",
+      "text": "Destroy target creature.",
+      "expected": {
+        "node": {
+          "rule": "spell.destroy-target",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 24
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "destroy",
+              "target": "creature"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Break",
+      "typeLine": "Instant",
+      "text": "Destroy target land.",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Smash",
+      "typeLine": "Creature — Giant",
+      "text": "Destroy target creature.",
+      "expected": "rejected"
+    }
+  ]
+}

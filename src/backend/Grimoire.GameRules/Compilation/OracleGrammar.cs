@@ -114,6 +114,23 @@ internal enum OracleLoweringKind
     CostReduction,
     StaticUntapArtifacts,
     LandTypeMana,
+    SpellDestroyTarget,
+    SpellExileTarget,
+    SpellDestroyTargetLoseLife,
+    SpellExileTargetLoseLife,
+    SpellExileControllerGainsLife,
+    SpellCounterTarget,
+    SpellDamageAnyTarget,
+    SpellDraw,
+    SpellDrawLoseLife,
+    SpellYouAndOpponentDraw,
+    SpellTargetPlayerDrawsX,
+    SpellDestroyAllCreatures,
+    SpellDestroyAllCreaturesGainLife,
+    SpellDestroyUnenchantedCreatures,
+    SpellDamageEachCreatureByCount,
+    SpellSearchLandSubtype,
+    SpellCard,
 }
 
 /// <summary>One template element: a literal token in its printed case, or a typed slot.</summary>
@@ -161,6 +178,9 @@ internal sealed record GrammarRule(
         .Field("keywordFacts", KeywordFacts)
         .EndObject();
 }
+
+/// <summary>A target phrase a single-target spell template prints, and the record target it lowers to.</summary>
+internal sealed record TargetPhrase(string Phrase, string Target);
 
 /// <summary>
 /// One keyword the grammar recognizes, what it lowers to, and the taxonomy capabilities it needs, in
@@ -226,6 +246,7 @@ internal static class OracleGrammar
     public const string TreeTag = "oracle-tree";
     public const string TextTag = "oracle-text";
     public const string InputTag = "oracle-input";
+    public const string RecordsTag = "oracle-records";
 
     public const string KeywordList = "keyword.list";
     public const string EnchantCreature = "keyword.enchant-creature";
@@ -257,6 +278,23 @@ internal static class OracleGrammar
     public const string NoMaximumHandSize = "static.no-maximum-hand-size";
     public const string CostReduction = "static.cost-reduction";
     public const string UntapArtifactsEachUntap = "static.untap-artifacts-each-untap";
+    public const string SpellCard = "characteristic.spell-card";
+    public const string DestroyTarget = "spell.destroy-target";
+    public const string ExileTarget = "spell.exile-target";
+    public const string DestroyTargetLoseLife = "spell.destroy-target-lose-life";
+    public const string ExileTargetLoseLife = "spell.exile-target-lose-life";
+    public const string ExileCreatureControllerGainsLife = "spell.exile-creature-controller-gains-life";
+    public const string CounterTargetSpell = "spell.counter-target-spell";
+    public const string DamageAnyTarget = "spell.damage-any-target";
+    public const string SpellDraw = "spell.draw";
+    public const string SpellDrawLoseLife = "spell.draw-lose-life";
+    public const string YouAndTargetOpponentDraw = "spell.you-and-target-opponent-draw";
+    public const string TargetPlayerDrawsX = "spell.target-player-draws-x";
+    public const string DestroyAllCreatures = "spell.destroy-all-creatures";
+    public const string DestroyAllCreaturesGainLife = "spell.destroy-all-creatures-gain-life";
+    public const string DestroyUnenchantedCreatures = "spell.destroy-unenchanted-creatures";
+    public const string DamageEachCreatureByCount = "spell.damage-each-creature-by-count";
+    public const string SearchLandSubtype = "spell.search-land-subtype";
 
     public const string BasicCombatKeywords = "cap.basic-combat-keywords";
     public const string SimpleAuras = "cap.simple-auras";
@@ -279,6 +317,10 @@ internal static class OracleGrammar
     public const string TurnStructure = "cap.turn-structure";
     public const string ScopedCostReduction = "cap.scoped-cost-reduction";
     public const string XCosts = "cap.x-costs";
+    public const string SingleTargetDestroyAndExile = "cap.single-target-destroy-and-exile";
+    public const string Counterspells = "cap.counterspells";
+    public const string DirectDamage = "cap.direct-damage";
+    public const string Sweepers = "cap.sweepers";
 
     public const string LegendaryDetail = "supertype:Legendary";
     public const string ManaCostDetail = "mana_cost";
@@ -306,6 +348,23 @@ internal static class OracleGrammar
 
     /// <summary>The colors <c>mana_symbol</c> accepts.</summary>
     public static ImmutableArray<string> ManaSymbolColors { get; } = ["W", "U", "B", "R", "G", "C"];
+
+    /// <summary>
+    /// The targets a single-target destroy accepts, in variant order, each with the record target it
+    /// lowers to: a creature, or an artifact, enchantment, or planeswalker.
+    /// </summary>
+    public static ImmutableArray<TargetPhrase> DestroyTargets { get; } =
+    [
+        new("creature", "creature"),
+        new("artifact , enchantment , or planeswalker", "artifact_enchantment_or_planeswalker"),
+    ];
+
+    /// <summary>The targets a single-target exile accepts, in variant order: a creature or a nonland permanent.</summary>
+    public static ImmutableArray<TargetPhrase> ExileTargets { get; } =
+    [
+        new("creature", "creature"),
+        new("nonland permanent", "nonland_permanent"),
+    ];
 
     public static Grammar Starter { get; } = new(
         [
@@ -382,6 +441,55 @@ internal static class OracleGrammar
                 OracleLoweringKind.CostReduction,
                 [ScopedCostReduction]),
             new(UntapArtifactsEachUntap, true, OracleNodeKind.Static, [Template("untap all artifacts you control during each other player's untap step .")], OracleLoweringKind.StaticUntapArtifacts, [StaticArtifactUntap]),
+            new(DestroyTarget, true, OracleNodeKind.Spell, TargetTemplates("destroy", DestroyTargets, ""), OracleLoweringKind.SpellDestroyTarget, [SingleTargetDestroyAndExile]),
+            new(ExileTarget, true, OracleNodeKind.Spell, TargetTemplates("exile", ExileTargets, ""), OracleLoweringKind.SpellExileTarget, [SingleTargetDestroyAndExile]),
+            new(DestroyTargetLoseLife, true, OracleNodeKind.Spell, TargetTemplates("destroy", DestroyTargets, " You lose {amount} life ."), OracleLoweringKind.SpellDestroyTargetLoseLife, [SingleTargetDestroyAndExile]),
+            new(ExileTargetLoseLife, true, OracleNodeKind.Spell, TargetTemplates("exile", ExileTargets, " You lose {amount} life ."), OracleLoweringKind.SpellExileTargetLoseLife, [SingleTargetDestroyAndExile]),
+            new(
+                ExileCreatureControllerGainsLife,
+                true,
+                OracleNodeKind.Spell,
+                [Template("exile target creature . Its controller gains life equal to its power .")],
+                OracleLoweringKind.SpellExileControllerGainsLife,
+                [SingleTargetDestroyAndExile]),
+            new(CounterTargetSpell, true, OracleNodeKind.Spell, [Template("counter target spell .")], OracleLoweringKind.SpellCounterTarget, [Counterspells]),
+            new(DamageAnyTarget, true, OracleNodeKind.Spell, [Template("{self} deals {amount} damage to any target .")], OracleLoweringKind.SpellDamageAnyTarget, [DirectDamage]),
+            new(SpellDraw, true, OracleNodeKind.Spell, [Template("draw {card_count} .")], OracleLoweringKind.SpellDraw, [FixedCardDraw]),
+            new(SpellDrawLoseLife, true, OracleNodeKind.Spell, [Template("you draw {card_count} and lose {amount} life .")], OracleLoweringKind.SpellDrawLoseLife, [FixedCardDraw]),
+            new(YouAndTargetOpponentDraw, true, OracleNodeKind.Spell, [Template("you and target opponent each draw {card_count} .")], OracleLoweringKind.SpellYouAndOpponentDraw, [FixedCardDraw]),
+            new(TargetPlayerDrawsX, true, OracleNodeKind.Spell, [Template("target player draws {amount} cards .")], OracleLoweringKind.SpellTargetPlayerDrawsX, [FixedCardDraw]),
+            new(DestroyAllCreatures, true, OracleNodeKind.Spell, [Template("destroy all creatures .")], OracleLoweringKind.SpellDestroyAllCreatures, [Sweepers]),
+            new(
+                DestroyAllCreaturesGainLife,
+                true,
+                OracleNodeKind.Spell,
+                [Template("destroy all creatures . You gain {amount} life for each creature destroyed this way .")],
+                OracleLoweringKind.SpellDestroyAllCreaturesGainLife,
+                [Sweepers]),
+            new(
+                DestroyUnenchantedCreatures,
+                true,
+                OracleNodeKind.Spell,
+                [Template("destroy all creatures that aren't enchanted . They can't be regenerated .")],
+                OracleLoweringKind.SpellDestroyUnenchantedCreatures,
+                [Sweepers]),
+            new(
+                DamageEachCreatureByCount,
+                true,
+                OracleNodeKind.Spell,
+                [Template("{self} deals X damage to each creature , where X is the number of creatures on the battlefield .")],
+                OracleLoweringKind.SpellDamageEachCreatureByCount,
+                [Sweepers]),
+            new(
+                SearchLandSubtype,
+                true,
+                OracleNodeKind.Spell,
+                [
+                    Template("search your library for {land_subtypes} card , put it onto the battlefield , then shuffle ."),
+                    Template("search your library for {land_subtypes} card , put that card onto the battlefield , then shuffle ."),
+                ],
+                OracleLoweringKind.SpellSearchLandSubtype,
+                [LibrarySearchToBattlefield]),
         ],
         [
             new(CreatureStats, false, OracleNodeKind.Characteristic, [], OracleLoweringKind.CreatureCharacteristics, [BasicCastingAndCosts]),
@@ -389,6 +497,7 @@ internal static class OracleGrammar
             new(PermanentCard, false, OracleNodeKind.Characteristic, [], OracleLoweringKind.PermanentCard, [BasicCastingAndCosts]),
             new(LandCard, false, OracleNodeKind.Characteristic, [], OracleLoweringKind.LandCard, [LandPlay]),
             new(LandTypeMana, false, OracleNodeKind.Characteristic, [], OracleLoweringKind.LandTypeMana, [ManaAbilities]),
+            new(SpellCard, false, OracleNodeKind.Characteristic, [], OracleLoweringKind.SpellCard, [BasicCastingAndCosts]),
         ],
         [
             Keyword("flying", OracleKeywordLowering.KeywordAbility, BasicCombatKeywords),
@@ -435,6 +544,10 @@ internal static class OracleGrammar
         ]);
 
     private static KeywordEntry Keyword(string name, OracleKeywordLowering lowering, params ImmutableArray<string> capabilities) => new(name, lowering, capabilities);
+
+    /// <summary>One template per target: the verb, <c>target</c>, the target phrase, a period, and any second sentence.</summary>
+    private static ImmutableArray<ImmutableArray<TemplateElement>> TargetTemplates(string verb, ImmutableArray<TargetPhrase> targets, string rest) =>
+        [.. targets.Select(target => Template(verb + " target " + target.Phrase + " ." + rest))];
 
     /// <summary>
     /// A template from space-separated elements: <c>{name}</c> is a slot when it names one, any
@@ -565,6 +678,23 @@ internal static class OracleGrammar
         OracleLoweringKind.CostReduction => "cost_reduction",
         OracleLoweringKind.StaticUntapArtifacts => "static_untap_artifacts",
         OracleLoweringKind.LandTypeMana => "land_type_mana",
+        OracleLoweringKind.SpellDestroyTarget => "spell_destroy_target",
+        OracleLoweringKind.SpellExileTarget => "spell_exile_target",
+        OracleLoweringKind.SpellDestroyTargetLoseLife => "spell_destroy_target_lose_life",
+        OracleLoweringKind.SpellExileTargetLoseLife => "spell_exile_target_lose_life",
+        OracleLoweringKind.SpellExileControllerGainsLife => "spell_exile_controller_gains_life",
+        OracleLoweringKind.SpellCounterTarget => "spell_counter_target",
+        OracleLoweringKind.SpellDamageAnyTarget => "spell_damage_any_target",
+        OracleLoweringKind.SpellDraw => "spell_draw",
+        OracleLoweringKind.SpellDrawLoseLife => "spell_draw_lose_life",
+        OracleLoweringKind.SpellYouAndOpponentDraw => "spell_you_and_opponent_draw",
+        OracleLoweringKind.SpellTargetPlayerDrawsX => "spell_target_player_draws_x",
+        OracleLoweringKind.SpellDestroyAllCreatures => "spell_destroy_all_creatures",
+        OracleLoweringKind.SpellDestroyAllCreaturesGainLife => "spell_destroy_all_creatures_gain_life",
+        OracleLoweringKind.SpellDestroyUnenchantedCreatures => "spell_destroy_unenchanted_creatures",
+        OracleLoweringKind.SpellDamageEachCreatureByCount => "spell_damage_each_creature_by_count",
+        OracleLoweringKind.SpellSearchLandSubtype => "spell_search_land_subtype",
+        OracleLoweringKind.SpellCard => "spell_card",
         _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),
     };
 }

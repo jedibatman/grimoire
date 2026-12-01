@@ -1,18 +1,23 @@
 # Reviewed Samples
 
-TL;DR: Task 4.7 drew the samples of design Decision 15 from the regenerated support manifest for slice B's 21 productions and two characteristic rules (`characteristic.land-type-mana`, and `characteristic.land-card`, which slice A added and slice B widened). Four independent review lanes, subagents that did not write the grammar, checked each card's tree, spans, round trip, and lowered records against its Oracle text. They found one misread, Murmuring Bosk losing its Forest mana; `characteristic.land-type-mana` was fixed, the samples were redrawn, and a rereview found the card's rows correct. The implementation review then found that the first draw had read milestone-deck cards from the deck capability map, which lists only some of them; the redraw added nine rows, and a lane reviewed them. All 664 rows (454 distinct cards) are now correct. Slice C appends its productions' samples. The owner signs these tables off at task 8.2.
+TL;DR: Tasks 4.7 and 5.7 drew the samples of design Decision 15 from the regenerated support manifest: slice B's 21 productions and two characteristic rules (`characteristic.land-type-mana`, and `characteristic.land-card`, which slice A added and slice B widened), then slice C's 16 spell productions and `characteristic.spell-card`. Independent review lanes, subagents that did not write the grammar, checked each card's tree, spans, round trip, and lowered records against its Oracle text. In slice B they found one misread, Murmuring Bosk losing its Forest mana; `characteristic.land-type-mana` was fixed, the samples were redrawn, and a rereview found the card's rows correct. Slice B's implementation review then found that the first draw had read milestone-deck cards from the deck capability map, which lists only some of them; the redraw added nine rows, and a lane reviewed them. Three lanes reviewed slice C's 200 rows and found no misread. All 864 rows (607 distinct cards) are now correct. The owner signs these tables off at task 8.2.
 
 ## Description
 
-- **Draw.** Every user of a template when there are at most 25; otherwise up to 25 Complete users and up to 10 other users ranked by `SeededRank.Compute(<template id>, oracle id)`; plus every user that is a D5 staple (`staple-capability-map.json`) or a card in one of the four milestone decks (`milestone-decks.json`, commanders included). A user is a card with a tree node from the production, or a card the characteristic rule applies to. The `Set` column says which: `all` when every user is drawn, `seeded` for the ranked draw, `staple/deck` for a staple or milestone-deck card added beyond it.
-- **Tree and round trip.** `Tree Digest` is the first 16 hex digits of the first face's tree digest in the committed manifest. `Round Trip` is `exact` when rendering the tree reproduces the normalized text, so the card has no `round_trip_mismatch` reason; all 664 rows are `exact`.
+- **Draw.** Every user of a template when there are at most 25; otherwise up to 25 Complete users and up to 10 other users ranked by `SeededRank.Compute(<template id>, oracle id)`; plus every user that is a D5 staple (`staple-capability-map.json`) or a card in one of the four milestone decks (`milestone-decks.json`, commanders included). A user is a card with a tree node from the production, or a card the characteristic rule applies to. The `Set` column says which: `all` when every user is drawn, `seeded` for the ranked draw, `staple/deck` for a staple or milestone-deck card added beyond it. Slice B's rows come from the manifest at `17a5aba5`, slice C's from the manifest slice C commits.
+- **Tree and round trip.** `Tree Digest` is the first 16 hex digits of the first face's tree digest in the manifest the row was drawn from. `Round Trip` is `exact` when rendering the tree reproduces the normalized text, so the card has no `round_trip_mismatch` reason; all 864 rows are `exact`.
 - **Verdicts.** `correct` means the tree, the spans, the rendered text, and any lowered records and characteristic-rule records agree with the card. A Partial or Failed card is correct when its unmapped spans and blockers are the right ones.
 - **The misread and its fix.** Murmuring Bosk (Land — Forest) prints a pain-land mana line, and the first draft of `characteristic.land-type-mana` skipped any land with a mana line of its own, so the Forest type's green mana was dropped with no reason. The rule now applies to every nonbasic land with basic land types, beside any printed mana line; Bosk is the only catalog card this changes, and it stays Partial for its Treefolk reveal line. It was flagged under `activated.mana-self-damage` and `characteristic.land-card`, and it is now also drawn under `characteristic.land-type-mana`.
-- **Notes the lanes raised that are not misreads.** They are coverage gaps for later entries:
+- **Notes the slice B lanes raised that are not misreads.** They are coverage gaps for later entries:
   - The record schema refuses a colored cycling cost (Secluded Steppe, Tranquil Thicket, Desert of the Indomitable) and a tap-only activated cost (Sigiled Starfish's scry), and a fetch for land types other than exactly Plains and Island; each is `lowering_rejected` with no detail.
   - Common land lines have no production: gain-land and bounce-land enter triggers, surveil, "one mana of any color", charge and storage counters, "Scry 2", typed landcycling (Basic landcycling, Halflingcycling), and enters-tapped conditions naming three or more of a type or a Mount or Vehicle.
   - Threshold is a catalog keyword the text reads as an ability word, so the Odyssey threshold lands show `keyword_facts_mismatch`; they stay Partial for their unmapped lines anyway.
   - The Snow supertype has no reason recorded, unlike Legendary; no sampled card's text reads Snow.
+- **Notes the slice C lanes raised that are not misreads.**
+  - The record schema accepts a target player's draw only with an X amount, so a fixed "Target player draws N cards" (Inspiration, Opportunity, Overflowing Insight) reads correctly but is `lowering_rejected` with no detail; Deep Analysis, Ancestral Vision, Comparative Analysis, and Path of the Enigma would meet the same limit once their other lines are read.
+  - Unmake and Gut Shot compile Complete but are not Covered: the generated scenario cannot pay a hybrid or Phyrexian symbol (`scenario_cost_unpayable`), as with the 13 approved exceptions.
+  - Riders stay unread rather than folded into a record: Infusion (Foolish Fate), Dash Hopes' self-counter trigger, Decode Transmissions' Void line, Remand's return-to-hand counter, and wither on Puncture Blast (`not_lowerable` with `keyword:wither`).
+  - Common spell lines have no production: "This spell can't be countered.", cost reductions, alternative and additional costs, a bare "You gain N life.", "is colorless", flicker, Scry and Proliferate in spell text; Delve and Undaunted are recognized keywords that do not lower.
 
 | Template | Users | Complete Users | Seeded Draw | Tracked Cards Added | Reviewed | Misreads Left |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -39,6 +44,23 @@ TL;DR: Task 4.7 drew the samples of design Decision 15 from the regenerated supp
 | `static.untap-artifacts-each-untap` | 1 | 1 | 1 | 0 | 1 | 0 |
 | `characteristic.land-type-mana` | 102 | 78 | 35 | 14 | 49 | 0 |
 | `characteristic.land-card` | 1,117 | 283 | 35 | 84 | 119 | 0 |
+| `spell.destroy-target` | 28 | 6 | 16 | 0 | 16 | 0 |
+| `spell.destroy-target-lose-life` | 1 | 1 | 1 | 0 | 1 | 0 |
+| `spell.exile-target` | 16 | 5 | 16 | 0 | 16 | 0 |
+| `spell.exile-target-lose-life` | 1 | 1 | 1 | 0 | 1 | 0 |
+| `spell.exile-creature-controller-gains-life` | 1 | 1 | 1 | 0 | 1 | 0 |
+| `spell.counter-target-spell` | 41 | 5 | 15 | 1 | 16 | 0 |
+| `spell.damage-any-target` | 103 | 26 | 35 | 0 | 35 | 0 |
+| `spell.draw` | 319 | 17 | 27 | 7 | 34 | 0 |
+| `spell.draw-lose-life` | 6 | 2 | 6 | 0 | 6 | 0 |
+| `spell.you-and-target-opponent-draw` | 1 | 1 | 1 | 0 | 1 | 0 |
+| `spell.target-player-draws-x` | 9 | 2 | 9 | 0 | 9 | 0 |
+| `spell.destroy-all-creatures` | 8 | 1 | 8 | 0 | 8 | 0 |
+| `spell.destroy-all-creatures-gain-life` | 2 | 1 | 2 | 0 | 2 | 0 |
+| `spell.destroy-unenchanted-creatures` | 1 | 1 | 1 | 0 | 1 | 0 |
+| `spell.damage-each-creature-by-count` | 1 | 1 | 1 | 0 | 1 | 0 |
+| `spell.search-land-subtype` | 2 | 2 | 2 | 0 | 2 | 0 |
+| `characteristic.spell-card` | 533 | 68 | 35 | 15 | 50 | 0 |
 
 ## `activated.mana`
 
@@ -818,3 +840,288 @@ TL;DR: Task 4.7 drew the samples of design Decision 15 from the regenerated supp
 | Ketria Triome | complete | staple/deck | `30e7196b83af1aba` | exact | correct |  |
 | Sunken Hollow | complete | staple/deck | `cd91a275df72d3a6` | exact | correct |  |
 | Forsaken Sanctuary | complete | staple/deck | `6ea6de02f313fc0e` | exact | correct |  |
+
+## `spell.destroy-target`
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Murder | complete | seeded | `92f16881fcad7601` | exact | correct |  |
+| Eviscerate | complete | seeded | `92f16881fcad7601` | exact | correct |  |
+| Bilbo's Deadly Slice | complete | seeded | `92f16881fcad7601` | exact | correct |  |
+| Fracture | complete | seeded | `6cb393fd10ff09a7` | exact | correct |  |
+| Impale | complete | seeded | `92f16881fcad7601` | exact | correct |  |
+| Fell | complete | seeded | `92f16881fcad7601` | exact | correct |  |
+| Deadly Visit | partial | seeded | `e4db518900082164` | exact | correct |  |
+| Dragon's Prey | partial | seeded | `992c82dc5d9eaaab` | exact | correct |  |
+| Vote Out | partial | seeded | `d8e82a73df812c25` | exact | correct |  |
+| Unholy Hunger | partial | seeded | `e6fad7f477848dec` | exact | correct |  |
+| Lethal Sting | partial | seeded | `da29e7685cc1179c` | exact | correct |  |
+| Mutual Destruction | partial | seeded | `e7ce12f833f2594f` | exact | correct |  |
+| Deadly Precision | partial | seeded | `08403fdc5105f4e4` | exact | correct |  |
+| Final Payment | partial | seeded | `7ef39543b9cd0d7e` | exact | correct |  |
+| Murderous Cut | partial | seeded | `45c4a18281ccae92` | exact | correct |  |
+| Foolish Fate | partial | seeded | `f113ca7dd49a2cf9` | exact | correct | Infusion rider (target's controller loses 3 life) correctly left unmapped rather than folded into the destroy record. |
+
+## `spell.destroy-target-lose-life`
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Infernal Grasp | complete | all | `f5b217b98790557b` | exact | correct |  |
+
+## `spell.exile-target`
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Hawkeye's Shot | partial | all | `78ee14c9866bc704` | exact | correct |  |
+| Unmake | complete | all | `215846adba58ffa0` | exact | correct | Complete and correct; tier not_supported only because the generated scenario cannot pay hybrid {W/B} mana (scenario_cost_unpayable). |
+| Rite of Oblivion | partial | all | `7efb5449610cdf1a` | exact | correct |  |
+| Bogslither's Embrace | partial | all | `adfeeccf1877c527` | exact | correct |  |
+| Quicksand Whirlpool | partial | all | `53c90323d49baea5` | exact | correct |  |
+| Oblivion Strike | partial | all | `fb6195923118d4ec` | exact | correct |  |
+| Final Reward | complete | all | `215846adba58ffa0` | exact | correct |  |
+| Final Death | complete | all | `215846adba58ffa0` | exact | correct |  |
+| Banish from Edoras | partial | all | `78ee14c9866bc704` | exact | correct |  |
+| Deadly Rollick | partial | all | `b455c604a696f55d` | exact | correct |  |
+| Final Vengeance | partial | all | `7797a99a135b7acc` | exact | correct |  |
+| Utter End | complete | all | `094a3302c53f6a63` | exact | correct |  |
+| Astral Confrontation | partial | all | `23d240ef5b311c77` | exact | correct |  |
+| Gaze of Justice | partial | all | `fb69d83545098d4b` | exact | correct |  |
+| Vanish into Eternity | partial | all | `ef6bc881d572a191` | exact | correct |  |
+| Wander Off | complete | all | `215846adba58ffa0` | exact | correct |  |
+
+## `spell.exile-target-lose-life`
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Anguished Unmaking | complete | all | `dfce5375bdfdcc32` | exact | correct |  |
+
+## `spell.exile-creature-controller-gains-life`
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Swords to Plowshares | complete | all | `4c55459652178f80` | exact | correct |  |
+
+## `spell.counter-target-spell`
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Cancel | complete | seeded | `0ebb544b675135b1` | exact | correct |  |
+| Dismiss | complete | seeded | `2d1d4838d6d55930` | exact | correct |  |
+| Contradict | complete | seeded | `2d1d4838d6d55930` | exact | correct |  |
+| Counterspell | complete | seeded | `0ebb544b675135b1` | exact | correct |  |
+| Neutralize | complete | seeded | `fcbf0f521a667845` | exact | correct |  |
+| Ice Out | partial | seeded | `c855633882b5c78b` | exact | correct |  |
+| Abjure | partial | seeded | `8239d666311a96c6` | exact | correct |  |
+| Stoic Rebuttal | partial | seeded | `dab7be31d5750e02` | exact | correct |  |
+| Sinister Sabotage | partial | seeded | `373fe91519615e98` | exact | correct |  |
+| Dash Hopes | partial | seeded | `6d06a79131f402b4` | exact | correct | Self-counter cast trigger correctly left unmapped; only the plain counter sentence is read. |
+| Wizard's Retort | partial | seeded | `162d7b5de76f9670` | exact | correct |  |
+| Disruption Protocol | partial | seeded | `33d83c7cba004c69` | exact | correct |  |
+| Controvert | partial | seeded | `5bfa9d50577fac18` | exact | correct |  |
+| Forceful Denial | partial | seeded | `e2afd37643a5246e` | exact | correct |  |
+| Foil | partial | seeded | `df68b8b176465e07` | exact | correct |  |
+| Force of Will | partial | staple/deck | `4c34aa4d0787f60e` | exact | correct |  |
+
+## `spell.damage-any-target`
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Volcanic Hammer | complete | seeded | `8cb0454fc5362005` | exact | correct |  |
+| Shock | complete | seeded | `16e2e48db7d83f9b` | exact | correct |  |
+| Hornet Sting | complete | seeded | `d71311a3e05ba323` | exact | correct |  |
+| Lightning Blast | complete | seeded | `f5e1774a2f0dc6ca` | exact | correct |  |
+| Cinder Storm | complete | seeded | `64c9815b275e8486` | exact | correct |  |
+| Unfriendly Fire | complete | seeded | `ad51f5a183b6dafe` | exact | correct |  |
+| Ember Shot | complete | seeded | `143cac5d8433635b` | exact | correct |  |
+| Playful Shove | complete | seeded | `84a6d539aef3d474` | exact | correct |  |
+| Scorching Spear | complete | seeded | `97893a3d6efae682` | exact | correct |  |
+| Explosive Impact | complete | seeded | `a4c458ce3cae45bd` | exact | correct |  |
+| Lightning Strike | complete | seeded | `bbccde0855d6019c` | exact | correct |  |
+| Flame Lash | complete | seeded | `589e515ff5470228` | exact | correct |  |
+| Gin'tak Charge | complete | seeded | `7f48f322cbe1928f` | exact | correct |  |
+| Fire Ambush | complete | seeded | `5a1b3805aef2a594` | exact | correct |  |
+| Lightning Bolt | complete | seeded | `1d5f95cae694f03f` | exact | correct |  |
+| Searing Spear | complete | seeded | `badbccd7ab2e4faf` | exact | correct |  |
+| Cleansing Screech | complete | seeded | `2bf7e43e268761a7` | exact | correct |  |
+| Zuko's Offense | complete | seeded | `b20b9b4e2ea0683f` | exact | correct |  |
+| Unyaro Bee Sting | complete | seeded | `b3c4c980f0a89e21` | exact | correct |  |
+| Bee Sting | complete | seeded | `24e6f6f5472850f3` | exact | correct |  |
+| Precision Bolt | complete | seeded | `5ae4580f481350ca` | exact | correct |  |
+| Open Fire | complete | seeded | `f27cb28c04048c61` | exact | correct |  |
+| Zap | complete | seeded | `de960f54ffa89bcd` | exact | correct |  |
+| Searing Wind | complete | seeded | `8616888ff2b2796a` | exact | correct |  |
+| Gut Shot | complete | seeded | `a8947cf9596502dc` | exact | correct | Complete and correct; tier not_supported only because the generated scenario cannot pay Phyrexian {R/P} mana (scenario_cost_unpayable). |
+| Guerrilla Tactics | partial | seeded | `3bd21b350d0b2b75` | exact | correct |  |
+| Puncture Blast | partial | seeded | `fdeebf0b254be129` | exact | correct | Damage record carries no wither, but the keyword:wither not_lowerable reason keeps the card Partial, so nothing is silently narrowed. |
+| Shard Volley | partial | seeded | `ee31bd234330af52` | exact | correct |  |
+| Burn Trail | partial | seeded | `c427c7e866b53623` | exact | correct |  |
+| Blaze | partial | seeded | `d99dc5349d26ddc6` | exact | correct |  |
+| Geistflame | partial | seeded | `9ebd9e6e7cab3f3e` | exact | correct |  |
+| Lava Dart | partial | seeded | `92ac0c0bb2f8bb95` | exact | correct |  |
+| Hammer of Bogardan | partial | seeded | `2e6c3c140bdab950` | exact | correct |  |
+| Skewer the Critics | partial | seeded | `732ba0db04da0565` | exact | correct |  |
+| Moonrager's Slash | partial | seeded | `9585abcdc294ec84` | exact | correct |  |
+
+## `spell.draw`
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Tidings | complete | seeded | `083e1033e4b1079c` | exact | correct |  |
+| Contradict | complete | seeded | `2d1d4838d6d55930` | exact | correct |  |
+| Divination | complete | seeded | `c04d2159647f3c7c` | exact | correct |  |
+| Harmonize | complete | seeded | `6421d26553138ace` | exact | correct |  |
+| Jace's Ingenuity | complete | seeded | `6421d26553138ace` | exact | correct |  |
+| Zap | complete | seeded | `de960f54ffa89bcd` | exact | correct |  |
+| Concentrate | complete | seeded | `6421d26553138ace` | exact | correct |  |
+| Counsel of the Soratami | complete | seeded | `c04d2159647f3c7c` | exact | correct |  |
+| Quick Study | complete | seeded | `c04d2159647f3c7c` | exact | correct |  |
+| Touch of Brilliance | complete | seeded | `c04d2159647f3c7c` | exact | correct |  |
+| Boon of the Wish-Giver | complete | seeded | `3b92ad567d7bbcf6` | exact | correct |  |
+| Brilliant Plan | complete | seeded | `6421d26553138ace` | exact | correct |  |
+| Reach Through Mists | complete | seeded | `f797b2bef7514ee9` | exact | correct |  |
+| Dismiss | complete | seeded | `2d1d4838d6d55930` | exact | correct |  |
+| Playful Shove | complete | seeded | `84a6d539aef3d474` | exact | correct |  |
+| Ember Shot | complete | seeded | `143cac5d8433635b` | exact | correct |  |
+| Weave Fate | complete | seeded | `c04d2159647f3c7c` | exact | correct |  |
+| Evermind | partial | seeded | `c180028abd19ff73` | exact | correct |  |
+| Leap | partial | seeded | `59664ca25ccf935b` | exact | correct |  |
+| Due Respect | partial | seeded | `04a9f450573a933d` | exact | correct |  |
+| Lace with Moonglove | partial | seeded | `9f544d3d70443f51` | exact | correct |  |
+| Illusion of Choice | partial | seeded | `9eaff2f546bd10ca` | exact | correct |  |
+| Might of the Meek | partial | seeded | `f8a969a3466ddec4` | exact | correct |  |
+| Argent Mutation | partial | seeded | `39d42621d340c6bf` | exact | correct |  |
+| Seize the Secrets | partial | seeded | `2e0e70d480e7df7e` | exact | correct |  |
+| Last Caress | partial | seeded | `63ecaa3cecadddd3` | exact | correct |  |
+| Startle | partial | seeded | `7a9e0d5b285d1680` | exact | correct |  |
+| Ponder | partial | staple/deck | `b9bba8dbe4702767` | exact | correct |  |
+| Into the Story | partial | staple/deck | `301e76fb4d833266` | exact | correct |  |
+| Treasure Cruise | partial | staple/deck | `dd2ce6ac910b7e57` | exact | correct |  |
+| Explore | partial | staple/deck | `0772b9eaabae9ad3` | exact | correct |  |
+| Village Rites | partial | staple/deck | `268a3bff080b6cef` | exact | correct |  |
+| Thrill of Possibility | partial | staple/deck | `a091518e29b11622` | exact | correct |  |
+| Opt | partial | staple/deck | `7169216feb029284` | exact | correct |  |
+
+## `spell.draw-lose-life`
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Rage into the Valley | partial | all | `f78ad65ba2481c8f` | exact | correct |  |
+| Decode Transmissions | partial | all | `61e25dfba5ca3263` | exact | correct | Base draw-and-lose reading is right; the Void replacement line is correctly unmapped. |
+| Plumb the Forbidden | partial | all | `bb8964ee5bf7f66c` | exact | correct |  |
+| Night's Whisper | complete | all | `21f3328a792e350b` | exact | correct |  |
+| Visions of Villainy | partial | all | `92dccc8a2de36c54` | exact | correct |  |
+| Ambition's Cost | complete | all | `6b2e317daaf43a32` | exact | correct |  |
+
+## `spell.you-and-target-opponent-draw`
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Secret Rendezvous | complete | all | `22f488360fcf4839` | exact | correct |  |
+
+## `spell.target-player-draws-x`
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Stroke of Genius | complete | all | `57223d16b701ed8b` | exact | correct |  |
+| Inspiration | partial | all | `f5e1ebdd6928e8b8` | exact | correct | Tree reads the fixed draw right; the schema accepts a target_player draw only with X, so it surfaces as lowering_rejected (no detail names why). |
+| Ancestral Vision | partial | all | `180d43ab1a10bf6b` | exact | correct | Fixed-amount target-player draw would also hit lowering_rejected once suspend and no-cost shape are read. |
+| Opportunity | partial | all | `f893f332a97b2e62` | exact | correct | Tree reads the fixed draw right; the schema accepts a target_player draw only with X, so it surfaces as lowering_rejected (no detail names why). |
+| Overflowing Insight | partial | all | `1db015e4fbfc6227` | exact | correct | Tree reads the fixed draw right; the schema accepts a target_player draw only with X, so it surfaces as lowering_rejected (no detail names why). |
+| Braingeyser | complete | all | `57223d16b701ed8b` | exact | correct |  |
+| Path of the Enigma | partial | all | `b5464d717e87d82c` | exact | correct | Fixed-amount target-player draw would also hit lowering_rejected once the vote line is read. |
+| Deep Analysis | partial | all | `30e058dca47bcaf0` | exact | correct | Fixed-amount target-player draw would also hit lowering_rejected once the flashback line is read. |
+| Comparative Analysis | partial | all | `fb958cb7b8583941` | exact | correct | Fixed-amount target-player draw would also hit lowering_rejected once the surge line is read. |
+
+## `spell.destroy-all-creatures`
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sublime Exhalation | partial | all | `b634f693cb704217` | exact | correct |  |
+| Day of Judgment | complete | all | `9b57439f2fa534a5` | exact | correct |  |
+| Localized Destruction | partial | all | `912724527bd495e1` | exact | correct |  |
+| Doomskar | partial | all | `d8a6ed083bff6bfb` | exact | correct |  |
+| Vanquish the Horde | partial | all | `29aa18b4884b6a2e` | exact | correct |  |
+| Game Over | partial | all | `fcc7952e68a2a85c` | exact | correct |  |
+| Sunscour | partial | all | `a3ea2614e0a4dc20` | exact | correct |  |
+| Supreme Verdict | partial | all | `1612ae0c9624e3f0` | exact | correct |  |
+
+## `spell.destroy-all-creatures-gain-life`
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Fumigate | complete | all | `ba2d2c5065f183dd` | exact | correct |  |
+| Avenge | partial | all | `f72913703e34da79` | exact | correct |  |
+
+## `spell.destroy-unenchanted-creatures`
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Winds of Rath | complete | all | `50e6083a2bb6f012` | exact | correct |  |
+
+## `spell.damage-each-creature-by-count`
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Chain Reaction | complete | all | `7e5eed2f7679fbb4` | exact | correct |  |
+
+## `spell.search-land-subtype`
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Nature's Lore | complete | all | `a4e40159c4dd6f09` | exact | correct |  |
+| Three Visits | complete | all | `a23bf33c6e3659ef` | exact | correct |  |
+
+## `characteristic.spell-card`
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Cinder Storm | complete | seeded | `64c9815b275e8486` | exact | correct |  |
+| Quick Study | complete | seeded | `c04d2159647f3c7c` | exact | correct |  |
+| Lightning Blast | complete | seeded | `f5e1774a2f0dc6ca` | exact | correct |  |
+| Zap | complete | seeded | `de960f54ffa89bcd` | exact | correct |  |
+| Braingeyser | complete | seeded | `57223d16b701ed8b` | exact | correct | X draw lowered as amountIsX for target player; covered now that the X short-circuit is gone. |
+| Lightning Strike | complete | seeded | `bbccde0855d6019c` | exact | correct |  |
+| Utter End | complete | seeded | `094a3302c53f6a63` | exact | correct |  |
+| Brilliant Plan | complete | seeded | `6421d26553138ace` | exact | correct |  |
+| Lightning Bolt | complete | seeded | `1d5f95cae694f03f` | exact | correct |  |
+| Gut Shot | complete | seeded | `a8947cf9596502dc` | exact | correct | Phyrexian {R/P} cost makes tier not_supported (scenario_cost_unpayable), the accepted pattern; reminder text skipped. |
+| Hornet Sting | complete | seeded | `d71311a3e05ba323` | exact | correct |  |
+| Anguished Unmaking | complete | seeded | `dfce5375bdfdcc32` | exact | correct |  |
+| Day of Judgment | complete | seeded | `9b57439f2fa534a5` | exact | correct |  |
+| Cancel | complete | seeded | `0ebb544b675135b1` | exact | correct |  |
+| Impale | complete | seeded | `92f16881fcad7601` | exact | correct |  |
+| Neutralize | complete | seeded | `fcbf0f521a667845` | exact | correct | Cycling {2} lowered to a hand-zone discard-self draw ability. |
+| Fumigate | complete | seeded | `ba2d2c5065f183dd` | exact | correct |  |
+| Chain Reaction | complete | seeded | `7e5eed2f7679fbb4` | exact | correct |  |
+| Boon of the Wish-Giver | complete | seeded | `3b92ad567d7bbcf6` | exact | correct | Cycling {1} lowered to a hand-zone discard-self draw ability. |
+| Swords to Plowshares | complete | seeded | `4c55459652178f80` | exact | correct |  |
+| Volcanic Hammer | complete | seeded | `8cb0454fc5362005` | exact | correct |  |
+| Wander Off | complete | seeded | `215846adba58ffa0` | exact | correct |  |
+| Three Visits | complete | seeded | `a23bf33c6e3659ef` | exact | correct |  |
+| Infernal Grasp | complete | seeded | `f5b217b98790557b` | exact | correct |  |
+| Dismiss | complete | seeded | `2d1d4838d6d55930` | exact | correct |  |
+| Acrobatic Maneuver | partial | seeded | `d9762fac0a329c26` | exact | correct | Gap: flicker line has no production. |
+| Inescapable Blaze | partial | seeded | `79cb43b068147e00` | exact | correct | Gap: 'This spell can't be countered.' has no production. |
+| Remand | partial | seeded | `9df8589f9b0f02c1` | exact | correct | Counter line correctly left whole rather than read as a plain counter. |
+| Ghostfire | partial | seeded | `7ec04a9c7115ccc4` | exact | correct | Gap: color-defining 'is colorless' line unread. |
+| Brainbite | partial | seeded | `732d96c25f0b7f70` | exact | correct |  |
+| Moonrager's Slash | partial | seeded | `9585abcdc294ec84` | exact | correct | Gap: conditional cost reduction unread. |
+| Foil | partial | seeded | `df68b8b176465e07` | exact | correct | Gap: alternative cost unread. |
+| Contentious Plan | partial | seeded | `cdbfc4b635ee593a` | exact | correct | Gap: Proliferate not read, so keyword_facts_mismatch plus unmapped span. |
+| Grounded for Life | partial | seeded | `4e8ec861563c63f1` | exact | correct | Gap: conditional cost reduction unread. |
+| Reviving Dose | partial | seeded | `951c104f4446f4c6` | exact | correct | Gap: no spell production for a bare 'You gain N life.' line. |
+| Treasure Cruise | partial | staple/deck | `dd2ce6ac910b7e57` | exact | correct | Delve read as a keyword but not lowerable. |
+| Force of Will | partial | staple/deck | `4c34aa4d0787f60e` | exact | correct | Gap: alternative cost unread. |
+| Thrill of Possibility | partial | staple/deck | `a091518e29b11622` | exact | correct | Gap: additional discard cost unread. |
+| Ponder | partial | staple/deck | `b9bba8dbe4702767` | exact | correct |  |
+| Nature's Lore | complete | staple/deck | `a4e40159c4dd6f09` | exact | correct |  |
+| Opt | partial | staple/deck | `7169216feb029284` | exact | correct | Gap: Scry 1 not read, so keyword_facts_mismatch plus unmapped span. |
+| Ambition's Cost | complete | staple/deck | `6b2e317daaf43a32` | exact | correct |  |
+| Supreme Verdict | partial | staple/deck | `1612ae0c9624e3f0` | exact | correct | Gap: 'This spell can't be countered.' has no production. |
+| Village Rites | partial | staple/deck | `268a3bff080b6cef` | exact | correct | Gap: additional sacrifice cost unread. |
+| Explore | partial | staple/deck | `0772b9eaabae9ad3` | exact | correct |  |
+| Into the Story | partial | staple/deck | `301e76fb4d833266` | exact | correct | Gap: conditional cost reduction unread. |
+| Night's Whisper | complete | staple/deck | `21f3328a792e350b` | exact | correct |  |
+| Counterspell | complete | staple/deck | `0ebb544b675135b1` | exact | correct |  |
+| Sublime Exhalation | partial | staple/deck | `b634f693cb704217` | exact | correct | Undaunted read as a keyword but not lowerable. |
+| Deadly Rollick | partial | staple/deck | `b455c604a696f55d` | exact | correct | Gap: commander free-cast alternative cost unread. |

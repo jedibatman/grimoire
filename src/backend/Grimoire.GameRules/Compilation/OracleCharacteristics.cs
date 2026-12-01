@@ -36,6 +36,20 @@ internal static class OracleCharacteristics
         HasManaCost(snapshot) &&
         snapshot.FaceNames.Length <= 1 && snapshot.FaceOracleTexts.Length <= 1;
 
+    /// <summary>Whether the card types are exactly Instant or exactly Sorcery, the cards spell productions are offered to.</summary>
+    public static bool SpellTyped(CatalogCardSnapshot snapshot) => snapshot.CardTypes is ["Instant"] or ["Sorcery"];
+
+    /// <summary>
+    /// The card-level half of <c>characteristic.spell-card</c>: layout <c>normal</c> or absent, card
+    /// types exactly Instant or exactly Sorcery, a printed mana cost, and a single face. The compiler
+    /// also requires a line that a spell production read.
+    /// </summary>
+    public static bool SpellCardApplies(CatalogCardSnapshot snapshot) =>
+        snapshot.Layout is null or "normal" &&
+        SpellTyped(snapshot) &&
+        HasManaCost(snapshot) &&
+        snapshot.FaceNames.Length <= 1 && snapshot.FaceOracleTexts.Length <= 1;
+
     /// <summary>
     /// <c>characteristic.land-type-mana</c>: a land with no Basic supertype and one or more basic land
     /// types; each type grants the land a tap for its color, beside any mana line the land prints.

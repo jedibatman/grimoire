@@ -1,0 +1,42 @@
+{
+  "rule": "spell.destroy-unenchanted-creatures",
+  "cases": [
+    {
+      "source": "a6fd90dc-0ec3-4dce-a77a-4d04f5e254bf",
+      "name": "Winds of Rath",
+      "typeLine": "Sorcery",
+      "text": "Destroy all creatures that aren't enchanted. They can't be regenerated.",
+      "expected": {
+        "node": {
+          "rule": "spell.destroy-unenchanted-creatures",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 71
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "destroy_all_creatures",
+              "scope": "unenchanted_creatures",
+              "controllerLifeGainPerDestroyed": null,
+              "regeneration": "prevented"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Winds",
+      "typeLine": "Sorcery",
+      "text": "Destroy all creatures that are enchanted. They can't be regenerated.",
+      "expected": "rejected"
+    }
+  ]
+}

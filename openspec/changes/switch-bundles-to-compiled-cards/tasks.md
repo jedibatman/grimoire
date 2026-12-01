@@ -57,14 +57,14 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md`, `opensp
 
 ## 5. Slice C: Spells, Signatures, Verified, The Gate
 
-- [ ] 5.1 Add `characteristic.spell-card`, claiming the shape after matching, and the spell productions of design Decision 2, offered only to cards whose card types are exactly Instant or exactly Sorcery, with goldens (including a textless instant and a near miss for an X damage line naming `cap.x-costs`, moved from task 4.1) and engine template cases, including casting an instant and a sorcery
-- [ ] 5.2 Add the remaining probes: targeted spells, a spell to counter cast by another seat, X amounts, and sweepers. Remove the `{X}` short-circuit from `GeneratedScenario.RunOnce` and add a harness test that an `{X}` cost no longer yields `scenario_cost_unpayable` (design Decision 6)
-- [ ] 5.3 Add the signature and caused-event assertions to every generated scenario, and the tier reason `scenario_signature_mismatch` with its emission site and producing test
-- [ ] 5.4 Add the Verified registry, the `oracle-records` digest, the `verified_pin_mismatch` tier reason, and cases for all 48 walk-fixture cards, reusing existing per-card tests through shared helpers; add the test that fails when a walk card lacks a case (design Decision 7). The v1 manifest records no `verified` tier; the registry runs as xUnit tests until v2 (design Decision 8)
-- [ ] 5.5 Add `tests/Grimoire.GameRules.Tests/Compilation/WalkFixtureFacts.cs`. Commit the walk capture `tests/Fixtures/playtest/walks/provider-capabilities.json`, built by `CapabilityBundle.Build` over the 48 fixture cards mapped through it, and a test that each card's compiled capability equals it byte for byte (design Decision 16)
-- [ ] 5.6 Add `CompiledSwitchGateTests` over the pinned set, with the 13 exceptions pinned by Oracle ID and each checked for a hybrid, Phyrexian, or snow symbol (design Decision 1). Regenerate the manifest until the gate passes, and record the gate output and every gain
-- [ ] 5.7 Review each new production's sample through the review lane, record it, and record the catalog-wide diff. Remeasure `SupportManifestTests` and apply design Decision 14's CI rule
-- [ ] 5.8 Get an independent implementation review of slice C, fix and rereview, and commit
+- [x] 5.1 Add `characteristic.spell-card`, claiming the shape after matching, and the spell productions of design Decision 2, offered only to cards whose card types are exactly Instant or exactly Sorcery, with goldens (including a textless instant and a near miss for an X damage line naming `cap.x-costs`, moved from task 4.1) and engine template cases, including casting an instant and a sorcery
+- [x] 5.2 Add the remaining probes: targeted spells, a spell to counter cast by another seat, X amounts, and sweepers. Remove the `{X}` short-circuit from `GeneratedScenario.RunOnce` and add a harness test that an `{X}` cost no longer yields `scenario_cost_unpayable` (design Decision 6)
+- [x] 5.3 Add the signature and caused-event assertions to every generated scenario, and the tier reason `scenario_signature_mismatch` with its emission site and producing test
+- [x] 5.4 Add the Verified registry, the `oracle-records` digest, the `verified_pin_mismatch` tier reason, and cases for all 48 walk-fixture cards, reusing existing per-card tests through shared helpers; add the test that fails when a walk card lacks a case (design Decision 7). The v1 manifest records no `verified` tier; the registry runs as xUnit tests until v2 (design Decision 8)
+- [x] 5.5 Add `tests/Grimoire.GameRules.Tests/Compilation/WalkFixtureFacts.cs`. Commit the walk capture `tests/Fixtures/playtest/walks/provider-capabilities.json`, built by `CapabilityBundle.Build` over the 48 fixture cards mapped through it, and a test that each card's compiled capability equals it byte for byte (design Decision 16)
+- [x] 5.6 Add `CompiledSwitchGateTests` over the pinned set, with the 13 exceptions pinned by Oracle ID and each checked for a hybrid, Phyrexian, or snow symbol (design Decision 1). Regenerate the manifest until the gate passes, and record the gate output and every gain
+- [x] 5.7 Review each new production's sample through the review lane, record it, and record the catalog-wide diff. Remeasure `SupportManifestTests` and apply design Decision 14's CI rule
+- [x] 5.8 Get an independent implementation review of slice C, fix and rereview, and commit
 
 ## 6. Slice D: The Switch
 

@@ -1,0 +1,71 @@
+{
+  "rule": "spell.you-and-target-opponent-draw",
+  "cases": [
+    {
+      "source": "34b90d3e-f48c-41ff-b3e4-5cab7a9cd597",
+      "name": "Secret Rendezvous",
+      "typeLine": "Sorcery",
+      "text": "You and target opponent each draw three cards.",
+      "expected": {
+        "node": {
+          "rule": "spell.you-and-target-opponent-draw",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 46
+          },
+          "slots": [
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "three",
+                  "start": 34,
+                  "end": 39
+                },
+                {
+                  "class": "word",
+                  "text": "cards",
+                  "start": 40,
+                  "end": 45
+                }
+              ],
+              "values": [
+                "3"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "draw_cards",
+              "amount": 3,
+              "amountIsX": false,
+              "recipient": "controller",
+              "target": null
+            },
+            {
+              "type": "draw_cards",
+              "amount": 3,
+              "amountIsX": false,
+              "recipient": "target_player",
+              "target": "opponent_player"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Rendezvous",
+      "typeLine": "Sorcery",
+      "text": "You and target player each draw three cards.",
+      "expected": "rejected"
+    }
+  ]
+}

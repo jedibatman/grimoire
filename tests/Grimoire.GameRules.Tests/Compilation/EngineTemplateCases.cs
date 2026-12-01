@@ -64,6 +64,28 @@ internal static class EngineTemplateCases
         new(nameof(CompiledCostReductionsLowerArtifactAndAuraSpells), [OracleGrammar.CostReduction], CompiledCostReductionsLowerArtifactAndAuraSpells),
         new(nameof(ACompiledStaticUntapUntapsArtifactsDuringAnotherPlayersUntapStep), [OracleGrammar.UntapArtifactsEachUntap], ACompiledStaticUntapUntapsArtifactsDuringAnotherPlayersUntapStep),
         new(nameof(ACompiledNoMaximumHandSizeRecordChangesNoBehavior), [OracleGrammar.NoMaximumHandSize], ACompiledNoMaximumHandSizeRecordChangesNoBehavior),
+        new(nameof(ACompiledInstantAndSorceryResolveIntoTheGraveyard), [OracleGrammar.SpellCard], ACompiledInstantAndSorceryResolveIntoTheGraveyard),
+        new(
+            nameof(CompiledTargetedRemovalDestroysOrExilesItsTarget),
+            [
+                OracleGrammar.DestroyTarget,
+                OracleGrammar.ExileTarget,
+                OracleGrammar.DestroyTargetLoseLife,
+                OracleGrammar.ExileTargetLoseLife,
+                OracleGrammar.ExileCreatureControllerGainsLife,
+            ],
+            CompiledTargetedRemovalDestroysOrExilesItsTarget),
+        new(nameof(ACompiledCounterspellCountersAnotherSeatsSpell), [OracleGrammar.CounterTargetSpell], ACompiledCounterspellCountersAnotherSeatsSpell),
+        new(nameof(ACompiledBurnSpellDealsDamageToAPlayerOrACreature), [OracleGrammar.DamageAnyTarget], ACompiledBurnSpellDealsDamageToAPlayerOrACreature),
+        new(
+            nameof(CompiledDrawSpellsDrawForTheirPlayers),
+            [OracleGrammar.SpellDraw, OracleGrammar.SpellDrawLoseLife, OracleGrammar.YouAndTargetOpponentDraw, OracleGrammar.TargetPlayerDrawsX],
+            CompiledDrawSpellsDrawForTheirPlayers),
+        new(
+            nameof(CompiledSweepersDestroyOrDamageEveryCreature),
+            [OracleGrammar.DestroyAllCreatures, OracleGrammar.DestroyAllCreaturesGainLife, OracleGrammar.DestroyUnenchantedCreatures, OracleGrammar.DamageEachCreatureByCount],
+            CompiledSweepersDestroyOrDamageEveryCreature),
+        new(nameof(ACompiledForestSearchPutsAForestOntoTheBattlefield), [OracleGrammar.SearchLandSubtype], ACompiledForestSearchPutsAForestOntoTheBattlefield),
     ];
 
     /// <summary>
@@ -525,6 +547,167 @@ internal static class EngineTemplateCases
     private static IEnumerable<GameObject> Objects(GameState game) =>
         game.Players.Values.SelectMany(static player => player.Zones.Battlefield.Concat(player.Zones.Hand).Concat(player.Zones.Graveyard))
             .Concat(game.Stack.Select(static item => item.Card).OfType<GameObject>());
+
+    /// <summary>
+    /// An instant and a sorcery are cast through their published actions and resolve into their
+    /// owner's graveyard; only the instant is offered while another seat's spell is on the stack.
+    /// </summary>
+    public static void ACompiledInstantAndSorceryResolveIntoTheGraveyard()
+    {
+        var insight = Compiled("Test Insight", "Instant", "{1}{U}", "Draw two cards.", null, null);
+        var study = Compiled("Test Study", "Sorcery", "{2}{U}", "Draw two cards.", null, null);
+        foreach (var spell in ImmutableArray.Create(insight, study))
+        {
+            var run = PassedScenario(spell);
+            Assert.Empty(run.Final!.Stack);
+            Assert.Contains(run.Final.Players["p1"].Zones.Graveyard, card => card.CardId == spell.OracleCardId);
+            Assert.DoesNotContain(run.Final.Players["p1"].Zones.Battlefield, card => card.CardId == spell.OracleCardId);
+            Assert.Single(Events(run.Final, GameEventTypes.StackItemResolved));
+        }
+
+        var game = TestGames.CompleteSetup(TestGames.New(
+            "engine-template:spell-timing",
+            [Seat("p1"), Seat("p2"), Seat("p3"), Seat("p4")],
+            TestCards.Bundle(insight, study, TestCards.Supported("engine-template-other-spell", "Other Spell", ["Sorcery"], manaCost: "{0}"))));
+        game = AtStep(game, TurnPhase.Main, TurnStep.PrecombatMain, "p2");
+        game = ManaTestGames.Place(game, game.SnapshotBundle, "p1", Zone.Hand, TestCards.Card(insight.OracleCardId), TestCards.Card(study.OracleCardId));
+        game = ManaTestGames.Place(game, game.SnapshotBundle, "p2", Zone.Hand, TestCards.Card("engine-template-other-spell"));
+        game = AssertSuccess(GeneratedScenario.ApplyPublished(game, "p2", "cast:p2:hand:0"));
+        while (game.PriorityPlayerId != "p1")
+        {
+            game = AssertSuccess(GeneratedScenario.ApplyPublished(game, game.PriorityPlayerId!, "pass_priority"));
+        }
+
+        game = game with { ManaPools = game.ManaPools.SetItem("p1", Pool() with { Blue = 3 }) };
+        Assert.Contains("cast:p1:hand:0", LegalActionIds(game, "p1"));
+        Assert.DoesNotContain("cast:p1:hand:1", LegalActionIds(game, "p1"));
+    }
+
+    /// <summary>
+    /// Each targeted removal spell moves the first published opponent target to its owner's graveyard
+    /// or exile, its controller loses the printed life, and an exiled creature's controller gains
+    /// life equal to its power.
+    /// </summary>
+    public static void CompiledTargetedRemovalDestroysOrExilesItsTarget()
+    {
+        var murder = Compiled("Test Murder", "Instant", "{1}{B}{B}", "Destroy target creature.", null, null);
+        var fracture = Compiled("Test Fracture", "Instant", "{W}{B}", "Destroy target artifact, enchantment, or planeswalker.", null, null);
+        var grasp = Compiled("Test Grasp", "Instant", "{1}{B}", "Destroy target creature. You lose 2 life.", null, null);
+        var unmaking = Compiled("Test Unmaking", "Instant", "{1}{W}{B}", "Exile target nonland permanent. You lose 3 life.", null, null);
+        var plowshares = Compiled("Test Plowshares", "Instant", "{W}", "Exile target creature. Its controller gains life equal to its power.", null, null);
+
+        Assert.Equal(new DestroyEffect("artifact_enchantment_or_planeswalker"), Assert.Single(fracture.Effects.OfType<DestroyEffect>()));
+        var destroyed = PassedScenario(murder).Final!;
+        Assert.Single(destroyed.Players["p2"].Zones.Graveyard, static card => card.CardId == "generated-scenario-vanilla");
+        var shattered = PassedScenario(fracture).Final!;
+        Assert.Single(shattered.Players["p2"].Zones.Graveyard, static card => card.CardId == "generated-scenario-artifact");
+        Assert.Equal(38, PassedScenario(grasp).Final!.Players["p1"].Life);
+        var exiled = PassedScenario(unmaking).Final!;
+        Assert.Single(exiled.Players["p2"].Zones.Exile);
+        Assert.Equal(37, exiled.Players["p1"].Life);
+        var plowed = PassedScenario(plowshares).Final!;
+        Assert.Single(plowed.Players["p2"].Zones.Exile, static card => card.CardId == "generated-scenario-vanilla");
+        Assert.Equal(41, plowed.Players["p2"].Life);
+    }
+
+    /// <summary>Another seat's spell on the stack is countered: it goes to its owner's graveyard without resolving.</summary>
+    public static void ACompiledCounterspellCountersAnotherSeatsSpell()
+    {
+        var counterspell = Compiled("Test Counterspell", "Instant", "{U}{U}", "Counter target spell.", null, null);
+        var final = PassedScenario(counterspell).Final!;
+
+        Assert.Empty(final.Stack);
+        Assert.Single(final.Players["p2"].Zones.Graveyard, static card => card.CardId == "generated-scenario-sorcery");
+        Assert.Single(Events(final, GameEventTypes.StackItemResolved));
+    }
+
+    /// <summary>A burn spell deals its damage to an opponent, or to a creature, which then dies to lethal damage.</summary>
+    public static void ACompiledBurnSpellDealsDamageToAPlayerOrACreature()
+    {
+        var bolt = Compiled("Test Bolt", "Instant", "{R}", "Test Bolt deals 3 damage to any target.", null, null);
+        var run = PassedScenario(bolt);
+        var target = run.Context!.Target!;
+
+        if (run.Final!.Players.ContainsKey(target))
+        {
+            Assert.Equal(37, run.Final.Players[target].Life);
+        }
+        else
+        {
+            Assert.Single(run.Final.Players["p2"].Zones.Graveyard, static card => card.CardId == "generated-scenario-vanilla");
+        }
+
+        var atCreature = AssertSuccess(GeneratedScenario.ApplyPublished(
+            run.Context.BeforeCast!,
+            "p1",
+            "cast:p1:hand:0:target:" + run.Context.BeforeCast!.Players["p2"].Zones.Battlefield[0].Id));
+        var resolved = ManaTestGames.PassRoundLegal(atCreature);
+        Assert.Single(resolved.Players["p2"].Zones.Graveyard, static card => card.CardId == "generated-scenario-vanilla");
+        Assert.Equal(40, resolved.Players["p2"].Life);
+    }
+
+    /// <summary>
+    /// Draw spells draw for their players: the caster's fixed draw, with or without a life loss; the
+    /// caster and an opponent each drawing; and a targeted player drawing X.
+    /// </summary>
+    public static void CompiledDrawSpellsDrawForTheirPlayers()
+    {
+        var divination = Compiled("Test Divination", "Sorcery", "{2}{U}", "Draw two cards.", null, null);
+        var whisper = Compiled("Test Whisper", "Sorcery", "{1}{B}", "You draw two cards and lose 2 life.", null, null);
+        var rendezvous = Compiled("Test Rendezvous", "Sorcery", "{1}{W}{U}", "You and target opponent each draw three cards.", null, null);
+        var genius = Compiled("Test Genius", "Instant", "{X}{2}{U}", "Target player draws X cards.", null, null);
+
+        Assert.Equal(2, PassedScenario(divination).Final!.Players["p1"].Zones.Hand.Length);
+        var whispered = PassedScenario(whisper).Final!;
+        Assert.Equal((2, 38L), (whispered.Players["p1"].Zones.Hand.Length, whispered.Players["p1"].Life));
+        var met = PassedScenario(rendezvous);
+        Assert.Equal((3, 3), (met.Final!.Players["p1"].Zones.Hand.Length, met.Final.Players[met.Context!.Target!].Zones.Hand.Length));
+        var drawn = PassedScenario(genius);
+        Assert.Equal(GeneratedScenario.XUnits, drawn.Final!.Players[drawn.Context!.Target!].Zones.Hand.Length);
+    }
+
+    /// <summary>
+    /// Sweepers destroy every creature, gaining life per creature destroyed; spare an enchanted
+    /// creature when they destroy only unenchanted ones; or deal each creature damage equal to the
+    /// number of creatures, which kills the scenario's 1/1s.
+    /// </summary>
+    public static void CompiledSweepersDestroyOrDamageEveryCreature()
+    {
+        var verdict = Compiled("Test Verdict", "Sorcery", "{1}{W}{W}{U}", "Destroy all creatures.", null, null);
+        var fumigate = Compiled("Test Fumigate", "Sorcery", "{3}{W}{W}", "Destroy all creatures. You gain 1 life for each creature destroyed this way.", null, null);
+        var winds = Compiled("Test Winds", "Sorcery", "{3}{W}{W}", "Destroy all creatures that aren't enchanted. They can't be regenerated.", null, null);
+        var reaction = Compiled("Test Reaction", "Sorcery", "{2}{R}", "Test Reaction deals X damage to each creature, where X is the number of creatures on the battlefield.", null, null);
+
+        Assert.Empty(GeneratedScenario.Creatures(PassedScenario(verdict).Final!));
+        Assert.Equal(42, PassedScenario(fumigate).Final!.Players["p1"].Life);
+        // Seat 2 has a 1/1 and a host enchanted by the synthetic Aura.
+        var spared = PassedScenario(winds, static game => EditZone(
+            ManaTestGames.Place(game, game.SnapshotBundle, "p2", Zone.Battlefield, TestCards.Cards("generated-scenario-vanilla", "generated-scenario-host", "generated-scenario-aura")),
+            "p2",
+            Zone.Battlefield,
+            static card => card.CardId == "generated-scenario-aura" ? card with { AttachedToId = "p2:battlefield:1" } : card));
+        Assert.Equal(["generated-scenario-host"], GeneratedScenario.Creatures(spared.Final!).Select(static creature => creature.CardId));
+        var damaged = PassedScenario(reaction).Final!;
+        Assert.Empty(GeneratedScenario.Creatures(damaged));
+        Assert.Equal(2, Events(damaged, GameEventTypes.DamageDealt).Length);
+    }
+
+    /// <summary>A Forest search puts the Forest found in the library onto the battlefield untapped and shuffles.</summary>
+    public static void ACompiledForestSearchPutsAForestOntoTheBattlefield()
+    {
+        var lore = Compiled("Test Lore", "Sorcery", "{2}{G}", "Search your library for a Forest card, put that card onto the battlefield, then shuffle.", null, null);
+        var visits = Compiled("Test Visits", "Sorcery", "{1}{G}", "Search your library for a Forest card, put it onto the battlefield, then shuffle.", null, null);
+
+        Assert.Equal(new SearchSelector("land_subtype", ["Forest"]).LandSubtypes, Assert.Single(lore.Effects.OfType<SearchLibraryToBattlefieldEffect>()).Selector.LandSubtypes);
+        foreach (var spell in ImmutableArray.Create(lore, visits))
+        {
+            var final = PassedScenario(spell).Final!;
+            var forest = Assert.Single(final.Players["p1"].Zones.Battlefield, static card => card.CardId == "generated-scenario-basic-g" && !card.Tapped);
+            Assert.Contains("Forest", forest.Characteristics.Subtypes);
+            Assert.DoesNotContain(final.Players["p1"].Zones.Library, static card => card.CardId == "generated-scenario-basic-g");
+        }
+    }
+
 
     /// <summary>Compiles synthetic card facts under the starter grammar and returns the Complete card's capability.</summary>
     public static CardCapability Compiled(string name, string typeLine, string manaCost, string text, string? power, string? toughness, params ImmutableArray<string> keywords)

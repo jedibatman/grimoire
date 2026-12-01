@@ -133,6 +133,16 @@ internal sealed record CompiledCard(
     ImmutableArray<OracleRuleApplication> Rules,
     CardCapability? Capability) : ICanonicalRecord
 {
+    /// <summary>
+    /// The canonical hash, under the caller tag <c>oracle-records</c>, of the card's printed mana costs
+    /// and its lowered abilities and effects, or null unless the card is Complete (design Decision 8).
+    /// It leaves out identity, name, and legalities, so two copies of a card with the same printed
+    /// facts give the same digest.
+    /// </summary>
+    public string? RecordsDigest => Outcome == CompilationOutcome.Complete && Capability is { } capability
+        ? CanonicalHash.OfRecord(OracleGrammar.RecordsTag, new OracleRecords(capability.ManaCosts, capability.Abilities, capability.Effects))
+        : null;
+
     void ICanonicalRecord.WriteCanonical(CanonicalWriter writer) => writer.BeginObject()
         .Field("oracleCardId", OracleCardId)
         .Field("parserVersion", ParserVersion)
@@ -142,6 +152,16 @@ internal sealed record CompiledCard(
         .FieldRecords("faces", Faces)
         .FieldRecords("rules", Rules)
         .Field("capability", Capability)
+        .EndObject();
+}
+
+/// <summary>The records a card's records digest covers: its printed mana costs and its lowered abilities and effects.</summary>
+internal sealed record OracleRecords(ImmutableArray<string> ManaCosts, ImmutableArray<CapabilityAbility> Abilities, ImmutableArray<CapabilityEffect> Effects) : ICanonicalRecord
+{
+    void ICanonicalRecord.WriteCanonical(CanonicalWriter writer) => writer.BeginObject()
+        .Field("manaCosts", ManaCosts)
+        .FieldRecords("abilities", Abilities)
+        .FieldRecords("effects", Effects)
         .EndObject();
 }
 

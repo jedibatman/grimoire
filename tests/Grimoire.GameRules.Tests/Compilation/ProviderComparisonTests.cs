@@ -38,11 +38,13 @@ public sealed class ProviderComparisonTests
     [Fact]
     public void AProviderCardTheCompilerCannotCompleteIsProviderOnly()
     {
-        // The spell productions that read Nature's Lore arrive in slice C.
+        // Every provider card now compiles, so a grammar without productions stands in for one the compiler cannot complete.
         var naturesLore = Seed["78826359-fe63-44ad-adc4-a17ffcd710e4"];
+        var compiled = OracleCompiler.Compile(naturesLore, OracleGrammar.Starter with { Productions = [] });
 
         Assert.Equal("Nature's Lore", naturesLore.Name);
-        Assert.Equal(ProviderComparison.ProviderOnly, ProviderComparison.Compare(naturesLore));
+        Assert.Equal(ProviderComparison.Same, ProviderComparison.Compare(naturesLore));
+        Assert.Equal(ProviderComparison.ProviderOnly, ProviderComparison.Compare(compiled, ProviderComparison.ProviderCapability(CardSnapshotNormalizer.Normalize(naturesLore))));
     }
 
     [Fact]

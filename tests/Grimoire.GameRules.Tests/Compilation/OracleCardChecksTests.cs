@@ -368,12 +368,15 @@ public sealed class OracleCardChecksTests
     {
         var bear = OracleCompiler.Compile(Card("Test Bear", "Artifact Creature — Bear", ""));
         var bolt = OracleCompiler.Compile(Card("Test Bolt", "Instant", "Test Bolt deals 3 damage to any target."));
+        var ritual = OracleCompiler.Compile(Card("Test Ritual", "Sorcery", "Add {R}{R}{R}."));
 
         Assert.Equal([OracleGrammar.CreatureStats, OracleGrammar.PermanentCard], bear.Rules.Select(static rule => rule.Rule));
         Assert.Equal(Encoded<CardCapability>([ProviderSupport.Supported(CardSnapshotNormalizer.Normalize(Card("Test Bear", "Artifact Creature — Bear", "")), [], [new CreatureCharacteristicsEffect("2", "2")])]), Encoded<CardCapability>([bear.Capability!]));
-        Assert.Empty(bolt.Rules);
-        Assert.Equal([CompilationReasons.CharacteristicNotModeled, CompilationReasons.UnmappedSpan], bolt.Reasons.Select(static reason => reason.Code));
-        Assert.Equal(OracleGrammar.CardShapeDetail, bolt.Reasons[0].Detail);
+        Assert.Equal([OracleGrammar.SpellCard], bolt.Rules.Select(static rule => rule.Rule));
+        Assert.Equal(CompilationOutcome.Complete, bolt.Outcome);
+        Assert.Empty(ritual.Rules);
+        Assert.Equal([CompilationReasons.CharacteristicNotModeled, CompilationReasons.UnmappedSpan], ritual.Reasons.Select(static reason => reason.Code));
+        Assert.Equal(OracleGrammar.CardShapeDetail, ritual.Reasons[0].Detail);
     }
 
     /// <summary>Canonical encodings, since records holding immutable arrays compare those by reference.</summary>

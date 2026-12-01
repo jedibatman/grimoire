@@ -104,6 +104,43 @@ public sealed class EngineTemplateCaseTests
     [Rule("502.3")]
     public void ACompiledStaticUntapUntapsArtifactsDuringAnotherPlayersUntapStep() => EngineTemplateCases.ACompiledStaticUntapUntapsArtifactsDuringAnotherPlayersUntapStep();
 
+    [Fact]
+    [Rule("601.2a")]
+    [Rule("202.1a")]
+    [Rule("304.1")]
+    [Rule("307.1")]
+    [Rule("608.2n")]
+    public void ACompiledInstantAndSorceryResolveIntoTheGraveyard() => EngineTemplateCases.ACompiledInstantAndSorceryResolveIntoTheGraveyard();
+
+    [Fact]
+    [Rule("701.8a")]
+    [Rule("701.13a")]
+    [Rule("601.2c")]
+    public void CompiledTargetedRemovalDestroysOrExilesItsTarget() => EngineTemplateCases.CompiledTargetedRemovalDestroysOrExilesItsTarget();
+
+    [Fact]
+    [Rule("701.6a")]
+    public void ACompiledCounterspellCountersAnotherSeatsSpell() => EngineTemplateCases.ACompiledCounterspellCountersAnotherSeatsSpell();
+
+    [Fact]
+    [Rule("120.3a")]
+    [Rule("704.5g")]
+    public void ACompiledBurnSpellDealsDamageToAPlayerOrACreature() => EngineTemplateCases.ACompiledBurnSpellDealsDamageToAPlayerOrACreature();
+
+    [Fact]
+    [Rule("121.1")]
+    public void CompiledDrawSpellsDrawForTheirPlayers() => EngineTemplateCases.CompiledDrawSpellsDrawForTheirPlayers();
+
+    [Fact]
+    [Rule("701.8a")]
+    [Rule("120.3a")]
+    public void CompiledSweepersDestroyOrDamageEveryCreature() => EngineTemplateCases.CompiledSweepersDestroyOrDamageEveryCreature();
+
+    [Fact]
+    [Rule("701.23a")]
+    [Rule("401.1")]
+    public void ACompiledForestSearchPutsAForestOntoTheBattlefield() => EngineTemplateCases.ACompiledForestSearchPutsAForestOntoTheBattlefield();
+
     /// <summary>The metadata-only record's case declares the record's own rule instead of its awaited capability's anchors (design Decision 6).</summary>
     [Fact]
     [Rule("402.2")]

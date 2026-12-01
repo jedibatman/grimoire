@@ -1,0 +1,254 @@
+{
+  "rule": "spell.search-land-subtype",
+  "cases": [
+    {
+      "source": "78826359-fe63-44ad-adc4-a17ffcd710e4",
+      "name": "Nature's Lore",
+      "typeLine": "Sorcery",
+      "text": "Search your library for a Forest card, put that card onto the battlefield, then shuffle.",
+      "expected": {
+        "node": {
+          "rule": "spell.search-land-subtype",
+          "kind": "spell",
+          "variant": 1,
+          "span": {
+            "start": 0,
+            "end": 88
+          },
+          "slots": [
+            {
+              "slot": "land_subtypes",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 24,
+                  "end": 25
+                },
+                {
+                  "class": "word",
+                  "text": "Forest",
+                  "start": 26,
+                  "end": 32
+                }
+              ],
+              "values": [
+                "Forest"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "search_library_to_battlefield",
+              "selector": {
+                "type": "land_subtype",
+                "landSubtypes": [
+                  "Forest"
+                ]
+              },
+              "entersTapped": false,
+              "shuffle": true,
+              "untapIf": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "1b882a0e-0ede-4d1a-bd1a-9b7cffbcde8e",
+      "name": "Three Visits",
+      "typeLine": "Sorcery",
+      "text": "Search your library for a Forest card, put it onto the battlefield, then shuffle.",
+      "expected": {
+        "node": {
+          "rule": "spell.search-land-subtype",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 81
+          },
+          "slots": [
+            {
+              "slot": "land_subtypes",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 24,
+                  "end": 25
+                },
+                {
+                  "class": "word",
+                  "text": "Forest",
+                  "start": 26,
+                  "end": 32
+                }
+              ],
+              "values": [
+                "Forest"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "search_library_to_battlefield",
+              "selector": {
+                "type": "land_subtype",
+                "landSubtypes": [
+                  "Forest"
+                ]
+              },
+              "entersTapped": false,
+              "shuffle": true,
+              "untapIf": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "e36f4649-934d-4e8a-bd5f-39f164ea6937",
+      "name": "Land Grant",
+      "typeLine": "Sorcery",
+      "text": "If you have no land cards in hand, you may reveal your hand rather than pay this spell's mana cost.",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Visits",
+      "typeLine": "Sorcery",
+      "text": "Search your library for a Plains card, put it onto the battlefield, then shuffle.",
+      "expected": {
+        "node": {
+          "rule": "spell.search-land-subtype",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 81
+          },
+          "slots": [
+            {
+              "slot": "land_subtypes",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 24,
+                  "end": 25
+                },
+                {
+                  "class": "word",
+                  "text": "Plains",
+                  "start": 26,
+                  "end": 32
+                }
+              ],
+              "values": [
+                "Plains"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "search_library_to_battlefield",
+              "selector": {
+                "type": "land_subtype",
+                "landSubtypes": [
+                  "Plains"
+                ]
+              },
+              "entersTapped": false,
+              "shuffle": true,
+              "untapIf": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Lore",
+      "typeLine": "Sorcery",
+      "text": "Search your library for a Forest or Plains card, put it onto the battlefield, then shuffle.",
+      "expected": {
+        "node": {
+          "rule": "spell.search-land-subtype",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 91
+          },
+          "slots": [
+            {
+              "slot": "land_subtypes",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 24,
+                  "end": 25
+                },
+                {
+                  "class": "word",
+                  "text": "Forest",
+                  "start": 26,
+                  "end": 32
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 33,
+                  "end": 35
+                },
+                {
+                  "class": "word",
+                  "text": "Plains",
+                  "start": 36,
+                  "end": 42
+                }
+              ],
+              "values": [
+                "Forest",
+                "Plains"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "search_library_to_battlefield",
+              "selector": {
+                "type": "land_subtype",
+                "landSubtypes": [
+                  "Forest",
+                  "Plains"
+                ]
+              },
+              "entersTapped": false,
+              "shuffle": true,
+              "untapIf": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    }
+  ]
+}

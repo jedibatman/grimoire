@@ -1,0 +1,296 @@
+{
+  "rule": "spell.draw-lose-life",
+  "cases": [
+    {
+      "source": "7ffae8f8-3006-4969-a339-6d30678f87ea",
+      "name": "Night's Whisper",
+      "typeLine": "Sorcery",
+      "text": "You draw two cards and lose 2 life.",
+      "expected": {
+        "node": {
+          "rule": "spell.draw-lose-life",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 35
+          },
+          "slots": [
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "two",
+                  "start": 9,
+                  "end": 12
+                },
+                {
+                  "class": "word",
+                  "text": "cards",
+                  "start": 13,
+                  "end": 18
+                }
+              ],
+              "values": [
+                "2"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "number",
+                  "text": "2",
+                  "start": 28,
+                  "end": 29
+                }
+              ],
+              "values": [
+                "2"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "draw_cards",
+              "amount": 2,
+              "amountIsX": false,
+              "recipient": "controller",
+              "target": null
+            },
+            {
+              "type": "lose_life",
+              "amount": 2,
+              "recipient": "controller"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "84de4fec-2f38-4293-93d3-b3882c5aac14",
+      "name": "Ambition's Cost",
+      "typeLine": "Sorcery",
+      "text": "You draw three cards and lose 3 life.",
+      "expected": {
+        "node": {
+          "rule": "spell.draw-lose-life",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 37
+          },
+          "slots": [
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "three",
+                  "start": 9,
+                  "end": 14
+                },
+                {
+                  "class": "word",
+                  "text": "cards",
+                  "start": 15,
+                  "end": 20
+                }
+              ],
+              "values": [
+                "3"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "number",
+                  "text": "3",
+                  "start": 30,
+                  "end": 31
+                }
+              ],
+              "values": [
+                "3"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "draw_cards",
+              "amount": 3,
+              "amountIsX": false,
+              "recipient": "controller",
+              "target": null
+            },
+            {
+              "type": "lose_life",
+              "amount": 3,
+              "recipient": "controller"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "3b46800b-711b-4cbb-b296-26115b4f6839",
+      "name": "Visions of Villainy",
+      "typeLine": "Instant",
+      "text": "You draw two cards and lose 2 life.",
+      "expected": {
+        "node": {
+          "rule": "spell.draw-lose-life",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 35
+          },
+          "slots": [
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "two",
+                  "start": 9,
+                  "end": 12
+                },
+                {
+                  "class": "word",
+                  "text": "cards",
+                  "start": 13,
+                  "end": 18
+                }
+              ],
+              "values": [
+                "2"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "number",
+                  "text": "2",
+                  "start": 28,
+                  "end": 29
+                }
+              ],
+              "values": [
+                "2"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "draw_cards",
+              "amount": 2,
+              "amountIsX": false,
+              "recipient": "controller",
+              "target": null
+            },
+            {
+              "type": "lose_life",
+              "amount": 2,
+              "recipient": "controller"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "b099fc54-cdbc-46cb-b4e4-7c2ca77b115b",
+      "name": "Plumb the Forbidden",
+      "typeLine": "Instant",
+      "text": "You draw a card and lose 1 life.",
+      "expected": {
+        "node": {
+          "rule": "spell.draw-lose-life",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 32
+          },
+          "slots": [
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 9,
+                  "end": 10
+                },
+                {
+                  "class": "word",
+                  "text": "card",
+                  "start": 11,
+                  "end": 15
+                }
+              ],
+              "values": [
+                "1"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "number",
+                  "text": "1",
+                  "start": 25,
+                  "end": 26
+                }
+              ],
+              "values": [
+                "1"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "draw_cards",
+              "amount": 1,
+              "amountIsX": false,
+              "recipient": "controller",
+              "target": null
+            },
+            {
+              "type": "lose_life",
+              "amount": 1,
+              "recipient": "controller"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Feast",
+      "typeLine": "Sorcery",
+      "text": "You draw two cards and gain 2 life.",
+      "expected": "rejected"
+    }
+  ]
+}

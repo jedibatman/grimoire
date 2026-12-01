@@ -1,0 +1,234 @@
+{
+  "rule": "spell.draw",
+  "cases": [
+    {
+      "source": "273b339c-964b-4a18-8eb5-ceb8abcdfd9e",
+      "name": "Divination",
+      "typeLine": "Sorcery",
+      "text": "Draw two cards.",
+      "expected": {
+        "node": {
+          "rule": "spell.draw",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 15
+          },
+          "slots": [
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "two",
+                  "start": 5,
+                  "end": 8
+                },
+                {
+                  "class": "word",
+                  "text": "cards",
+                  "start": 9,
+                  "end": 14
+                }
+              ],
+              "values": [
+                "2"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "draw_cards",
+              "amount": 2,
+              "amountIsX": false,
+              "recipient": "controller",
+              "target": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "7eff84f1-f772-497a-b350-bbc93d0230f7",
+      "name": "Harmonize",
+      "typeLine": "Sorcery",
+      "text": "Draw three cards.",
+      "expected": {
+        "node": {
+          "rule": "spell.draw",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 17
+          },
+          "slots": [
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "three",
+                  "start": 5,
+                  "end": 10
+                },
+                {
+                  "class": "word",
+                  "text": "cards",
+                  "start": 11,
+                  "end": 16
+                }
+              ],
+              "values": [
+                "3"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "draw_cards",
+              "amount": 3,
+              "amountIsX": false,
+              "recipient": "controller",
+              "target": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "b8f566ea-8283-4afa-9ac8-737e26419283",
+      "name": "Explore",
+      "typeLine": "Sorcery",
+      "text": "Draw a card.",
+      "expected": {
+        "node": {
+          "rule": "spell.draw",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 12
+          },
+          "slots": [
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 5,
+                  "end": 6
+                },
+                {
+                  "class": "word",
+                  "text": "card",
+                  "start": 7,
+                  "end": 11
+                }
+              ],
+              "values": [
+                "1"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "draw_cards",
+              "amount": 1,
+              "amountIsX": false,
+              "recipient": "controller",
+              "target": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "1cb0610b-a731-42c2-b93f-0a29f63cebf4",
+      "name": "Thrill of Possibility",
+      "typeLine": "Instant",
+      "text": "Draw two cards.",
+      "expected": {
+        "node": {
+          "rule": "spell.draw",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 15
+          },
+          "slots": [
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "two",
+                  "start": 5,
+                  "end": 8
+                },
+                {
+                  "class": "word",
+                  "text": "cards",
+                  "start": 9,
+                  "end": 14
+                }
+              ],
+              "values": [
+                "2"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "draw_cards",
+              "amount": 2,
+              "amountIsX": false,
+              "recipient": "controller",
+              "target": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Insight",
+      "typeLine": "Instant",
+      "text": "Draw X cards.",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Loot",
+      "typeLine": "Sorcery",
+      "text": "Draw two cards, then discard a card.",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Kindred Draw",
+      "typeLine": "Kindred Instant — Faerie",
+      "text": "Draw two cards.",
+      "expected": "rejected"
+    }
+  ]
+}

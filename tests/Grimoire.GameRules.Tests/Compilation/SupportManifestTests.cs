@@ -197,11 +197,11 @@ public sealed class SupportManifestTests(ITestOutputHelper output)
         new CatalogCardFacts
         {
             OracleCardId = "00000000-0000-0000-0000-000000000003",
-            Name = "Test Bolt",
+            Name = "Test Ritual",
             Layout = "normal",
-            PayloadTypeLine = "Instant",
+            PayloadTypeLine = "Sorcery",
             PayloadManaCost = "{R}",
-            OracleText = "Test Bolt deals 3 damage to any target.",
+            OracleText = "Add {R}{R}{R}.",
         },
         new CatalogCardFacts
         {

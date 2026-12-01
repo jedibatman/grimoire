@@ -59,11 +59,27 @@ public sealed class OracleGrammarTests
                 OracleGrammar.NoMaximumHandSize,
                 OracleGrammar.CostReduction,
                 OracleGrammar.UntapArtifactsEachUntap,
+                OracleGrammar.DestroyTarget,
+                OracleGrammar.ExileTarget,
+                OracleGrammar.DestroyTargetLoseLife,
+                OracleGrammar.ExileTargetLoseLife,
+                OracleGrammar.ExileCreatureControllerGainsLife,
+                OracleGrammar.CounterTargetSpell,
+                OracleGrammar.DamageAnyTarget,
+                OracleGrammar.SpellDraw,
+                OracleGrammar.SpellDrawLoseLife,
+                OracleGrammar.YouAndTargetOpponentDraw,
+                OracleGrammar.TargetPlayerDrawsX,
+                OracleGrammar.DestroyAllCreatures,
+                OracleGrammar.DestroyAllCreaturesGainLife,
+                OracleGrammar.DestroyUnenchantedCreatures,
+                OracleGrammar.DamageEachCreatureByCount,
+                OracleGrammar.SearchLandSubtype,
             ],
             Starter.Productions.Select(static rule => rule.Id));
         Assert.All(Starter.Productions, static rule => Assert.True(rule.IsProduction));
         Assert.Equal(
-            [OracleGrammar.CreatureStats, OracleGrammar.BasicLandMana, OracleGrammar.PermanentCard, OracleGrammar.LandCard, OracleGrammar.LandTypeMana],
+            [OracleGrammar.CreatureStats, OracleGrammar.BasicLandMana, OracleGrammar.PermanentCard, OracleGrammar.LandCard, OracleGrammar.LandTypeMana, OracleGrammar.SpellCard],
             Starter.CharacteristicRules.Select(static rule => rule.Id));
         Assert.All(Starter.CharacteristicRules, static rule => Assert.False(rule.IsProduction));
         Assert.Equal(Starter.Keywords.Length, Starter.Keywords.Select(static keyword => keyword.Name).Distinct(StringComparer.Ordinal).Count());

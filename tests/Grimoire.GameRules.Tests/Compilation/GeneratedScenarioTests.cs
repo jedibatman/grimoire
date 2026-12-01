@@ -32,7 +32,6 @@ public sealed class GeneratedScenarioTests
 
     [Theory]
     [InlineData("{G/W}")]
-    [InlineData("{X}{G}")]
     [InlineData("{S}{G}")]
     [InlineData("{G/P}")]
     public void ACostTheHarnessCannotPayIsCostUnpayable(string manaCost)
@@ -40,6 +39,58 @@ public sealed class GeneratedScenarioTests
         var card = EngineTemplateCases.Compiled("Test Odd Cost", "Creature — Bear", manaCost, "", "2", "2");
 
         Assert.Equal(GeneratedScenarioResult.CostUnpayable, GeneratedScenario.Evaluate(card));
+    }
+
+    [Fact]
+    public void AnXCostIsPaidWithTheLargestPublishedX()
+    {
+        var hydra = GeneratedScenario.RunOnce(EngineTemplateCases.Compiled("Test Hydra", "Creature — Hydra", "{X}{G}", "", "2", "2"));
+        var genius = PassedRun(EngineTemplateCases.Compiled("Test Genius", "Instant", "{X}{U}", "Target player draws X cards.", null, null));
+
+        Assert.Equal(GeneratedScenarioResult.Passed, hydra.Result);
+        Assert.Equal(GeneratedScenario.XUnits, genius.Run.Context!.XValue);
+        Assert.Equal(GeneratedScenario.XUnits, genius.Run.Final!.Players["p2"].Zones.Hand.Length);
+    }
+
+    [Fact]
+    public void EachSpellProbeFailsWhenItsEffectIsMissing()
+    {
+        var murder = PassedRun(EngineTemplateCases.Compiled("Test Murder", "Instant", "{1}{B}{B}", "Destroy target creature. You lose 2 life.", null, null));
+        var plowshares = PassedRun(EngineTemplateCases.Compiled("Test Plowshares", "Instant", "{W}", "Exile target creature. Its controller gains life equal to its power.", null, null));
+        var counter = PassedRun(EngineTemplateCases.Compiled("Test Counter", "Instant", "{U}{U}", "Counter target spell.", null, null));
+        var bolt = PassedRun(EngineTemplateCases.Compiled("Test Bolt", "Instant", "{R}", "Test Bolt deals 3 damage to any target.", null, null));
+        var genius = PassedRun(EngineTemplateCases.Compiled("Test Genius", "Instant", "{X}{U}", "Target player draws X cards.", null, null));
+        var wrath = PassedRun(EngineTemplateCases.Compiled("Test Wrath", "Sorcery", "{2}{W}{W}", "Destroy all creatures. You gain 1 life for each creature destroyed this way.", null, null));
+        var exile = PassedRun(EngineTemplateCases.Compiled("Test Exile", "Instant", "{1}{W}", "Exile target creature.", null, null));
+        var reaction = PassedRun(EngineTemplateCases.Compiled("Test Reaction", "Instant", "{2}{R}", "Test Reaction deals X damage to each creature, where X is the number of creatures on the battlefield.", null, null));
+        var lore = PassedRun(EngineTemplateCases.Compiled("Test Lore", "Sorcery", "{2}{G}", "Search your library for a Forest card, put that card onto the battlefield, then shuffle.", null, null));
+
+        Assert.Equal("card not in the graveyard", Probe(murder, static game => TestGames.WithZone(game, "p1", Zone.Graveyard)));
+        Assert.Equal("destroy", Probe(murder, static game => TestGames.WithZone(game, "p2", Zone.Graveyard)));
+        Assert.Equal("life", Probe(murder, static game => game.WithPlayer(game.Players["p1"] with { Life = game.Players["p1"].Life + 2 })));
+        Assert.Equal("exile", Probe(exile, static game => TestGames.WithZone(game, "p2", Zone.Exile)));
+        Assert.Equal("damage each creature", Probe(reaction, static game => TestGames.WithZone(game, "p2", Zone.Battlefield, TestCards.Card("decoy", "Decoy", TestCards.Creature(1, 1)))));
+        Assert.Equal("exile life gain", Probe(plowshares, static game => game.WithPlayer(game.Players["p2"] with { Life = 1 })));
+        Assert.Equal("counter", Probe(counter, static game => TestGames.WithZone(game, "p2", Zone.Graveyard)));
+        Assert.Equal("damage", GeneratedScenario.UnobservedProbe(bolt.Run.Final!, bolt.Capability, bolt.Run.Context! with { Target = "p3" }));
+        Assert.Equal("target player draw", Probe(genius, static game => TestGames.WithZone(game, "p2", Zone.Hand)));
+        Assert.Equal("destroy all creatures", Probe(wrath, static game => TestGames.WithZone(game, "p2", Zone.Battlefield, TestCards.Card("decoy", "Decoy", TestCards.Creature(1, 1)))));
+        Assert.Equal(
+            "search",
+            Probe(lore, static game => Engine.Turn.TurnTestGames.EditZone(game, "p1", Zone.Battlefield, static card => card.CardId == "generated-scenario-basic-g" ? card with { Tapped = !card.Tapped } : card)));
+    }
+
+    [Fact]
+    public void AnEventOrRecordOutsideItsSignatureIsASignatureMismatch()
+    {
+        var bolt = PassedRun(EngineTemplateCases.Compiled("Test Bolt", "Instant", "{R}", "Test Bolt deals 3 damage to any target.", null, null));
+        var states = new[] { bolt.Run.Final! };
+
+        Assert.Null(GeneratedScenario.SignatureMismatch(states, bolt.Capability));
+        Assert.EndsWith(" caused by damage", GeneratedScenario.SignatureMismatch(states, bolt.Capability with { Effects = [new DestroyEffect("creature")] }), StringComparison.Ordinal);
+        Assert.Equal(
+            "draw_cards caused none of card_drawn, draw_effect_failed",
+            GeneratedScenario.SignatureMismatch(states, bolt.Capability with { Effects = [.. bolt.Capability.Effects, new DrawCardsEffect(1, false, "controller", null)] }));
     }
 
     [Fact]

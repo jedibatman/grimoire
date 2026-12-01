@@ -92,7 +92,20 @@ public sealed class OracleGoldenTests
     {
         var fewer = OracleGrammar.Starter.Productions.Where(static rule => SeedReaders(rule).Count < 3).Select(static rule => rule.Id);
 
-        Assert.Equal([OracleGrammar.ActivatedManaLandCount, OracleGrammar.UntapArtifactsEachUntap], fewer);
+        Assert.Equal(
+            [
+                OracleGrammar.ActivatedManaLandCount,
+                OracleGrammar.UntapArtifactsEachUntap,
+                OracleGrammar.DestroyTargetLoseLife,
+                OracleGrammar.ExileTargetLoseLife,
+                OracleGrammar.ExileCreatureControllerGainsLife,
+                OracleGrammar.YouAndTargetOpponentDraw,
+                OracleGrammar.DestroyAllCreaturesGainLife,
+                OracleGrammar.DestroyUnenchantedCreatures,
+                OracleGrammar.DamageEachCreatureByCount,
+                OracleGrammar.SearchLandSubtype,
+            ],
+            fewer);
     }
 
     [Fact]

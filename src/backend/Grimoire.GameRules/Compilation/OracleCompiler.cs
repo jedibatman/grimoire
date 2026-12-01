@@ -15,7 +15,7 @@ namespace Grimoire.GameRules.Compilation;
 internal static class OracleCompiler
 {
     /// <summary>The characteristic rules that give a card its shape; a Complete card is claimed by exactly one.</summary>
-    private static ImmutableArray<string> ShapeRules { get; } = [OracleGrammar.PermanentCard, OracleGrammar.BasicLandMana, OracleGrammar.LandCard];
+    private static ImmutableArray<string> ShapeRules { get; } = [OracleGrammar.PermanentCard, OracleGrammar.BasicLandMana, OracleGrammar.SpellCard, OracleGrammar.LandCard];
 
     public static CompiledCard Compile(CatalogCardFacts facts) => Compile(facts, OracleGrammar.Starter);
 
@@ -39,6 +39,11 @@ internal static class OracleCompiler
         var context = new OracleMatchContext(grammar.Keywords, SelfTypePhrases(snapshot), snapshot.Keywords);
         var basicLand = OracleCharacteristics.BasicLandMayApply(snapshot) ? grammar.CharacteristicRules.FirstOrDefault(static rule => rule.Id == OracleGrammar.BasicLandMana) : null;
         var basicLandApplies = false;
+
+        // Spell productions are offered only to a card whose card types are exactly Instant or exactly Sorcery.
+        ImmutableArray<GrammarRule> productions = OracleCharacteristics.SpellTyped(snapshot)
+            ? grammar.Productions
+            : [.. grammar.Productions.Where(static rule => rule.NodeKind != OracleNodeKind.Spell)];
         var reasons = ImmutableArray.CreateBuilder<CompilationReason>();
         var faces = ImmutableArray.CreateBuilder<CompiledFace>();
         for (var index = 0; index < stored.Length; index++)
@@ -65,7 +70,7 @@ internal static class OracleCompiler
                     continue;
                 }
 
-                var matches = OracleMatcher.Matches(grammar.Productions, line, context);
+                var matches = OracleMatcher.Matches(productions, line, context);
                 if (matches.Length == 0)
                 {
                     reasons.Add(new CompilationReason(CompilationReasons.UnmappedSpan, index, span, null, null));
@@ -107,7 +112,7 @@ internal static class OracleCompiler
         }
 
         ImmutableArray<OracleNode> allNodes = [.. faces.SelectMany(static face => face.Nodes)];
-        var rules = Rules(grammar, snapshot, basicLandApplies);
+        var rules = Rules(grammar, snapshot, basicLandApplies, allNodes);
         var applied = rules.Select(static rule => rule.Rule).ToImmutableArray();
         foreach (var blocker in OracleCharacteristics.Blockers(snapshot, grammar.Blockers, applied, applied.Any(static rule => ShapeRules.Contains(rule, StringComparer.Ordinal))))
         {
@@ -182,7 +187,7 @@ internal static class OracleCompiler
     }
 
     /// <summary>The characteristic rules that apply, in the grammar's order, each with the records it lowers to.</summary>
-    private static ImmutableArray<OracleRuleApplication> Rules(Grammar grammar, CatalogCardSnapshot snapshot, bool basicLandApplies)
+    private static ImmutableArray<OracleRuleApplication> Rules(Grammar grammar, CatalogCardSnapshot snapshot, bool basicLandApplies, ImmutableArray<OracleNode> nodes)
     {
         var rules = ImmutableArray.CreateBuilder<OracleRuleApplication>();
         foreach (var rule in grammar.CharacteristicRules)
@@ -199,6 +204,10 @@ internal static class OracleCompiler
                     rules.Add(new OracleRuleApplication(rule.Id, [], []));
                     break;
                 case OracleLoweringKind.LandCard when OracleCharacteristics.LandCardApplies(snapshot):
+                    rules.Add(new OracleRuleApplication(rule.Id, [], []));
+                    break;
+                case OracleLoweringKind.SpellCard when OracleCharacteristics.SpellCardApplies(snapshot) && nodes.Any(static node => node.Kind == OracleNodeKind.Spell):
+                    // The shape is claimed after matching: a spell production must have read a line.
                     rules.Add(new OracleRuleApplication(rule.Id, [], []));
                     break;
                 case OracleLoweringKind.LandTypeMana when OracleCharacteristics.LandTypeManaApplies(snapshot):
@@ -388,7 +397,45 @@ internal static class OracleCompiler
                 [],
                 [new CostReductionEffect(match.Variant == 0 ? "controller_artifact_spells" : "controller_aura_spells", 1)]),
             OracleLoweringKind.StaticUntapArtifacts => Node(match, span, [], [new StaticUntapEffect("controller_artifacts", "each_other_player_untap_step")]),
-            OracleLoweringKind.CreatureCharacteristics or OracleLoweringKind.BasicLandMana or OracleLoweringKind.PermanentCard or OracleLoweringKind.LandCard or OracleLoweringKind.LandTypeMana =>
+            OracleLoweringKind.SpellDestroyTarget => Node(match, span, [], [new DestroyEffect(OracleGrammar.DestroyTargets[match.Variant].Target)]),
+            OracleLoweringKind.SpellExileTarget => Node(match, span, [], [new ExileEffect(OracleGrammar.ExileTargets[match.Variant].Target, null)]),
+            OracleLoweringKind.SpellDestroyTargetLoseLife => WithAmount(
+                match,
+                span,
+                amount => [new DestroyEffect(OracleGrammar.DestroyTargets[match.Variant].Target), new LoseLifeEffect(amount, "controller")]),
+            OracleLoweringKind.SpellExileTargetLoseLife => WithAmount(
+                match,
+                span,
+                amount => [new ExileEffect(OracleGrammar.ExileTargets[match.Variant].Target, null), new LoseLifeEffect(amount, "controller")]),
+            OracleLoweringKind.SpellExileControllerGainsLife => Node(match, span, [], [new ExileEffect("creature", "power")]),
+            OracleLoweringKind.SpellCounterTarget => Node(match, span, [], [new CounterSpellEffect("spell")]),
+            OracleLoweringKind.SpellDamageAnyTarget => WithAmount(match, span, static amount => [new DamageEffect(amount, "any_target", null)]),
+            OracleLoweringKind.SpellDraw => Node(match, span, [], [new DrawCardsEffect(Count(slots), false, "controller", null)]),
+            OracleLoweringKind.SpellDrawLoseLife => WithAmount(
+                match,
+                span,
+                amount => [new DrawCardsEffect(Count(slots), false, "controller", null), new LoseLifeEffect(amount, "controller")]),
+            OracleLoweringKind.SpellYouAndOpponentDraw => Node(
+                match,
+                span,
+                [],
+                [new DrawCardsEffect(Count(slots), false, "controller", null), new DrawCardsEffect(Count(slots), false, "target_player", "opponent_player")]),
+            // X lowers here, into the draw record's X field.
+            OracleLoweringKind.SpellTargetPlayerDrawsX => Node(
+                match,
+                span,
+                [],
+                [Amount(slots) is { } cards ? new DrawCardsEffect(cards, false, "target_player", "player") : new DrawCardsEffect(0, true, "target_player", "player")]),
+            OracleLoweringKind.SpellDestroyAllCreatures => Node(match, span, [], [new DestroyAllCreaturesEffect("all_creatures", null, null)]),
+            OracleLoweringKind.SpellDestroyAllCreaturesGainLife => WithAmount(match, span, static amount => [new DestroyAllCreaturesEffect("all_creatures", amount, null)]),
+            OracleLoweringKind.SpellDestroyUnenchantedCreatures => Node(match, span, [], [new DestroyAllCreaturesEffect("unenchanted_creatures", null, "prevented")]),
+            OracleLoweringKind.SpellDamageEachCreatureByCount => Node(match, span, [], [new DynamicDamageEffect("creatures_on_battlefield", "all_creatures")]),
+            OracleLoweringKind.SpellSearchLandSubtype => Node(
+                match,
+                span,
+                [],
+                [new SearchLibraryToBattlefieldEffect(new SearchSelector("land_subtype", Slot(slots, OracleSlotKind.LandSubtypes).Values), false, true, null)]),
+            OracleLoweringKind.CreatureCharacteristics or OracleLoweringKind.BasicLandMana or OracleLoweringKind.PermanentCard or OracleLoweringKind.LandCard or OracleLoweringKind.LandTypeMana or OracleLoweringKind.SpellCard =>
                 throw new InvalidOperationException("Lowering " + OracleGrammar.NameOf(rule.Lowering) + " belongs to a characteristic rule, not production " + rule.Id + "."),
             _ => throw new ArgumentOutOfRangeException(nameof(match), rule.Lowering, null),
         };
@@ -498,7 +545,11 @@ internal static class OracleCompiler
 
     /// <summary>A static effect whose amount the line prints; an <c>X</c> amount waits for <c>cap.x-costs</c>.</summary>
     private static OracleNode WithAmount(OracleMatch match, OracleSpan span, Func<long, CapabilityEffect> effect) =>
-        Amount(match.Slots) is { } amount ? Node(match, span, [], [effect(amount)]) : NotLowerable(match, span, [OracleGrammar.XCosts]);
+        WithAmount(match, span, amount => [effect(amount)]);
+
+    /// <summary>Effects whose amount the line prints; an <c>X</c> amount waits for <c>cap.x-costs</c>.</summary>
+    private static OracleNode WithAmount(OracleMatch match, OracleSpan span, Func<long, ImmutableArray<CapabilityEffect>> effects) =>
+        Amount(match.Slots) is { } amount ? Node(match, span, [], effects(amount)) : NotLowerable(match, span, [OracleGrammar.XCosts]);
 
     /// <summary>The <c>amount</c> slot's value, or null when it is <c>X</c> or absent.</summary>
     private static long? Amount(ImmutableArray<OracleSlotValue> slots) =>
