@@ -271,4 +271,18 @@ Slice A is built on `change/adopt-independent-change-conventions/a`, cut from th
 
 ## Implementation Evidence
 
-To be recorded during implementation.
+**Slice A (2026-12-01, branch `change/adopt-independent-change-conventions/a`).**
+
+- Tests: `pnpm test:openspec-governance` 119 pass (write sets, claims, branch check, governance integration); `scripts/contracts/contract-merge.test.mjs` 3 pass (two-sided conflict without markers, one-sided fast path, attributes present); `scripts/stack/stack.test.mjs` 199 pass, including the validate-profile lock cases of task 2.7, and passing while a real validation holds the lock.
+- `pnpm validate`: passed (exit 0, 10m30s wall clock: dotnet 9m38s, frontend 5m08s, stack 3m52s including the clean-volume Compose start, verify, restart gates, and stop). After the review fixes, a second full run passed too (exit 0, 8m41s), and the lock directory was gone after each run.
+- Refused second run: while that validation ran, `node scripts/stack/stack.mjs validate` in a second worktree of the same clone exited 1 with "Refusing: the grimoire-validate stack is in use by `validate` (process 67117) in worktree …/trusting-neumann-b7e20d; wait for it to finish (lock: …/.git/grimoire-validate-profile.lock)", and `reset --profile validate` there refused the same way while `status --profile validate` ran; the validation continued and passed.
+- `pnpm check:openspec`, `pnpm check:docs`, and `pnpm check:naming` pass.
+
+**Implementation review (independent general-purpose reviewer, read-only, with scratch-repository experiments).** Round 1: 2 material and 5 minor findings.
+
+- Material: the CI `fetch-depth` expression `&& 0 || 1` always gave 1, so `origin/<base>` was missing on `change/*` pull requests → string operands `'0'`/`'1'`.
+- Material: the existing `stop --profile validate` tests spawned `stack.mjs` against the real lock, failing while any validation ran and briefly blocking real runs → `GRIMOIRE_VALIDATE_LOCK_DIR` override set to a scratch directory by those tests, documented in the guide as test-only.
+- Minor, fixed: the requirement parser was stricter than OpenSpec's (case, spacing, bullet REMOVED, dashless FROM/TO); the claim lock was not atomic (now built aside and renamed in, reclaimed through a checked tombstone, unreadable holder refused); a missing base was reported as a missing write set, and the success line implied uncommitted edits were checked; test gaps for `declaresPath`, exclude plus shared on a branch, renames onto undeclared paths, and a missing base.
+- Minor, accepted: a three-way race when reclaiming a stale validate lock (three commands at once on a stale lock); the displaced holder's lanes fail to re-enter rather than share the stack silently.
+
+Round 2 confirmed every fix and raised two minor points (the override's visibility; a case-sensitive requirement header), both fixed. **No material findings remain; the slice A implementation review is closed.**
