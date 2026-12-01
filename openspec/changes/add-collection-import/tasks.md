@@ -36,11 +36,11 @@ Status: drafted 2026-12-01; plan review closed after two rounds with no further 
 
 ## 5. Slice D: Vue Import View
 
-- [ ] 5.1 Regenerate `src/frontend/src/api/generated/schema.ts` and add the preview and apply adapter functions to `src/frontend/src/api/collection.ts` with tests
-- [ ] 5.2 Add the `/cards/import` route, the Import action on the collection list, and `CollectionImportView.vue` with the states, paging, unsaved-work registration, stale handling, and announcements of design Decision 11
-- [ ] 5.3 Add Vitest coverage for the view's states, the Playwright upload-preview-save journey, and an accessibility matrix entry for the preview state
-- [ ] 5.4 Run the bundle budget check and record the collection group's gzip size in design Implementation Evidence
-- [ ] 5.5 Independent implementation review of slice D, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
+- [x] 5.1 Regenerate `src/frontend/src/api/generated/schema.ts` and add the preview and apply adapter functions to `src/frontend/src/api/collection.ts` with tests
+- [x] 5.2 Add the `/cards/import` route, the Import action on the collection list, and `CollectionImportView.vue` with the states, paging, unsaved-work registration, stale handling, and announcements of design Decision 11
+- [x] 5.3 Add Vitest coverage for the view's states, the Playwright upload-preview-save journey, and an accessibility matrix entry for the preview state
+- [x] 5.4 Run the bundle budget check and record the collection group's gzip size in design Implementation Evidence
+- [x] 5.5 Independent implementation review of slice D, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
 
 ## 6. Slice E: Documentation And Closeout
 

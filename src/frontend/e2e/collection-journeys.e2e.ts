@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { appAnnouncer, collectionStatus, createManualCard } from './support/collection'
+import { appAnnouncer, collectionStatus, createManualCard, manaBoxExport } from './support/collection'
 import {
   boltCardId,
   boltFeaturedPrintId,
@@ -207,6 +207,38 @@ test.describe('collection, fresh users (data-changing)', () => {
     await expect(rowLink(page, 'Pikachu Proxy')).toHaveCount(0)
     await expect(rowLink(page, 'Zubat Proxy')).toBeFocused()
     await expect(appAnnouncer(page)).toHaveText('Deleted 2 copies of Pikachu Proxy.')
+  })
+
+  test('import: upload a ManaBox export, preview it, save, and see the groups', async ({ page }) => {
+    await signIn(page, server('accounts'), { email: uniqueEmail('collection-import') })
+    await page.goto(freshAt('/cards'))
+    await expect(page.getByRole('heading', { level: 2, name: 'No Cards Yet' })).toBeVisible()
+    await page.getByRole('region', { name: 'Add cards' }).getByRole('link', { name: /^Import/u }).click()
+    await expect(page).toHaveURL(/\/cards\/import$/u)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Import Cards')
+
+    await page.getByLabel('ManaBox CSV export').setInputFiles(manaBoxExport)
+    const heading = page.getByRole('heading', { level: 2, name: 'Import Preview Ready' })
+    await expect(heading).toBeFocused()
+    await expect(page.getByText(/Save will skip 1 row\./u)).toBeVisible()
+    const rows = page.getByRole('table', { name: 'Rows. Showing rows 1 to 3 of 3.' })
+    await expect(rows.getByRole('row')).toHaveCount(4)
+    await expect(rows.getByRole('rowheader', { name: 'Fire // Ice' })).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Issues' })).toContainText('Line 4, Print not found')
+
+    // Nothing is saved before Save: the list in another tab is still empty.
+    const other = await page.context().newPage()
+    await other.goto(freshAt('/cards'))
+    await expect(other.getByRole('heading', { level: 2, name: 'No Cards Yet' })).toBeVisible()
+    await other.close()
+
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page).toHaveURL(/\/cards$/u)
+    await expect(appAnnouncer(page)).toHaveText('Imported 5 copies into 2 groups and skipped 1 row.')
+    await expect(rowLink(page, 'Lightning Bolt')).toBeVisible()
+    await expect(rowLink(page, 'Fire // Ice')).toBeVisible()
+    await expect(page.getByText('2 copies')).toBeVisible()
+    await expect(page.getByText('3 copies')).toBeVisible()
   })
 
   test('catalog create from the dialog the address opens; a reload keeps it and no link reopens it', async ({ page }) => {

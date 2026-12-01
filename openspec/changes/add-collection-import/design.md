@@ -418,3 +418,77 @@ The Repository Owner approved the plan with the default for each choice: Decisio
   - The hold covers every resolved print, as the spec says.
   - A canonical name over 255 characters would fail the insert. No card name comes close.
 - **Review round 2** (the same reviewer rereading the fixes). Each fix is correct and there are no further material findings. The one minor point was a 5-second polling ceiling in the HTTP happy-path test, which could make it flaky on a slow runner; the ceiling is now 30 seconds.
+
+### Slice D (2026-12-01)
+
+- **Adapter.** `src/frontend/src/api/collection.ts`:
+  - `previewCollectionImport(file, fileName)` sends one multipart `file` part.
+  - `applyCollectionImport({ sourceText, previewFingerprint })` sends JSON.
+  - Each function checks the shape of its answer and treats a malformed one as unexpected.
+
+  `schema.ts` was already regenerated in slice C, so task 5.1 had nothing more to regenerate. The shared classifier in `problem.ts` gains `collection-import-stale` and `collection-import-incomplete`. The incomplete kind carries its `preview`, and a body without a readable preview is unexpected, as for the deck import.
+- **Route and list.** `/cards/import` is `collection-import` in the lazy collection group, with `requiresSession` and the title "Import Cards". The collection list's "Add cards" region gains an Import tile, and the empty state mentions Import.
+- **View.** `CollectionImportView.vue`:
+  - **File control:** a labelled file control with `accept=".csv"`, under the note that nothing is saved until Save. Choosing a file previews it at once.
+  - **Uploading:** the status region reads "Reading the file…".
+  - **File refused:** "File Not Imported" lists every file-level issue with its details, such as the missing columns.
+  - **Preview:** "Import Preview Ready" or "Import Needs Attention" shows:
+    - the five totals;
+    - the skip notice "Save will skip N rows.";
+    - every issue, each with its line or "File", a label for its code, and the message;
+    - the rows, 100 per page, with Previous Rows and Next Rows buttons that announce the range shown.
+  - **Save:** sends only the held preview's source text and fingerprint.
+    - A stale answer discards the preview and focuses a notice asking for the file again.
+    - An incomplete answer shows the rebuilt preview.
+    - A conflict keeps the preview and shows the retry message.
+    - An unavailable collection replaces the view, and focus moves to the page heading.
+    - Success announces "Imported N copies into G groups and skipped R rows." and goes to `/cards`.
+  - **Held preview:**
+    - It registers with the unsaved-work registry until a save commits.
+    - Choosing another file discards it.
+    - The file control is emptied after each choice, so choosing the same, perhaps edited, file again previews it again.
+    - An answer for a file that was since replaced, or that arrives after the view has gone, is dropped.
+  - A wide rows table scrolls inside its own labelled region instead of widening the page. The issues list scrolls in a focusable labelled region.
+- **Tests.**
+  - **Vitest:**
+    - 3 adapter tests in `api/collection.test.ts`: the multipart part, malformed and problem answers, and apply with its stale and incomplete answers.
+    - 1 classifier test in `api/problem.test.ts`.
+    - 15 view tests in `app/collectionImport.test.ts`:
+      - preview, save, and return to the list;
+      - the Import action on the list;
+      - the refused header;
+      - an incomplete preview;
+      - discarding the preview;
+      - paging;
+      - stale, incomplete, conflict, and unavailable answers to Save;
+      - an oversized file;
+      - an unavailable collection on preview;
+      - the same file chosen twice;
+      - the upload race;
+      - a network failure.
+    - `app/collection.test.ts` adds the Import link to its expected add links.
+  - **Playwright:**
+    - A fresh-user journey in `collection-journeys.e2e.ts`: from the list's Import action, upload a ManaBox export of STA #105 and UMA #225 from the catalog read fixture plus one unmatched row. Preview it, check that the list in another tab is still empty, save, and see the two groups with their copies.
+    - Two accessibility matrix rows for the fixture owner, who only previews and so writes nothing: the preview state and the file-refused state.
+- **Task 5.4 bundle budget.** The collection group is 28,524 of 61,440 bytes gzip, and the `CollectionImportView` chunk is 3,405 of those bytes. The initial bundle is 61,683 of 256,000 bytes; it gains only the route record. No dependency was added.
+- **Browser run.**
+  - The first targeted Playwright run failed all four mobile-390 runs. The rows table widened the document to 662 px, which failed the matrix overflow check and pushed the journey's Save button out of reach.
+  - After the page and result sections were given `min-width: 0`, the same run passed 795 tests on both projects.
+- **Review round 1** (independent general-purpose reviewer, read-only). It found two material findings, both fixed:
+  1. Choosing the same file again fired no `change` event, so an edited file could be saved from its old preview. The control is now emptied after each choice, and the result names the file.
+  2. The unavailable state dropped focus to the body. `useFocusRecovery` now moves focus to the page heading, and the status region names the state.
+
+  Minor items, all fixed:
+  - The issues list scrolls in a focusable labelled region.
+  - A `saved` flag keeps Save focused until the list loads.
+  - An upload answer after unmount is dropped.
+  - The refused copy now fits a no-row incomplete apply.
+  - The h1 wraps.
+  - Tests were added for the race, the network failure, unavailable on save, and the same file.
+- **Review round 2** (the same reviewer). Every fix checks out, and there are no further material findings. The one nit was that Discard Preview and the file control stayed active between a committed save and the route change. Both are now locked while a save is in flight or has committed.
+- **Validation.** `pnpm validate` passed on the round 1 fixes:
+  - .NET: 4,457 integration, 437 unit, and 1,287 rules tests.
+  - Frontend: 1,280 Vitest tests and the full Playwright suite.
+  - Stack: the stack checks.
+
+  The round 2 lock landed while that run was going. It was checked by the 15 view tests and lint.

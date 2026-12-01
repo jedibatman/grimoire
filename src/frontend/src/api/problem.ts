@@ -28,6 +28,9 @@ type Immutable<T> = T extends readonly (infer U)[]
 /** The preview a `deck-import-incomplete` Problem carries, as the import preview answers it. */
 export type DeckImportIncompletePreview = Immutable<components['schemas']['DeckImportPreviewResponse']>
 
+/** The preview a `collection-import-incomplete` Problem carries, as the import preview answers it. */
+export type CollectionImportIncompletePreview = Immutable<components['schemas']['CollectionImportPreviewResponse']>
+
 /** The readiness report a `playtest-not-ready` Problem carries, as the readiness route answers it. */
 export type PlaytestNotReadyReadiness = Immutable<components['schemas']['PlaytestReadinessResponse']>
 
@@ -52,6 +55,10 @@ export type ApiProblem =
   | (ProblemBase & { kind: 'collection-unavailable'; collectionState: CollectionState })
   /** A collection write met a concurrent change and was not applied (`409`); it can be retried. */
   | (ProblemBase & { kind: 'collection-conflict' })
+  /** A collection import apply found the file's preview changed since it was shown (`409`). */
+  | (ProblemBase & { kind: 'collection-import-stale' })
+  /** The rebuilt collection import preview is incomplete (`422`); `preview` says why. */
+  | (ProblemBase & { kind: 'collection-import-incomplete'; preview: CollectionImportIncompletePreview })
   /** The deck feature cannot be used (`503`); `decksState` says why. */
   | (ProblemBase & { kind: 'decks-unavailable'; decksState: DecksState })
   /** Analytics cannot be used (`503`); `analyticsState` says why. */
@@ -117,6 +124,8 @@ export const problemTypes = {
   collectionUnavailable: 'urn:grimoire:problem:collection-unavailable',
   collectionConflict: 'urn:grimoire:problem:collection-conflict',
   collectionCardNotFound: 'urn:grimoire:problem:collection-card-not-found',
+  collectionImportStale: 'urn:grimoire:problem:collection-import-stale',
+  collectionImportIncomplete: 'urn:grimoire:problem:collection-import-incomplete',
   reauthenticationRequired: 'urn:grimoire:problem:reauthentication-required',
   rateLimited: 'urn:grimoire:problem:rate-limited',
   identityUnavailable: 'urn:grimoire:problem:identity-unavailable',
@@ -214,6 +223,18 @@ function isIncompletePreview(value: unknown): value is DeckImportIncompletePrevi
     isRecord(value['mutationSummary']) &&
     typeof value['complete'] === 'boolean' &&
     typeof value['mode'] === 'string'
+  )
+}
+
+/** Enough of a collection import preview to render it: its totals, rows, issues, and completeness. */
+function isCollectionImportPreview(value: unknown): value is CollectionImportIncompletePreview {
+  return (
+    isRecord(value) &&
+    typeof value['complete'] === 'boolean' &&
+    typeof value['previewFingerprint'] === 'string' &&
+    isRecord(value['totals']) &&
+    Array.isArray(value['rows']) &&
+    Array.isArray(value['issues'])
   )
 }
 
@@ -384,6 +405,16 @@ export function classifyProblem(status: number, payload: unknown, headers?: Head
   // Only the typed Problems: a bare 409 has no agreed meaning, so it stays unexpected.
   if (type === problemTypes.collectionConflict) {
     return { ...base, kind: 'collection-conflict' }
+  }
+  if (type === problemTypes.collectionImportStale) {
+    return { ...base, kind: 'collection-import-stale' }
+  }
+  // Like the deck import: an incomplete Problem without a readable preview is unexpected.
+  if (type === problemTypes.collectionImportIncomplete) {
+    const preview = body['preview']
+    return isCollectionImportPreview(preview)
+      ? { ...base, kind: 'collection-import-incomplete', preview }
+      : { ...base, kind: 'unexpected' }
   }
   if (type === problemTypes.deckConflict) {
     return { ...base, kind: 'deck-conflict' }
