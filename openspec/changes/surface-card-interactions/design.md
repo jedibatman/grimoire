@@ -603,3 +603,144 @@ No engine file changed, and no hash, event, or walk pin moved.
   - Adding one Ramp entry per mana ability failed the new single-Ramp test.
 
   The reviewer stated no material findings.
+
+### Slice E: Evidence, Tracking, And Documentation
+
+**Performance (task 6.1).** The explicit performance command ran in Release, single-threaded, on the same machine: once at the base commit `3208dabf` from a throwaway worktree, and once on the slice D commit `5f8d630d`, whose library code the slice E tree carries unchanged. The machine was macOS 27.2.1 Arm64 with 14 logical processors, running .NET 11.0.0 with workstation GC. Load averages were 5.35, 22.25, and 25.09 (1, 5, and 15 minutes) before the base run, and 3.13, 17.58, and 23.05 before the slice run. The longer averages are still settling from the earlier `pnpm validate`. Every workload stayed within its budget, and no budget was missed.
+
+| Workload | Budget | Before p95 | After p95 | After Headroom |
+| --- | --- | --- | --- | --- |
+| New game, four 100-card seats (n=200) | 25 ms | 1.003 ms | 1.783 ms | 14.0x |
+| Decision step in games with up to 2,000 events | 5 ms | 4.070 ms (n=12,450) | 4.138 ms (n=11,808) | 1.2x |
+| Replay of 1,000 actions (budget on the max, n=10) | 2,000 ms | max 10.644 ms | max 11.849 ms | 168.8x |
+
+The three kept walks each ran 2,500 actions.
+
+| Walk | Events Before | Events After | Events Per Action Before | Events Per Action After |
+| --- | --- | --- | --- | --- |
+| perf-1 | 3,593 | 3,824 | 1.44 | 1.53 |
+| perf-2 | 3,601 | 3,767 | 1.44 | 1.51 |
+| perf-3 | 3,577 | 3,765 | 1.43 | 1.51 |
+
+- **Decision step.** The games reach 2,000 events sooner, so the sample shrank from 12,450 steps to 11,808. Its 1.2x headroom is the same as before this change.
+- **New game.** Its p95 rose by 0.78 ms, and it keeps 14x headroom. Game creation records no zone change. What it gains is the cause on its events and the two new recorded-cause fields, which are encoded and hashed for about 400 objects and 4 players. The cause of the rise was not isolated from the load difference between the two runs.
+
+**Documentation (task 6.2).** The rules-library paragraph of `docs/architecture.md` now describes:
+- the closed event catalog;
+- the cause every event carries;
+- the zone-change, damage, and life events;
+- the interaction signatures and diagnostic profiles, which nothing stores or hashes.
+
+`pnpm run check:docs` passes.
+
+**Playtester (task 6.4).** The playtester suites (the `Playtesting` namespace of `Grimoire.Server.IntegrationTests`) pass 618 of 618 on the slice E tree against `rules-engine-3` with the slice C walk pins. That includes the seeded walks, `TheWalksTogetherReachAiAttacksBlocksAndACommanderReturn`, and the redaction and wire-redaction checks. The playtester landed first, so this change owns these reruns (Decision 9).
+
+The playtest resource suite (`scripts/perf/playtest/perf.mjs`) ran on 2026-12-01 on a freshly reset and bootstrapped `grimoire-validate` stack, with `web` and `db` limited to 2 CPUs and 2 GiB. Every workload passed with zero errors.
+
+| Workload | Budget | Per-Repetition p95 |
+| --- | --- | --- |
+| readiness | 1,500 ms | 8.1, 8.6, 12.5 ms |
+| start | 2,000 ms | 15.6, 12.8, 13.4 ms |
+| action with AI work | 400 ms | 27.0, 24.9, 28.2 ms |
+| read | 50 ms | 3.6, 3.4, 3.5 ms |
+
+Sixteen sessions at 500 log steps added −5.6 MiB, within garbage-collector noise and against a 512 MiB budget. The stack was stopped afterwards.
+
+**Coverage tracking (task 6.5).**
+- **Capability and map.** `cap.closed-events-with-causes` is `present: true` in `capability-taxonomy.json`. Steel Hellkite's deck-map entry no longer requires it, and its note says the combat-damage condition now reads the damage records with their source. That note is a map correction.
+- **Report.** A fresh catalog coverage report was generated in `grimoire-validate` from this worktree. The status check found no containers, then `catalog:bootstrap` and `playtest:coverage --commander-catalog` ran, and the containers were stopped. The image's platform manifest was `sha256:1909e6401eea51377030629e736dc8b9c8d6bb5962826e04b6fa578cec5e155f` both after the bootstrap and after the report. The capability version is `initial-capabilities-v1`. The report covers 704 supported cards of 32,643, and its SHA-256, `237c0a8ded483e250e91f3e8fe580fe1a85804f4c21d3c1bbe60304b5a37b1d3`, equals the previous report's, because the report carries no engine version.
+- **Extracts and maps.** Both regenerated support extracts are byte-identical. No support moved, so no map changed beyond the correction above.
+- **Pins and outputs.**
+  - `pin --coverage` re-pinned the taxonomy and deck map.
+  - `inputs.json` names the slice D commit as `coverageReport.headCommit`, with `generatedAt` 2026-12-01, the two image fields, and `rulesContract.engineVersion` `rules-engine-3`.
+  - `rank` and `deck` regenerated the outputs, and `pnpm check:rules-coverage` passes.
+
+**Local anchor check (task 6.6).**
+- **Anchor coverage.** `AnchorCoverageTests.EveryPresentCapabilityAnchorHasATest` passes with the capability present. All 69 default `RuleIndex` tests pass.
+- **Explicit check.** It ran on `.tmp/catalog-imports/mtg_rules_20261106.txt`:
+  - edition 2026-11-06;
+  - SHA-256 `d7cdcc11f2b7ab88b1164791dd0cafb6bf0c4e1f0863e0ee6abca2d3a7fb7674`;
+  - parser `structural-v1`;
+  - 3,556 entries and 3,339 distinct numbers;
+  - 287 numbers checked, none missing; passed.
+
+**Per-change evidence (task 6.7), per the coverage README.**
+1. **Estimated points:** 8, the taxonomy's effort.
+2. **Actual effort:** 13 points in hindsight. There were 47 event sites to attribute, plus the state-difference helper and the signature table, which the 8 did not anticipate. The branch has seven commits: the plan refresh, slices A to E, and the archive.
+3. **Capabilities:** none added, split, merged, or found unneeded.
+4. **Map corrections:** one, Steel Hellkite's entry in the deck map. The staple map is unchanged.
+5. **Staples and milestone decks unlocked:** predicted 0, actual 0.
+   - Supported staples stay at 46, and no deck becomes playable.
+   - Each milestone deck's points to playable drop by 8: from 284, 276, 249, and 240 to 276, 268, 241, and 232.
+   - Points to all 300 staples drop from 372 to 364 on the unweighted and rank-weighted curves, and from 488 to 472 on the doubled-framework run.
+6. **Performance:** the p95 values and machine load above.
+7. **Compiler effects:** no production or template added, and no card moved tier. `SupportManifestTests` passes with the manifest unchanged.
+8. **Walk, AI policy, and fingerprint effects:** the walk pins were regenerated in slices B and C with no action count changed, and the AI policy is untouched. Playtest fingerprints change with the bundle digest under `rules-engine-3`.
+
+**Validation (task 6.8).** `pnpm validate` passed every lane on the slice E tree, and `pnpm check:naming` passed. Only wording in this file and `docs/architecture.md` changed after the run, and `pnpm run check:docs` passes on the result.
+
+**Cross-slice review (task 6.9).** One independent reviewer covered the whole branch since `3208dabf` and the slice E evidence.
+- **Code.** It traced every public zone write, damage path, and life path against the spec's requirements and exemptions, the recorded causes and origins, every signature cell against its apply path, and `GameEvent.Create`'s single caller. It found no gap between slices.
+- **Evidence.** It confirmed that every test named in the requirement-to-test map exists and asserts its scenario. It also checked the coverage data, digests, and outputs, the per-change items, and the performance arithmetic.
+- **Checks.** In a scratch copy, the library suite passed 1,287 of 1,292, with 5 skipped and 0 failed. `check:rules-coverage`, `check:docs`, `check:naming`, and strict OpenSpec validation all passed.
+- **Material findings (fixed).**
+  - The performance evidence said setup now records its moves. It does not: game creation emits no zone change. The evidence now names what game creation actually gained.
+  - `docs/architecture.md` said every zone change leaves an `object_zone_changed` event, without the spec's exemptions. It now defers to them and names three examples.
+- **Minor finding (fixed).** One map row also cited a naming test that does not prove reachability. The row now cites only the reachability test.
+- **Rereview.** The same reviewer confirmed all three fixes are accurate and stated no material findings.
+
+**Known follow-up outside this write set.** The Seed Refresh steps in `scripts/rules-coverage/README.md` do not mention regenerating the rules support manifest; `docs/development/development.md` does.
+
+**Requirement-to-test map (task 6.3).** Each added scenario and the test that proves it. All of them pass in the slice E library run. Class names are relative to `tests/Grimoire.GameRules.Tests`.
+
+| Requirement | Scenario | Test |
+| --- | --- | --- |
+| Closed Game Event Type Catalog | A seeded walk is checked against the catalog | `Properties/Determinism/EventPropertyTests.EveryWalkEventHasATypeFromTheClosedCatalog` (32 seeds) |
+| | Library code names an unpublished event type | `CodeSets/CodeSetClosureTests.EventTypesReachEventsOnlyAsOneConstantOfTheirSet` and `CodeSinksNeverTakeAStringLiteral`, with the probe `TheSourceChecksSeeConstantsAliasesStaticImportsLiteralsAndSinks` |
+| | A published event type is never emitted | `CodeSets/CodeSetClosureTests.EveryCodeHasAnEmissionSiteInTheLibrary` and `EveryCodeIsAssertedByATest` over the eighth code set; `Engine/Foundation/FoundationRecordTests.TheEventTypeCatalogHoldsTheInventoriedTypes` |
+| Complete Zone-Change, Damage, And Life Events | A targeted effect destroys a creature | `Engine/Resolution/TargetTests.ADestroyEffectRecordsTheDestroyedCreatureBeforeItsSummary` |
+| | A sweeper destroys several creatures | `Engine/Resolution/SpellEffectTests.ASweeperRecordsEachDestroyedCreatureConsecutivelyBeforeItsSummary` |
+| | A permanent spell resolves | `Engine/Mana/CastingTests.APermanentSpellRecordsItsCastAndItsResolutionOntoTheBattlefield` |
+| | Lethal damage is applied by a state-based action | `Engine/Turn/StateBasedActionTests.LethalDamageAndZeroToughnessDeathsRecordTheirMovesBeforeTheirActions` |
+| | A dead commander returns to the command zone | `Engine/Turn/CommanderZoneChoiceTests.ReturningADeadCommanderRecordsItsMoveWithAPlayerActionCauseBeforeTheChoice` |
+| | A dead commander stays in the graveyard | `Engine/Turn/CommanderZoneChoiceTests.LeavingADeadCommanderInTheGraveyardRecordsNoZoneChange` |
+| | An effect deals damage to a player | `Engine/Resolution/TargetTests.ADamageEffectOnAPlayerRecordsTheDamageThenTheLifeLossBeforeItsSummary` |
+| | An unblocked attacker deals combat damage | `Engine/Resolution/CombatTests.AnUnblockedAttackerRecordsItsCombatDamageAndTheLifeLossBeforeItsCombatDamageEvent` |
+| | An attacker with no power deals no damage | `Engine/Resolution/CombatTests.AnAttackerWithNoPowerRecordsNoDamageOrLifeLoss` |
+| | A mass damage effect damages each creature | `Engine/Resolution/SpellEffectTests.AMassDamageEffectRecordsEachCreaturesDamageConsecutivelyBeforeItsSummary` |
+| | A card is drawn | `Engine/Resolution/SpellEffectTests.ACardDrawnByAnEffectKeepsItsDrawEventAndHasNoZoneChange` |
+| | A player loses with permanents on the battlefield | `Engine/Turn/StateBasedActionTests.APlayerWhoLosesWithPermanentsRecordsTheLossAndNoZoneChange` |
+| | A zone-change reason is never produced | `Engine/Foundation/ZoneChangeReasonReachabilityTests.EveryZoneChangeReasonIsProduced`; the requirement's every-step clause is `Properties/Determinism/EventPropertyTests.EveryWalkStepRecordsEventsForItsStateDifference` (32 seeds) |
+| Event Cause Attribution | A spell's effect is applied | `Engine/Resolution/TargetTests.ASpellsEffectEventsCarryItsStackItemCause` |
+| | A mana ability damages its controller | `Engine/Mana/ManaAbilityTests.APainLandsDamageCarriesItsManaAbilityCause` |
+| | A creature dies to damage from a spell | `Engine/Resolution/TargetTests.ACreatureKilledByASpellsDamageCarriesTheSpellAsItsOrigin` |
+| | A creature dies to combat damage | `Engine/Resolution/CombatTests.CreaturesKilledInCombatCarryTheCreatureThatDamagedThemAsTheirOrigin` |
+| | A player loses to burn | `Engine/Resolution/TargetTests.APlayerBurnedToZeroLifeCarriesTheSpellAsTheLossOrigin` |
+| | A creature dies to zero toughness | `Engine/Turn/StateBasedActionTests.AZeroToughnessDeathCarriesNoOrigin` |
+| | Damage wears off | `Engine/Resolution/TargetTests.DamageWearingOffClearsItsRecordedCause` |
+| | An enters trigger is put on the stack | `Engine/Resolution/TriggerTests.AnEntersTriggerCarriesTheCauseOfThePermanentsEntry` |
+| | A walk's events are checked for causes | `Properties/Determinism/EventPropertyTests.EveryWalkEventCarriesAWellFormedCause` (32 seeds) |
+| | A sacrifice cost is paid | `Engine/Mana/ActivationTests.ASacrificeCostIsRecordedWithACostCauseBeforeTheLifePayment` |
+| | A land pays life as it enters | `Engine/Mana/LandPlayTests.AShockLandsLifePaymentCarriesACostCauseIntoALoss` |
+| | A player pays their last life | `Engine/Mana/LandPlayTests.AShockLandsLifePaymentCarriesACostCauseIntoALoss`; `Engine/Turn/StateBasedActionTests.APlayerAtZeroLifeAfterAManaAbilityLosesBeforeAnyoneGetsPriority` and `APlayerAtZeroLifeAfterALifeCostActivationLosesBeforeAnyoneGetsPriority` |
+| | A static effect untaps permanents | `Engine/Turn/TurnTests.AStaticUntapNamesThePermanentThatHasIt` |
+| | An unblocked attacker's damage names the attacker | `Engine/Resolution/CombatTests.AnUnblockedAttackerRecordsItsCombatDamageAndTheLifeLossBeforeItsCombatDamageEvent` |
+| | A player loses to commander damage | `Engine/Resolution/CombatTests.UnblockedCommanderDamageNamesTheCommanderOnTheDamageTheLifeLossAndTheLoss` |
+| | A cause kind is never produced | `Engine/Foundation/EventCauseReachabilityTests.EveryEventCauseKindIsProduced` |
+| Declared Interaction Signatures | A targeted destroy effect is asked for its signature | `Capabilities/InteractionSignatureTests.AnEffectKindHasItsDeclaredSignature("destroy")` |
+| | A sweeper is asked for its signature | `AnEffectKindHasItsDeclaredSignature("sweeper with life gain")` |
+| | A damage effect's signature depends on its fields | `AnEffectKindHasItsDeclaredSignature("targeted damage")` and `("damage to the controller")`; `AnAbilityKindHasItsOwnEntriesAndTheUnionOfItsEffects("mana ability with damage")` |
+| | An Aura's modifier names the attached object | `AnEffectKindHasItsDeclaredSignature("power and toughness modifier")` |
+| | A triggered ability carries its effect's signature | `AnAbilityKindHasItsOwnEntriesAndTheUnionOfItsEffects("enters draw trigger")` |
+| | A new effect kind is added without a signature | `EveryEffectAndAbilityKindHasADeclaredSignature` |
+| | A structural effect has no interaction | `AnEffectKindHasItsDeclaredSignature("enters tapped")` and the other structural rows |
+| | A walk's effect events are checked against signatures | `EveryWalkEventCausedByAnEffectHasATypeItsKindEmits` (32 seeds) and `EveryScenarioEventCausedByAnEffectHasATypeItsKindEmits` |
+| | A signature names an event type its kind never produces | `EveryEmittedTypeIsProducedByAnApplicationOfItsKind`, with `EveryRowSharingAnEffectNameEmitsTheSameTypes` |
+| | A category or subject is never produced | `Capabilities/CardInteractionProfileTests.EveryCategoryAndSubjectIsProduced` |
+| Diagnostic Card Interaction Profiles | A removal spell is profiled | `Capabilities/CardInteractionProfileTests.ACuratedCardHasItsExpectedProfile("murder")` |
+| | A mana rock and a land are profiled | `ACuratedCardHasItsExpectedProfile("thought-vessel")` and `ABasicLandMakesManaWithoutRamp` |
+| | A fetch land is profiled | `ACuratedCardHasItsExpectedProfile("terramorphic-expanse")` |
+| | A card with unknown card types is profiled | `ACuratedCardHasItsExpectedProfile("sol-ring")` |
+| | An unsupported card is profiled | `AnUnsupportedCardHasAnEmptyProfileThatNamesIt` and `AnUnsupportedCardWithExecutableRecordsStillHasNoEntries` |
+| | Profiles are built twice | `ProfilesAreInOrdinalCardOrderAndEqualOnASecondBuild` |
+| | Building profiles does not affect a game | `BuildingProfilesDoesNotAffectAGameInProgress` |

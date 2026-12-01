@@ -55,15 +55,15 @@ Status: drafted 2026-11-24 on branch `plan/surface-card-interactions`; refreshed
 
 ## 6. Slice E: Evidence, Tracking, And Documentation (Orchestrator)
 
-- [ ] 6.1 Run the performance workload in Release; record the results, the p95 values with machine load, and the events per action before and after in design Implementation Evidence; stop for the Repository Owner on any budget miss
-- [ ] 6.2 Update the rules-library paragraph of `docs/architecture.md` on its current text (the closed event catalog, causes, and interaction profiles) and run `pnpm run check:docs`
-- [ ] 6.3 Map every added requirement and scenario to a passing test in design Implementation Evidence, following Decision 11
-- [ ] 6.4 Rerun the playtester's seeded walks, its redaction and wire-redaction checks, and its resource suite against `rules-engine-3` with the regenerated pins; the playtester (archived `migrate-commander-playtesting` and `close-commander-playtest-gaps`) landed first (design Decision 9)
-- [ ] 6.5 Mark `cap.closed-events-with-causes` present, drop it from Steel Hellkite's `requires` in the deck map, and update that entry's note to match (recorded as a map correction); generate a fresh catalog coverage report in `grimoire-validate` under the guards of `scripts/rules-coverage/README.md` (status check, bootstrap and report from this worktree, matching platform image IDs, stop); regenerate both support extracts; update the maps only where support moved; run `pin --coverage` and update `inputs.json`'s descriptive report fields, `rulesContract.engineVersion` included, with `coverageReport.headCommit` set to the slice D commit, whose library code the slice E tree carries unchanged; run `rank`, `deck`, and `pnpm check:rules-coverage` (design Decision 12)
-- [ ] 6.6 Confirm the anchor coverage test passes with the capability present, then run the explicit local anchor check on `.tmp/catalog-imports/mtg_rules_20261106.txt` (edition 2026-11-06) and record the file's SHA-256 and the result as numbers and digests only
-- [ ] 6.7 Record the roadmap's per-change evidence items in design Implementation Evidence (design Decision 12), and record the known follow-up outside this write set: the Seed Refresh steps in `scripts/rules-coverage/README.md` do not mention regenerating the rules support manifest
-- [ ] 6.8 Run `pnpm validate` and `pnpm check:naming`
-- [ ] 6.9 Independent implementation and evidence review across all slices, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
+- [x] 6.1 Run the performance workload in Release; record the results, the p95 values with machine load, and the events per action before and after in design Implementation Evidence; stop for the Repository Owner on any budget miss
+- [x] 6.2 Update the rules-library paragraph of `docs/architecture.md` on its current text (the closed event catalog, causes, and interaction profiles) and run `pnpm run check:docs`
+- [x] 6.3 Map every added requirement and scenario to a passing test in design Implementation Evidence, following Decision 11
+- [x] 6.4 Rerun the playtester's seeded walks, its redaction and wire-redaction checks, and its resource suite against `rules-engine-3` with the regenerated pins; the playtester (archived `migrate-commander-playtesting` and `close-commander-playtest-gaps`) landed first (design Decision 9)
+- [x] 6.5 Mark `cap.closed-events-with-causes` present, drop it from Steel Hellkite's `requires` in the deck map, and update that entry's note to match (recorded as a map correction); generate a fresh catalog coverage report in `grimoire-validate` under the guards of `scripts/rules-coverage/README.md` (status check, bootstrap and report from this worktree, matching platform image IDs, stop); regenerate both support extracts; update the maps only where support moved; run `pin --coverage` and update `inputs.json`'s descriptive report fields, `rulesContract.engineVersion` included, with `coverageReport.headCommit` set to the slice D commit, whose library code the slice E tree carries unchanged; run `rank`, `deck`, and `pnpm check:rules-coverage` (design Decision 12)
+- [x] 6.6 Confirm the anchor coverage test passes with the capability present, then run the explicit local anchor check on `.tmp/catalog-imports/mtg_rules_20261106.txt` (edition 2026-11-06) and record the file's SHA-256 and the result as numbers and digests only
+- [x] 6.7 Record the roadmap's per-change evidence items in design Implementation Evidence (design Decision 12), and record the known follow-up outside this write set: the Seed Refresh steps in `scripts/rules-coverage/README.md` do not mention regenerating the rules support manifest
+- [x] 6.8 Run `pnpm validate` and `pnpm check:naming`
+- [x] 6.9 Independent implementation and evidence review across all slices, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
 
 ## 7. Archive
 

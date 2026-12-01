@@ -2,17 +2,17 @@
   "acceptedVariant": "V2",
   "coverageReport": {
     "capabilityVersion": "initial-capabilities-v1",
-    "generatedAt": "2026-11-27",
-    "headCommit": "7853a0b1290d1a761ed0ce5563e6518642505f24",
-    "imagePlatformManifestAfterBuild": "sha256:345d051e7036334aa679d4d7e283558e5ccb89eb82603498499f64107d71f940",
-    "imagePlatformManifestAfterReport": "sha256:345d051e7036334aa679d4d7e283558e5ccb89eb82603498499f64107d71f940",
+    "generatedAt": "2026-12-01",
+    "headCommit": "5f8d630d200a77d0eaa1ad020d6fa022bba71bac",
+    "imagePlatformManifestAfterBuild": "sha256:1909e6401eea51377030629e736dc8b9c8d6bb5962826e04b6fa578cec5e155f",
+    "imagePlatformManifestAfterReport": "sha256:1909e6401eea51377030629e736dc8b9c8d6bb5962826e04b6fa578cec5e155f",
     "path": ".tmp/rules-coverage/commander-catalog-coverage.json (ignored, not committed)",
     "sha256": "237c0a8ded483e250e91f3e8fe580fe1a85804f4c21d3c1bbe60304b5a37b1d3",
     "supportedOfCommanderLegal": "704 of 32643"
   },
   "digests": {
-    "capabilityTaxonomy": "980672efeeaddbd7680f37f6fcdf277db5f9a4c26fde1899c7e23323a1c963cc",
-    "deckCapabilityMap": "42b6a5eb86a065dd5df8822e3f4f1c2cb94f9c11938576701a4ea556522f0ebb",
+    "capabilityTaxonomy": "df03af1cd3624b3e2242b22bf9bc867e6ba0a94ccb3bd2239e1aed5e4b373a50",
+    "deckCapabilityMap": "8e72232367e14d03169c30c82fea9993b13bccb8026ef5d3d3912ec8e0684afb",
     "deckSupport": "04773180ca757f81a21c52c599b3a6faf664f693b50714bf85a40b57eb7e214b",
     "milestoneDecks": "ff5aae91e48a4c2baacb9b123059579ef8106e76e15670259e363a32a7b5f75e",
     "stapleCapabilityMap": "4527d567e1821811267e4261ec17c9e1b8c199d03783d9d78d7495eeaffff46d",
@@ -53,7 +53,7 @@
   },
   "rulesContract": {
     "capabilitySchemaVersion": "capability-schema-1",
-    "engineVersion": "rules-engine-2",
+    "engineVersion": "rules-engine-3",
     "hashFormat": "canonical-json-sha256-v1",
     "shuffleAlgorithm": "sha256-rank-v1"
   },

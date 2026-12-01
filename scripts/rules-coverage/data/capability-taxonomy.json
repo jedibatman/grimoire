@@ -195,7 +195,7 @@
       ],
       "prerequisites": [],
       "effort": 8,
-      "present": false
+      "present": true
     },
     {
       "id": "cap.color-changing",
