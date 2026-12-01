@@ -404,7 +404,7 @@ internal static class CollectionEndpoints
     /// endpoint's policy, so an unauthorized caller never reaches it. The state is recorded
     /// for the request completion event either way.
     /// </summary>
-    private static async Task<IResult?> GateAsync(
+    internal static async Task<IResult?> GateAsync(
         HttpContext context,
         CollectionTransport transport,
         CancellationToken cancellationToken)
@@ -419,7 +419,7 @@ internal static class CollectionEndpoints
         return Unavailable(context, transport, state.State, state.Reason);
     }
 
-    private static IResult Unavailable(HttpContext context, CollectionTransport transport, CollectionState state, string reason)
+    internal static IResult Unavailable(HttpContext context, CollectionTransport transport, CollectionState state, string reason)
     {
         var token = CollectionStateTokens.ToToken(state);
         DiagnosticContext.SetCollectionState(context, token);
@@ -438,7 +438,7 @@ internal static class CollectionEndpoints
     internal static Guid? BindIdentifier(string? value) =>
         value is { Length: UuidLength } && Guid.TryParseExact(value, "D", out var id) ? id : null;
 
-    private static Guid OwnerId(HttpContext context) =>
+    internal static Guid OwnerId(HttpContext context) =>
         context.RequestServices.GetRequiredService<ICurrentUserAccessor>().GetRequired().UserId;
 
     private static string DisplayLocale(HttpContext context)
@@ -481,7 +481,7 @@ internal static class CollectionEndpoints
     }
 
     /// <summary>The session <c>401</c> and the collection or identity <c>503</c>.</summary>
-    private static RouteHandlerBuilder ProducesBrowserFailures(this RouteHandlerBuilder builder)
+    internal static RouteHandlerBuilder ProducesBrowserFailures(this RouteHandlerBuilder builder)
     {
         return builder
             .ProducesProblem(StatusCodes.Status401Unauthorized, ProblemContentType)
@@ -498,7 +498,7 @@ internal static class CollectionEndpoints
     /// method with a body, the field-validation <c>400</c>. Each caller declares its own
     /// <c>409</c>, which also carries the principal-changed problem.
     /// </summary>
-    private static RouteHandlerBuilder ProducesUnsafeBrowserFailures(this RouteHandlerBuilder builder, bool validation = true)
+    internal static RouteHandlerBuilder ProducesUnsafeBrowserFailures(this RouteHandlerBuilder builder, bool validation = true)
     {
         string[] problemTypes = validation ? [ProblemTypes.Validation, ProblemTypes.Antiforgery] : [ProblemTypes.Antiforgery];
         return builder
@@ -538,7 +538,7 @@ internal static class CollectionEndpoints
     /// requests, so a request without a Content-Type or with a form body would fall through
     /// to the fallback instead of reaching the handler, which answers it.
     /// </summary>
-    private static RouteHandlerBuilder DescribesJsonBody<TBody>(this RouteHandlerBuilder builder)
+    internal static RouteHandlerBuilder DescribesJsonBody<TBody>(this RouteHandlerBuilder builder)
     {
         return builder.AddOpenApiOperationTransformer(static async (operation, context, cancellationToken) =>
         {

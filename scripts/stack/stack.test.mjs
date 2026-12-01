@@ -2154,10 +2154,10 @@ describe('verify collection checks', () => {
     assert.deepEqual(templates(COLLECTION_PUBLIC_PROBES), documented(openApi('grimoire-public.json'), '/api/v1/cards'))
     assert.deepEqual(
       templates(COLLECTION_BROWSER_PROBES),
-      documented(openApi('grimoire.json'), '/app-api/collection/cards'),
+      documented(openApi('grimoire.json'), '/app-api/collection'),
     )
     assert.equal(templates(COLLECTION_PUBLIC_PROBES).length, 6)
-    assert.equal(templates(COLLECTION_BROWSER_PROBES).length, 5)
+    assert.equal(templates(COLLECTION_BROWSER_PROBES).length, 7)
   })
 
   test('a probe carries a JSON card body only on POST, PATCH, and PUT', () => {

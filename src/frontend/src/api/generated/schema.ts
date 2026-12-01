@@ -533,6 +533,40 @@ export interface paths {
         patch: operations["UpdateCollectionCard"];
         trace?: never;
     };
+    "/app-api/collection/import/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a held preview's copies after rebuilding and verifying it */
+        post: operations["ApplyCollectionImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/collection/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview one ManaBox CSV export without changing the collection */
+        post: operations["PreviewCollectionImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/app-api/decks": {
         parameters: {
             query?: never;
@@ -1775,6 +1809,82 @@ export interface components {
         CollectionFinish: "unknown" | "nonfoil" | "foil" | "etched";
         /** @enum {string} */
         CollectionGame: "mtg" | "pokemon" | "lorcana" | "yugioh" | "other";
+        CollectionImportApplyRequestBody: {
+            sourceText: string;
+            previewFingerprint: string;
+        };
+        CollectionImportApplyResponse: {
+            /** Format: int32 */
+            copiesAdded: number;
+            /** Format: int32 */
+            groupsTouched: number;
+            /** Format: int32 */
+            rowsSkipped: number;
+        };
+        CollectionImportIncompleteProblem: {
+            type: string;
+            title: string;
+            /** Format: int32 */
+            status: number;
+            instance: string;
+            traceId: string;
+            preview: components["schemas"]["CollectionImportPreviewResponse"];
+        };
+        CollectionImportIssueResponse: {
+            severity: components["schemas"]["CollectionImportIssueSeverityToken"];
+            code: string;
+            message: string;
+            /** Format: int32 */
+            lineNumber: null | number;
+            details: {
+                [key: string]: string;
+            };
+        };
+        /** @enum {string} */
+        CollectionImportIssueSeverityToken: "error" | "warning";
+        CollectionImportPreviewResponse: {
+            sourceText: null | string;
+            sourceHash: string;
+            previewFingerprint: string;
+            complete: boolean;
+            totals: components["schemas"]["CollectionImportTotalsResponse"];
+            rows: components["schemas"]["CollectionImportRowResponse"][];
+            issues: components["schemas"]["CollectionImportIssueResponse"][];
+        };
+        CollectionImportPrintResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            setCode: string;
+            collectorNumber: string;
+        };
+        CollectionImportRowResponse: {
+            /** Format: int32 */
+            lineNumber: number;
+            status: components["schemas"]["CollectionImportRowStatusToken"];
+            sourceName: string;
+            sourceSetCode: string;
+            sourceCollectorNumber: string;
+            print: null | components["schemas"]["CollectionImportPrintResponse"];
+            finish: null | string;
+            condition: null | string;
+            /** Format: int32 */
+            copies: null | number;
+        };
+        /** @enum {string} */
+        CollectionImportRowStatusToken: "importable" | "skipped";
+        CollectionImportTotalsResponse: {
+            /** Format: int32 */
+            rowsRead: number;
+            /** Format: int32 */
+            importableRows: number;
+            /** Format: int32 */
+            skippedRows: number;
+            /** Format: int32 */
+            copiesToAdd: number;
+            /** Format: int32 */
+            importGroups: number;
+        };
         CollectionListMeta: {
             sort: components["schemas"]["CollectionSort"];
             stats: components["schemas"]["CollectionStatsRepresentation"];
@@ -4639,6 +4749,159 @@ export interface operations {
             };
             /** @description Conflict. Problem types: urn:grimoire:problem:collection-conflict, urn:grimoire:problem:principal-changed. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollectionUnavailableProblem"];
+                };
+            };
+        };
+    };
+    ApplyCollectionImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionImportApplyRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionImportApplyResponse"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict. Problem types: urn:grimoire:problem:collection-import-stale, urn:grimoire:problem:collection-conflict, urn:grimoire:problem:principal-changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity. Problem types: urn:grimoire:problem:collection-import-incomplete. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollectionImportIncompleteProblem"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollectionUnavailableProblem"];
+                };
+            };
+        };
+    };
+    PreviewCollectionImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description One ManaBox CSV export of at most 2 MiB; its raw bytes are parsed.
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionImportPreviewResponse"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict. Problem types: urn:grimoire:problem:principal-changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -226,7 +226,7 @@ public sealed class DiagnosticEventRegistryTests
 
     /// <summary>
     /// The collection block, <c>1700</c>–<c>1799</c>:
-    /// three disjoint sub-blocks inside it, and exactly the declared events, each in the
+    /// four disjoint sub-blocks inside it, and exactly the declared events, each in the
     /// server's one event registry.
     /// </summary>
     [Fact]
@@ -238,6 +238,8 @@ public sealed class DiagnosticEventRegistryTests
         Assert.True(DiagnosticEvents.CollectionShapeLastEventId < DiagnosticEvents.CollectionMutationFirstEventId);
         Assert.True(DiagnosticEvents.CollectionMutationLastEventId < DiagnosticEvents.CollectionUnavailableFirstEventId);
         Assert.True(DiagnosticEvents.CollectionUnavailableLastEventId <= DiagnosticEvents.CollectionLastEventId);
+        Assert.True(DiagnosticEvents.CollectionUnavailableLastEventId < DiagnosticEvents.CollectionImportFirstEventId);
+        Assert.True(DiagnosticEvents.CollectionImportLastEventId <= DiagnosticEvents.CollectionLastEventId);
 
         var collection = Events
             .Where(static entry => entry.Id is >= DiagnosticEvents.CollectionFirstEventId and <= DiagnosticEvents.CollectionLastEventId)
@@ -258,13 +260,17 @@ public sealed class DiagnosticEventRegistryTests
                 (1715, "CollectionCardNotFound"),
                 (1716, "CollectionPrintLockBackstopHit"),
                 (1720, "CollectionUnavailableAbsent"),
-                (1721, "CollectionUnavailableIncompatible")
+                (1721, "CollectionUnavailableIncompatible"),
+                (1730, "CollectionImportPreviewed"),
+                (1731, "CollectionImportApplied"),
+                (1732, "CollectionImportRefused")
             ],
             collection);
         Assert.All(collection, static entry => Assert.True(
             entry.Id is >= DiagnosticEvents.CollectionShapeFirstEventId and <= DiagnosticEvents.CollectionShapeLastEventId ||
             entry.Id is >= DiagnosticEvents.CollectionMutationFirstEventId and <= DiagnosticEvents.CollectionMutationLastEventId ||
-            entry.Id is >= DiagnosticEvents.CollectionUnavailableFirstEventId and <= DiagnosticEvents.CollectionUnavailableLastEventId,
+            entry.Id is >= DiagnosticEvents.CollectionUnavailableFirstEventId and <= DiagnosticEvents.CollectionUnavailableLastEventId ||
+            entry.Id is >= DiagnosticEvents.CollectionImportFirstEventId and <= DiagnosticEvents.CollectionImportLastEventId,
             $"{entry.Name} ({entry.Id}) is outside the collection sub-blocks."));
     }
 
@@ -278,14 +284,15 @@ public sealed class DiagnosticEventRegistryTests
     {
         string[] tokenNames =
         [
-            "traceId", "route", "outcome", "transport", "kind", "fields", "reason", "objectClass", "manifestVersion", "errorType"
+            "traceId", "route", "outcome", "transport", "kind", "fields", "reason", "objectClass", "manifestVersion", "errorType",
+            "skippedCodes", "fileCodes"
         ];
         Type[] valueTypes = [typeof(int), typeof(double)];
         var methods = typeof(DiagnosticEvents)
             .GetMethods(BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly)
             .Where(static method => method.GetCustomAttribute<LoggerMessageAttribute>() is { EventId: >= 1700 and <= 1799 })
             .ToList();
-        Assert.Equal(13, methods.Count);
+        Assert.Equal(16, methods.Count);
 
         foreach (var method in methods)
         {
@@ -343,6 +350,36 @@ public sealed class DiagnosticEventRegistryTests
         Assert.Contains("transport=app_api kind=unknown", logs.Entries[9].Message, StringComparison.Ordinal);
         Assert.Contains("state=absent reason=collection_shape_absent", logs.Entries[11].Message, StringComparison.Ordinal);
         Assert.Contains("transport=unknown state=incompatible reason=unknown", logs.Entries[12].Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>The import events keep only counts and issue-code tokens, each code counted once per occurrence.</summary>
+    [Fact]
+    public void CollectionImportEventsReduceHostileValuesToTokens()
+    {
+        using var logs = new TestLogCollectorProvider();
+        var logger = logs.CreateLogger("Collection");
+        const string Hostile = "Host=db;Password=secret Lightning Bolt";
+
+        DiagnosticEvents.CollectionImportPreviewed(
+            logger, false, 83, 80, 3, ["print_not_found", Hostile, "print_not_found"], ["no_importable_rows"], 12.5);
+        DiagnosticEvents.CollectionImportApplied(logger, 83, 80, 3, ["invalid_finish"], 120, 40.0);
+        DiagnosticEvents.CollectionImportRefused(logger, Hostile, Hostile, 83, 80, 3, ["print_not_found"], [Hostile], 7.0);
+
+        Assert.Equal([1730, 1731, 1732], logs.Entries.Select(static entry => entry.EventId.Id));
+        Assert.All(logs.Entries, static entry =>
+        {
+            Assert.DoesNotContain("secret", entry.SearchableText, StringComparison.Ordinal);
+            Assert.DoesNotContain("Lightning", entry.SearchableText, StringComparison.Ordinal);
+        });
+        Assert.Contains(
+            "outcome=incomplete rowsRead=83 importableRows=80 skippedRows=3 skippedCodes=print_not_found:2,unknown:1 fileCodes=no_importable_rows:1",
+            logs.Entries[0].Message,
+            StringComparison.Ordinal);
+        Assert.Contains("outcome=committed rowsRead=83 importableRows=80 skippedRows=3 skippedCodes=invalid_finish:1 copiesAdded=120", logs.Entries[1].Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "outcome=unknown reason=unknown rowsRead=83 importableRows=80 skippedRows=3 skippedCodes=print_not_found:1 fileCodes=unknown:1",
+            logs.Entries[2].Message,
+            StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -362,3 +362,59 @@ The Repository Owner approved the plan with the default for each choice: Decisio
   - Repeat the A2 rows against the catalog fixture.
   - The apply's check for a blank `sourceText` must not trim, because trimming would drop a leading byte-order mark.
   - A preview of 2 MiB of control characters returns about 12 MiB of JSON, and sending it back answers `413`.
+
+### Slice C (2026-12-01)
+
+- **Runner.** `Mutation/CollectionMutationRunner.cs` holds the shared transaction: owner lock, attempt body, deadlock retry (1713, then 1714 and a conflict), foreign-key and gate mapping through a per-kind `ICollectionMutationAnswers<TResult>`, and the commit handler before one observer notification. `CollectionMutationService` builds it with its own logger, so create, update, and delete keep their events (1710–1716), order, and log category. The 326 existing collection tests passed unchanged after the refactor.
+- **Service and writer.** `Import/CollectionImportService.cs`:
+  - The preview is one `REPEATABLE READ` transaction made read-only; it logs 1730.
+  - The apply runs through the runner in this order: re-parse, rebuild the preview, hold every resolved print with `LockReferencesAsync([], printIds)` (a missing print is stale), compare the fingerprint (stale), check completeness (incomplete), insert, commit, then notify `Create` once and log 1731.
+  - A print foreign-key failure is stale. 1732 logs stale and incomplete refusals with a reason token (`preview_fingerprint` or `catalog_reference`).
+  - The retry events log the kind token `import`.
+  - `Import/CollectionImportWriter.cs` inserts each batch of 1,000 copies with one `INSERT … SELECT … FROM ROWS FROM (pg_catalog.unnest(…), …)`. A schema-qualified multi-argument `unnest` does not exist.
+- **Routes.** `Http/CollectionImportEndpoints.cs` maps `POST /app-api/collection/import/preview` and `/apply`:
+  - Both routes sit under the authenticated-user policy and request protection, with per-route `RequestSizeLimit` metadata.
+  - `Http/CollectionImportBodies.cs` reads bodies by hand: 413 over 2,162,688 or 4,718,592 bytes, exactly one `file` part, and JSON members that are not trimmed.
+  - `Http/CollectionImportRepresentations.cs` holds the camelCase shapes.
+  - `CollectionEndpoints` widens its gate, owner, and OpenAPI helpers from private to internal so both route files share them.
+  - The browser OpenAPI document and `schema.ts` are regenerated, and `grimoire-public.json` is unchanged.
+- **Diagnostics.** Events 1730–1732 are in the sub-block 1730–1739. They carry counts, `code:count` lists that pass `SafeToken`, and the elapsed time.
+- **Shared files** (Decision 15):
+  - `AppOpenApiDocumentTests.cs` gains only lines.
+  - In `DiagnosticEventRegistryTests.cs`, a few existing collection-only lines changed: the sub-block count, the method count, the token-name list, and the range condition. A new import redaction test was also added.
+  - `stack.mjs` gains the two probes. `stack.test.mjs` widens the documented prefix to `/app-api/collection` and the probe count to 7.
+- **A2 against the catalog fixture.** `CollectionImportFixturePostgreSqlTests` previews every fixture file on the real catalog fixture and deck supplement:
+  - The English-named German row resolves with `scryfall_id_not_in_catalog` and `language_not_recorded`.
+  - The German-named row is skipped with `print_name_mismatch`.
+  - Every row error resolves as Decision 4 orders it.
+- **Task 4.7 timings.** A 10,000-record, 25,000-copy file took 75–80 ms to preview and 557–565 ms to apply, on the disposable PostgreSQL 16 test database through the service. That is under the 10-second stop, so the owner gate was not triggered. The HTTP stack was not timed. The apply ran 26 collection statements: the owner lock and 25 inserts.
+- **Tests.** 46 new integration tests:
+  - `CollectionImportPostgreSqlTests`, 14 tests:
+    - preview without writes;
+    - apply joins an existing group and notifies once;
+    - applying twice doubles the copies;
+    - stale for a forged fingerprint, a catalog replacement, a rename, a print removed before the hold, and a print foreign-key failure;
+    - stale before incomplete;
+    - incomplete with its preview;
+    - deadlock retry, and a second deadlock is a conflict;
+    - the largest import in batches;
+    - redaction of 1730–1732.
+  - `CollectionImportFixturePostgreSqlTests`, 4 tests.
+  - `CollectionImportTransportTests`, 22 tests: anonymous, bearer, missing antiforgery, and principal-changed callers; the gate; both 413 limits; the file-part count; malformed apply members; the media type.
+  - `CollectionImportHttpPostgreSqlTests`, 6 tests: `catalog_not_synced` while the list still reads; a complete preview and apply through the routes; `file_too_large` within the body limit; `invalid_encoding`; a 422 with its preview; a forged incomplete apply answers 409.
+
+  The Collection namespace passed 479 of 479 before the review fixes. After them, the import namespace passed 156 of 156 and the registry 24 of 24. `pnpm validate` passed: dotnet, frontend, and stack. The review fixes landed after that run and were checked by the targeted tests, `dotnet format --verify-no-changes`, and `check:naming`.
+- **Review round 1** (independent general-purpose reviewer, read-only). No material findings. Recommended items, all fixed:
+  - 1732 now carries the skipped-row codes, as the diagnostics requirement asks.
+  - A successful apply is now tested through HTTP, with camelCase member checks.
+  - The largest-import test asserts the exact collection statement count.
+  - A principal-changed test was added.
+  - Preview timing uses `TimeProvider`.
+
+  Accepted as is:
+  - An owner removed mid-apply answers a conflict with no event. Nothing was written, and there is no import resource to report not-found.
+  - `CollectionMutations` keeps its private attempt records, which keeps the body diff small.
+  - The already-read-form branch mirrors the deck transport.
+  - The hold covers every resolved print, as the spec says.
+  - A canonical name over 255 characters would fail the insert. No card name comes close.
+- **Review round 2** (the same reviewer rereading the fixes). Each fix is correct and there are no further material findings. The one minor point was a 5-second polling ceiling in the HTTP happy-path test, which could make it flaky on a slow runner; the ceiling is now 30 seconds.

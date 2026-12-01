@@ -1,5 +1,6 @@
 using Grimoire.Server.Features.Collection.Contracts;
 using Grimoire.Server.Features.Collection.Internal.Http;
+using Grimoire.Server.Features.Collection.Internal.Import;
 using Grimoire.Server.Features.Collection.Internal.Mutation;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Internal.Reading;
@@ -36,10 +37,16 @@ internal sealed class CollectionModule : IFeatureModule
         services.AddSingleton<ICollectionReadService, CollectionReadService>();
         services.AddSingleton<ICollectionMutationService, CollectionMutationService>();
         services.AddSingleton<CollectionMutationNotifier>();
+
+        // The browser-only import.
+        services.AddSingleton<CollectionImportResolver>();
+        services.AddSingleton<CollectionImportPreviewBuilder>();
+        services.AddSingleton<CollectionImportService>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         CollectionEndpoints.Map(endpoints);
+        CollectionImportEndpoints.Map(endpoints);
     }
 }

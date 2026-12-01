@@ -25,14 +25,14 @@ Status: drafted 2026-12-01; plan review closed after two rounds with no further 
 
 ## 4. Slice C: Services, Routes, And Diagnostics
 
-- [ ] 4.1 Generalize the private mutation runner to `RunAsync<TResult>` with per-kind commit handling and foreign-key mapping (design Decision 6); run the existing collection failure-injection, serialization, and diagnostics suites unchanged
-- [ ] 4.2 Add `CollectionImportService` preview (read-only `REPEATABLE READ`, general catalog readiness) and apply through the generalized runner in the design Decision 6 order, and `CollectionImportWriter` with batched inserts
-- [ ] 4.3 Map `POST /app-api/collection/import/preview` (multipart, one `file` part) and `POST /app-api/collection/import/apply` (JSON) on a new `/app-api/collection/import` group with the authenticated-user policy, request protection, camelCase members, the body limits of design Decision 3, and the Problem mapping of the "Collection Import Browser Transport" requirement; regenerate the browser OpenAPI document and confirm the `/api/v1` document is unchanged
-- [ ] 4.4 Add events 1730 to 1732 and the sub-block constants (design Decision 12), update `DiagnosticEventRegistryTests`, and add the post-commit observer notification
-- [ ] 4.5 Add the two routes to the anonymous refusal checks in `scripts/stack/stack.mjs` and its test
-- [ ] 4.6 Add the integration tests of design Decision 13
-- [ ] 4.7 Measure preview and apply time for a 10,000-row, 25,000-copy file on the validation stack and record them in design Implementation Evidence; stop for the owner if apply exceeds 10 seconds
-- [ ] 4.8 Independent implementation review of slice C, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
+- [x] 4.1 Generalize the private mutation runner to `RunAsync<TResult>` with per-kind commit handling and foreign-key mapping (design Decision 6); run the existing collection failure-injection, serialization, and diagnostics suites unchanged
+- [x] 4.2 Add `CollectionImportService` preview (read-only `REPEATABLE READ`, general catalog readiness) and apply through the generalized runner in the design Decision 6 order, and `CollectionImportWriter` with batched inserts
+- [x] 4.3 Map `POST /app-api/collection/import/preview` (multipart, one `file` part) and `POST /app-api/collection/import/apply` (JSON) on a new `/app-api/collection/import` group with the authenticated-user policy, request protection, camelCase members, the body limits of design Decision 3, and the Problem mapping of the "Collection Import Browser Transport" requirement; regenerate the browser OpenAPI document and confirm the `/api/v1` document is unchanged
+- [x] 4.4 Add events 1730 to 1732 and the sub-block constants (design Decision 12), update `DiagnosticEventRegistryTests`, and add the post-commit observer notification
+- [x] 4.5 Add the two routes to the anonymous refusal checks in `scripts/stack/stack.mjs` and its test
+- [x] 4.6 Add the integration tests of design Decision 13
+- [x] 4.7 Measure preview and apply time for a 10,000-row, 25,000-copy file on the validation stack and record them in design Implementation Evidence; stop for the owner if apply exceeds 10 seconds
+- [x] 4.8 Independent implementation review of slice C, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
 
 ## 5. Slice D: Vue Import View
 
