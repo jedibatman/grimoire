@@ -67,6 +67,6 @@ Status: drafted 2026-11-24 on branch `plan/surface-card-interactions`; refreshed
 
 ## 7. Archive
 
-- [ ] 7.1 Rebase on the current main specs; if `mtg-rules-capabilities` changed since this plan was refreshed, reconcile the delta and rerun strict validation and `pnpm run check:openspec`
-- [ ] 7.2 Rehearse the archive in a throwaway worktree
-- [ ] 7.3 Archive with normal spec sync, strip any trailing blank line from the synced main spec, rerun the governance and documentation checks, and commit the archive move with the main-spec change
+- [x] 7.1 Rebase on the current main specs; if `mtg-rules-capabilities` changed since this plan was refreshed, reconcile the delta and rerun strict validation and `pnpm run check:openspec`
+- [x] 7.2 Rehearse the archive in a throwaway worktree
+- [x] 7.3 Archive with normal spec sync, strip any trailing blank line from the synced main spec, rerun the governance and documentation checks, and commit the archive move with the main-spec change

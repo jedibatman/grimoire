@@ -744,3 +744,9 @@ Sixteen sessions at 500 log steps added −5.6 MiB, within garbage-collector noi
 | | An unsupported card is profiled | `AnUnsupportedCardHasAnEmptyProfileThatNamesIt` and `AnUnsupportedCardWithExecutableRecordsStillHasNoEntries` |
 | | Profiles are built twice | `ProfilesAreInOrdinalCardOrderAndEqualOnASecondBuild` |
 | | Building profiles does not affect a game | `BuildingProfilesDoesNotAffectAGameInProgress` |
+
+### Archive
+
+- **Rebase (task 7.1).** Since the plan refresh, `main` has gained only the job-operations test fixes (`104ee822`), and `openspec/specs/**` is unchanged. There is nothing to reconcile, and the branch is not rewritten. Strict validation of the change and `pnpm run check:openspec` pass.
+- **Rehearsal (task 7.2).** A throwaway worktree at `ec4b3cca` ran `openspec archive surface-card-interactions --yes`. It added the five requirements to `mtg-rules-capabilities` (5 added, 0 modified, 0 removed). After the synced spec's trailing blank lines were stripped, `pnpm run check:openspec`, `pnpm run check:docs`, and strict validation of every main spec passed. The worktree was then removed.
+- **Archive (task 7.3).** The same archive ran here with normal spec sync. The archive move and the main-spec change are committed together.
