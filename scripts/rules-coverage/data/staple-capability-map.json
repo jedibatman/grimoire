@@ -546,6 +546,7 @@
       "requires": [
         "cap.as-enters-choices",
         "cap.general-cost-reduction",
+        "cap.legend-rule",
         "cap.static-anthems"
       ],
       "note": "Needs absent capabilities. Changeling needs creature types as a closed set; the chosen type feeds a colored-mana reduction and an anthem."
@@ -608,6 +609,7 @@
       "name": "Muldrotha, the Gravetide",
       "supported": false,
       "requires": [
+        "cap.legend-rule",
         "cap.play-from-graveyard"
       ],
       "note": "Needs absent capabilities. Per-turn allowance to play one card of each permanent type from the graveyard. Replaces the earlier placeholder."
@@ -662,6 +664,7 @@
       "name": "Annie Joins Up",
       "supported": false,
       "requires": [
+        "cap.legend-rule",
         "cap.planeswalkers",
         "cap.target-model",
         "cap.trigger-doubling"
@@ -716,7 +719,8 @@
       "name": "Timeless Lotus",
       "supported": false,
       "requires": [
-        "cap.enters-tapped-permanents"
+        "cap.enters-tapped-permanents",
+        "cap.legend-rule"
       ],
       "note": "Needs absent capabilities. Today's enters-tapped path applies to lands only."
     },
@@ -735,6 +739,7 @@
       "supported": false,
       "requires": [
         "cap.layer-system",
+        "cap.legend-rule",
         "cap.restrictions",
         "cap.trigger-system"
       ],
@@ -767,6 +772,7 @@
       "name": "Lotho, Corrupt Shirriff",
       "supported": false,
       "requires": [
+        "cap.legend-rule",
         "cap.sacrifice-self-mana-cost",
         "cap.tokens",
         "cap.trigger-system"
@@ -884,6 +890,7 @@
       "name": "Isshin, Two Heavens as One",
       "supported": false,
       "requires": [
+        "cap.legend-rule",
         "cap.trigger-doubling"
       ],
       "note": "Needs absent capabilities. Doubles triggers caused by attacking creatures. Replaces the earlier placeholder."
@@ -905,6 +912,7 @@
       "name": "Tatyova, Benthic Druid",
       "supported": false,
       "requires": [
+        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.trigger-system"
       ],
@@ -917,6 +925,7 @@
       "requires": [
         "cap.counters",
         "cap.deathtouch",
+        "cap.legend-rule",
         "cap.lifelink",
         "cap.phase-and-step-triggers"
       ],
@@ -929,6 +938,7 @@
       "requires": [
         "cap.ability-granting",
         "cap.double-faced-cards",
+        "cap.legend-rule",
         "cap.phase-and-step-triggers",
         "cap.put-onto-battlefield",
         "cap.reveal-from-library"
@@ -941,7 +951,8 @@
       "supported": false,
       "requires": [
         "cap.copying",
-        "cap.hexproof-and-ward"
+        "cap.hexproof-and-ward",
+        "cap.legend-rule"
       ],
       "note": "Needs absent capabilities. Token copy of an entering creature with legendary removed; the trigger listens to other creatures."
     },
@@ -1022,6 +1033,7 @@
         "cap.commander-zone-choice-any-cause",
         "cap.counters",
         "cap.edicts",
+        "cap.legend-rule",
         "cap.trigger-system"
       ],
       "note": "Needs absent capabilities. The enters-or-attacks trigger is an edict on its controller, who picks another permanent on resolution, possibly a commander; it also listens for sacrifices."
@@ -1055,6 +1067,7 @@
         "cap.ability-granting",
         "cap.cast-during-resolution",
         "cap.haste",
+        "cap.legend-rule",
         "cap.trigger-system"
       ],
       "note": "Needs absent capabilities. Cascade twice: a cast trigger that exiles until a cheaper nonland card and casts it free."
@@ -1067,6 +1080,7 @@
         "cap.command-zone-abilities",
         "cap.computed-amounts",
         "cap.general-cost-reduction",
+        "cap.legend-rule",
         "cap.put-onto-battlefield",
         "cap.trigger-system"
       ],
@@ -1156,6 +1170,7 @@
       "requires": [
         "cap.cast-during-resolution",
         "cap.computed-amounts",
+        "cap.legend-rule",
         "cap.static-anthems",
         "cap.trigger-system"
       ],
@@ -1238,6 +1253,7 @@
       "name": "Tiamat",
       "supported": false,
       "requires": [
+        "cap.legend-rule",
         "cap.trigger-system",
         "cap.tutor-to-hand"
       ],
@@ -1252,6 +1268,7 @@
         "cap.general-activated-abilities",
         "cap.graveyard-recursion",
         "cap.haste",
+        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.trample",
         "cap.until-end-of-turn-effects"
@@ -1266,6 +1283,7 @@
         "cap.computed-amounts",
         "cap.cost-model",
         "cap.counters",
+        "cap.legend-rule",
         "cap.trigger-system"
       ],
       "note": "Needs absent capabilities. Cast trigger adds counters counted by the spell's colors; mana ability with a remove-counters cost and a once-per-turn limit."
@@ -1283,6 +1301,7 @@
       "requires": [
         "cap.computed-amounts",
         "cap.general-activated-abilities",
+        "cap.legend-rule",
         "cap.put-onto-battlefield",
         "cap.static-anthems"
       ],
@@ -1295,6 +1314,7 @@
       "requires": [
         "cap.deathtouch",
         "cap.leaves-battlefield-triggers",
+        "cap.legend-rule",
         "cap.life-gain-and-loss-effects"
       ],
       "note": "Needs absent capabilities. Listens for other creatures entering and dying."
@@ -1392,6 +1412,7 @@
       "requires": [
         "cap.commander-zone-choice-any-cause",
         "cap.general-activated-abilities",
+        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.tap-untap-effects",
         "cap.trample",
@@ -1433,6 +1454,7 @@
       "name": "Veyran, Voice of Duality",
       "supported": false,
       "requires": [
+        "cap.legend-rule",
         "cap.trigger-doubling",
         "cap.until-end-of-turn-effects"
       ],
@@ -1520,6 +1542,7 @@
       "supported": false,
       "requires": [
         "cap.companion",
+        "cap.legend-rule",
         "cap.mana-cost-symbols"
       ],
       "note": "Needs absent capabilities. Companion from outside the game; hybrid cost; mana that can't pay generic costs is a restriction variant."
@@ -1541,6 +1564,7 @@
       "requires": [
         "cap.characteristic-model",
         "cap.deathtouch",
+        "cap.legend-rule",
         "cap.lifelink",
         "cap.reveal-from-library"
       ],
@@ -1573,6 +1597,7 @@
       "name": "Aragorn, the Uniter",
       "supported": false,
       "requires": [
+        "cap.legend-rule",
         "cap.library-manipulation",
         "cap.tokens",
         "cap.trigger-system",
@@ -1618,7 +1643,8 @@
       "name": "Sliver Hivelord",
       "supported": false,
       "requires": [
-        "cap.ability-granting"
+        "cap.ability-granting",
+        "cap.legend-rule"
       ],
       "note": "Needs absent capabilities. Grants indestructible to Slivers you control."
     },
@@ -1642,6 +1668,7 @@
         "cap.counters",
         "cap.double-faced-cards",
         "cap.general-activated-abilities",
+        "cap.legend-rule",
         "cap.mana-cost-symbols",
         "cap.player-group-scopes",
         "cap.trample",
@@ -1662,6 +1689,7 @@
       "supported": false,
       "requires": [
         "cap.deathtouch",
+        "cap.legend-rule",
         "cap.lifelink",
         "cap.trigger-doubling"
       ],
@@ -1685,6 +1713,7 @@
       "name": "Ureni of the Unwritten",
       "supported": false,
       "requires": [
+        "cap.legend-rule",
         "cap.library-manipulation",
         "cap.put-onto-battlefield",
         "cap.trample",
@@ -1700,6 +1729,7 @@
         "cap.computed-amounts",
         "cap.counters",
         "cap.general-cost-reduction",
+        "cap.legend-rule",
         "cap.protection",
         "cap.trigger-system"
       ],
@@ -1714,6 +1744,7 @@
         "cap.deathtouch",
         "cap.edicts",
         "cap.extra-land-drops",
+        "cap.legend-rule",
         "cap.phase-and-step-triggers"
       ],
       "note": "Needs absent capabilities. Upkeep trigger in which the controller either sacrifices a land of their choice, an edict on themselves, or loses Gitrog, which may be a commander; it also listens for land cards reaching a graveyard."
@@ -1739,6 +1770,7 @@
       "supported": false,
       "requires": [
         "cap.cant-be-countered",
+        "cap.legend-rule",
         "cap.trigger-system"
       ],
       "note": "Needs absent capabilities. Uncounterable; draw trigger and any-player cast trigger."
@@ -1823,6 +1855,7 @@
       "supported": false,
       "requires": [
         "cap.graveyard-recursion",
+        "cap.legend-rule",
         "cap.library-manipulation",
         "cap.tokens",
         "cap.trigger-system"
@@ -1836,6 +1869,7 @@
       "requires": [
         "cap.ability-granting",
         "cap.cast-during-resolution",
+        "cap.legend-rule",
         "cap.trigger-system"
       ],
       "note": "Needs absent capabilities. Cascade on itself and granted to Sliver spells on the stack."
@@ -1888,6 +1922,7 @@
       "supported": false,
       "requires": [
         "cap.extra-land-drops",
+        "cap.legend-rule",
         "cap.trigger-system"
       ],
       "note": "Needs absent capabilities. Landfall with an optional draw."
@@ -1899,6 +1934,7 @@
       "requires": [
         "cap.ability-granting",
         "cap.first-and-double-strike",
+        "cap.legend-rule",
         "cap.static-anthems",
         "cap.trample"
       ],
@@ -1920,6 +1956,7 @@
       "name": "Y'shtola, Night's Blessed",
       "supported": false,
       "requires": [
+        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.phase-and-step-triggers",
         "cap.player-group-scopes"
@@ -1952,6 +1989,7 @@
       "name": "Betor, Kin to All",
       "supported": false,
       "requires": [
+        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.phase-and-step-triggers",
         "cap.tap-untap-effects"
@@ -1965,6 +2003,7 @@
       "requires": [
         "cap.extra-turns-and-phases",
         "cap.haste",
+        "cap.legend-rule",
         "cap.tap-untap-effects",
         "cap.trigger-system"
       ],
@@ -1995,6 +2034,7 @@
       "supported": false,
       "requires": [
         "cap.leaves-battlefield-triggers",
+        "cap.legend-rule",
         "cap.tokens"
       ],
       "note": "Needs absent capabilities. Landfall is a general land-enters trigger; the dies trigger covers itself and other Elementals with look-back."
@@ -2007,6 +2047,7 @@
         "cap.computed-amounts",
         "cap.counters",
         "cap.general-cost-reduction",
+        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.trigger-system"
       ],
@@ -2082,6 +2123,7 @@
         "cap.commander-zone-choice-any-cause",
         "cap.computed-amounts",
         "cap.edicts",
+        "cap.legend-rule",
         "cap.phase-and-step-triggers",
         "cap.sacrifice-self-mana-cost",
         "cap.tokens"
@@ -2095,6 +2137,7 @@
       "requires": [
         "cap.deathtouch",
         "cap.haste",
+        "cap.legend-rule",
         "cap.monarch",
         "cap.tokens"
       ],
@@ -2115,6 +2158,7 @@
       "supported": false,
       "requires": [
         "cap.computed-amounts",
+        "cap.legend-rule",
         "cap.static-anthems"
       ],
       "note": "Needs absent capabilities. Anthem sized by a count of other Slivers."
@@ -2157,6 +2201,7 @@
         "cap.edicts",
         "cap.enter-attacking",
         "cap.haste",
+        "cap.legend-rule",
         "cap.modal-spells",
         "cap.tokens",
         "cap.trigger-system"
@@ -2170,6 +2215,7 @@
       "requires": [
         "cap.computed-amounts",
         "cap.haste",
+        "cap.legend-rule",
         "cap.put-onto-battlefield",
         "cap.reveal-from-library",
         "cap.trample",
@@ -2185,6 +2231,7 @@
         "cap.bounce",
         "cap.commander-zone-replacement",
         "cap.general-activated-abilities",
+        "cap.legend-rule",
         "cap.put-onto-battlefield",
         "cap.trigger-system"
       ],
@@ -2198,6 +2245,7 @@
         "cap.extra-land-drops",
         "cap.general-activated-abilities",
         "cap.haste",
+        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.sacrifice-outlets",
         "cap.station",
@@ -2210,6 +2258,7 @@
       "name": "Omnath, Locus of Creation",
       "supported": false,
       "requires": [
+        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.mana-from-effects",
         "cap.planeswalkers",
@@ -2225,6 +2274,7 @@
       "requires": [
         "cap.cast-during-resolution",
         "cap.computed-amounts",
+        "cap.legend-rule",
         "cap.trigger-system"
       ],
       "note": "Needs absent capabilities. Discover sized by toughness casts a card free while resolving; once each turn."
@@ -2246,6 +2296,7 @@
       "requires": [
         "cap.commander-zone-choice-any-cause",
         "cap.general-activated-abilities",
+        "cap.legend-rule",
         "cap.replacement-pipeline",
         "cap.restrictions",
         "cap.sacrifice-outlets",
@@ -2274,6 +2325,7 @@
       "requires": [
         "cap.change-targets",
         "cap.copying",
+        "cap.legend-rule",
         "cap.mana-cost-symbols",
         "cap.resolution-payments",
         "cap.trigger-system"
@@ -2287,6 +2339,7 @@
       "requires": [
         "cap.alternative-and-additional-costs",
         "cap.emblems",
+        "cap.legend-rule",
         "cap.multi-target",
         "cap.planeswalkers",
         "cap.tap-untap-effects",
@@ -2322,6 +2375,7 @@
         "cap.delayed-triggers",
         "cap.enter-attacking",
         "cap.leaves-battlefield-triggers",
+        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.tokens"
       ],
@@ -2338,6 +2392,7 @@
         "cap.double-faced-cards",
         "cap.edicts",
         "cap.general-activated-abilities",
+        "cap.legend-rule",
         "cap.player-group-scopes",
         "cap.trigger-system"
       ],
@@ -2447,6 +2502,7 @@
       "supported": false,
       "requires": [
         "cap.commander-zone-choice-any-cause",
+        "cap.legend-rule",
         "cap.sacrifice-outlets",
         "cap.tokens",
         "cap.trigger-system"
@@ -2466,6 +2522,7 @@
         "cap.general-activated-abilities",
         "cap.graveyard-recursion",
         "cap.haste",
+        "cap.legend-rule",
         "cap.library-manipulation",
         "cap.mana-from-effects",
         "cap.sagas"
@@ -2490,6 +2547,7 @@
       "requires": [
         "cap.control-change",
         "cap.general-activated-abilities",
+        "cap.legend-rule",
         "cap.tutor-to-hand"
       ],
       "note": "Needs absent capabilities. Control of a target Sliver is a subtype filter."
@@ -2502,6 +2560,7 @@
         "cap.attack-requirements",
         "cap.layer-system",
         "cap.leaves-battlefield-triggers",
+        "cap.legend-rule",
         "cap.life-gain-and-loss-effects"
       ],
       "note": "Needs absent capabilities. Must-attack requirement until your next turn, with the layer system carrying the duration; listens for attacking creatures dying."
@@ -2519,6 +2578,7 @@
       "requires": [
         "cap.general-activated-abilities",
         "cap.graveyard-recursion",
+        "cap.legend-rule",
         "cap.tokens",
         "cap.trigger-system"
       ],
@@ -2553,6 +2613,7 @@
       "requires": [
         "cap.counters",
         "cap.haste",
+        "cap.legend-rule",
         "cap.trigger-system"
       ],
       "note": "Needs absent capabilities. Listens for becoming tapped; proliferate chooses on resolution."
@@ -2604,6 +2665,7 @@
       "requires": [
         "cap.general-activated-abilities",
         "cap.leaves-battlefield-triggers",
+        "cap.legend-rule",
         "cap.library-manipulation",
         "cap.player-group-scopes"
       ],
@@ -2650,6 +2712,7 @@
         "cap.cost-model",
         "cap.counters",
         "cap.general-activated-abilities",
+        "cap.legend-rule",
         "cap.trample",
         "cap.until-end-of-turn-effects"
       ],
@@ -2662,6 +2725,7 @@
       "requires": [
         "cap.computed-amounts",
         "cap.counters",
+        "cap.legend-rule",
         "cap.player-group-scopes",
         "cap.trigger-system"
       ],

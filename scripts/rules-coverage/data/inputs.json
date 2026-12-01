@@ -11,11 +11,11 @@
     "supportedOfCommanderLegal": "704 of 32643"
   },
   "digests": {
-    "capabilityTaxonomy": "df03af1cd3624b3e2242b22bf9bc867e6ba0a94ccb3bd2239e1aed5e4b373a50",
-    "deckCapabilityMap": "8e72232367e14d03169c30c82fea9993b13bccb8026ef5d3d3912ec8e0684afb",
+    "capabilityTaxonomy": "ad9cf9a20b9f947176bc6f1d053cf8ed243fbc9cb67dc4cb649c86a2b89f5b6f",
+    "deckCapabilityMap": "945bee07bb8eaf08d9b2627d2766b68eb4b11d080980c7d356e481a3847134e2",
     "deckSupport": "04773180ca757f81a21c52c599b3a6faf664f693b50714bf85a40b57eb7e214b",
     "milestoneDecks": "ff5aae91e48a4c2baacb9b123059579ef8106e76e15670259e363a32a7b5f75e",
-    "stapleCapabilityMap": "4527d567e1821811267e4261ec17c9e1b8c199d03783d9d78d7495eeaffff46d",
+    "stapleCapabilityMap": "05f1110881e8ac906262ac848f5d7e40a831506138fe8f5a914b59c3e7d433c2",
     "stapleSupport": "ff626bcfab43efc5331302b47f62c27e170e32dc237d92c247400f5f8c787cdd"
   },
   "pinnedCommit": "3909d30ee6ba89be54d0e8f69eea9d137273f1d4",

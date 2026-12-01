@@ -117,6 +117,7 @@
       "requires": [
         "cap.commander-zone-choice-any-cause",
         "cap.edicts",
+        "cap.legend-rule",
         "cap.phase-and-step-triggers"
       ],
       "note": "Needs absent capabilities. Upkeep trigger making each player sacrifice a creature of their choice, an edict that may take a commander; the non-Vampire limit is a subtype filter inside the edict."
@@ -216,6 +217,7 @@
       "requires": [
         "cap.commander-zone-choice-any-cause",
         "cap.edicts",
+        "cap.legend-rule",
         "cap.tokens",
         "cap.trample",
         "cap.trigger-system"
@@ -317,6 +319,7 @@
         "cap.ability-granting",
         "cap.counters",
         "cap.leaves-battlefield-triggers",
+        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.menace",
         "cap.phase-and-step-triggers",
@@ -419,6 +422,7 @@
       "name": "Ojutai, Soul of Winter",
       "supported": false,
       "requires": [
+        "cap.legend-rule",
         "cap.tap-untap-effects",
         "cap.target-model",
         "cap.trigger-system"
@@ -442,6 +446,7 @@
       "requires": [
         "cap.computed-amounts",
         "cap.counters",
+        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.phase-and-step-triggers",
         "cap.until-end-of-turn-effects"
@@ -505,7 +510,8 @@
       "requires": [
         "cap.computed-amounts",
         "cap.counters",
-        "cap.general-activated-abilities"
+        "cap.general-activated-abilities",
+        "cap.legend-rule"
       ],
       "note": "Needs absent capabilities. Artifact, creature, or land is a mixed target filter; doubling adds as many counters of each kind as the target already has, a counted amount. The keyword tag is not a real keyword."
     },
@@ -515,6 +521,7 @@
       "supported": false,
       "requires": [
         "cap.commander-zone-choice-any-cause",
+        "cap.legend-rule",
         "cap.target-model",
         "cap.trample",
         "cap.trigger-system"
@@ -591,6 +598,7 @@
         "cap.commander-zone-choice-any-cause",
         "cap.edicts",
         "cap.general-activated-abilities",
+        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.player-group-scopes",
         "cap.trigger-system"
@@ -640,6 +648,7 @@
       "requires": [
         "cap.commander-zone-choice-any-cause",
         "cap.edicts",
+        "cap.legend-rule",
         "cap.library-manipulation",
         "cap.life-gain-and-loss-effects",
         "cap.phase-and-step-triggers",
@@ -694,7 +703,8 @@
       "requires": [
         "cap.computed-amounts",
         "cap.counters",
-        "cap.leaves-battlefield-triggers"
+        "cap.leaves-battlefield-triggers",
+        "cap.legend-rule"
       ],
       "note": "Needs absent capabilities. Enters with counters on today's entry path. The trigger listens for your creatures dying or going to the command zone and looks back at their +1/+1 counters to move that many to a target creature. Partner lets it share the command zone with another partner; it is inert in a deck where it is not a commander. Reconciled: Partner matters only when the card is a commander; here it is in the 99."
     },
@@ -720,6 +730,7 @@
         "cap.counters",
         "cap.first-and-double-strike",
         "cap.haste",
+        "cap.legend-rule",
         "cap.tokens",
         "cap.trigger-system"
       ],
@@ -738,6 +749,7 @@
       "supported": false,
       "requires": [
         "cap.hexproof-and-ward",
+        "cap.legend-rule",
         "cap.restrictions",
         "cap.until-end-of-turn-effects"
       ],
@@ -769,6 +781,7 @@
         "cap.ability-granting",
         "cap.first-and-double-strike",
         "cap.general-cost-reduction",
+        "cap.legend-rule",
         "cap.trigger-system",
         "cap.until-end-of-turn-effects"
       ],
@@ -787,6 +800,7 @@
       "supported": false,
       "requires": [
         "cap.counters",
+        "cap.legend-rule",
         "cap.trigger-system"
       ],
       "note": "Needs absent capabilities. Listens for opponents casting spells. Generic Partner is already accepted by deck validation."
@@ -798,6 +812,7 @@
       "requires": [
         "cap.first-and-double-strike",
         "cap.general-cost-reduction",
+        "cap.legend-rule",
         "cap.pending-decisions",
         "cap.tutor-to-hand"
       ],
@@ -897,6 +912,7 @@
       "supported": false,
       "requires": [
         "cap.graveyard-recursion",
+        "cap.legend-rule",
         "cap.lifelink",
         "cap.trigger-system"
       ],
@@ -946,6 +962,7 @@
         "cap.first-and-double-strike",
         "cap.general-activated-abilities",
         "cap.general-cost-reduction",
+        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.lifelink"
       ],
@@ -1065,7 +1082,8 @@
       "supported": false,
       "requires": [
         "cap.general-sweepers",
-        "cap.leaves-battlefield-triggers"
+        "cap.leaves-battlefield-triggers",
+        "cap.legend-rule"
       ],
       "note": "Needs absent capabilities. Own dies trigger with fixed damage to each creature without flying, a sweeper scope beyond today's form; deaths are by lethal damage, which the present zone choice covers."
     },
@@ -1138,6 +1156,7 @@
       "requires": [
         "cap.cast-during-resolution",
         "cap.general-cost-reduction",
+        "cap.legend-rule",
         "cap.play-from-graveyard",
         "cap.target-model",
         "cap.trigger-system"
@@ -1159,6 +1178,7 @@
       "name": "Hermes, Overseer of Elpis",
       "supported": false,
       "requires": [
+        "cap.legend-rule",
         "cap.library-manipulation",
         "cap.tokens",
         "cap.trigger-system"
@@ -1180,6 +1200,7 @@
       "supported": false,
       "requires": [
         "cap.general-activated-abilities",
+        "cap.legend-rule",
         "cap.until-end-of-turn-effects",
         "cap.x-costs"
       ],
@@ -1234,6 +1255,7 @@
       "supported": false,
       "requires": [
         "cap.leaves-battlefield-triggers",
+        "cap.legend-rule",
         "cap.play-from-graveyard",
         "cap.split-and-adventure-cards",
         "cap.static-anthems",
@@ -1272,6 +1294,7 @@
       "name": "Tataru Taru",
       "supported": false,
       "requires": [
+        "cap.legend-rule",
         "cap.sacrifice-self-mana-cost",
         "cap.tokens",
         "cap.trigger-system"
@@ -1305,6 +1328,7 @@
       "supported": false,
       "requires": [
         "cap.counters",
+        "cap.legend-rule",
         "cap.trigger-system"
       ],
       "note": "Needs absent capabilities. Dragon attack trigger; bolster picks a least-toughness creature on resolution, a choice inside the trigger system's pending decisions."
@@ -1382,6 +1406,7 @@
         "cap.face-down-exile",
         "cap.general-activated-abilities",
         "cap.general-cost-reduction",
+        "cap.legend-rule",
         "cap.library-manipulation",
         "cap.life-gain-and-loss-effects",
         "cap.play-from-exile",
@@ -1464,6 +1489,7 @@
       "supported": false,
       "requires": [
         "cap.general-activated-abilities",
+        "cap.legend-rule",
         "cap.trigger-system"
       ],
       "note": "Needs absent capabilities. Listens for its own damage to a player with an optional draw; the ping to any target is beyond today's simple ability effects."
@@ -1572,6 +1598,7 @@
       "supported": false,
       "requires": [
         "cap.alternative-and-additional-costs",
+        "cap.legend-rule",
         "cap.play-from-exile",
         "cap.resolution-payments",
         "cap.trigger-system"
@@ -1733,6 +1760,7 @@
       "name": "Ikra Shidiqi, the Usurper",
       "supported": false,
       "requires": [
+        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.menace",
         "cap.trigger-system"
@@ -1812,6 +1840,7 @@
       "supported": false,
       "requires": [
         "cap.counters",
+        "cap.legend-rule",
         "cap.menace",
         "cap.trigger-system",
         "cap.until-end-of-turn-effects"
@@ -1995,6 +2024,7 @@
       "supported": false,
       "requires": [
         "cap.hexproof-and-ward",
+        "cap.legend-rule",
         "cap.until-end-of-turn-effects"
       ],
       "note": "Needs absent capabilities. Dragon attack trigger with a mass shrink until end of turn over the defending player's creatures; the trigger system is inside hexproof-and-ward's prerequisites; zero-toughness deaths use the present choice."
@@ -2025,6 +2055,7 @@
       "requires": [
         "cap.copying",
         "cap.general-activated-abilities",
+        "cap.legend-rule",
         "cap.tutor-to-hand"
       ],
       "note": "Needs absent capabilities. Searching for a Dragon permanent card into the graveyard is a destination variant of the tutor record; becoming a copy of it until end of turn is a copy effect with a duration."
@@ -2128,6 +2159,7 @@
       "supported": false,
       "requires": [
         "cap.first-and-double-strike",
+        "cap.legend-rule",
         "cap.trample",
         "cap.trigger-system",
         "cap.until-end-of-turn-effects"
@@ -2141,6 +2173,7 @@
       "requires": [
         "cap.general-activated-abilities",
         "cap.graveyard-recursion",
+        "cap.legend-rule",
         "cap.until-end-of-turn-effects"
       ],
       "note": "Needs absent capabilities. Its own entry trigger returns a targeted Dragon permanent card from graveyard to battlefield; the activated pump gives each Dragon creature +1/+1 for the turn."
@@ -2162,6 +2195,7 @@
         "cap.deathtouch",
         "cap.graveyard-recursion",
         "cap.leaves-battlefield-triggers",
+        "cap.legend-rule",
         "cap.type-changing"
       ],
       "note": "Needs absent capabilities. Aura sets the creature's color, Dragon type, and base power and toughness in their layers; deathtouch uses the attachment path; static goad is an attack requirement; it goes back to hand when it dies off the battlefield."
@@ -2285,6 +2319,7 @@
       "name": "Alphinaud Leveilleur",
       "supported": false,
       "requires": [
+        "cap.legend-rule",
         "cap.trigger-system",
         "cap.tutor-to-hand"
       ],
@@ -2305,6 +2340,7 @@
       "supported": false,
       "requires": [
         "cap.graveyard-recursion",
+        "cap.legend-rule",
         "cap.resolution-payments",
         "cap.trigger-system"
       ],
@@ -2391,6 +2427,7 @@
       "requires": [
         "cap.ability-granting",
         "cap.flash-and-timing-permissions",
+        "cap.legend-rule",
         "cap.target-model",
         "cap.trigger-system",
         "cap.until-end-of-turn-effects"
@@ -2438,7 +2475,8 @@
         "cap.ability-granting",
         "cap.cant-be-countered",
         "cap.cast-during-resolution",
-        "cap.delayed-triggers"
+        "cap.delayed-triggers",
+        "cap.legend-rule"
       ],
       "note": "Needs absent capabilities. Makes listed spells uncounterable; a cast trigger with an intervening attacked-this-turn condition grants rebound to a spell on the stack; rebound's free cast from exile is a delayed trigger, as for Transpose."
     },
@@ -2457,6 +2495,7 @@
         "cap.commander-zone-choice-any-cause",
         "cap.counters",
         "cap.general-activated-abilities",
+        "cap.legend-rule",
         "cap.sacrifice-outlets",
         "cap.tokens"
       ],
@@ -2574,6 +2613,7 @@
       "requires": [
         "cap.characteristic-model",
         "cap.discard-effects",
+        "cap.legend-rule",
         "cap.resolution-payments",
         "cap.trigger-system"
       ],
@@ -2605,6 +2645,7 @@
       "requires": [
         "cap.computed-amounts",
         "cap.counters",
+        "cap.legend-rule",
         "cap.lifelink",
         "cap.resolution-payments",
         "cap.tokens",
@@ -2634,6 +2675,7 @@
         "cap.commander-zone-replacement",
         "cap.delayed-triggers",
         "cap.haste",
+        "cap.legend-rule",
         "cap.until-end-of-turn-effects"
       ],
       "note": "Needs absent capabilities. Dragon attack trigger pumps your creatures until end of turn; dash is an alternative cost that grants haste while it stays and returns it to hand by a delayed end-step trigger, which is a bounce, and a returned commander needs the hand replacement."

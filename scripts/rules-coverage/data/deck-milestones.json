@@ -1,8 +1,8 @@
 {
   "deckFirstOrder": [
     {
-      "cost": 232,
-      "cumulativePoints": 232,
+      "cost": 233,
+      "cumulativePoints": 233,
       "cumulativeStaples": 189,
       "deckId": 4,
       "members": [
@@ -29,6 +29,7 @@
         "cap.graveyard-recursion",
         "cap.layer-system",
         "cap.leaves-battlefield-triggers",
+        "cap.legend-rule",
         "cap.library-manipulation",
         "cap.life-gain-and-loss-effects",
         "cap.lifelink",
@@ -62,7 +63,7 @@
     },
     {
       "cost": 59,
-      "cumulativePoints": 291,
+      "cumulativePoints": 292,
       "cumulativeStaples": 253,
       "deckId": 3,
       "members": [
@@ -90,7 +91,7 @@
     },
     {
       "cost": 24,
-      "cumulativePoints": 315,
+      "cumulativePoints": 316,
       "cumulativeStaples": 257,
       "deckId": 2,
       "members": [
@@ -106,7 +107,7 @@
     },
     {
       "cost": 23,
-      "cumulativePoints": 338,
+      "cumulativePoints": 339,
       "cumulativeStaples": 269,
       "deckId": 1,
       "members": [
@@ -155,6 +156,7 @@
         "cap.hexproof-and-ward",
         "cap.layer-system",
         "cap.leaves-battlefield-triggers",
+        "cap.legend-rule",
         "cap.library-manipulation",
         "cap.library-placement",
         "cap.life-gain-and-loss-effects",
@@ -198,7 +200,7 @@
       "deckId": 1,
       "distinctCards": 92,
       "name": "Scions & Spellcraft (FINAL FANTASY XIV)",
-      "pointsToPlayable": 276,
+      "pointsToPlayable": 277,
       "supportedToday": 17
     },
     {
@@ -233,6 +235,7 @@
         "cap.haste",
         "cap.layer-system",
         "cap.leaves-battlefield-triggers",
+        "cap.legend-rule",
         "cap.library-manipulation",
         "cap.life-change-locks",
         "cap.life-gain-and-loss-effects",
@@ -277,7 +280,7 @@
       "deckId": 2,
       "distinctCards": 88,
       "name": "Vampiric Bloodlust",
-      "pointsToPlayable": 268,
+      "pointsToPlayable": 269,
       "supportedToday": 11
     },
     {
@@ -312,6 +315,7 @@
         "cap.hexproof-and-ward",
         "cap.layer-system",
         "cap.leaves-battlefield-triggers",
+        "cap.legend-rule",
         "cap.library-manipulation",
         "cap.life-gain-and-loss-effects",
         "cap.mana-from-effects",
@@ -347,7 +351,7 @@
       "deckId": 3,
       "distinctCards": 87,
       "name": "Draconic Domination",
-      "pointsToPlayable": 241,
+      "pointsToPlayable": 242,
       "supportedToday": 7
     },
     {
@@ -375,6 +379,7 @@
         "cap.graveyard-recursion",
         "cap.layer-system",
         "cap.leaves-battlefield-triggers",
+        "cap.legend-rule",
         "cap.library-manipulation",
         "cap.life-gain-and-loss-effects",
         "cap.lifelink",
@@ -412,19 +417,19 @@
       "deckId": 4,
       "distinctCards": 83,
       "name": "Breed Lethality",
-      "pointsToPlayable": 232,
+      "pointsToPlayable": 233,
       "supportedToday": 13
     }
   ],
   "inputs": {
-    "capabilityTaxonomySha256": "df03af1cd3624b3e2242b22bf9bc867e6ba0a94ccb3bd2239e1aed5e4b373a50",
-    "deckCapabilityMapSha256": "8e72232367e14d03169c30c82fea9993b13bccb8026ef5d3d3912ec8e0684afb",
+    "capabilityTaxonomySha256": "ad9cf9a20b9f947176bc6f1d053cf8ed243fbc9cb67dc4cb649c86a2b89f5b6f",
+    "deckCapabilityMapSha256": "945bee07bb8eaf08d9b2627d2766b68eb4b11d080980c7d356e481a3847134e2",
     "deckSupportSha256": "04773180ca757f81a21c52c599b3a6faf664f693b50714bf85a40b57eb7e214b",
     "milestoneDecksSha256": "ff5aae91e48a4c2baacb9b123059579ef8106e76e15670259e363a32a7b5f75e",
-    "stapleCapabilityMapSha256": "4527d567e1821811267e4261ec17c9e1b8c199d03783d9d78d7495eeaffff46d"
+    "stapleCapabilityMapSha256": "05f1110881e8ac906262ac848f5d7e40a831506138fe8f5a914b59c3e7d433c2"
   },
   "stapleOrder": {
-    "d7Steps": 57,
+    "d7Steps": 58,
     "deckOnlySteps": [
       {
         "cost": 3,
@@ -594,33 +599,33 @@
     "decks": [
       {
         "cardsToAuthor": 75,
-        "completingStep": 67,
+        "completingStep": 68,
         "completingStepSource": "deck-only",
-        "cumulativePoints": 392,
+        "cumulativePoints": 393,
         "cumulativeStaples": 300,
         "deckId": 1
       },
       {
         "cardsToAuthor": 77,
-        "completingStep": 68,
+        "completingStep": 69,
         "completingStepSource": "deck-only",
-        "cumulativePoints": 397,
+        "cumulativePoints": 398,
         "cumulativeStaples": 300,
         "deckId": 2
       },
       {
         "cardsToAuthor": 80,
-        "completingStep": 63,
+        "completingStep": 64,
         "completingStepSource": "deck-only",
-        "cumulativePoints": 382,
+        "cumulativePoints": 383,
         "cumulativeStaples": 300,
         "deckId": 3
       },
       {
         "cardsToAuthor": 70,
-        "completingStep": 66,
+        "completingStep": 67,
         "completingStepSource": "deck-only",
-        "cumulativePoints": 389,
+        "cumulativePoints": 390,
         "cumulativeStaples": 300,
         "deckId": 4
       }

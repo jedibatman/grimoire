@@ -4,7 +4,7 @@ Entry 3, `compile-cards-from-oracle-text`, built the Oracle-text compiler in sha
 
 This change is roadmap entry 4a (`openspec/changes/archive/2026-11-27-analyze-rules-engine-architecture/analysis/target-architecture.md`, area 10, Entry Notes 4a, Effects Table row 4a). It switches bundles to compiled cards once the compiler reproduces every card supported today with no difference, retires the providers, makes the capability bundle version a digest of what the bundle grants, replaces the fixed copies of `initial-capabilities-v1`, and gives the 48 walk-fixture cards a Verified scenario. It also carries roadmap checkpoint 2, which entry 4 did not run, and places two new roadmap entries the owner asked for on 2026-12-01: `report-engine-coverage` and `add-mechanic-glossary`.
 
-**Status: drafted 2026-12-01; plan review closed with no further material feedback (design Plan Review Evidence); awaiting the owner's approval (task 1.4).**
+**Status: drafted 2026-12-01; plan review closed with no further material feedback (design Plan Review Evidence); approved by the owner on 2026-12-01 (task 1.4); apply in progress.**
 
 ## What Changes
 

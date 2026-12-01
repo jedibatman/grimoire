@@ -7,27 +7,27 @@
         "step": 0
       },
       {
-        "cumulativeCost": 33,
+        "cumulativeCost": 32,
         "staples": 100,
-        "step": 6
+        "step": 5
       },
       {
-        "cumulativeCost": 172,
+        "cumulativeCost": 173,
         "staples": 150,
         "step": 20
       },
       {
-        "cumulativeCost": 205,
+        "cumulativeCost": 206,
         "staples": 200,
         "step": 29
       },
       {
-        "cumulativeCost": 290,
+        "cumulativeCost": 291,
         "staples": 250,
         "step": 38
       },
       {
-        "cumulativeCost": 472,
+        "cumulativeCost": 473,
         "staples": 300,
         "step": 57
       }
@@ -44,24 +44,24 @@
         "step": 3
       },
       {
-        "cumulativeCost": 92,
+        "cumulativeCost": 96,
         "staples": 150,
-        "step": 10
+        "step": 11
       },
       {
-        "cumulativeCost": 163,
+        "cumulativeCost": 164,
         "staples": 200,
-        "step": 22
+        "step": 23
       },
       {
-        "cumulativeCost": 216,
+        "cumulativeCost": 217,
         "staples": 250,
-        "step": 34
+        "step": 35
       },
       {
-        "cumulativeCost": 364,
+        "cumulativeCost": 365,
         "staples": 300,
-        "step": 57
+        "step": 58
       }
     ],
     "unweighted": [
@@ -71,29 +71,29 @@
         "step": 0
       },
       {
-        "cumulativeCost": 17,
+        "cumulativeCost": 16,
         "staples": 100,
-        "step": 4
+        "step": 3
       },
       {
-        "cumulativeCost": 93,
+        "cumulativeCost": 94,
         "staples": 150,
         "step": 10
       },
       {
-        "cumulativeCost": 168,
+        "cumulativeCost": 169,
         "staples": 200,
-        "step": 23
+        "step": 24
       },
       {
-        "cumulativeCost": 213,
+        "cumulativeCost": 214,
         "staples": 250,
-        "step": 34
+        "step": 35
       },
       {
-        "cumulativeCost": 364,
+        "cumulativeCost": 365,
         "staples": 300,
-        "step": 57
+        "step": 58
       }
     ]
   },
@@ -117,6 +117,10 @@
     {
       "id": "cap.layer-system",
       "staplesNeeding": 65
+    },
+    {
+      "id": "cap.legend-rule",
+      "staplesNeeding": 64
     },
     {
       "id": "cap.target-model",
@@ -469,14 +473,14 @@
       "name": "Rhystic Study",
       "position": 30,
       "supported": false,
-      "unlockedAtStep": 19
+      "unlockedAtStep": 20
     },
     {
       "group": "nonland",
       "name": "Cyclonic Rift",
       "position": 40,
       "supported": false,
-      "unlockedAtStep": 43
+      "unlockedAtStep": 44
     },
     {
       "group": "nonland",
@@ -490,56 +494,56 @@
       "name": "Smothering Tithe",
       "position": 56,
       "supported": false,
-      "unlockedAtStep": 19
+      "unlockedAtStep": 20
     },
     {
       "group": "nonland",
       "name": "Fierce Guardianship",
       "position": 58,
       "supported": false,
-      "unlockedAtStep": 6
+      "unlockedAtStep": 5
     },
     {
       "group": "nonland",
       "name": "Jeska's Will",
       "position": 86,
       "supported": false,
-      "unlockedAtStep": 40
+      "unlockedAtStep": 41
     },
     {
       "group": "nonland",
       "name": "Vampiric Tutor",
       "position": 90,
       "supported": false,
-      "unlockedAtStep": 9
+      "unlockedAtStep": 8
     },
     {
       "group": "nonland",
       "name": "Teferi's Protection",
       "position": 91,
       "supported": false,
-      "unlockedAtStep": 55
+      "unlockedAtStep": 56
     },
     {
       "group": "nonland",
       "name": "Enlightened Tutor",
       "position": 108,
       "supported": false,
-      "unlockedAtStep": 9
+      "unlockedAtStep": 8
     },
     {
       "group": "nonland",
       "name": "Mystical Tutor",
       "position": 126,
       "supported": false,
-      "unlockedAtStep": 9
+      "unlockedAtStep": 8
     },
     {
       "group": "nonland",
       "name": "Worldly Tutor",
       "position": 143,
       "supported": false,
-      "unlockedAtStep": 9
+      "unlockedAtStep": 8
     },
     {
       "group": "nonland",
@@ -553,36 +557,36 @@
       "name": "Farewell",
       "position": 162,
       "supported": false,
-      "unlockedAtStep": 5
+      "unlockedAtStep": 4
     },
     {
       "group": "nonland",
       "name": "Crop Rotation",
       "position": 190,
       "supported": false,
-      "unlockedAtStep": 6
+      "unlockedAtStep": 5
     },
     {
       "group": "nonland",
       "name": "Gamble",
       "position": 235,
       "supported": false,
-      "unlockedAtStep": 16
+      "unlockedAtStep": 17
     },
     {
       "group": "nonland",
       "name": "Orcish Bowmasters",
       "position": 256,
       "supported": false,
-      "unlockedAtStep": 27
+      "unlockedAtStep": 28
     }
   ],
   "inputs": {
     "acceptedVariant": "V2",
-    "capabilityTaxonomySha256": "df03af1cd3624b3e2242b22bf9bc867e6ba0a94ccb3bd2239e1aed5e4b373a50",
+    "capabilityTaxonomySha256": "ad9cf9a20b9f947176bc6f1d053cf8ed243fbc9cb67dc4cb649c86a2b89f5b6f",
     "seedManifestSha256": "7f7ddb5fd3a59c14a3c8b0b00fb9edb3922fd0345126bbfe5a31e74cd7279020",
     "seedSha256": "9fa16e97b944e6382cb892856acb55ed3a63e1255f356501cae1485b5fb3d555",
-    "stapleCapabilityMapSha256": "4527d567e1821811267e4261ec17c9e1b8c199d03783d9d78d7495eeaffff46d",
+    "stapleCapabilityMapSha256": "05f1110881e8ac906262ac848f5d7e40a831506138fe8f5a914b59c3e7d433c2",
     "stapleSupportSha256": "ff626bcfab43efc5331302b47f62c27e170e32dc237d92c247400f5f8c787cdd"
   },
   "runs": {
@@ -665,24 +669,10 @@
           "step": 1
         },
         {
-          "cost": 1,
-          "cumulativeCost": 3,
-          "cumulativeGain": 87,
-          "cumulativeStaples": 87,
-          "gain": 1,
-          "members": [
-            "cap.enters-tapped-permanents"
-          ],
-          "staplesUnlocked": [
-            "Timeless Lotus"
-          ],
-          "step": 2
-        },
-        {
           "cost": 2,
-          "cumulativeCost": 5,
-          "cumulativeGain": 89,
-          "cumulativeStaples": 89,
+          "cumulativeCost": 4,
+          "cumulativeGain": 88,
+          "cumulativeStaples": 88,
           "gain": 2,
           "members": [
             "cap.life-gain-and-loss-effects"
@@ -691,13 +681,13 @@
             "Gray Merchant of Asphodel",
             "Sign in Blood"
           ],
-          "step": 3
+          "step": 2
         },
         {
           "cost": 4,
-          "cumulativeCost": 9,
-          "cumulativeGain": 93,
-          "cumulativeStaples": 93,
+          "cumulativeCost": 8,
+          "cumulativeGain": 92,
+          "cumulativeStaples": 92,
           "gain": 4,
           "members": [
             "cap.cant-be-countered",
@@ -709,13 +699,13 @@
             "Terminate",
             "Void Rend"
           ],
-          "step": 4
+          "step": 3
         },
         {
           "cost": 3,
-          "cumulativeCost": 12,
-          "cumulativeGain": 95,
-          "cumulativeStaples": 95,
+          "cumulativeCost": 11,
+          "cumulativeGain": 94,
+          "cumulativeStaples": 94,
           "gain": 2,
           "members": [
             "cap.graveyard-recursion"
@@ -724,13 +714,13 @@
             "Eternal Witness",
             "Reanimate"
           ],
-          "step": 5
+          "step": 4
         },
         {
           "cost": 21,
-          "cumulativeCost": 33,
-          "cumulativeGain": 108,
-          "cumulativeStaples": 108,
+          "cumulativeCost": 32,
+          "cumulativeGain": 107,
+          "cumulativeStaples": 107,
           "gain": 13,
           "members": [
             "cap.general-sweepers",
@@ -752,13 +742,13 @@
             "Ruinous Ultimatum",
             "Withering Torment"
           ],
-          "step": 6
+          "step": 5
         },
         {
           "cost": 23,
-          "cumulativeCost": 56,
-          "cumulativeGain": 120,
-          "cumulativeStaples": 120,
+          "cumulativeCost": 55,
+          "cumulativeGain": 119,
+          "cumulativeStaples": 119,
           "gain": 12,
           "members": [
             "cap.alternative-and-additional-costs",
@@ -779,13 +769,13 @@
             "Village Rites",
             "Viscera Seer"
           ],
-          "step": 7
+          "step": 6
         },
         {
           "cost": 3,
-          "cumulativeCost": 59,
-          "cumulativeGain": 122,
-          "cumulativeStaples": 122,
+          "cumulativeCost": 58,
+          "cumulativeGain": 121,
+          "cumulativeStaples": 121,
           "gain": 2,
           "members": [
             "cap.attack-taxes"
@@ -794,13 +784,13 @@
             "Ghostly Prison",
             "Propaganda"
           ],
-          "step": 8
+          "step": 7
         },
         {
           "cost": 2,
-          "cumulativeCost": 61,
-          "cumulativeGain": 123,
-          "cumulativeStaples": 123,
+          "cumulativeCost": 60,
+          "cumulativeGain": 122,
+          "cumulativeStaples": 122,
           "gain": 1,
           "members": [
             "cap.creature-sourced-damage"
@@ -808,13 +798,13 @@
           "staplesUnlocked": [
             "Rakdos Charm"
           ],
-          "step": 9
+          "step": 8
         },
         {
           "cost": 2,
-          "cumulativeCost": 63,
-          "cumulativeGain": 124,
-          "cumulativeStaples": 124,
+          "cumulativeCost": 62,
+          "cumulativeGain": 123,
+          "cumulativeStaples": 123,
           "gain": 1,
           "members": [
             "cap.deathtouch"
@@ -822,11 +812,26 @@
           "staplesUnlocked": [
             "Baleful Strix"
           ],
+          "step": 9
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 64,
+          "cumulativeGain": 124,
+          "cumulativeStaples": 124,
+          "gain": 1,
+          "members": [
+            "cap.enters-tapped-permanents",
+            "cap.legend-rule"
+          ],
+          "staplesUnlocked": [
+            "Timeless Lotus"
+          ],
           "step": 10
         },
         {
           "cost": 2,
-          "cumulativeCost": 65,
+          "cumulativeCost": 66,
           "cumulativeGain": 125,
           "cumulativeStaples": 125,
           "gain": 1,
@@ -840,7 +845,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 67,
+          "cumulativeCost": 68,
           "cumulativeGain": 126,
           "cumulativeStaples": 126,
           "gain": 1,
@@ -854,7 +859,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 69,
+          "cumulativeCost": 70,
           "cumulativeGain": 127,
           "cumulativeStaples": 127,
           "gain": 1,
@@ -868,7 +873,7 @@
         },
         {
           "cost": 19,
-          "cumulativeCost": 88,
+          "cumulativeCost": 89,
           "cumulativeGain": 135,
           "cumulativeStaples": 135,
           "gain": 8,
@@ -890,7 +895,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 91,
+          "cumulativeCost": 92,
           "cumulativeGain": 137,
           "cumulativeStaples": 137,
           "gain": 2,
@@ -905,7 +910,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 93,
+          "cumulativeCost": 94,
           "cumulativeGain": 138,
           "cumulativeStaples": 138,
           "gain": 1,
@@ -919,7 +924,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 95,
+          "cumulativeCost": 96,
           "cumulativeGain": 139,
           "cumulativeStaples": 139,
           "gain": 1,
@@ -933,7 +938,7 @@
         },
         {
           "cost": 4,
-          "cumulativeCost": 99,
+          "cumulativeCost": 100,
           "cumulativeGain": 141,
           "cumulativeStaples": 141,
           "gain": 2,
@@ -949,7 +954,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 104,
+          "cumulativeCost": 105,
           "cumulativeGain": 144,
           "cumulativeStaples": 144,
           "gain": 3,
@@ -966,7 +971,7 @@
         },
         {
           "cost": 68,
-          "cumulativeCost": 172,
+          "cumulativeCost": 173,
           "cumulativeGain": 177,
           "cumulativeStaples": 177,
           "gain": 33,
@@ -1017,7 +1022,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 175,
+          "cumulativeCost": 176,
           "cumulativeGain": 181,
           "cumulativeStaples": 181,
           "gain": 4,
@@ -1034,7 +1039,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 178,
+          "cumulativeCost": 179,
           "cumulativeGain": 185,
           "cumulativeStaples": 185,
           "gain": 4,
@@ -1051,7 +1056,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 181,
+          "cumulativeCost": 182,
           "cumulativeGain": 188,
           "cumulativeStaples": 188,
           "gain": 3,
@@ -1067,7 +1072,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 186,
+          "cumulativeCost": 187,
           "cumulativeGain": 191,
           "cumulativeStaples": 191,
           "gain": 3,
@@ -1083,7 +1088,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 188,
+          "cumulativeCost": 189,
           "cumulativeGain": 192,
           "cumulativeStaples": 192,
           "gain": 1,
@@ -1097,7 +1102,7 @@
         },
         {
           "cost": 6,
-          "cumulativeCost": 194,
+          "cumulativeCost": 195,
           "cumulativeGain": 195,
           "cumulativeStaples": 195,
           "gain": 3,
@@ -1114,7 +1119,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 196,
+          "cumulativeCost": 197,
           "cumulativeGain": 196,
           "cumulativeStaples": 196,
           "gain": 1,
@@ -1128,7 +1133,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 201,
+          "cumulativeCost": 202,
           "cumulativeGain": 198,
           "cumulativeStaples": 198,
           "gain": 2,
@@ -1144,7 +1149,7 @@
         },
         {
           "cost": 4,
-          "cumulativeCost": 205,
+          "cumulativeCost": 206,
           "cumulativeGain": 200,
           "cumulativeStaples": 200,
           "gain": 2,
@@ -1160,7 +1165,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 207,
+          "cumulativeCost": 208,
           "cumulativeGain": 201,
           "cumulativeStaples": 201,
           "gain": 1,
@@ -1174,7 +1179,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 212,
+          "cumulativeCost": 213,
           "cumulativeGain": 203,
           "cumulativeStaples": 203,
           "gain": 2,
@@ -1189,7 +1194,7 @@
         },
         {
           "cost": 8,
-          "cumulativeCost": 220,
+          "cumulativeCost": 221,
           "cumulativeGain": 206,
           "cumulativeStaples": 206,
           "gain": 3,
@@ -1206,7 +1211,7 @@
         },
         {
           "cost": 57,
-          "cumulativeCost": 277,
+          "cumulativeCost": 278,
           "cumulativeGain": 227,
           "cumulativeStaples": 227,
           "gain": 21,
@@ -1245,7 +1250,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 279,
+          "cumulativeCost": 280,
           "cumulativeGain": 239,
           "cumulativeStaples": 239,
           "gain": 12,
@@ -1270,7 +1275,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 282,
+          "cumulativeCost": 283,
           "cumulativeGain": 245,
           "cumulativeStaples": 245,
           "gain": 6,
@@ -1289,7 +1294,7 @@
         },
         {
           "cost": 2,
-          "cumulativeCost": 284,
+          "cumulativeCost": 285,
           "cumulativeGain": 247,
           "cumulativeStaples": 247,
           "gain": 2,
@@ -1304,7 +1309,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 287,
+          "cumulativeCost": 288,
           "cumulativeGain": 249,
           "cumulativeStaples": 249,
           "gain": 2,
@@ -1319,7 +1324,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 290,
+          "cumulativeCost": 291,
           "cumulativeGain": 251,
           "cumulativeStaples": 251,
           "gain": 2,
@@ -1334,7 +1339,7 @@
         },
         {
           "cost": 11,
-          "cumulativeCost": 301,
+          "cumulativeCost": 302,
           "cumulativeGain": 258,
           "cumulativeStaples": 258,
           "gain": 7,
@@ -1355,7 +1360,7 @@
         },
         {
           "cost": 11,
-          "cumulativeCost": 312,
+          "cumulativeCost": 313,
           "cumulativeGain": 263,
           "cumulativeStaples": 263,
           "gain": 5,
@@ -1374,7 +1379,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 317,
+          "cumulativeCost": 318,
           "cumulativeGain": 265,
           "cumulativeStaples": 265,
           "gain": 2,
@@ -1389,7 +1394,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 322,
+          "cumulativeCost": 323,
           "cumulativeGain": 267,
           "cumulativeStaples": 267,
           "gain": 2,
@@ -1405,7 +1410,7 @@
         },
         {
           "cost": 11,
-          "cumulativeCost": 333,
+          "cumulativeCost": 334,
           "cumulativeGain": 271,
           "cumulativeStaples": 271,
           "gain": 4,
@@ -1423,7 +1428,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 336,
+          "cumulativeCost": 337,
           "cumulativeGain": 272,
           "cumulativeStaples": 272,
           "gain": 1,
@@ -1437,7 +1442,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 339,
+          "cumulativeCost": 340,
           "cumulativeGain": 273,
           "cumulativeStaples": 273,
           "gain": 1,
@@ -1451,7 +1456,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 342,
+          "cumulativeCost": 343,
           "cumulativeGain": 274,
           "cumulativeStaples": 274,
           "gain": 1,
@@ -1465,7 +1470,7 @@
         },
         {
           "cost": 3,
-          "cumulativeCost": 345,
+          "cumulativeCost": 346,
           "cumulativeGain": 275,
           "cumulativeStaples": 275,
           "gain": 1,
@@ -1479,7 +1484,7 @@
         },
         {
           "cost": 10,
-          "cumulativeCost": 355,
+          "cumulativeCost": 356,
           "cumulativeGain": 278,
           "cumulativeStaples": 278,
           "gain": 3,
@@ -1495,7 +1500,7 @@
         },
         {
           "cost": 55,
-          "cumulativeCost": 410,
+          "cumulativeCost": 411,
           "cumulativeGain": 291,
           "cumulativeStaples": 291,
           "gain": 13,
@@ -1525,7 +1530,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 415,
+          "cumulativeCost": 416,
           "cumulativeGain": 293,
           "cumulativeStaples": 293,
           "gain": 2,
@@ -1540,7 +1545,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 420,
+          "cumulativeCost": 421,
           "cumulativeGain": 294,
           "cumulativeStaples": 294,
           "gain": 1,
@@ -1554,7 +1559,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 425,
+          "cumulativeCost": 426,
           "cumulativeGain": 295,
           "cumulativeStaples": 295,
           "gain": 1,
@@ -1568,7 +1573,7 @@
         },
         {
           "cost": 6,
-          "cumulativeCost": 431,
+          "cumulativeCost": 432,
           "cumulativeGain": 296,
           "cumulativeStaples": 296,
           "gain": 1,
@@ -1583,7 +1588,7 @@
         },
         {
           "cost": 5,
-          "cumulativeCost": 436,
+          "cumulativeCost": 437,
           "cumulativeGain": 297,
           "cumulativeStaples": 297,
           "gain": 1,
@@ -1598,7 +1603,7 @@
         },
         {
           "cost": 7,
-          "cumulativeCost": 443,
+          "cumulativeCost": 444,
           "cumulativeGain": 298,
           "cumulativeStaples": 298,
           "gain": 1,
@@ -1613,7 +1618,7 @@
         },
         {
           "cost": 8,
-          "cumulativeCost": 451,
+          "cumulativeCost": 452,
           "cumulativeGain": 299,
           "cumulativeStaples": 299,
           "gain": 1,
@@ -1627,7 +1632,7 @@
         },
         {
           "cost": 21,
-          "cumulativeCost": 472,
+          "cumulativeCost": 473,
           "cumulativeGain": 300,
           "cumulativeStaples": 300,
           "gain": 1,
@@ -1765,24 +1770,10 @@
           "step": 3
         },
         {
-          "cost": 1,
-          "cumulativeCost": 17,
-          "cumulativeGain": 24.0944,
-          "cumulativeStaples": 102,
-          "gain": 0.1582,
-          "members": [
-            "cap.enters-tapped-permanents"
-          ],
-          "staplesUnlocked": [
-            "Timeless Lotus"
-          ],
-          "step": 4
-        },
-        {
           "cost": 11,
-          "cumulativeCost": 28,
-          "cumulativeGain": 25.5033,
-          "cumulativeStaples": 109,
+          "cumulativeCost": 27,
+          "cumulativeGain": 25.3451,
+          "cumulativeStaples": 108,
           "gain": 1.4089,
           "members": [
             "cap.library-placement",
@@ -1797,13 +1788,13 @@
             "Vampiric Tutor",
             "Worldly Tutor"
           ],
-          "step": 5
+          "step": 4
         },
         {
           "cost": 3,
-          "cumulativeCost": 31,
-          "cumulativeGain": 25.9978,
-          "cumulativeStaples": 112,
+          "cumulativeCost": 30,
+          "cumulativeGain": 25.8396,
+          "cumulativeStaples": 111,
           "gain": 0.4945,
           "members": [
             "cap.graveyard-recursion"
@@ -1813,13 +1804,13 @@
             "Eternal Witness",
             "Reanimate"
           ],
-          "step": 6
+          "step": 5
         },
         {
           "cost": 5,
-          "cumulativeCost": 36,
-          "cumulativeGain": 26.5966,
-          "cumulativeStaples": 116,
+          "cumulativeCost": 35,
+          "cumulativeGain": 26.4384,
+          "cumulativeStaples": 115,
           "gain": 0.5988,
           "members": [
             "cap.general-sweepers",
@@ -1831,13 +1822,13 @@
             "Farewell",
             "Ruinous Ultimatum"
           ],
-          "step": 7
+          "step": 6
         },
         {
           "cost": 2,
-          "cumulativeCost": 38,
-          "cumulativeGain": 26.8243,
-          "cumulativeStaples": 117,
+          "cumulativeCost": 37,
+          "cumulativeGain": 26.6661,
+          "cumulativeStaples": 116,
           "gain": 0.2277,
           "members": [
             "cap.mana-from-effects"
@@ -1845,13 +1836,13 @@
           "staplesUnlocked": [
             "Dark Ritual"
           ],
-          "step": 8
+          "step": 7
         },
         {
           "cost": 15,
-          "cumulativeCost": 53,
-          "cumulativeGain": 28.5178,
-          "cumulativeStaples": 129,
+          "cumulativeCost": 52,
+          "cumulativeGain": 28.3596,
+          "cumulativeStaples": 128,
           "gain": 1.6935,
           "members": [
             "cap.alternative-and-additional-costs",
@@ -1872,59 +1863,103 @@
             "Village Rites",
             "Viscera Seer"
           ],
+          "step": 8
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 55,
+          "cumulativeGain": 28.6606,
+          "cumulativeStaples": 130,
+          "gain": 0.301,
+          "members": [
+            "cap.attack-taxes"
+          ],
+          "staplesUnlocked": [
+            "Ghostly Prison",
+            "Propaganda"
+          ],
           "step": 9
         },
         {
-          "cost": 39,
-          "cumulativeCost": 92,
-          "cumulativeGain": 32.7148,
-          "cumulativeStaples": 157,
-          "gain": 4.197,
+          "cost": 3,
+          "cumulativeCost": 58,
+          "cumulativeGain": 28.9433,
+          "cumulativeStaples": 132,
+          "gain": 0.2827,
+          "members": [
+            "cap.library-manipulation"
+          ],
+          "staplesUnlocked": [
+            "Ponder",
+            "Preordain"
+          ],
+          "step": 10
+        },
+        {
+          "cost": 38,
+          "cumulativeCost": 96,
+          "cumulativeGain": 32.4473,
+          "cumulativeStaples": 156,
+          "gain": 3.504,
           "members": [
             "cap.characteristic-model",
             "cap.leaves-battlefield-triggers",
+            "cap.legend-rule",
             "cap.object-identity",
-            "cap.sacrifice-self-mana-cost",
             "cap.tokens",
             "cap.trigger-system"
           ],
           "staplesUnlocked": [
-            "An Offer You Can't Refuse",
             "Archmage Emeritus",
             "Beast Whisperer",
             "Beast Within",
-            "Big Score",
             "Blood Artist",
             "Cruel Celebrant",
-            "Deadly Dispute",
             "Force of Will",
             "Generous Gift",
             "Kykar, Wind's Fury",
-            "Lotho, Corrupt Shirriff",
             "Mayhem Devil",
             "Mirkwood Bats",
             "Moldervine Reclamation",
             "Morbid Opportunist",
             "Niv-Mizzet, Parun",
             "Omnath, Locus of Rage",
-            "Pitiless Plunderer",
             "Pongify",
             "Rapid Hybridization",
             "Solemn Simulacrum",
             "Stroke of Midnight",
             "Swan Song",
             "Tatyova, Benthic Druid",
+            "Teval, the Balanced Scale",
             "Tiamat",
             "Whirlwind of Thought",
             "Zulaport Cutthroat"
           ],
-          "step": 10
+          "step": 11
+        },
+        {
+          "cost": 2,
+          "cumulativeCost": 98,
+          "cumulativeGain": 33.2728,
+          "cumulativeStaples": 161,
+          "gain": 0.8255,
+          "members": [
+            "cap.sacrifice-self-mana-cost"
+          ],
+          "staplesUnlocked": [
+            "An Offer You Can't Refuse",
+            "Big Score",
+            "Deadly Dispute",
+            "Lotho, Corrupt Shirriff",
+            "Pitiless Plunderer"
+          ],
+          "step": 12
         },
         {
           "cost": 6,
-          "cumulativeCost": 98,
-          "cumulativeGain": 33.7282,
-          "cumulativeStaples": 163,
+          "cumulativeCost": 104,
+          "cumulativeGain": 34.2862,
+          "cumulativeStaples": 167,
           "gain": 1.0134,
           "members": [
             "cap.computed-amounts",
@@ -1938,13 +1973,13 @@
             "Goblin Electromancer",
             "Temur Battlecrier"
           ],
-          "step": 11
+          "step": 13
         },
         {
           "cost": 3,
-          "cumulativeCost": 101,
-          "cumulativeGain": 34.2675,
-          "cumulativeStaples": 166,
+          "cumulativeCost": 107,
+          "cumulativeGain": 34.8255,
+          "cumulativeStaples": 170,
           "gain": 0.5393,
           "members": [
             "cap.unless-pays-choices"
@@ -1954,13 +1989,27 @@
             "Rhystic Study",
             "Smothering Tithe"
           ],
-          "step": 12
+          "step": 14
+        },
+        {
+          "cost": 1,
+          "cumulativeCost": 108,
+          "cumulativeGain": 34.9837,
+          "cumulativeStaples": 171,
+          "gain": 0.1582,
+          "members": [
+            "cap.enters-tapped-permanents"
+          ],
+          "staplesUnlocked": [
+            "Timeless Lotus"
+          ],
+          "step": 15
         },
         {
           "cost": 2,
-          "cumulativeCost": 103,
-          "cumulativeGain": 34.5729,
-          "cumulativeStaples": 168,
+          "cumulativeCost": 110,
+          "cumulativeGain": 35.2891,
+          "cumulativeStaples": 173,
           "gain": 0.3054,
           "members": [
             "cap.deathtouch"
@@ -1969,29 +2018,13 @@
             "Baleful Strix",
             "Elas il-Kor, Sadistic Pilgrim"
           ],
-          "step": 13
+          "step": 16
         },
         {
           "cost": 3,
-          "cumulativeCost": 106,
-          "cumulativeGain": 34.988,
-          "cumulativeStaples": 171,
-          "gain": 0.4152,
-          "members": [
-            "cap.library-manipulation"
-          ],
-          "staplesUnlocked": [
-            "Ponder",
-            "Preordain",
-            "Teval, the Balanced Scale"
-          ],
-          "step": 14
-        },
-        {
-          "cost": 3,
-          "cumulativeCost": 109,
-          "cumulativeGain": 35.3914,
-          "cumulativeStaples": 174,
+          "cumulativeCost": 113,
+          "cumulativeGain": 35.6924,
+          "cumulativeStaples": 176,
           "gain": 0.4033,
           "members": [
             "cap.discard-effects",
@@ -2002,13 +2035,13 @@
             "Impact Tremors",
             "Windfall"
           ],
-          "step": 15
+          "step": 17
         },
         {
           "cost": 3,
-          "cumulativeCost": 112,
-          "cumulativeGain": 35.9218,
-          "cumulativeStaples": 178,
+          "cumulativeCost": 116,
+          "cumulativeGain": 36.2228,
+          "cumulativeStaples": 180,
           "gain": 0.5304,
           "members": [
             "cap.general-activated-abilities"
@@ -2019,13 +2052,13 @@
             "Syr Konrad, the Grim",
             "Tireless Provisioner"
           ],
-          "step": 16
+          "step": 18
         },
         {
           "cost": 2,
-          "cumulativeCost": 114,
-          "cumulativeGain": 36.1828,
-          "cumulativeStaples": 180,
+          "cumulativeCost": 118,
+          "cumulativeGain": 36.4838,
+          "cumulativeStaples": 182,
           "gain": 0.261,
           "members": [
             "cap.extra-land-drops"
@@ -2034,26 +2067,11 @@
             "Aesi, Tyrant of Gyre Strait",
             "Explore"
           ],
-          "step": 17
-        },
-        {
-          "cost": 3,
-          "cumulativeCost": 117,
-          "cumulativeGain": 36.4838,
-          "cumulativeStaples": 182,
-          "gain": 0.301,
-          "members": [
-            "cap.attack-taxes"
-          ],
-          "staplesUnlocked": [
-            "Ghostly Prison",
-            "Propaganda"
-          ],
-          "step": 18
+          "step": 19
         },
         {
           "cost": 2,
-          "cumulativeCost": 119,
+          "cumulativeCost": 120,
           "cumulativeGain": 36.6505,
           "cumulativeStaples": 183,
           "gain": 0.1667,
@@ -2063,11 +2081,11 @@
           "staplesUnlocked": [
             "Rakdos Charm"
           ],
-          "step": 19
+          "step": 20
         },
         {
           "cost": 5,
-          "cumulativeCost": 124,
+          "cumulativeCost": 125,
           "cumulativeGain": 37.0649,
           "cumulativeStaples": 186,
           "gain": 0.4144,
@@ -2080,11 +2098,11 @@
             "Decimate",
             "Victimize"
           ],
-          "step": 20
+          "step": 21
         },
         {
           "cost": 12,
-          "cumulativeCost": 136,
+          "cumulativeCost": 137,
           "cumulativeGain": 38.0645,
           "cumulativeStaples": 193,
           "gain": 0.9996,
@@ -2102,11 +2120,11 @@
             "Y'shtola, Night's Blessed",
             "Ziatora, the Incinerator"
           ],
-          "step": 21
+          "step": 22
         },
         {
           "cost": 27,
-          "cumulativeCost": 163,
+          "cumulativeCost": 164,
           "cumulativeGain": 40.1959,
           "cumulativeStaples": 208,
           "gain": 2.1314,
@@ -2134,11 +2152,11 @@
             "Vivi Ornitier",
             "Zacama, Primal Calamity"
           ],
-          "step": 22
+          "step": 23
         },
         {
           "cost": 3,
-          "cumulativeCost": 166,
+          "cumulativeCost": 167,
           "cumulativeGain": 40.7951,
           "cumulativeStaples": 212,
           "gain": 0.5993,
@@ -2151,11 +2169,11 @@
             "Sliver Hivelord",
             "Temur Ascendancy"
           ],
-          "step": 23
+          "step": 24
         },
         {
           "cost": 3,
-          "cumulativeCost": 169,
+          "cumulativeCost": 170,
           "cumulativeGain": 41.3335,
           "cumulativeStaples": 216,
           "gain": 0.5384,
@@ -2168,11 +2186,11 @@
             "Storm-Kiln Artist",
             "Warleader's Call"
           ],
-          "step": 24
+          "step": 25
         },
         {
           "cost": 7,
-          "cumulativeCost": 176,
+          "cumulativeCost": 177,
           "cumulativeGain": 42.5756,
           "cumulativeStaples": 225,
           "gain": 1.2421,
@@ -2191,11 +2209,11 @@
             "Toxic Deluge",
             "Villainous Wealth"
           ],
-          "step": 25
+          "step": 26
         },
         {
           "cost": 2,
-          "cumulativeCost": 178,
+          "cumulativeCost": 179,
           "cumulativeGain": 42.925,
           "cumulativeStaples": 227,
           "gain": 0.3494,
@@ -2206,11 +2224,11 @@
             "Morophon, the Boundless",
             "Rhythm of the Wild"
           ],
-          "step": 26
+          "step": 27
         },
         {
           "cost": 3,
-          "cumulativeCost": 181,
+          "cumulativeCost": 182,
           "cumulativeGain": 43.3788,
           "cumulativeStaples": 230,
           "gain": 0.4538,
@@ -2222,11 +2240,11 @@
             "Sisay, Weatherlight Captain",
             "Ureni of the Unwritten"
           ],
-          "step": 27
+          "step": 28
         },
         {
           "cost": 2,
-          "cumulativeCost": 183,
+          "cumulativeCost": 184,
           "cumulativeGain": 43.6293,
           "cumulativeStaples": 232,
           "gain": 0.2505,
@@ -2237,11 +2255,11 @@
             "Faerie Mastermind",
             "Orcish Bowmasters"
           ],
-          "step": 28
+          "step": 29
         },
         {
           "cost": 5,
-          "cumulativeCost": 188,
+          "cumulativeCost": 189,
           "cumulativeGain": 44.2041,
           "cumulativeStaples": 236,
           "gain": 0.5748,
@@ -2255,11 +2273,11 @@
             "Veyran, Voice of Duality",
             "Yarok, the Desecrated"
           ],
-          "step": 29
+          "step": 30
         },
         {
           "cost": 8,
-          "cumulativeCost": 196,
+          "cumulativeCost": 197,
           "cumulativeGain": 45.0481,
           "cumulativeStaples": 240,
           "gain": 0.844,
@@ -2273,11 +2291,11 @@
             "Skullclamp",
             "Swiftfoot Boots"
           ],
-          "step": 30
+          "step": 31
         },
         {
           "cost": 3,
-          "cumulativeCost": 199,
+          "cumulativeCost": 200,
           "cumulativeGain": 45.3352,
           "cumulativeStaples": 242,
           "gain": 0.2871,
@@ -2288,11 +2306,11 @@
             "Mystic Remora",
             "Sylvan Library"
           ],
-          "step": 31
+          "step": 32
         },
         {
           "cost": 3,
-          "cumulativeCost": 202,
+          "cumulativeCost": 203,
           "cumulativeGain": 45.6039,
           "cumulativeStaples": 244,
           "gain": 0.2687,
@@ -2303,11 +2321,11 @@
             "Mirari's Wake",
             "Wild Growth"
           ],
-          "step": 32
+          "step": 33
         },
         {
           "cost": 3,
-          "cumulativeCost": 205,
+          "cumulativeCost": 206,
           "cumulativeGain": 45.8689,
           "cumulativeStaples": 246,
           "gain": 0.265,
@@ -2318,11 +2336,11 @@
             "Atraxa, Grand Unifier",
             "Gishath, Sun's Avatar"
           ],
-          "step": 33
+          "step": 34
         },
         {
           "cost": 11,
-          "cumulativeCost": 216,
+          "cumulativeCost": 217,
           "cumulativeGain": 46.8323,
           "cumulativeStaples": 253,
           "gain": 0.9634,
@@ -2339,11 +2357,11 @@
             "Malakir Rebirth // Malakir Mire",
             "Revitalizing Repast // Old-Growth Grove"
           ],
-          "step": 34
+          "step": 35
         },
         {
           "cost": 7,
-          "cumulativeCost": 223,
+          "cumulativeCost": 224,
           "cumulativeGain": 47.439,
           "cumulativeStaples": 257,
           "gain": 0.6067,
@@ -2357,11 +2375,11 @@
             "Mana Drain",
             "Zurgo Stormrender"
           ],
-          "step": 35
+          "step": 36
         },
         {
           "cost": 2,
-          "cumulativeCost": 225,
+          "cumulativeCost": 226,
           "cumulativeGain": 47.5853,
           "cumulativeStaples": 258,
           "gain": 0.1464,
@@ -2371,11 +2389,11 @@
           "staplesUnlocked": [
             "The Ur-Dragon"
           ],
-          "step": 36
+          "step": 37
         },
         {
           "cost": 11,
-          "cumulativeCost": 236,
+          "cumulativeCost": 237,
           "cumulativeGain": 48.3261,
           "cumulativeStaples": 263,
           "gain": 0.7407,
@@ -2390,11 +2408,11 @@
             "Jetmir, Nexus of Revels",
             "Omnath, Locus of Creation"
           ],
-          "step": 37
+          "step": 38
         },
         {
           "cost": 2,
-          "cumulativeCost": 238,
+          "cumulativeCost": 239,
           "cumulativeGain": 48.4571,
           "cumulativeStaples": 264,
           "gain": 0.1311,
@@ -2404,11 +2422,11 @@
           "staplesUnlocked": [
             "Call the Spirit Dragons"
           ],
-          "step": 38
+          "step": 39
         },
         {
           "cost": 5,
-          "cumulativeCost": 243,
+          "cumulativeCost": 244,
           "cumulativeGain": 48.7804,
           "cumulativeStaples": 266,
           "gain": 0.3233,
@@ -2419,11 +2437,11 @@
             "Faithless Looting",
             "Muldrotha, the Gravetide"
           ],
-          "step": 39
+          "step": 40
         },
         {
           "cost": 26,
-          "cumulativeCost": 269,
+          "cumulativeCost": 270,
           "cumulativeGain": 50.2755,
           "cumulativeStaples": 276,
           "gain": 1.4951,
@@ -2444,11 +2462,11 @@
             "Sink into Stupor // Soporific Springs",
             "Snap"
           ],
-          "step": 40
+          "step": 41
         },
         {
           "cost": 3,
-          "cumulativeCost": 272,
+          "cumulativeCost": 273,
           "cumulativeGain": 50.5608,
           "cumulativeStaples": 278,
           "gain": 0.2853,
@@ -2459,11 +2477,11 @@
             "Chatterfang, Squirrel General",
             "Kutzil, Malamet Exemplar"
           ],
-          "step": 41
+          "step": 42
         },
         {
           "cost": 5,
-          "cumulativeCost": 277,
+          "cumulativeCost": 278,
           "cumulativeGain": 50.8478,
           "cumulativeStaples": 280,
           "gain": 0.287,
@@ -2474,11 +2492,11 @@
             "Expressive Iteration",
             "Jeska's Will"
           ],
-          "step": 42
+          "step": 43
         },
         {
           "cost": 3,
-          "cumulativeCost": 280,
+          "cumulativeCost": 281,
           "cumulativeGain": 51.0171,
           "cumulativeStaples": 281,
           "gain": 0.1693,
@@ -2488,11 +2506,11 @@
           "staplesUnlocked": [
             "Deflecting Swat"
           ],
-          "step": 43
+          "step": 44
         },
         {
           "cost": 5,
-          "cumulativeCost": 285,
+          "cumulativeCost": 286,
           "cumulativeGain": 51.2868,
           "cumulativeStaples": 283,
           "gain": 0.2696,
@@ -2503,11 +2521,11 @@
             "Akroma's Will",
             "Animar, Soul of Elements"
           ],
-          "step": 44
+          "step": 45
         },
         {
           "cost": 5,
-          "cumulativeCost": 290,
+          "cumulativeCost": 291,
           "cumulativeGain": 51.5474,
           "cumulativeStaples": 285,
           "gain": 0.2606,
@@ -2519,11 +2537,11 @@
             "Professional Face-Breaker",
             "Two-Headed Hellkite"
           ],
-          "step": 45
+          "step": 46
         },
         {
           "cost": 8,
-          "cumulativeCost": 298,
+          "cumulativeCost": 299,
           "cumulativeGain": 51.9531,
           "cumulativeStaples": 288,
           "gain": 0.4057,
@@ -2535,11 +2553,11 @@
             "Scute Swarm",
             "Ulalek, Fused Atrocity"
           ],
-          "step": 46
+          "step": 47
         },
         {
           "cost": 3,
-          "cumulativeCost": 301,
+          "cumulativeCost": 302,
           "cumulativeGain": 52.0825,
           "cumulativeStaples": 289,
           "gain": 0.1294,
@@ -2549,11 +2567,11 @@
           "staplesUnlocked": [
             "Queen Marchesa"
           ],
-          "step": 47
+          "step": 48
         },
         {
           "cost": 3,
-          "cumulativeCost": 304,
+          "cumulativeCost": 305,
           "cumulativeGain": 52.2102,
           "cumulativeStaples": 290,
           "gain": 0.1277,
@@ -2563,11 +2581,11 @@
           "staplesUnlocked": [
             "Tamiyo, Field Researcher"
           ],
-          "step": 48
+          "step": 49
         },
         {
           "cost": 3,
-          "cumulativeCost": 307,
+          "cumulativeCost": 308,
           "cumulativeGain": 52.3361,
           "cumulativeStaples": 291,
           "gain": 0.1259,
@@ -2577,11 +2595,11 @@
           "staplesUnlocked": [
             "Kardur, Doomscourge"
           ],
-          "step": 49
+          "step": 50
         },
         {
           "cost": 8,
-          "cumulativeCost": 315,
+          "cumulativeCost": 316,
           "cumulativeGain": 52.5871,
           "cumulativeStaples": 293,
           "gain": 0.251,
@@ -2593,11 +2611,11 @@
             "Terra, Magical Adept // Esper Terra",
             "The Kami War // O-Kagachi Made Manifest"
           ],
-          "step": 50
+          "step": 51
         },
         {
           "cost": 5,
-          "cumulativeCost": 320,
+          "cumulativeCost": 321,
           "cumulativeGain": 52.7179,
           "cumulativeStaples": 294,
           "gain": 0.1308,
@@ -2607,11 +2625,11 @@
           "staplesUnlocked": [
             "Aurelia, the Warleader"
           ],
-          "step": 51
+          "step": 52
         },
         {
           "cost": 5,
-          "cumulativeCost": 325,
+          "cumulativeCost": 326,
           "cumulativeGain": 52.8439,
           "cumulativeStaples": 295,
           "gain": 0.126,
@@ -2621,11 +2639,11 @@
           "staplesUnlocked": [
             "Sliver Overlord"
           ],
-          "step": 52
+          "step": 53
         },
         {
           "cost": 7,
-          "cumulativeCost": 332,
+          "cumulativeCost": 333,
           "cumulativeGain": 52.9972,
           "cumulativeStaples": 296,
           "gain": 0.1533,
@@ -2636,11 +2654,11 @@
           "staplesUnlocked": [
             "Teferi's Protection"
           ],
-          "step": 53
+          "step": 54
         },
         {
           "cost": 6,
-          "cumulativeCost": 338,
+          "cumulativeCost": 339,
           "cumulativeGain": 53.1256,
           "cumulativeStaples": 297,
           "gain": 0.1284,
@@ -2651,11 +2669,11 @@
           "staplesUnlocked": [
             "Hearthhull, the Worldseed"
           ],
-          "step": 54
+          "step": 55
         },
         {
           "cost": 5,
-          "cumulativeCost": 343,
+          "cumulativeCost": 344,
           "cumulativeGain": 53.2911,
           "cumulativeStaples": 298,
           "gain": 0.1654,
@@ -2666,11 +2684,11 @@
           "staplesUnlocked": [
             "Leyline of the Guildpact"
           ],
-          "step": 55
+          "step": 56
         },
         {
           "cost": 8,
-          "cumulativeCost": 351,
+          "cumulativeCost": 352,
           "cumulativeGain": 53.4163,
           "cumulativeStaples": 299,
           "gain": 0.1253,
@@ -2680,11 +2698,11 @@
           "staplesUnlocked": [
             "Reality Shift"
           ],
-          "step": 56
+          "step": 57
         },
         {
           "cost": 13,
-          "cumulativeCost": 364,
+          "cumulativeCost": 365,
           "cumulativeGain": 53.5531,
           "cumulativeStaples": 300,
           "gain": 0.1367,
@@ -2695,7 +2713,7 @@
           "staplesUnlocked": [
             "Jegantha, the Wellspring"
           ],
-          "step": 57
+          "step": 58
         }
       ],
       "unreachable": []
@@ -2779,24 +2797,10 @@
           "step": 1
         },
         {
-          "cost": 1,
-          "cumulativeCost": 3,
-          "cumulativeGain": 87,
-          "cumulativeStaples": 87,
-          "gain": 1,
-          "members": [
-            "cap.enters-tapped-permanents"
-          ],
-          "staplesUnlocked": [
-            "Timeless Lotus"
-          ],
-          "step": 2
-        },
-        {
           "cost": 2,
-          "cumulativeCost": 5,
-          "cumulativeGain": 89,
-          "cumulativeStaples": 89,
+          "cumulativeCost": 4,
+          "cumulativeGain": 88,
+          "cumulativeStaples": 88,
           "gain": 2,
           "members": [
             "cap.life-gain-and-loss-effects"
@@ -2805,13 +2809,13 @@
             "Gray Merchant of Asphodel",
             "Sign in Blood"
           ],
-          "step": 3
+          "step": 2
         },
         {
           "cost": 12,
-          "cumulativeCost": 17,
-          "cumulativeGain": 102,
-          "cumulativeStaples": 102,
+          "cumulativeCost": 16,
+          "cumulativeGain": 101,
+          "cumulativeStaples": 101,
           "gain": 13,
           "members": [
             "cap.cant-be-countered",
@@ -2833,13 +2837,13 @@
             "Void Rend",
             "Withering Torment"
           ],
-          "step": 4
+          "step": 3
         },
         {
           "cost": 5,
-          "cumulativeCost": 22,
-          "cumulativeGain": 106,
-          "cumulativeStaples": 106,
+          "cumulativeCost": 21,
+          "cumulativeGain": 105,
+          "cumulativeStaples": 105,
           "gain": 4,
           "members": [
             "cap.general-sweepers",
@@ -2851,13 +2855,13 @@
             "Farewell",
             "Ruinous Ultimatum"
           ],
-          "step": 5
+          "step": 4
         },
         {
           "cost": 15,
-          "cumulativeCost": 37,
-          "cumulativeGain": 118,
-          "cumulativeStaples": 118,
+          "cumulativeCost": 36,
+          "cumulativeGain": 117,
+          "cumulativeStaples": 117,
           "gain": 12,
           "members": [
             "cap.alternative-and-additional-costs",
@@ -2878,13 +2882,13 @@
             "Village Rites",
             "Viscera Seer"
           ],
-          "step": 6
+          "step": 5
         },
         {
           "cost": 3,
-          "cumulativeCost": 40,
-          "cumulativeGain": 120,
-          "cumulativeStaples": 120,
+          "cumulativeCost": 39,
+          "cumulativeGain": 119,
+          "cumulativeStaples": 119,
           "gain": 2,
           "members": [
             "cap.attack-taxes"
@@ -2893,13 +2897,13 @@
             "Ghostly Prison",
             "Propaganda"
           ],
-          "step": 7
+          "step": 6
         },
         {
           "cost": 3,
-          "cumulativeCost": 43,
-          "cumulativeGain": 122,
-          "cumulativeStaples": 122,
+          "cumulativeCost": 42,
+          "cumulativeGain": 121,
+          "cumulativeStaples": 121,
           "gain": 2,
           "members": [
             "cap.graveyard-recursion"
@@ -2908,13 +2912,13 @@
             "Eternal Witness",
             "Reanimate"
           ],
-          "step": 8
+          "step": 7
         },
         {
           "cost": 11,
-          "cumulativeCost": 54,
-          "cumulativeGain": 130,
-          "cumulativeStaples": 130,
+          "cumulativeCost": 53,
+          "cumulativeGain": 129,
+          "cumulativeStaples": 129,
           "gain": 8,
           "members": [
             "cap.library-placement",
@@ -2930,48 +2934,59 @@
             "Vampiric Tutor",
             "Worldly Tutor"
           ],
+          "step": 8
+        },
+        {
+          "cost": 3,
+          "cumulativeCost": 56,
+          "cumulativeGain": 131,
+          "cumulativeStaples": 131,
+          "gain": 2,
+          "members": [
+            "cap.library-manipulation"
+          ],
+          "staplesUnlocked": [
+            "Ponder",
+            "Preordain"
+          ],
           "step": 9
         },
         {
-          "cost": 39,
-          "cumulativeCost": 93,
-          "cumulativeGain": 158,
-          "cumulativeStaples": 158,
-          "gain": 28,
+          "cost": 38,
+          "cumulativeCost": 94,
+          "cumulativeGain": 155,
+          "cumulativeStaples": 155,
+          "gain": 24,
           "members": [
             "cap.characteristic-model",
             "cap.leaves-battlefield-triggers",
+            "cap.legend-rule",
             "cap.object-identity",
-            "cap.sacrifice-self-mana-cost",
             "cap.tokens",
             "cap.trigger-system"
           ],
           "staplesUnlocked": [
-            "An Offer You Can't Refuse",
             "Archmage Emeritus",
             "Beast Whisperer",
             "Beast Within",
-            "Big Score",
             "Blood Artist",
             "Cruel Celebrant",
-            "Deadly Dispute",
             "Force of Will",
             "Generous Gift",
             "Kykar, Wind's Fury",
-            "Lotho, Corrupt Shirriff",
             "Mayhem Devil",
             "Mirkwood Bats",
             "Moldervine Reclamation",
             "Morbid Opportunist",
             "Niv-Mizzet, Parun",
             "Omnath, Locus of Rage",
-            "Pitiless Plunderer",
             "Pongify",
             "Rapid Hybridization",
             "Solemn Simulacrum",
             "Stroke of Midnight",
             "Swan Song",
             "Tatyova, Benthic Druid",
+            "Teval, the Balanced Scale",
             "Tiamat",
             "Whirlwind of Thought",
             "Zulaport Cutthroat"
@@ -2979,10 +2994,42 @@
           "step": 10
         },
         {
+          "cost": 2,
+          "cumulativeCost": 96,
+          "cumulativeGain": 160,
+          "cumulativeStaples": 160,
+          "gain": 5,
+          "members": [
+            "cap.sacrifice-self-mana-cost"
+          ],
+          "staplesUnlocked": [
+            "An Offer You Can't Refuse",
+            "Big Score",
+            "Deadly Dispute",
+            "Lotho, Corrupt Shirriff",
+            "Pitiless Plunderer"
+          ],
+          "step": 11
+        },
+        {
           "cost": 1,
-          "cumulativeCost": 94,
-          "cumulativeGain": 159,
-          "cumulativeStaples": 159,
+          "cumulativeCost": 97,
+          "cumulativeGain": 161,
+          "cumulativeStaples": 161,
+          "gain": 1,
+          "members": [
+            "cap.enters-tapped-permanents"
+          ],
+          "staplesUnlocked": [
+            "Timeless Lotus"
+          ],
+          "step": 12
+        },
+        {
+          "cost": 1,
+          "cumulativeCost": 98,
+          "cumulativeGain": 162,
+          "cumulativeStaples": 162,
           "gain": 1,
           "members": [
             "cap.player-group-scopes"
@@ -2990,13 +3037,13 @@
           "staplesUnlocked": [
             "Impact Tremors"
           ],
-          "step": 11
+          "step": 13
         },
         {
           "cost": 2,
-          "cumulativeCost": 96,
-          "cumulativeGain": 161,
-          "cumulativeStaples": 161,
+          "cumulativeCost": 100,
+          "cumulativeGain": 164,
+          "cumulativeStaples": 164,
           "gain": 2,
           "members": [
             "cap.deathtouch"
@@ -3005,13 +3052,13 @@
             "Baleful Strix",
             "Elas il-Kor, Sadistic Pilgrim"
           ],
-          "step": 12
+          "step": 14
         },
         {
           "cost": 2,
-          "cumulativeCost": 98,
-          "cumulativeGain": 163,
-          "cumulativeStaples": 163,
+          "cumulativeCost": 102,
+          "cumulativeGain": 166,
+          "cumulativeStaples": 166,
           "gain": 2,
           "members": [
             "cap.extra-land-drops"
@@ -3020,27 +3067,11 @@
             "Aesi, Tyrant of Gyre Strait",
             "Explore"
           ],
-          "step": 13
+          "step": 15
         },
         {
           "cost": 3,
-          "cumulativeCost": 101,
-          "cumulativeGain": 166,
-          "cumulativeStaples": 166,
-          "gain": 3,
-          "members": [
-            "cap.library-manipulation"
-          ],
-          "staplesUnlocked": [
-            "Ponder",
-            "Preordain",
-            "Teval, the Balanced Scale"
-          ],
-          "step": 14
-        },
-        {
-          "cost": 3,
-          "cumulativeCost": 104,
+          "cumulativeCost": 105,
           "cumulativeGain": 169,
           "cumulativeStaples": 169,
           "gain": 3,
@@ -3052,11 +3083,11 @@
             "Syr Konrad, the Grim",
             "Tireless Provisioner"
           ],
-          "step": 15
+          "step": 16
         },
         {
           "cost": 2,
-          "cumulativeCost": 106,
+          "cumulativeCost": 107,
           "cumulativeGain": 171,
           "cumulativeStaples": 171,
           "gain": 2,
@@ -3067,11 +3098,11 @@
             "Gamble",
             "Relic of Sauron"
           ],
-          "step": 16
+          "step": 17
         },
         {
           "cost": 6,
-          "cumulativeCost": 112,
+          "cumulativeCost": 113,
           "cumulativeGain": 177,
           "cumulativeStaples": 177,
           "gain": 6,
@@ -3087,11 +3118,11 @@
             "Temur Battlecrier",
             "Windfall"
           ],
-          "step": 17
+          "step": 18
         },
         {
           "cost": 2,
-          "cumulativeCost": 114,
+          "cumulativeCost": 115,
           "cumulativeGain": 179,
           "cumulativeStaples": 179,
           "gain": 2,
@@ -3102,11 +3133,11 @@
             "Culling Ritual",
             "Dark Ritual"
           ],
-          "step": 18
+          "step": 19
         },
         {
           "cost": 3,
-          "cumulativeCost": 117,
+          "cumulativeCost": 118,
           "cumulativeGain": 182,
           "cumulativeStaples": 182,
           "gain": 3,
@@ -3118,11 +3149,11 @@
             "Rhystic Study",
             "Smothering Tithe"
           ],
-          "step": 19
+          "step": 20
         },
         {
           "cost": 5,
-          "cumulativeCost": 122,
+          "cumulativeCost": 123,
           "cumulativeGain": 185,
           "cumulativeStaples": 185,
           "gain": 3,
@@ -3135,11 +3166,11 @@
             "Decimate",
             "Victimize"
           ],
-          "step": 20
+          "step": 21
         },
         {
           "cost": 12,
-          "cumulativeCost": 134,
+          "cumulativeCost": 135,
           "cumulativeGain": 192,
           "cumulativeStaples": 192,
           "gain": 7,
@@ -3157,11 +3188,11 @@
             "Y'shtola, Night's Blessed",
             "Ziatora, the Incinerator"
           ],
-          "step": 21
+          "step": 22
         },
         {
           "cost": 7,
-          "cumulativeCost": 141,
+          "cumulativeCost": 142,
           "cumulativeGain": 196,
           "cumulativeStaples": 196,
           "gain": 4,
@@ -3175,11 +3206,11 @@
             "Rishkar's Expertise",
             "Villainous Wealth"
           ],
-          "step": 22
+          "step": 23
         },
         {
           "cost": 27,
-          "cumulativeCost": 168,
+          "cumulativeCost": 169,
           "cumulativeGain": 212,
           "cumulativeStaples": 212,
           "gain": 16,
@@ -3208,11 +3239,11 @@
             "Vivi Ornitier",
             "Zacama, Primal Calamity"
           ],
-          "step": 23
+          "step": 24
         },
         {
           "cost": 3,
-          "cumulativeCost": 171,
+          "cumulativeCost": 172,
           "cumulativeGain": 219,
           "cumulativeStaples": 219,
           "gain": 7,
@@ -3228,11 +3259,11 @@
             "Temur Ascendancy",
             "The First Sliver"
           ],
-          "step": 24
+          "step": 25
         },
         {
           "cost": 3,
-          "cumulativeCost": 174,
+          "cumulativeCost": 175,
           "cumulativeGain": 224,
           "cumulativeStaples": 224,
           "gain": 5,
@@ -3246,11 +3277,11 @@
             "Storm-Kiln Artist",
             "Warleader's Call"
           ],
-          "step": 25
+          "step": 26
         },
         {
           "cost": 2,
-          "cumulativeCost": 176,
+          "cumulativeCost": 177,
           "cumulativeGain": 226,
           "cumulativeStaples": 226,
           "gain": 2,
@@ -3261,11 +3292,11 @@
             "Morophon, the Boundless",
             "Rhythm of the Wild"
           ],
-          "step": 26
+          "step": 27
         },
         {
           "cost": 2,
-          "cumulativeCost": 178,
+          "cumulativeCost": 179,
           "cumulativeGain": 228,
           "cumulativeStaples": 228,
           "gain": 2,
@@ -3276,11 +3307,11 @@
             "Faerie Mastermind",
             "Orcish Bowmasters"
           ],
-          "step": 27
+          "step": 28
         },
         {
           "cost": 3,
-          "cumulativeCost": 181,
+          "cumulativeCost": 182,
           "cumulativeGain": 231,
           "cumulativeStaples": 231,
           "gain": 3,
@@ -3292,11 +3323,11 @@
             "Sisay, Weatherlight Captain",
             "Ureni of the Unwritten"
           ],
-          "step": 28
+          "step": 29
         },
         {
           "cost": 5,
-          "cumulativeCost": 186,
+          "cumulativeCost": 187,
           "cumulativeGain": 235,
           "cumulativeStaples": 235,
           "gain": 4,
@@ -3310,11 +3341,11 @@
             "Veyran, Voice of Duality",
             "Yarok, the Desecrated"
           ],
-          "step": 29
+          "step": 30
         },
         {
           "cost": 3,
-          "cumulativeCost": 189,
+          "cumulativeCost": 190,
           "cumulativeGain": 237,
           "cumulativeStaples": 237,
           "gain": 2,
@@ -3325,11 +3356,11 @@
             "Mystic Remora",
             "Sylvan Library"
           ],
-          "step": 30
+          "step": 31
         },
         {
           "cost": 3,
-          "cumulativeCost": 192,
+          "cumulativeCost": 193,
           "cumulativeGain": 239,
           "cumulativeStaples": 239,
           "gain": 2,
@@ -3340,11 +3371,11 @@
             "Atraxa, Grand Unifier",
             "Gishath, Sun's Avatar"
           ],
-          "step": 31
+          "step": 32
         },
         {
           "cost": 3,
-          "cumulativeCost": 195,
+          "cumulativeCost": 196,
           "cumulativeGain": 241,
           "cumulativeStaples": 241,
           "gain": 2,
@@ -3355,11 +3386,11 @@
             "Mirari's Wake",
             "Wild Growth"
           ],
-          "step": 32
+          "step": 33
         },
         {
           "cost": 11,
-          "cumulativeCost": 206,
+          "cumulativeCost": 207,
           "cumulativeGain": 248,
           "cumulativeStaples": 248,
           "gain": 7,
@@ -3376,11 +3407,11 @@
             "Malakir Rebirth // Malakir Mire",
             "Revitalizing Repast // Old-Growth Grove"
           ],
-          "step": 33
+          "step": 34
         },
         {
           "cost": 7,
-          "cumulativeCost": 213,
+          "cumulativeCost": 214,
           "cumulativeGain": 252,
           "cumulativeStaples": 252,
           "gain": 4,
@@ -3394,11 +3425,11 @@
             "Mana Drain",
             "Zurgo Stormrender"
           ],
-          "step": 34
+          "step": 35
         },
         {
           "cost": 2,
-          "cumulativeCost": 215,
+          "cumulativeCost": 216,
           "cumulativeGain": 253,
           "cumulativeStaples": 253,
           "gain": 1,
@@ -3408,11 +3439,11 @@
           "staplesUnlocked": [
             "The Ur-Dragon"
           ],
-          "step": 35
+          "step": 36
         },
         {
           "cost": 2,
-          "cumulativeCost": 217,
+          "cumulativeCost": 218,
           "cumulativeGain": 254,
           "cumulativeStaples": 254,
           "gain": 1,
@@ -3422,11 +3453,11 @@
           "staplesUnlocked": [
             "Rakdos Charm"
           ],
-          "step": 36
+          "step": 37
         },
         {
           "cost": 2,
-          "cumulativeCost": 219,
+          "cumulativeCost": 220,
           "cumulativeGain": 255,
           "cumulativeStaples": 255,
           "gain": 1,
@@ -3436,11 +3467,11 @@
           "staplesUnlocked": [
             "Call the Spirit Dragons"
           ],
-          "step": 37
+          "step": 38
         },
         {
           "cost": 8,
-          "cumulativeCost": 227,
+          "cumulativeCost": 228,
           "cumulativeGain": 259,
           "cumulativeStaples": 259,
           "gain": 4,
@@ -3454,11 +3485,11 @@
             "Skullclamp",
             "Swiftfoot Boots"
           ],
-          "step": 38
+          "step": 39
         },
         {
           "cost": 11,
-          "cumulativeCost": 238,
+          "cumulativeCost": 239,
           "cumulativeGain": 264,
           "cumulativeStaples": 264,
           "gain": 5,
@@ -3473,11 +3504,11 @@
             "Jetmir, Nexus of Revels",
             "Omnath, Locus of Creation"
           ],
-          "step": 39
+          "step": 40
         },
         {
           "cost": 5,
-          "cumulativeCost": 243,
+          "cumulativeCost": 244,
           "cumulativeGain": 266,
           "cumulativeStaples": 266,
           "gain": 2,
@@ -3488,11 +3519,11 @@
             "Expressive Iteration",
             "Jeska's Will"
           ],
-          "step": 40
+          "step": 41
         },
         {
           "cost": 5,
-          "cumulativeCost": 248,
+          "cumulativeCost": 249,
           "cumulativeGain": 268,
           "cumulativeStaples": 268,
           "gain": 2,
@@ -3504,11 +3535,11 @@
             "Professional Face-Breaker",
             "Two-Headed Hellkite"
           ],
-          "step": 41
+          "step": 42
         },
         {
           "cost": 5,
-          "cumulativeCost": 253,
+          "cumulativeCost": 254,
           "cumulativeGain": 270,
           "cumulativeStaples": 270,
           "gain": 2,
@@ -3519,11 +3550,11 @@
             "Faithless Looting",
             "Muldrotha, the Gravetide"
           ],
-          "step": 42
+          "step": 43
         },
         {
           "cost": 26,
-          "cumulativeCost": 279,
+          "cumulativeCost": 280,
           "cumulativeGain": 280,
           "cumulativeStaples": 280,
           "gain": 10,
@@ -3544,11 +3575,11 @@
             "Sink into Stupor // Soporific Springs",
             "Snap"
           ],
-          "step": 43
+          "step": 44
         },
         {
           "cost": 3,
-          "cumulativeCost": 282,
+          "cumulativeCost": 283,
           "cumulativeGain": 282,
           "cumulativeStaples": 282,
           "gain": 2,
@@ -3559,11 +3590,11 @@
             "Chatterfang, Squirrel General",
             "Kutzil, Malamet Exemplar"
           ],
-          "step": 44
+          "step": 45
         },
         {
           "cost": 5,
-          "cumulativeCost": 287,
+          "cumulativeCost": 288,
           "cumulativeGain": 284,
           "cumulativeStaples": 284,
           "gain": 2,
@@ -3574,11 +3605,11 @@
             "Akroma's Will",
             "Animar, Soul of Elements"
           ],
-          "step": 45
+          "step": 46
         },
         {
           "cost": 11,
-          "cumulativeCost": 298,
+          "cumulativeCost": 299,
           "cumulativeGain": 288,
           "cumulativeStaples": 288,
           "gain": 4,
@@ -3592,11 +3623,11 @@
             "Scute Swarm",
             "Ulalek, Fused Atrocity"
           ],
-          "step": 46
+          "step": 47
         },
         {
           "cost": 3,
-          "cumulativeCost": 301,
+          "cumulativeCost": 302,
           "cumulativeGain": 289,
           "cumulativeStaples": 289,
           "gain": 1,
@@ -3606,11 +3637,11 @@
           "staplesUnlocked": [
             "Kardur, Doomscourge"
           ],
-          "step": 47
+          "step": 48
         },
         {
           "cost": 3,
-          "cumulativeCost": 304,
+          "cumulativeCost": 305,
           "cumulativeGain": 290,
           "cumulativeStaples": 290,
           "gain": 1,
@@ -3620,11 +3651,11 @@
           "staplesUnlocked": [
             "Tamiyo, Field Researcher"
           ],
-          "step": 48
+          "step": 49
         },
         {
           "cost": 3,
-          "cumulativeCost": 307,
+          "cumulativeCost": 308,
           "cumulativeGain": 291,
           "cumulativeStaples": 291,
           "gain": 1,
@@ -3634,11 +3665,11 @@
           "staplesUnlocked": [
             "Queen Marchesa"
           ],
-          "step": 49
+          "step": 50
         },
         {
           "cost": 8,
-          "cumulativeCost": 315,
+          "cumulativeCost": 316,
           "cumulativeGain": 293,
           "cumulativeStaples": 293,
           "gain": 2,
@@ -3650,11 +3681,11 @@
             "Terra, Magical Adept // Esper Terra",
             "The Kami War // O-Kagachi Made Manifest"
           ],
-          "step": 50
+          "step": 51
         },
         {
           "cost": 5,
-          "cumulativeCost": 320,
+          "cumulativeCost": 321,
           "cumulativeGain": 294,
           "cumulativeStaples": 294,
           "gain": 1,
@@ -3664,11 +3695,11 @@
           "staplesUnlocked": [
             "Sliver Overlord"
           ],
-          "step": 51
+          "step": 52
         },
         {
           "cost": 5,
-          "cumulativeCost": 325,
+          "cumulativeCost": 326,
           "cumulativeGain": 295,
           "cumulativeStaples": 295,
           "gain": 1,
@@ -3678,11 +3709,11 @@
           "staplesUnlocked": [
             "Aurelia, the Warleader"
           ],
-          "step": 52
+          "step": 53
         },
         {
           "cost": 6,
-          "cumulativeCost": 331,
+          "cumulativeCost": 332,
           "cumulativeGain": 296,
           "cumulativeStaples": 296,
           "gain": 1,
@@ -3693,11 +3724,11 @@
           "staplesUnlocked": [
             "Hearthhull, the Worldseed"
           ],
-          "step": 53
+          "step": 54
         },
         {
           "cost": 5,
-          "cumulativeCost": 336,
+          "cumulativeCost": 337,
           "cumulativeGain": 297,
           "cumulativeStaples": 297,
           "gain": 1,
@@ -3708,11 +3739,11 @@
           "staplesUnlocked": [
             "Leyline of the Guildpact"
           ],
-          "step": 54
+          "step": 55
         },
         {
           "cost": 7,
-          "cumulativeCost": 343,
+          "cumulativeCost": 344,
           "cumulativeGain": 298,
           "cumulativeStaples": 298,
           "gain": 1,
@@ -3723,11 +3754,11 @@
           "staplesUnlocked": [
             "Teferi's Protection"
           ],
-          "step": 55
+          "step": 56
         },
         {
           "cost": 8,
-          "cumulativeCost": 351,
+          "cumulativeCost": 352,
           "cumulativeGain": 299,
           "cumulativeStaples": 299,
           "gain": 1,
@@ -3737,11 +3768,11 @@
           "staplesUnlocked": [
             "Reality Shift"
           ],
-          "step": 56
+          "step": 57
         },
         {
           "cost": 13,
-          "cumulativeCost": 364,
+          "cumulativeCost": 365,
           "cumulativeGain": 300,
           "cumulativeStaples": 300,
           "gain": 1,
@@ -3752,7 +3783,7 @@
           "staplesUnlocked": [
             "Jegantha, the Wellspring"
           ],
-          "step": 57
+          "step": 58
         }
       ],
       "unreachable": []

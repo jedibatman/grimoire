@@ -353,22 +353,30 @@ Fix forward. Slices A to C change only the compiler and its evidence; bundles st
 
 ## Re-Plan Checkpoint
 
-Checkpoint 2. Drafted 2026-12-01 from the archived evidence of entries 3 and 4; task group 2 runs it at apply, confirms or corrects every figure here, and records the run's commit.
+Checkpoint 2, run at apply on 2026-12-01 from base `af0d126c` (tasks 2.1 to 2.6). The checkpoint commit carries the taxonomy, maps, pins, and outputs below.
 
-**Actuals.**
+**Actuals (task 2.1).**
 
 | Entry | Kind | Estimate | Actual | Commits |
 | --- | --- | --- | --- | --- |
-| 3 `compile-cards-from-oracle-text` | structural | 13 | 13 | per its Implementation Evidence |
-| 4 `surface-card-interactions` | framework | 8 | 13 | 7 |
+| 3 `compile-cards-from-oracle-text` | structural | 13 | 13 | 8 (checkpoint 1, slices A to E, closeout, archive: `b28904ef` to `ec6aacb2`) |
+| 4 `surface-card-interactions` | framework | 8 | 13 | 7 (plan refresh, slices A to E, archive: `6612655f` to `57fe5765`) |
 
-**Ratios.** Structural (entries 1, 2, 3 landed): 21 / 21 = 1.00; 4b 5, 5a 8, 13 5 unchanged; 4a stays 8 as the carrier being built, with its overrun risk recorded. Framework (one landed): 1.625 recorded, not applied. Mechanic: none.
+**Ratios (task 2.2).** Structural, entries 1, 2, and 3 landed: (5 + 3 + 13) / (5 + 3 + 13) = 1.00. Old to new after snapping to the Decision 8 scale: 4b 5 to 5, 5a 8 to 8, 13 5 to 5. The new entries enter at `report-engine-coverage` 8 and `add-mechanic-glossary` 13. 4a stays 8 in the roadmap as the carrier being built; its overrun risk is in Risks and its actual feeds checkpoint 3. Framework: one entry landed, ratio 13 / 8 = 1.625, recorded and not applied. Mechanic: none landed.
 
-**Estimates of the new entries.** `report-engine-coverage` 8 and `add-mechanic-glossary` 13, both structural and outside D2.
+**Mapping corrections (task 2.3).** None pending from entries 3 and 4 beyond the committed Steel Hellkite correction; entry 3's D5 comparison (Baleful Strix, Vampire Nighthawk) agreed. The Decision 14 step 3 corrections are applied to `scripts/rules-coverage/data/capability-taxonomy.json` (now 128 capabilities):
+- widened definitions: `cap.single-target-destroy-and-exile` (the controller's fixed life loss and the exiled creature's controller's power-based life gain), `cap.sweepers` (Fumigate's per-creature life gain), `cap.simple-activated-abilities` (the commanders' color-count life payment), and `cap.library-search-to-battlefield` (Fabled Passage's conditional untap);
+- boundary sentences: `cap.life-gain-and-loss-effects` and `cap.computed-amounts` (those riders and that cost stay with the present capabilities that name them), `cap.tap-untap-effects` (static artifact untap), `cap.turn-structure` (its hand-size discard must make the no-maximum-hand-size record behavioral, drop it from the metadata-only list, and replace the tripwire), and `cap.enters-tapped-lands` (land play);
+- new present capabilities `cap.land-play` (305, effort 0) and `cap.static-artifact-untap` (502.3, effort 0); both anchors are already declared by tests, so `AnchorCoverageTests` stays green;
+- new absent capability `cap.legend-rule` (704.5j, effort 1, no prerequisites), added to the sorted `requires` of the 64 Legendary staples and the 42 Legendary deck-map cards (none of them supported).
 
-**Mapping corrections.** Nothing pending from entries 3 and 4. This checkpoint adds the taxonomy corrections of Decision 14 step 3: widened definitions for `cap.single-target-destroy-and-exile`, `cap.sweepers`, and `cap.simple-activated-abilities`, with boundary sentences on `cap.life-gain-and-loss-effects`, `cap.computed-amounts`, and `cap.tap-untap-effects`; the new present `cap.static-artifact-untap` and `cap.land-play`; Fabled Passage's untap in `cap.library-search-to-battlefield`; the `cap.turn-structure` boundary sentence for hand size; and the new absent `cap.legend-rule`, named by the `supertype:Legendary` blocker and added to the maps' Legendary cards. Task 2.3 applies them and reruns `rank` and `deck`.
+`pin` re-pinned the taxonomy and both maps; `rank` and `deck` were each run twice and gave byte-identical outputs (`staple-coverage.json` `3b50eeba…`, `deck-milestones.json` `3525d7bc…`), and `check:rules-coverage` passes. The explicit local rules anchor check passes on the owner's 2026-11-06 edition (SHA-256 `d7cdcc11…7674`, 3,556 entries, 3,339 distinct numbers), so every anchor, including the new 305, 502.3, and 704.5j, exists in that edition.
 
-**Order of follow-ups not yet proposed.**
+**Rank moves (task 2.3).** Requiring `cap.legend-rule` on Legendary cards moves D7 greedy steps. In the rank-weighted run, which the roadmap uses: `cap.legend-rule` joins step 11 with `cap.trigger-system`, `cap.leaves-battlefield-triggers`, `cap.tokens`, `cap.object-identity`, and `cap.characteristic-model`; `cap.sacrifice-self-mana-cost` leaves that step for step 12; `cap.attack-taxes` moves from 18 to 9, `cap.library-manipulation` from 14 to 10, and `cap.enters-tapped-permanents` from 4 to 15 (its staple is Legendary). The staple count at 0 points stays 82 and all 300 staples are still reached. The other two runs move too: in the unweighted and the doubled-framework runs `cap.legend-rule` lands at step 10, and `cap.enters-tapped-permanents` moves from 2 to 12 and from 2 to 10; points to all 300 staples rise from 364 to 365 (doubled-framework 472 to 473). The deck-first order is unchanged; each deck's points to playable rise by 1 (Breed Lethality 233, Draconic Domination 242, Vampiric Bloodlust 269, Scions & Spellcraft 277). No roadmap entry moves, but the roadmap's cumulative Staples column now runs up to 2 high between entries 6 and 13: Timeless Lotus (otherwise ready at entry 6) and Muldrotha, the Gravetide (entry 10) now wait for entry 14; checkpoint 3 corrects the column. `cap.enters-tapped-permanents` is a hand placement (entry 6), `cap.library-manipulation` rides with pending decisions (entry 9), `cap.attack-taxes` is deferred outside each deck (entry 32), and `cap.sacrifice-self-mana-cost` stays with tokens (entry 12) because Treasure needs both.
+
+**Where `cap.legend-rule` lands.** Its ranked step's gain arrives only when the step's last member lands, which is `cap.trigger-system` in entry 14, `add-trigger-system`; every milestone deck needs it, and entry 14 is in M1 before Breed Lethality's finish. So `cap.legend-rule` joins entry 14 (effort 1, so entry 14 grows from 16 to 17 points). Legendary cards stay unsupported until then.
+
+**Order of follow-ups not yet proposed (task 2.4).** Decision 13's placement; nothing else moves.
 
 | Position | Change | Checkpoint |
 | --- | --- | --- |
@@ -378,11 +386,19 @@ Checkpoint 2. Drafted 2026-12-01 from the archived evidence of entries 3 and 4; 
 | next | 4b `cover-capability-ready-cards` | none |
 | next | 5 `route-effects-through-handlers` | none |
 | next | 5a `show-card-rules-overlay` | 4 |
-| then | 6 onward in roadmap order | carriers 8, 11, 14, 17, 20, 23, 24a, 27, 28a, 30a, 33, 36 unchanged |
+| then | 6 onward in roadmap order, with `cap.legend-rule` in entry 14 | carriers 8, 11, 14, 17, 20, 23, 24a, 27, 28a, 30a, 33, 36 unchanged, numbered one higher |
 
-Reasons: Decision 13.
+`add-mechanic-glossary`'s tasks still lead with checkpoint 3 (its task group 2, after plan approval), confirmed at `af0d126c`.
 
-**Carried items.** RevealAllowlist numbers and the Seed Refresh manifest step: closed in `0bfcef33`. 800.4a for borrowed permanents: carried to entry 21. CI time: measured at task 2.5 and after slice E. The 82 figure: restated at task 2.6 as 4b's target, with 4a's own expected staple count beside it.
+**Carried items (task 2.5).**
+- RevealAllowlist numbers and the rules-coverage Seed Refresh manifest step: closed by `0bfcef33`.
+- 800.4a for a permanent whose control passed to the losing player (`StateBasedActionTests.ALosingPlayerLeavesWithTheirObjectsStackItemsAndCombatAssignments`): carried to entry 21, `add-control-and-equipment`.
+- Entry 3's no-capability blockers: `supertype:Legendary` now names `cap.legend-rule` (slice A changes the blocker row); `mana_cost`, `subtype:Vehicle`, `card_type:Kindred`, and `subtype:Fortification` keep no capability; `card_type:Land` is resolved by `characteristic.land-card` in slice A.
+- CI time, local Release wall time at `af0d126c` (build excluded): the full backend run 409 s (5,996 tests, 5 skipped; the integration tests set the pace at 6 min 48 s, the rules tests 1 min 15 s), and `SupportManifestTests` alone 10 s (12 tests). `SupportManifestTests` is under the 120-second rule, so CI is unchanged.
+
+**The 82 figure (task 2.6).** 82 Covered staples is entry 4b's target, not 4a's. At the roadmap pin 46 of the 300 staples are supported (`scripts/rules-coverage/data/staple-support.json`), all 46 in the pinned 704 and none among the 13 cost-unpayable exceptions, so 4a's expected Covered staple count is 46 plus any staple gains the new productions add; closeout measures the actual Covered and Verified staple counts from the v2 manifest.
+
+**Checkpoint review (task 2.7).** An independent review lane checked the actuals, ratios, taxonomy corrections, maps, pins, outputs (rerunning `rank` and `deck` twice into scratch, byte-identical), rank and deck claims, order, carried items, and the 82 figure against the repository on 2026-12-01: no material findings. Its four minor notes (the 120-second sentence, the other two runs' moves, the cumulative Staples column, and staging only the checkpoint files) are folded in above.
 
 ## Resolved Questions
 
@@ -416,8 +432,20 @@ Task 1.3. Independent plan-review lane, run by the orchestrator on 2026-12-01; e
 | Cross-change | 3 | 5 | Metadata-only records stripped from every `effects` list and `capability` on objects and stack items; `Program.cs` and the decision record 0005 link in the write set; four main specs at archive; the model's file locations |
 | Closing verification | 0 | 1 | 2026-12-01: no material findings; `stack[].card.characteristics` named for the cast case |
 
-Plan review is closed with no further material feedback. The plan awaits the owner's approval (task 1.4).
+Plan review is closed with no further material feedback.
+
+**Owner approval (task 1.4).** On 2026-12-01 the owner approved the plan in their own words, "Approve, build 4a", with these defaults approved:
+
+1. The 13 pinned hybrid and Phyrexian cost cards lose support at the switch (Decision 1).
+2. Reliquary Tower and Thought Vessel stay supported through the closed metadata-only no-maximum-hand-size exception, with the 402.2 tripwire (Decision 6).
+3. The departure from area 10: no parser provenance in playtest session metadata (Non-Goals).
+4. The empty-diff reading: no card in the pinned 704 loses support or changes records except the 13, and newly supported cards are allowed after a reviewed sample and the catalog-wide diff (Decision 1).
+
+The rest of the plan (the placement and estimates of the two new entries, the taxonomy corrections, and the sample-review lane) was approved as written. The evidence and sample approval of task 8.2 is a separate owner gate.
 
 ## Implementation Evidence
 
-Not yet started.
+### Apply Preflight (Tasks 1.1 And 1.2)
+
+- **1.1** (2026-12-01, at `af0d126c`): `openspec validate switch-bundles-to-compiled-cards --strict` valid; `check:openspec`, `check:naming`, and `check:docs` pass.
+- **1.2**: entries 3 (`2026-11-30-compile-cards-from-oracle-text`) and 4 (`2026-12-01-surface-card-interactions`) are archived; `report-engine-coverage` and `add-mechanic-glossary` are proposed with no task ticked. Every MODIFIED block names an existing main-spec requirement (the two renamed ones by their old names). The last main-spec commit, `57fe5765`, is an ancestor of this change's proposal commit, and no main spec changed after it, so the deltas already carry the newest synced wording; each removed sentence in the block diffs is one this change replaces on purpose.

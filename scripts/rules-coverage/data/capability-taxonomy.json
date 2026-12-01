@@ -292,7 +292,7 @@
       "id": "cap.computed-amounts",
       "kind": "mechanic",
       "name": "Computed amounts",
-      "definition": "Amounts read from the game state rather than printed, such as a count of permanents or colors, an object's power, toughness, or mana value, or the size of the triggering event, for damage, draw, mana, power and toughness, counters, tokens, and costs. A life change by a counted amount stays with cap.life-gain-and-loss-effects.",
+      "definition": "Amounts read from the game state rather than printed, such as a count of permanents or colors, an object's power, toughness, or mana value, or the size of the triggering event, for damage, draw, mana, power and toughness, counters, tokens, and costs. A life change by a counted amount stays with cap.life-gain-and-loss-effects. The commanders' color-count life cost and the removal and sweeper life riders stay with cap.simple-activated-abilities, cap.single-target-destroy-and-exile, and cap.sweepers.",
       "rules": [
         "608.2h"
       ],
@@ -519,7 +519,7 @@
       "id": "cap.enters-tapped-lands",
       "kind": "mechanic",
       "name": "Enters-tapped lands",
-      "definition": "Lands that enter tapped always or unless a stated condition holds, including reveal and life-payment choices.",
+      "definition": "Lands that enter tapped always or unless a stated condition holds, including reveal and life-payment choices. Playing the land as the turn's land play belongs to cap.land-play.",
       "rules": [
         "305",
         "614.1c"
@@ -803,6 +803,18 @@
       "present": true
     },
     {
+      "id": "cap.land-play",
+      "kind": "mechanic",
+      "name": "Land play",
+      "definition": "Playing a land from hand as the turn's land play.",
+      "rules": [
+        "305"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
       "id": "cap.layer-system",
       "kind": "framework",
       "name": "Layer system",
@@ -832,6 +844,18 @@
         "cap.trigger-system"
       ],
       "effort": 3,
+      "present": false
+    },
+    {
+      "id": "cap.legend-rule",
+      "kind": "mechanic",
+      "name": "Legend rule",
+      "definition": "Keeping only one of a player's legendary permanents that share a name, as a state-based action.",
+      "rules": [
+        "704.5j"
+      ],
+      "prerequisites": [],
+      "effort": 1,
       "present": false
     },
     {
@@ -867,7 +891,7 @@
       "id": "cap.library-search-to-battlefield",
       "kind": "mechanic",
       "name": "Library search to battlefield",
-      "definition": "Searching the library for a basic land or a land of listed subtypes and putting it onto the battlefield, then shuffling.",
+      "definition": "Searching the library for a basic land or a land of listed subtypes and putting it onto the battlefield, then shuffling, including untapping the found land when the controller controls a stated number of lands.",
       "rules": [
         "401"
       ],
@@ -894,7 +918,7 @@
       "id": "cap.life-gain-and-loss-effects",
       "kind": "mechanic",
       "name": "Life gain and loss effects",
-      "definition": "Gaining life, and making a target player or each opponent lose life, by fixed or counted amounts.",
+      "definition": "Gaining life, and making a target player or each opponent lose life, by fixed or counted amounts. The fixed life loss and power-based life gain riders of single-target removal, Fumigate's per-creature life gain, and the commanders' color-count life cost stay with cap.single-target-destroy-and-exile, cap.sweepers, and cap.simple-activated-abilities.",
       "rules": [
         "119"
       ],
@@ -1409,7 +1433,7 @@
       "id": "cap.simple-activated-abilities",
       "kind": "mechanic",
       "name": "Simple activated abilities",
-      "definition": "Battlefield or hand abilities with tap, mana, life, sacrifice-self, or discard-self costs that draw, scry 1, search for a land, or untap a target artifact.",
+      "definition": "Battlefield or hand abilities with tap, mana, life, sacrifice-self, or discard-self costs, including a life payment equal to the number of colors in the controller's commanders' color identity, that draw, scry 1, search for a land, or untap a target artifact.",
       "rules": [
         "602"
       ],
@@ -1433,7 +1457,7 @@
       "id": "cap.single-target-destroy-and-exile",
       "kind": "mechanic",
       "name": "Single-target destroy and exile",
-      "definition": "Destroying a target creature or artifact, enchantment, or planeswalker, or exiling a target creature or nonland permanent.",
+      "definition": "Destroying a target creature or artifact, enchantment, or planeswalker, or exiling a target creature or nonland permanent, including the riders printed with them: a fixed life loss for the spell's controller, and life gain for the exiled creature's controller equal to its power.",
       "rules": [
         "701"
       ],
@@ -1498,6 +1522,18 @@
       "present": false
     },
     {
+      "id": "cap.static-artifact-untap",
+      "kind": "mechanic",
+      "name": "Static artifact untap",
+      "definition": "Untapping all artifacts the controller controls during each other player's untap step.",
+      "rules": [
+        "502.3"
+      ],
+      "prerequisites": [],
+      "effort": 0,
+      "present": true
+    },
+    {
       "id": "cap.station",
       "kind": "mechanic",
       "name": "Station",
@@ -1518,7 +1554,7 @@
       "id": "cap.sweepers",
       "kind": "mechanic",
       "name": "Sweepers",
-      "definition": "Destroying all creatures or all unenchanted creatures, or damaging each creature by the creature count.",
+      "definition": "Destroying all creatures or all unenchanted creatures, including Fumigate's life gain for each creature destroyed, or damaging each creature by the creature count.",
       "rules": [
         "701"
       ],
@@ -1530,7 +1566,7 @@
       "id": "cap.tap-untap-effects",
       "kind": "mechanic",
       "name": "Tap and untap effects",
-      "definition": "Effects that tap or untap permanents, by target, chosen up to a count, or over a set, and effects that keep a permanent from untapping during its controller's next untap step.",
+      "definition": "Effects that tap or untap permanents, by target, chosen up to a count, or over a set, and effects that keep a permanent from untapping during its controller's next untap step. Untapping all of a controller's artifacts during each other player's untap step belongs to cap.static-artifact-untap.",
       "rules": [
         "502.3",
         "701.26"
@@ -1643,7 +1679,7 @@
       "id": "cap.turn-structure",
       "kind": "framework",
       "name": "Full turn structure",
-      "definition": "Every step of the turn modeled: untap, the combat steps with priority, end of combat, and the cleanup step with hand-size discard and marked-damage removal. It marks when the turn ends; ending each effect's duration belongs to cap.layer-system.",
+      "definition": "Every step of the turn modeled: untap, the combat steps with priority, end of combat, and the cleanup step with hand-size discard and marked-damage removal. It marks when the turn ends; ending each effect's duration belongs to cap.layer-system. When it lands the cleanup step's hand-size discard, it must make the no-maximum-hand-size record behavioral, remove that record from the compiler's metadata-only list, and replace the hand-size tripwire test.",
       "rules": [
         "500",
         "502",
