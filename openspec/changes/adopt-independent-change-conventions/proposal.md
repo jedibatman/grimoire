@@ -4,7 +4,7 @@ The owner wants to run several changes at once, each in its own Claude session a
 
 The fix is the same one the backend already uses for diagnostic events (`DiagnosticEvents.<Feature>.cs` partials) and feature modules (`IFeatureModule`, discovered by reflection): each feature adds its own file and a small collector discovers it. With that in place, two changes touch the same file only when their work truly overlaps, and a machine-checked write set catches that at claim time instead of at merge time.
 
-**Status: drafted 2026-12-01; plan review closed after five rounds with no further material feedback (design, Plan Review Evidence). Awaiting the Repository Owner's approval, slice A sharing exception, and trunk decision. No implementation has started.**
+**Status: drafted 2026-12-01; plan review closed after five rounds with no further material feedback (design, Plan Review Evidence). Trunk decided: `main`. Awaiting the Repository Owner's approval and the slice A sharing exception. No implementation has started.**
 
 ## What Changes
 
@@ -15,7 +15,7 @@ The fix is the same one the backend already uses for diagnostic events (`Diagnos
 - **One validation at a time.** `pnpm validate` takes a lock shared by all worktrees, because they share the `grimoire-validate` stack.
 - **Generated contracts are regenerated, never merged.** `.gitattributes` marks the two OpenAPI documents and `schema.ts` with Git's built-in `binary` merge driver, so a two-sided change always stops as a conflict without merge markers. One root command, `pnpm contract:regenerate`, rebuilds all three.
 - **Per-consumer Catalog contracts (recommendation).** New consumers of Catalog get their own contract file and their own `Internal/<Consumer>Support/**` area that registers itself through a Catalog-internal interface `CatalogModule` discovers, so Catalog keeps one `IFeatureModule`. Existing contracts are not refactored.
-- **Branch flow.** A new guide, `docs/development/parallel-changes.md`, documents: propose on the trunk, claim with `pnpm change:claim`, build on a short-lived `change/<name>/<part>` branch in its own worktree, merge back after `pnpm validate`, archive on the trunk, and keep branches until the owner retires them. It recommends one trunk (`main`) and pushing it to `origin` so GitHub CI referees merges; both need the owner's explicit approval and neither is taken by this change.
+- **Branch flow.** A new guide, `docs/development/parallel-changes.md`, documents: propose on the trunk, claim with `pnpm change:claim`, build on a short-lived `change/<name>/<part>` branch in its own worktree, merge back after `pnpm validate`, archive on the trunk, and keep branches until the owner retires them. The one trunk is `main` (the owner's decision, 2026-12-01). It recommends pushing it to `origin` so GitHub CI referees merges; that needs the owner's explicit approval and is not taken by this change.
 
 No product behavior, route, schema, data, identity, or dependency changes.
 

@@ -173,7 +173,7 @@ The guide `docs/development/parallel-changes.md` (new, so the shared development
 
 **One validate-profile command at a time.** Every stack command that acts on the `validate` profile except `status` and `logs` (so `validate`, `validate-lane`, `restart-gates`, `start`, `stop`, `reset`, `verify`, `catalog-bootstrap`, and the one-shot commands with `--profile validate`) takes one exclusive lock: a directory under the repository's common Git directory (shared by all worktrees) holding the holder's process id, worktree, and a random token. The holder passes the token to its children through `childEnvironment()`, so `validate`'s spawned `validate-lane` children proceed under its lock. Any command without the token refuses with the holder's worktree and process, even in the same worktree. Each process working under the lock registers its process id in the lock directory, and the lock is reclaimed only when the holder and every registered process are gone, so an orphaned `validate-lane` child keeps it held; `runLane` also stops its children when the parent exits. This is a small wrapper in `main()` of `scripts/stack/stack.mjs`, added in slice A as a shared edit, so slice A runs the full `pnpm validate` and records a refused second run.
 
-**Trunk.** Recommend `main` as the only trunk: fast-forward `main` to `migrate/bootstrap-slice-4` (a strict fast-forward today), switch the main checkout to `main` (because `change:claim` runs where the trunk is checked out), and stop committing to `migrate/bootstrap-slice-4`. CI already triggers on `main`. If the owner keeps `migrate/bootstrap-slice-4`, CI's push trigger must name it. Slice A cannot start until the owner decides, because the trunk is the default base of the diff check and the branch `change:claim` requires (task 1.3).
+**Trunk.** `main` is the only trunk (the Repository Owner's decision, 2026-12-01): fast-forward `main` to `migrate/bootstrap-slice-4` (a strict fast-forward today), switch the main checkout to `main` (because `change:claim` runs where the trunk is checked out), and stop committing to `migrate/bootstrap-slice-4`. CI already triggers on `main`. Slice A cannot start until `main` has been fast-forwarded and the main checkout switched (task 1.3), because the trunk is the default base of the diff check and the branch `change:claim` requires.
 
 **Remote.** Recommend pushing the trunk to `origin` so GitHub CI checks every merge, after a scan of the history for local paths and secrets. That is an owner step (task 8.1); this change does not push.
 
@@ -229,7 +229,8 @@ Slice A is built on `change/adopt-independent-change-conventions/a`, cut from th
 
 ## Open Questions
 
-- The trunk name and pushing to `origin` are the owner's (Decision 9, tasks 1.3 and 8.1).
+- **Trunk: decided.** The Repository Owner chose `main` on 2026-12-01. The trunk constant is `main`, and task 1.3's fast-forward and checkout switch are still to be done.
+- Pushing to `origin` remains the owner's (Decision 9, task 8.1).
 
 ## Plan Review Evidence
 
