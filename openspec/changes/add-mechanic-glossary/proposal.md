@@ -17,6 +17,8 @@ On 2026-12-01 the owner accepted showing the Comprehensive Rules text in this pe
 - only signed-in users see it, in the browser.
 
 **Status: drafted 2026-12-01; plan review closed with no further material feedback (three rounds, a final cross-change review, and a closing verification, recorded in the design); awaiting the Repository Owner's approval.** Roadmap order (4a design Decision 13) is:
+
+**Sequencing note (2026-12-01):** the Repository Owner approved `add-collection-import` to be applied and archived before 4a's slice A starts (that change's design Decision 15). It overlaps this change's write set only in shared files (`Features/Catalog/**`, `tests/**`, `src/frontend/**`, OpenAPI, the stack script, and docs). Rebase onto it, and regenerate generated contracts rather than merging them by hand.
 1. `switch-bundles-to-compiled-cards` (4a);
 2. `report-engine-coverage`;
 3. this change, which carries checkpoint 3;
