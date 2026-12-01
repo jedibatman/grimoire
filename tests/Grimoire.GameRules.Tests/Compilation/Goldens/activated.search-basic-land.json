@@ -1,0 +1,477 @@
+{
+  "rule": "activated.search-basic-land",
+  "cases": [
+    {
+      "source": "0c85b8f7-0bd0-4680-9ec5-d4b110460a54",
+      "name": "Fabled Passage",
+      "typeLine": "Land",
+      "text": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands, untap that land.",
+      "expected": {
+        "node": {
+          "rule": "activated.search-basic-land",
+          "kind": "activated",
+          "variant": 2,
+          "span": {
+            "start": 0,
+            "end": 175
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "Sacrifice",
+                  "start": 5,
+                  "end": 14
+                },
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 15,
+                  "end": 19
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 20,
+                  "end": 24
+                }
+              ],
+              "values": [
+                "tap",
+                "sacrifice"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "four",
+                  "start": 139,
+                  "end": 143
+                }
+              ],
+              "values": [
+                "4"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": true,
+                "sacrificeSelf": true,
+                "discardSelf": false,
+                "mana": null,
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "search_library_to_battlefield",
+                  "selector": {
+                    "type": "basic_land",
+                    "landSubtypes": []
+                  },
+                  "entersTapped": true,
+                  "shuffle": true,
+                  "untapIf": {
+                    "type": "controller_controls_lands",
+                    "minLands": 4
+                  }
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "1bd3e453-aa21-4ee6-95c2-d6d920ee8e7a",
+      "name": "Terramorphic Expanse",
+      "typeLine": "Land",
+      "text": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+      "expected": {
+        "node": {
+          "rule": "activated.search-basic-land",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 118
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "Sacrifice",
+                  "start": 5,
+                  "end": 14
+                },
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 15,
+                  "end": 19
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 20,
+                  "end": 24
+                }
+              ],
+              "values": [
+                "tap",
+                "sacrifice"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": true,
+                "sacrificeSelf": true,
+                "discardSelf": false,
+                "mana": null,
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "search_library_to_battlefield",
+                  "selector": {
+                    "type": "basic_land",
+                    "landSubtypes": []
+                  },
+                  "entersTapped": true,
+                  "shuffle": true,
+                  "untapIf": null
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "a75445d3-1303-4bb5-89ad-26ea93fecd48",
+      "name": "Evolving Wilds",
+      "typeLine": "Land",
+      "text": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+      "expected": {
+        "node": {
+          "rule": "activated.search-basic-land",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 118
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "Sacrifice",
+                  "start": 5,
+                  "end": 14
+                },
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 15,
+                  "end": 19
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 20,
+                  "end": 24
+                }
+              ],
+              "values": [
+                "tap",
+                "sacrifice"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": true,
+                "sacrificeSelf": true,
+                "discardSelf": false,
+                "mana": null,
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "search_library_to_battlefield",
+                  "selector": {
+                    "type": "basic_land",
+                    "landSubtypes": []
+                  },
+                  "entersTapped": true,
+                  "shuffle": true,
+                  "untapIf": null
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "e3afc704-220f-498f-9eaa-0821b17dc24c",
+      "name": "Sakura-Tribe Elder",
+      "typeLine": "Creature — Snake Shaman",
+      "text": "Sacrifice this creature: Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+      "expected": {
+        "node": {
+          "rule": "activated.search-basic-land",
+          "kind": "activated",
+          "variant": 1,
+          "span": {
+            "start": 0,
+            "end": 124
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "Sacrifice",
+                  "start": 0,
+                  "end": 9
+                },
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 10,
+                  "end": 14
+                },
+                {
+                  "class": "word",
+                  "text": "creature",
+                  "start": 15,
+                  "end": 23
+                }
+              ],
+              "values": [
+                "sacrifice"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": false,
+                "sacrificeSelf": true,
+                "discardSelf": false,
+                "mana": null,
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "search_library_to_battlefield",
+                  "selector": {
+                    "type": "basic_land",
+                    "landSubtypes": []
+                  },
+                  "entersTapped": true,
+                  "shuffle": true,
+                  "untapIf": null
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "31f15274-301b-47c5-ba19-0ced04520878",
+      "name": "Wayfarer's Bauble",
+      "typeLine": "Artifact",
+      "text": "{2}, {T}, Sacrifice this artifact: Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+      "expected": {
+        "node": {
+          "rule": "activated.search-basic-land",
+          "kind": "activated",
+          "variant": 1,
+          "span": {
+            "start": 0,
+            "end": 134
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{2}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 5,
+                  "end": 8
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 8,
+                  "end": 9
+                },
+                {
+                  "class": "word",
+                  "text": "Sacrifice",
+                  "start": 10,
+                  "end": 19
+                },
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 20,
+                  "end": 24
+                },
+                {
+                  "class": "word",
+                  "text": "artifact",
+                  "start": 25,
+                  "end": 33
+                }
+              ],
+              "values": [
+                "mana:{2}",
+                "tap",
+                "sacrifice"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": true,
+                "sacrificeSelf": true,
+                "discardSelf": false,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 2
+                },
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "search_library_to_battlefield",
+                  "selector": {
+                    "type": "basic_land",
+                    "landSubtypes": []
+                  },
+                  "entersTapped": true,
+                  "shuffle": true,
+                  "untapIf": null
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Expanse",
+      "typeLine": "Land",
+      "text": "{T}, Sacrifice this land: Search your library for a basic land card, put it into your hand, then shuffle.",
+      "expected": "rejected"
+    }
+  ]
+}

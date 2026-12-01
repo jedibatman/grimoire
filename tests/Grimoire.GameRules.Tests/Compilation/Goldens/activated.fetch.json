@@ -1,0 +1,558 @@
+{
+  "rule": "activated.fetch",
+  "cases": [
+    {
+      "source": "f3c7af78-a77d-4134-82a2-a5ce84285a84",
+      "name": "Flooded Strand",
+      "typeLine": "Land",
+      "text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Plains or Island card, put it onto the battlefield, then shuffle.",
+      "expected": {
+        "node": {
+          "rule": "activated.fetch",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 129
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "Pay",
+                  "start": 5,
+                  "end": 8
+                },
+                {
+                  "class": "number",
+                  "text": "1",
+                  "start": 9,
+                  "end": 10
+                },
+                {
+                  "class": "word",
+                  "text": "life",
+                  "start": 11,
+                  "end": 15
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 15,
+                  "end": 16
+                },
+                {
+                  "class": "word",
+                  "text": "Sacrifice",
+                  "start": 17,
+                  "end": 26
+                },
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 27,
+                  "end": 31
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 32,
+                  "end": 36
+                }
+              ],
+              "values": [
+                "tap",
+                "life:1",
+                "sacrifice"
+              ]
+            },
+            {
+              "slot": "land_subtypes",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 62,
+                  "end": 63
+                },
+                {
+                  "class": "word",
+                  "text": "Plains",
+                  "start": 64,
+                  "end": 70
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 71,
+                  "end": 73
+                },
+                {
+                  "class": "word",
+                  "text": "Island",
+                  "start": 74,
+                  "end": 80
+                }
+              ],
+              "values": [
+                "Plains",
+                "Island"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": true,
+                "sacrificeSelf": true,
+                "discardSelf": false,
+                "mana": null,
+                "life": 1,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "search_library_to_battlefield",
+                  "selector": {
+                    "type": "land_subtype",
+                    "landSubtypes": [
+                      "Plains",
+                      "Island"
+                    ]
+                  },
+                  "entersTapped": false,
+                  "shuffle": true,
+                  "untapIf": null
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "67d60b24-d429-4ded-90d9-06e49f28c396",
+      "name": "Verdant Catacombs",
+      "typeLine": "Land",
+      "text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Swamp or Forest card, put it onto the battlefield, then shuffle.",
+      "expected": {
+        "node": {
+          "rule": "activated.fetch",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 128
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "Pay",
+                  "start": 5,
+                  "end": 8
+                },
+                {
+                  "class": "number",
+                  "text": "1",
+                  "start": 9,
+                  "end": 10
+                },
+                {
+                  "class": "word",
+                  "text": "life",
+                  "start": 11,
+                  "end": 15
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 15,
+                  "end": 16
+                },
+                {
+                  "class": "word",
+                  "text": "Sacrifice",
+                  "start": 17,
+                  "end": 26
+                },
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 27,
+                  "end": 31
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 32,
+                  "end": 36
+                }
+              ],
+              "values": [
+                "tap",
+                "life:1",
+                "sacrifice"
+              ]
+            },
+            {
+              "slot": "land_subtypes",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 62,
+                  "end": 63
+                },
+                {
+                  "class": "word",
+                  "text": "Swamp",
+                  "start": 64,
+                  "end": 69
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 70,
+                  "end": 72
+                },
+                {
+                  "class": "word",
+                  "text": "Forest",
+                  "start": 73,
+                  "end": 79
+                }
+              ],
+              "values": [
+                "Swamp",
+                "Forest"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": true,
+                "sacrificeSelf": true,
+                "discardSelf": false,
+                "mana": null,
+                "life": 1,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "search_library_to_battlefield",
+                  "selector": {
+                    "type": "land_subtype",
+                    "landSubtypes": [
+                      "Swamp",
+                      "Forest"
+                    ]
+                  },
+                  "entersTapped": false,
+                  "shuffle": true,
+                  "untapIf": null
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "0b7393aa-d563-45bc-9946-8e7d1729d498",
+      "name": "Mountain Valley",
+      "typeLine": "Land",
+      "text": "{T}, Sacrifice this land: Search your library for a Mountain or Forest card, put it onto the battlefield, then shuffle.",
+      "expected": {
+        "node": {
+          "rule": "activated.fetch",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 119
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "Sacrifice",
+                  "start": 5,
+                  "end": 14
+                },
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 15,
+                  "end": 19
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 20,
+                  "end": 24
+                }
+              ],
+              "values": [
+                "tap",
+                "sacrifice"
+              ]
+            },
+            {
+              "slot": "land_subtypes",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 50,
+                  "end": 51
+                },
+                {
+                  "class": "word",
+                  "text": "Mountain",
+                  "start": 52,
+                  "end": 60
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 61,
+                  "end": 63
+                },
+                {
+                  "class": "word",
+                  "text": "Forest",
+                  "start": 64,
+                  "end": 70
+                }
+              ],
+              "values": [
+                "Mountain",
+                "Forest"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": true,
+                "sacrificeSelf": true,
+                "discardSelf": false,
+                "mana": null,
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "search_library_to_battlefield",
+                  "selector": {
+                    "type": "land_subtype",
+                    "landSubtypes": [
+                      "Mountain",
+                      "Forest"
+                    ]
+                  },
+                  "entersTapped": false,
+                  "shuffle": true,
+                  "untapIf": null
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "8709b5b1-ef9e-45b2-bf4f-ef4c4d613dcd",
+      "name": "Rocky Tar Pit",
+      "typeLine": "Land",
+      "text": "{T}, Sacrifice this land: Search your library for a Swamp or Mountain card, put it onto the battlefield, then shuffle.",
+      "expected": {
+        "node": {
+          "rule": "activated.fetch",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 118
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "Sacrifice",
+                  "start": 5,
+                  "end": 14
+                },
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 15,
+                  "end": 19
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 20,
+                  "end": 24
+                }
+              ],
+              "values": [
+                "tap",
+                "sacrifice"
+              ]
+            },
+            {
+              "slot": "land_subtypes",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 50,
+                  "end": 51
+                },
+                {
+                  "class": "word",
+                  "text": "Swamp",
+                  "start": 52,
+                  "end": 57
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 58,
+                  "end": 60
+                },
+                {
+                  "class": "word",
+                  "text": "Mountain",
+                  "start": 61,
+                  "end": 69
+                }
+              ],
+              "values": [
+                "Swamp",
+                "Mountain"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": true,
+                "sacrificeSelf": true,
+                "discardSelf": false,
+                "mana": null,
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "search_library_to_battlefield",
+                  "selector": {
+                    "type": "land_subtype",
+                    "landSubtypes": [
+                      "Swamp",
+                      "Mountain"
+                    ]
+                  },
+                  "entersTapped": false,
+                  "shuffle": true,
+                  "untapIf": null
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "032b8a0d-491a-4a12-ab9f-689010054d5b",
+      "name": "Prismatic Vista",
+      "typeLine": "Land",
+      "text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield, then shuffle.",
+      "expected": "rejected"
+    }
+  ]
+}

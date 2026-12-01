@@ -1,0 +1,239 @@
+{
+  "rule": "activated.untap-artifact",
+  "cases": [
+    {
+      "source": "09aeea91-b1dc-443f-a509-4758f052c0a7",
+      "name": "Voltaic Key",
+      "typeLine": "Artifact",
+      "text": "{1}, {T}: Untap target artifact.",
+      "expected": {
+        "node": {
+          "rule": "activated.untap-artifact",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 32
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{1}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 5,
+                  "end": 8
+                }
+              ],
+              "values": [
+                "mana:{1}",
+                "tap"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": true,
+                "sacrificeSelf": false,
+                "discardSelf": false,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 1
+                },
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "untap",
+                  "target": "artifact"
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "d6e78c6a-7555-4818-8054-1cdc0fca92e6",
+      "name": "Filigree Sages",
+      "typeLine": "Artifact Creature — Vedalken Wizard",
+      "text": "{2}{U}: Untap target artifact.",
+      "expected": {
+        "node": {
+          "rule": "activated.untap-artifact",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 30
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{2}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "symbol",
+                  "text": "{U}",
+                  "start": 3,
+                  "end": 6
+                }
+              ],
+              "values": [
+                "mana:{2}{U}"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": false,
+                "sacrificeSelf": false,
+                "discardSelf": false,
+                "mana": {
+                  "white": 0,
+                  "blue": 1,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 2
+                },
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "untap",
+                  "target": "artifact"
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "d8a552ca-2c7b-410e-bd7e-1bb81465277a",
+      "name": "Galvanic Key",
+      "typeLine": "Artifact",
+      "text": "{3}, {T}: Untap target artifact.",
+      "expected": {
+        "node": {
+          "rule": "activated.untap-artifact",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 32
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{3}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 5,
+                  "end": 8
+                }
+              ],
+              "values": [
+                "mana:{3}",
+                "tap"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": true,
+                "sacrificeSelf": false,
+                "discardSelf": false,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 3
+                },
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "untap",
+                  "target": "artifact"
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Key",
+      "typeLine": "Artifact",
+      "text": "{1}, {T}: Untap target creature.",
+      "expected": "rejected"
+    }
+  ]
+}

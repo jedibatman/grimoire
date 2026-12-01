@@ -1,0 +1,204 @@
+{
+  "rule": "static.enters-tapped-unless-basic-lands",
+  "cases": [
+    {
+      "source": "cd2c90ac-2b04-461c-92f3-939871b6b6a3",
+      "name": "Sunken Hollow",
+      "typeLine": "Land — Island Swamp",
+      "text": "This land enters tapped unless you control two or more basic lands.",
+      "expected": {
+        "node": {
+          "rule": "static.enters-tapped-unless-basic-lands",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 67
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "This",
+                  "start": 0,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 5,
+                  "end": 9
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "two",
+                  "start": 43,
+                  "end": 46
+                }
+              ],
+              "values": [
+                "2"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "enters_tapped_unless_controller_controls_basic_lands",
+              "minLands": 2
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "0070db93-142b-4d04-afd3-836792dc134b",
+      "name": "Sodden Verdure",
+      "typeLine": "Land — Forest Island",
+      "text": "This land enters tapped unless you control two or more basic lands.",
+      "expected": {
+        "node": {
+          "rule": "static.enters-tapped-unless-basic-lands",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 67
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "This",
+                  "start": 0,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 5,
+                  "end": 9
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "two",
+                  "start": 43,
+                  "end": 46
+                }
+              ],
+              "values": [
+                "2"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "enters_tapped_unless_controller_controls_basic_lands",
+              "minLands": 2
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "5330e24a-8568-446e-840a-594cd08bd1bc",
+      "name": "Prairie Stream",
+      "typeLine": "Land — Plains Island",
+      "text": "This land enters tapped unless you control two or more basic lands.",
+      "expected": {
+        "node": {
+          "rule": "static.enters-tapped-unless-basic-lands",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 67
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "This",
+                  "start": 0,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 5,
+                  "end": 9
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "two",
+                  "start": 43,
+                  "end": 46
+                }
+              ],
+              "values": [
+                "2"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "enters_tapped_unless_controller_controls_basic_lands",
+              "minLands": 2
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Steppe",
+      "typeLine": "Land",
+      "text": "This land enters tapped unless you control two or more basic Plains.",
+      "expected": "rejected"
+    }
+  ]
+}

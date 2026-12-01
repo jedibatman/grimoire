@@ -33,11 +33,37 @@ public sealed class OracleGrammarTests
     public void TheGrammarHasItsProductionsRulesAndADistinctKeywordTable()
     {
         Assert.Equal(
-            [OracleGrammar.KeywordList, OracleGrammar.EnchantCreature, OracleGrammar.EnchantedCreatureModifier, OracleGrammar.SelfEntersDraw],
+            [
+                OracleGrammar.KeywordList,
+                OracleGrammar.EnchantCreature,
+                OracleGrammar.EnchantedCreatureModifier,
+                OracleGrammar.SelfEntersDraw,
+                OracleGrammar.ActivatedMana,
+                OracleGrammar.ActivatedManaLandCount,
+                OracleGrammar.ActivatedManaSelfDamage,
+                OracleGrammar.ActivatedDraw,
+                OracleGrammar.ActivatedScry,
+                OracleGrammar.ActivatedSearchBasicLand,
+                OracleGrammar.ActivatedFetch,
+                OracleGrammar.ActivatedUntapArtifact,
+                OracleGrammar.KeywordCycling,
+                OracleGrammar.SelfEntersScry,
+                OracleGrammar.SelfEntersExileGraveyard,
+                OracleGrammar.EntersTapped,
+                OracleGrammar.EntersTappedUnlessControlSubtype,
+                OracleGrammar.EntersTappedUnlessBasicLands,
+                OracleGrammar.EntersTappedUnlessOtherLands,
+                OracleGrammar.EntersTappedUnlessOpponentsLands,
+                OracleGrammar.EntersPayLifeOrTapped,
+                OracleGrammar.EntersRevealOrTapped,
+                OracleGrammar.NoMaximumHandSize,
+                OracleGrammar.CostReduction,
+                OracleGrammar.UntapArtifactsEachUntap,
+            ],
             Starter.Productions.Select(static rule => rule.Id));
         Assert.All(Starter.Productions, static rule => Assert.True(rule.IsProduction));
         Assert.Equal(
-            [OracleGrammar.CreatureStats, OracleGrammar.BasicLandMana, OracleGrammar.PermanentCard, OracleGrammar.LandCard],
+            [OracleGrammar.CreatureStats, OracleGrammar.BasicLandMana, OracleGrammar.PermanentCard, OracleGrammar.LandCard, OracleGrammar.LandTypeMana],
             Starter.CharacteristicRules.Select(static rule => rule.Id));
         Assert.All(Starter.CharacteristicRules, static rule => Assert.False(rule.IsProduction));
         Assert.Equal(Starter.Keywords.Length, Starter.Keywords.Select(static keyword => keyword.Name).Distinct(StringComparer.Ordinal).Count());
@@ -50,8 +76,9 @@ public sealed class OracleGrammarTests
             Starter.Keywords.Where(static keyword => keyword.Lowerable && keyword.Lowering != OracleKeywordLowering.KeywordAbility).Select(static keyword => (keyword.Name, keyword.Lowering)));
         Assert.All(Starter.Keywords.Where(static keyword => keyword.Name != "partner"), static keyword => Assert.NotEmpty(keyword.Capabilities));
         Assert.Empty(Starter.Keywords.Single(static keyword => keyword.Name == "partner").Capabilities);
-        Assert.Equal(["Enchant"], Starter.Rule(OracleGrammar.EnchantCreature)!.KeywordFacts);
-        Assert.All(Starter.Productions.Where(static rule => rule.Id != OracleGrammar.EnchantCreature), static rule => Assert.Empty(rule.KeywordFacts));
+        Assert.Equal(
+            [(OracleGrammar.EnchantCreature, "Enchant"), (OracleGrammar.ActivatedScry, "Scry"), (OracleGrammar.KeywordCycling, "Cycling"), (OracleGrammar.SelfEntersScry, "Scry")],
+            Starter.Productions.SelectMany(static rule => rule.KeywordFacts.Select(fact => (rule.Id, fact))));
         Assert.Equal(OracleGrammar.LegendRule, Starter.Blockers.Single(static blocker => blocker.Detail == OracleGrammar.LegendaryDetail).Capability);
         Assert.Contains(Starter.Blockers, static blocker => blocker.Detail == OracleGrammar.CardShapeDetail && blocker.Capability is null);
         Assert.Equal("oracle-parser-2", OracleGrammar.ParserVersion);

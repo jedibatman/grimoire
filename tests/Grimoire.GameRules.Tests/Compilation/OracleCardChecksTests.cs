@@ -137,12 +137,27 @@ public sealed class OracleCardChecksTests
     [InlineData("Land Creature — Forest Dryad", "")]
     [InlineData("Enchantment Land — Urza's Saga", "")]
     [InlineData("Land", "{1}")]
-    [InlineData("Land — Plains Island", "")]
-    public void TheLandCardRuleDoesNotClaimABasicAnotherCardTypeAManaCostOrABasicLandType(string typeLine, string manaCost)
+    public void TheLandCardRuleDoesNotClaimABasicAnotherCardTypeOrAManaCost(string typeLine, string manaCost)
     {
         var card = OracleCompiler.Compile(Card("Test Land", typeLine, "") with { PayloadManaCost = manaCost, Power = null, Toughness = null });
 
         Assert.DoesNotContain(card.Rules, static rule => rule.Rule == OracleGrammar.LandCard);
+    }
+
+    [Fact]
+    public void ATypedLandTapsForEachBasicLandTypeInTypeLineOrder()
+    {
+        var dual = OracleCompiler.Compile(Card("Test Dual", "Land — Plains Island", "") with { PayloadManaCost = "", Power = null, Toughness = null });
+        var forest = OracleCompiler.Compile(Card("Test Grove", "Land — Forest", "") with { PayloadManaCost = "", Power = null, Toughness = null });
+        var printed = OracleCompiler.Compile(Card("Test Pool", "Land — Plains Island", "{T}: Add {C}.") with { PayloadManaCost = "", Power = null, Toughness = null });
+
+        Assert.Equal(CompilationOutcome.Complete, dual.Outcome);
+        Assert.Equal([OracleGrammar.LandCard, OracleGrammar.LandTypeMana], dual.Rules.Select(static rule => rule.Rule));
+        Assert.Equal(Encoded<CapabilityAbility>([ProviderSupport.TapFor(ProviderSupport.ChoiceOf("W", "U"))]), Encoded(dual.Capability!.Abilities));
+        Assert.Equal(Encoded<CapabilityAbility>([ProviderSupport.TapFor(ProviderSupport.Mana("G"))]), Encoded(forest.Capability!.Abilities));
+        Assert.Equal(
+            Encoded<CapabilityAbility>([ProviderSupport.TapFor(ProviderSupport.ChoiceOf("W", "U")), ProviderSupport.TapFor(ProviderSupport.Mana("C"))]),
+            Encoded(printed.Capability!.Abilities));
     }
 
     [Fact]
@@ -342,10 +357,10 @@ public sealed class OracleCardChecksTests
             [
                 new CompilationReason(CompilationReasons.CharacteristicNotModeled, 0, null, null, OracleGrammar.CardShapeDetail),
                 new CompilationReason(CompilationReasons.CharacteristicNotModeled, 0, null, null, "card_type:Land"),
-                new CompilationReason(CompilationReasons.UnmappedSpan, 0, new OracleSpan(0, 13), null, null),
             ],
             wrongColor.Reasons);
         Assert.Empty(wrongColor.Rules);
+        Assert.Equal(OracleGrammar.ActivatedMana, Assert.Single(Assert.Single(wrongColor.Faces).Nodes).Rule);
     }
 
     [Fact]

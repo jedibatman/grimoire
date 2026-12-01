@@ -3,6 +3,7 @@ using System.Globalization;
 using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Capabilities;
 using Grimoire.GameRules.Capabilities.Providers;
+using Grimoire.GameRules.Engine;
 using Grimoire.GameRules.Snapshots;
 
 namespace Grimoire.GameRules.Compilation;
@@ -200,6 +201,13 @@ internal static class OracleCompiler
                 case OracleLoweringKind.LandCard when OracleCharacteristics.LandCardApplies(snapshot):
                     rules.Add(new OracleRuleApplication(rule.Id, [], []));
                     break;
+                case OracleLoweringKind.LandTypeMana when OracleCharacteristics.LandTypeManaApplies(snapshot):
+                    var colors = OracleCharacteristics.LandTypeColors(snapshot);
+                    rules.Add(new OracleRuleApplication(
+                        rule.Id,
+                        [ProviderSupport.TapFor(colors is [var color] ? ProviderSupport.Mana(color) : ProviderSupport.ChoiceOf(colors))],
+                        []));
+                    break;
             }
         }
 
@@ -339,11 +347,235 @@ internal static class OracleCompiler
                         new DrawCardsEffect(long.Parse(Slot(slots, OracleSlotKind.CardCount).Values[0], CultureInfo.InvariantCulture), false, "controller", null)),
                 ],
                 []),
-            OracleLoweringKind.CreatureCharacteristics or OracleLoweringKind.BasicLandMana or OracleLoweringKind.PermanentCard or OracleLoweringKind.LandCard =>
+            OracleLoweringKind.ActivatedMana => LowerMana(match, span, null, []),
+            OracleLoweringKind.ActivatedManaLandCount => Amount(slots) is { } lands
+                ? LowerMana(match, span, new LandCountCondition(lands), [])
+                : NotLowerable(match, span, [OracleGrammar.XCosts]),
+            OracleLoweringKind.ActivatedManaSelfDamage => LowerMana(match, span, null, [new DamageEffect(1, null, "controller")]),
+            OracleLoweringKind.ActivatedDraw => LowerActivated(match, span, new DrawCardsEffect(Count(slots), false, "controller", null)),
+            OracleLoweringKind.ActivatedScry => LowerActivated(match, span, new ScryEffect(1)),
+            OracleLoweringKind.ActivatedSearchBasicLand => slots.Any(static slot => slot.Slot == OracleSlotKind.Amount) && Amount(slots) is null
+                ? NotLowerable(match, span, [OracleGrammar.XCosts])
+                : LowerActivated(
+                    match,
+                    span,
+                    new SearchLibraryToBattlefieldEffect(
+                        new SearchSelector("basic_land", []),
+                        true,
+                        true,
+                        Amount(slots) is { } untapAt ? new LandCountCondition(untapAt) : null)),
+            OracleLoweringKind.ActivatedFetch => LowerActivated(
+                match,
+                span,
+                new SearchLibraryToBattlefieldEffect(new SearchSelector("land_subtype", Slot(slots, OracleSlotKind.LandSubtypes).Values), false, true, null)),
+            OracleLoweringKind.ActivatedUntapArtifact => LowerActivated(match, span, new UntapEffect("artifact")),
+            OracleLoweringKind.Cycling => LowerCycling(match, span),
+            OracleLoweringKind.SelfEntersScry => Node(match, span, [new TriggeredAbility("enters_battlefield", "self", new ScryEffect(1))], []),
+            OracleLoweringKind.SelfEntersExileGraveyard => Node(match, span, [new TriggeredAbility("enters_battlefield", "self", new ExileGraveyardEffect("player"))], []),
+            OracleLoweringKind.EntersTapped => Node(match, span, [], [new EntersTappedEffect()]),
+            OracleLoweringKind.EntersTappedUnlessControlSubtype =>
+                Node(match, span, [], [new EntersTappedUnlessControllerControlsLandSubtypeEffect(Slot(slots, OracleSlotKind.LandSubtypes).Values)]),
+            OracleLoweringKind.EntersTappedUnlessBasicLands => WithAmount(match, span, static amount => new EntersTappedUnlessControllerControlsBasicLandsEffect(amount)),
+            OracleLoweringKind.EntersTappedUnlessOtherLands => WithAmount(match, span, static amount => new EntersTappedUnlessControllerControlsOtherLandsEffect(amount)),
+            OracleLoweringKind.EntersTappedUnlessOpponentsLands => WithAmount(match, span, static amount => new EntersTappedUnlessOpponentsControlLandsEffect(amount)),
+            OracleLoweringKind.EntersPayLifeOrTapped => WithAmount(match, span, static amount => new EntersTappedUnlessPaysLifeEffect(amount)),
+            OracleLoweringKind.EntersRevealOrTapped =>
+                Node(match, span, [], [new EntersTappedUnlessRevealsLandSubtypeEffect(Slot(slots, OracleSlotKind.LandSubtypes).Values)]),
+            OracleLoweringKind.NoMaximumHandSize => Node(match, span, [], [new NoMaximumHandSizeEffect()]),
+            OracleLoweringKind.CostReduction => Node(
+                match,
+                span,
+                [],
+                [new CostReductionEffect(match.Variant == 0 ? "controller_artifact_spells" : "controller_aura_spells", 1)]),
+            OracleLoweringKind.StaticUntapArtifacts => Node(match, span, [], [new StaticUntapEffect("controller_artifacts", "each_other_player_untap_step")]),
+            OracleLoweringKind.CreatureCharacteristics or OracleLoweringKind.BasicLandMana or OracleLoweringKind.PermanentCard or OracleLoweringKind.LandCard or OracleLoweringKind.LandTypeMana =>
                 throw new InvalidOperationException("Lowering " + OracleGrammar.NameOf(rule.Lowering) + " belongs to a characteristic rule, not production " + rule.Id + "."),
             _ => throw new ArgumentOutOfRangeException(nameof(match), rule.Lowering, null),
         };
     }
+
+    /// <summary>
+    /// A mana ability. The cost is a tap, a mana payment, and life, in any combination; a sacrifice or
+    /// a commander-colors life payment has no mana-ability record. A single hybrid symbol as the whole
+    /// mana payment expands, as the filter lands do, to one ability per hybrid color and output group,
+    /// each group's colors grouped and in ordinal order. Otherwise one fixed group adds its colors in
+    /// printed order with their counts, and a choice of single symbols adds one of them.
+    /// </summary>
+    private static OracleNode LowerMana(OracleMatch match, OracleSpan span, LandCountCondition? condition, ImmutableArray<CapabilityEffect> effects)
+    {
+        var cost = ParseCost(match.Slots);
+        if (cost.HasX)
+        {
+            return NotLowerable(match, span, [OracleGrammar.XCosts]);
+        }
+
+        if (!cost.Valid || cost.Sacrifice || cost.CommanderLife)
+        {
+            return NotLowerable(match, span, []);
+        }
+
+        var output = Slot(match.Slots, OracleSlotKind.ManaOutput).Values;
+        if (!cost.Hybrid.IsEmpty)
+        {
+            ImmutableArray<string> groups = output[0] switch
+            {
+                "fixed" or "choice" => output[1..],
+                _ => [],
+            };
+            if (groups.IsEmpty)
+            {
+                return NotLowerable(match, span, []);
+            }
+
+            var expanded = ImmutableArray.CreateBuilder<CapabilityAbility>();
+            foreach (var color in cost.Hybrid)
+            {
+                foreach (var group in groups)
+                {
+                    ImmutableArray<ManaProduction> grouped =
+                    [
+                        .. group.Select(static symbol => symbol.ToString())
+                            .GroupBy(static symbol => symbol, StringComparer.Ordinal)
+                            .OrderBy(static grouping => grouping.Key, StringComparer.Ordinal)
+                            .Select(static grouping => ProviderSupport.Mana(grouping.Key, grouping.Count())),
+                    ];
+                    expanded.Add(new ManaAbility(new ManaAbilityCost(cost.Tap, OneOf(color), cost.Life), grouped, condition, effects));
+                }
+            }
+
+            return Node(match, span, expanded.ToImmutable(), []);
+        }
+
+        ImmutableArray<ManaProduction>? production = output switch
+        {
+            ["commander_identity_choice"] => [ProviderSupport.Mana("commander_identity_choice")],
+            ["opponent_land_choice"] => [ProviderSupport.Mana("opponent_land_choice")],
+            ["fixed", var group] =>
+            [
+                .. group.Select(static symbol => symbol.ToString())
+                    .GroupBy(static symbol => symbol, StringComparer.Ordinal)
+                    .Select(static grouping => ProviderSupport.Mana(grouping.Key, grouping.Count())),
+            ],
+            ["choice", .. var groups] when groups.All(static group => group.Length == 1) => [ProviderSupport.ChoiceOf([.. groups])],
+            _ => null,
+        };
+        return production is { } produces
+            ? Node(match, span, [new ManaAbility(new ManaAbilityCost(cost.Tap, cost.Mana, cost.Life), produces, condition, effects)], [])
+            : NotLowerable(match, span, []);
+    }
+
+    /// <summary>A non-mana ability activated from the battlefield, with the cost the line prints.</summary>
+    private static OracleNode LowerActivated(OracleMatch match, OracleSpan span, CapabilityEffect effect)
+    {
+        var cost = ParseCost(match.Slots);
+        if (cost.HasX)
+        {
+            return NotLowerable(match, span, [OracleGrammar.XCosts]);
+        }
+
+        return cost.Valid && cost.Hybrid.IsEmpty
+            ? Node(match, span, [new ActivatedAbility(new ActivationCost(cost.Tap, cost.Sacrifice, false, cost.Mana, cost.Life, cost.CommanderLife), [effect], Zone.Battlefield)], [])
+            : NotLowerable(match, span, []);
+    }
+
+    /// <summary>Cycling: a mana payment and discarding the card from hand to draw a card.</summary>
+    private static OracleNode LowerCycling(OracleMatch match, OracleSpan span)
+    {
+        var cost = ParseCost(match.Slots);
+        if (cost.HasX)
+        {
+            return NotLowerable(match, span, [OracleGrammar.XCosts]);
+        }
+
+        return cost is { Valid: true, Tap: false, Sacrifice: false, Life: null, CommanderLife: false, Mana: not null } && cost.Hybrid.IsEmpty
+            ? Node(
+                match,
+                span,
+                [new ActivatedAbility(new ActivationCost(false, false, true, cost.Mana, null, false), [new DrawCardsEffect(1, false, "controller", null)], Zone.Hand)],
+                [])
+            : NotLowerable(match, span, []);
+    }
+
+    /// <summary>A static effect whose amount the line prints; an <c>X</c> amount waits for <c>cap.x-costs</c>.</summary>
+    private static OracleNode WithAmount(OracleMatch match, OracleSpan span, Func<long, CapabilityEffect> effect) =>
+        Amount(match.Slots) is { } amount ? Node(match, span, [], [effect(amount)]) : NotLowerable(match, span, [OracleGrammar.XCosts]);
+
+    /// <summary>The <c>amount</c> slot's value, or null when it is <c>X</c> or absent.</summary>
+    private static long? Amount(ImmutableArray<OracleSlotValue> slots) =>
+        slots.FirstOrDefault(static slot => slot.Slot == OracleSlotKind.Amount) is { Values: [var value] } &&
+        long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var amount)
+            ? amount
+            : null;
+
+    private static long Count(ImmutableArray<OracleSlotValue> slots) =>
+        long.Parse(Slot(slots, OracleSlotKind.CardCount).Values[0], CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A cost slot's parts, or a tap alone without one. It is invalid when a part repeats or a mana payment holds a symbol the
+    /// cost record cannot hold; a lone two-color hybrid symbol is kept as its two colors.
+    /// </summary>
+    private static ParsedCost ParseCost(ImmutableArray<OracleSlotValue> slots)
+    {
+        // A production whose template prints the {T} cost itself has no cost slot.
+        ImmutableArray<string> parts = slots.FirstOrDefault(static slot => slot.Slot == OracleSlotKind.Cost) is { } slot ? slot.Values : ["tap"];
+        var cost = new ParsedCost(false, false, null, [], null, false, false, parts.Distinct(StringComparer.Ordinal).Count() == parts.Length);
+        foreach (var part in parts)
+        {
+            if (part == "tap")
+            {
+                cost = cost with { Tap = true };
+            }
+            else if (part == "sacrifice")
+            {
+                cost = cost with { Sacrifice = true };
+            }
+            else if (part == "life:commander_colors")
+            {
+                cost = cost with { CommanderLife = true };
+            }
+            else if (part.StartsWith("life:", StringComparison.Ordinal))
+            {
+                cost = cost with { Life = long.Parse(part["life:".Length..], CultureInfo.InvariantCulture) };
+            }
+            else if (part.StartsWith("mana:", StringComparison.Ordinal))
+            {
+                var symbols = part["mana:".Length..];
+                if (symbols.Contains("{X}", StringComparison.Ordinal))
+                {
+                    cost = cost with { HasX = true };
+                }
+                else if (symbols is ['{', var first, '/', var second, '}'] && IsColor(first) && IsColor(second))
+                {
+                    cost = cost with { Hybrid = [first.ToString(), second.ToString()] };
+                }
+                else if (ManaPayment.TryParseCost(symbols, out var mana))
+                {
+                    cost = cost with { Mana = mana };
+                }
+                else
+                {
+                    cost = cost with { Valid = false };
+                }
+            }
+        }
+
+        return cost;
+    }
+
+    private static bool IsColor(char symbol) => symbol is 'W' or 'U' or 'B' or 'R' or 'G';
+
+    private static Cost OneOf(string color) => color switch
+    {
+        "W" => new Cost { White = 1 },
+        "U" => new Cost { Blue = 1 },
+        "B" => new Cost { Black = 1 },
+        "R" => new Cost { Red = 1 },
+        "G" => new Cost { Green = 1 },
+        _ => throw new ArgumentOutOfRangeException(nameof(color), color, "Not a colored mana symbol."),
+    };
+
+    /// <summary>An activated ability's cost parts as read from its <c>cost</c> slot.</summary>
+    private sealed record ParsedCost(bool Tap, bool Sacrifice, Cost? Mana, ImmutableArray<string> Hybrid, long? Life, bool CommanderLife, bool HasX, bool Valid);
 
     /// <summary>
     /// A keyword line: each distinct keyword lowers by its table entry, a combat keyword only on a

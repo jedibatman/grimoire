@@ -203,6 +203,10 @@ internal static class OracleMatcher
                 tokens[at].Text.Length == 3 && OracleGrammar.ManaSymbolColors.Contains(tokens[at].Text[1..2])
                 ? [(1, [tokens[at].Text[1..2]])]
                 : [],
+            OracleSlotKind.Cost => CostCandidates(tokens, at, context.SelfTypePhrases),
+            OracleSlotKind.ManaOutput => ManaOutputCandidates(tokens, at),
+            OracleSlotKind.LandSubtypes => LandSubtypesCandidates(tokens, at),
+            OracleSlotKind.Amount => AmountCandidates(tokens, at),
             _ => throw new ArgumentOutOfRangeException(nameof(slot), slot, null),
         };
 
@@ -285,6 +289,288 @@ internal static class OracleMatcher
 
         var index = OracleGrammar.NumberWords.IndexOf(count);
         return index >= 0 && noun == "cards" ? [(2, [(index + 2).ToString(CultureInfo.InvariantCulture)])] : [];
+    }
+
+    /// <summary>The words of the life payment equal to the number of colors in the controller's commanders' color identity.</summary>
+    private static ImmutableArray<string> CommanderColorLife { get; } =
+        ["pay", "life", "equal", "to", "the", "number", "of", "colors", "in", "your", "commanders", "'", "color", "identity"];
+
+    private static ImmutableArray<string> CommanderIdentityMana { get; } =
+        ["one", "mana", "of", "any", "color", "in", "your", "commander's", "color", "identity"];
+
+    private static ImmutableArray<string> OpponentLandMana { get; } =
+        ["one", "mana", "of", "any", "color", "that", "a", "land", "an", "opponent", "controls", "could", "produce"];
+
+    /// <summary>
+    /// Cost parts joined by <c>,</c>; each prefix that ends on a part is a candidate. A part's value
+    /// is <c>tap</c>, <c>mana:</c> and its symbols, <c>sacrifice</c>, <c>life:</c> and the amount, or
+    /// <c>life:commander_colors</c>.
+    /// </summary>
+    private static ImmutableArray<(int Length, ImmutableArray<string> Values)> CostCandidates(
+        ImmutableArray<OracleToken> tokens,
+        int at,
+        ImmutableArray<ImmutableArray<string>> selfTypePhrases)
+    {
+        var candidates = ImmutableArray.CreateBuilder<(int Length, ImmutableArray<string> Values)>();
+        var frontier = ImmutableArray.Create((Length: 0, Values: ImmutableArray<string>.Empty));
+        while (!frontier.IsEmpty)
+        {
+            var next = ImmutableArray.CreateBuilder<(int Length, ImmutableArray<string> Values)>();
+            foreach (var (length, values) in frontier)
+            {
+                var start = at + length;
+                if (length > 0)
+                {
+                    if (start >= tokens.Length || tokens[start].Class != OracleTokenClass.Punctuation || tokens[start].Text != ",")
+                    {
+                        continue;
+                    }
+
+                    start++;
+                }
+
+                foreach (var (partLength, part) in CostPartCandidates(tokens, start, selfTypePhrases))
+                {
+                    var candidate = (Length: start - at + partLength, Values: values.Add(part));
+                    candidates.Add(candidate);
+                    next.Add(candidate);
+                }
+            }
+
+            frontier = next.ToImmutable();
+        }
+
+        return [.. candidates.OrderBy(static candidate => candidate.Length)];
+    }
+
+    private static ImmutableArray<(int Length, string Value)> CostPartCandidates(
+        ImmutableArray<OracleToken> tokens,
+        int at,
+        ImmutableArray<ImmutableArray<string>> selfTypePhrases)
+    {
+        if (at >= tokens.Length)
+        {
+            return [];
+        }
+
+        if (tokens[at].Class == OracleTokenClass.Symbol)
+        {
+            if (tokens[at].Text == "{T}")
+            {
+                return [(1, "tap")];
+            }
+
+            var end = at;
+            while (end < tokens.Length && tokens[end].Class == OracleTokenClass.Symbol && tokens[end].Text != "{T}")
+            {
+                end++;
+            }
+
+            return [(end - at, "mana:" + string.Concat(tokens.Skip(at).Take(end - at).Select(static token => token.Text)))];
+        }
+
+        if (WordsAt(tokens, at, CommanderColorLife))
+        {
+            return [(CommanderColorLife.Length, "life:commander_colors")];
+        }
+
+        if (WordIs(tokens, at, "pay") && at + 2 < tokens.Length && tokens[at + 1].Class == OracleTokenClass.Number && WordIs(tokens, at + 2, "life"))
+        {
+            return [(3, "life:" + tokens[at + 1].Text)];
+        }
+
+        if (WordIs(tokens, at, "sacrifice"))
+        {
+            return [.. SelfCandidates(tokens, at + 1, selfTypePhrases).Select(static self => (self.Length + 1, "sacrifice"))];
+        }
+
+        return [];
+    }
+
+    /// <summary>
+    /// One group of mana symbols (value <c>fixed</c> and the group), a choice of groups (value
+    /// <c>choice</c> and each group), or one of the two named choices.
+    /// </summary>
+    private static ImmutableArray<(int Length, ImmutableArray<string> Values)> ManaOutputCandidates(ImmutableArray<OracleToken> tokens, int at)
+    {
+        if (WordsAt(tokens, at, CommanderIdentityMana))
+        {
+            return [(CommanderIdentityMana.Length, ["commander_identity_choice"])];
+        }
+
+        if (WordsAt(tokens, at, OpponentLandMana))
+        {
+            return [(OpponentLandMana.Length, ["opponent_land_choice"])];
+        }
+
+        var candidates = ImmutableArray.CreateBuilder<(int Length, ImmutableArray<string> Values)>();
+        var groups = ImmutableArray.CreateBuilder<string>();
+        var position = at;
+        while (true)
+        {
+            var group = ManaGroupLength(tokens, position);
+            if (group == 0)
+            {
+                break;
+            }
+
+            groups.Add(string.Concat(tokens.Skip(position).Take(group).Select(static token => token.Text[1..2])));
+            position += group;
+            if (groups.Count == 1)
+            {
+                candidates.Add((position - at, ["fixed", groups[0]]));
+            }
+            else if (IsChoiceList(tokens, at, groups.Count, position))
+            {
+                candidates.Add((position - at, ["choice", .. groups]));
+            }
+
+            // The next group follows "or", ", or", or ",".
+            if (WordIs(tokens, position, "or"))
+            {
+                position++;
+            }
+            else if (position + 1 < tokens.Length && tokens[position].Text == "," && WordIs(tokens, position + 1, "or"))
+            {
+                position += 2;
+            }
+            else if (position < tokens.Length && tokens[position].Text == ",")
+            {
+                position++;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return [.. candidates.OrderBy(static candidate => candidate.Length)];
+    }
+
+    /// <summary>
+    /// Whether the groups read as a choice: two joined by <c>or</c>, or three or more joined by
+    /// <c>,</c> with <c>, or</c> before the last.
+    /// </summary>
+    private static bool IsChoiceList(ImmutableArray<OracleToken> tokens, int at, int count, int end)
+    {
+        var separators = ImmutableArray.CreateBuilder<string>();
+        var position = at;
+        for (var group = 0; group < count; group++)
+        {
+            position += ManaGroupLength(tokens, position);
+            if (group == count - 1)
+            {
+                break;
+            }
+
+            if (WordIs(tokens, position, "or"))
+            {
+                separators.Add("or");
+                position++;
+            }
+            else if (tokens[position].Text == "," && WordIs(tokens, position + 1, "or"))
+            {
+                separators.Add(", or");
+                position += 2;
+            }
+            else
+            {
+                separators.Add(",");
+                position++;
+            }
+        }
+
+        return position == end && (count == 2
+            ? separators is ["or"]
+            : separators[^1] == ", or" && separators.Take(separators.Count - 1).All(static separator => separator == ","));
+    }
+
+    /// <summary>The number of single-color or colorless symbols in a row at <paramref name="at"/>.</summary>
+    private static int ManaGroupLength(ImmutableArray<OracleToken> tokens, int at)
+    {
+        var end = at;
+        while (end < tokens.Length && tokens[end].Class == OracleTokenClass.Symbol &&
+            tokens[end].Text.Length == 3 && OracleGrammar.ManaSymbolColors.Contains(tokens[end].Text[1..2]))
+        {
+            end++;
+        }
+
+        return end - at;
+    }
+
+    /// <summary>One basic land type, or two joined by <c>or</c>, each optionally after <c>a</c> or <c>an</c>; the values are the types as printed.</summary>
+    private static ImmutableArray<(int Length, ImmutableArray<string> Values)> LandSubtypesCandidates(ImmutableArray<OracleToken> tokens, int at)
+    {
+        var candidates = ImmutableArray.CreateBuilder<(int Length, ImmutableArray<string> Values)>();
+        foreach (var (firstLength, first) in LandTypeAt(tokens, at))
+        {
+            candidates.Add((firstLength, [first]));
+            if (WordIs(tokens, at + firstLength, "or"))
+            {
+                foreach (var (secondLength, second) in LandTypeAt(tokens, at + firstLength + 1))
+                {
+                    candidates.Add((firstLength + 1 + secondLength, [first, second]));
+                }
+            }
+        }
+
+        return [.. candidates.OrderBy(static candidate => candidate.Length)];
+    }
+
+    private static ImmutableArray<(int Length, string Type)> LandTypeAt(ImmutableArray<OracleToken> tokens, int at)
+    {
+        var index = WordIs(tokens, at, "a") || WordIs(tokens, at, "an") ? at + 1 : at;
+        return index < tokens.Length && tokens[index].Class == OracleTokenClass.Word &&
+            OracleGrammar.BasicLandColors.ContainsKey(tokens[index].Text)
+            ? [(index - at + 1, tokens[index].Text)]
+            : [];
+    }
+
+    /// <summary>A number word from one to ten or a run of digits (value: the digits), or <c>X</c>.</summary>
+    private static ImmutableArray<(int Length, ImmutableArray<string> Values)> AmountCandidates(ImmutableArray<OracleToken> tokens, int at)
+    {
+        if (at >= tokens.Length)
+        {
+            return [];
+        }
+
+        var token = tokens[at];
+        if (token.Class == OracleTokenClass.Number)
+        {
+            return [(1, [token.Text])];
+        }
+
+        if (token.Class == OracleTokenClass.Word && token.Text == "X")
+        {
+            return [(1, ["X"])];
+        }
+
+        var index = token.Class == OracleTokenClass.Word ? OracleGrammar.AmountWords.IndexOf(token.Lowered) : -1;
+        return index >= 0 ? [(1, [(index + 1).ToString(CultureInfo.InvariantCulture)])] : [];
+    }
+
+    private static bool WordIs(ImmutableArray<OracleToken> tokens, int at, string word) =>
+        at >= 0 && at < tokens.Length && tokens[at].Class == OracleTokenClass.Word && tokens[at].Lowered == word;
+
+    /// <summary>Whether the tokens at <paramref name="at"/> read <paramref name="words"/>, compared lowercase; a lone apostrophe is punctuation.</summary>
+    private static bool WordsAt(ImmutableArray<OracleToken> tokens, int at, ImmutableArray<string> words)
+    {
+        if (at + words.Length > tokens.Length)
+        {
+            return false;
+        }
+
+        for (var offset = 0; offset < words.Length; offset++)
+        {
+            var token = tokens[at + offset];
+            var expected = words[offset] == "'" ? OracleTokenClass.Punctuation : OracleTokenClass.Word;
+            if (token.Class != expected || token.Lowered != words[offset])
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static ImmutableArray<(int Length, ImmutableArray<string> Values)> SelfCandidates(

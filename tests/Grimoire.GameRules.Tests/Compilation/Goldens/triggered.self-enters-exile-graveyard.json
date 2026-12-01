@@ -1,0 +1,225 @@
+{
+  "rule": "triggered.self-enters-exile-graveyard",
+  "cases": [
+    {
+      "source": "04b7362d-0490-4cb0-b5d7-2a7732f659ce",
+      "name": "Bojuka Bog",
+      "typeLine": "Land",
+      "text": "When this land enters, exile target player's graveyard.",
+      "expected": {
+        "node": {
+          "rule": "triggered.self-enters-exile-graveyard",
+          "kind": "triggered",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 55
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 5,
+                  "end": 9
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 10,
+                  "end": 14
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "triggered_ability",
+              "event": "enters_battlefield",
+              "source": "self",
+              "effect": {
+                "type": "exile_graveyard",
+                "target": "player"
+              }
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "48d14b5c-711a-4f8a-9de5-55415cb7a79a",
+      "name": "Angel of Finality",
+      "typeLine": "Creature — Angel",
+      "text": "When this creature enters, exile target player's graveyard.",
+      "expected": {
+        "node": {
+          "rule": "triggered.self-enters-exile-graveyard",
+          "kind": "triggered",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 59
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 5,
+                  "end": 9
+                },
+                {
+                  "class": "word",
+                  "text": "creature",
+                  "start": 10,
+                  "end": 18
+                }
+              ],
+              "values": [
+                "this",
+                "creature"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "triggered_ability",
+              "event": "enters_battlefield",
+              "source": "self",
+              "effect": {
+                "type": "exile_graveyard",
+                "target": "player"
+              }
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "fda76032-7e6f-416f-8874-2a0642837522",
+      "name": "Jirina, Dauntless General",
+      "typeLine": "Legendary Creature — Human Soldier",
+      "text": "When Jirina enters, exile target player's graveyard.",
+      "expected": {
+        "node": {
+          "rule": "triggered.self-enters-exile-graveyard",
+          "kind": "triggered",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 52
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "self",
+                  "text": "Jirina",
+                  "start": 5,
+                  "end": 11
+                }
+              ],
+              "values": [
+                "self"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "triggered_ability",
+              "event": "enters_battlefield",
+              "source": "self",
+              "effect": {
+                "type": "exile_graveyard",
+                "target": "player"
+              }
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "613a8774-165e-4cf6-ad43-124f9ffc9980",
+      "name": "Nautiloid Ship",
+      "typeLine": "Artifact — Vehicle",
+      "text": "When this Vehicle enters, exile target player's graveyard.",
+      "expected": {
+        "node": {
+          "rule": "triggered.self-enters-exile-graveyard",
+          "kind": "triggered",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 58
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 5,
+                  "end": 9
+                },
+                {
+                  "class": "word",
+                  "text": "Vehicle",
+                  "start": 10,
+                  "end": 17
+                }
+              ],
+              "values": [
+                "this",
+                "vehicle"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "triggered_ability",
+              "event": "enters_battlefield",
+              "source": "self",
+              "effect": {
+                "type": "exile_graveyard",
+                "target": "player"
+              }
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "3fa5e109-4a67-4523-8183-90e48a906400",
+      "name": "Agent of Erebos",
+      "typeLine": "Enchantment Creature — Zombie",
+      "text": "Constellation — Whenever this creature or another enchantment you control enters, exile target player's graveyard.",
+      "expected": "rejected"
+    }
+  ]
+}

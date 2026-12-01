@@ -32,6 +32,38 @@ internal static class EngineTemplateCases
         new(nameof(ACompiledIndestructibleCreatureSurvivesLethalDamage), [OracleGrammar.KeywordList], ACompiledIndestructibleCreatureSurvivesLethalDamage),
         new(nameof(ACompiledPartnerLineLowersToNoRecords), [OracleGrammar.KeywordList], ACompiledPartnerLineLowersToNoRecords),
         new(nameof(ACompiledLandIsPlayedAsTheTurnsLandPlay), [OracleGrammar.LandCard], ACompiledLandIsPlayedAsTheTurnsLandPlay),
+        new(
+            nameof(CompiledManaAbilitiesAddTheirManaWithoutTheStack),
+            [OracleGrammar.ActivatedMana, OracleGrammar.ActivatedManaLandCount, OracleGrammar.ActivatedManaSelfDamage],
+            CompiledManaAbilitiesAddTheirManaWithoutTheStack),
+        new(nameof(ACompiledTypedLandTapsForEachOfItsTypes), [OracleGrammar.LandTypeMana], ACompiledTypedLandTapsForEachOfItsTypes),
+        new(
+            nameof(CompiledActivatedAbilitiesResolveFromTheStack),
+            [OracleGrammar.ActivatedDraw, OracleGrammar.ActivatedScry, OracleGrammar.ActivatedUntapArtifact, OracleGrammar.KeywordCycling],
+            CompiledActivatedAbilitiesResolveFromTheStack),
+        new(
+            nameof(CompiledLibrarySearchesPutALandOntoTheBattlefield),
+            [OracleGrammar.ActivatedSearchBasicLand, OracleGrammar.ActivatedFetch],
+            CompiledLibrarySearchesPutALandOntoTheBattlefield),
+        new(
+            nameof(CompiledEnterTriggersScryAndExileAGraveyard),
+            [OracleGrammar.SelfEntersScry, OracleGrammar.SelfEntersExileGraveyard],
+            CompiledEnterTriggersScryAndExileAGraveyard),
+        new(
+            nameof(CompiledLandsEnterTappedUnlessTheirConditionHolds),
+            [
+                OracleGrammar.EntersTapped,
+                OracleGrammar.EntersTappedUnlessControlSubtype,
+                OracleGrammar.EntersTappedUnlessBasicLands,
+                OracleGrammar.EntersTappedUnlessOtherLands,
+                OracleGrammar.EntersTappedUnlessOpponentsLands,
+                OracleGrammar.EntersPayLifeOrTapped,
+                OracleGrammar.EntersRevealOrTapped,
+            ],
+            CompiledLandsEnterTappedUnlessTheirConditionHolds),
+        new(nameof(CompiledCostReductionsLowerArtifactAndAuraSpells), [OracleGrammar.CostReduction], CompiledCostReductionsLowerArtifactAndAuraSpells),
+        new(nameof(ACompiledStaticUntapUntapsArtifactsDuringAnotherPlayersUntapStep), [OracleGrammar.UntapArtifactsEachUntap], ACompiledStaticUntapUntapsArtifactsDuringAnotherPlayersUntapStep),
+        new(nameof(ACompiledNoMaximumHandSizeRecordChangesNoBehavior), [OracleGrammar.NoMaximumHandSize], ACompiledNoMaximumHandSizeRecordChangesNoBehavior),
     ];
 
     /// <summary>
@@ -210,6 +242,289 @@ internal static class EngineTemplateCases
         Assert.DoesNotContain("play_land:p1:hand:0", LegalActionIds(another, "p1"));
         Assert.Contains("play_land:p1:hand:0", LegalActionIds(another with { LandPlays = another.LandPlays.Remove("p1") }, "p1"));
     }
+
+    /// <summary>
+    /// Mana rocks, creatures, and lands add their mana through their published actions, without the
+    /// stack: a fixed group, a choice, a filter land's hybrid expansion, commander and opponent-land
+    /// choices, a land-count condition that withholds the action until it holds, a pain land's damage,
+    /// and a life cost.
+    /// </summary>
+    public static void CompiledManaAbilitiesAddTheirManaWithoutTheStack()
+    {
+        var signet = Compiled("Test Signet", "Artifact", "{2}", "{1}, {T}: Add {W}{U}.", null, null);
+        var elf = Compiled("Test Elf", "Creature — Elf Druid", "{G}", "{T}: Add {G}.", "1", "1");
+        var bluffs = Compiled("Test Bluffs", "Land", "", "{T}: Add {C}.\n{U/R}, {T}: Add {U}{U}, {U}{R}, or {R}{R}.", null, null);
+        var tower = Compiled("Test Tower", "Land", "", "{T}: Add one mana of any color in your commander's color identity.", null, null);
+        var orchard = Compiled("Test Orchard", "Land", "", "{T}: Add one mana of any color that a land an opponent controls could produce.", null, null);
+        var wastes = Compiled("Test Wastes", "Land", "", "{T}: Add {C}.\n{T}: Add {W} or {U}. This land deals 1 damage to you.", null, null);
+        var temple = Compiled("Test False Temple", "Land", "", "{T}: Add {C}{C}. Activate only if you control five or more lands.", null, null);
+        var canopy = Compiled("Test Canopy", "Land", "", "{T}, Pay 1 life: Add {G} or {W}.", null, null);
+
+        Assert.Equal(7, bluffs.Abilities.Length);
+        Assert.Equal(1, Assert.IsType<ManaAbility>(Assert.Single(canopy.Abilities)).Cost.Life);
+        foreach (var card in ImmutableArray.Create(signet, elf, bluffs, tower, orchard, wastes, temple, canopy))
+        {
+            PassedScenario(card);
+        }
+
+        var run = PassedScenario(temple);
+        var played = Assert.Single(run.Final!.Players["p1"].Zones.Battlefield, card => card.CardId == temple.OracleCardId);
+        Assert.DoesNotContain("activate_mana:" + played.Id + ":0", LegalActionIds(run.Final, "p1"));
+    }
+
+    /// <summary>A nonbasic land with basic land types and no mana line taps for a color of each of its types.</summary>
+    public static void ACompiledTypedLandTapsForEachOfItsTypes()
+    {
+        var dual = Compiled("Test Tundra", "Land — Plains Island", "", "", null, null);
+        var run = PassedScenario(dual);
+        var played = Assert.Single(run.Final!.Players["p1"].Zones.Battlefield, card => card.CardId == dual.OracleCardId);
+
+        var action = Assert.Single(RulesEngine.LegalActions(run.Final, "p1", Viewer.Seat("p1")), action => action.Id == "activate_mana:" + played.Id + ":0");
+        Assert.Equal(["white", "blue"], Assert.Single(action.Inputs).Options.Select(static option => option.Id));
+    }
+
+    /// <summary>
+    /// Activated abilities are paid and resolve from the stack: a draw with a commander-colors life
+    /// cost, a paid scry, an artifact untap, and cycling from hand, which discards the card to draw.
+    /// </summary>
+    public static void CompiledActivatedAbilitiesResolveFromTheStack()
+    {
+        var warRoom = Compiled("Test War Room", "Land", "", "{T}: Add {C}.\n{3}, {T}, Pay life equal to the number of colors in your commanders' color identity: Draw a card.", null, null);
+        var campus = Compiled("Test Campus", "Land", "", "This land enters tapped.\n{T}: Add {G} or {U}.\n{4}, {T}: Scry 1.", null, null, "Scry");
+        var key = Compiled("Test Key", "Artifact", "{1}", "{1}, {T}: Untap target artifact.", null, null);
+        var thicket = Compiled("Test Thicket", "Land — Swamp Forest", "", "This land enters tapped.\nCycling {2}", null, null, "Cycling");
+
+        Assert.Empty(thicket.Abilities.OfType<KeywordAbility>());
+        Assert.Equal(Zone.Hand, Assert.Single(thicket.Abilities.OfType<ActivatedAbility>()).Zone);
+        foreach (var card in ImmutableArray.Create(warRoom, campus, key, thicket))
+        {
+            PassedScenario(card);
+        }
+    }
+
+    /// <summary>
+    /// A sacrificed land or creature searches for a basic land or a land of a basic type and puts it
+    /// onto the battlefield; Fabled Passage's land enters tapped, and untapped once it is the fourth land.
+    /// </summary>
+    public static void CompiledLibrarySearchesPutALandOntoTheBattlefield()
+    {
+        var passage = Compiled("Test Passage", "Land", "", "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands, untap that land.", null, null);
+        var strand = Compiled("Test Strand", "Land", "", "{T}, Pay 1 life, Sacrifice this land: Search your library for a Plains or Island card, put it onto the battlefield, then shuffle.", null, null);
+        var elder = Compiled("Test Elder", "Creature — Snake Shaman", "{1}{G}", "Sacrifice this creature: Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.", "1", "1");
+
+        Assert.Equal(new LandCountCondition(4), Assert.IsType<SearchLibraryToBattlefieldEffect>(Assert.Single(Assert.IsType<ActivatedAbility>(Assert.Single(passage.Abilities)).Effects)).UntapIf);
+        foreach (var card in ImmutableArray.Create(passage, strand, elder))
+        {
+            PassedScenario(card);
+        }
+
+        // With three other lands, the searched land is the fourth, so the probe expects it untapped.
+        PassedScenario(passage, static game => ManaTestGames.Place(game, game.SnapshotBundle, "p1", Zone.Battlefield, Enumerable.Repeat(TestCards.Card("generated-scenario-basic-w"), 3)));
+    }
+
+    /// <summary>A permanent's enter trigger scries, or exiles the graveyard of a published target player.</summary>
+    public static void CompiledEnterTriggersScryAndExileAGraveyard()
+    {
+        var temple = Compiled("Test Temple", "Land", "", "This land enters tapped.\nWhen this land enters, scry 1.\n{T}: Add {W} or {U}.", null, null, "Scry");
+        var bog = Compiled("Test Bog", "Land", "", "This land enters tapped.\nWhen this land enters, exile target player's graveyard.\n{T}: Add {B}.", null, null);
+
+        Assert.Single(Applied(PassedScenario(temple).Final!, "scry"));
+        var exiled = PassedScenario(bog).Final!;
+        Assert.Single(Applied(exiled, "exile_graveyard"));
+        Assert.Single(Events(exiled, GameEventTypes.TriggeredAbilityPutOnStack));
+    }
+
+    /// <summary>
+    /// Lands enter tapped when played with their condition unmet: always, a check land, a basic-count
+    /// land, a slow land, a Turbulent land, a shock land with no life paid, and a reveal land with no
+    /// matching card. With a Plains already in play the check land enters untapped.
+    /// </summary>
+    public static void CompiledLandsEnterTappedUnlessTheirConditionHolds()
+    {
+        ImmutableArray<(string TypeLine, string Text)> lands =
+        [
+            ("Land", "This land enters tapped.\n{T}: Add {B}."),
+            ("Land", "This land enters tapped unless you control a Plains or an Island.\n{T}: Add {W} or {U}."),
+            ("Land — Plains Island", "This land enters tapped unless you control two or more basic lands."),
+            ("Land", "This land enters tapped unless you control two or more other lands.\n{T}: Add {U} or {R}."),
+            ("Land — Swamp Forest", "This land enters tapped unless your opponents control eight or more lands."),
+            ("Land — Forest Island", "As this land enters, you may pay 2 life. If you don't, it enters tapped."),
+            ("Land", "As this land enters, you may reveal a Forest or Island card from your hand. If you don't, this land enters tapped.\n{T}: Add {G} or {U}."),
+        ];
+        foreach (var (index, (typeLine, text)) in lands.Index())
+        {
+            var land = Compiled("Test Tapland " + index.ToString(System.Globalization.CultureInfo.InvariantCulture), typeLine, "", text, null, null);
+            var played = Assert.Single(PassedScenario(land).Final!.Players["p1"].Zones.Battlefield, card => card.CardId == land.OracleCardId);
+            Assert.True(played.Tapped, text);
+        }
+
+        var check = Compiled("Test Fortress", "Land", "", lands[1].Text, null, null);
+        var met = GeneratedScenario.RunOnce(check, static game => ManaTestGames.Place(game, game.SnapshotBundle, "p1", Zone.Battlefield, TestCards.Card("generated-scenario-basic-w")));
+        Assert.Equal((GeneratedScenarioResult.ProbeUnobserved, "enters tapped"), (met.Result, met.Detail));
+        Assert.False(Assert.Single(met.Final!.Players["p1"].Zones.Battlefield, card => card.CardId == check.OracleCardId).Tapped);
+    }
+
+    /// <summary>A permanent that reduces artifact or Aura spells lets one costing {2} be cast with one mana.</summary>
+    public static void CompiledCostReductionsLowerArtifactAndAuraSpells()
+    {
+        var sculptor = Compiled("Test Sculptor", "Artifact Creature — Vedalken Artificer", "{2}{U}", "Artifact spells you cast cost {1} less to cast.", "1", "2");
+        var envoy = Compiled("Test Envoy", "Enchantment Creature — Griffin", "{1}{W}", "Flying\nAura spells you cast cost {1} less to cast.", "1", "3", "Flying");
+
+        PassedScenario(sculptor);
+        PassedScenario(envoy);
+    }
+
+    /// <summary>A permanent that untaps its controller's artifacts during each other player's untap step does so when the next player's turn begins.</summary>
+    public static void ACompiledStaticUntapUntapsArtifactsDuringAnotherPlayersUntapStep()
+    {
+        var clock = Compiled("Test Clock", "Artifact", "{4}", "Untap all artifacts you control during each other player's untap step.", null, null);
+
+        PassedScenario(clock);
+    }
+
+    /// <summary>
+    /// The no-maximum-hand-size record is metadata only (design Decision 6): the same game run with
+    /// the card and with the card minus the record, once with the card on the battlefield and once
+    /// cast, keeps the record on the object and otherwise publishes the same legal actions, emits
+    /// the same events, and reaches the same state at every step.
+    /// </summary>
+    public static void ACompiledNoMaximumHandSizeRecordChangesNoBehavior()
+    {
+        var vessel = Compiled("Test Vessel", "Artifact", "{2}", "You have no maximum hand size.\n{T}: Add {C}.", null, null);
+        var stripped = vessel with { Effects = [.. vessel.Effects.Where(static effect => !MetadataOnlyRecords.Contains(effect))] };
+        Assert.Single(vessel.Effects.OfType<NoMaximumHandSizeEffect>());
+
+        foreach (var cast in ImmutableArray.Create(false, true))
+        {
+            var with = HandSizeGame(vessel, cast);
+            var without = HandSizeGame(stripped, cast);
+            for (var step = 0; step < 48; step++)
+            {
+                AssertSameBehavior(with, without);
+                var actor = with.PriorityPlayerId ?? with.ActivePlayerId!;
+                var next = HandSizeScript(with, actor, vessel.OracleCardId);
+                if (next is null)
+                {
+                    break;
+                }
+
+                with = AssertSuccess(GeneratedScenario.ApplyPublished(with, actor, next));
+                without = AssertSuccess(GeneratedScenario.ApplyPublished(without, actor, next));
+            }
+
+            AssertSameBehavior(with, without);
+            var played = Assert.Single(with.Players["p1"].Zones.Battlefield, card => card.CardId == vessel.OracleCardId);
+            Assert.True(played.Tapped);
+            Assert.Single(played.Characteristics.Effects.OfType<NoMaximumHandSizeEffect>());
+            Assert.NotEqual("p1", with.ActivePlayerId);
+        }
+    }
+
+    /// <summary>
+    /// A four-seat game in p1's precombat main phase with the card on the battlefield, or in hand
+    /// with two colorless sources, and 10 vanilla cards in p1's library.
+    /// </summary>
+    private static GameState HandSizeGame(CardCapability card, bool cast)
+    {
+        var bundle = TestCards.Bundle(
+        [
+            card,
+            TestCards.CreatureCapability("hand-size-vanilla", "Hand Size Vanilla", "{1}", 1, 1),
+            TestCards.Supported("hand-size-source", "Hand Size Source", ["Land"], abilities: [new ManaAbility(new ManaAbilityCost(true, null, null), [new ManaProduction("C", 1, null, null)], null, [])]),
+        ]);
+        ImmutableArray<SeatCard> battlefield = cast ? [TestCards.Card("hand-size-source"), TestCards.Card("hand-size-source")] : [TestCards.Card(card.OracleCardId)];
+        var game = AtStep(
+            TestGames.CompleteSetup(TestGames.New("engine-template:hand-size", [Seat("p1", battlefield: battlefield), Seat("p2"), Seat("p3"), Seat("p4")], bundle)),
+            TurnPhase.Main,
+            TurnStep.PrecombatMain);
+        game = ManaTestGames.Place(game, bundle, "p1", Zone.Library, Enumerable.Repeat(TestCards.Card("hand-size-vanilla"), 10));
+        return cast ? ManaTestGames.Place(game, bundle, "p1", Zone.Hand, TestCards.Card(card.OracleCardId)) : game;
+    }
+
+    /// <summary>
+    /// The next action of the shared script: cast the card once its sources' mana is in the pool,
+    /// tap the card or a source for mana, then pass priority and take each step's own action (draw, empty attacks and blocks)
+    /// through the next turns. Null when no scripted action is published.
+    /// </summary>
+    private static string? HandSizeScript(GameState game, string actor, string cardId)
+    {
+        var ids = RulesEngine.LegalActions(game, actor, Viewer.Seat(actor)).Select(static action => action.Id).ToImmutableArray();
+        var card = Objects(game).FirstOrDefault(candidate => candidate.CardId == cardId && candidate.Zone == Zone.Battlefield && !candidate.Tapped);
+        return ids.FirstOrDefault(static id => id.StartsWith("cast:", StringComparison.Ordinal))
+            ?? (card is null ? null : ids.FirstOrDefault(id => id == "activate_mana:" + card.Id + ":0"))
+            ?? ids.FirstOrDefault(static id => id.StartsWith("activate_mana:", StringComparison.Ordinal))
+            ?? ImmutableArray.Create("pass_priority", "draw", "declare_attackers", "declare_blockers", "assign_combat_damage").FirstOrDefault(ids.Contains);
+    }
+
+    /// <summary>
+    /// Design Decision 6's comparison: equal legal actions for every seat; events equal by type and
+    /// details, without <c>game_started</c>'s <c>snapshot_digest</c>; and equal state encodings
+    /// without <c>snapshotDigest</c>, the event count and chain, each object's
+    /// <c>characteristics.hasNoMaximumHandSize</c>, and every metadata-only record in any
+    /// <c>effects</c> list, which reaches each <c>capability</c> on objects and stack items.
+    /// </summary>
+    private static void AssertSameBehavior(GameState with, GameState without)
+    {
+        foreach (var seat in with.TurnOrder)
+        {
+            Assert.Equal(
+                RulesEngine.LegalActions(without, seat, Viewer.Seat(seat)).Select(static action => TestGames.Canonical(action)),
+                RulesEngine.LegalActions(with, seat, Viewer.Seat(seat)).Select(static action => TestGames.Canonical(action)));
+        }
+
+        Assert.Equal(without.Events.Select(EventShape), with.Events.Select(EventShape));
+        Assert.Equal(ComparableState(without), ComparableState(with));
+    }
+
+    private static (string Type, global::Grimoire.GameRules.Canonical.RulesMap Details) EventShape(GameEvent gameEvent) =>
+        (gameEvent.Type, gameEvent.Type == GameEventTypes.GameStarted
+            ? global::Grimoire.GameRules.Canonical.RulesValue.Map(gameEvent.Details.Entries.Remove("snapshot_digest"))
+            : gameEvent.Details);
+
+    private static string ComparableState(GameState game)
+    {
+        var state = System.Text.Json.Nodes.JsonNode.Parse(TestGames.Canonical(game))!.AsObject();
+        state.Remove("snapshotDigest");
+        state.Remove("eventCount");
+        state.Remove("eventChain");
+        Strip(state);
+        return state.ToJsonString();
+    }
+
+    /// <summary>Removes <c>hasNoMaximumHandSize</c> and every metadata-only record of an <c>effects</c> list, recursively.</summary>
+    private static void Strip(System.Text.Json.Nodes.JsonNode? node)
+    {
+        switch (node)
+        {
+            case System.Text.Json.Nodes.JsonObject entries:
+                entries.Remove("hasNoMaximumHandSize");
+                if (entries["effects"] is System.Text.Json.Nodes.JsonArray effects)
+                {
+                    foreach (var metadata in effects.Where(static effect => effect is System.Text.Json.Nodes.JsonObject record && MetadataOnlyRecords.All.Contains((string?)record["type"] ?? "")).ToList())
+                    {
+                        effects.Remove(metadata);
+                    }
+                }
+
+                foreach (var (_, value) in entries.ToList())
+                {
+                    Strip(value);
+                }
+
+                break;
+            case System.Text.Json.Nodes.JsonArray items:
+                foreach (var item in items.ToList())
+                {
+                    Strip(item);
+                }
+
+                break;
+        }
+    }
+
+    private static IEnumerable<GameObject> Objects(GameState game) =>
+        game.Players.Values.SelectMany(static player => player.Zones.Battlefield.Concat(player.Zones.Hand).Concat(player.Zones.Graveyard))
+            .Concat(game.Stack.Select(static item => item.Card).OfType<GameObject>());
 
     /// <summary>Compiles synthetic card facts under the starter grammar and returns the Complete card's capability.</summary>
     public static CardCapability Compiled(string name, string typeLine, string manaCost, string text, string? power, string? toughness, params ImmutableArray<string> keywords)

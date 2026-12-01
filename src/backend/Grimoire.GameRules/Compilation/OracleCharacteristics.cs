@@ -36,18 +36,30 @@ internal static class OracleCharacteristics
         HasManaCost(snapshot) &&
         snapshot.FaceNames.Length <= 1 && snapshot.FaceOracleTexts.Length <= 1;
 
-    /// <summary>The basic land types, each of which grants a land its mana ability.</summary>
-    private static ImmutableArray<string> BasicLandTypes { get; } = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+    /// <summary>
+    /// <c>characteristic.land-type-mana</c>: a land with no Basic supertype and one or more basic land
+    /// types; each type grants the land a tap for its color, beside any mana line the land prints.
+    /// </summary>
+    public static bool LandTypeManaApplies(CatalogCardSnapshot snapshot) =>
+        snapshot.CardTypes.Contains("Land", StringComparer.Ordinal) &&
+        !snapshot.Supertypes.Contains("Basic", StringComparer.Ordinal) &&
+        !LandTypeColors(snapshot).IsEmpty;
+
+    /// <summary>The color each basic land type on the card's type line taps for, in type-line order.</summary>
+    public static ImmutableArray<string> LandTypeColors(CatalogCardSnapshot snapshot) =>
+    [
+        .. snapshot.Subtypes
+            .Where(static subtype => OracleGrammar.BasicLandColors.ContainsKey(subtype))
+            .Select(static subtype => OracleGrammar.BasicLandColors[subtype])
+            .Distinct(StringComparer.Ordinal),
+    ];
 
     /// <summary>
     /// <c>characteristic.land-card</c>: layout <c>normal</c> or absent, no Basic supertype, card types
-    /// Land with at most Artifact beside it, no mana cost, and a single face. Until
-    /// <c>characteristic.land-type-mana</c> reads the mana a basic land type grants, a land with a
-    /// basic land type is not claimed, so it never compiles without that mana ability.
+    /// Land with at most Artifact beside it, no mana cost, and a single face.
     /// </summary>
     public static bool LandCardApplies(CatalogCardSnapshot snapshot) =>
         snapshot.Layout is null or "normal" &&
-        !snapshot.Subtypes.Any(static subtype => BasicLandTypes.Contains(subtype, StringComparer.Ordinal)) &&
         !snapshot.Supertypes.Contains("Basic", StringComparer.Ordinal) &&
         snapshot.CardTypes.Contains("Land", StringComparer.Ordinal) &&
         snapshot.CardTypes.All(type => LandCardTypes.Contains(type, StringComparer.Ordinal)) &&

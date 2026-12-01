@@ -79,12 +79,20 @@ public sealed class OracleGoldenTests
 
     [Theory]
     [MemberData(nameof(Rules))]
-    public void EachGoldensFileHasThreeAcceptedSeedCasesAndANearMiss(string ruleId)
+    public void EachGoldensFileHasEnoughAcceptedSeedCasesAndANearMiss(string ruleId)
     {
         var cases = JsonNode.Parse(File.ReadAllText(Path.Combine(GoldensDirectory, ruleId + ".json")))!["cases"]!.AsArray();
 
-        Assert.True(cases.Count(static golden => (string?)golden!["source"] != SyntheticSource && golden["expected"] is JsonObject) >= 3, ruleId);
+        Assert.True(SeedCasesSuffice(OracleGrammar.Starter.Rule(ruleId)!, cases), ruleId);
         Assert.Contains(cases, static golden => golden!["expected"] is JsonValue value && (string?)value == Rejected);
+    }
+
+    [Fact]
+    public void AProductionTheSeedPrintsFewerThanThreeTimesHasAGoldenForEachSeedCardItReads()
+    {
+        var fewer = OracleGrammar.Starter.Productions.Where(static rule => SeedReaders(rule).Count < 3).Select(static rule => rule.Id);
+
+        Assert.Equal([OracleGrammar.ActivatedManaLandCount, OracleGrammar.UntapArtifactsEachUntap], fewer);
     }
 
     [Fact]
@@ -152,10 +160,39 @@ public sealed class OracleGoldenTests
         }
 
         var cases = JsonNode.Parse(File.ReadAllText(path))!["cases"]!.AsArray();
-        return cases.Count(static golden => (string?)golden!["source"] != SyntheticSource && golden["expected"] is JsonObject) >= 3 &&
+        return SeedCasesSuffice(rule, cases) &&
             cases.Any(static golden => golden!["expected"] is JsonValue value && (string?)value == Rejected) &&
             cases.All(golden => JsonNode.DeepEquals(golden!["expected"], Evaluate(rule, golden)));
     }
+
+    /// <summary>
+    /// Whether the goldens hold at least three accepted seed cases. A production the committed seed
+    /// prints on fewer than three cards instead needs an accepted golden for every seed card it reads.
+    /// </summary>
+    private static bool SeedCasesSuffice(GrammarRule rule, JsonArray cases)
+    {
+        var accepted = cases
+            .Where(static golden => (string?)golden!["source"] != SyntheticSource && golden["expected"] is JsonObject)
+            .Select(static golden => (string)golden!["source"]!)
+            .ToImmutableHashSet(StringComparer.Ordinal);
+        if (accepted.Count >= 3)
+        {
+            return true;
+        }
+
+        var readers = rule.IsProduction ? SeedReaders(rule) : [];
+        return readers.Count is > 0 and < 3 && readers.SetEquals(accepted);
+    }
+
+    /// <summary>The committed seed cards with a line the production reads when compiled under it alone.</summary>
+    private static ImmutableHashSet<string> SeedReaders(GrammarRule rule) => SeedReadersByRule.GetOrAdd(rule.Id, _ =>
+    [
+        .. CatalogSeedReader.CommittedCommanderLegalCards
+            .Where(card => OracleCompiler.Compile(card, OracleGrammar.Starter with { Productions = [rule] }).Faces.Any(face => face.Nodes.Any(node => node.Rule == rule.Id)))
+            .Select(static card => card.OracleCardId),
+    ]);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ImmutableHashSet<string>> SeedReadersByRule = new(StringComparer.Ordinal);
 
     /// <summary>A production case's node and line reasons, a characteristic case's results, or <c>rejected</c>.</summary>
     private static JsonNode Evaluate(GrammarRule rule, JsonNode golden)

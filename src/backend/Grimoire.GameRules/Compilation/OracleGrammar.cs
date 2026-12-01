@@ -26,6 +26,26 @@ internal enum OracleSlotKind
 
     /// <summary>One brace symbol for a single color or colorless.</summary>
     ManaSymbol,
+
+    /// <summary>
+    /// Activation cost parts in printed order joined by <c>,</c>: <c>{T}</c>, a run of mana symbols,
+    /// <c>Sacrifice</c> and a self reference, <c>Pay N life</c>, or the life payment equal to the number
+    /// of colors in the controller's commanders' color identity.
+    /// </summary>
+    Cost,
+
+    /// <summary>
+    /// Mana an ability adds: one group of color or colorless symbols, a choice of two or more groups
+    /// joined by <c>or</c> (with a serial comma for three or more), one mana of any color in the
+    /// commander's color identity, or one mana of any color a land an opponent controls could produce.
+    /// </summary>
+    ManaOutput,
+
+    /// <summary>One basic land type, or two joined by <c>or</c>, each optionally after <c>a</c> or <c>an</c>.</summary>
+    LandSubtypes,
+
+    /// <summary>A number word from one to ten, a run of digits, or <c>X</c>.</summary>
+    Amount,
 }
 
 /// <summary>The closed set of ability node kinds.</summary>
@@ -72,6 +92,28 @@ internal enum OracleLoweringKind
     BasicLandMana,
     PermanentCard,
     LandCard,
+    ActivatedMana,
+    ActivatedManaLandCount,
+    ActivatedManaSelfDamage,
+    ActivatedDraw,
+    ActivatedScry,
+    ActivatedSearchBasicLand,
+    ActivatedFetch,
+    ActivatedUntapArtifact,
+    Cycling,
+    SelfEntersScry,
+    SelfEntersExileGraveyard,
+    EntersTapped,
+    EntersTappedUnlessControlSubtype,
+    EntersTappedUnlessBasicLands,
+    EntersTappedUnlessOtherLands,
+    EntersTappedUnlessOpponentsLands,
+    EntersPayLifeOrTapped,
+    EntersRevealOrTapped,
+    NoMaximumHandSize,
+    CostReduction,
+    StaticUntapArtifacts,
+    LandTypeMana,
 }
 
 /// <summary>One template element: a literal token in its printed case, or a typed slot.</summary>
@@ -193,6 +235,28 @@ internal static class OracleGrammar
     public const string BasicLandMana = "characteristic.basic-land-mana";
     public const string PermanentCard = "characteristic.permanent-card";
     public const string LandCard = "characteristic.land-card";
+    public const string LandTypeMana = "characteristic.land-type-mana";
+    public const string ActivatedMana = "activated.mana";
+    public const string ActivatedManaLandCount = "activated.mana-land-count";
+    public const string ActivatedManaSelfDamage = "activated.mana-self-damage";
+    public const string ActivatedDraw = "activated.draw";
+    public const string ActivatedScry = "activated.scry";
+    public const string ActivatedSearchBasicLand = "activated.search-basic-land";
+    public const string ActivatedFetch = "activated.fetch";
+    public const string ActivatedUntapArtifact = "activated.untap-artifact";
+    public const string KeywordCycling = "keyword.cycling";
+    public const string SelfEntersScry = "triggered.self-enters-scry";
+    public const string SelfEntersExileGraveyard = "triggered.self-enters-exile-graveyard";
+    public const string EntersTapped = "static.enters-tapped";
+    public const string EntersTappedUnlessControlSubtype = "static.enters-tapped-unless-control-subtype";
+    public const string EntersTappedUnlessBasicLands = "static.enters-tapped-unless-basic-lands";
+    public const string EntersTappedUnlessOtherLands = "static.enters-tapped-unless-other-lands";
+    public const string EntersTappedUnlessOpponentsLands = "static.enters-tapped-unless-opponents-lands";
+    public const string EntersPayLifeOrTapped = "static.enters-pay-life-or-tapped";
+    public const string EntersRevealOrTapped = "static.enters-reveal-or-tapped";
+    public const string NoMaximumHandSize = "static.no-maximum-hand-size";
+    public const string CostReduction = "static.cost-reduction";
+    public const string UntapArtifactsEachUntap = "static.untap-artifacts-each-untap";
 
     public const string BasicCombatKeywords = "cap.basic-combat-keywords";
     public const string SimpleAuras = "cap.simple-auras";
@@ -208,6 +272,13 @@ internal static class OracleGrammar
     public const string LegendRule = "cap.legend-rule";
     public const string TypeChanging = "cap.type-changing";
     public const string Restrictions = "cap.restrictions";
+    public const string SimpleActivatedAbilities = "cap.simple-activated-abilities";
+    public const string LibrarySearchToBattlefield = "cap.library-search-to-battlefield";
+    public const string StaticArtifactUntap = "cap.static-artifact-untap";
+    public const string EntersTappedLands = "cap.enters-tapped-lands";
+    public const string TurnStructure = "cap.turn-structure";
+    public const string ScopedCostReduction = "cap.scoped-cost-reduction";
+    public const string XCosts = "cap.x-costs";
 
     public const string LegendaryDetail = "supertype:Legendary";
     public const string ManaCostDetail = "mana_cost";
@@ -219,6 +290,19 @@ internal static class OracleGrammar
 
     /// <summary>The number words <c>card_count</c> accepts before <c>cards</c>.</summary>
     public static ImmutableArray<string> NumberWords { get; } = ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+
+    /// <summary>The number words <c>amount</c> accepts, one to ten.</summary>
+    public static ImmutableArray<string> AmountWords { get; } = ["one", .. NumberWords];
+
+    /// <summary>The basic land types <c>land_subtypes</c> accepts, each with the color of mana its land taps for.</summary>
+    public static ImmutableSortedDictionary<string, string> BasicLandColors { get; } = SortedKeyed.From<string>(
+    [
+        new("Plains", "W"),
+        new("Island", "U"),
+        new("Swamp", "B"),
+        new("Mountain", "R"),
+        new("Forest", "G"),
+    ]);
 
     /// <summary>The colors <c>mana_symbol</c> accepts.</summary>
     public static ImmutableArray<string> ManaSymbolColors { get; } = ["W", "U", "B", "R", "G", "C"];
@@ -239,12 +323,72 @@ internal static class OracleGrammar
                 OracleLoweringKind.AttachedHostModifier,
                 [SimpleAuras]),
             new(SelfEntersDraw, true, OracleNodeKind.Triggered, [Template("when {self} enters , draw {card_count} .")], OracleLoweringKind.SelfEntersDraw, [SelfEntryTriggers, FixedCardDraw]),
+            new(ActivatedMana, true, OracleNodeKind.Activated, [Template("{cost} : Add {mana_output} .")], OracleLoweringKind.ActivatedMana, [ManaAbilities]),
+            new(
+                ActivatedManaLandCount,
+                true,
+                OracleNodeKind.Activated,
+                [Template("{cost} : Add {mana_output} . Activate only if you control {amount} or more lands .")],
+                OracleLoweringKind.ActivatedManaLandCount,
+                [ManaAbilities]),
+            new(ActivatedManaSelfDamage, true, OracleNodeKind.Activated, [Template("{T} : Add {mana_output} . {self} deals 1 damage to you .")], OracleLoweringKind.ActivatedManaSelfDamage, [ManaAbilities]),
+            new(ActivatedDraw, true, OracleNodeKind.Activated, [Template("{cost} : Draw {card_count} .")], OracleLoweringKind.ActivatedDraw, [SimpleActivatedAbilities, FixedCardDraw]),
+            new(ActivatedScry, true, OracleNodeKind.Activated, [Template("{cost} : Scry 1 .")], OracleLoweringKind.ActivatedScry, [SimpleActivatedAbilities]) { KeywordFacts = ["Scry"] },
+            new(
+                ActivatedSearchBasicLand,
+                true,
+                OracleNodeKind.Activated,
+                [
+                    Template("{cost} : Search your library for a basic land card , put it onto the battlefield tapped , then shuffle ."),
+                    Template("{cost} : Search your library for a basic land card , put that card onto the battlefield tapped , then shuffle ."),
+                    Template("{cost} : Search your library for a basic land card , put it onto the battlefield tapped , then shuffle . Then if you control {amount} or more lands , untap that land ."),
+                    Template("{cost} : Search your library for a basic land card , put that card onto the battlefield tapped , then shuffle . Then if you control {amount} or more lands , untap that land ."),
+                ],
+                OracleLoweringKind.ActivatedSearchBasicLand,
+                [SimpleActivatedAbilities, LibrarySearchToBattlefield]),
+            new(
+                ActivatedFetch,
+                true,
+                OracleNodeKind.Activated,
+                [
+                    Template("{cost} : Search your library for {land_subtypes} card , put it onto the battlefield , then shuffle ."),
+                    Template("{cost} : Search your library for {land_subtypes} card , put that card onto the battlefield , then shuffle ."),
+                ],
+                OracleLoweringKind.ActivatedFetch,
+                [SimpleActivatedAbilities, LibrarySearchToBattlefield]),
+            new(ActivatedUntapArtifact, true, OracleNodeKind.Activated, [Template("{cost} : Untap target artifact .")], OracleLoweringKind.ActivatedUntapArtifact, [SimpleActivatedAbilities]),
+            new(KeywordCycling, true, OracleNodeKind.Keyword, [Template("cycling {cost}")], OracleLoweringKind.Cycling, [SimpleActivatedAbilities, FixedCardDraw]) { KeywordFacts = ["Cycling"] },
+            new(SelfEntersScry, true, OracleNodeKind.Triggered, [Template("when {self} enters , scry 1 .")], OracleLoweringKind.SelfEntersScry, [SelfEntryTriggers]) { KeywordFacts = ["Scry"] },
+            new(SelfEntersExileGraveyard, true, OracleNodeKind.Triggered, [Template("when {self} enters , exile target player's graveyard .")], OracleLoweringKind.SelfEntersExileGraveyard, [SelfEntryTriggers]),
+            new(EntersTapped, true, OracleNodeKind.Static, [Template("{self} enters tapped .")], OracleLoweringKind.EntersTapped, [EntersTappedLands]),
+            new(EntersTappedUnlessControlSubtype, true, OracleNodeKind.Static, [Template("{self} enters tapped unless you control {land_subtypes} .")], OracleLoweringKind.EntersTappedUnlessControlSubtype, [EntersTappedLands]),
+            new(EntersTappedUnlessBasicLands, true, OracleNodeKind.Static, [Template("{self} enters tapped unless you control {amount} or more basic lands .")], OracleLoweringKind.EntersTappedUnlessBasicLands, [EntersTappedLands]),
+            new(EntersTappedUnlessOtherLands, true, OracleNodeKind.Static, [Template("{self} enters tapped unless you control {amount} or more other lands .")], OracleLoweringKind.EntersTappedUnlessOtherLands, [EntersTappedLands]),
+            new(EntersTappedUnlessOpponentsLands, true, OracleNodeKind.Static, [Template("{self} enters tapped unless your opponents control {amount} or more lands .")], OracleLoweringKind.EntersTappedUnlessOpponentsLands, [EntersTappedLands]),
+            new(EntersPayLifeOrTapped, true, OracleNodeKind.Static, [Template("as {self} enters , you may pay {amount} life . If you don't , it enters tapped .")], OracleLoweringKind.EntersPayLifeOrTapped, [EntersTappedLands]),
+            new(
+                EntersRevealOrTapped,
+                true,
+                OracleNodeKind.Static,
+                [Template("as {self} enters , you may reveal {land_subtypes} card from your hand . If you don't , {self} enters tapped .")],
+                OracleLoweringKind.EntersRevealOrTapped,
+                [EntersTappedLands]),
+            new(NoMaximumHandSize, true, OracleNodeKind.Static, [Template("you have no maximum hand size .")], OracleLoweringKind.NoMaximumHandSize, [TurnStructure]),
+            new(
+                CostReduction,
+                true,
+                OracleNodeKind.Static,
+                [Template("artifact spells you cast cost {1} less to cast ."), Template("aura spells you cast cost {1} less to cast .")],
+                OracleLoweringKind.CostReduction,
+                [ScopedCostReduction]),
+            new(UntapArtifactsEachUntap, true, OracleNodeKind.Static, [Template("untap all artifacts you control during each other player's untap step .")], OracleLoweringKind.StaticUntapArtifacts, [StaticArtifactUntap]),
         ],
         [
             new(CreatureStats, false, OracleNodeKind.Characteristic, [], OracleLoweringKind.CreatureCharacteristics, [BasicCastingAndCosts]),
             new(BasicLandMana, false, OracleNodeKind.Characteristic, [Template("{T} : Add {mana_symbol} .")], OracleLoweringKind.BasicLandMana, [ManaAbilities]),
             new(PermanentCard, false, OracleNodeKind.Characteristic, [], OracleLoweringKind.PermanentCard, [BasicCastingAndCosts]),
             new(LandCard, false, OracleNodeKind.Characteristic, [], OracleLoweringKind.LandCard, [LandPlay]),
+            new(LandTypeMana, false, OracleNodeKind.Characteristic, [], OracleLoweringKind.LandTypeMana, [ManaAbilities]),
         ],
         [
             Keyword("flying", OracleKeywordLowering.KeywordAbility, BasicCombatKeywords),
@@ -311,12 +455,18 @@ internal static class OracleGrammar
             element.Length > 2 && element[0] == '{' && element[^1] == '}' && !element[1..^1].Any(static character => character is '{' or '}' || char.IsLower(character)) ? OracleTokenClass.Symbol
             : element.Length > 0 && element.All(char.IsAsciiDigit) ? OracleTokenClass.Number
             : element.Length == 1 && (char.IsPunctuation(element[0]) || char.IsSymbol(element[0])) ? OracleTokenClass.Punctuation
-            : element.Length > 0 && element.All(char.IsLetter) ? OracleTokenClass.Word
+            : IsWord(element) ? OracleTokenClass.Word
             : null;
         return literalClass is { } known
             ? new TemplateElement(known, element, null)
             : throw new ArgumentException("Template element \"" + element + "\" is neither a slot nor a literal.", nameof(element));
     }
+
+    /// <summary>Letters, with internal apostrophes or hyphens between letters, as the tokenizer reads a word.</summary>
+    private static bool IsWord(string element) =>
+        element.Length > 0 && char.IsLetter(element[0]) && char.IsLetter(element[^1]) &&
+        element.All(static character => char.IsLetter(character) || character is '\'' or '-') &&
+        !element.Contains("''", StringComparison.Ordinal) && !element.Contains("--", StringComparison.Ordinal);
 
     /// <summary>The parts of <paramref name="text"/> between single spaces.</summary>
     internal static ImmutableArray<string> SpaceSeparated(string text)
@@ -341,6 +491,10 @@ internal static class OracleGrammar
         "{card_count}" => OracleSlotKind.CardCount,
         "{self}" => OracleSlotKind.Self,
         "{mana_symbol}" => OracleSlotKind.ManaSymbol,
+        "{cost}" => OracleSlotKind.Cost,
+        "{mana_output}" => OracleSlotKind.ManaOutput,
+        "{land_subtypes}" => OracleSlotKind.LandSubtypes,
+        "{amount}" => OracleSlotKind.Amount,
         _ => null,
     };
 
@@ -352,6 +506,10 @@ internal static class OracleGrammar
         OracleSlotKind.CardCount => "card_count",
         OracleSlotKind.Self => "self",
         OracleSlotKind.ManaSymbol => "mana_symbol",
+        OracleSlotKind.Cost => "cost",
+        OracleSlotKind.ManaOutput => "mana_output",
+        OracleSlotKind.LandSubtypes => "land_subtypes",
+        OracleSlotKind.Amount => "amount",
         _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),
     };
 
@@ -385,6 +543,28 @@ internal static class OracleGrammar
         OracleLoweringKind.BasicLandMana => "basic_land_mana",
         OracleLoweringKind.PermanentCard => "permanent_card",
         OracleLoweringKind.LandCard => "land_card",
+        OracleLoweringKind.ActivatedMana => "activated_mana",
+        OracleLoweringKind.ActivatedManaLandCount => "activated_mana_land_count",
+        OracleLoweringKind.ActivatedManaSelfDamage => "activated_mana_self_damage",
+        OracleLoweringKind.ActivatedDraw => "activated_draw",
+        OracleLoweringKind.ActivatedScry => "activated_scry",
+        OracleLoweringKind.ActivatedSearchBasicLand => "activated_search_basic_land",
+        OracleLoweringKind.ActivatedFetch => "activated_fetch",
+        OracleLoweringKind.ActivatedUntapArtifact => "activated_untap_artifact",
+        OracleLoweringKind.Cycling => "cycling",
+        OracleLoweringKind.SelfEntersScry => "self_enters_scry",
+        OracleLoweringKind.SelfEntersExileGraveyard => "self_enters_exile_graveyard",
+        OracleLoweringKind.EntersTapped => "enters_tapped",
+        OracleLoweringKind.EntersTappedUnlessControlSubtype => "enters_tapped_unless_control_subtype",
+        OracleLoweringKind.EntersTappedUnlessBasicLands => "enters_tapped_unless_basic_lands",
+        OracleLoweringKind.EntersTappedUnlessOtherLands => "enters_tapped_unless_other_lands",
+        OracleLoweringKind.EntersTappedUnlessOpponentsLands => "enters_tapped_unless_opponents_lands",
+        OracleLoweringKind.EntersPayLifeOrTapped => "enters_pay_life_or_tapped",
+        OracleLoweringKind.EntersRevealOrTapped => "enters_reveal_or_tapped",
+        OracleLoweringKind.NoMaximumHandSize => "no_maximum_hand_size_record",
+        OracleLoweringKind.CostReduction => "cost_reduction",
+        OracleLoweringKind.StaticUntapArtifacts => "static_untap_artifacts",
+        OracleLoweringKind.LandTypeMana => "land_type_mana",
         _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),
     };
 }

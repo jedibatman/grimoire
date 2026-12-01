@@ -72,10 +72,10 @@ public sealed class GeneratedScenarioTests
     {
         // Drawing from an empty library loses the game, so the controller's permanent leaves with them.
         var emptyLibrary = GeneratedScenario.RunOnce(Visionary, static game => TestGames.WithZone(game, "p1", Zone.Library));
-        var noProbe = GeneratedScenario.RunOnce(Bear with { Effects = [.. Bear.Effects, new EntersTappedEffect()] });
+        var noProbe = GeneratedScenario.RunOnce(Bear with { Effects = [.. Bear.Effects, new PowerToughnessModifierEffect("controller_creatures", "static", 1, 1)] });
 
         Assert.Equal((GeneratedScenarioResult.ProbeUnobserved, "card not on the battlefield"), (emptyLibrary.Result, emptyLibrary.Detail));
-        Assert.Equal((GeneratedScenarioResult.ProbeUnobserved, "no probe for EntersTappedEffect"), (noProbe.Result, noProbe.Detail));
+        Assert.Equal((GeneratedScenarioResult.ProbeUnobserved, "no probe for continuous_modifier"), (noProbe.Result, noProbe.Detail));
     }
 
     [Fact]
@@ -97,7 +97,12 @@ public sealed class GeneratedScenarioTests
         Assert.Equal(
             "host power and toughness",
             Probe(aura, game => EditZone(game, aura.Run.Context!.HostObject!, static card => card with { Characteristics = card.Characteristics with { Power = card.Characteristics.Power + 1 } })));
-        Assert.Equal("mana ability", Probe(wastes, Edit(wastes, static card => card with { Tapped = true })));
+        Assert.Equal(
+            "mana ability",
+            Probe(wastes, Edit(wastes, static card => card with
+            {
+                Characteristics = card.Characteristics with { Abilities = [new ManaAbility(new ManaAbilityCost(true, null, null), [new ManaProduction("W", 1, null, null)], null, [])] },
+            })));
     }
 
     [Fact]

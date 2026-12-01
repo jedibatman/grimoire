@@ -1,0 +1,246 @@
+{
+  "rule": "activated.scry",
+  "cases": [
+    {
+      "source": "172f86b6-9580-4eb2-b7dc-2a44277d978b",
+      "name": "Quandrix Campus",
+      "typeLine": "Land",
+      "text": "{4}, {T}: Scry 1.",
+      "expected": {
+        "node": {
+          "rule": "activated.scry",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 17
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{4}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 5,
+                  "end": 8
+                }
+              ],
+              "values": [
+                "mana:{4}",
+                "tap"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": true,
+                "sacrificeSelf": false,
+                "discardSelf": false,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 4
+                },
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "scry",
+                  "amount": 1
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "2b65eb80-6fb7-429f-81f2-2fe125eba634",
+      "name": "Silverquill Campus",
+      "typeLine": "Land",
+      "text": "{4}, {T}: Scry 1.",
+      "expected": {
+        "node": {
+          "rule": "activated.scry",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 17
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{4}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 5,
+                  "end": 8
+                }
+              ],
+              "values": [
+                "mana:{4}",
+                "tap"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": true,
+                "sacrificeSelf": false,
+                "discardSelf": false,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 4
+                },
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "scry",
+                  "amount": 1
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "6cd58a88-6434-4c55-bf93-a739b5ed9bc1",
+      "name": "Witherbloom Campus",
+      "typeLine": "Land",
+      "text": "{4}, {T}: Scry 1.",
+      "expected": {
+        "node": {
+          "rule": "activated.scry",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 17
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{4}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 5,
+                  "end": 8
+                }
+              ],
+              "values": [
+                "mana:{4}",
+                "tap"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": true,
+                "sacrificeSelf": false,
+                "discardSelf": false,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 4
+                },
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "scry",
+                  "amount": 1
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "800fb917-8898-4eba-9f94-aec6e9d75236",
+      "name": "Mazemind Tome",
+      "typeLine": "Artifact — Book",
+      "text": "{T}, Put a page counter on this artifact: Scry 1.",
+      "expected": "rejected"
+    }
+  ]
+}

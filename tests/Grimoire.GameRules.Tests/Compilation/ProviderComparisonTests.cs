@@ -38,10 +38,11 @@ public sealed class ProviderComparisonTests
     [Fact]
     public void AProviderCardTheCompilerCannotCompleteIsProviderOnly()
     {
-        var solRing = Seed["6ad8011d-3471-4369-9d68-b264cc027487"];
+        // The spell productions that read Nature's Lore arrive in slice C.
+        var naturesLore = Seed["78826359-fe63-44ad-adc4-a17ffcd710e4"];
 
-        Assert.Equal("Sol Ring", solRing.Name);
-        Assert.Equal(ProviderComparison.ProviderOnly, ProviderComparison.Compare(solRing));
+        Assert.Equal("Nature's Lore", naturesLore.Name);
+        Assert.Equal(ProviderComparison.ProviderOnly, ProviderComparison.Compare(naturesLore));
     }
 
     [Fact]

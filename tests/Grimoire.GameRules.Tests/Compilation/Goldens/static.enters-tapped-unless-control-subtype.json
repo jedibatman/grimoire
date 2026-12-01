@@ -1,0 +1,288 @@
+{
+  "rule": "static.enters-tapped-unless-control-subtype",
+  "cases": [
+    {
+      "source": "402ec768-76fb-474e-ae74-babc90d833c4",
+      "name": "Sunpetal Grove",
+      "typeLine": "Land",
+      "text": "This land enters tapped unless you control a Forest or a Plains.",
+      "expected": {
+        "node": {
+          "rule": "static.enters-tapped-unless-control-subtype",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 64
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "This",
+                  "start": 0,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 5,
+                  "end": 9
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            },
+            {
+              "slot": "land_subtypes",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 43,
+                  "end": 44
+                },
+                {
+                  "class": "word",
+                  "text": "Forest",
+                  "start": 45,
+                  "end": 51
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 52,
+                  "end": 54
+                },
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 55,
+                  "end": 56
+                },
+                {
+                  "class": "word",
+                  "text": "Plains",
+                  "start": 57,
+                  "end": 63
+                }
+              ],
+              "values": [
+                "Forest",
+                "Plains"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "enters_tapped_unless_controller_controls_land_subtype",
+              "landSubtypes": [
+                "Forest",
+                "Plains"
+              ]
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "6a6c5e17-6465-4a1f-9d63-8a3ce2edc522",
+      "name": "Sulfur Falls",
+      "typeLine": "Land",
+      "text": "This land enters tapped unless you control an Island or a Mountain.",
+      "expected": {
+        "node": {
+          "rule": "static.enters-tapped-unless-control-subtype",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 67
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "This",
+                  "start": 0,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 5,
+                  "end": 9
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            },
+            {
+              "slot": "land_subtypes",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "an",
+                  "start": 43,
+                  "end": 45
+                },
+                {
+                  "class": "word",
+                  "text": "Island",
+                  "start": 46,
+                  "end": 52
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 53,
+                  "end": 55
+                },
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 56,
+                  "end": 57
+                },
+                {
+                  "class": "word",
+                  "text": "Mountain",
+                  "start": 58,
+                  "end": 66
+                }
+              ],
+              "values": [
+                "Island",
+                "Mountain"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "enters_tapped_unless_controller_controls_land_subtype",
+              "landSubtypes": [
+                "Island",
+                "Mountain"
+              ]
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "fb5a3403-7f0b-406c-8c4f-d693be010ca6",
+      "name": "Hinterland Harbor",
+      "typeLine": "Land",
+      "text": "This land enters tapped unless you control a Forest or an Island.",
+      "expected": {
+        "node": {
+          "rule": "static.enters-tapped-unless-control-subtype",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 65
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "This",
+                  "start": 0,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 5,
+                  "end": 9
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            },
+            {
+              "slot": "land_subtypes",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 43,
+                  "end": 44
+                },
+                {
+                  "class": "word",
+                  "text": "Forest",
+                  "start": 45,
+                  "end": 51
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 52,
+                  "end": 54
+                },
+                {
+                  "class": "word",
+                  "text": "an",
+                  "start": 55,
+                  "end": 57
+                },
+                {
+                  "class": "word",
+                  "text": "Island",
+                  "start": 58,
+                  "end": 64
+                }
+              ],
+              "values": [
+                "Forest",
+                "Island"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "enters_tapped_unless_controller_controls_land_subtype",
+              "landSubtypes": [
+                "Forest",
+                "Island"
+              ]
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Retreat",
+      "typeLine": "Land",
+      "text": "This land enters tapped unless you control a legendary creature.",
+      "expected": "rejected"
+    }
+  ]
+}

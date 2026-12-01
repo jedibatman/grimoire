@@ -1,0 +1,500 @@
+{
+  "rule": "activated.draw",
+  "cases": [
+    {
+      "source": "71c52bf5-2a5d-488e-8b15-7ef290e4b77d",
+      "name": "War Room",
+      "typeLine": "Land",
+      "text": "{3}, {T}, Pay life equal to the number of colors in your commanders' color identity: Draw a card.",
+      "expected": {
+        "node": {
+          "rule": "activated.draw",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 97
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{3}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 5,
+                  "end": 8
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 8,
+                  "end": 9
+                },
+                {
+                  "class": "word",
+                  "text": "Pay",
+                  "start": 10,
+                  "end": 13
+                },
+                {
+                  "class": "word",
+                  "text": "life",
+                  "start": 14,
+                  "end": 18
+                },
+                {
+                  "class": "word",
+                  "text": "equal",
+                  "start": 19,
+                  "end": 24
+                },
+                {
+                  "class": "word",
+                  "text": "to",
+                  "start": 25,
+                  "end": 27
+                },
+                {
+                  "class": "word",
+                  "text": "the",
+                  "start": 28,
+                  "end": 31
+                },
+                {
+                  "class": "word",
+                  "text": "number",
+                  "start": 32,
+                  "end": 38
+                },
+                {
+                  "class": "word",
+                  "text": "of",
+                  "start": 39,
+                  "end": 41
+                },
+                {
+                  "class": "word",
+                  "text": "colors",
+                  "start": 42,
+                  "end": 48
+                },
+                {
+                  "class": "word",
+                  "text": "in",
+                  "start": 49,
+                  "end": 51
+                },
+                {
+                  "class": "word",
+                  "text": "your",
+                  "start": 52,
+                  "end": 56
+                },
+                {
+                  "class": "word",
+                  "text": "commanders",
+                  "start": 57,
+                  "end": 67
+                },
+                {
+                  "class": "punctuation",
+                  "text": "'",
+                  "start": 67,
+                  "end": 68
+                },
+                {
+                  "class": "word",
+                  "text": "color",
+                  "start": 69,
+                  "end": 74
+                },
+                {
+                  "class": "word",
+                  "text": "identity",
+                  "start": 75,
+                  "end": 83
+                }
+              ],
+              "values": [
+                "mana:{3}",
+                "tap",
+                "life:commander_colors"
+              ]
+            },
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 90,
+                  "end": 91
+                },
+                {
+                  "class": "word",
+                  "text": "card",
+                  "start": 92,
+                  "end": 96
+                }
+              ],
+              "values": [
+                "1"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": true,
+                "sacrificeSelf": false,
+                "discardSelf": false,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 3
+                },
+                "life": null,
+                "lifeFromCommanderColorIdentity": true
+              },
+              "effects": [
+                {
+                  "type": "draw_cards",
+                  "amount": 1,
+                  "amountIsX": false,
+                  "recipient": "controller",
+                  "target": null
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "6b78e417-44f8-4ab6-9d3c-e71704fc648e",
+      "name": "The Great Mound",
+      "typeLine": "Land",
+      "text": "{6}, {T}: Draw a card.",
+      "expected": {
+        "node": {
+          "rule": "activated.draw",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 22
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{6}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 5,
+                  "end": 8
+                }
+              ],
+              "values": [
+                "mana:{6}",
+                "tap"
+              ]
+            },
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 15,
+                  "end": 16
+                },
+                {
+                  "class": "word",
+                  "text": "card",
+                  "start": 17,
+                  "end": 21
+                }
+              ],
+              "values": [
+                "1"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": true,
+                "sacrificeSelf": false,
+                "discardSelf": false,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 6
+                },
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "draw_cards",
+                  "amount": 1,
+                  "amountIsX": false,
+                  "recipient": "controller",
+                  "target": null
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "a8fdbcdf-479d-4582-9ad5-9fbd4c740c29",
+      "name": "Spectral Sailor",
+      "typeLine": "Creature — Spirit Pirate",
+      "text": "{3}{U}: Draw a card.",
+      "expected": {
+        "node": {
+          "rule": "activated.draw",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 20
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{3}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "symbol",
+                  "text": "{U}",
+                  "start": 3,
+                  "end": 6
+                }
+              ],
+              "values": [
+                "mana:{3}{U}"
+              ]
+            },
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 13,
+                  "end": 14
+                },
+                {
+                  "class": "word",
+                  "text": "card",
+                  "start": 15,
+                  "end": 19
+                }
+              ],
+              "values": [
+                "1"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": false,
+                "sacrificeSelf": false,
+                "discardSelf": false,
+                "mana": {
+                  "white": 0,
+                  "blue": 1,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 3
+                },
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "draw_cards",
+                  "amount": 1,
+                  "amountIsX": false,
+                  "recipient": "controller",
+                  "target": null
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "d8956775-fda8-475d-9e8a-b61196a958ea",
+      "name": "Aether Syphon",
+      "typeLine": "Artifact",
+      "text": "{2}, {T}: Draw a card.",
+      "expected": {
+        "node": {
+          "rule": "activated.draw",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 22
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{2}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 5,
+                  "end": 8
+                }
+              ],
+              "values": [
+                "mana:{2}",
+                "tap"
+              ]
+            },
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 15,
+                  "end": 16
+                },
+                {
+                  "class": "word",
+                  "text": "card",
+                  "start": 17,
+                  "end": 21
+                }
+              ],
+              "values": [
+                "1"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": true,
+                "sacrificeSelf": false,
+                "discardSelf": false,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 2
+                },
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "draw_cards",
+                  "amount": 1,
+                  "amountIsX": false,
+                  "recipient": "controller",
+                  "target": null
+                }
+              ],
+              "zone": "battlefield"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "cdfcfd2b-966a-4e03-8ed5-4fa7fab423d0",
+      "name": "Bespoke Battlewagon",
+      "typeLine": "Artifact — Vehicle",
+      "text": "{T}, Pay {E}{E}{E}: Draw a card.",
+      "expected": "rejected"
+    }
+  ]
+}
