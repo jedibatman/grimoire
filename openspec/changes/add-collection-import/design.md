@@ -1,6 +1,6 @@
 ## TL;DR
 
-Import a ManaBox CSV export into the collection. Read it by header name, resolve each row to a catalog print by its `Scryfall ID` (which is Grimoire's print identifier) or else by set code, collector number, and name, map finish and condition, and show a client-held preview. Saving re-parses and re-resolves the file in one serialized collection transaction, compares the preview fingerprint, and inserts per-copy rows. No schema change, no new dependency, no `/api/v1` route. The owner approved the defaults on 2026-12-01: Cardmarket-to-US condition mapping by scale (Decision 5), skip-and-confirm for bad rows (Decision 7), and landing before the rules-engine changes (Decision 15).
+Import a ManaBox CSV export into the collection. Read it by header name, resolve each row to a catalog print by its `Scryfall ID` (which is Grimoire's print identifier) or else by set code, collector number, and name, map finish and condition, and show a client-held preview. Saving re-parses and re-resolves the file in one serialized collection transaction, compares the preview fingerprint, and inserts per-copy rows. No schema change, no new dependency, no `/api/v1` route. The owner approved the defaults on 2026-12-01: Cardmarket-to-US condition mapping by scale (Decision 5), skip-and-confirm for bad rows (Decision 7), and, revised the same day, running at the same time as the rules-engine changes under a file-level ownership split (Decision 15).
 
 ## Context
 
@@ -56,7 +56,7 @@ A large collection exports binder by binder; a 10,000-row cap covers a typical w
 
 For each record:
 1. Parse `Scryfall ID`. When it is a hyphenated UUID and the catalog holds that print, resolve to it. The ID is authoritative, so the row's `Name` is not compared (ManaBox may write a localized or face name).
-2. Otherwise resolve by `Set code` (uppercased) and `Collector number` (trimmed, case-insensitive). Exactly one local print must have the pair, and its card name or a face name must equal `Name` under the deck resolver's normalization (case-insensitive, whitespace collapsed, spaced `/` and `//` alike). The catalog performs that comparison (Decision 9), so the normalization stays in one place. Checked in this order: zero prints is `print_not_found`, several is `ambiguous_print`, and one print whose names differ is `print_name_mismatch`. Only `mtg` prints from `scryfall` are candidates, the same filter the single-print lookup uses. A row that had a `Scryfall ID` the catalog lacks and resolves here carries `scryfall_id_not_in_catalog`.
+2. Otherwise resolve by `Set code` and `Collector number` under the deck print-hint normalization: both trimmed, the set code uppercased, the collector number lowercased with leading `#` characters removed. Exactly one local print must have the pair, and its card name or a face name must equal `Name` under the deck resolver's normalization (case-insensitive, whitespace collapsed, spaced `/` and `//` alike). The catalog performs that comparison (Decision 9), so the normalization stays in one place. Checked in this order: zero prints is `print_not_found`, several is `ambiguous_print`, and one print whose names differ is `print_name_mismatch`. Only `mtg` prints from `scryfall` are candidates, the same filter the single-print lookup uses. A row that had a `Scryfall ID` the catalog lacks and resolves here carries `scryfall_id_not_in_catalog`.
 
 This is how a German or Japanese copy lands on its English printing: same set and number, English name in ManaBox's `Name`. The `language_not_recorded` warning tells the owner.
 
@@ -130,7 +130,7 @@ The import never updates or deletes. Copies join existing groups through the gro
 ### Decision 9: Set-Based Catalog Print Contract
 
 `ICatalogPrintLookup` gains one method, which filters `game = 'mtg' AND provider = 'scryfall'` as `ResolveForReferenceAsync` does:
-- `ResolveForImportAsync(IReadOnlyCollection<Guid> printIds, IReadOnlyCollection<CatalogImportPrintKey> keys, DbTransaction transaction, CancellationToken)`, where `CatalogImportPrintKey` is `(SetCode, CollectorNumber, Name)` → for each requested identifier its `CatalogPrintReference`, and for each key every print with that set code and collector number, each flagged with whether its card name or a face name equals the key's `Name` under the deck resolver's normalization, reused inside Catalog rather than copied. Two queries using `= ANY(@array)` and `unnest` joins; no locks; runs on the caller's transaction at its isolation level.
+- `ResolveForImportAsync(IReadOnlyCollection<Guid> printIds, IReadOnlyList<CatalogImportPrintKey> keys, DbTransaction transaction, CancellationToken)`, where `CatalogImportPrintKey` is `(SetCode, CollectorNumber, Name)` → for each requested identifier its `CatalogPrintReference`, and for each key, in request order, every print with that set code and collector number, ordered by identifier, each flagged with whether its card name or a face name equals the key's `Name` under the deck resolver's normalization, reused inside Catalog rather than copied. Two queries using `= ANY(@array)` and `unnest` joins; no locks; runs on the caller's transaction at its isolation level.
 - The hold reuses the existing `ICatalogImportResolver.LockReferencesAsync` with an empty Oracle-card set. It already takes `FOR KEY SHARE` on many prints in ascending identifier order and reports the missing ones. No new lock method is needed.
 
 `CatalogPrintReference` is unchanged. Collection keeps never joining catalog tables and never normalizing card names itself.
@@ -209,16 +209,34 @@ Each slice gets an independent implementation review before its commit.
 
 ### Decision 15: Sequencing With The Active Changes
 
-The active changes `switch-bundles-to-compiled-cards` (4a), `report-engine-coverage`, and `add-mechanic-glossary` await approval and have not started. Their write sets overlap this one's:
+The active changes `switch-bundles-to-compiled-cards` (4a), `report-engine-coverage`, and `add-mechanic-glossary` overlap this one's write set:
 - `Features/Catalog/**`, `tests/**`, `src/frontend/**`, `src/backend/Grimoire.Server/openapi/**`, and the generated schema;
 - `scripts/stack/stack.mjs` and its test;
 - `README.md`, `docs/architecture.md`, and `docs/development/development.md`.
 
-AGENTS.md requires disjoint ownership while contributors are active, so the changes run one after another:
-- **Drafted order:** this change is applied and archived before 4a's slice A starts. It is small, and the rules-engine sequence then starts from a tree with the import in place.
-- **If 4a starts first:** this change waits until `add-mechanic-glossary` archives.
+AGENTS.md requires disjoint ownership while contributors are active.
 
-Either way, the change that lands second rebases and regenerates the OpenAPI documents and `schema.ts` from its own tree, and never hand-merges generated files. The owner may reorder.
+The drafted order put this change first. When slice A started, it turned out 4a was already being built. The Repository Owner then approved (2026-12-01) running the two changes at the same time, on separate branches and worktrees, with ownership split **by file** instead of by directory:
+
+- **This change owns:**
+  - `Features/Catalog/Contracts/ICatalogPrintLookup.cs` and a new `Features/Catalog/Contracts/CatalogImportPrints.cs`;
+  - `Features/Catalog/Internal/Reading/CatalogPrintLookup.cs`;
+  - every new file it adds under `tests/**` and `tests/Fixtures/collection/manabox/**`;
+  - `Features/Collection/**`;
+  - the 1730 sub-block lines in `DiagnosticEvents.Collection.cs`;
+  - the import's lines in `scripts/stack/stack.mjs` and its test;
+  - the collection files under `src/frontend/src/features/collection/**` and `src/frontend/src/api/collection*.ts`.
+- **This change reads without editing:** `Features/Catalog/Internal/DeckSupport/DeckImportKeys.cs`, `Features/Catalog/Internal/DeckSupport/CatalogImportResolver.cs` (its `HintKey` record and `LockReferencesAsync`, which must stay reachable inside Catalog), and `tests/Grimoire.Server.IntegrationTests/Catalog/DeckSupport/DeckCatalogTestHost.cs`.
+- **4a and the later rules-engine changes own:** every other file in their write sets.
+- **Files both must touch.** Each change adds only its own lines, entries, or sections and edits nothing else in them:
+  - `tests/Grimoire.Server.IntegrationTests/OpenApi/AppOpenApiDocumentTests.cs`, the app route and problem-type lists (slice C);
+  - `tests/Grimoire.Server.IntegrationTests/Diagnostics/DiagnosticEventRegistryTests.cs`, which `add-mechanic-glossary` also extends; each change adds only its own event ranges (slice C);
+  - `src/frontend/src/app/router.ts`, `src/frontend/src/app/AppShell.vue`, `src/frontend/src/app/collection.test.ts`, `src/frontend/src/app/collectionFixtures.ts`, `src/frontend/src/api/index.ts`, `src/frontend/e2e/collection-journeys.e2e.ts`, and `src/frontend/e2e/accessibility-matrix.e2e.ts` (slice D);
+  - `scripts/stack/stack.mjs` and its test, and `README.md`, `docs/architecture.md`, and `docs/development/development.md`, each in separate sections. The second merge resolves any conflicts in them.
+  - The generated OpenAPI documents and `schema.ts` are never merged by hand. Whichever change merges second regenerates them from the merged tree.
+- A file a later slice finds it must edit, and which is not listed here, is added to this list before it is edited.
+
+The work happens on `feat/collection-import`, in the worktree `.claude/worktrees/collection-import`, and merges into `migrate/bootstrap-slice-4` when the change archives.
 
 ## Risks / Trade-offs
 
@@ -235,7 +253,7 @@ Either way, the change that lands second rebases and regenerates the OpenAPI doc
 - A1: `catalog_prints.id` equals the Scryfall card `id` for every print. Slice A verifies this against the seed and records it.
 - A2: ManaBox writes the English card name in `Name` for non-English copies. If not, those rows fall to `print_name_mismatch` and are skipped visibly. Slice B adds a fixture for both cases.
 - A3: The deck resolver's name normalization inside `Features/Catalog/Internal` can be called from the new contract method without changing deck behavior. Slice A confirms this by running the deck resolver's tests unchanged.
-- A4: The three active rules-engine changes have not started. Sequencing is in Decision 15.
+- A4: ~~The three active rules-engine changes have not started.~~ Found false at the start of slice A (2026-12-01): 4a is being built in the worktree `switch-bundles-to-compiled-cards-build-9c8a57`, with slices A to C committed. Decision 15 was revised to a file-level split.
 
 ## Migration Plan
 
@@ -283,8 +301,31 @@ One minor note: when the owner approves Decision 15's order, add a one-line poin
 
 ### Owner Approval (2026-12-01)
 
-The Repository Owner approved the plan with the default for each choice: Decision 5, Option A (condition mapping by scale); Decision 7, Option A (skip and confirm); Decision 15, this change first. Pointers were added to the status lines of `report-engine-coverage` and `add-mechanic-glossary`.
+The Repository Owner approved the plan with the default for each choice: Decision 5, Option A (condition mapping by scale); Decision 7, Option A (skip and confirm); Decision 15, this change first (superseded the same day; see the revision below). Pointers were added to the status lines of `report-engine-coverage` and `add-mechanic-glossary`.
+
+**Revision, same day.** At the start of slice A it turned out 4a was already being built. The Repository Owner approved running both changes at once under a file-level ownership split, "if splitting by file is the preferred approach then I approve". Decision 15 now records that split, including the shared files where each change adds only its own lines. The pointers in the two proposals now refer to Decision 15. 4a's owner gets the same pointer directly, rather than through an edit to 4a's files.
 
 ## Implementation Evidence
 
-<!-- Filled during apply. -->
+### Slice A (2026-12-01)
+
+- **A1 holds.** The ingestion normalizer sets each print's identifier from the Scryfall payload's `id` (`Features/Catalog/Internal/Ingestion/CatalogPrintNormalizer.cs:99`), and `TheFixturePrintIdentifiersAreTheirScryfallIdentifiers` checks every print in the catalog and deck fixtures, and finds that each payload carries an `id` equal to the print's id.
+- **A3 holds.** `ResolveForImportAsync` calls the deck normalization (`DeckImportKeys`) and reuses the deck resolver's `HintKey` without editing that file. The deck resolver and reference-lock suites pass unchanged.
+- **Tests.** `tests/Grimoire.Server.IntegrationTests/Catalog/Reading/CatalogImportPrintsPostgreSqlTests.cs` passes 33 of 33, and `CatalogImportResolverPostgreSqlTests` passes 67 of 67 unchanged. `pnpm validate` passed: the dotnet, frontend, and stack lanes. The A1 test's final tightening (all prints, not only those whose payload has an `id`) and the round 2 plan-text fixes came after that run. They were checked by the targeted test class and by `openspec validate --strict`, `check:openspec`, `check:docs`, and `check:naming`.
+- **Review round 1** (independent code reviewer). Material:
+  - Decision 15 left out files both changes must touch, and the ledger's write set disagreed with it.
+  - Plan text still said the rules-engine changes had not started and that this change goes first.
+
+  Minor:
+  - Decision 9's key type and the order of its matches.
+  - The collector-number normalization in Decision 4 and the spec delta.
+  - A nested match expression; a duplicate `HintKey`; a needless `?? string.Empty`.
+  - Missing tests for game/provider row exclusion, the removed-print hold, and A1.
+
+  All were fixed.
+- **Review round 2** (independent code reviewer). Every round 1 item was confirmed fixed except two plan-text gaps, both material:
+  - Three spots still read "this change first".
+  - `DiagnosticEventRegistryTests.cs` was listed as owned here although `add-mechanic-glossary` also extends it.
+
+  Minor: list the read-only files apart from the owned ones; mark the original approval clause as superseded; make the A1 test cover every print. All were fixed.
+- **Review round 3** (independent finding reviewer). It confirmed the round 2 fixes and found no further material findings.

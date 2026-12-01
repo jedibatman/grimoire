@@ -4,13 +4,13 @@ Adding cards to the collection today means finding each print in the catalog and
 
 This is "Option Zero" from the card-recognition exploration (2026-12-01): before Grimoire builds any image recognition of its own, it should accept the output of a scanner that already exists, and any later recognition work has to beat this import on exact-printing accuracy and seconds per card.
 
-**Status: drafted 2026-12-01; plan review closed after two rounds with no further material findings (recorded in the design). The Repository Owner approved the plan on 2026-12-01 with the default for each open choice.** Kind: feature. Its behavior is independent of the active rules-engine changes (`switch-bundles-to-compiled-cards`, `report-engine-coverage`, `add-mechanic-glossary`), but their write sets overlap (catalog, tests, frontend, OpenAPI, stack script, docs). Design Decision 15 runs them one after another: by default this change lands before 4a starts.
+**Status: drafted 2026-12-01; plan review closed after two rounds with no further material findings (recorded in the design). The Repository Owner approved the plan on 2026-12-01 with the default for each open choice.** Kind: feature. Its behavior is independent of the active rules-engine changes (`switch-bundles-to-compiled-cards`, `report-engine-coverage`, `add-mechanic-glossary`), but their write sets overlap (catalog, tests, frontend, OpenAPI, stack script, docs). Design Decision 15 runs them at the same time under a file-level ownership split, which the owner approved on 2026-12-01 in place of the drafted this-change-first order.
 
 Owner choices, resolved on 2026-12-01 to the defaults (design Decisions 5, 7, and 15):
 
 1. **Condition mapping.** ManaBox uses Cardmarket's seven grades; Grimoire uses six US grades. Option A (drafted default) maps by scale. Option B maps by name. Design Decision 5 has both full tables. The preview shows the mapped condition on every row either way.
 2. **Rows that cannot be imported.** Option A (drafted default): the import skips them, and the owner confirms the exact skipped set before saving. Option B: the deck import's rule, where any row error blocks the whole file. Design Decision 7 has the trade-offs.
-3. **Order against the rules-engine changes.** Drafted: this change first (design Decision 15).
+3. **Order against the rules-engine changes.** Drafted: this change first. Revised 2026-12-01: both run at the same time under a file-level ownership split (design Decision 15).
 
 ## What Changes
 
