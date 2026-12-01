@@ -31,6 +31,7 @@
     "tests/Grimoire.Server.IntegrationTests/Diagnostics/DiagnosticEventRegistryTests.cs",
     "tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs",
     "src/backend/Grimoire.Server/Program.cs",
+    "src/backend/Grimoire.Server/Grimoire.Server.csproj",
     "src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.Operations.cs",
     "scripts/rules-coverage/README.md",
     "scripts/stack/stack.test.mjs",
