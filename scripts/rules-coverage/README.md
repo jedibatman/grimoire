@@ -89,7 +89,8 @@ A change that replaces the committed seed under `src/catalog-seed/mtg/` runs, in
    - in the deck map, add and map each unsupported deck card that left the staple list (its dropped staple-map entry usually gives its `requires`), and drop each one that entered it;
    - then apply any support changes as in step 4 of the refresh above. `deck` refuses until the deck map holds exactly the unsupported deck cards that are not staples;
 7. `pin --coverage`;
-8. `rank`, `deck`, and `check`.
+8. `rank`, `deck`, and `check`;
+9. regenerate the rules support manifest, `src/catalog-seed/mtg/rules_support_manifest.jsonl`, with the command in `docs/development/development.md`, "Rules Library Tests". Until it does, `SupportManifestTests.ManifestPinsTheCommittedSeed` fails with its seed-mismatch message.
 
 `deck-reseed` refuses, writes nothing, and lists every problem when:
 - a deck card leaves the seed;

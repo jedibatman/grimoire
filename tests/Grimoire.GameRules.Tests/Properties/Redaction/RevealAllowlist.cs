@@ -32,11 +32,11 @@ internal static class RevealAllowlist
         new(
             SearchOptions,
             "the whole options list of a library_card input in the searching seat's own legal actions",
-            "A search lets its controller look through their own library for a matching card (rule 701.19); only that seat is offered the action."),
+            "A search lets its controller look through their own library for a matching card (rule 701.23); only that seat is offered the action."),
         new(
             ScryCard,
             "the card entry of each scry_bottom option's details in the scrying seat's own pass action",
-            "Scry 1 lets its controller look at the top card of their own library before choosing (rule 701.18); only that seat is offered the choice."),
+            "Scry 1 lets its controller look at the top card of their own library before choosing (rule 701.22); only that seat is offered the choice."),
     ];
 
     /// <summary>
