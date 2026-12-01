@@ -591,13 +591,18 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
         var worker = await harness.StartWorkerAsync("worker-a", cancellationToken);
 
         var timedOut = await worker.EnqueueAsync(OperationsTestKinds.Effect, "case-20-timeout", "case-20-timeout", cancellationToken);
-        var failed = await harness.WaitForJobAsync(
-            timedOut.Id,
-            static row => row.State == JobStates.Retryable,
-            cancellationToken,
-            TimeSpan.FromMinutes(1),
-            TimeSpan.FromHours(2));
-        Assert.Equal([QueuedJobRunner.TimedOutError], failed.Errors);
+
+        // The runner starts the attempt's timer just before it calls the handler. Wait for that
+        // call in short steps, advance exactly the timeout, and let the failure land with the
+        // clock still, so a busy machine cannot carry the clock past the timer before the write.
+        await harness.PumpUntilAsync(
+            () => Task.FromResult(harness.Script.CallsFor(timedOut.Id) == 1), cancellationToken, TimeSpan.FromMilliseconds(100));
+        await harness.PumpForAsync(QueuedJobRunner.AttemptTimeout, cancellationToken, TimeSpan.FromMinutes(1));
+        TestJobRow? failed = null;
+        await OperationsHarness.WaitWithoutAdvancingAsync(
+            async () => (failed = await OperationsTestDatabase.ReadJobAsync(fixture, timedOut.Id, cancellationToken))?.State == JobStates.Retryable,
+            cancellationToken);
+        Assert.Equal([QueuedJobRunner.TimedOutError], failed!.Errors);
         Assert.InRange(failed.ErrorTimes[0] - failed.AttemptedAt!.Value, QueuedJobRunner.AttemptTimeout, QueuedJobRunner.AttemptTimeout.Add(TimeSpan.FromMinutes(1)));
         Assert.Equal(0, await OperationsTestDatabase.RecoveryTriggerCountAsync(fixture, cancellationToken));
         await harness.AssertTerminalAsync(timedOut.Id, JobStates.Completed, attempts: 2, effects: 1, cancellationToken);

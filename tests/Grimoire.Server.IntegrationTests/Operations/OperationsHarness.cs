@@ -198,6 +198,24 @@ internal sealed class OperationsHarness : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Waits on real time alone until <paramref name="condition"/> holds, leaving the fake clock
+    /// where it is, so nothing due later on it can fire meanwhile, however slowly the machine runs.
+    /// </summary>
+    public static async Task WaitWithoutAdvancingAsync(Func<Task<bool>> condition, CancellationToken cancellationToken)
+    {
+        var started = DateTimeOffset.UtcNow;
+        while (!await condition())
+        {
+            if (DateTimeOffset.UtcNow - started > RealTimeLimit)
+            {
+                throw new TimeoutException($"The condition did not hold within {RealTimeLimit} of real time.");
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken);
+        }
+    }
+
     /// <summary>Advances the fake clock by <paramref name="span"/> in steps, yielding between them.</summary>
     public async Task PumpForAsync(TimeSpan span, CancellationToken cancellationToken, TimeSpan? step = null)
     {
