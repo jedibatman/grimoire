@@ -1,0 +1,48 @@
+{
+  "phase": "building",
+  "owned": [
+    "src/backend/Grimoire.GameRules/**",
+    "tests/Grimoire.GameRules.Tests/**",
+    "src/catalog-seed/mtg/rules_support_manifest.jsonl",
+    "tests/Fixtures/playtest/walks/**",
+    "tests/Fixtures/playtest/e2e-seed/**",
+    "src/backend/Grimoire.Server/Features/Catalog/**",
+    "src/backend/Grimoire.Server/Features/Decks/**",
+    "src/backend/Grimoire.Server/Features/Playtesting/**",
+    "src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.Playtesting.cs",
+    "src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.CatalogSupport.cs",
+    "tests/Grimoire.Server.Tests/**",
+    "tests/Grimoire.Server.IntegrationTests/**",
+    "src/frontend/src/features/playtest/testing/fixtures.ts",
+    "scripts/rules-coverage/data/**"
+  ],
+  "exclude": [
+    "src/backend/Grimoire.Server/Features/Catalog/Contracts/ICatalogPrintLookup.cs",
+    "src/backend/Grimoire.Server/Features/Catalog/Contracts/CatalogImportPrints.cs",
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/Reading/CatalogPrintLookup.cs",
+    "tests/Grimoire.Server.IntegrationTests/Collection/**",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/Reading/CatalogImportPrintsPostgreSqlTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/OpenApi/AppOpenApiDocumentTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Diagnostics/DiagnosticEventRegistryTests.cs",
+    "tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs"
+  ],
+  "shared": [
+    "tests/Grimoire.Server.IntegrationTests/OpenApi/AppOpenApiDocumentTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Diagnostics/DiagnosticEventRegistryTests.cs",
+    "tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs",
+    "src/backend/Grimoire.Server/Program.cs",
+    "src/backend/Grimoire.Server/Grimoire.Server.csproj",
+    "src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.Operations.cs",
+    "scripts/rules-coverage/README.md",
+    "scripts/stack/stack.test.mjs",
+    "src/frontend/e2e/support/stack.ts",
+    ".github/workflows/ci.yml",
+    "docs/architecture.md",
+    "docs/development/development.md",
+    "docs/operations/operations.md",
+    "docs/decisions/0005-rules-engine-architecture-direction.md"
+  ],
+  "eventIds": [
+    "1500-1509"
+  ]
+}

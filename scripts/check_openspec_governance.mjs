@@ -7,6 +7,7 @@ import {
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { checkActiveWriteSets, WriteSetError } from "./openspec_write_sets.mjs";
 
 const EXPECTED_PNPM = "10.17.1";
 const EXPECTED_OPENSPEC = "1.4.1";
@@ -427,6 +428,12 @@ export function runGovernanceCheck(
   checkRetiredPlanningFreeze(root, { spawn });
   runOpenSpec(root, localOpenSpecBin, ["validate", "--changes", "--strict", "--no-interactive"], spawn);
   runOpenSpec(root, localOpenSpecBin, ["validate", "--specs", "--strict", "--no-interactive"], spawn);
+  try {
+    checkActiveWriteSets(root);
+  } catch (error) {
+    if (error instanceof WriteSetError) fail(error.message);
+    throw error;
+  }
 }
 
 function isMainModule() {

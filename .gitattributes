@@ -1,0 +1,5 @@
+# Generated contracts: never merge their text. A merge where both sides changed one stops as a
+# conflict without markers; resolve it with `pnpm contract:regenerate` on the merged source.
+src/backend/Grimoire.Server/openapi/grimoire.json merge=binary linguist-generated=true
+src/backend/Grimoire.Server/openapi/grimoire-public.json merge=binary linguist-generated=true
+src/frontend/src/api/generated/schema.ts merge=binary linguist-generated=true

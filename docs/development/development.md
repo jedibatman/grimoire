@@ -412,12 +412,12 @@ Playtest fixtures live in `tests/Fixtures/playtest/`:
 
 ## Contract Regeneration
 
-The app has two checked-in wire contracts in `src/backend/Grimoire.Server/openapi/`: `grimoire.json` for the application routes, from which `src/frontend/src/api/generated/schema.ts` is generated, and `grimoire-public.json` for `/api/health` and `/api/v1`, which `/api/openapi` serves. After changing an endpoint, regenerate them:
+The app has two checked-in wire contracts in `src/backend/Grimoire.Server/openapi/`: `grimoire.json` for the application routes, from which `src/frontend/src/api/generated/schema.ts` is generated, and `grimoire-public.json` for `/api/health` and `/api/v1`, which `/api/openapi` serves. After changing an endpoint, regenerate all three:
 
 ```bash
-dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true
-dotnet build src/backend/Grimoire.Server
-pnpm --filter @grimoire/frontend run contract:generate
+pnpm contract:regenerate
 ```
 
-The first build updates both documents. The public document is embedded before generation runs, so the second build is what makes `/api/openapi` serve the new copy.
+It runs `dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true`, a second plain build, and `pnpm --filter @grimoire/frontend run contract:generate`. The first build updates both documents. The public document is embedded before generation runs, so the second build is what makes `/api/openapi` serve the new copy.
+
+`.gitattributes` marks the three generated files `merge=binary`, so a merge in which both sides changed one stops as a conflict without merge markers. Never edit the generated text to resolve it: finish merging the source, run `pnpm contract:regenerate`, and stage the results. [Parallel Changes](parallel-changes.md) covers the rest of the merge flow.

@@ -7,6 +7,9 @@
 // `--profile validate` picks the second for start, stop, status, reset, verify, logs,
 // catalog-bootstrap, catalog-sync, jobs, and the playtest commands. validate and restart-gates
 // always use it.
+// Every validate-profile command except status and logs holds one validate-profile lock in the
+// repository's common Git directory, shared by all worktrees, so two cannot act on
+// grimoire-validate at once; validate's lanes proceed under their parent's lock.
 //
 //   start [--no-build]   build the image (unless --no-build), migrate, serve web, and start
 //                        the worker; creates .tmp/catalog-imports if missing
@@ -78,7 +81,7 @@
 // project, volumes, ports, image, and database. Nothing here deletes or rewrites the host
 // import directory.
 import { spawn, spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import {
   appendFileSync,
   closeSync,
@@ -834,10 +837,13 @@ export function oneShotComposeArgs(mode, forward, { captureStdout = false } = {}
  * The environment of every child process: no COMPOSE_* variable and no profile variable,
  * so only `compose` hands a profile to Docker, and only for its own call.
  */
-function childEnvironment() {
+export function childEnvironment() {
   const env = { ...process.env }
-  for (const key of [...findComposeEnvironment(env), ...Object.keys(PROFILE_VARIABLES), PROFILE_MARKER]) {
+  for (const key of [...findComposeEnvironment(env), ...Object.keys(PROFILE_VARIABLES), PROFILE_MARKER, VALIDATE_LOCK_VARIABLE]) {
     delete env[key]
+  }
+  if (heldValidateLockToken !== undefined) {
+    env[VALIDATE_LOCK_VARIABLE] = heldValidateLockToken
   }
   return env
 }
@@ -2173,6 +2179,9 @@ export function runLane(lane, { argv = [fileURLToPath(import.meta.url), 'validat
     stdio: ['ignore', output, output],
   })
   closeSync(output)
+  // A lane must not outlive the gate that started it, or it would keep the validate lock held.
+  const stopChild = () => child.kill()
+  process.once('exit', stopChild)
   return new Promise((resolveLane) => {
     let settled = false
     const finish = (passed, detail) => {
@@ -2180,6 +2189,7 @@ export function runLane(lane, { argv = [fileURLToPath(import.meta.url), 'validat
         return
       }
       settled = true
+      process.off('exit', stopChild)
       const milliseconds = Date.now() - started
       if (passed) {
         console.log(`<-- lane ${lane} passed in ${formatDuration(milliseconds)}`)
@@ -2279,6 +2289,177 @@ export async function validate() {
 }
 
 // ---------------------------------------------------------------------------
+// Validate-profile lock
+// ---------------------------------------------------------------------------
+//
+// Every worktree shares the grimoire-validate stack, so one command at a time may act on it. The
+// lock is a directory in the repository's common Git directory holding holder.json (process id,
+// worktree, command, and a random token) and pids/<pid> for each process working under it. The
+// holder hands the token to its children through childEnvironment(), so validate's lanes
+// proceed under its lock while any other command refuses.
+
+/** The variable that carries the validate-profile lock token to child processes. */
+export const VALIDATE_LOCK_VARIABLE = 'GRIMOIRE_VALIDATE_LOCK_TOKEN'
+export const VALIDATE_LOCK_NAME = 'grimoire-validate-profile.lock'
+/** Tests point the lock at a scratch directory, so they never take or meet the real one. */
+export const VALIDATE_LOCK_DIRECTORY_VARIABLE = 'GRIMOIRE_VALIDATE_LOCK_DIR'
+/** Validate-profile commands that only read, and so never take the lock. */
+const LOCK_FREE_COMMANDS = new Set(['status', 'logs'])
+const LOCKED_COMMANDS = new Set(['start', 'stop', 'reset', 'verify', 'catalog-bootstrap', ...VALIDATE_ONLY_COMMANDS, ...FORWARDING_COMMANDS])
+
+let heldValidateLockToken
+
+/** Whether a command acts on the validate profile and so must hold the validate-profile lock. */
+export function commandTakesValidateLock(command, profileName) {
+  return profileName === VALIDATE_PROFILE.name && LOCKED_COMMANDS.has(command) && !LOCK_FREE_COMMANDS.has(command)
+}
+
+/** The lock directory: in the common Git directory, which every worktree of this clone shares. */
+export function validateLockDirectory(root = repositoryRoot, env = process.env) {
+  if (env[VALIDATE_LOCK_DIRECTORY_VARIABLE]) {
+    return resolve(env[VALIDATE_LOCK_DIRECTORY_VARIABLE])
+  }
+  const result = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, encoding: 'utf8' })
+  const common = result.status === 0 ? result.stdout.trim() : ''
+  return join(common || join(root, '.tmp'), VALIDATE_LOCK_NAME)
+}
+
+function processAlive(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) {
+    return false
+  }
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return error?.code === 'EPERM'
+  }
+}
+
+function readLockHolder(lockDir) {
+  try {
+    const holder = JSON.parse(readFileSync(join(lockDir, 'holder.json'), 'utf8'))
+    return holder && typeof holder.token === 'string' ? holder : null
+  } catch {
+    return null
+  }
+}
+
+function registeredPids(lockDir) {
+  try {
+    return readdirSync(join(lockDir, 'pids')).map(Number).filter(Number.isSafeInteger)
+  } catch {
+    return []
+  }
+}
+
+function describeHolder(holder) {
+  return `\`${holder.command}\` (process ${holder.pid}) in worktree ${holder.worktree}`
+}
+
+/**
+ * Takes the validate-profile lock, or proceeds under it when `env` carries the holder's token.
+ * Throws a refusal naming the holder while any other live command holds it. Answers the token
+ * and a release function.
+ */
+export function acquireValidateLock({
+  lockDir = validateLockDirectory(),
+  env = process.env,
+  pid = process.pid,
+  worktree = repositoryRoot,
+  command,
+  alive = processAlive,
+} = {}) {
+  const inherited = env[VALIDATE_LOCK_VARIABLE]
+  if (inherited) {
+    const holder = readLockHolder(lockDir)
+    if (holder?.token === inherited) {
+      const entry = join(lockDir, 'pids', String(pid))
+      writeFileSync(entry, '')
+      return { token: inherited, reentered: true, release: () => rmSync(entry, { force: true }) }
+    }
+  }
+
+  const token = randomBytes(16).toString('hex')
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    // Build the lock beside its final name and rename it into place, so no reader ever sees a
+    // lock without its holder.
+    const staging = `${lockDir}.${pid}.${token}`
+    mkdirSync(join(staging, 'pids'), { recursive: true })
+    writeFileSync(join(staging, 'holder.json'), `${JSON.stringify({ pid, worktree, command, token })}\n`)
+    writeFileSync(join(staging, 'pids', String(pid)), '')
+    try {
+      renameSync(staging, lockDir)
+      const release = () => {
+        if (readLockHolder(lockDir)?.token === token) {
+          rmSync(lockDir, { recursive: true, force: true })
+        }
+      }
+      return { token, reentered: false, release }
+    } catch (error) {
+      rmSync(staging, { recursive: true, force: true })
+      if (!['EEXIST', 'ENOTEMPTY', 'EPERM'].includes(error?.code)) {
+        throw error
+      }
+    }
+
+    const holder = readLockHolder(lockDir)
+    if (holder === null) {
+      if (!existsSync(lockDir)) {
+        continue
+      }
+      refuse([`the validate-profile lock ${lockDir} has no readable holder; remove it if no stack command is running`])
+    }
+    const live = [holder.pid, ...registeredPids(lockDir)].filter((candidate) => alive(candidate))
+    if (live.length > 0) {
+      refuse([
+        `the ${VALIDATE_PROFILE.project} stack is in use by ${describeHolder(holder)}; ` +
+          `wait for it to finish (lock: ${lockDir})`,
+      ])
+    }
+    // Every process under the lock has ended: move it aside, and put it back if it changed hands.
+    const tombstone = `${lockDir}.stale.${pid}.${token}`
+    try {
+      renameSync(lockDir, tombstone)
+    } catch (error) {
+      if (error?.code === 'ENOENT') {
+        continue
+      }
+      throw error
+    }
+    if (readLockHolder(tombstone)?.token !== holder.token) {
+      try {
+        renameSync(tombstone, lockDir)
+      } catch {
+        // Another command took the lock meanwhile; leave the moved lock for it to settle.
+      }
+      refuse([`the ${VALIDATE_PROFILE.project} lock changed hands while it was being reclaimed; try again`])
+    }
+    rmSync(tombstone, { recursive: true, force: true })
+    console.log(`reclaimed the validate-profile lock left by ${describeHolder(holder)}`)
+  }
+  refuse([`could not take the ${VALIDATE_PROFILE.project} lock (${lockDir}); try again`])
+}
+
+/**
+ * Runs `action` under the validate-profile lock when the command needs it, handing the token to
+ * every child through childEnvironment(), and releases the lock however the action ends.
+ */
+export async function withValidateLock(command, profileName, action, lockOptions = {}) {
+  if (!commandTakesValidateLock(command, profileName)) {
+    return action()
+  }
+  const lock = acquireValidateLock({ command, ...lockOptions })
+  heldValidateLockToken = lock.token
+  try {
+    return await action()
+  } finally {
+    lock.release()
+    heldValidateLockToken = undefined
+  }
+}
+
+// ---------------------------------------------------------------------------
 
 export const usage = [
   'Usage: stack.mjs start [--no-build] | stop | status | logs | verify [--profile app|validate]',
@@ -2313,43 +2494,46 @@ export async function main(argv) {
   if (inherited.length > 0) {
     refuse(inherited)
   }
-  if (command === 'validate-lane' && unknown.length === 0 && extra.length === 1 && !noBuild) {
-    return validateLane(extra[0])
-  }
-  if (unknown.length > 0 || extra.length > 0) {
+  const lane = command === 'validate-lane' && unknown.length === 0 && extra.length === 1 && !noBuild
+  if (!lane && (unknown.length > 0 || extra.length > 0)) {
     console.error(usage)
     process.exitCode = 2
     return
   }
-  switch (command) {
-    case 'start':
-      return start({ noBuild })
-    case 'stop':
-      return stop()
-    case 'status':
-      return status()
-    case 'logs':
-      return logs()
-    case 'reset':
-      return reset({ noBuild, discardData, noBackup })
-    case 'verify':
-      return verify()
-    case 'restart-gates':
-      return restartGates()
-    case 'validate':
-      return validate()
-    case 'catalog-bootstrap':
-      return catalogBootstrap({ force, noBuild })
-    case 'catalog-sync':
-    case 'jobs':
-    case 'rules-ingest':
-    case 'banlist-ingest':
-    case 'playtest-coverage':
-      return oneShot(command, { forward, noBuild, jsonPath })
-    default:
-      console.error(usage)
-      process.exitCode = 2
-  }
+  return withValidateLock(command, profile.name, async () => {
+    if (lane) {
+      return validateLane(extra[0])
+    }
+    switch (command) {
+      case 'start':
+        return start({ noBuild })
+      case 'stop':
+        return stop()
+      case 'status':
+        return status()
+      case 'logs':
+        return logs()
+      case 'reset':
+        return reset({ noBuild, discardData, noBackup })
+      case 'verify':
+        return verify()
+      case 'restart-gates':
+        return restartGates()
+      case 'validate':
+        return validate()
+      case 'catalog-bootstrap':
+        return catalogBootstrap({ force, noBuild })
+      case 'catalog-sync':
+      case 'jobs':
+      case 'rules-ingest':
+      case 'banlist-ingest':
+      case 'playtest-coverage':
+        return oneShot(command, { forward, noBuild, jsonPath })
+      default:
+        console.error(usage)
+        process.exitCode = 2
+    }
+  })
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
