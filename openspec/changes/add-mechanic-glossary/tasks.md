@@ -1,4 +1,4 @@
-Status: drafted 2026-12-01; reconciled with 4a and with the archived `report-engine-coverage` on 2026-12-02, with plan review rerun and checkpoint 3 run (design Apply Preflight, Re-Plan Checkpoint, and Plan Review Evidence). The Repository Owner approves next (task 1.4). Sequenced after 4a and `report-engine-coverage`, and carrying checkpoint 3 (design Decision 17).
+Status: drafted 2026-12-01; reconciled with 4a and with the archived `report-engine-coverage` on 2026-12-02, with plan review rerun and checkpoint 3 run (design Apply Preflight, Re-Plan Checkpoint, and Plan Review Evidence). Approved by the Repository Owner on 2026-12-02 (task 1.4); building on `change/add-mechanic-glossary/1`. Sequenced after 4a and `report-engine-coverage`, and carrying checkpoint 3 (design Decision 17).
 
 Rules for every slice:
 - Write sets are in design Decision 15 and `write-set.json` (phase `planned`). The archive also writes the six main specs this change touches and decision records 0002 and 0006.
@@ -17,7 +17,7 @@ Rules for every slice:
 
   Done 2026-12-02 (design Apply Preflight): the 4a half at `3e66cc33`, and the coverage half at `df932806`. The coverage half found that the taxonomy reader needs the `present` flag and order (slice C), that the contract implementation belongs in the existing `PlaytestSupport` area, and one phrase of "Catalog Read Feature" to resync. No conventions slice has merged.
 - [x] 1.3 Run independent plan review against the rules library, the `Playtesting` and `Catalog` features, the frontend, the main specs, and `docs/decisions/decision-index.md`. The review covers the proposal, the six deltas, the design (including the estimate, rescaled to 21 at checkpoint 3), this ledger, and decision records 0002 and 0006. Fix and rereview material findings until none remain, and record each round and the no-further-material-feedback closeout in design Plan Review Evidence. Rounds 4 to 6 ran on 2026-12-02 after the 4a reconciliation, and round 7, the closing rereview of the coverage-dependent parts, after `report-engine-coverage` archived
-- [ ] 1.4 Get the Repository Owner's approval of the plan and commit it
+- [x] 1.4 Get the Repository Owner's approval of the plan and commit it (approved 2026-12-02, design Plan Review Evidence, "Owner Approval")
 
 ## 2. Checkpoint 3 (Design Decision 17)
 

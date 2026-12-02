@@ -692,6 +692,8 @@ It found one material governance item outside its scope: ticked tasks 2.5 and 2.
 
 **Closeout (2026-12-02).** No further material feedback on the plan as reconciled with 4a and with the archived `report-engine-coverage` at `df932806`, or on checkpoint 3. The Repository Owner approves the plan and the checkpoint next (task 1.4).
 
+**Owner Approval (task 1.4, 2026-12-02).** The orchestrator put the plan to the Repository Owner: the plan was reconciled and clean, checkpoint 3 raised this change's estimate from 13 to 21 along with the other rescales, and 4b shrinks to 4 staples. The owner answered "Approve, build it" in the orchestrator's session. That approves the plan, checkpoint 3, and this change's estimate of 21. The orchestrator then claimed the write set as `building` (`35bb1cf2`).
+
 ## Implementation Evidence
 
 Pending. Each slice records its tests, reviews, and measurements here, with the area 15 items of Decision 17.

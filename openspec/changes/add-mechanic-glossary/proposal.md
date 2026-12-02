@@ -16,7 +16,7 @@ On 2026-12-01 the owner accepted showing the Comprehensive Rules text in this pe
 - no agent or CI job fetches from Wizards' sites;
 - only signed-in users see it, in the browser.
 
-**Status: drafted 2026-12-01; reconciled with 4a and `report-engine-coverage` (both archived 2026-12-02), plan review rerun, and checkpoint 3 run, all recorded in the design. The Repository Owner approves next.** Roadmap order (4a design Decision 13) is:
+**Status: drafted 2026-12-01; reconciled with 4a and `report-engine-coverage` (both archived 2026-12-02), plan review rerun, and checkpoint 3 run, all recorded in the design. The Repository Owner approved the plan and checkpoint 3 on 2026-12-02.** Roadmap order (4a design Decision 13) is:
 
 1. `switch-bundles-to-compiled-cards` (4a), archived 2026-12-02;
 2. `report-engine-coverage`, archived 2026-12-02;
