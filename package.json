@@ -6,6 +6,9 @@
     "check:docs": "node scripts/check_docs.mjs",
     "check:naming": "node scripts/check_naming.mjs",
     "check:openspec": "node scripts/check_openspec_governance.mjs",
+    "check:write-set": "node scripts/openspec_write_sets.mjs check-branch",
+    "change:claim": "node scripts/openspec_write_sets.mjs claim",
+    "contract:regenerate": "dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true && dotnet build src/backend/Grimoire.Server && pnpm --filter @grimoire/frontend run contract:generate",
     "frontend:dev": "pnpm --filter @grimoire/frontend dev",
     "frontend:check": "pnpm --filter @grimoire/frontend check",
     "frontend:build": "pnpm --filter @grimoire/frontend build",
@@ -26,9 +29,9 @@
     "rules-coverage": "node scripts/rules-coverage/staple-coverage.mjs",
     "check:rules-coverage": "node scripts/rules-coverage/staple-coverage.mjs check",
     "test:docs": "node --test scripts/check_docs.test.mjs",
-    "test:openspec-governance": "node --test scripts/check_openspec_governance.test.mjs",
+    "test:openspec-governance": "node --test scripts/check_openspec_governance.test.mjs scripts/openspec_write_sets.test.mjs",
     "test:naming": "node --test scripts/check_naming.test.mjs",
-    "test:scripts": "node --test scripts/stack/stack.test.mjs scripts/stack/restart-gates.test.mjs scripts/stack/undefined-identifiers.test.mjs scripts/perf/lib/admission.test.mjs scripts/perf/lib/docker.test.mjs scripts/perf/lib/explain.test.mjs scripts/perf/lib/limits.test.mjs scripts/perf/lib/stats.test.mjs scripts/perf/collection/collection-perf.test.mjs scripts/perf/decks/decks-perf.test.mjs scripts/perf/analytics/analytics-perf.test.mjs scripts/perf/playtest/playtest-perf.test.mjs scripts/operations-evidence/operations-evidence.test.mjs scripts/rules-coverage/staple-coverage.test.mjs"
+    "test:scripts": "node --test scripts/stack/stack.test.mjs scripts/stack/restart-gates.test.mjs scripts/stack/undefined-identifiers.test.mjs scripts/perf/lib/admission.test.mjs scripts/perf/lib/docker.test.mjs scripts/perf/lib/explain.test.mjs scripts/perf/lib/limits.test.mjs scripts/perf/lib/stats.test.mjs scripts/perf/collection/collection-perf.test.mjs scripts/perf/decks/decks-perf.test.mjs scripts/perf/analytics/analytics-perf.test.mjs scripts/perf/playtest/playtest-perf.test.mjs scripts/operations-evidence/operations-evidence.test.mjs scripts/rules-coverage/staple-coverage.test.mjs scripts/contracts/contract-merge.test.mjs"
   },
   "devDependencies": {
     "@fission-ai/openspec": "1.4.1"

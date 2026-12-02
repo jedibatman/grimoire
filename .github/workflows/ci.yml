@@ -25,6 +25,9 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6.0.2
+        with:
+          # The write-set check of a change/<name>/<part> pull request needs the merge base.
+          fetch-depth: ${{ startsWith(github.head_ref, 'change/') && '0' || '1' }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v6.4.0
@@ -48,6 +51,15 @@ jobs:
 
       - name: Check OpenSpec governance
         run: pnpm run check:openspec
+
+      - name: Check the change branch write set
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'change/')
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          change="$(printf '%s' "$HEAD_REF" | cut -d/ -f2)"
+          pnpm run check:write-set --change "$change" --base "origin/$BASE_REF"
 
       - name: Test documentation checks
         run: pnpm run test:docs

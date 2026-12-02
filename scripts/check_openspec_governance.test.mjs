@@ -619,3 +619,41 @@ test("successful strict change and empty-main-spec validations complete", (t) =>
   }));
   assert.deepEqual(calls, ["git", "changes", "specs"]);
 });
+
+test("write sets are checked after strict validation", async (t) => {
+  const building = (owned) => `${JSON.stringify({ phase: "building", owned })}\n`;
+
+  await t.test("changes without write sets pass", (subtest) => {
+    const root = makeRunnableRepo(subtest);
+    writeRepoFile(root, "openspec/changes/a/proposal.md", "# A\n");
+    assert.doesNotThrow(() => runGovernanceCheck(root, {
+      env: EXPECTED_PNPM_ENV,
+      spawn: validationSpawn([]),
+    }));
+  });
+
+  await t.test("overlapping building write sets fail after both validations", (subtest) => {
+    const root = makeRunnableRepo(subtest);
+    writeRepoFile(root, "openspec/changes/a/write-set.json", building(["src/**"]));
+    writeRepoFile(root, "openspec/changes/b/write-set.json", building(["src/b.ts"]));
+    const calls = [];
+    assert.throws(
+      () => runGovernanceCheck(root, { env: EXPECTED_PNPM_ENV, spawn: validationSpawn(calls) }),
+      (error) => {
+        assert.equal(error.name, "GovernanceError");
+        assert.match(error.message, /a owns "src\/\*\*" and b owns "src\/b\.ts"/);
+        return true;
+      },
+    );
+    assert.deepEqual(calls, ["git", "changes", "specs"]);
+  });
+
+  await t.test("a malformed write set fails with its repository path", (subtest) => {
+    const root = makeRunnableRepo(subtest);
+    writeRepoFile(root, "openspec/changes/a/write-set.json", `${JSON.stringify({ phase: "done", owned: [] })}\n`);
+    assert.throws(
+      () => runGovernanceCheck(root, { env: EXPECTED_PNPM_ENV, spawn: validationSpawn([]) }),
+      /openspec\/changes\/a\/write-set\.json has an unknown phase "done"/,
+    );
+  });
+});

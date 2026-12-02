@@ -81,6 +81,13 @@ import {
   validateLanes,
   validatePrefix,
   volumeIdentity,
+  VALIDATE_LOCK_DIRECTORY_VARIABLE,
+  VALIDATE_LOCK_VARIABLE,
+  acquireValidateLock,
+  validateLockDirectory,
+  childEnvironment,
+  commandTakesValidateLock,
+  withValidateLock,
 } from './stack.mjs'
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), 'fixtures')
@@ -1470,8 +1477,13 @@ describe('stop keeps every volume', () => {
           'printf \'%s\\n\' "--end-of-call--" >> "$GRIMOIRE_TEST_DOCKER_LOG"\n',
       )
       chmodSync(fakeDocker, 0o755)
-      const env = { ...process.env, PATH: `${directory}${delimiter}${process.env.PATH ?? ''}`, GRIMOIRE_TEST_DOCKER_LOG: log }
-      for (const name of [...Object.keys(PROFILE_VARIABLES), PROFILE_MARKER]) {
+      const env = {
+        ...process.env,
+        PATH: `${directory}${delimiter}${process.env.PATH ?? ''}`,
+        GRIMOIRE_TEST_DOCKER_LOG: log,
+        [VALIDATE_LOCK_DIRECTORY_VARIABLE]: join(directory, 'validate.lock'),
+      }
+      for (const name of [...Object.keys(PROFILE_VARIABLES), PROFILE_MARKER, VALIDATE_LOCK_VARIABLE]) {
         delete env[name]
       }
       const result = spawnSync(process.execPath, [stackScript, 'stop', ...args], {
@@ -2275,5 +2287,108 @@ describe('verify analytics checks', () => {
     const gate = checkBody('the migrated stack stamps the analytics shape version the analytics gate requires')
     assert.match(gate, /psql\('grimoire', ANALYTICS_GATE_SQL\)/)
     assert.match(gate, /checkAnalyticsGateShapes\(rows\)/)
+  })
+})
+
+describe('the validate-profile lock', () => {
+  const LIVE = 101
+  const SECOND = 202
+  const CHILD = 303
+
+  function lockDirectory(t) {
+    const root = mkdtempSync(join(tmpdir(), 'grimoire-validate-lock-'))
+    t.after(() => rmSync(root, { recursive: true, force: true }))
+    return join(root, 'grimoire-validate-profile.lock')
+  }
+
+  const options = (lockDir, pid, alive, extra = {}) => ({ lockDir, env: {}, pid, worktree: `/worktrees/${pid}`, command: 'validate', alive, ...extra })
+
+  test('a held lock refuses another command and names the holder', (t) => {
+    const lockDir = lockDirectory(t)
+    const first = acquireValidateLock(options(lockDir, LIVE, () => true))
+    assert.equal(first.reentered, false)
+    assert.throws(
+      () => acquireValidateLock(options(lockDir, SECOND, (pid) => pid === LIVE, { command: 'reset' })),
+      /grimoire-validate stack is in use by `validate` \(process 101\) in worktree \/worktrees\/101/,
+    )
+    first.release()
+    assert.equal(existsSync(lockDir), false)
+  })
+
+  test('a second command in the same worktree is refused too', (t) => {
+    const lockDir = lockDirectory(t)
+    acquireValidateLock(options(lockDir, LIVE, () => true, { worktree: '/same' }))
+    assert.throws(() => acquireValidateLock(options(lockDir, SECOND, () => true, { worktree: '/same' })), /in use by `validate` \(process 101\)/)
+  })
+
+  test('a stale lock is reclaimed once its holder and every registered process have ended', (t) => {
+    const lockDir = lockDirectory(t)
+    acquireValidateLock(options(lockDir, LIVE, () => true))
+    const second = acquireValidateLock(options(lockDir, SECOND, (pid) => pid === SECOND))
+    assert.equal(second.reentered, false)
+    assert.equal(JSON.parse(readFileSync(join(lockDir, 'holder.json'), 'utf8')).pid, SECOND)
+    assert.deepEqual(readdirSync(dirname(lockDir)), ['grimoire-validate-profile.lock'])
+  })
+
+  test('a child carrying the token proceeds and registers itself', (t) => {
+    const lockDir = lockDirectory(t)
+    const holder = acquireValidateLock(options(lockDir, LIVE, () => true))
+    const child = acquireValidateLock(options(lockDir, CHILD, () => true, { env: { [VALIDATE_LOCK_VARIABLE]: holder.token }, command: 'validate-lane' }))
+    assert.equal(child.reentered, true)
+    assert.ok(existsSync(join(lockDir, 'pids', String(CHILD))))
+    child.release()
+    assert.equal(existsSync(join(lockDir, 'pids', String(CHILD))), false)
+    assert.ok(existsSync(lockDir))
+    assert.throws(
+      () => acquireValidateLock(options(lockDir, SECOND, () => true, { env: { [VALIDATE_LOCK_VARIABLE]: 'not-the-token' } })),
+      /in use by/,
+    )
+  })
+
+  test('an orphaned registered child keeps the lock held after its holder ends', (t) => {
+    const lockDir = lockDirectory(t)
+    const holder = acquireValidateLock(options(lockDir, LIVE, () => true))
+    acquireValidateLock(options(lockDir, CHILD, () => true, { env: { [VALIDATE_LOCK_VARIABLE]: holder.token } }))
+    assert.throws(() => acquireValidateLock(options(lockDir, SECOND, (pid) => pid === CHILD)), /in use by `validate` \(process 101\)/)
+  })
+
+  test('the lock is released when the command fails, and children get the token meanwhile', async (t) => {
+    const lockDir = lockDirectory(t)
+    const lockOptions = { lockDir, env: {}, alive: () => true }
+    let seen
+    await assert.rejects(
+      withValidateLock('verify', 'validate', () => {
+        seen = childEnvironment()[VALIDATE_LOCK_VARIABLE]
+        assert.ok(existsSync(lockDir))
+        throw new Error('verify failed')
+      }, lockOptions),
+      /verify failed/,
+    )
+    assert.match(seen, /^[0-9a-f]{32}$/)
+    assert.equal(existsSync(lockDir), false)
+    assert.equal(childEnvironment()[VALIDATE_LOCK_VARIABLE], undefined)
+  })
+
+  test('every command that acts on the validate profile takes the lock, apart from status and logs', () => {
+    const covered = ['validate', 'validate-lane', 'restart-gates', 'start', 'stop', 'reset', 'verify', 'catalog-bootstrap',
+      'catalog-sync', 'jobs', 'rules-ingest', 'banlist-ingest', 'playtest-coverage']
+    for (const command of covered) {
+      assert.equal(commandTakesValidateLock(command, 'validate'), true, command)
+      assert.equal(commandTakesValidateLock(command, 'app'), false, command)
+    }
+    for (const command of ['status', 'logs', 'unknown']) {
+      assert.equal(commandTakesValidateLock(command, 'validate'), false, command)
+    }
+  })
+
+  test('the lock lives in the common Git directory unless a test points it elsewhere', () => {
+    assert.match(validateLockDirectory(repositoryRoot, {}), /grimoire-validate-profile\.lock$/)
+    assert.doesNotMatch(validateLockDirectory(repositoryRoot, {}), /worktrees/)
+    assert.equal(validateLockDirectory(repositoryRoot, { [VALIDATE_LOCK_DIRECTORY_VARIABLE]: '/scratch/lock' }), '/scratch/lock')
+  })
+
+  test('the app profile never takes the lock', async (t) => {
+    const lockDir = lockDirectory(t)
+    assert.equal(await withValidateLock('reset', 'app', () => existsSync(lockDir), { lockDir }), false)
   })
 })

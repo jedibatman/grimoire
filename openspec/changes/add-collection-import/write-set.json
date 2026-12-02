@@ -1,0 +1,33 @@
+{
+  "phase": "building",
+  "owned": [
+    "src/backend/Grimoire.Server/Features/Collection/**",
+    "src/backend/Grimoire.Server/Features/Catalog/Contracts/ICatalogPrintLookup.cs",
+    "src/backend/Grimoire.Server/Features/Catalog/Contracts/CatalogImportPrints.cs",
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/Reading/CatalogPrintLookup.cs",
+    "src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.Collection.cs",
+    "tests/Fixtures/collection/manabox/**",
+    "tests/Grimoire.Server.IntegrationTests/Collection/**",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/Reading/CatalogImportPrintsPostgreSqlTests.cs",
+    "src/frontend/**"
+  ],
+  "exclude": [
+    "src/frontend/src/features/playtest/testing/fixtures.ts",
+    "src/frontend/e2e/support/stack.ts"
+  ],
+  "shared": [
+    "tests/Grimoire.Server.IntegrationTests/OpenApi/AppOpenApiDocumentTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Diagnostics/DiagnosticEventRegistryTests.cs",
+    "tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs",
+    "scripts/stack/stack.mjs",
+    "scripts/stack/stack.test.mjs",
+    "src/frontend/e2e/support/stack.ts",
+    "openspec/changes/add-mechanic-glossary/proposal.md",
+    "openspec/changes/report-engine-coverage/proposal.md",
+    "README.md",
+    "docs/architecture.md",
+    "docs/development/development.md",
+    "docs/operations/operations.md"
+  ],
+  "eventIds": ["1730-1739"]
+}
