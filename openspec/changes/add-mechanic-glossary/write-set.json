@@ -76,7 +76,8 @@
     "src/frontend/src/api/problem.test.ts",
     "tests/Grimoire.Server.IntegrationTests/Catalog/CatalogShapePostgreSqlTests.cs",
     "tests/Grimoire.Server.IntegrationTests/Catalog/PlaytestSupport/PlaytestCatalogTestHost.cs",
-    "src/backend/Grimoire.Server/Grimoire.Server.csproj"
+    "src/backend/Grimoire.Server/Grimoire.Server.csproj",
+    "tests/Grimoire.Server.IntegrationTests/Playtesting/PlaytestModesProcessTests.cs"
   ],
   "eventIds": [
     "2174-2177"
