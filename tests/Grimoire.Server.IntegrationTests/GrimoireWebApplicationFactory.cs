@@ -15,13 +15,17 @@ namespace Grimoire.Server.IntegrationTests;
 /// <see cref="GrimoireWebApplicationFactorySuiteTests"/> fails on any other
 /// <c>WebApplicationFactory&lt;Program&gt;</c>. It also registers the walk fixture support
 /// manifest, constructed loaded, so a host never parses the committed seed manifest unless a
-/// test sets <see cref="ReadsSeedSupportManifest"/>.
+/// test sets <see cref="ReadsSeedSupportManifest"/>, and turns the rules support snapshot's
+/// startup build off.
 /// </summary>
 public sealed class GrimoireWebApplicationFactory : WebApplicationFactory<Program>
 {
     /// <summary>A platform address nothing listens on; web starts not-ready.</summary>
     public const string UnreachablePlatform =
         "Host=127.0.0.1;Port=1;Database=unused;Username=unused;Password=unused;Timeout=1";
+
+    /// <summary>The setting that starts the rules support snapshot build with the web host; off here unless a test's settings turn it on.</summary>
+    public const string RulesSupportBuildAtStartupSetting = "Catalog:RulesSupport:BuildAtStartup";
 
     private readonly string _platformConnectionString;
     private readonly IReadOnlyDictionary<string, string?> _settings;
@@ -48,6 +52,11 @@ public sealed class GrimoireWebApplicationFactory : WebApplicationFactory<Progra
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        // Integration hosts build the rules support snapshot only on demand, so a startup build
+        // never reads a fixture database behind a test's back; a test's own settings may turn
+        // it back on.
+        builder.UseSetting(RulesSupportBuildAtStartupSetting, "false");
+
         // Settings go through UseSetting because Program reads the connection strings
         // while it composes services, before app-configuration callbacks apply.
         foreach (var (key, value) in _settings)

@@ -517,6 +517,51 @@ Decisions 9 and 10 hold against 4a as built and against `add-mechanic-glossary`'
   - Left: a second payload parse for one card's Commander legality, and loader coverage, which 4a's loader tests own.
   - `GameRulesReferenceBoundaryTests.SignatureRuleReportsExactlyTheProbeViolations` fails only in a Debug build, because of how the async probe compiles. It passes in Release, which validate runs, and the failure predates this change.
 
+### Slice C: Format Snapshot (Tasks 4.1 To 4.8)
+
+- **Assumption A3 holds (task 4.1).** `CatalogImportService` is the only app code that writes `catalog_oracle_cards`. Its oracle upsert and its stale-row delete run in the same transaction as `CatalogImportAudits.CompleteAsync`, and that transaction commits them together. Only test and performance fixtures write the table otherwise. Decision 5 stands unchanged.
+- **Budgets (task 4.7).** Measured with the explicit `RulesSupportSnapshotBudgetTests`, in Release, against `grimoire-validate` after `pnpm catalog:bootstrap --profile validate` imported the committed seed (39,412 Oracle cards, 120,184 prints). The machine was an Apple M4 Pro with 14 cores and 48 GB, at a load average of 5 to 9 from other sessions. Every budget holds.
+
+  | Measure | Budget | Result |
+  | --- | --- | --- |
+  | Snapshot build, 7 builds after a warm-up | 15 s at p95 | p50 5.36 s, p95 5.74 s; the facts stream and decisions are 5.30 s of it |
+  | Snapshot memory, 33,383 legal cards | 128 MB | 27.6 MB per snapshot (three held at once, workstation GC) |
+  | Aggregate read: the overview's 13 counts, or one format's counts and both blocker groups; 2,800 reads | 50 ms at p95 | p95 under 0.001 ms, max 0.13 ms |
+  | List read: each format, status, and top-three blocker filter or none, at the first, middle, and last page of 50; 3,900 reads | 50 ms at p95 | p95 0.62 ms, p99 1.42 ms, max 3.5 ms |
+  | One-card read: every 20th legal card through `GetRulesSupportCardAsync`, the decision, and the support; 1,670 reads | 100 ms at p95 | p50 1.93 ms, p95 2.82 ms, max 6.4 ms |
+  | Parsed manifest, with and without slice A's face reasons | recorded only | 32.8 MB without, 41.4 MB with its 69,329 reasons: 8.7 MB growth |
+
+  - The reads time the snapshot work only, not JSON serialization, which slice D adds.
+  - The Commander row matches the manifest header: 32,643 legal cards, 1,180 covered (1,147 covered plus 33 verified), 33 verified, and 31,463 not supported.
+- **Built** under `Catalog/Internal/RulesSupport/`:
+  - **Facts stream (task 4.2).** `CatalogRulesSupportCards` uses one read-only `REPEATABLE READ` transaction. It reads the latest completed import first, then the ids of every MTG Oracle card that is `legal` or `restricted` in at least one of the 13 formats. It then reads those cards in batches of 500 through `CatalogDeckCards.Facts(row, legalitiesWithheld: false)`. The seam `IRulesSupportCardSource` also holds the readiness check and the latest-import read, so the lifecycle tests need no database.
+  - **Snapshot (task 4.3).** `RulesSupportSnapshotBuilder` produces, for each card, its keywords, legal formats, decision, tier, assessment, and blocker keys. For each format it counts the cards, with verified as a subset of covered. It ranks blockers once, by card count and then by key, and splits them into capability blockers and other blockers. Each status gets a list ordered by invariant-lowercased name and then Oracle id, and each entry carries its first three blockers. Slice D and the glossary read it through `IRulesSupportReads`.
+  - **Lifecycle (task 4.4).** `RulesSupportSnapshots` implements Decision 5.
+    - **Start.** The web-only warm-up starts a background build after the manifest loads, unless `Catalog:RulesSupport:BuildAtStartup` is false, which `GrimoireWebApplicationFactory` sets.
+    - **Stop.** Stopping cancels and awaits every build in flight, whether the startup build or one a request started.
+    - **Serving.** There is one build in flight, on the host's stopping token. Waiters accept only a snapshot at least as new as the import they observed. A waiter that joined a build which failed on an older import starts or joins the next build.
+    - **Failures.** A failure is remembered against the import its transaction read, with a backoff of 30 seconds doubling up to 15 minutes. A `42501` answers catalog-unavailable and invalidates readiness; any other failure answers `snapshot_failed`.
+  - **Events (task 4.5).** 1510 records a built snapshot and 1511 a failed one. Both carry only tokens, numbers, and the import id. The 1510–1519 bounds are in `DiagnosticEvents.Operations.cs` and in both catalog sub-block tests.
+- **Tests (task 4.6)** in `tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/`:
+  - **Builder:** nine aggregation tests for every Decision 11 item.
+  - **Lifecycle:** sixteen tests, using a scripted stream and a manual clock.
+  - **Startup:** three tests in a real web host:
+    - the setting is off in integration hosts;
+    - with it on, the host starts one build and stopping cancels it;
+    - with it off, stopping cancels and awaits a build that a request started.
+  - **Against PostgreSQL:** the stream reads the decisive import and exactly the cards that are legal somewhere, and the first build runs end to end.
+- **Review.** The independent implementation review found two material issues. Both are fixed, and the rereview found none remaining.
+  - **M1: shutdown skipped request-started builds.** Shutdown awaited a build only when the startup build had run. A build that a request started could therefore outlive the provider and be recorded as a failure. `StopAsync` now always stops builds, and any failure after cancellation or disposal counts as shutdown. The new host test fails three times out of three without this fix.
+  - **Validate after M1: a second stop on a disposed host.** After the M1 fix, the first validate run failed 321 web-host tests with `ObjectDisposedException`. Their hosts run `Program` with `RunAsync`, which stops and disposes the host. `WebApplicationFactory` then stops it a second time. A stop after disposal now does nothing, and a unit test pins that.
+  - **M2: a build could hang its waiters.** A throw before the build's `try` would have left waiters hanging. A `finally` now always clears the build and completes it.
+  - **Waiter rule:** a waiter that observed a newer import got the failure an older import's build had recorded. It now waits for the next build, and a new test pins this.
+  - **Interpretations accepted:**
+    - 1511 carries its outcome token in `outcome`;
+    - no completed import ranks before every import;
+    - a catalog that the build's own read finds absent or incompatible is not a remembered failure.
+  - **Documented, not changed:** `IRulesSupportReads` refuses only absent or incompatible catalogs, so callers check readiness first, as the routes do.
+  - **Deferred to slice D's route tests:** the observation's `42501` branch, and statement capture showing that the stream only reads.
+
 ### Change Evidence
 
 Task 7.4 records here the roadmap's area 15 per-change evidence items 1 to 8 (estimate 8, structural), the actual points, and the commit count, which `add-mechanic-glossary`'s checkpoint 3 reads.
