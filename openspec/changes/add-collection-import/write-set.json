@@ -26,7 +26,8 @@
     "openspec/changes/report-engine-coverage/proposal.md",
     "README.md",
     "docs/architecture.md",
-    "docs/development/development.md"
+    "docs/development/development.md",
+    "docs/operations/operations.md"
   ],
   "eventIds": ["1730-1739"]
 }
