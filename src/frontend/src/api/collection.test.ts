@@ -3,11 +3,14 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 
 import {
+  applyCollectionImport,
   createCollectionCard,
   deleteCollectionCard,
   getCollectionCard,
   listCollectionCards,
+  previewCollectionImport,
   updateCollectionCard,
+  type CollectionImportPreview,
 } from './collection'
 
 const cardsUrl = '/app-api/collection/cards'
@@ -133,5 +136,82 @@ describe('collection adapter', () => {
       ok: false,
       problem: { kind: 'validation', errors: { quantity: ['must be greater than 0'] } },
     })
+  })
+})
+
+const previewUrl = '/app-api/collection/import/preview'
+const applyUrl = '/app-api/collection/import/apply'
+const importPreview: CollectionImportPreview = {
+  sourceText: 'Name,Set code\n',
+  sourceHash: 'a'.repeat(64),
+  previewFingerprint: 'f'.repeat(64),
+  complete: true,
+  totals: { rowsRead: 1, importableRows: 1, skippedRows: 0, copiesToAdd: 2, importGroups: 1 },
+  rows: [],
+  issues: [],
+}
+
+describe('collection import adapter', () => {
+  it('previews one file as a multipart body with the antiforgery header', async () => {
+    const seen: { contentType: string | null; token: string | null; body: string }[] = []
+    server.use(
+      http.post(previewUrl, async ({ request }) => {
+        seen.push({
+          contentType: request.headers.get('Content-Type'),
+          token: request.headers.get('X-XSRF-TOKEN'),
+          body: await request.text(),
+        })
+        return HttpResponse.json(importPreview)
+      }),
+    )
+
+    const file = new File(['Name,Set code\n'], 'export.csv', { type: 'text/csv' })
+    expect(await previewCollectionImport(file, 'export.csv')).toEqual({ ok: true, data: importPreview })
+    expect(seen[0]?.contentType).toMatch(/^multipart\/form-data; boundary=/u)
+    expect(seen[0]?.token).toBe('token-1')
+    const parts = String(seen[0]?.body).split(/--[-\w]+/u).filter((part) => part.includes('Content-Disposition'))
+    // Only the part itself: the test runtime's multipart encoder cannot read jsdom's File.
+    expect(parts).toHaveLength(1)
+    expect(parts[0]).toMatch(/name="file"; filename="[^"]+"\r\n/u)
+  })
+
+  it('treats a malformed preview as unexpected and classifies the size and file problems', async () => {
+    let answer = () => HttpResponse.json({ complete: true })
+    server.use(http.post(previewUrl, () => answer()))
+    const file = new File(['x'], 'export.csv')
+
+    expect(await previewCollectionImport(file, file.name)).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
+    answer = () => problem(413, { type: 'urn:grimoire:problem:payload-too-large' })
+    expect(await previewCollectionImport(file, file.name)).toMatchObject({ ok: false, problem: { kind: 'payload-too-large' } })
+    answer = () => problem(400, { type: 'urn:grimoire:problem:validation', errors: { file: ['Upload one file at a time.'] } })
+    expect(await previewCollectionImport(file, file.name)).toMatchObject({
+      ok: false,
+      problem: { kind: 'validation', errors: { file: ['Upload one file at a time.'] } },
+    })
+  })
+
+  it('applies with the source text and fingerprint, and classifies stale and incomplete answers', async () => {
+    const bodies: unknown[] = []
+    let answer = () => HttpResponse.json({ copiesAdded: 2, groupsTouched: 1, rowsSkipped: 0 })
+    server.use(
+      http.post(applyUrl, async ({ request }) => {
+        bodies.push(await request.json())
+        return answer()
+      }),
+    )
+    const request = { sourceText: 'Name,Set code\n', previewFingerprint: 'f'.repeat(64) }
+
+    expect(await applyCollectionImport(request)).toEqual({ ok: true, data: { copiesAdded: 2, groupsTouched: 1, rowsSkipped: 0 } })
+    expect(bodies).toEqual([request])
+    answer = () => problem(409, { type: 'urn:grimoire:problem:collection-import-stale' })
+    expect(await applyCollectionImport(request)).toMatchObject({ ok: false, problem: { kind: 'collection-import-stale' } })
+    const incomplete = { ...importPreview, complete: false }
+    answer = () => problem(422, { type: 'urn:grimoire:problem:collection-import-incomplete', preview: incomplete })
+    expect(await applyCollectionImport(request)).toMatchObject({
+      ok: false,
+      problem: { kind: 'collection-import-incomplete', preview: incomplete },
+    })
+    answer = () => problem(422, { type: 'urn:grimoire:problem:collection-import-incomplete' })
+    expect(await applyCollectionImport(request)).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
   })
 })

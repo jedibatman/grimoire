@@ -48,6 +48,20 @@ public interface ICatalogPrintLookup
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Resolves an import's prints in a bounded number of set-based queries, independent of
+    /// how many identifiers and keys it is given. Only MTG Scryfall prints are candidates. It
+    /// takes no locks; callers hold the prints they write through
+    /// <see cref="ICatalogImportResolver.LockReferencesAsync"/>. Its queries run on the
+    /// caller's <paramref name="transaction"/> at the caller's isolation level, and it gates
+    /// on general catalog readiness as deck-list resolution does.
+    /// </summary>
+    Task<CatalogImportPrintResolution> ResolveForImportAsync(
+        IReadOnlyCollection<Guid> printIds,
+        IReadOnlyList<CatalogImportPrintKey> keys,
+        DbTransaction transaction,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// The valuation inputs of each requested print that exists, keyed by print id. It is
     /// no-tracking and read-only; an empty request answers an empty map without a query.
     /// </summary>

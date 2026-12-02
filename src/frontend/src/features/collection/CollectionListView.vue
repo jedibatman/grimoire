@@ -285,6 +285,16 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
           {{ ' ' }}
           <span class="add-body">{{ action.body }}</span>
         </RouterLink>
+        <RouterLink
+          class="add-tile"
+          :to="{ name: 'collection-import' }"
+        >
+          <span class="add-title">Import</span>
+          {{ ' ' }}
+          <span class="add-lead">Bring in a ManaBox export.</span>
+          {{ ' ' }}
+          <span class="add-body">Preview a ManaBox CSV export, then save its MTG copies in one step.</span>
+        </RouterLink>
       </section>
 
       <div
@@ -305,7 +315,7 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
           </h2>
           <p>
             Your collection is empty. Use Single-card add or Pack add to find a print in the MTG
-            catalog, or Manual add for other games.
+            catalog, Import to bring in a ManaBox export, or Manual add for other games.
           </p>
         </section>
 

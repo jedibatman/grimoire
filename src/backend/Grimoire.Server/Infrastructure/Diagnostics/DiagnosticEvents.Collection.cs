@@ -11,6 +11,8 @@ namespace Grimoire.Server.Infrastructure.Diagnostics;
 /// only), not found, observer failure <c>1712</c>, retry <c>1713</c>, retry exhausted
 /// <c>1714</c>, and the print-lock backstop.</item>
 /// <item><c>1720</c>–<c>1729</c>, unavailable outcomes by state.</item>
+/// <item><c>1730</c>–<c>1739</c>, imports: previewed, applied, and refused as stale or
+/// incomplete, by row counts and issue-code counts only.</item>
 /// </list>
 /// Events carry the transport, mutation kind, counts, elapsed time, and fixed outcome,
 /// reason, and field tokens: never a name, set code, collector number, note, card, print,
@@ -30,6 +32,8 @@ internal static partial class DiagnosticEvents
     internal const int CollectionMutationLastEventId = 1719;
     internal const int CollectionUnavailableFirstEventId = 1720;
     internal const int CollectionUnavailableLastEventId = 1729;
+    internal const int CollectionImportFirstEventId = 1730;
+    internal const int CollectionImportLastEventId = 1739;
 
     /// <summary>The transport token of <c>/api/v1/cards/**</c>.</summary>
     public const string CollectionPublicTransport = "api_v1";
@@ -187,6 +191,124 @@ internal static partial class DiagnosticEvents
         }
     }
 
+    /// <summary>
+    /// An import preview: whether it is complete, its row counts, the skipped rows' issue codes
+    /// with counts, and its file-level issue codes.
+    /// </summary>
+    public static void CollectionImportPreviewed(
+        ILogger logger,
+        bool complete,
+        int rowsRead,
+        int importableRows,
+        int skippedRows,
+        IEnumerable<string> skippedCodes,
+        IEnumerable<string> fileCodes,
+        double elapsedMs)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var traceId = CollectionTraceId;
+        var safeSkippedCodes = CodeCounts(skippedCodes);
+        var safeFileCodes = CodeCounts(fileCodes);
+        LogCollectionImportPreviewed(
+            logger,
+            traceId,
+            "collection_import",
+            complete ? "complete" : "incomplete",
+            rowsRead,
+            importableRows,
+            skippedRows,
+            safeSkippedCodes,
+            safeFileCodes,
+            elapsedMs);
+    }
+
+    /// <summary>A committed import: its row counts, the skipped rows' issue codes with counts, and the copies added.</summary>
+    public static void CollectionImportApplied(
+        ILogger logger,
+        int rowsRead,
+        int importableRows,
+        int skippedRows,
+        IEnumerable<string> skippedCodes,
+        int copiesAdded,
+        double elapsedMs)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var traceId = CollectionTraceId;
+        var safeSkippedCodes = CodeCounts(skippedCodes);
+        LogCollectionImportApplied(
+            logger,
+            traceId,
+            "collection_import",
+            "committed",
+            rowsRead,
+            importableRows,
+            skippedRows,
+            safeSkippedCodes,
+            copiesAdded,
+            elapsedMs);
+    }
+
+    /// <summary>
+    /// An import apply refused as <c>stale</c> or <c>incomplete</c>, with its reason token, the
+    /// rebuilt preview's row counts, its skipped rows' issue codes with counts, and its
+    /// file-level issue codes.
+    /// </summary>
+    public static void CollectionImportRefused(
+        ILogger logger,
+        string outcome,
+        string reason,
+        int rowsRead,
+        int importableRows,
+        int skippedRows,
+        IEnumerable<string> skippedCodes,
+        IEnumerable<string> fileCodes,
+        double elapsedMs)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var traceId = CollectionTraceId;
+        var safeSkippedCodes = CodeCounts(skippedCodes);
+        var safeOutcome = outcome is "stale" or "incomplete" ? outcome : "unknown";
+        var safeReason = SafeToken(reason, "unknown");
+        var safeFileCodes = CodeCounts(fileCodes);
+        LogCollectionImportRefused(
+            logger,
+            traceId,
+            "collection_import",
+            safeOutcome,
+            safeReason,
+            rowsRead,
+            importableRows,
+            skippedRows,
+            safeSkippedCodes,
+            safeFileCodes,
+            elapsedMs);
+    }
+
+    /// <summary>Each distinct code as <c>code:count</c>, in ordinal order, comma-separated.</summary>
+    private static string CodeCounts(IEnumerable<string> codes)
+    {
+        ArgumentNullException.ThrowIfNull(codes);
+        return string.Join(
+            ',',
+            codes
+                .Select(static code => SafeToken(code, "unknown"))
+                .GroupBy(static code => code, StringComparer.Ordinal)
+                .OrderBy(static group => group.Key, StringComparer.Ordinal)
+                .Select(static group => $"{group.Key}:{group.Count()}"));
+    }
+
     private static string SafeCollectionTransport(string transport) =>
         transport is CollectionPublicTransport or CollectionBrowserTransport ? transport : "unknown";
 
@@ -255,4 +377,22 @@ internal static partial class DiagnosticEvents
         Message = "Collection unavailable traceId={traceId} route={route} outcome={outcome} transport={transport} state=incompatible reason={reason}")]
     private static partial void LogCollectionUnavailableIncompatible(
         ILogger logger, string traceId, string route, string outcome, string transport, string reason);
+
+    [LoggerMessage(EventId = 1730, EventName = "CollectionImportPreviewed", Level = LogLevel.Information,
+        Message = "Collection import traceId={traceId} route={route} outcome={outcome} rowsRead={rowsRead} importableRows={importableRows} skippedRows={skippedRows} skippedCodes={skippedCodes} fileCodes={fileCodes} elapsedMs={elapsedMs}")]
+    private static partial void LogCollectionImportPreviewed(
+        ILogger logger, string traceId, string route, string outcome, int rowsRead, int importableRows, int skippedRows,
+        string skippedCodes, string fileCodes, double elapsedMs);
+
+    [LoggerMessage(EventId = 1731, EventName = "CollectionImportApplied", Level = LogLevel.Information,
+        Message = "Collection import traceId={traceId} route={route} outcome={outcome} rowsRead={rowsRead} importableRows={importableRows} skippedRows={skippedRows} skippedCodes={skippedCodes} copiesAdded={copiesAdded} elapsedMs={elapsedMs}")]
+    private static partial void LogCollectionImportApplied(
+        ILogger logger, string traceId, string route, string outcome, int rowsRead, int importableRows, int skippedRows,
+        string skippedCodes, int copiesAdded, double elapsedMs);
+
+    [LoggerMessage(EventId = 1732, EventName = "CollectionImportRefused", Level = LogLevel.Information,
+        Message = "Collection import traceId={traceId} route={route} outcome={outcome} reason={reason} rowsRead={rowsRead} importableRows={importableRows} skippedRows={skippedRows} skippedCodes={skippedCodes} fileCodes={fileCodes} elapsedMs={elapsedMs}")]
+    private static partial void LogCollectionImportRefused(
+        ILogger logger, string traceId, string route, string outcome, string reason, int rowsRead, int importableRows, int skippedRows,
+        string skippedCodes, string fileCodes, double elapsedMs);
 }

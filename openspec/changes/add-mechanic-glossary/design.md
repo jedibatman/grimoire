@@ -411,7 +411,7 @@ Library tests use synthetic alias and keyword-table inputs through internal over
 C may run beside A and B with a separate contributor: their write sets are disjoint, and C uses no library type from A, because keyword equality is plain `ToLowerInvariant` on both sides. B and D both edit `ArchitectureBoundaryTests.cs`, and C, D, and E all touch the generated browser schema, but those slices run in order (B before D, C before D before E), so no two contributors hold a file at once. The orchestrator alone then edits `tasks.md`, regenerates the OpenAPI documents, and commits.
 
 **The planned write set.** `write-set.json` (phase `planned`, event ids `2174-2177`) is the union of the slice rows above, with new files owned and list files shared. Before `pnpm change:claim`, which runs only after plan approval and after `report-engine-coverage` archives:
-- `add-collection-import` owns `src/frontend/**`, which overlaps every frontend path here. The claim waits until that change archives or narrows its frontend ownership. No backend path overlaps: its Catalog files are `CatalogPrintLookup.cs`, excluded from this change's `Internal/Reading/**`, and two contract files this change does not touch.
+- `add-collection-import`, whose `src/frontend/**` ownership overlapped every frontend path here, archived on 2026-12-02 (`18256044`), so it no longer blocks the claim. The `exclude` of `Internal/Reading/CatalogPrintLookup.cs` stays: that file is import's lookup, which this change does not edit.
 - `report-engine-coverage` modifies "Catalog Read Feature" too, so the two cannot be `building` together; it archives first anyway.
 - If a change still `building` at claim time shares `ArchitectureBoundaryTests.cs` or `PostgreSqlFixture.cs`, the first slice that edits the file splits it per feature first ("Split On Second Touch").
 - `scripts/rules-coverage/data/**` is shared and written only if checkpoint 3 finds a mapping correction. Every slice ends with an independent implementation review, fixes, and rereview until no material findings remain. F ends with an evidence review across all slices.
@@ -540,7 +540,7 @@ Reasons: 4a design Decision 13. This change does not move anything.
 
 ## Apply Preflight (Task 1.2)
 
-Run on 2026-12-02 on branch `change/add-mechanic-glossary/1`, cut from `main` at `3e66cc33`. Task 1.1's checks pass there.
+Run on 2026-12-02 on branch `change/add-mechanic-glossary/1`, cut from `main` at `3e66cc33`. Task 1.1's checks pass there. `main` was then merged in at `18256044`, the archive of `add-collection-import`: its spec sync changed none of the ten requirements this change modifies.
 
 **The 4a half: done.** 4a archived at `3e66cc33`.
 - **Decision 2's inputs exist.** `KeywordEntry` carries a capability list, and production descriptors carry `KeywordFacts`. The names differ from this plan's draft, which said `KeywordEntry(Name, Lowerable, Capabilities)`. Context and Decision 2 now use the real members: `OracleGrammar.Starter`, `KeywordEntry(Name, Lowering, Capabilities)` with the derived `Lowerable`, and `GrammarRule.KeywordFacts`. They also name the fourth declaring production, `keyword.cycling`, and the lowercased generic-node detail.

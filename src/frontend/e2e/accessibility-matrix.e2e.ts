@@ -1,6 +1,6 @@
 import type { Page, Route } from '@playwright/test'
 
-import { appAnnouncer, createManualCard } from './support/collection'
+import { appAnnouncer, createManualCard, manaBoxExport, otherAppExport } from './support/collection'
 import {
   alphaCardId,
   alphaPrintId,
@@ -872,6 +872,8 @@ for (const scheme of schemes) {
 // | Re-identify redirect message          | available | fixture owner  | `/cards/{print-less}/edit`: the catalog with the banner |
 // | Catalog, pack context without a set   | available | fixture owner  | `/catalog/mtg/cards?acquisition_context=pack`           |
 // | Catalog, pack context with a set      | available | fixture owner  | `…&sets[]=TLE`                                          |
+// | Import, preview                       | available | fixture owner  | `/cards/import`, then a ManaBox export chosen           |
+// | Import, file refused                  | available | fixture owner  | `/cards/import`, then another app's CSV chosen          |
 // | Delete dialog open (focus checks)     | available | fixture owner  | Delete Wastes, then Tab, Escape, and Cancel             |
 // | Add-print dialog open (focus checks)  | available | fixture owner  | Add this print on the Lightning Bolt detail, then Escape |
 // | Form, field errors and summary        | available | stored (fresh) | Save Card on the blank form (the server refuses it)     |
@@ -883,7 +885,7 @@ for (const scheme of schemes) {
 // | Confirmed delete (focus, announce)    | accounts  | fresh          | two manual entries made, then the first one deleted     |
 //
 // The fixture owner signs in once per project through its own stored session and only renders or
-// reads; it never submits a collection write. The stored session's user submits only the blank
+// reads; it never submits a collection write (an import preview writes nothing). The stored session's user submits only the blank
 // field-errors form, which the server refuses, so it never writes a collection row and its list
 // stays empty. The confirmed-delete row signs in a new `uniqueEmail` user per scheme on the
 // `accounts` server, whose raised access-request limit absorbs those sign-ins.
@@ -962,6 +964,22 @@ const fixtureCollectionRows: Row[] = [
     open: openAt('/catalog/mtg/cards?acquisition_context=pack&sets[]=TLE', async (page) => {
       await expect(page.getByRole('combobox', { name: 'Opened set' })).toHaveValue('TLE')
       await expect(page.locator('.catalog-status')).toHaveText(/^Showing \d+ cards? on page 1\.$/u)
+    }),
+  },
+  {
+    name: 'collection import, preview',
+    heading: 'Import Cards',
+    open: openAt('/cards/import', async (page) => {
+      await page.getByLabel('ManaBox CSV export').setInputFiles(manaBoxExport)
+      await expect(page.getByRole('heading', { level: 2, name: 'Import Preview Ready' })).toBeFocused()
+    }),
+  },
+  {
+    name: 'collection import, file refused',
+    heading: 'Import Cards',
+    open: openAt('/cards/import', async (page) => {
+      await page.getByLabel('ManaBox CSV export').setInputFiles(otherAppExport)
+      await expect(page.getByRole('heading', { level: 2, name: 'File Not Imported' })).toBeFocused()
     }),
   },
   {

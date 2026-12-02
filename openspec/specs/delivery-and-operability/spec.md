@@ -124,7 +124,7 @@ A database that holds no user is disposable. In the `app` profile, `pnpm reset` 
 
 ### Requirement: Collection Diagnostics
 
-The application SHALL emit structured collection diagnostics in a reserved event block. The collection shape step SHALL log whether it created, verified, or refused the table, naming a refusal's object class. Each collection mutation SHALL log its kind, outcome, copies added, copies removed, resulting group size, and elapsed time, and a validation refusal SHALL log only the failing field keys. A collection-unavailable outcome SHALL log the collection state. Collection diagnostics MUST NOT contain card names, set codes, collector numbers, notes, card, print, or owner identifiers, submitted values, or request bodies.
+The application SHALL emit structured collection diagnostics in a reserved event block. The collection shape step SHALL log whether it created, verified, or refused the table, naming a refusal's object class. Each collection create, update, and delete SHALL log its kind, outcome, copies added, copies removed, resulting group size, and elapsed time, and a validation refusal SHALL log only the failing field keys. Each collection import preview and apply SHALL log its outcome, rows read, importable rows, skipped rows, the skipped-row issue codes with their counts, copies added on a committed apply, and elapsed time, and the file-level issue codes of a preview or apply that has any. A collection-unavailable outcome SHALL log the collection state. Collection diagnostics MUST NOT contain card names, set codes, collector numbers, notes, card, print, or owner identifiers, submitted values, or request bodies.
 
 #### Scenario: Log a committed update
 
@@ -140,6 +140,11 @@ The application SHALL emit structured collection diagnostics in a reserved event
 
 - **WHEN** the collection shape step refuses a mismatched table
 - **THEN** the event names the differing object class and no row data
+
+#### Scenario: Log a committed import
+
+- **WHEN** an owner's import apply commits 120 copies from 80 importable rows and skips 3 rows
+- **THEN** one event records the apply outcome, the row and skip counts, the skipped issue codes with their counts, 120 copies added, and the elapsed time, without any card content, file content, or identifier
 
 ### Requirement: Repeatable Local Topology
 The repository SHALL provide a Docker Compose topology in `compose.yml`, under the Compose project `grimoire-app`, containing a PostgreSQL 16 service `db`, a one-shot `migrate` service that runs the migration mode as the migration role, a `web` service, and a `worker` service that runs the `worker` mode from the same image as `web`, under the web role's database identity. Its volumes MUST be `grimoire-app-pgdata` for the database and `grimoire-app-catalog-cache` for the catalog cache. The topology MUST NOT reference an external volume or a volume of any other Compose project. The platform, migration, web, and worker connections MUST all use the application database `grimoire`, and the topology MUST configure no second database connection. The worker MUST mount `grimoire-app-catalog-cache` at its configured `Catalog:CacheDirectory`. The web and worker MUST both mount the repository's `./.tmp/catalog-imports` directory read-only at `/imports`, their `Catalog:ImportDirectory`. The worker's health check MUST check its process, and its stop grace period MUST be 30 seconds. `pnpm start` MUST start the worker with the web service. The clean stack SHALL be reachable at `http://localhost:4100`.
@@ -319,3 +324,4 @@ The Compose topology SHALL run exactly one `web` instance, because playtest sess
 #### Scenario: Run a coverage report through the wrapper
 - **WHEN** the operator runs `pnpm playtest:coverage --commander-catalog --json <path>`
 - **THEN** the wrapper writes the report to the host path, and the container writes no file and no database row
+

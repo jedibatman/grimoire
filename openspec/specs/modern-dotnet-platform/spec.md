@@ -266,12 +266,12 @@ The application SHALL use eight separately owned database contexts, all connecte
 
 ### Requirement: Collection Feature And Collection Table
 
-The application backend SHALL implement the collection in one `Collection` feature with one collection service serving two transports: `/api/v1/cards/**` for bearer clients, under the `cards:read` and `cards:write` scope policies and the public `errors` envelope, and `/app-api/collection/cards/**` for the Vue application, under the authenticated-user policy, the application request protection on unsafe methods, and Problem Details. Both transports MUST take the owner only from the current-user contract and MUST return identical card representations. The feature MUST reach catalog data only through published Catalog contracts, and SHALL publish a collection reader contract, a post-commit mutation observer contract whose failures never undo a committed mutation, and an owned-copy count contract for the deck report.
+The application backend SHALL implement the collection in one `Collection` feature with one collection service serving two transports: `/api/v1/cards/**` for bearer clients, under the `cards:read` and `cards:write` scope policies and the public `errors` envelope, `/app-api/collection/cards/**` for the Vue application, under the authenticated-user policy, the application request protection on unsafe methods, and Problem Details. The same feature SHALL serve the browser-only import routes `/app-api/collection/import/**`, which have no bearer transport, under the authenticated-user policy, the application request protection on unsafe methods, and Problem Details. Both card transports MUST take the owner only from the current-user contract and MUST return identical card representations. The feature MUST reach catalog data only through published Catalog contracts; for an import, the print lookup contract SHALL resolve every requested print identifier and every requested set-code-and-collector-number pair, and the import resolver's reference lock SHALL hold every referenced print against concurrent removal, each with a bounded number of queries independent of the row count. The feature SHALL publish a collection reader contract, a post-commit mutation observer contract whose failures never undo a committed mutation, and an owned-copy count contract for the deck report.
 
 - **Mapping:** the feature SHALL map `public.cards` in its own database context, excluded from EF Core migrations.
 - **Manifest:** an exact collection shape manifest, version 1, SHALL describe `public.cards`: every column, type, default, and nullability; the `user_id` key to `users` with `ON DELETE CASCADE`; the `catalog_print_id` key to `catalog_prints` with `ON DELETE SET NULL`; and the exact `cards_*` constraint and index names.
 - **Migration step:** a collection shape step, ordered after the catalog shape step, SHALL create the version 1 shape when the table is absent, or verify an existing table exactly. A mismatch MUST refuse with the differing object class and change nothing. Its read-only preflight MUST refuse with `ownership` when an existing table is not owned by the migration role, or when the step would create the table and the migration role neither owns nor holds `REFERENCES` on `users` and `catalog_prints`, before any step writes. The catalog shape step's preflight, which runs first, already refuses a migration role that does not own `catalog_prints`, so in practice that case refuses there. The step SHALL record a `collection` row in the shape-version table.
-- **Gating:** collection reads and writes MUST require the database marker to match, the `collection` row to name version 1, and the `catalog` row to name the version the running code expects. Catalog readiness MUST NOT gate the collection.
+- **Gating:** collection reads and writes MUST require the database marker to match, the `collection` row to name version 1, and the `catalog` row to name the version the running code expects. Catalog readiness MUST NOT gate the collection; an import's resolution alone reports `catalog_not_synced` when the catalog is not generally ready, without gating any other collection read or write.
 - **Owned-copy counts:** the owned-copy count contract SHALL return, for an owner and a set of Oracle card identifiers, the number of the owner's copies whose catalog print belongs to each Oracle card, counting every finish and condition and no print-less copy, and zero for an identifier with no copies. While the collection gate fails it MUST answer unavailable rather than fail, so that a consumer shows ownership as unknown rather than zero.
 - **Grants:** the web role SHALL receive `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on `public.cards`, registered as an owned table, and the privilege fact check MUST fail if the web role owns it or holds `TRUNCATE`, `REFERENCES`, or `TRIGGER` on it.
 
@@ -319,6 +319,16 @@ The application backend SHALL implement the collection in one `Collection` featu
 
 - **WHEN** a registered mutation observer throws after a collection mutation commits
 - **THEN** the mutation stays committed and the request succeeds
+
+#### Scenario: Import routes have no bearer transport
+
+- **WHEN** a bearer client calls `POST /api/v1/cards/import/preview`
+- **THEN** no import route answers it, and the import is reachable only through `/app-api/collection/import/**` with an authenticated session
+
+#### Scenario: Resolve a maximum-size import with bounded catalog queries
+
+- **WHEN** a 10,000-row import is previewed or applied against an available catalog
+- **THEN** print resolution and the reference hold issue a bounded number of catalog queries independent of the row count, and each row resolves as it would alone
 
 ### Requirement: Decks Feature Owns Deck Persistence
 The application backend SHALL implement decks in one `Decks` feature that owns `DecksDbContext`, which maps `decks`, `deck_entries`, `deck_commanders`, `mtg_banlist_snapshots`, and `mtg_banlist_entries` in `public` on the platform connection and excludes them from EF Core migrations and `EnsureCreated`. In the migration mode the context MUST use the migration-role connection, and in every other mode that resolves it, the web role. Application code MAY read the five tables, write the three deck tables, and insert into the two banlist tables, the last only through the `Playtesting` feature's banlist writer, only while the database marker matches the current server identity and database, the `decks` row of `grimoire_platform.shape_versions` names version 1, and the `catalog` row names the catalog manifest version the running code expects.
@@ -470,3 +480,4 @@ The application backend SHALL implement Commander playtesting in one `Playtestin
 #### Scenario: Ingest a banlist without the deck or catalog shape
 - **WHEN** `banlist-ingest` runs while the `decks` or `catalog` shape row is missing or names another version
 - **THEN** it exits `3`, reads no catalog name, and writes no banlist row
+
