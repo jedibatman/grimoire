@@ -23,8 +23,8 @@ The `Catalog` feature SHALL report each stored Oracle card's rules support from 
 - **WHEN** a stored card's manifest row records `verified`, the support check reports it `current`, and the per-card decision grants it
 - **THEN** the card's support is `verified` and `current`, and every format where it is legal counts it as covered and as verified
 
-#### Scenario: A covered card has a catalog blocker
-- **WHEN** a current card's row records `covered` but its stored facts have no type line
+#### Scenario: A card has a catalog blocker
+- **WHEN** a current card's stored facts have no type line, so its row records `not_supported` with outcome `failed`
 - **THEN** the card's support is `not_supported` with the catalog blocker `missing_type_line` and the blocker `catalog:missing_type_line`, and no format counts it as covered
 
 #### Scenario: A card is blocked by a capability
