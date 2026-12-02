@@ -41,4 +41,7 @@ public enum ZoneChangeReason
 
     /// <summary>A dead commander its owner returned from the graveyard to the command zone.</summary>
     ReturnedToCommandZone,
+
+    /// <summary>A legendary permanent its controller did not keep, put into a graveyard by the legend rule.</summary>
+    LegendRule,
 }

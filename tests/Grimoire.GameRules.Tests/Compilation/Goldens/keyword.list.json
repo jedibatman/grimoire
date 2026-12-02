@@ -281,6 +281,381 @@
       "typeLine": "Creature — Knight",
       "text": "Flanking",
       "expected": "rejected"
+    },
+    {
+      "source": "6f498ff7-38c9-44ea-9cb5-994a003825ee",
+      "name": "Ingenious Prodigy",
+      "typeLine": "Creature — Human Wizard",
+      "text": "Skulk",
+      "expected": {
+        "node": {
+          "rule": "keyword.list",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 5
+          },
+          "slots": [
+            {
+              "slot": "keyword_list",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "Skulk",
+                  "start": 0,
+                  "end": 5
+                }
+              ],
+              "values": [
+                "skulk"
+              ]
+            }
+          ],
+          "lowerable": false,
+          "abilities": [],
+          "effects": [],
+          "notLowerableCapabilities": [
+            "cap.restrictions"
+          ]
+        },
+        "reasons": [
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 5
+            },
+            "capability": "cap.restrictions",
+            "detail": null
+          }
+        ]
+      }
+    },
+    {
+      "source": "a3c8d817-7949-4dae-b9f5-f9d952479270",
+      "name": "Crypt Ghast",
+      "typeLine": "Creature — Spirit",
+      "text": "Extort",
+      "expected": {
+        "node": {
+          "rule": "keyword.list",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 6
+          },
+          "slots": [
+            {
+              "slot": "keyword_list",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "Extort",
+                  "start": 0,
+                  "end": 6
+                }
+              ],
+              "values": [
+                "extort"
+              ]
+            }
+          ],
+          "lowerable": false,
+          "abilities": [],
+          "effects": [],
+          "notLowerableCapabilities": [
+            "cap.trigger-system",
+            "cap.resolution-payments",
+            "cap.life-gain-and-loss-effects",
+            "cap.mana-cost-symbols"
+          ]
+        },
+        "reasons": [
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 6
+            },
+            "capability": "cap.life-gain-and-loss-effects",
+            "detail": null
+          },
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 6
+            },
+            "capability": "cap.mana-cost-symbols",
+            "detail": null
+          },
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 6
+            },
+            "capability": "cap.resolution-payments",
+            "detail": null
+          },
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 6
+            },
+            "capability": "cap.trigger-system",
+            "detail": null
+          }
+        ]
+      }
+    },
+    {
+      "source": "3d867016-2601-4a37-a73d-308898d3bd37",
+      "name": "Thrasios, Triton Hero",
+      "typeLine": "Legendary Creature — Merfolk Wizard",
+      "text": "Partner",
+      "expected": {
+        "node": {
+          "rule": "keyword.list",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 7
+          },
+          "slots": [
+            {
+              "slot": "keyword_list",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "Partner",
+                  "start": 0,
+                  "end": 7
+                }
+              ],
+              "values": [
+                "partner"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "b2252471-01ca-4d58-aa99-4ab0aa5eae12",
+      "name": "Stormcatch Mentor",
+      "typeLine": "Creature — Otter Wizard",
+      "text": "Prowess",
+      "expected": {
+        "node": {
+          "rule": "keyword.list",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 7
+          },
+          "slots": [
+            {
+              "slot": "keyword_list",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "Prowess",
+                  "start": 0,
+                  "end": 7
+                }
+              ],
+              "values": [
+                "prowess"
+              ]
+            }
+          ],
+          "lowerable": false,
+          "abilities": [],
+          "effects": [],
+          "notLowerableCapabilities": [
+            "cap.trigger-system",
+            "cap.until-end-of-turn-effects"
+          ]
+        },
+        "reasons": [
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 7
+            },
+            "capability": "cap.trigger-system",
+            "detail": null
+          },
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 7
+            },
+            "capability": "cap.until-end-of-turn-effects",
+            "detail": null
+          }
+        ]
+      }
+    },
+    {
+      "source": "411484ac-a87d-49e8-a7ef-0cd055a872b6",
+      "name": "Filth",
+      "typeLine": "Creature — Incarnation",
+      "text": "Swampwalk",
+      "expected": {
+        "node": {
+          "rule": "keyword.list",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 9
+          },
+          "slots": [
+            {
+              "slot": "keyword_list",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "Swampwalk",
+                  "start": 0,
+                  "end": 9
+                }
+              ],
+              "values": [
+                "swampwalk"
+              ]
+            }
+          ],
+          "lowerable": false,
+          "abilities": [],
+          "effects": [],
+          "notLowerableCapabilities": [
+            "cap.restrictions"
+          ]
+        },
+        "reasons": [
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 9
+            },
+            "capability": "cap.restrictions",
+            "detail": null
+          }
+        ]
+      }
+    },
+    {
+      "source": "f1409c9e-f0d9-49e1-b02e-d0f04a658331",
+      "name": "Emrakul's Messenger",
+      "typeLine": "Creature — Eldrazi Faerie Rogue",
+      "text": "Devoid",
+      "keywords": [
+        "Flying",
+        "Devoid"
+      ],
+      "expected": {
+        "node": {
+          "rule": "keyword.list",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 6
+          },
+          "slots": [
+            {
+              "slot": "keyword_list",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "Devoid",
+                  "start": 0,
+                  "end": 6
+                }
+              ],
+              "values": [
+                "devoid"
+              ]
+            }
+          ],
+          "lowerable": false,
+          "abilities": [],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": [
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 6
+            },
+            "capability": null,
+            "detail": "keyword:devoid"
+          }
+        ]
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Eldrazi",
+      "typeLine": "Creature — Eldrazi",
+      "text": "Devoid",
+      "keywords": [],
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Partner",
+      "typeLine": "Legendary Creature — Human",
+      "text": "Partner with Test Friend",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Lurker",
+      "typeLine": "Creature — Horror",
+      "text": "Skulk 2",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Ghast",
+      "typeLine": "Creature — Spirit",
+      "text": "Extort each opponent",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Mentor",
+      "typeLine": "Creature — Human Monk",
+      "text": "Prowess 2",
+      "expected": "rejected"
     }
   ]
 }

@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Capabilities;
-using Grimoire.GameRules.Capabilities.Providers;
 using Grimoire.GameRules.Engine;
 using Grimoire.GameRules.Snapshots;
 using Grimoire.GameRules.Tests.Capabilities;
@@ -112,31 +111,6 @@ public sealed class CodeReachabilityTests
 
         Assert.Equal(SupportStatus.Unsupported, capability.SupportStatus);
         Assert.Equal([CapabilityUnsupportedReasons.InvalidCapabilitySchema], capability.UnsupportedReasons);
-    }
-
-    [Fact]
-    public void TwoProviderClaimsOrAClaimForAnotherCardStayUnsupported()
-    {
-        static CardCapability Claim(CatalogCardSnapshot snapshot, string oracleCardId) => CapabilityTestSupport.Supported(oracleCardId) with
-        {
-            Name = snapshot.Name,
-            Effects = [new DrawCardsEffect(1, false, "controller", null)],
-        };
-
-        ImmutableArray<ICapabilityProvider> providers =
-        [
-            new CapabilityTestSupport.FixedProvider("Contested", static snapshot => Claim(snapshot, snapshot.OracleCardId)),
-            new CapabilityTestSupport.FixedProvider("Contested", static snapshot => Claim(snapshot, snapshot.OracleCardId)),
-            new CapabilityTestSupport.FixedProvider("Misfiled", static snapshot => Claim(snapshot, "another-card")),
-        ];
-
-        var bundle = CapabilityTestSupport.BuildWith(
-            providers,
-            CapabilityTestSupport.Snapshot("contested", "Contested"),
-            CapabilityTestSupport.Snapshot("misfiled", "Misfiled"));
-
-        Assert.Equal([CapabilityUnsupportedReasons.CapabilityProviderConflict], bundle.CardsByOracleId["contested"].UnsupportedReasons);
-        Assert.Equal([CapabilityUnsupportedReasons.CapabilityProviderIdentityMismatch], bundle.CardsByOracleId["misfiled"].UnsupportedReasons);
     }
 
     [Fact]

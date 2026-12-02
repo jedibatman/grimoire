@@ -38,7 +38,7 @@ The system SHALL regenerate coverage from current normalized inputs for either a
 
 Coverage output SHALL be diagnostic only: generating or serializing it MUST NOT mutate card support, readiness, decks, catalog data, or rules state. Every report MUST derive its current counts and identifiers from normalized inputs rather than substituting fixed totals or local identifiers; for unchanged selected-table inputs, the recorded results and fingerprints MUST remain coherent. A catalog-mode `complete` result SHALL mean only that the currently queried Commander-legal rows have no unsupported capability records; it SHALL NOT prove catalog readiness, a complete Commander card universe, or comprehensive rules conformance.
 
-The repository SHALL also keep committed compilation inventories: the support manifest of "Card Support Tiers From Parser And Engine Coverage" for the committed catalog seed, and a second one for the playtest walk fixture cards, both regenerated from committed files without a running stack. Their regeneration SHALL report the counts by outcome and tier; the reason codes, productions, and capabilities that block the most cards; and the rows changed against the committed manifest. Regenerating them is diagnostic in the same way: the regeneration itself MUST NOT change any card's support, which changes only when a committed manifest changes.
+The repository SHALL also keep committed compilation inventories: the support manifest of "Card Support Tiers From Parser And Engine Coverage" for the committed catalog seed, a second one for the playtest walk fixture cards, and a third for the browser playtest fixture cards, all regenerated from committed files without a running stack. Their regeneration SHALL report the counts by outcome and tier; the reason codes, productions, and capabilities that block the most cards; and the rows changed against the committed manifest. Regenerating them is diagnostic in the same way: the regeneration itself MUST NOT change any card's support, which changes only when a committed manifest changes.
 
 #### Scenario: Selected-table coverage is regenerated from unchanged inputs
 - **WHEN** the same normalized selected table, support manifest, and deterministic build inputs are used
@@ -115,7 +115,7 @@ The server's `Catalog` feature SHALL read the committed support manifest from th
 ### Requirement: Verified Typed Primitives And Covered Grammar Templates
 Within published executable ability and effect records, the current capability schema SHALL accept only the closed ability, effect, nested cost, target, and condition shapes that the kernel currently consumes. Unknown variants, unsupported values, missing required fields, and unmodeled extra fields within those executable shapes SHALL fail validation rather than being partially executed. Legal actions SHALL separately publish typed caller-input metadata as a description of intended values; this baseline SHALL NOT treat that metadata as proof that every submitted value is runtime-validated. Normalized catalog snapshots SHALL preserve card identity, faces and rules text, mana and type facts, keywords, color identity, legality, characteristics, Commander eligibility, support state, and explicit catalog blockers as immutable engine inputs.
 
-Current coverage SHALL be limited to schema-valid records lowered by the grammar's productions and characteristic rules of "Oracle Text Compilation To Closed Capabilities" for cards at tier `covered` or `verified`. The covered templates are: the implemented combat keywords and Indestructible, Partner as a keyword with no records, simple Auras, mana abilities with fixed, chosen, commander-identity, or opponent-land output and optional mana cost, life cost, land-count condition, or self-damage, land-type mana, activated abilities that draw, scry 1, search for a basic land or a land of listed subtypes, or untap a target artifact, cycling, self enter triggers that draw, scry 1, or exile a target player's graveyard, enters-tapped lands with their conditions, no maximum hand size, scoped cost reduction, static untap of artifacts, single-target destroy and exile with life riders, counterspells, fixed direct damage, card draw with life loss and X, sweepers, land searches to the battlefield, creature characteristics, and the card shapes for permanents, basic lands, other lands, instants, and sorceries. A template or family name SHALL NOT imply that every card or every variation in that family is supported; a complete parse, the tier evidence, and a closed executable output remain mandatory.
+Current coverage SHALL be limited to schema-valid records lowered by the grammar's productions and characteristic rules of "Oracle Text Compilation To Closed Capabilities" for cards at tier `covered` or `verified`. The covered templates are: the implemented combat keywords and Indestructible, Partner as a keyword with no records, simple Auras, mana abilities with fixed, chosen, commander-identity, or opponent-land output and optional mana cost, life cost, land-count condition, or self-damage, land-type mana, activated abilities that draw, scry 1, search for a basic land or a land of listed subtypes, or untap a target artifact, cycling, self enter triggers that draw, scry 1, or exile a target player's graveyard, enters-tapped lands with their conditions, no maximum hand size, scoped cost reduction, static untap of artifacts, single-target destroy and exile with life riders, counterspells, fixed direct damage, card draw with life loss and X, sweepers, land searches to the battlefield, creature characteristics, the card shapes for permanents, basic lands, other lands, instants, and sorceries, and legendary permanents under the legend rule. A template or family name SHALL NOT imply that every card or every variation in that family is supported; a complete parse, the tier evidence, and a closed executable output remain mandatory.
 
 #### Scenario: A normalized card matches covered templates
 - **WHEN** a card's compilation is Complete through covered templates, its tier is `covered` or `verified`, and its lowered capability is schema-valid
@@ -314,7 +314,7 @@ The repository SHALL assign every compiled card one support tier, `not_supported
 
 A card SHALL be `verified` when it is `covered` and its Verified case of "Behavioral Test Specification" passes with matching pins. Every other card SHALL be `not_supported`, with closed tier reason codes that the library emits. Tier reasons SHALL appear only on `not_supported` cards, with one exception: a `covered` card whose registered Verified case has pins that differ from its compilation SHALL stay `covered` and carry the reason `verified_pin_mismatch`. Tiers SHALL be granted through "Validated Compiled Capability Grants".
 
-The repository SHALL commit a support manifest at `src/catalog-seed/mtg/rules_support_manifest.jsonl`, in JSON Lines, for every Commander-legal Oracle card in the committed seed, and a second one at `tests/Fixtures/playtest/walks/rules_support_manifest.jsonl` for the cards of the playtest walk fixture. Each file's first line is a header holding the manifest format, the parser version, the grammar digest, a source object (its kind, `seed` or `fixture`, and the SHA-256 of the source's card file, plus of the seed's manifest for a seed source), the number of cards and of rows, and counts of cards by outcome and tier. Then follows one row per face of every card, ordered by Oracle ID and then face index. Each row holds the card-level fields, repeated on every face row of the card: the Oracle ID, the card name, the input digest, the outcome, and the tier with its reasons. The card-level fields also include the records digest: the canonical hash, under the caller domain tag `oracle-records`, of the card's printed mana costs and its lowered abilities and effects, without its identity, name, or legalities, null unless the card is Complete. It also holds the face-level fields: the face index, the text digest, the reasons located on that face with their spans and capabilities (a card-level reason with no span goes on face 0), and the face's tree digest. The text digest is the canonical hash, under the caller domain tag `oracle-text`, of the face's Oracle text as the catalog facts store it (absent text counts as empty). The input digest is the canonical hash, under the caller domain tag `oracle-input`, of the card's normalized catalog snapshot together with its stored Oracle texts, which together hold every catalog fact the compiler reads. The tree digest is the canonical hash under the caller domain tag `oracle-tree`, null without a tree.
+The repository SHALL commit a support manifest at `src/catalog-seed/mtg/rules_support_manifest.jsonl`, in JSON Lines, for every Commander-legal Oracle card in the committed seed, a second one at `tests/Fixtures/playtest/walks/rules_support_manifest.jsonl` for the cards of the playtest walk fixture, and a third one at `tests/Fixtures/playtest/e2e-seed/rules_support_manifest.jsonl` for every Oracle card those three fixture files insert with game `mtg` and provider `scryfall`, the rows the Catalog read contract serves to the browser playtest servers. Only the browser playtest servers read the third one, through their seed-directory setting; the image and production configuration never name it. Each file's first line is a header holding the manifest format, the parser version, the grammar digest, a source object (its kind, `seed` or `fixture`, and the SHA-256 of the source's card file, or for the browser fixture of `tests/Fixtures/catalog/catalog.v1.data.sql`, `tests/Fixtures/decks/deck-catalog.supplement.sql`, and `tests/Fixtures/playtest/playtest-decks.supplement.sql` concatenated in that order, plus of the seed's manifest for a seed source), the number of cards and of rows, and counts of cards by outcome and tier. Then follows one row per face of every card, ordered by Oracle ID and then face index. Each row holds the card-level fields, repeated on every face row of the card: the Oracle ID, the card name, the input digest, the outcome, and the tier with its reasons. The card-level fields also include the records digest: the canonical hash, under the caller domain tag `oracle-records`, of the card's printed mana costs and its lowered abilities and effects, without its identity, name, or legalities, null unless the card is Complete. It also holds the face-level fields: the face index, the text digest, the reasons located on that face with their spans and capabilities (a card-level reason with no span goes on face 0), and the face's tree digest. The text digest is the canonical hash, under the caller domain tag `oracle-text`, of the face's Oracle text as the catalog facts store it (absent text counts as empty). The input digest is the canonical hash, under the caller domain tag `oracle-input`, of the card's normalized catalog snapshot together with its stored Oracle texts, which together hold every catalog fact the compiler reads. The tree digest is the canonical hash under the caller domain tag `oracle-tree`, null without a tree.
 
 A check SHALL regenerate each manifest from committed files alone and compare it byte for byte with the committed file. It MUST NOT need a running stack, a database, or an ignored file. It MUST fail with a distinct source-mismatch message when the source digests differ from the header, and with a distinct version-mismatch message when the parser version or grammar digest differs. Otherwise it MUST fail when any byte differs, listing the changed rows by kind: tier gained, tier lost, outcome changed, and tree changed. The regeneration that writes a manifest MUST refuse to write when a card's tree digests or outcome changed for an unchanged input digest while the parser version and grammar digest are unchanged.
 
@@ -340,7 +340,7 @@ A check SHALL regenerate each manifest from committed files alone and compare it
 
 #### Scenario: A walk card passes its Verified case
 - **WHEN** a covered card of the walk fixture passes its Verified case with matching pins
-- **THEN** its rows in both manifests record `verified`
+- **THEN** its rows in the seed and walk fixture manifests record `verified`
 
 #### Scenario: The seed is refreshed without regenerating the manifest
 - **WHEN** the committed seed changes and the manifest is not regenerated
@@ -353,3 +353,51 @@ A check SHALL regenerate each manifest from committed files alone and compare it
 #### Scenario: A seed refresh changes a card's facts but not its text
 - **WHEN** a regenerated seed changes a card's keywords, type line, power, toughness, or layout while its Oracle text is unchanged, and the manifest is regenerated
 - **THEN** the card's input digest changes, and the regeneration writes the card's new outcome and tree without a version change
+
+## ADDED Requirements
+
+### Requirement: Legend Rule Choice
+The rules library SHALL model rule 704.5j. When a player controls two or more legendary permanents with the same name, the library MUST make a legend-rule choice pending for that group. A permanent's name is its object name, or else its capability's name, compared ordinally. A permanent with no name MUST match none.
+
+The choice MUST follow every other state-based action, once they reach a fixpoint, so a permanent that a state-based action already removes is never offered. A pending command-zone choice MUST come before it. Groups MUST be taken in APNAP order of their controller, then by name.
+
+While a legend-rule choice is pending:
+- the group's controller MUST have exactly one legal action of type `keep_legendary_permanent` per member, each with the ID `keep_legendary_permanent:<object_id>`, exactly the argument `object_id`, its object bound by the engine, and no inputs;
+- every other seat MUST have no legal action;
+- every other trusted action MUST fail with `legend_rule_choice_pending`.
+
+Applying the action for an object outside the next group, or by any player other than its controller, MUST fail with `legend_rule_choice_not_pending`.
+
+Keeping a permanent MUST put every other member of the group into its owner's graveyard, whether or not it is indestructible. Each move MUST have the zone-change reason `legend_rule`, a state-based cause with no origin, and a `state_based_action_applied` event whose action is `legend_rule`. A commander put into a graveyard this way MUST get the command-zone choice.
+
+The pending choice MUST be derived from the battlefield and not stored, so the state encoding does not change. Adding the rule MUST change the engine version.
+
+The compiler SHALL claim the Legendary supertype of a card with at least one of the card types Artifact, Battle, Creature, Enchantment, Land, or Planeswalker and neither Instant nor Sorcery through the characteristic rule `characteristic.legendary-permanent`, which names `cap.legend-rule` and lowers to no records. The `supertype:Legendary` blocker SHALL apply only to a legendary card that rule does not claim, such as an instant or a sorcery, and SHALL name no capability.
+
+#### Scenario: Two copies of a legendary permanent
+- **WHEN** a player controls two legendary permanents with the same name and no other choice is pending
+- **THEN** that player has exactly two `keep_legendary_permanent` actions, no other seat has a legal action, and keeping one puts the other into its owner's graveyard with the reason `legend_rule`
+
+#### Scenario: Permanents that do not trigger the rule
+- **WHEN** a player controls legendary permanents with different names, two players each control one copy of the same legendary permanent, or a player controls two nonlegendary permanents with the same name
+- **THEN** no legend-rule choice is pending and every permanent stays
+
+#### Scenario: An indestructible copy is not kept
+- **WHEN** the controller keeps one copy and the other copy is indestructible
+- **THEN** the other copy is in its owner's graveyard
+
+#### Scenario: Another action while the choice is pending
+- **WHEN** a trusted action of another type is applied while a legend-rule choice is pending
+- **THEN** it fails with `legend_rule_choice_pending` and the state does not change
+
+#### Scenario: The wrong object or player
+- **WHEN** `keep_legendary_permanent` is applied for an object outside the next group, or by a player other than the group's controller
+- **THEN** it fails with `legend_rule_choice_not_pending` and the state does not change
+
+#### Scenario: A legendary creature with no other text compiles Complete
+- **WHEN** a legendary creature card whose only text is its stats is compiled
+- **THEN** its outcome is Complete, `characteristic.legendary-permanent` is among its applied rules, and no `supertype:Legendary` reason is recorded
+
+#### Scenario: A legendary sorcery stays blocked
+- **WHEN** a legendary sorcery is compiled
+- **THEN** its outcome is not Complete and its reasons include `supertype:Legendary`, naming no capability

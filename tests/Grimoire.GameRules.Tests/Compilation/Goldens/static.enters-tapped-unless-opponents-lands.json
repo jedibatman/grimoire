@@ -1,0 +1,204 @@
+{
+  "rule": "static.enters-tapped-unless-opponents-lands",
+  "cases": [
+    {
+      "source": "b51c8659-ec4f-4213-beb1-49a7acd7366c",
+      "name": "Turbulent Wetlands",
+      "typeLine": "Land — Island Swamp",
+      "text": "This land enters tapped unless your opponents control eight or more lands.",
+      "expected": {
+        "node": {
+          "rule": "static.enters-tapped-unless-opponents-lands",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 74
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "This",
+                  "start": 0,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 5,
+                  "end": 9
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "eight",
+                  "start": 54,
+                  "end": 59
+                }
+              ],
+              "values": [
+                "8"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "enters_tapped_unless_opponents_control_lands",
+              "minLands": 8
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "db444f9d-4dde-4308-b0f2-7acfe6de871a",
+      "name": "Turbulent Steppe",
+      "typeLine": "Land — Mountain Plains",
+      "text": "This land enters tapped unless your opponents control eight or more lands.",
+      "expected": {
+        "node": {
+          "rule": "static.enters-tapped-unless-opponents-lands",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 74
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "This",
+                  "start": 0,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 5,
+                  "end": 9
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "eight",
+                  "start": 54,
+                  "end": 59
+                }
+              ],
+              "values": [
+                "8"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "enters_tapped_unless_opponents_control_lands",
+              "minLands": 8
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "bd8adca6-4f16-45f8-994a-fe55bd573bd0",
+      "name": "Turbulent Wilderness",
+      "typeLine": "Land — Forest Island",
+      "text": "This land enters tapped unless your opponents control eight or more lands.",
+      "expected": {
+        "node": {
+          "rule": "static.enters-tapped-unless-opponents-lands",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 74
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "This",
+                  "start": 0,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 5,
+                  "end": 9
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "eight",
+                  "start": 54,
+                  "end": 59
+                }
+              ],
+              "values": [
+                "8"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "enters_tapped_unless_opponents_control_lands",
+              "minLands": 8
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Fen",
+      "typeLine": "Land",
+      "text": "This land enters tapped unless an opponent controls eight or more lands.",
+      "expected": "rejected"
+    }
+  ]
+}

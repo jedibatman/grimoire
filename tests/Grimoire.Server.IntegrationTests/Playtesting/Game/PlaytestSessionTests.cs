@@ -63,7 +63,8 @@ public sealed class PlaytestSessionTests : IDisposable
         Assert.Null(state.LastStopReason);
         Assert.Equal(RulesEngine.NewGame(table.Bundle, Format.Commander, table.Seats, table.Seed).Value!.StateHash, state.StateHash);
         Assert.Equal(PlaytestTableVersions.AiPolicy, state.AiPolicyVersion);
-        Assert.Equal(PlaytestTableVersions.Capabilities, state.CapabilityVersion);
+        Assert.Equal(table.Bundle.Capabilities!.Version, state.CapabilityVersion);
+        Assert.Matches("^capabilities-[0-9a-f]{64}$", state.CapabilityVersion);
     }
 
     [Fact]

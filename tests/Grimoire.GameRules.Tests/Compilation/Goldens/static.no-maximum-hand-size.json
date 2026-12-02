@@ -1,0 +1,93 @@
+{
+  "rule": "static.no-maximum-hand-size",
+  "cases": [
+    {
+      "source": "c23e5b80-08d2-4e24-9908-fe2aa4f30f6f",
+      "name": "Reliquary Tower",
+      "typeLine": "Land",
+      "text": "You have no maximum hand size.",
+      "expected": {
+        "node": {
+          "rule": "static.no-maximum-hand-size",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 30
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "no_maximum_hand_size"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "9965d9c5-2ebf-4a6c-930e-55c5890979be",
+      "name": "Thought Vessel",
+      "typeLine": "Artifact",
+      "text": "You have no maximum hand size.",
+      "expected": {
+        "node": {
+          "rule": "static.no-maximum-hand-size",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 30
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "no_maximum_hand_size"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "f7907327-4df3-4bb2-a274-03d9e266af2f",
+      "name": "Venser's Journal",
+      "typeLine": "Artifact — Book",
+      "text": "You have no maximum hand size.",
+      "expected": {
+        "node": {
+          "rule": "static.no-maximum-hand-size",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 30
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "no_maximum_hand_size"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Tome",
+      "typeLine": "Artifact",
+      "text": "Your maximum hand size is increased by one.",
+      "expected": "rejected"
+    }
+  ]
+}

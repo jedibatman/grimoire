@@ -2,10 +2,13 @@
 // ingest files and where they go, and the deck requests. Pure apart from reading the fixture
 // files; unit-tested in ../playtest-perf.test.mjs.
 //
-// Every fixture user owns `fixture.decksPerUser` (4) Commander decks, each the synthetic
-// commander of commander.sql and `fixture.mainboardIslands` (99) copies of Island, built
-// through /app-api/decks from Oracle identifiers: create, designate the commander, put the
-// Islands. The first deck is the human deck and the other three are its opponents.
+// Every fixture user owns `fixture.decksPerUser` (4) Commander decks, each the seed commander
+// Caelorna, Coral Tyrant and `fixture.mainboardIslands` (99) copies of Island, built through
+// /app-api/decks from Oracle identifiers: create, designate the commander, put the Islands. The
+// first deck is the human deck and the other three are its opponents. Caelorna is a vanilla
+// mono-blue legendary creature from the committed seed, which compiled support covers
+// (src/catalog-seed/mtg/rules_support_manifest.jsonl); the run reads its catalog row and writes
+// no catalog row.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -13,10 +16,9 @@ import { IMPORT_DIRECTORY, IMPORT_MOUNT_PATH } from '../../../stack/stack.mjs'
 import { quoteLiteral } from '../../lib/docker.mjs'
 import { PLAYTEST_PERF_DIRECTORY } from './plan.mjs'
 
-/** The synthetic commander's Oracle identifier; commander.sql writes it and cleanup deletes it. */
-export const COMMANDER_ID = '7a6c0f3e-5d1b-4e2a-9c47-0d1e2f3a4b5c'
-export const COMMANDER_NAME = 'Grizzly Bears'
-export const COMMANDER_TYPE_LINE = 'Legendary Creature — Bear'
+/** The seed commander's Oracle identifier and name; fixture.sql checks its row exists. */
+export const COMMANDER_ID = '4bbc5df9-60d7-46c1-8856-91c9c74abf18'
+export const COMMANDER_NAME = 'Caelorna, Coral Tyrant'
 export const DECK_FORMAT = 'commander'
 export const DECKS_PREFIX = '/app-api/decks'
 
@@ -42,35 +44,10 @@ export function bannedNameKey(banlist) {
 
 /** fixture.sql with its placeholders filled. */
 export function stateQuery(sql, banlist) {
-  return sql.replaceAll(':commander_id', `${quoteLiteral(COMMANDER_ID)}::uuid`).replaceAll(':banned_name_key', quoteLiteral(bannedNameKey(banlist)))
-}
-
-/** commander.sql with its placeholder filled. */
-export function commanderInsert(sql) {
-  return sql.replaceAll(':commander_id', `${quoteLiteral(COMMANDER_ID)}::uuid`)
-}
-
-/**
- * Deletes the synthetic commander, only when it is still the row commander.sql wrote and no
- * deck entry or designation points at it (the deck foreign keys cascade), then prints
- * `remaining|references`: the rows left with its identifier, and the deck rows naming it.
- */
-export function commanderDelete() {
-  const id = `${quoteLiteral(COMMANDER_ID)}::uuid`
-  return [
-    "SET client_encoding = 'UTF8';",
-    'DELETE FROM public.catalog_oracle_cards AS c',
-    `WHERE c.id = ${id}`,
-    `  AND c.name = ${quoteLiteral(COMMANDER_NAME)}`,
-    `  AND c.payload ->> 'type_line' = ${quoteLiteral(COMMANDER_TYPE_LINE)}`,
-    '  AND c.print_count = 0',
-    `  AND NOT EXISTS (SELECT 1 FROM public.deck_entries WHERE oracle_card_id = ${id})`,
-    `  AND NOT EXISTS (SELECT 1 FROM public.deck_commanders WHERE oracle_card_id = ${id});`,
-    `SELECT (SELECT count(*) FROM public.catalog_oracle_cards WHERE id = ${id})`,
-    `       || '|' || ((SELECT count(*) FROM public.deck_entries WHERE oracle_card_id = ${id})`,
-    `                  + (SELECT count(*) FROM public.deck_commanders WHERE oracle_card_id = ${id}));`,
-    '',
-  ].join('\n')
+  return sql
+    .replaceAll(':commander_id', `${quoteLiteral(COMMANDER_ID)}::uuid`)
+    .replaceAll(':commander_name', quoteLiteral(COMMANDER_NAME))
+    .replaceAll(':banned_name_key', quoteLiteral(bannedNameKey(banlist)))
 }
 
 /** The single JSON line fixture.sql prints, parsed. */
@@ -85,23 +62,23 @@ export function parseState(output) {
 }
 
 /**
- * What the run must write, from the parsed state: `{ islandId, insertCommander, ingestRules,
- * ingestBanlist }`. Throws when the catalog cannot hold the fixture: not exactly one Island, a
- * row with the commander's identifier that is not the synthetic commander, or a banlist name
- * that would not resolve to exactly one card.
+ * What the run must write, from the parsed state: `{ islandId, ingestRules, ingestBanlist }`.
+ * Throws when the catalog cannot hold the fixture: not exactly one Island, not exactly one
+ * row of the seed commander, or a banlist name that would not resolve to exactly one card.
  */
 export function fixtureNeeds(state) {
   const islands = state?.islands ?? []
   if (islands.length !== 1) {
     throw new Error(`The catalog holds ${String(islands.length)} Oracle cards named Island, expected 1; bootstrap the committed seed first.`)
   }
-  const commander = state.commander ?? null
-  if (commander !== null && (commander.name !== COMMANDER_NAME || commander.typeLine !== COMMANDER_TYPE_LINE || commander.printCount !== 0)) {
-    throw new Error(`Oracle card ${COMMANDER_ID} exists and is not the synthetic commander; refusing to touch it.`)
+  const commanders = state.commanders ?? []
+  if (commanders.length !== 1) {
+    throw new Error(
+      `The catalog holds ${String(commanders.length)} Oracle cards ${COMMANDER_ID} named ${COMMANDER_NAME}, expected 1; bootstrap the committed seed first.`,
+    )
   }
   const needs = {
     islandId: islands[0],
-    insertCommander: commander === null,
     ingestRules: Number(state.completedRulesets) === 0,
     ingestBanlist: Number(state.completedBanlists) === 0,
   }
@@ -192,7 +169,7 @@ export function deckCreateBody(name) {
   return { name, format: DECK_FORMAT, notes: null, importText: null }
 }
 
-/** Problems with a built deck's workspace: one synthetic commander and the Islands, nothing else. */
+/** Problems with a built deck's workspace: the seed commander and the Islands, nothing else. */
 export function deckProblems(workspace, islandId, plan) {
   const problems = []
   const commanders = workspace?.commanders ?? []

@@ -54,7 +54,7 @@ const facts: PlaytestReadiness['facts'] = {
   banlistStatus: 'completed',
   banlistUnresolvedEntryCount: 0,
   catalogReady: true,
-  capabilityBundleVersion: 'initial-capabilities-v1',
+  capabilityBundleVersion: 'capabilities-a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
   unsupportedCardCount: 0,
 }
 

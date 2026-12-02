@@ -97,7 +97,7 @@ public sealed class PlaytestCoverageModePostgreSqlTests(PostgreSqlFixture fixtur
 
         var versions = root.GetProperty("versions");
         Assert.Equal(
-            (RulesVersion, table.Bundle.Banlist!.Version, PlaytestTableVersions.Catalog, PlaytestTableVersions.Capabilities, PlaytestTableVersions.AiPolicy),
+            (RulesVersion, table.Bundle.Banlist!.Version, PlaytestTableVersions.Catalog, table.Bundle.Capabilities!.Version, PlaytestTableVersions.AiPolicy),
             (versions.GetProperty("ruleset").GetString(), versions.GetProperty("banlist").GetString(), versions.GetProperty("catalog").GetString(),
                 versions.GetProperty("capabilities").GetString(), versions.GetProperty("ai_policy").GetString()));
 
@@ -319,15 +319,16 @@ public sealed class PlaytestCoverageModePostgreSqlTests(PostgreSqlFixture fixtur
         // The expectation, from the published stream and the rules library alone.
         var services = host.Readiness.Decks.Services;
         var adapter = services.GetRequiredService<IPlaytestAdapter>();
-        var snapshots = new List<CatalogCardSnapshot>();
+        var facts = new List<CatalogCardFacts>();
         Assert.IsType<CatalogCommanderLegalCardsResult.Completed>(await services.GetRequiredService<ICatalogCommanderLegalCards>().ReadAsync(
-            (facts, _) =>
+            (card, _) =>
             {
-                snapshots.Add(CardSnapshotNormalizer.Normalize(adapter.MapFacts(facts)));
+                facts.Add(adapter.MapFacts(card));
                 return ValueTask.CompletedTask;
             },
             Cancellation));
-        var bundle = CapabilityBundle.Build(snapshots, PlaytestTableVersions.Capabilities, includeInitialCapabilities: true, builtAt: DateTimeOffset.UnixEpoch);
+        var snapshots = facts.Select(CardSnapshotNormalizer.Normalize).ToList();
+        var bundle = CapabilityBundle.Compile(facts, services.GetRequiredService<ICatalogSupportManifest>().Manifest, DateTimeOffset.UnixEpoch);
         var unsupported = snapshots
             .Where(snapshot => bundle.CardsByOracleId[snapshot.OracleCardId].SupportStatus != SupportStatus.Supported)
             .ToList();
@@ -409,7 +410,7 @@ public sealed class PlaytestCoverageModePostgreSqlTests(PostgreSqlFixture fixtur
             Counts(root.GetProperty("support_status_counts"), "support_status"));
         var political = root.GetProperty("requirement_groups").EnumerateArray().Single(static group => group.GetProperty("code").GetString() == "political_choice");
         Assert.Contains(political.GetProperty("cards").EnumerateArray(), static card => card.GetProperty("name").GetString() == PoliticalName);
-        Assert.Equal(PlaytestTableVersions.Capabilities, root.GetProperty("versions").GetProperty("capabilities").GetString());
+        Assert.Equal(bundle.Version, root.GetProperty("versions").GetProperty("capabilities").GetString());
 
         var headline = $"Commander catalog coverage: incomplete · cards: {snapshots.Count} · supported: {snapshots.Count - unsupported.Count} · unsupported: {unsupported.Count} · requirement groups: {groups.Length}";
         Assert.StartsWith(headline + Environment.NewLine, first.ErrorOutput, StringComparison.Ordinal);

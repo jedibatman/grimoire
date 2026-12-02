@@ -1,0 +1,102 @@
+{
+  "rule": "spell.destroy-all-creatures-gain-life",
+  "cases": [
+    {
+      "source": "b17ea905-0696-4e58-b564-557e87236e27",
+      "name": "Fumigate",
+      "typeLine": "Sorcery",
+      "text": "Destroy all creatures. You gain 1 life for each creature destroyed this way.",
+      "expected": {
+        "node": {
+          "rule": "spell.destroy-all-creatures-gain-life",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 76
+          },
+          "slots": [
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "number",
+                  "text": "1",
+                  "start": 32,
+                  "end": 33
+                }
+              ],
+              "values": [
+                "1"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "destroy_all_creatures",
+              "scope": "all_creatures",
+              "controllerLifeGainPerDestroyed": 1,
+              "regeneration": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "65a64759-3a93-4542-84fc-3af5ccb741f4",
+      "name": "Avenge",
+      "typeLine": "Sorcery",
+      "text": "Destroy all creatures. You gain 1 life for each creature destroyed this way.",
+      "expected": {
+        "node": {
+          "rule": "spell.destroy-all-creatures-gain-life",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 76
+          },
+          "slots": [
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "number",
+                  "text": "1",
+                  "start": 32,
+                  "end": 33
+                }
+              ],
+              "values": [
+                "1"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "destroy_all_creatures",
+              "scope": "all_creatures",
+              "controllerLifeGainPerDestroyed": 1,
+              "regeneration": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "bc8de6c7-c69d-4add-8f25-825d945874f9",
+      "name": "Kaya's Wrath",
+      "typeLine": "Sorcery",
+      "text": "Destroy all creatures. You gain life equal to the number of creatures you controlled that were destroyed this way.",
+      "expected": "rejected"
+    }
+  ]
+}

@@ -4,6 +4,7 @@ using System.Text;
 using Grimoire.GameRules.Snapshots;
 using Grimoire.Server.Features.Decks.Contracts;
 using Grimoire.Server.Features.Decks.Internal.Validation;
+using Grimoire.Server.IntegrationTests.Catalog.Support;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Grimoire.Server.IntegrationTests.Decks.Validation;
@@ -56,6 +57,16 @@ internal static class TestCards
         "{T}: Add one mana of any color in your commander's color identity.");
 
     public static CatalogCardFacts Lutri { get; } = Card("Lutri, the Spellchaser", "Legendary Creature — Elemental Otter", ["U", "R"]);
+
+    /// <summary>
+    /// The card capability support contract over a manifest with a row for each named card above,
+    /// <c>covered</c> when it compiles Complete; a card made inline has no row.
+    /// </summary>
+    public static ICardCapabilitySupport CapabilitySupport { get; } = TestSupportManifests.Support(
+    [
+        NivMizzet, Kefnet, Karn, Kinnan, Island, Mountain, Plains, Forest, Wastes, SnowCoveredIsland, SolRing,
+        Counterspell, Flash, CommandTower, Lutri,
+    ]);
 
     /// <summary>A card with oracle-text-free facts unless given, Commander-legal unless given.</summary>
     public static CatalogCardFacts Card(
@@ -145,7 +156,7 @@ internal sealed class CommanderDeckDraft(string format = "commander")
     public DeckCommanderValidationReport Validate(DeckCommanderBanlistSnapshot? banlistSnapshot = null, bool commanderReady = true) =>
         Validator().Validate(Construction(), Facts, banlistSnapshot, commanderReady);
 
-    public static DeckCommanderValidator Validator() => new(new FakeTimeProvider(At));
+    public static DeckCommanderValidator Validator() => new(new FakeTimeProvider(At), TestCards.CapabilitySupport);
 
     private Guid NextId() => Guid.Parse($"c0000000-0000-0000-0000-{++rows:D12}");
 }

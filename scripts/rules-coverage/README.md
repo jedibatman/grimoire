@@ -57,13 +57,15 @@ A change must do this when it:
 - changes a capability's effort or prerequisites;
 - changes which cards the rules library supports.
 
+The rules library supports a card only when the committed rules support manifest, `src/catalog-seed/mtg/rules_support_manifest.jsonl` (format `rules-support-manifest-v2`), rates it Covered or Verified. So any change whose manifest regeneration gains or loses a tier changes support, and it regenerates that manifest before step 2, because the coverage report reads the image's copy of it. The report's capability version (`versions.capabilities`) is `capabilities-` followed by a digest of every card's capability record, the unsupported cards, and the tiers, so any support change gives the report a new version, and two reports with the same version agree on support.
+
 It commits inputs, pins, and outputs together.
 
 1. **Edit the taxonomy** for the capabilities the change adds, lands, or re-estimates.
 2. **Generate a fresh catalog coverage report** in the disposable `grimoire-validate` project only, never `grimoire-app`. Follow these guards:
    1. **Check the project first.** Run `pnpm status --profile validate`. If another session's containers are running, wait; do not reset or take over the project. If `migrate` refuses an existing `grimoire-validate` volume left by another branch, ask the owner before running `pnpm reset --profile validate`.
    2. **Bootstrap and report from this worktree.** Run `pnpm catalog:bootstrap --profile validate`, then `pnpm playtest:coverage --profile validate --commander-catalog --json .tmp/rules-coverage/commander-catalog-coverage.json`. Do not pass `--no-build`, so the image is rebuilt from this worktree just before the report.
-   3. **Match the image IDs** (Docker 28 or later, for `--platform`). Record `docker image inspect --platform "linux/$(docker version --format '{{.Server.Arch}}')" grimoire-validate:local --format '{{.Id}}'` right after the bootstrap and again right after the report. The platform form gives the image's own manifest digest, which only changes when the image's content does. Without `--platform`, Docker's containerd image store answers the manifest list's digest, which changes on every build, even a fully cached one, because each build adds a new provenance attestation. If they differ, another session's build got in between: discard the report and rerun. After two mismatches with no other session active, record both IDs and ask the owner instead of looping. Record the report's capability version.
+   3. **Match the image IDs** (Docker 28 or later, for `--platform`). Record `docker image inspect --platform "linux/$(docker version --format '{{.Server.Arch}}')" grimoire-validate:local --format '{{.Id}}'` right after the bootstrap and again right after the report. The platform form gives the image's own manifest digest, which only changes when the image's content does. Without `--platform`, Docker's containerd image store answers the manifest list's digest, which changes on every build, even a fully cached one, because each build adds a new provenance attestation. If they differ, another session's build got in between: discard the report and rerun. After two mismatches with no other session active, record both IDs and ask the owner instead of looping. Record the report's capability version. With the catalog bootstrapped from the seed, no card should be unsupported for `support_manifest_unavailable`, `support_manifest_stale`, or `capability_not_assessed`; one that is means either the catalog was not bootstrapped from this seed (a completed full `default_cards` import, such as a Scryfall sync, makes `catalog:bootstrap` a no-op, so rerun it with `--force` or reset the project with the owner's approval) or the image's manifest is out of step with the seed (regenerate the manifest first). Discard the report in either case.
    4. **Stop.** Run `pnpm stop --profile validate` to stop the containers this run started.
 3. **Regenerate the support extracts:**
    - `pnpm rules-coverage extract --variant V2 --coverage .tmp/rules-coverage/commander-catalog-coverage.json --out scripts/rules-coverage/data/staple-support.json`;
@@ -82,15 +84,15 @@ A change that replaces the committed seed under `src/catalog-seed/mtg/` runs, in
 1. `pnpm rules-coverage pin`;
 2. `pnpm rules-coverage deck-reseed`;
 3. `pnpm rules-coverage pin` again, because `deck-reseed` changed the milestone decks;
-4. a fresh catalog report under the guards above;
-5. `extract` and `deck-support`, as in step 3 of the refresh above;
-6. the maps, against the new `staple-support.json` and `deck-support.json`:
+4. regenerate the rules support manifest, `src/catalog-seed/mtg/rules_support_manifest.jsonl`, with the command in `docs/development/development.md`, "Rules Library Tests". Until it does, `SupportManifestTests.ManifestsPinTheirSources` fails with its source-mismatch message, and a catalog report would show the new seed's changed cards as `support_manifest_stale` and its new cards as `capability_not_assessed`;
+5. a fresh catalog report under the guards above;
+6. `extract` and `deck-support`, as in step 3 of the refresh above;
+7. the maps, against the new `staple-support.json` and `deck-support.json`:
    - in the staple map, add each card that entered the staple list and drop each card that left it, then map the newcomers. `rank` refuses until the map's Oracle IDs equal the list, so diff the map's Oracle IDs against `staple-support.json` to find the cards that entered or left;
    - in the deck map, add and map each unsupported deck card that left the staple list (its dropped staple-map entry usually gives its `requires`), and drop each one that entered it;
    - then apply any support changes as in step 4 of the refresh above. `deck` refuses until the deck map holds exactly the unsupported deck cards that are not staples;
-7. `pin --coverage`;
-8. `rank`, `deck`, and `check`;
-9. regenerate the rules support manifest, `src/catalog-seed/mtg/rules_support_manifest.jsonl`, with the command in `docs/development/development.md`, "Rules Library Tests". Until it does, `SupportManifestTests.ManifestPinsTheCommittedSeed` fails with its seed-mismatch message.
+8. `pin --coverage`;
+9. `rank`, `deck`, and `check`.
 
 `deck-reseed` refuses, writes nothing, and lists every problem when:
 - a deck card leaves the seed;
@@ -100,7 +102,7 @@ A change that replaces the committed seed under `src/catalog-seed/mtg/` runs, in
 
 Each of these is a deck swap, which needs the owner's approval and owner-approved MTGJSON downloads for `deck-extract` (archived design Decision 16). Stop the refresh and ask.
 
-When the staple list and the support facts are unchanged, step 6 changes nothing and step 5 changes no support fact (both extracts still record the new report's digest and capability version), so re-pinning and regenerating is enough.
+When the staple list and the support facts are unchanged, step 7 changes nothing and step 6 changes no support fact (both extracts still record the new report's digest and capability version), so re-pinning and regenerating is enough.
 
 ## Local Rules Reference
 

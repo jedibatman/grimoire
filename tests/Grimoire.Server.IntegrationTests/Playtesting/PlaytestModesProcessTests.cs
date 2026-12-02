@@ -18,6 +18,7 @@ namespace Grimoire.Server.IntegrationTests.Playtesting;
 public sealed class PlaytestModesProcessTests(PostgreSqlFixture fixture)
 {
     private const string ProcessBoundaryEvent = "1900";
+    private const string SupportManifestLoadedEvent = "1500";
     private const string ConnectionSecret = "connection-secret-5e21c7";
 
     private static string Unreachable =>
@@ -39,7 +40,10 @@ public sealed class PlaytestModesProcessTests(PostgreSqlFixture fixture)
 
     /// <summary>
     /// The database is unreachable, so only a parse that happens before any database work can
-    /// answer: exit <c>2</c>, a usage line naming the command and no value, and empty stdout.
+    /// answer: exit <c>2</c>, one usage line naming the command and no value, and empty stdout.
+    /// For <c>playtest-coverage</c> the composition root loads the support manifest from the
+    /// seed directory before it invokes the mode, so that load logs one event beside the usage
+    /// line; no other mode logs any event.
     /// </summary>
     [Theory]
     [MemberData(nameof(UsageErrors))]
@@ -51,7 +55,12 @@ public sealed class PlaytestModesProcessTests(PostgreSqlFixture fixture)
 
         Assert.Equal(2, result.ExitCode);
         Assert.Empty(result.StandardOutput);
-        Assert.StartsWith(mode, result.StandardError, StringComparison.Ordinal);
+        var lines = result.StandardError.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        // The console logger writes events from its own queue, so the manifest event and the
+        // usage line may reach stderr in either order.
+        var usage = Assert.Single(lines, line => line.StartsWith(mode, StringComparison.Ordinal));
+        string[] events = mode == "playtest-coverage" ? [SupportManifestLoadedEvent] : [];
+        Assert.Equal(events, lines.Where(line => !ReferenceEquals(line, usage)).Select(EventIdOf));
         Assert.DoesNotContain("secret", result.StandardError, StringComparison.OrdinalIgnoreCase);
         AssertNoCrash(result);
     }
@@ -118,6 +127,12 @@ public sealed class PlaytestModesProcessTests(PostgreSqlFixture fixture)
             using var parsed = JsonDocument.Parse(line);
             Assert.NotEqual(ProcessBoundaryEvent, parsed.RootElement.GetProperty("EventId").GetRawText());
         }
+    }
+
+    private static string EventIdOf(string line)
+    {
+        using var parsed = JsonDocument.Parse(line);
+        return parsed.RootElement.GetProperty("EventId").GetRawText();
     }
 
     private static async Task<ProcessResult> RunAsync(

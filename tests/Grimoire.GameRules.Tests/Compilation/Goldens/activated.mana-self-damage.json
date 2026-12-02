@@ -1,0 +1,522 @@
+{
+  "rule": "activated.mana-self-damage",
+  "cases": [
+    {
+      "source": "d5ad26cc-2bdb-46b7-b8bf-dd099d5fa09b",
+      "name": "Adarkar Wastes",
+      "typeLine": "Land",
+      "text": "{T}: Add {W} or {U}. This land deals 1 damage to you.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana-self-damage",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 53
+          },
+          "slots": [
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{W}",
+                  "start": 9,
+                  "end": 12
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 13,
+                  "end": 15
+                },
+                {
+                  "class": "symbol",
+                  "text": "{U}",
+                  "start": 16,
+                  "end": 19
+                }
+              ],
+              "values": [
+                "choice",
+                "W",
+                "U"
+              ]
+            },
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "This",
+                  "start": 21,
+                  "end": 25
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 26,
+                  "end": 30
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "choice",
+                  "amount": 1,
+                  "choices": [
+                    "W",
+                    "U"
+                  ],
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": [
+                {
+                  "type": "damage",
+                  "amount": 1,
+                  "target": null,
+                  "recipient": "controller"
+                }
+              ]
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "b693c3de-2eaf-4850-b405-e79d00adefda",
+      "name": "Talisman of Hierarchy",
+      "typeLine": "Artifact",
+      "text": "{T}: Add {W} or {B}. This artifact deals 1 damage to you.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana-self-damage",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 57
+          },
+          "slots": [
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{W}",
+                  "start": 9,
+                  "end": 12
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 13,
+                  "end": 15
+                },
+                {
+                  "class": "symbol",
+                  "text": "{B}",
+                  "start": 16,
+                  "end": 19
+                }
+              ],
+              "values": [
+                "choice",
+                "W",
+                "B"
+              ]
+            },
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "This",
+                  "start": 21,
+                  "end": 25
+                },
+                {
+                  "class": "word",
+                  "text": "artifact",
+                  "start": 26,
+                  "end": 34
+                }
+              ],
+              "values": [
+                "this",
+                "artifact"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "choice",
+                  "amount": 1,
+                  "choices": [
+                    "W",
+                    "B"
+                  ],
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": [
+                {
+                  "type": "damage",
+                  "amount": 1,
+                  "target": null,
+                  "recipient": "controller"
+                }
+              ]
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "857febd9-cdd7-4f8e-a852-d88084b0cfbc",
+      "name": "Underground River",
+      "typeLine": "Land",
+      "text": "{T}: Add {U} or {B}. This land deals 1 damage to you.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana-self-damage",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 53
+          },
+          "slots": [
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{U}",
+                  "start": 9,
+                  "end": 12
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 13,
+                  "end": 15
+                },
+                {
+                  "class": "symbol",
+                  "text": "{B}",
+                  "start": 16,
+                  "end": 19
+                }
+              ],
+              "values": [
+                "choice",
+                "U",
+                "B"
+              ]
+            },
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "This",
+                  "start": 21,
+                  "end": 25
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 26,
+                  "end": 30
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "choice",
+                  "amount": 1,
+                  "choices": [
+                    "U",
+                    "B"
+                  ],
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": [
+                {
+                  "type": "damage",
+                  "amount": 1,
+                  "target": null,
+                  "recipient": "controller"
+                }
+              ]
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "6b75b94e-83b7-457e-ac41-7ca90b5a59aa",
+      "name": "Battlefield Forge",
+      "typeLine": "Land",
+      "text": "{T}: Add {R} or {W}. This land deals 1 damage to you.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana-self-damage",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 53
+          },
+          "slots": [
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{R}",
+                  "start": 9,
+                  "end": 12
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 13,
+                  "end": 15
+                },
+                {
+                  "class": "symbol",
+                  "text": "{W}",
+                  "start": 16,
+                  "end": 19
+                }
+              ],
+              "values": [
+                "choice",
+                "R",
+                "W"
+              ]
+            },
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "This",
+                  "start": 21,
+                  "end": 25
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 26,
+                  "end": 30
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "choice",
+                  "amount": 1,
+                  "choices": [
+                    "R",
+                    "W"
+                  ],
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": [
+                {
+                  "type": "damage",
+                  "amount": 1,
+                  "target": null,
+                  "recipient": "controller"
+                }
+              ]
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "32116127-cf96-4a1b-8896-a1ebc087b597",
+      "name": "Llanowar Wastes",
+      "typeLine": "Land",
+      "text": "{T}: Add {B} or {G}. This land deals 1 damage to you.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana-self-damage",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 53
+          },
+          "slots": [
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{B}",
+                  "start": 9,
+                  "end": 12
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 13,
+                  "end": 15
+                },
+                {
+                  "class": "symbol",
+                  "text": "{G}",
+                  "start": 16,
+                  "end": 19
+                }
+              ],
+              "values": [
+                "choice",
+                "B",
+                "G"
+              ]
+            },
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "This",
+                  "start": 21,
+                  "end": 25
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 26,
+                  "end": 30
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "choice",
+                  "amount": 1,
+                  "choices": [
+                    "B",
+                    "G"
+                  ],
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": [
+                {
+                  "type": "damage",
+                  "amount": 1,
+                  "target": null,
+                  "recipient": "controller"
+                }
+              ]
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Mire",
+      "typeLine": "Land",
+      "text": "{T}: Add {W} or {U}. This land deals 2 damage to you.",
+      "expected": "rejected"
+    }
+  ]
+}

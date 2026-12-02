@@ -25,6 +25,9 @@ public sealed class WalkCoverageTests(ITestOutputHelper output)
             KeyValuePair.Create(
                 "choose_commander_zone",
                 "No fixture walk kills a commander; CommanderZoneChoiceTests and the combat walk past lethal commander damage take it."),
+            KeyValuePair.Create(
+                "keep_legendary_permanent",
+                "No fixture card is legendary and no table can hold two copies of one; LegendRuleTests take it."),
         ]);
 
     /// <summary>Every input kind the engine publishes.</summary>

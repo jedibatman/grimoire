@@ -54,8 +54,23 @@ public sealed class SupportTiersTests
     [InlineData(nameof(GeneratedScenarioResult.EffectDeferred), SupportTierReasons.ScenarioEffectDeferred)]
     [InlineData(nameof(GeneratedScenarioResult.ProbeUnobserved), SupportTierReasons.ScenarioProbeUnobserved)]
     [InlineData(nameof(GeneratedScenarioResult.Nondeterministic), SupportTierReasons.ScenarioNondeterministic)]
+    [InlineData(nameof(GeneratedScenarioResult.SignatureMismatch), SupportTierReasons.ScenarioSignatureMismatch)]
     public void EachFailedScenarioResultHasItsReason(string scenario, string reason) =>
         Assert.Equal(Shape(SupportTiers.NotSupported, reason), Shape(SupportTiers.Evaluate(Visionary, [], Enum.Parse<GeneratedScenarioResult>(scenario))));
+
+    [Fact]
+    public void ACoveredCardWithAPassingVerifiedCaseIsVerifiedAndAPinMismatchStaysCovered()
+    {
+        Assert.Equal(Shape(SupportTiers.Verified), Shape(SupportTiers.Evaluate(Visionary, [], GeneratedScenarioResult.Passed, VerifiedCaseResult.Passed)));
+        Assert.Equal(
+            Shape(SupportTiers.Covered, SupportTierReasons.VerifiedPinMismatch),
+            Shape(SupportTiers.Evaluate(Visionary, [], GeneratedScenarioResult.Passed, VerifiedCaseResult.PinMismatch)));
+        Assert.Equal(Shape(SupportTiers.Covered), Shape(SupportTiers.Evaluate(Visionary, [], GeneratedScenarioResult.Passed, VerifiedCaseResult.Failed)));
+        Assert.Equal(Shape(SupportTiers.Covered), Shape(SupportTiers.Evaluate(Visionary, [], GeneratedScenarioResult.Passed, null)));
+        Assert.Equal(
+            Shape(SupportTiers.NotSupported, SupportTierReasons.ScenarioRulesError),
+            Shape(SupportTiers.Evaluate(Visionary, [], GeneratedScenarioResult.RulesError, VerifiedCaseResult.Passed)));
+    }
 
     [Fact]
     public void EveryScenarioResultIsMapped() =>

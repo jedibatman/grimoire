@@ -69,8 +69,8 @@ internal static partial class DiagnosticEvents
         "playtest_delete"
     ];
     private static readonly string[] PlaytestUnavailableStates = ["absent", "incompatible"];
+    private const string PlaytestCapabilityVersionPrefix = "capabilities-";
     private static readonly string[] PlaytestAiPolicyVersions = ["playtester-ai-policy-v2"];
-    private static readonly string[] PlaytestCapabilityVersions = ["initial-capabilities-v1"];
     private static readonly string[] RulesIngestSourceKinds = ["file", "url"];
     private static readonly string[] RulesIngestFailures = ["parse_failed"];
     private static readonly string[] RulesIngestRefusals =
@@ -100,7 +100,7 @@ internal static partial class DiagnosticEvents
         double elapsedMs)
     {
         var safeAiPolicyVersion = OneOf(aiPolicyVersion, PlaytestAiPolicyVersions);
-        var safeCapabilityVersion = OneOf(capabilityVersion, PlaytestCapabilityVersions);
+        var safeCapabilityVersion = SafeCapabilityVersion(capabilityVersion);
         var fingerprint = FingerprintPrefix(sessionFingerprint);
         LogPlaytestSessionStarted(
             logger,
@@ -520,6 +520,17 @@ internal static partial class DiagnosticEvents
             safeReason,
             elapsedMs);
     }
+
+    /// <summary>
+    /// A capability bundle version: <c>capabilities-</c> followed by 64 lowercase hexadecimal
+    /// digits. Anything else is <c>unknown</c>.
+    /// </summary>
+    private static string SafeCapabilityVersion(string capabilityVersion) =>
+        capabilityVersion.StartsWith(PlaytestCapabilityVersionPrefix, StringComparison.Ordinal) &&
+        capabilityVersion.Length == PlaytestCapabilityVersionPrefix.Length + 64 &&
+        capabilityVersion[PlaytestCapabilityVersionPrefix.Length..].All(static character => character is >= '0' and <= '9' or >= 'a' and <= 'f')
+            ? capabilityVersion
+            : PlaytestUnknown;
 
     // The first 12 characters of a lowercase hexadecimal fingerprint; anything else is not a
     // fingerprint and is dropped.

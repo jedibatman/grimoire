@@ -327,6 +327,13 @@
       "typeLine": "Enchantment — Aura",
       "text": "Enchanted creature gets +X/+X, where X is the number of creature cards in your graveyard.",
       "expected": "rejected"
+    },
+    {
+      "source": "81a51328-b995-4f3b-90bc-a20ae21dd254",
+      "name": "Spirit Mantle",
+      "typeLine": "Enchantment — Aura",
+      "text": "Enchanted creature gets +1/+1 and has protection from creatures.",
+      "expected": "rejected"
     }
   ]
 }

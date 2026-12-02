@@ -6,7 +6,10 @@ using System.Security.Cryptography;
 using System.Text;
 using Grimoire.GameRules.Snapshots;
 using Grimoire.Server.Features.Catalog.Contracts;
+using Grimoire.Server.Features.Decks.Contracts;
+using Grimoire.Server.Features.Decks.Internal.Validation;
 using Grimoire.Server.Features.Playtesting.Internal.Adapter;
+using Grimoire.Server.IntegrationTests.Catalog.Support;
 
 namespace Grimoire.Server.IntegrationTests.Playtesting.Adapter;
 
@@ -93,6 +96,13 @@ internal static class PlaytestTableFixture
 
     public static IReadOnlyDictionary<Guid, DeckCatalogCardFacts> CardFacts { get; } =
         FactsById(Commander, Island, SolRing, SideboardOnly, MaybeOnly);
+
+    /// <summary>The card capability support contract over a manifest that covers every fixture card.</summary>
+    public static ICardCapabilitySupport CapabilitySupport { get; } =
+        TestSupportManifests.Support(CardFacts.Values.Select(DeckCatalogCardFactsMapping.ToCatalogCardFacts));
+
+    /// <summary>An adapter over <see cref="CapabilitySupport"/>.</summary>
+    public static PlaytestAdapter NewAdapter() => new(CapabilitySupport);
 
     public static PlaytestTableInput Input(
         BanlistManifest? banlist = null,

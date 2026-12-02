@@ -244,6 +244,58 @@
       }
     },
     {
+      "source": "14c8f55d-d177-4c25-a931-ebeb9e6062a0",
+      "name": "Grizzly Bears",
+      "typeLine": "Creature — Bear",
+      "text": "",
+      "manaCost": "{1}{G}",
+      "power": "2",
+      "toughness": "2",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.creature-stats",
+          "abilities": [],
+          "effects": [
+            {
+              "type": "creature_characteristics",
+              "power": "2",
+              "toughness": "2"
+            }
+          ]
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "14c8f55d-d177-4c25-a931-ebeb9e6062a0",
+          "name": "Grizzly Bears",
+          "supportStatus": "supported",
+          "typeLine": "Creature — Bear",
+          "supertypes": [],
+          "cardTypes": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Bear"
+          ],
+          "manaCosts": [
+            "{1}{G}"
+          ],
+          "colorIdentity": [],
+          "abilities": [],
+          "effects": [
+            {
+              "type": "creature_characteristics",
+              "power": "2",
+              "toughness": "2"
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
       "source": "45900b2f-f6a9-4c42-9642-008f3c1cf6dd",
       "name": "Tarmogoyf",
       "typeLine": "Creature — Lhurgoyf",

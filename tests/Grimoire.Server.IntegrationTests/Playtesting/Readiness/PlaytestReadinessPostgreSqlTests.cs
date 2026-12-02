@@ -1,4 +1,5 @@
 using Grimoire.GameRules.Canonical;
+using Grimoire.GameRules.Capabilities;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Decks.Contracts;
@@ -61,7 +62,7 @@ public sealed class PlaytestReadinessPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(RulesVersion, table.Bundle.Ruleset!.RulesVersion);
         Assert.Equal(CleanSnapshot.ToString("D"), table.Bundle.Banlist!.Id);
         Assert.Equal(
-            ("completed", RulesVersion, (Guid?)CleanSnapshot, "completed", 0, true, PlaytestTableVersions.Capabilities, 0),
+            ("completed", RulesVersion, (Guid?)CleanSnapshot, "completed", 0, true, table.Bundle.Capabilities!.Version, 0),
             (report.Facts.RulesetStatus, report.Facts.RulesetVersion, report.Facts.BanlistSnapshotId, report.Facts.BanlistStatus,
                 report.Facts.BanlistUnresolvedEntryCount, report.Facts.CatalogReady, report.Facts.CapabilityBundleVersion,
                 report.Facts.UnsupportedCardCount));
@@ -182,6 +183,29 @@ public sealed class PlaytestReadinessPostgreSqlTests(PostgreSqlFixture fixture)
             Assert.Equal(Krenko.ToString("D"), Assert.IsType<RulesText>(card.Entries["oracle_card_id"]).Value);
         });
         Assert.True(report.Facts.UnsupportedCardCount >= 1);
+    }
+
+    /// <summary>
+    /// Through the real contracts the vanilla legendary commander is granted, since the library
+    /// models the legend rule, so a table of its decks is ready with no blocker.
+    /// </summary>
+    [Fact]
+    public async Task OnTheRealContractsAVanillaLegendaryCommanderIsReady()
+    {
+        await using var host = await CreateAsync(fixture);
+        var owner = await host.NewUserAsync();
+        var (human, opponents) = await host.ReadyTableAsync(owner);
+
+        var prepared = await host.PreparedAsync(owner, human, opponents);
+
+        var capability = prepared.Table.Bundle.Capabilities!.CardsByOracleId[Bears.ToString("D")];
+        Assert.Equal(SupportStatus.Supported, capability.SupportStatus);
+        Assert.Empty(capability.UnsupportedReasons);
+        Assert.Equal(["Legendary"], capability.Supertypes);
+        var report = prepared.Report;
+        Assert.True(report.Ready);
+        Assert.Empty(report.Blockers);
+        Assert.Equal(0, report.Facts.UnsupportedCardCount);
     }
 
     [Fact]

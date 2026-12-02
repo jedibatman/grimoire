@@ -3,8 +3,11 @@ using Grimoire.GameRules.Canonical;
 
 namespace Grimoire.GameRules.Compilation;
 
-/// <summary>The closed set of reasons a compiled card's support tier is <c>not_supported</c>.</summary>
-internal static class SupportTierReasons
+/// <summary>
+/// The closed set of tier reasons: why a compiled card's support tier is <c>not_supported</c>, and
+/// <c>verified_pin_mismatch</c>, the one reason a <c>covered</c> card can carry.
+/// </summary>
+public static class SupportTierReasons
 {
     /// <summary>The card's compilation outcome is not Complete.</summary>
     public const string NotComplete = "not_complete";
@@ -30,6 +33,15 @@ internal static class SupportTierReasons
     /// <summary>Two runs of the generated scenario reached different state hashes.</summary>
     public const string ScenarioNondeterministic = "scenario_nondeterministic";
 
+    /// <summary>
+    /// An event the card caused through an effect record has a type that kind's signature does not
+    /// emit, or a record whose signature emits something caused none of it.
+    /// </summary>
+    public const string ScenarioSignatureMismatch = "scenario_signature_mismatch";
+
+    /// <summary>A covered card's registered Verified case pins text, tree, or records digests that differ from the live compile.</summary>
+    public const string VerifiedPinMismatch = "verified_pin_mismatch";
+
     /// <summary>Every reason in the set.</summary>
     public static ImmutableSortedSet<string> All { get; } = SortedKeyed.SetFrom(
     [
@@ -41,5 +53,7 @@ internal static class SupportTierReasons
         ScenarioEffectDeferred,
         ScenarioProbeUnobserved,
         ScenarioNondeterministic,
+        ScenarioSignatureMismatch,
+        VerifiedPinMismatch,
     ]);
 }

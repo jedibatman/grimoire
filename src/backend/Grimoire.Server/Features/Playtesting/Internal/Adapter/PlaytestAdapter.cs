@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using Grimoire.GameRules.Canonical;
-using Grimoire.GameRules.Capabilities;
 using Grimoire.GameRules.Engine;
 using Grimoire.GameRules.Snapshots;
 using Grimoire.Server.Features.Catalog.Contracts;
+using Grimoire.Server.Features.Decks.Contracts;
 
 namespace Grimoire.Server.Features.Playtesting.Internal.Adapter;
 
@@ -22,12 +22,16 @@ namespace Grimoire.Server.Features.Playtesting.Internal.Adapter;
 /// their lowercase hyphenated text, and an absent print sorts as empty text.
 /// </para>
 /// <para>
+/// The capability bundle comes from <see cref="ICardCapabilitySupport.Build"/> over the mapped
+/// card facts at the Unix epoch, so its version is its digest and the build time never varies.
+/// </para>
+/// <para>
 /// A card without catalog facts gets no snapshot and no capability. Its seat cards still carry
 /// its Oracle card identifier (with a null name), so the bundle simply lacks it; readiness
 /// reports the missing card as a blocker, which keeps such a table from starting.
 /// </para>
 /// </remarks>
-internal sealed class PlaytestAdapter : IPlaytestAdapter
+internal sealed class PlaytestAdapter(ICardCapabilitySupport capabilitySupport) : IPlaytestAdapter
 {
     private const int OpponentCount = 3;
 
@@ -48,7 +52,8 @@ internal sealed class PlaytestAdapter : IPlaytestAdapter
         }
 
         ImmutableArray<PlaytestDeck> decks = [input.HumanDeck, .. input.OpponentDecks];
-        var snapshots = CatalogSnapshots(decks, input.CardFacts);
+        var facts = CatalogFacts(decks, input.CardFacts);
+        var snapshots = Snapshots(facts);
         var bundle = new SnapshotBundle
         {
             Ruleset = input.Ruleset,
@@ -58,11 +63,7 @@ internal sealed class PlaytestAdapter : IPlaytestAdapter
                 Version = PlaytestTableVersions.Catalog,
                 CardsByOracleId = CardsByOracleId(snapshots),
             },
-            Capabilities = CapabilityBundle.Build(
-                snapshots,
-                PlaytestTableVersions.Capabilities,
-                includeInitialCapabilities: true,
-                builtAt: DateTimeOffset.UnixEpoch),
+            Capabilities = capabilitySupport.Build(facts, DateTimeOffset.UnixEpoch),
         };
 
         var deckFingerprints = DeckFingerprints(decks);
@@ -159,6 +160,15 @@ internal sealed class PlaytestAdapter : IPlaytestAdapter
     /// </summary>
     internal ImmutableArray<CatalogCardSnapshot> CatalogSnapshots(
         ImmutableArray<PlaytestDeck> decks,
+        IReadOnlyDictionary<Guid, DeckCatalogCardFacts> cardFacts) =>
+        Snapshots(CatalogFacts(decks, cardFacts));
+
+    /// <summary>
+    /// The library facts of every distinct Oracle card the four decks' commanders and
+    /// positive-quantity mainboards name and the facts cover, in first-named order.
+    /// </summary>
+    private ImmutableArray<CatalogCardFacts> CatalogFacts(
+        ImmutableArray<PlaytestDeck> decks,
         IReadOnlyDictionary<Guid, DeckCatalogCardFacts> cardFacts)
     {
         var oracleCardIds = decks
@@ -168,12 +178,19 @@ internal sealed class PlaytestAdapter : IPlaytestAdapter
         return
         [
             .. oracleCardIds
-                .Select(id => cardFacts.TryGetValue(id, out var facts) ? CardSnapshotNormalizer.Normalize(MapFacts(facts)) : null)
-                .OfType<CatalogCardSnapshot>()
-                .OrderBy(static snapshot => Folded(snapshot.Name), Binary)
-                .ThenBy(static snapshot => snapshot.OracleCardId, StringComparer.Ordinal),
+                .Select(id => cardFacts.TryGetValue(id, out var facts) ? MapFacts(facts) : null)
+                .OfType<CatalogCardFacts>(),
         ];
     }
+
+    /// <summary>The normalized snapshots of <paramref name="facts"/>, by case-folded name, then identifier.</summary>
+    private static ImmutableArray<CatalogCardSnapshot> Snapshots(ImmutableArray<CatalogCardFacts> facts) =>
+    [
+        .. facts
+            .Select(CardSnapshotNormalizer.Normalize)
+            .OrderBy(static snapshot => Folded(snapshot.Name), Binary)
+            .ThenBy(static snapshot => snapshot.OracleCardId, StringComparer.Ordinal),
+    ];
 
     private static ImmutableSortedDictionary<string, CatalogCardSnapshot> CardsByOracleId(ImmutableArray<CatalogCardSnapshot> snapshots)
     {

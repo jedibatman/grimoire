@@ -192,13 +192,20 @@ internal sealed class DeckServicesTestHost : IAsyncDisposable
 
     public DeckCommanderValidationService Validation { get; }
 
-    public static async Task<DeckServicesTestHost> CreateAsync(PostgreSqlFixture fixture, DateTimeOffset? now = null)
+    /// <summary>
+    /// The deck services over <paramref name="fixture"/>; <paramref name="afterProduction"/> may
+    /// replace a production registration.
+    /// </summary>
+    public static async Task<DeckServicesTestHost> CreateAsync(
+        PostgreSqlFixture fixture,
+        DateTimeOffset? now = null,
+        Action<IServiceCollection>? afterProduction = null)
     {
         ArgumentNullException.ThrowIfNull(fixture);
         await PrepareAsync(fixture, Cancellation);
         var clock = new ManualTimeProvider(now ?? FixedNow);
         var logs = new TestLogCollectorProvider();
-        var services = await ServerServices.CreateGuardedAsync(fixture.ServerSettings(), Cancellation, logs, clock);
+        var services = await ServerServices.CreateGuardedAsync(fixture.ServerSettings(), Cancellation, logs, clock, afterProduction);
         return new DeckServicesTestHost(fixture, services, clock, logs);
     }
 

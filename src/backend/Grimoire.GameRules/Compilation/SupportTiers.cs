@@ -13,10 +13,22 @@ internal enum GeneratedScenarioResult
     EffectDeferred,
     ProbeUnobserved,
     Nondeterministic,
+    SignatureMismatch,
 }
 
-/// <summary>One tier reason: its code and, for <c>template_untested</c>, the production or rule it names.</summary>
-internal sealed record SupportTierReason(string Code, string? Detail) : ICanonicalRecord
+/// <summary>
+/// What a card's registered Verified case reached (design Decision 7): it passed with matching pins,
+/// its behavior failed, or its pins differ from the live compile.
+/// </summary>
+internal enum VerifiedCaseResult
+{
+    Passed,
+    Failed,
+    PinMismatch,
+}
+
+/// <summary>One tier reason: its code from <see cref="SupportTierReasons"/> and, for <c>template_untested</c>, the production or rule it names.</summary>
+public sealed record SupportTierReason(string Code, string? Detail) : ICanonicalRecord
 {
     void ICanonicalRecord.WriteCanonical(CanonicalWriter writer) => writer.BeginObject()
         .Field("code", Code)
@@ -28,13 +40,14 @@ internal sealed record SupportTierReason(string Code, string? Detail) : ICanonic
 internal sealed record SupportTier(string Tier, ImmutableArray<SupportTierReason> Reasons);
 
 /// <summary>
-/// The support tier of a compiled card, from evidence alone (design Decision 8). A tier is recorded
-/// and never granted: it changes no support status, bundle, or version.
+/// The support tier of a compiled card, from evidence alone (design Decision 8). The manifest builder
+/// records it; <c>CapabilityBundle.Decide</c> grants a card only through its manifest row's tier.
 /// </summary>
 internal static class SupportTiers
 {
     public const string Covered = "covered";
     public const string NotSupported = "not_supported";
+    public const string Verified = "verified";
 
     /// <summary>
     /// A card is <c>covered</c> when it is Complete, none of the productions and characteristic rules
@@ -43,8 +56,30 @@ internal static class SupportTiers
     /// and gets <c>not_complete</c> alone. Each untested template the card uses gets its own
     /// <c>template_untested</c> reason naming it.
     /// </summary>
-    public static SupportTier Evaluate(CompiledCard card, ImmutableArray<string> untestedTemplates, GeneratedScenarioResult? scenario)
+    public static SupportTier Evaluate(CompiledCard card, ImmutableArray<string> untestedTemplates, GeneratedScenarioResult? scenario) =>
+        Evaluate(card, untestedTemplates, scenario, null);
+
+    /// <summary>
+    /// <see cref="Evaluate(CompiledCard, ImmutableArray{string}, GeneratedScenarioResult?)"/>, with the
+    /// card's Verified case, if one is registered. A covered card is <c>verified</c> when its case
+    /// passed with matching pins, and stays <c>covered</c> with <c>verified_pin_mismatch</c>, the one
+    /// reason a covered card can carry, when its pins differ; a failing case leaves it covered, and its
+    /// test fails. A card that is not covered is unaffected.
+    /// </summary>
+    public static SupportTier Evaluate(CompiledCard card, ImmutableArray<string> untestedTemplates, GeneratedScenarioResult? scenario, VerifiedCaseResult? verified)
     {
+        var tier = Evaluate(card, untestedTemplates, scenario, out var covered);
+        return (covered, verified) switch
+        {
+            (true, VerifiedCaseResult.Passed) => new SupportTier(Verified, []),
+            (true, VerifiedCaseResult.PinMismatch) => new SupportTier(Covered, ImmutableArray.Create(new SupportTierReason(SupportTierReasons.VerifiedPinMismatch, null))),
+            _ => tier,
+        };
+    }
+
+    private static SupportTier Evaluate(CompiledCard card, ImmutableArray<string> untestedTemplates, GeneratedScenarioResult? scenario, out bool covered)
+    {
+        covered = false;
         ArgumentNullException.ThrowIfNull(card);
         if (card.Outcome != CompilationOutcome.Complete)
         {
@@ -68,7 +103,8 @@ internal static class SupportTiers
             reasons.Add(new SupportTierReason(reason, null));
         }
 
-        return reasons.Count == 0
+        covered = reasons.Count == 0;
+        return covered
             ? new SupportTier(Covered, [])
             : new SupportTier(
                 NotSupported,
@@ -97,6 +133,7 @@ internal static class SupportTiers
         GeneratedScenarioResult.EffectDeferred => SupportTierReasons.ScenarioEffectDeferred,
         GeneratedScenarioResult.ProbeUnobserved => SupportTierReasons.ScenarioProbeUnobserved,
         GeneratedScenarioResult.Nondeterministic => SupportTierReasons.ScenarioNondeterministic,
+        GeneratedScenarioResult.SignatureMismatch => SupportTierReasons.ScenarioSignatureMismatch,
         _ => throw new ArgumentOutOfRangeException(nameof(scenario), scenario, null),
     };
 }

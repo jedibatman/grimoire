@@ -139,7 +139,7 @@ dotnet run --project src/backend/Grimoire.Server --no-launch-profile -- \
 - It exits `0` once written, `1` on failure (event `1555`), and `2` for invalid arguments.
 - Write to a scratch directory. Replace the committed bundle under `src/catalog-seed/mtg` only in a deliberate, reviewed change, and only with the command's unedited output: the image, `verify`, and the performance corpus all read it.
 - The same change re-pins and regenerates the rules coverage tracking data, following the Seed Refresh steps in [`scripts/rules-coverage/README.md`](../../scripts/rules-coverage/README.md). Until it does, `pnpm check:rules-coverage` fails with `seed-mismatch`.
-- The same change regenerates the rules support manifest, `src/catalog-seed/mtg/rules_support_manifest.jsonl`, with the command in [Rules Library Tests](#rules-library-tests). Until it does, `SupportManifestTests.ManifestPinsTheCommittedSeed` fails with its seed-mismatch message.
+- The same change regenerates the rules support manifest, `src/catalog-seed/mtg/rules_support_manifest.jsonl`, with the command in [Rules Library Tests](#rules-library-tests). Until it does, `SupportManifestTests.ManifestsPinTheirSources` fails with its source-mismatch message.
 - This differs from the console's seed refresh, which reimports the committed bundle through the worker and writes no file.
 
 ### Performance, Evidence, And Coverage Tools
@@ -339,11 +339,27 @@ The Oracle-text compiler under `Compilation/` has a goldens file per grammar pro
 GRIMOIRE_ORACLE_GOLDENS_WRITE=1 dotnet test --project tests/Grimoire.GameRules.Tests -c Release --filter-class Grimoire.GameRules.Tests.Compilation.Goldens.OracleGoldenTests
 ```
 
-`SupportManifestTests` regenerates the committed support manifest from the committed seed once per run and fails with a seed-mismatch message when the seed digests differ from its header, a version-mismatch message when the parser version or grammar digest differs, and otherwise a summary of the changed rows by kind. To accept a change, run the following, review the printed summary and the diff, and commit the manifest. The writer refuses when a card's outcome or tree changed for an unchanged input while the parser version and grammar digest are unchanged, so a change to compile output also bumps `OracleGrammar.ParserVersion` or changes the grammar.
+Three committed support manifests, all in the `rules-support-manifest-v2` format, record each card's support tier. The rules library grants a card only from its manifest row ([Platform Shape](../architecture.md#platform-shape)):
+
+| Manifest | Cards | Read By |
+| --- | --- | --- |
+| `src/catalog-seed/mtg/rules_support_manifest.jsonl` | Every Commander-legal Oracle card in the committed seed | The server, from the catalog seed directory, and the tests that read the committed file on purpose |
+| `tests/Fixtures/playtest/walks/rules_support_manifest.jsonl` | The 48 walk fixture cards, every one `verified` | The integration test host by default, and the seeded walks |
+| `tests/Fixtures/playtest/e2e-seed/rules_support_manifest.jsonl` | Every `mtg` and `scryfall` Oracle card that the catalog, deck, and playtest SQL fixtures of the browser suite insert | Only the `playtest` and `playtest-restart` browser servers, which set `Catalog__SeedDirectory` to its directory in `src/frontend/e2e/support/stack.ts` |
+
+Browser playtest readiness depends on the third manifest, not on the committed seed's, so a card the browser fixtures add needs a row there. `BrowserFixtureManifestAgreementTests` loads those fixtures into PostgreSQL and checks that the Catalog serves exactly the manifest's cards and that each assesses `current`. `PlaytestWalkManifestAgreementTests` is an in-memory check with no database: the walk cards, mapped through `PlaytestGameFixtures.Facts`, match the walk fixture manifest's rows, and each assesses `current`.
+
+`SupportManifestTests` regenerates all three from committed files once per run, with no database. It fails with a source-mismatch message when a source digest differs from a header (`ManifestsPinTheirSources`), a version-mismatch message when the parser version or grammar digest differs, and otherwise a summary of the changed rows by kind: tier gained, tier lost, outcome changed, and tree changed. To accept an intended change, run the following, which writes all three, review the printed summaries and the diffs, and commit the manifests. The writer refuses when a card's outcome or tree changed for an unchanged input while the parser version and grammar digest are unchanged, so a change to compile output also bumps `OracleGrammar.ParserVersion` or changes the grammar.
 
 ```bash
 GRIMOIRE_SUPPORT_MANIFEST_WRITE=1 dotnet test --project tests/Grimoire.GameRules.Tests -c Release --filter-class Grimoire.GameRules.Tests.Compilation.SupportManifestTests --show-live-output on --output detailed
 ```
+
+Three other pins hold support and play steady:
+
+- **The pinned set.** `tests/Grimoire.GameRules.Tests/Compilation/Gate/supported-at-0bfcef33.txt` holds the 704 Oracle IDs the providers supported at commit `0bfcef33`, before the switch, sorted ordinally. `SupportedSetTests` pins its count and SHA-256. It is a fixed record: never recompute or edit it.
+- **Verified cases.** `tests/Grimoire.GameRules.Tests/Compilation/Verified/VerifiedRegistry.cs` registers one case per walk fixture card, by name, and `VerifiedCaseTests` fails if a walk card has none. Each case pins the card's per-face text and tree digests and its records digest, and asserts the card's behavior from its own expectations, never from its tree. The manifest builder runs the same registry: a Covered card whose case passes becomes `verified`, and one whose pins differ stays `covered` with the reason `verified_pin_mismatch` (for a walk card, its Verified case also fails). Cases match by card name in every manifest, which is why the browser fixture's synthetic Grizzly Bears commander is `covered` with that reason. A grammar change that alters a walk card's tree or records therefore updates the case's pins by hand in the same change, after checking that the behavior still holds.
+- **Walk pins.** `tests/Fixtures/playtest/walks/walks.json` pins each seeded walk's action count and `finalStateHash`, which the `Playtesting.Game` walk tests in `tests/Grimoire.Server.IntegrationTests` check. The final hash covers the capability bundle version and the engine version, so a change to either, or to any walk card's records or tier, changes every `finalStateHash`. Update the hashes by hand from the failing tests in the same change, and confirm that the action counts and the reasons each walk reaches are unchanged; a changed count is a behavior change to explain.
 
 `AnchorCoverageTests` fails when an anchor of a capability that `scripts/rules-coverage/data/capability-taxonomy.json` marks present has no test declaring it or a rule beneath it, so a change that marks a capability present tags its tests in the same change. It lists the uncovered anchors of absent capabilities. To see that list and the index counts, run `--filter-namespace '*RuleIndex*' --show-live-output on --output detailed`. An explicit check compares the anchors and declared numbers with a rules file the owner downloaded; its procedure and command are in `scripts/rules-coverage/README.md`, "Local Rules Reference".
 
@@ -406,9 +422,10 @@ The PostgreSQL tests start their own database containers, so Docker must be runn
 
 Playtest fixtures live in `tests/Fixtures/playtest/`:
 
-- **`walks/`** holds the curated cards, decks, and seeded walks the game tests play and replay to check determinism.
+- **`walks/`** holds the curated cards, decks, and seeded walks the game tests play and replay to check determinism, and the walk fixture support manifest ([Rules Library Tests](#rules-library-tests)).
 - **`playtest-decks.supplement.sql`** adds the catalog rows the browser suite's ready decks need, on top of the catalog fixture.
 - **`e2e-ingest/`** holds the synthetic rules text and banlist snapshot the browser suite loads through the real `rules-ingest` and `banlist-ingest` modes.
+- **`e2e-seed/`** holds only the browser fixture support manifest, which the two browser playtest servers read as their catalog seed directory ([Rules Library Tests](#rules-library-tests)).
 
 ## Contract Regeneration
 

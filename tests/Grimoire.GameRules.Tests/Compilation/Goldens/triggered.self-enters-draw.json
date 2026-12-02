@@ -389,7 +389,78 @@
       "name": "Abundant Growth",
       "typeLine": "Enchantment — Aura",
       "text": "When this Aura enters, draw a card.",
-      "expected": "rejected"
+      "expected": {
+        "node": {
+          "rule": "triggered.self-enters-draw",
+          "kind": "triggered",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 35
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 5,
+                  "end": 9
+                },
+                {
+                  "class": "word",
+                  "text": "Aura",
+                  "start": 10,
+                  "end": 14
+                }
+              ],
+              "values": [
+                "this",
+                "aura"
+              ]
+            },
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 28,
+                  "end": 29
+                },
+                {
+                  "class": "word",
+                  "text": "card",
+                  "start": 30,
+                  "end": 34
+                }
+              ],
+              "values": [
+                "1"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "triggered_ability",
+              "event": "enters_battlefield",
+              "source": "self",
+              "effect": {
+                "type": "draw_cards",
+                "amount": 1,
+                "amountIsX": false,
+                "recipient": "controller",
+                "target": null
+              }
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
     },
     {
       "source": "c7530ecd-e22f-41e7-a76b-de32809901c8",
@@ -403,6 +474,417 @@
       "name": "Bomat Bazaar Barge",
       "typeLine": "Artifact — Vehicle",
       "text": "When this Vehicle enters, draw a card.",
+      "expected": {
+        "node": {
+          "rule": "triggered.self-enters-draw",
+          "kind": "triggered",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 38
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 5,
+                  "end": 9
+                },
+                {
+                  "class": "word",
+                  "text": "Vehicle",
+                  "start": 10,
+                  "end": 17
+                }
+              ],
+              "values": [
+                "this",
+                "vehicle"
+              ]
+            },
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 31,
+                  "end": 32
+                },
+                {
+                  "class": "word",
+                  "text": "card",
+                  "start": 33,
+                  "end": 37
+                }
+              ],
+              "values": [
+                "1"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "triggered_ability",
+              "event": "enters_battlefield",
+              "source": "self",
+              "effect": {
+                "type": "draw_cards",
+                "amount": 1,
+                "amountIsX": false,
+                "recipient": "controller",
+                "target": null
+              }
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "8f761657-7127-4552-a200-532e063e2419",
+      "name": "Ribskiff",
+      "typeLine": "Artifact — Vehicle",
+      "text": "When this Vehicle enters, draw a card.",
+      "expected": {
+        "node": {
+          "rule": "triggered.self-enters-draw",
+          "kind": "triggered",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 38
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 5,
+                  "end": 9
+                },
+                {
+                  "class": "word",
+                  "text": "Vehicle",
+                  "start": 10,
+                  "end": 17
+                }
+              ],
+              "values": [
+                "this",
+                "vehicle"
+              ]
+            },
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 31,
+                  "end": 32
+                },
+                {
+                  "class": "word",
+                  "text": "card",
+                  "start": 33,
+                  "end": 37
+                }
+              ],
+              "values": [
+                "1"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "triggered_ability",
+              "event": "enters_battlefield",
+              "source": "self",
+              "effect": {
+                "type": "draw_cards",
+                "amount": 1,
+                "amountIsX": false,
+                "recipient": "controller",
+                "target": null
+              }
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "5d2016ed-3ea0-4938-b95e-ee582307e475",
+      "name": "Suurok-Class Science Vessel",
+      "typeLine": "Artifact — Spacecraft",
+      "text": "When this Spacecraft enters, draw a card.",
+      "expected": {
+        "node": {
+          "rule": "triggered.self-enters-draw",
+          "kind": "triggered",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 41
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 5,
+                  "end": 9
+                },
+                {
+                  "class": "word",
+                  "text": "Spacecraft",
+                  "start": 10,
+                  "end": 20
+                }
+              ],
+              "values": [
+                "this",
+                "spacecraft"
+              ]
+            },
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 34,
+                  "end": 35
+                },
+                {
+                  "class": "word",
+                  "text": "card",
+                  "start": 36,
+                  "end": 40
+                }
+              ],
+              "values": [
+                "1"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "triggered_ability",
+              "event": "enters_battlefield",
+              "source": "self",
+              "effect": {
+                "type": "draw_cards",
+                "amount": 1,
+                "amountIsX": false,
+                "recipient": "controller",
+                "target": null
+              }
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Outpost",
+      "typeLine": "Land",
+      "text": "When this land enters, draw a card.",
+      "expected": {
+        "node": {
+          "rule": "triggered.self-enters-draw",
+          "kind": "triggered",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 35
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 5,
+                  "end": 9
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 10,
+                  "end": 14
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            },
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 28,
+                  "end": 29
+                },
+                {
+                  "class": "word",
+                  "text": "card",
+                  "start": 30,
+                  "end": 34
+                }
+              ],
+              "values": [
+                "1"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "triggered_ability",
+              "event": "enters_battlefield",
+              "source": "self",
+              "effect": {
+                "type": "draw_cards",
+                "amount": 1,
+                "amountIsX": false,
+                "recipient": "controller",
+                "target": null
+              }
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Insight",
+      "typeLine": "Instant",
+      "text": "When this spell enters, draw a card.",
+      "expected": {
+        "node": {
+          "rule": "triggered.self-enters-draw",
+          "kind": "triggered",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 36
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 5,
+                  "end": 9
+                },
+                {
+                  "class": "word",
+                  "text": "spell",
+                  "start": 10,
+                  "end": 15
+                }
+              ],
+              "values": [
+                "this",
+                "spell"
+              ]
+            },
+            {
+              "slot": "card_count",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 29,
+                  "end": 30
+                },
+                {
+                  "class": "word",
+                  "text": "card",
+                  "start": 31,
+                  "end": 35
+                }
+              ],
+              "values": [
+                "1"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "triggered_ability",
+              "event": "enters_battlefield",
+              "source": "self",
+              "effect": {
+                "type": "draw_cards",
+                "amount": 1,
+                "amountIsX": false,
+                "recipient": "controller",
+                "target": null
+              }
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Bear",
+      "typeLine": "Creature — Bear",
+      "text": "When this land enters, draw a card.",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Blade",
+      "typeLine": "Artifact — Equipment",
+      "text": "When this Vehicle enters, draw a card.",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Dispatch",
+      "typeLine": "Artifact",
+      "text": "When this artifact enters, target player draws a card.",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Scholar",
+      "typeLine": "Creature — Human",
+      "text": "When this creature enters, you may draw a card.",
       "expected": "rejected"
     }
   ]

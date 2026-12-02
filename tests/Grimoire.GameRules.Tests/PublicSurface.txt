@@ -168,9 +168,11 @@ sealed class Grimoire.GameRules.Capabilities.CapabilityBundle : System.IEquatabl
   override System.Boolean Equals(System.Object obj)
   override System.Int32 GetHashCode()
   override System.String ToString()
-  static Grimoire.GameRules.Capabilities.CapabilityBundle Build(System.Collections.Generic.IEnumerable<Grimoire.GameRules.Snapshots.CatalogCardSnapshot> snapshots, System.String bundleVersion, System.Boolean includeInitialCapabilities, System.DateTimeOffset builtAt)
+  static Grimoire.GameRules.Capabilities.CapabilityBundle Compile(System.Collections.Generic.IEnumerable<Grimoire.GameRules.Snapshots.CatalogCardFacts> facts, Grimoire.GameRules.Compilation.SupportManifest manifest, System.DateTimeOffset builtAt)
+  static Grimoire.GameRules.Capabilities.CardSupportDecision Decide(Grimoire.GameRules.Snapshots.CatalogCardFacts facts, Grimoire.GameRules.Compilation.SupportManifest manifest)
   static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.CapabilityBundle left, Grimoire.GameRules.Capabilities.CapabilityBundle right)
   static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.CapabilityBundle left, Grimoire.GameRules.Capabilities.CapabilityBundle right)
+  static System.String VersionOf(System.Collections.Generic.IReadOnlyDictionary<System.String, Grimoire.GameRules.Capabilities.CardCapability> cards, System.Collections.Generic.IEnumerable<System.String> unsupported, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> tiers)
 static class Grimoire.GameRules.Capabilities.CapabilityClassifier
   static System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Capabilities.CapabilityRequirement> RequirementsFor(Grimoire.GameRules.Snapshots.CatalogCardSnapshot snapshot)
 abstract class Grimoire.GameRules.Capabilities.CapabilityEffect : System.IEquatable<Grimoire.GameRules.Capabilities.CapabilityEffect>
@@ -263,11 +265,13 @@ static class Grimoire.GameRules.Capabilities.CapabilitySchemaErrorCodes
 static class Grimoire.GameRules.Capabilities.CapabilityUnsupportedReasons
   System.Collections.Immutable.ImmutableSortedSet<System.String> All { static get; }
   const System.String BasicLandManaUnknown = basic_land_mana_unknown
+  const System.String CapabilityNotAssessed = capability_not_assessed
   const System.String CapabilityNotAuthored = capability_not_authored
-  const System.String CapabilityProviderConflict = capability_provider_conflict
-  const System.String CapabilityProviderIdentityMismatch = capability_provider_identity_mismatch
+  const System.String CapabilityNotCovered = capability_not_covered
   const System.String InvalidCapabilitySchema = invalid_capability_schema
   const System.String MissingTypeLine = missing_type_line
+  const System.String SupportManifestStale = support_manifest_stale
+  const System.String SupportManifestUnavailable = support_manifest_unavailable
 sealed class Grimoire.GameRules.Capabilities.CardCapability : System.IEquatable<Grimoire.GameRules.Capabilities.CardCapability>
   .ctor()
   Grimoire.GameRules.Capabilities.CardCapability <Clone>$()
@@ -301,6 +305,19 @@ sealed class Grimoire.GameRules.Capabilities.CardInteractionProfile : System.IEq
   override System.String ToString()
   static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.CardInteractionProfile left, Grimoire.GameRules.Capabilities.CardInteractionProfile right)
   static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.CardInteractionProfile left, Grimoire.GameRules.Capabilities.CardInteractionProfile right)
+sealed class Grimoire.GameRules.Capabilities.CardSupportDecision : System.IEquatable<Grimoire.GameRules.Capabilities.CardSupportDecision>
+  Grimoire.GameRules.Capabilities.CardCapability Capability { get; }
+  Grimoire.GameRules.Capabilities.CardSupportDecision <Clone>$()
+  Grimoire.GameRules.Compilation.SupportAssessment Assessment { get; }
+  System.Boolean Equals(Grimoire.GameRules.Capabilities.CardSupportDecision other)
+  System.Boolean Granted { get; }
+  System.String CatalogBlocker { get; }
+  System.String UnsupportedReason { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.CardSupportDecision left, Grimoire.GameRules.Capabilities.CardSupportDecision right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.CardSupportDecision left, Grimoire.GameRules.Capabilities.CardSupportDecision right)
 sealed class Grimoire.GameRules.Capabilities.CostReductionEffect : Grimoire.GameRules.Capabilities.CapabilityEffect, System.IEquatable<Grimoire.GameRules.Capabilities.CapabilityEffect>, System.IEquatable<Grimoire.GameRules.Capabilities.CostReductionEffect>
   .ctor(System.String Scope, System.Int64 Generic)
   System.Boolean Equals(Grimoire.GameRules.Capabilities.CostReductionEffect other)
@@ -896,6 +913,151 @@ sealed class Grimoire.GameRules.Capabilities.UntapEffect : Grimoire.GameRules.Ca
   static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.UntapEffect left, Grimoire.GameRules.Capabilities.UntapEffect right)
   static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.UntapEffect left, Grimoire.GameRules.Capabilities.UntapEffect right)
   virtual Grimoire.GameRules.Capabilities.UntapEffect <Clone>$()
+static class Grimoire.GameRules.Compilation.CompilationReasons
+  System.Collections.Immutable.ImmutableSortedSet<System.String> All { static get; }
+  const System.String AmbiguousProduction = ambiguous_production
+  const System.String CatalogFactsInsufficient = catalog_facts_insufficient
+  const System.String CharacteristicNotModeled = characteristic_not_modeled
+  const System.String KeywordFactsMismatch = keyword_facts_mismatch
+  const System.String LoweringRejected = lowering_rejected
+  const System.String MalformedText = malformed_text
+  const System.String NotLowerable = not_lowerable
+  const System.String RoundTripMismatch = round_trip_mismatch
+  const System.String UnmappedSpan = unmapped_span
+  const System.String UnsupportedLayout = unsupported_layout
+static class Grimoire.GameRules.Compilation.OracleCompilation
+  System.String GrammarDigest { static get; }
+  const System.String ParserVersion = oracle-parser-2
+sealed class Grimoire.GameRules.Compilation.SupportAssessment : System.IEquatable<Grimoire.GameRules.Compilation.SupportAssessment>
+  Grimoire.GameRules.Capabilities.CardCapability Capability { get; }
+  Grimoire.GameRules.Compilation.SupportAssessment <Clone>$()
+  Grimoire.GameRules.Compilation.SupportAssessmentState State { get; }
+  Grimoire.GameRules.Compilation.SupportManifestRow Row { get; }
+  System.Boolean Equals(Grimoire.GameRules.Compilation.SupportAssessment other)
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Compilation.SupportTierReason> TierReasons { get; }
+  System.String Tier { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Compilation.SupportAssessment left, Grimoire.GameRules.Compilation.SupportAssessment right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Compilation.SupportAssessment left, Grimoire.GameRules.Compilation.SupportAssessment right)
+enum Grimoire.GameRules.Compilation.SupportAssessmentState : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  System.Int32 value__
+  const Grimoire.GameRules.Compilation.SupportAssessmentState Current = 3
+  const Grimoire.GameRules.Compilation.SupportAssessmentState NotAssessed = 1
+  const Grimoire.GameRules.Compilation.SupportAssessmentState Stale = 2
+  const Grimoire.GameRules.Compilation.SupportAssessmentState Unavailable = 0
+sealed class Grimoire.GameRules.Compilation.SupportManifest
+  Grimoire.GameRules.Compilation.SupportAssessment Assess(Grimoire.GameRules.Snapshots.CatalogCardFacts facts)
+  Grimoire.GameRules.Compilation.SupportManifest Unavailable { static get; }
+  Grimoire.GameRules.Compilation.SupportManifestHeader Header { get; }
+  System.Boolean IsAvailable { get; }
+  System.Collections.Immutable.ImmutableSortedDictionary<System.String, Grimoire.GameRules.Compilation.SupportManifestRow> Rows { get; }
+  const System.String Format = rules-support-manifest-v2
+  static Grimoire.GameRules.Compilation.SupportManifest FromRows(System.Collections.Generic.IEnumerable<Grimoire.GameRules.Compilation.SupportManifestRow> rows)
+  static Grimoire.GameRules.Compilation.SupportManifestParse Parse(System.Collections.Generic.IEnumerable<System.String> lines)
+enum Grimoire.GameRules.Compilation.SupportManifestAvailability : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  System.Int32 value__
+  const Grimoire.GameRules.Compilation.SupportManifestAvailability Available = 0
+  const Grimoire.GameRules.Compilation.SupportManifestAvailability ManifestMalformed = 1
+  const Grimoire.GameRules.Compilation.SupportManifestAvailability ManifestVersionMismatch = 2
+sealed class Grimoire.GameRules.Compilation.SupportManifestFace : System.IEquatable<Grimoire.GameRules.Compilation.SupportManifestFace>
+  .ctor()
+  Grimoire.GameRules.Compilation.SupportManifestFace <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Compilation.SupportManifestFace other)
+  System.Int32 Index { get; init; }
+  System.String TextDigest { get; init; }
+  System.String TreeDigest { get; init; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Compilation.SupportManifestFace left, Grimoire.GameRules.Compilation.SupportManifestFace right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Compilation.SupportManifestFace left, Grimoire.GameRules.Compilation.SupportManifestFace right)
+sealed class Grimoire.GameRules.Compilation.SupportManifestHeader : System.IEquatable<Grimoire.GameRules.Compilation.SupportManifestHeader>
+  .ctor()
+  Grimoire.GameRules.Compilation.SupportManifestHeader <Clone>$()
+  Grimoire.GameRules.Compilation.SupportManifestSource Source { get; init; }
+  System.Boolean Equals(Grimoire.GameRules.Compilation.SupportManifestHeader other)
+  System.Collections.Immutable.ImmutableSortedDictionary<System.String, System.Int64> OutcomeCounts { get; init; }
+  System.Collections.Immutable.ImmutableSortedDictionary<System.String, System.Int64> TierCounts { get; init; }
+  System.Int64 Cards { get; init; }
+  System.Int64 Rows { get; init; }
+  System.String Format { get; init; }
+  System.String GrammarDigest { get; init; }
+  System.String ParserVersion { get; init; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Compilation.SupportManifestHeader left, Grimoire.GameRules.Compilation.SupportManifestHeader right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Compilation.SupportManifestHeader left, Grimoire.GameRules.Compilation.SupportManifestHeader right)
+sealed class Grimoire.GameRules.Compilation.SupportManifestParse : System.IEquatable<Grimoire.GameRules.Compilation.SupportManifestParse>
+  Grimoire.GameRules.Compilation.SupportManifest Manifest { get; }
+  Grimoire.GameRules.Compilation.SupportManifestAvailability Availability { get; }
+  Grimoire.GameRules.Compilation.SupportManifestHeader Header { get; }
+  Grimoire.GameRules.Compilation.SupportManifestParse <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Compilation.SupportManifestParse other)
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Compilation.SupportManifestParse left, Grimoire.GameRules.Compilation.SupportManifestParse right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Compilation.SupportManifestParse left, Grimoire.GameRules.Compilation.SupportManifestParse right)
+sealed class Grimoire.GameRules.Compilation.SupportManifestRow : System.IEquatable<Grimoire.GameRules.Compilation.SupportManifestRow>
+  .ctor()
+  Grimoire.GameRules.Compilation.SupportManifestRow <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Compilation.SupportManifestRow other)
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Compilation.SupportManifestFace> Faces { get; init; }
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Compilation.SupportTierReason> TierReasons { get; init; }
+  System.String InputDigest { get; init; }
+  System.String Name { get; init; }
+  System.String OracleId { get; init; }
+  System.String Outcome { get; init; }
+  System.String RecordsDigest { get; init; }
+  System.String Tier { get; init; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Compilation.SupportManifestRow left, Grimoire.GameRules.Compilation.SupportManifestRow right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Compilation.SupportManifestRow left, Grimoire.GameRules.Compilation.SupportManifestRow right)
+static class Grimoire.GameRules.Compilation.SupportManifestRows
+  static Grimoire.GameRules.Compilation.SupportManifestRow FromCompilation(Grimoire.GameRules.Snapshots.CatalogCardFacts facts, System.String tier)
+sealed class Grimoire.GameRules.Compilation.SupportManifestSource : System.IEquatable<Grimoire.GameRules.Compilation.SupportManifestSource>
+  .ctor()
+  Grimoire.GameRules.Compilation.SupportManifestSource <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Compilation.SupportManifestSource other)
+  System.String CardsSha256 { get; init; }
+  System.String Kind { get; init; }
+  System.String ManifestSha256 { get; init; }
+  const System.String Fixture = fixture
+  const System.String Seed = seed
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Compilation.SupportManifestSource left, Grimoire.GameRules.Compilation.SupportManifestSource right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Compilation.SupportManifestSource left, Grimoire.GameRules.Compilation.SupportManifestSource right)
+sealed class Grimoire.GameRules.Compilation.SupportTierReason : System.IEquatable<Grimoire.GameRules.Compilation.SupportTierReason>
+  .ctor(System.String Code, System.String Detail)
+  Grimoire.GameRules.Compilation.SupportTierReason <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Compilation.SupportTierReason other)
+  System.String Code { get; init; }
+  System.String Detail { get; init; }
+  System.Void Deconstruct(out System.String Code, out System.String Detail)
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Compilation.SupportTierReason left, Grimoire.GameRules.Compilation.SupportTierReason right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Compilation.SupportTierReason left, Grimoire.GameRules.Compilation.SupportTierReason right)
+static class Grimoire.GameRules.Compilation.SupportTierReasons
+  System.Collections.Immutable.ImmutableSortedSet<System.String> All { static get; }
+  const System.String NotComplete = not_complete
+  const System.String ScenarioActionUnavailable = scenario_action_unavailable
+  const System.String ScenarioCostUnpayable = scenario_cost_unpayable
+  const System.String ScenarioEffectDeferred = scenario_effect_deferred
+  const System.String ScenarioNondeterministic = scenario_nondeterministic
+  const System.String ScenarioProbeUnobserved = scenario_probe_unobserved
+  const System.String ScenarioRulesError = scenario_rules_error
+  const System.String ScenarioSignatureMismatch = scenario_signature_mismatch
+  const System.String TemplateUntested = template_untested
+  const System.String VerifiedPinMismatch = verified_pin_mismatch
 abstract class Grimoire.GameRules.Engine.ActionCostRequest : System.IEquatable<Grimoire.GameRules.Engine.ActionCostRequest>
   System.Boolean Payable { get; }
   System.Type EqualityContract { get; }
@@ -1472,6 +1634,8 @@ static class Grimoire.GameRules.Engine.RulesErrorCodes
   const System.String InvalidTrustedInput = invalid_trusted_input
   const System.String InvalidXValue = invalid_x_value
   const System.String LandPlayLimitReached = land_play_limit_reached
+  const System.String LegendRuleChoiceNotPending = legend_rule_choice_not_pending
+  const System.String LegendRuleChoicePending = legend_rule_choice_pending
   const System.String ManaColorChoiceRequired = mana_color_choice_required
   const System.String MulliganAlreadyDeclared = mulligan_already_declared
   const System.String MulliganLimitReached = mulligan_limit_reached
@@ -1762,6 +1926,7 @@ enum Grimoire.GameRules.Engine.ZoneChangeReason : System.IComparable, System.ICo
   const Grimoire.GameRules.Engine.ZoneChangeReason Discarded = 7
   const Grimoire.GameRules.Engine.ZoneChangeReason Exiled = 5
   const Grimoire.GameRules.Engine.ZoneChangeReason InvalidAttachment = 11
+  const Grimoire.GameRules.Engine.ZoneChangeReason LegendRule = 13
   const Grimoire.GameRules.Engine.ZoneChangeReason LethalDamage = 9
   const Grimoire.GameRules.Engine.ZoneChangeReason Played = 0
   const Grimoire.GameRules.Engine.ZoneChangeReason Resolved = 2

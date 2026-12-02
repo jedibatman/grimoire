@@ -3,12 +3,15 @@ using System.Runtime.CompilerServices;
 using Grimoire.GameRules.Snapshots;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Decks.Contracts;
+using Grimoire.Server.Features.Decks.Internal.Validation;
 using Grimoire.Server.Features.Playtesting.Internal.Adapter;
 using Grimoire.Server.Features.Playtesting.Internal.Persistence;
 using Grimoire.Server.Features.Playtesting.Internal.Readiness;
+using Grimoire.Server.IntegrationTests.Catalog.Support;
 using Grimoire.Server.IntegrationTests.Decks.Construction;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Grimoire.Server.IntegrationTests.Playtesting.Readiness;
 
@@ -29,11 +32,15 @@ public sealed class PlaytestReadinessPostgreSqlTestGroup : ICollectionFixture<Po
 /// supplement, and the banlist fixture. Each contract is wrapped in a counting decorator, so a
 /// test can count loads or answer one contract as unavailable. Once per database it adds a
 /// newer clean Commander banlist snapshot (one resolved ban, of Sol Ring), a completed
-/// ruleset, and a printless legendary "Grizzly Bears" the capability bundle supports.
+/// ruleset, and a printless legendary "Grizzly Bears", which the real support contract grants,
+/// so a table of its decks can be ready.
 /// </summary>
 internal sealed class PlaytestReadinessTestHost : IAsyncDisposable
 {
-    /// <summary>The synthetic supported commander: a printless legendary vanilla "Grizzly Bears", blue identity.</summary>
+    /// <summary>
+    /// The synthetic commander: a printless legendary vanilla "Grizzly Bears", blue identity,
+    /// granted <c>covered</c> by the real support contract.
+    /// </summary>
     public static readonly Guid Bears = Guid.Parse("e1000000-0000-4000-8000-000000000001");
 
     /// <summary>The clean Commander banlist snapshot, the latest completed one.</summary>
@@ -95,6 +102,14 @@ internal sealed class PlaytestReadinessTestHost : IAsyncDisposable
 
     public PlaytestDeckFreshness Freshness { get; }
 
+    /// <summary>
+    /// The deck services' support manifest: a row for every catalog card in the database, each
+    /// <c>covered</c> when it compiles Complete.
+    /// </summary>
+    public InMemoryCatalogSupportManifest SupportManifest =>
+        Assert.IsType<InMemoryCatalogSupportManifest>(Decks.Services.GetRequiredService<ICatalogSupportManifest>());
+
+    /// <summary>The host over <paramref name="fixture"/>, with every contract the real one.</summary>
     public static async Task<PlaytestReadinessTestHost> CreateAsync(PostgreSqlFixture fixture)
     {
         ArgumentNullException.ThrowIfNull(fixture);
@@ -102,6 +117,7 @@ internal sealed class PlaytestReadinessTestHost : IAsyncDisposable
         try
         {
             await PrepareAsync(fixture, Cancellation);
+            await TestSupportManifests.CoverCatalogAsync(decks.Services, fixture, Cancellation);
             return new PlaytestReadinessTestHost(decks);
         }
         catch
@@ -113,7 +129,9 @@ internal sealed class PlaytestReadinessTestHost : IAsyncDisposable
 
     public Task<Guid> NewUserAsync() => Decks.NewUserAsync();
 
-    /// <summary>A valid, supported Commander deck: the synthetic commander and 99 Islands.</summary>
+    /// <summary>
+    /// A valid Commander deck of the synthetic commander and 99 Islands.
+    /// </summary>
     public Task<Guid> ReadyDeckAsync(Guid ownerId, string name) => DeckAsync(ownerId, name, Bears, (DeckCards.Island, 99));
 
     /// <summary>A Commander deck with <paramref name="commander"/> and the given mainboard entries.</summary>

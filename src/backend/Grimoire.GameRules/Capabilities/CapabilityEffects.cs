@@ -79,7 +79,7 @@ public sealed record EntersTappedUnlessRevealsLandSubtypeEffect(ImmutableArray<s
 /// <summary>The controller has no maximum hand size (inert metadata).</summary>
 public sealed record NoMaximumHandSizeEffect : CapabilityEffect
 {
-    internal override void Write(CanonicalWriter writer) => Begin(writer, "no_maximum_hand_size").EndObject();
+    internal override void Write(CanonicalWriter writer) => Begin(writer, MetadataOnlyRecords.NoMaximumHandSize).EndObject();
 }
 
 /// <summary>The permanent is indestructible.</summary>

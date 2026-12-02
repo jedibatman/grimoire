@@ -1,3 +1,4 @@
+using Grimoire.Server.Features.Catalog.Internal.Seed;
 using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Features.Operations.Internal;
 using Grimoire.Server.Features.Operations.Internal.Scheduling;
@@ -16,7 +17,9 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 /// Which hosted work each runtime mode registers: only the worker starts
 /// the scheduler, through its gated hosted service and reconciler, and it runs none of the
 /// web mode's hosted services; web and the command modes never start a scheduler; the
-/// command modes and build-time document generation register no Operations hosted work.
+/// command modes and build-time document generation register no Operations hosted work. Only
+/// the web mode warms the support manifest: the worker never reads it, and
+/// <c>playtest-coverage</c> loads it in <c>Program</c>.
 /// </summary>
 public sealed class OperationsModeRegistrationTests
 {
@@ -52,6 +55,7 @@ public sealed class OperationsModeRegistrationTests
 
         var hosted = HostedTypes(services);
         Assert.Contains(hosted, static type => type.Name == "AccountsPruningService");
+        Assert.Contains(typeof(CatalogSupportManifestWarmup), hosted);
         Assert.DoesNotContain(typeof(OperationsWorkerService), hosted);
         Assert.DoesNotContain(typeof(JobReconciler), hosted);
 
@@ -113,6 +117,25 @@ public sealed class OperationsModeRegistrationTests
         Assert.DoesNotContain(typeof(OperationsWorkerService), hosted);
         Assert.DoesNotContain(typeof(JobReconciler), hosted);
         Assert.DoesNotContain(typeof(ReadinessMonitor), hosted);
+        Assert.DoesNotContain(typeof(CatalogSupportManifestWarmup), hosted);
+    }
+
+    /// <summary>
+    /// Web document generation builds the app without serving it, so it loads no support
+    /// manifest: the warm-up is the one hosted service that reads the file, and it is absent.
+    /// </summary>
+    [Fact]
+    public async Task WebDocumentGenerationRegistersNoSupportManifestWarmup()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(Settings).Build();
+        var collection = new ServiceCollection();
+        collection.AddLogging();
+        collection.AddSingleton<IConfiguration>(configuration);
+        collection.AddPersistence(configuration, RuntimeMode.Web, documentGeneration: true);
+        collection.AddFeatureModules();
+        await using var services = collection.BuildServiceProvider();
+
+        Assert.DoesNotContain(typeof(CatalogSupportManifestWarmup), HostedTypes(services));
     }
 
     private static Type[] HostedTypes(IServiceProvider services) =>

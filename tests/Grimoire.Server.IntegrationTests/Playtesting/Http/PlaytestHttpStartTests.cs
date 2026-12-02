@@ -87,7 +87,8 @@ public sealed class PlaytestHttpStartTests
         Assert.Equal(JsonValueKind.Null, facts.GetProperty("banlistSnapshotId").ValueKind);
         Assert.Equal(0, facts.GetProperty("banlistUnresolvedEntryCount").GetInt32());
         Assert.True(facts.GetProperty("catalogReady").GetBoolean());
-        Assert.Equal(PlaytestTableVersions.Capabilities, facts.GetProperty("capabilityBundleVersion").GetString());
+        Assert.Equal(PlaytestGameFixtures.Bundle.Capabilities!.Version, facts.GetProperty("capabilityBundleVersion").GetString());
+        Assert.Matches("^capabilities-[0-9a-f]{64}$", facts.GetProperty("capabilityBundleVersion").GetString());
         Assert.Equal(0, facts.GetProperty("unsupportedCardCount").GetInt32());
 
         Assert.Equal(0, host.Store.LiveCount);

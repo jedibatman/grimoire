@@ -1,7 +1,9 @@
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Infrastructure.Persistence;
+using Grimoire.Server.IntegrationTests.Catalog.Support;
 using Grimoire.Server.IntegrationTests.Decks.Construction;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.Persistence;
@@ -81,6 +83,9 @@ internal sealed class PlaytestCoverageTestHost : IAsyncDisposable
         try
         {
             await PrepareAsync(fixture, Cancellation);
+
+            // Again, now that the political commander is in the catalog.
+            await TestSupportManifests.CoverCatalogAsync(readiness.Decks.Services, fixture, Cancellation);
             return new PlaytestCoverageTestHost(readiness);
         }
         catch
@@ -146,10 +151,14 @@ internal sealed class PlaytestCoverageTestHost : IAsyncDisposable
     public async Task<CoverageRun> RunAsync(Action<IServiceCollection>? afterProduction, params string[] arguments)
     {
         var logs = new TestLogCollectorProvider();
+        // The readiness host's support manifest, so a run and the expectation decide alike. It is
+        // constructed loaded, standing in for the load Program performs before it invokes the mode.
+        var manifest = Readiness.SupportManifest;
         await using var services = ServerServices.Create(
             RuntimeMode.PlaytestCoverage,
             Fixture.ServerSettings(),
             logs,
+            configure: collection => collection.AddSingleton<ICatalogSupportManifest>(manifest),
             afterProduction: afterProduction);
         await using var output = new StringWriter();
         await using var errorOutput = new StringWriter();
