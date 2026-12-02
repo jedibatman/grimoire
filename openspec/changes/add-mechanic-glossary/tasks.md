@@ -1,26 +1,28 @@
-Status: drafted 2026-12-01; plan review closed with no further material feedback (three rounds, a final cross-change review, and a closing verification, recorded in the design); awaiting the Repository Owner's approval. Sequenced after 4a and `report-engine-coverage`, and carrying checkpoint 3 (design Decision 17).
+Status: drafted 2026-12-01; reconciled with 4a on 2026-12-02 and plan review rerun (design Apply Preflight and Plan Review Evidence). The parts that depend on `report-engine-coverage` are rechecked after it archives, then the owner approves. Sequenced after 4a and `report-engine-coverage`, and carrying checkpoint 3 (design Decision 17).
 
 Rules for every slice:
-- Write sets are in design Decision 15. The archive also writes the six main specs this change touches and decision records 0002 and 0006.
+- Write sets are in design Decision 15 and `write-set.json` (phase `planned`). The archive also writes the six main specs this change touches and decision records 0002 and 0006.
 - Tests use synthetic rules text only.
 - No agent or CI job fetches rules from Wizards' sites, and no slice touches the `grimoire-app` Compose project.
 - Before each slice commit, run `pnpm validate` and `pnpm check:naming`. Commit the slice's code, evidence, and ticked tasks together, unsigned.
 
 ## 1. Plan Approval (Orchestrator)
 
-- [ ] 1.1 Run `pnpm exec openspec validate add-mechanic-glossary --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, and `pnpm check:naming`
+- [x] 1.1 Run `pnpm exec openspec validate add-mechanic-glossary --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, and `pnpm check:naming` (all pass, 2026-12-02)
 - [ ] 1.2 When 4a and `report-engine-coverage` have archived, read their synced main specs and code. If either did not archive, stop for the orchestrator. Then:
   - confirm that `KeywordEntry` carries a capability list (design Decision 2), and that production descriptors carry `keywordFacts`;
   - confirm the snapshot, embedded taxonomy with rule anchors, and `IRulesSupportReads` that `ICatalogMechanicSupport` builds on (design Decision 7), and record the result there;
   - check the "Catalog Read Feature" delta, which already carries that change's drafted text, against the synced text, and fix any difference.
-- [ ] 1.3 Run independent plan review against the rules library, the `Playtesting` and `Catalog` features, the frontend, the main specs, and `docs/decisions/decision-index.md`. The review covers the proposal, the six deltas, the design (including the estimate of 13), this ledger, and decision records 0002 and 0006. Fix and rereview material findings until none remain, and record each round and the no-further-material-feedback closeout in design Plan Review Evidence
+
+  Partly done 2026-12-02 (design Apply Preflight): the 4a half is reconciled at `3e66cc33`. The coverage half was checked only against `report-engine-coverage`'s plan, so it is rechecked against its synced specs and code after it archives, and this task stays open until then.
+- [ ] 1.3 Run independent plan review against the rules library, the `Playtesting` and `Catalog` features, the frontend, the main specs, and `docs/decisions/decision-index.md`. The review covers the proposal, the six deltas, the design (including the estimate of 13), this ledger, and decision records 0002 and 0006. Fix and rereview material findings until none remain, and record each round and the no-further-material-feedback closeout in design Plan Review Evidence. Rounds 4 and later ran on 2026-12-02 after the 4a reconciliation. A closing rereview of the coverage-dependent parts follows `report-engine-coverage`'s archive, so this task stays open until then
 - [ ] 1.4 Get the Repository Owner's approval of the plan and commit it
 
 ## 2. Checkpoint 3 (Design Decision 17)
 
 - [ ] 2.1 From the Implementation Evidence of 4a and `report-engine-coverage`, record each one's kind, estimate, actual points, and commit count
 - [ ] 2.2 Compute the structural ratio over entries 1, 2, 3, 4a, and `report-engine-coverage` (estimated at 8 by 4a's Decision 13). Scale and snap entries 4b, 5a, 13, and this change to the Decision 8 scale with ties going up, and record old and new estimates. Record the framework ratio from entry 4 without applying it, because only one framework entry has landed
-- [ ] 2.3 Confirm which mapping corrections 4a and `report-engine-coverage` recorded. Rerun `rank` and `deck` twice:
+- [ ] 2.3 Confirm which mapping corrections 4a and `report-engine-coverage` recorded, and record the roadmap's corrected cumulative Staples column from 4a's slice D tracking refresh (4a Re-Plan Checkpoint, "Rank moves"). Rerun `rank` and `deck` twice:
   - with corrections, commit inputs, pins, and outputs together under the tracking requirement;
   - with none, confirm both runs match the committed outputs and record "none".
 - [ ] 2.4 Record the order of follow-ups not yet proposed: 4b, 5, then 5a (checkpoint 4), then entry 6 onward with the renumbered carriers, unless 2.3 moved a capability
@@ -87,7 +89,7 @@ Rules for every slice:
 ## 6. Slice D: Glossary Service And Browser Routes
 
 - [ ] 6.1 Add `Playtesting/Internal/Glossary/` with `GlossaryReadService` and its cache (design Decision 8), and `GlossaryRepresentations.cs` (design Decision 11)
-- [ ] 6.2 Add `GlossaryEndpoints` with the two session routes (design Decision 9), mapped in `PlaytestingModule`, and the `mechanic-not-found` problem type. Map nothing under `/api/v1`
+- [ ] 6.2 Add `GlossaryEndpoints` with the two session routes (design Decision 9), mapped in `Playtesting/Internal/PlaytestingModule.cs`, and the `mechanic-not-found` problem type. Map nothing under `/api/v1`
 - [ ] 6.3 Add integration tests:
   - every rules state, including `no_text` after a URL ingest, coverage unavailable, and catalog not ready;
   - session refusal, and a bearer token without a session refused;
@@ -99,13 +101,14 @@ Rules for every slice:
 
 ## 7. Slice E: Frontend Glossary
 
-- [ ] 7.1 Add the adapter functions and query hooks, the `glossary` feature and its routes, and the header link (design Decision 12). Register the entrypoint in `scripts/check-boundaries.mjs`, and add the `glossary` group to the bundle budget check at 40 KiB gzip
+- [ ] 7.1 Add the adapter functions and query hooks, the `glossary` feature and its routes, and the header link (design Decision 12). Register the entrypoint in `src/frontend/scripts/check-boundaries.mjs`, and add the `glossary` group to `src/frontend/scripts/check-bundle-budgets.mjs` at 40 KiB gzip
 - [ ] 7.2 Build the list and detail views with every state of the "Mechanic Glossary Experience" requirement, URL state with debounce and replace (the URL's `status` sent as `engine_status`), the "No engine support needed" label, examples shown without their stored `Example:` prefix under one "Example" label, text-only rendering, and the phone-width layout
 - [ ] 7.3 Add browser tests:
   - frontend unit tests;
   - a 702 keyword rule in the e2e rules fixture, named after a keyword in `tests/Fixtures/catalog/catalog.v1.data.sql` (such as `Flying`), with placeholder subrule and example text, inserted before `903.` so the cut after the last subrule keeps its example;
   - `glossary.e2e.ts` on the `playtest` e2e server, which ingests that fixture, with the `no_ruleset` state on the `available` e2e server, which has no ruleset;
-  - both routes and their states in `accessibility-matrix.e2e.ts`, served by the `playtest` e2e server, at 390 and 1440 pixels in the matrix's three color schemes: light, dark, and a stored choice that contradicts the operating system setting.
+  - both routes and their states in a new `glossary-accessibility.e2e.ts`, like `playtest-accessibility.e2e.ts`, served by the `playtest` e2e server, at 390 and 1440 pixels in the matrix's three color schemes: light, dark, and a stored choice that contradicts the operating system setting;
+  - no catalog fixture row added, so the e2e fixture support manifest is unchanged (design Decision 13).
 - [ ] 7.4 Independent implementation review of slice E, recorded in design Implementation Evidence. Fix and rereview until no material findings remain, then commit
 
 ## 8. Slice F: Documentation And Evidence (Orchestrator)

@@ -22,9 +22,14 @@ Add an in-app glossary of Magic's keyword abilities and keyword actions, for sig
   - Three other unnumbered, non-blank lines inside the rules body continue the rule above them (after 205.4c, 509.1b, and 704.5z). The first unnumbered line after the last subrule (905.6) starts the end-of-file glossary, not a continuation.
   - It has 266 keyword rules: 195 under 702 and 71 under 701, not counting the general rules 701.1 and 702.1.
 - **Decision records.** 0002 forbids storing or showing rule text. 0005 says rule text needs a new decision. The owner made it on 2026-12-01, and record 0006 holds it.
-- **4a (`switch-bundles-to-compiled-cards`, drafted, not yet applied), Decision 3.** `KeywordEntry` holds a list of capabilities per keyword instead of one. The table gains Partner, Prowess, Extort, Skulk, eight landwalk forms, Shroud, Phasing, and Station, about 30 entries in all. The keyword slot also accepts any keyword in a card's catalog keyword list as a recognized, not lowerable node with no capability. 4a's Decision 13 places this change after `report-engine-coverage`, assigns it checkpoint 3, and says the glossary must follow the keyword table's new shape.
+- **4a (`switch-bundles-to-compiled-cards`, archived 2026-12-02 at `3e66cc33`, `openspec/changes/archive/2026-12-02-switch-bundles-to-compiled-cards/`), Decision 3.** The grammar is `OracleGrammar.Starter` (`src/backend/Grimoire.GameRules/Compilation/OracleGrammar.cs`, parser version `oracle-parser-2`), a `Grammar` record with `Productions`, `CharacteristicRules`, `Keywords`, and `Blockers`.
+  - **Keyword table.** `KeywordEntry(Name, Lowering, Capabilities)`: `Name` is lowercase, `Lowering` is an `OracleKeywordLowering` (`NotLowerable`, `KeywordAbility`, `IndestructibleEffect`, or `NoRecords`), `Capabilities` is a list in table order, and the derived `Lowerable` is true unless `Lowering` is `NotLowerable`. It has 29 entries: the 14 earlier ones (Indestructible now lowerable), plus Partner (`NoRecords`, no capability), Prowess, Extort, Skulk, eight landwalk forms, Shroud, Phasing, and Station.
+  - **Productions that declare keywords.** A production (`GrammarRule`) has `Capabilities` and `KeywordFacts` (canonical field `keywordFacts`), the catalog keywords its wording accounts for, in catalog spelling. Four declare one: `keyword.enchant-creature` (`Enchant`), `activated.scry` and `triggered.self-enters-scry` (`Scry`), and `keyword.cycling` (`Cycling`).
+  - **Generic keyword node.** The keyword slot accepts any keyword in a card's catalog keyword list, matched case-insensitively. A keyword not in the table becomes a recognized, not lowerable node with detail `keyword:<lowercased name>` (`OracleGrammar.KeywordDetailPrefix`) and no capability.
+  - **Also landed.** A minimal legend rule (Decision 18): `characteristic.legendary-permanent` names `cap.legend-rule`, anchored on 704.5j and now present. And a browser fixture support manifest, `tests/Fixtures/playtest/e2e-seed/rules_support_manifest.jsonl`, which the `playtest` and `playtest-restart` e2e servers read through `Catalog__SeedDirectory`.
+  - 4a's Decision 13 places this change after `report-engine-coverage`, assigns it checkpoint 3, and says the glossary must follow the keyword table's new shape.
 - **`report-engine-coverage` (drafted 2026-12-01, using 4a's manifest loader).** In its draft:
-  - `Catalog` owns the one parsed support manifest behind 4a's `ICatalogSupportManifest`.
+  - `Catalog` owns the one parsed support manifest behind 4a's `ICatalogSupportManifest` (`Features/Catalog/Contracts/CatalogSupportManifest.cs`).
   - `Catalog` embeds the capability taxonomy (ID, name, kind, rule numbers, present flag).
   - `Catalog` builds one in-memory snapshot per catalog import. The snapshot holds each card's stored keywords, legal formats, `Decide` result, and effective tier, reached internally through `IRulesSupportReads`.
   - Requests await one shared single-flight build per import (budgeted at 15 seconds p95). A failed build is remembered with backoff and answered as unavailable with reason `snapshot_failed`; there is no `building` state.
@@ -32,7 +37,7 @@ Add an in-app glossary of Magic's keyword abilities and keyword actions, for sig
   - Its Decision 10 lists what the glossary may reuse.
   - It modifies "Catalog Read Feature", which this change also modifies; this change's delta already carries that change's text.
 - **Catalog keywords.** The committed seed has 941 distinct card keywords across 39,412 Oracle cards: keyword abilities, keyword actions, ability words, and forms such as landwalk and typecycling names. 223 of the 266 keyword rule names equal a seed keyword exactly, and 238 when letter case is ignored. One seed keyword has a non-ASCII letter. The engine's keyword table (`OracleGrammar`) holds its names in lowercase. They live in `catalog_oracle_cards.payload` (`keywords` array), with no column or index, and the catalog list has no keyword filter.
-- **Feature edges today.** `Playtesting` consumes `Catalog`'s published contracts. `Catalog` consumes nothing from `Playtesting`, and `Playtesting` publishes no type for other features. Only `Decks` and `Playtesting` reference the rules library; `report-engine-coverage` adds `Catalog`.
+- **Feature edges today.** `Playtesting` consumes `Catalog`'s published contracts. `Catalog` consumes nothing from `Playtesting`, and `Playtesting` publishes no type for other features. `Catalog`, `Decks`, and `Playtesting` reference the rules library. 4a added `Catalog`, limited to the read surface of "Pure Game Rules Library" (the manifest model, `CatalogCardFacts`, `CapabilityBundle.Decide`, and the reason sets). This change adds no `Catalog` use of the library; only `Playtesting` calls the new `Glossary` types.
 
 ## Goals / Non-Goals
 
@@ -85,10 +90,10 @@ The provenance requirement keeps its name, "Versioned Rules And Banlist Provenan
 - **Identifier.** A slug of the name. On a clash, the later mechanic gets its rule number added.
 - **Catalog keywords.** The name plus its aliases.
 - **Capabilities.** The keyword table's capability lists for those keywords, the capabilities of every production that declares one of them in its `keywordFacts`, and taxonomy capabilities anchored on a rule in its subtree.
-- **Parser recognition.** Read from 4a's grammar, not only the keyword table, because 4a's keyword slot accepts any catalog keyword as a generic node and productions declare keywords they consume (`activated.scry` and `triggered.self-enters-scry` declare `Scry`; the enchant production declares `Enchant`):
+- **Parser recognition.** Read from 4a's grammar, not only the keyword table, because 4a's keyword slot accepts any catalog keyword as a generic node and productions declare keywords they consume (`activated.scry` and `triggered.self-enters-scry` declare `Scry`, `keyword.enchant-creature` declares `Enchant`, and `keyword.cycling` declares `Cycling`):
   - `lowerable`: a lowerable keyword-table entry names one of the mechanic's catalog keywords, or a production declares one in its `keywordFacts`;
   - `recognized`: a keyword-table entry names one and is not lowerable, and no production declares one;
-  - `catalog_only`: neither holds, so only the generic keyword node (detail `keyword:<name>`, no capability) would read it. `report-engine-coverage` reports the same node as a card's `keyword:<name>` blocker, so a `catalog_only` mechanic and that blocker describe one gap.
+  - `catalog_only`: neither holds, so only the generic keyword node (detail `keyword:<lowercased name>`, no capability) would read it. `report-engine-coverage` reports the same node as a card's `keyword:<name>` blocker, so a `catalog_only` mechanic and that blocker describe one gap.
 
 **Engine status** (Decision 7) has a fourth value, `no_capability_needed`, for a `lowerable` mechanic with no capability. 4a lowers plain Partner "to no records" because deck construction already handles it; calling that `not_implemented` would be false. The page labels it "No engine support needed".
 
@@ -111,7 +116,9 @@ The provenance requirement keeps its name, "Versioned Rules And Banlist Provenan
 
 The alias table is the one piece neither the edition nor the keyword table knows. 4a's keyword table lists the landwalk forms with their capabilities, but not which rule they belong to.
 
-**Following 4a's grammar.** The library reads the internal `OracleGrammar` keyword table directly, as `KeywordEntry(Name, Lowerable, Capabilities)` with the list 4a introduces, and each production descriptor's `keywordFacts` and capabilities. No capability ID is copied into glossary code. If 4a lands with different member names, task 1.2 adjusts this design's wording only.
+**Following 4a's grammar.** The library reads the internal grammar `OracleGrammar.Starter` directly: its `Keywords` (`KeywordEntry(Name, Lowering, Capabilities)`, using the derived `Lowerable`), and each of its `Productions`' `KeywordFacts` and `Capabilities`. Characteristic rules declare no keyword facts and are not read. No capability ID is copied into glossary code. Task 1.2 confirmed these names on `main` at `3e66cc33`.
+
+**Library rules the alias table must meet.** "Pure Game Rules Library" forbids mutable static state (a static array counts), hash-ordered collections, and any string order but the ordinal comparer. So `KeywordAliases` is an immutable sorted map built with the ordinal comparer, keyed by the lowered form, and the read model's lookups use sorted or immutable collections too.
 
 **Staying in step.**
 - **Default run (CI):** `KeywordAliasTests` checks that keys are unique, that no key equals its target, that no target is also a key, and that every key equals a keyword of the committed seed, all under keyword equality. Without an edition there is nothing else to check in CI.
@@ -230,6 +237,8 @@ Engine status uses `CapabilityPresence()` and parser recognition:
 
 **When `report-engine-coverage` changes before it archives.** Task 1.2 reads its synced main specs and `Catalog` code, then maps names and shapes onto the three methods. If its snapshot does not keep each card's keywords and Commander legality, `KeywordCoverageAsync` is computed in that snapshot's build pass, not in a second pass. If it does not archive, this change stops for the orchestrator.
 
+*Provisional check (task 1.2, 2026-12-02), against that change's plan on `main` at `3e66cc33`, before its build:* its snapshot keeps each card's legal formats, stored keywords, `Decide` result, and effective tier for `IRulesSupportReads` (its Decision 5); its embedded taxonomy carries each capability's id, name, kind, rule numbers, and present flag (its Decision 4); and its Decision 10 offers `IRulesSupportReads` and the taxonomy reader. So the three methods above need nothing it does not plan to build. This is rechecked against its synced specs and code after it archives.
+
 ### Decision 8: The Glossary Lives In `Playtesting`
 
 Three homes were weighed, judged by how many feature edges and library consumers each adds.
@@ -334,7 +343,7 @@ Detail adds the following. The subrule and example texts are placeholders, and t
 ### Decision 12: Frontend
 
 - **Feature:** `src/frontend/src/features/glossary/` with:
-  - `index.ts` (route records, type-only and `import()` imports, registered in `scripts/check-boundaries.mjs`);
+  - `index.ts` (route records, type-only and `import()` imports, registered in `src/frontend/scripts/check-boundaries.mjs`);
   - `GlossaryListView.vue`, `GlossaryDetailView.vue`, `MechanicStatusBadge.vue`, `RuleTextList.vue`, and `ExampleCards.vue`;
   - `useGlossary.ts` (TanStack Query hooks).
 - **API:** `src/frontend/src/api/glossary.ts` in the app-owned adapter, with `listMechanics({ q, kind, status })` and `getMechanic(id)`. The URL and adapter call the filter `status`; the adapter sends it as the API's `engine_status` with the same value, and drops an unknown value before sending. Both functions return typed success or Problem outcomes. Query keys are `['glossary', 'list', q, kind, status]` and `['glossary', 'mechanic', id]`, with a 5-minute stale time. The first read after a catalog import may wait for the support snapshot build; the loading state says the counts are being prepared.
@@ -350,7 +359,7 @@ Detail adds the following. The subrule and example texts are placeholders, and t
   - interpolation only, never `v-html`;
   - card names as thumbnail `alt` text.
 - **Mobile:** single column under 768 pixels, `overflow-wrap: anywhere` for rule text and numbers, controls above results, and a two-column example grid at 390 pixels.
-- **Budget:** a lazy `glossary` chunk group of at most 40 KiB gzip.
+- **Budget:** a lazy `glossary` chunk group of at most 40 KiB gzip, added to `src/frontend/scripts/check-bundle-budgets.mjs`.
 
 ### Decision 13: Tests (Synthetic Only)
 
@@ -367,6 +376,7 @@ No test reads the real rules text except the two explicit local checks, which pr
 - `tests/Fixtures/glossary/rules-edition-renumbered.txt`, the same edition with one mechanic under a different number, for the identifier test.
 - A no-table-of-contents fixture for the parser.
 - The existing `tests/Fixtures/playtest/e2e-ingest/rules.txt`, extended with a 702 keyword rule whose name is a keyword in `tests/Fixtures/catalog/catalog.v1.data.sql`, such as `Flying`, with placeholder subrule and example text. The fixture ends at `903.1`, so the new rule is inserted before `903.`; appended after `903.1`, it would become the last subrule and the cut rule would drop its example. A keyword-rule name may be committed; its subrules may not. The browser rows run on the `playtest` e2e server, which ingests this fixture, so the glossary there has an edition with text, except the `no_ruleset` row, which runs on the `available` e2e server, where no ruleset is ingested.
+- **Support data on the e2e servers (4a Decision 18).** The `playtest` server reads its support manifest from `tests/Fixtures/playtest/e2e-seed/`, which covers every Oracle card the three catalog fixture SQL files load, so keyword coverage there is `available` over the fixture catalog. Browser rows assert the coverage state and labels, not counts. The manifest's `cardsSha256` hashes only those three SQL files, so extending `rules.txt` needs no manifest regeneration. Slice E adds no catalog row; a later change that does regenerates that manifest and reruns `BrowserFixtureManifestAgreementTests`. The `available` server reads the committed seed manifest, and its only glossary row checks `no_ruleset`.
 
 Library tests use synthetic alias and keyword-table inputs through internal overloads where the real tables would tie a test to real names.
 
@@ -376,7 +386,7 @@ Library tests use synthetic alias and keyword-table inputs through internal over
 | Server unit | Keyword binder, keyword spelling expansion including a synthetic uppercase non-ASCII spelling, lowered with `ToLowerInvariant`, glossary query validation, the architecture rule that `Playtesting` uses only published `Catalog` contracts, no `/api/v1` glossary route |
 | Integration | Rules text shape: create on clean, add to an existing v1 rules database with rows, verify, mismatch and partial refusal, ownership, collisions, grants, the excess-privilege fact. Ingest: text rows, continuation lines, examples, table-of-contents skip through the real command, `--url` through a local stub storing no text, text filled in by a later `--file` of the same bytes, re-ingest of a `structural-v1` source, duplicates, failed and unstorable sources, captured output and logs holding no fixture rule body or example, exit `3` without the shape, the new diagnostic events. Mechanic support contract: union counts with differing case, a shared build awaited, `unavailable` for a missing manifest and a remembered build failure, keyword cards equal to the list's first page. Glossary: every rules state including `no_text` after a URL ingest, coverage unavailable, catalog not ready, session refusals, `400` and `404`, read-only statements. OpenAPI: the application document regenerated; the public document unchanged except catalog `keywords[]` |
 | Frontend unit | Adapter, URL state, debounce, status text, markup-like text rendered literally |
-| Browser (on the `playtest` e2e server unless noted) | `glossary.e2e.ts`: header link, search, kind, shared URL, detail with synthetic text, the browse-all link to catalog chips, and the `no_ruleset` state on the `available` e2e server, which has no ruleset. `accessibility-matrix.e2e.ts`: both routes, available and empty states, at 390 and 1440 pixels, in the matrix's three color schemes (light, dark, and a stored choice that contradicts the operating system setting) |
+| Browser (on the `playtest` e2e server unless noted) | `glossary.e2e.ts`: header link, search, kind, shared URL, detail with synthetic text, the browse-all link to catalog chips, and the `no_ruleset` state on the `available` e2e server, which has no ruleset. `glossary-accessibility.e2e.ts`, a per-feature file like `playtest-accessibility.e2e.ts` with the matrix's helpers from `src/frontend/e2e/support/fixtures.ts`: both routes, available and empty states, at 390 and 1440 pixels, in the matrix's three color schemes (light, dark, and a stored choice that contradicts the operating system setting). A per-feature file keeps the glossary out of the shared `accessibility-matrix.e2e.ts` ("Split On Second Touch" in `docs/development/parallel-changes.md`) |
 
 ### Decision 14: Documentation
 
@@ -393,12 +403,18 @@ Library tests use synthetic alias and keyword-table inputs through internal over
 | Checkpoint 3 | `scripts/rules-coverage/data/**` (only if a mapping correction is found), this design's Re-Plan Checkpoint section | Plan approval; 4a and `report-engine-coverage` archived |
 | A. Rules library | `src/backend/Grimoire.GameRules/Provenance/**`, `src/backend/Grimoire.GameRules/Glossary/**`, `tests/Grimoire.GameRules.Tests/**` (including `RuleIndex/LocalRulesAnchorCheck.cs` and its logic tests), `tests/Fixtures/glossary/**`, and in `tests/Grimoire.Server.IntegrationTests/Playtesting/Commands/RulesIngestPostgreSqlTests.cs` the parser-version assertion and `ARepeatedRuleNumberKeepsItsFirstLine` | Checkpoint 3 |
 | B. Persistence and ingest | `Playtesting/Internal/Persistence/**`, `Playtesting/Internal/Commands/**`, `Infrastructure/Persistence/PlatformPersistenceContracts.cs`, `Infrastructure/Diagnostics/DiagnosticEvents.Playtesting.cs`, the availability probe, their integration tests including `Diagnostics/DiagnosticEventRegistryTests.cs`, the Playtesting table pin in `tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs`, and in `tests/Grimoire.Server.IntegrationTests/Persistence/PostgreSqlFixture.cs` the `RulesTextShapeDdl.CreateSql` run in `ApplyMigrationsDirectlyAsync` and the `mtg_rule_texts` grant | A |
-| C. Catalog filter and contract | `Features/Catalog/**`, catalog tests, the catalog list route, both OpenAPI documents (catalog parts), `src/frontend/src/api/generated/schema.ts`, `src/frontend/src/api/catalog.ts`, `src/frontend/e2e/catalog-journeys.e2e.ts` | Checkpoint 3 |
-| D. Glossary service and routes | `Playtesting/Internal/Glossary/**`, `PlaytestingModule.cs`, glossary integration tests, `tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs`, the application OpenAPI document, `src/frontend/src/api/generated/schema.ts` | A, B, C |
-| E. Frontend glossary | `src/frontend/src/features/glossary/**`, `src/frontend/src/api/**`, `AppShell.vue`, boundaries and budget scripts, `src/frontend/e2e/**`, the e2e rules fixture | C, D |
+| C. Catalog filter and contract | `Features/Catalog/Contracts/ICatalogMechanicSupport.cs`, `Features/Catalog/Internal/MechanicSupport/**`, `Internal/Http/**`, `Internal/Reading/**` (not `CatalogPrintLookup.cs`), `Internal/Persistence/CatalogSearchSql.cs`, and the shared `Internal/CatalogModule.cs`, catalog tests, the catalog list route, both OpenAPI documents (catalog parts), `src/frontend/src/api/generated/schema.ts`, `src/frontend/src/api/catalog.ts`, `src/frontend/e2e/catalog-journeys.e2e.ts` | Checkpoint 3 |
+| D. Glossary service and routes | `Playtesting/Internal/Glossary/**`, `Playtesting/Internal/PlaytestingModule.cs`, glossary integration tests, `tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs`, the application OpenAPI document, `src/frontend/src/api/generated/schema.ts` | A, B, C |
+| E. Frontend glossary | `src/frontend/src/features/glossary/**`, `src/frontend/src/api/glossary.ts` and its test, the shared `src/frontend/src/api/index.ts` and `problem.ts`, `src/frontend/src/app/AppShell.vue`, `router.ts`, and a new `glossary.test.ts`, `src/frontend/scripts/check-boundaries.mjs` and `check-bundle-budgets.mjs`, `src/frontend/e2e/glossary.e2e.ts` and `glossary-accessibility.e2e.ts`, the e2e rules fixture | C, D |
 | F. Docs and evidence | The files in Decision 14, this design's evidence sections | A to E |
 
-C may run beside A and B with a separate contributor: their write sets are disjoint, and C uses no library type from A, because keyword equality is plain `ToLowerInvariant` on both sides. B and D both edit `ArchitectureBoundaryTests.cs`, and C, D, and E all touch the generated browser schema, but those slices run in order (B before D, C before D before E), so no two contributors hold a file at once. The orchestrator alone then edits `tasks.md`, regenerates the OpenAPI documents, and commits. Every slice ends with an independent implementation review, fixes, and rereview until no material findings remain. F ends with an evidence review across all slices.
+C may run beside A and B with a separate contributor: their write sets are disjoint, and C uses no library type from A, because keyword equality is plain `ToLowerInvariant` on both sides. B and D both edit `ArchitectureBoundaryTests.cs`, and C, D, and E all touch the generated browser schema, but those slices run in order (B before D, C before D before E), so no two contributors hold a file at once. The orchestrator alone then edits `tasks.md`, regenerates the OpenAPI documents, and commits.
+
+**The planned write set.** `write-set.json` (phase `planned`, event ids `2174-2177`) is the union of the slice rows above, with new files owned and list files shared. Before `pnpm change:claim`, which runs only after plan approval and after `report-engine-coverage` archives:
+- `add-collection-import` owns `src/frontend/**`, which overlaps every frontend path here. The claim waits until that change archives or narrows its frontend ownership. No backend path overlaps: its Catalog files are `CatalogPrintLookup.cs`, excluded from this change's `Internal/Reading/**`, and two contract files this change does not touch.
+- `report-engine-coverage` modifies "Catalog Read Feature" too, so the two cannot be `building` together; it archives first anyway.
+- If a change still `building` at claim time shares `ArchitectureBoundaryTests.cs` or `PostgreSqlFixture.cs`, the first slice that edits the file splits it per feature first ("Split On Second Touch").
+- `scripts/rules-coverage/data/**` is shared and written only if checkpoint 3 finds a mapping correction. Every slice ends with an independent implementation review, fixes, and rereview until no material findings remain. F ends with an evidence review across all slices.
 
 ### Decision 16: Validation
 
@@ -423,7 +439,7 @@ This change is a structural entry outside D2, placed by 4a's checkpoint 2 (4a de
    - Structural: entries 1, 2, 3, 4a, and `report-engine-coverage`, whose estimate 4a's Decision 13 set at 8. Scale the remaining structural entries (4b, 5a, 13, and this change), snap them to the scale with ties going up, and record old and new values.
    - Framework: still only entry 4 has landed, so its ratio is recorded but not applied.
    - Mechanic: none landed, and none is applied.
-3. **Mapping corrections.** Fold in any corrections recorded by 4a and `report-engine-coverage`. Rerun `rank` and `deck` twice. With corrections, commit inputs, pins, and outputs together under the tracking requirement. With none, confirm both runs match the committed outputs.
+3. **Mapping corrections.** Fold in any corrections recorded by 4a and `report-engine-coverage`. Rerun `rank` and `deck` twice. With corrections, commit inputs, pins, and outputs together under the tracking requirement. With none, confirm both runs match the committed outputs. Also read 4a's slice D tracking refresh, which replaced checkpoint 2's legend-rule rank moves, and record the corrected cumulative Staples column of the roadmap: 4a's Re-Plan Checkpoint ("Rank moves") hands that correction to this checkpoint.
 4. **Order.** Record the order of the follow-ups not yet proposed: 4b, 5, then 5a (checkpoint 4), then 6 onward with carriers 8, 11, 14, 17, 20, 23, 24a, 27, 28a, 30a, 33, and 36. Anything moves only if step 3 moved a capability.
 5. **Carried items.** From checkpoint 2:
    - 800.4a for borrowed permanents, carried to entry 21;
@@ -448,7 +464,7 @@ Checkpoint 3. Drafted 2026-12-01 before 4a and `report-engine-coverage` have lan
 
 | Entry | Kind | Estimate | Actual | Commits |
 | --- | --- | --- | --- | --- |
-| 4a `switch-bundles-to-compiled-cards` | structural | 8 | from its evidence | from its evidence |
+| 4a `switch-bundles-to-compiled-cards` | structural | 9 (8, plus 1 for the legend rule, 4a Decision 18) | from its evidence (its item 2 says 21) | from its evidence |
 | `report-engine-coverage` | structural, outside D2 | 8 (4a Decision 13) | from its evidence | from its evidence |
 
 **Ratios.**
@@ -472,7 +488,7 @@ Checkpoint 3. Drafted 2026-12-01 before 4a and `report-engine-coverage` have lan
 
 Reasons: 4a design Decision 13. This change does not move anything.
 
-**Carried items.** 800.4a for borrowed permanents: still carried to entry 21. CI time: remeasured at task 2.5. The 82 figure: 4b's target, beside 4a's measured Covered and Verified staple counts.
+**Carried items.** 800.4a for borrowed permanents: still carried to entry 21. CI time: remeasured at task 2.5. The 82 figure: 4b's target, beside 4a's measured Covered and Verified staple counts (its item 5: 63 Covered and 16 Verified, 79 supported). The roadmap's cumulative Staples column: corrected at task 2.3 from 4a's tracking refresh.
 
 ## Risks / Trade-offs
 
@@ -501,7 +517,7 @@ Reasons: 4a design Decision 13. This change does not move anything.
 
 ## Assumptions
 
-- 4a archives with `KeywordEntry` holding a capability list, as its Decision 3 states.
+- 4a's grammar members stay as task 1.2 found them at `3e66cc33` (Context). A later change that renames them updates this design's wording only.
 - `report-engine-coverage` archives first with an embedded taxonomy carrying present flags and rule anchors, and a snapshot with each card's stored keywords, legal formats, and `Decide` result, awaited by requests, so `Catalog` can implement `ICatalogMechanicSupport` (Decision 7).
 - The 2026-11-06 layout holds for later editions: continuation lines sit inside the rules body, and the first unnumbered line after the last subrule starts the end-of-file glossary. So the last subrule (905.6 in that edition) has no continuation line or example. If a later edition gave it one, the cut rule would drop it.
 - The owner's rules file keeps one rule per line, `Example:` lines after their rule, a table of contents whose first number recurs before the first subrule, and keyword rules under 701 and 702 whose text is the mechanic's name, as the 2026-11-06 edition does.
@@ -521,6 +537,25 @@ Reasons: 4a design Decision 13. This change does not move anything.
 - **Text from `--url`:** none; text comes only from `--file` (orchestrator, 2026-12-01).
 - **Keyword case:** lowercase both sides with `ToLowerInvariant`, as the compiler does, then compare ordinally (orchestrator, 2026-12-01; Decision 2).
 - **Edition-change markers:** deferred (orchestrator, 2026-12-01).
+
+## Apply Preflight (Task 1.2)
+
+Run on 2026-12-02 on branch `change/add-mechanic-glossary/1`, cut from `main` at `3e66cc33`. Task 1.1's checks pass there.
+
+**The 4a half: done.** 4a archived at `3e66cc33`.
+- **Decision 2's inputs exist.** `KeywordEntry` carries a capability list, and production descriptors carry `KeywordFacts`. The names differ from this plan's draft, which said `KeywordEntry(Name, Lowerable, Capabilities)`. Context and Decision 2 now use the real members: `OracleGrammar.Starter`, `KeywordEntry(Name, Lowering, Capabilities)` with the derived `Lowerable`, and `GrammarRule.KeywordFacts`. They also name the fourth declaring production, `keyword.cycling`, and the lowercased generic-node detail.
+- **Library consumers.** 4a, not `report-engine-coverage`, made `Catalog` a library consumer, limited to the read surface. Context is corrected. `ICatalogMechanicSupport` stays inside that surface, because it uses the embedded taxonomy, `IRulesSupportReads`, and SQL. The library's purity rules now bind the alias table explicitly (Decision 2).
+- **Synced specs.** Of the requirements this change modifies, 4a modified only "Playtesting Feature Owns Sessions And Rules Persistence". This delta already carries 4a's synced text: a word diff against `main` shows only this change's additions and edits. Eight of the other nine match `main` apart from this change's own edits, and "Catalog Read Feature" also carries `report-engine-coverage`'s draft (below). This plan cites none of 4a's renamed requirements ("Validated Compiled Capability Grants" and "Verified Typed Primitives And Covered Grammar Templates"). It cites no 4a path except `ICatalogSupportManifest`, now given with its file.
+- **`cap.legend-rule` (704.5j).** No effect on the mechanic list, aliases, or support rollup. Its only anchor is outside 701 and 702, the rule that names it (`characteristic.legendary-permanent`) is a characteristic rule with no keyword facts, and "Legendary" is a supertype, not a catalog keyword. Legendary cards whose text is otherwise Complete now count as covered, which only moves coverage numbers.
+- **`tests/Fixtures/playtest/e2e-seed/**`.** It affects the e2e plan only. The `playtest` server's coverage reads it, so coverage is `available` there. Extending `rules.txt` needs no regeneration. Decision 13 says so, and slice E adds no catalog row.
+- **Checkpoint inputs.** 4a's estimate is 9, not 8 (Re-Plan Checkpoint). Its evidence also hands checkpoint 3 the cumulative Staples column correction, which task 2.3 now carries.
+- **Paths.** `PlaytestingModule.cs` is under `Playtesting/Internal/`, and the boundaries and budget scripts are under `src/frontend/scripts/`. The glossary's accessibility rows move to their own `glossary-accessibility.e2e.ts`, so the shared matrix file stays untouched.
+
+**The coverage half: provisional.** Bullets two and three of task 1.2 were reviewed against `report-engine-coverage`'s plan on `main`, whose build has just started on `change/report-engine-coverage/a`:
+- the snapshot, taxonomy, and `IRulesSupportReads` (Decision 7's provisional check);
+- "Catalog Read Feature": this delta equals that change's drafted text word for word, plus the mechanic support contract sentence and four scenarios.
+
+Its Decisions 9 and 10 need no change. Both bullets are rechecked against its synced specs and code after it archives, so task 1.2 stays open.
 
 ## Plan Review Evidence
 
