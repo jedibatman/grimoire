@@ -241,7 +241,7 @@ Wire shapes (snake_case):
 - **Format counts:** `key`, `label`, `legal_cards`, `covered_cards` (granted: covered or verified), `verified_cards` (a subset of `covered_cards`), `not_supported_cards` (current, not granted), `stale_cards`, `not_assessed_cards`. Covered, not supported, stale, and not assessed sum to `legal_cards`.
 - **Overview** `data`: `provenance`, `formats` in legality-list order, each the counts plus `top_capability_blockers` and `top_other_blockers` (at most five each).
 - **One format** `data`: `provenance`, `format` (counts), `capability_blockers` and `other_blockers` (each in full, ranked).
-- **Card list:** `data` of `oracle_card_id`, `name`, `tier`, `assessment`, `blockers` (the first three in key order); `meta` of `page`, `page_size`, `total_entries`, `total_pages`, `has_more`, `next_page`, as catalog search names them, without search's `mode`.
+- **Card list:** `data` of `oracle_card_id`, `name`, `tier`, `assessment`, `blockers` (the first three in key order); `meta` of `page`, `page_size`, `total_entries`, `total_pages`, `has_more`, `next_page`, as catalog search names them, without search's `mode`, plus `provenance`, which sits in `meta` because `data` is an array.
 
 Per-capability and per-keyword counts are not computed or returned (orchestrator decision, Decision 10).
 
@@ -561,6 +561,56 @@ Decisions 9 and 10 hold against 4a as built and against `add-mechanic-glossary`'
     - a catalog that the build's own read finds absent or incompatible is not a remembered failure.
   - **Documented, not changed:** `IRulesSupportReads` refuses only absent or incompatible catalogs, so callers check readiness first, as the routes do.
   - **Deferred to slice D's route tests:** the observation's `42501` branch, and statement capture showing that the stream only reads.
+
+### Slice D: Routes And Contracts (Tasks 5.1 To 5.5)
+
+- **Built.** `RulesSupportReadService` serves both transports, and `RulesSupportRepresentations` holds the snake_case wire shapes. The eight literal routes live in `CatalogEndpoints`. `CatalogParameterBinder` binds `status`, `blocker`, and the format key, and binds `page` as search does. `PublicApiFailures`' service-unavailable writer gains an optional `errors.reason`, and existing callers are unchanged.
+- **Contracts.** Both OpenAPI documents and `schema.ts` were regenerated. The public document lists the four bearer operations under `catalog:read` and no browser operation.
+  - The browser 503 is one schema, `CatalogRulesSupportUnavailableProblem`. Its `catalogState`, `catalogReason`, and `reason` members are all optional, and `reason` names the reason enum component.
+  - `PublicApiError` gains an optional `reason`.
+- **Stack script.** `stack.mjs` moves the anonymous browser catalog checks and the tokenless public catalog checks into exported constants, and adds the eight routes. `stack.test.mjs` checks every listed route against the OpenAPI documents, and the new routes by name.
+- **Pipeline and auth boundary.** For review, per AGENTS.md:
+  - **Browser routes.** `GET /app-api/catalog/mtg/cards/{id}/rules-support`, `/rules-support/formats`, `/rules-support/formats/{format}`, and `/rules-support/formats/{format}/cards` require the `AuthenticatedUser` session policy.
+  - **Bearer routes.** The same four paths under `/api/v1/catalog/mtg` require a bearer token with `catalog:read`.
+  - **Order of checks.** Each group refuses the other group's credential with a `401` before readiness. Then come catalog readiness (`503` catalog-unavailable), then the parameters, in this order:
+    1. the identifier, `400`;
+    2. the format key, `404` `catalog-format-not-found`;
+    3. `status` and `blocker`, `400`.
+
+    Then comes manifest availability (`503` with `reason`), then the card (`404`) or the snapshot, which is awaited on the request's token.
+  - **Logging and statements.** The routes log nothing beyond request completion, and every statement is a read. All eight routes are literal, so they outrank both fallbacks.
+- **Three judgment calls the design left open.** The independent review accepted all three, and the first is now written into Decision 6 and the "Card list" clause of the public-api delta.
+  1. The card list's `provenance` sits in `meta`, because `data` is an array.
+  2. The card route's catalog-unavailable `503` also carries `catalogReason`, as every other catalog route's does.
+  3. The format key is checked before `status` and `blocker`.
+- **Tests** in `tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/`:
+  - **Contract tests** (`RulesSupportRouteContractTests`, with route doubles):
+    - both transports serve the same documented representation;
+    - `401` and `403` with `required_scopes`;
+    - `503` for each catalog state before the parameters, and for each manifest reason after the parameters;
+    - `snapshot_failed` on both transports, as `errors.reason` and as the Problem Details `reason`;
+    - a `42501` during the build and during the observation;
+    - `400` and `404` cases, and literal routes outranking the fallbacks;
+    - the ranked blocker groups, the top five, and the format order;
+    - every face of a current card, and none for a stale one.
+  - **PostgreSQL tests** (`RulesSupportRoutePostgreSqlTests`):
+    - agreement with `ICardCapabilitySupport` for verified, covered, not-supported, stale, and not-assessed cards, plus a synthetic catalog-blocked card;
+    - the withheld-legality and `not_in_seed` cases;
+    - the display date following the saved locale;
+    - statement capture showing only reads and an unchanged row digest, which also closes slice C's deferred proof that the facts stream only reads.
+  - **Seed-manifest tests** (`RulesSupportSeedManifestRouteTests`): each manifest reason through a misconfigured `Catalog:SeedDirectory`.
+  - **Parameter binding** (`RulesSupportParameterBindingTests`).
+  - **OpenAPI tests.** `PublicOpenApiDocumentTests`' path list and operation table gain the four operations. `AppOpenApiDocumentTests` covers the reason enum and the problem types.
+- **Review.** The independent implementation review found one material gap. The overview and one-format routes' blocker groups and format order were untested: removing the top-five cut, or swapping the groups, still passed. `TheFormatReadsRankBothBlockerGroupsAndListEveryFormatInOrder` closes it, and fails under both mutations. The review also confirmed:
+  - the pipeline order and auth boundaries;
+  - parameter binding;
+  - the wire shapes, problem types, and contracts;
+  - that `schema.ts` regenerates byte-identically.
+
+  Nits left as they are:
+  - the OpenAPI `status` enum does not list the empty value, which only the description mentions;
+  - the card route's own `42501` path has no route test, and Decision 11 does not require one;
+  - a blocker-filtered list is materialized per request, which stays within the read budget.
 
 ### Change Evidence
 

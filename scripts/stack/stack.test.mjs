@@ -11,6 +11,8 @@ import {
   ANALYTICS_DASHBOARD_PROBE,
   ANALYTICS_GATE_SQL,
   CACHE_VOLUME_KEY,
+  CATALOG_BROWSER_PROBES,
+  CATALOG_PUBLIC_PROBES,
   COLLECTION_BROWSER_PROBES,
   COLLECTION_GATE_SQL,
   COLLECTION_PUBLIC_PROBES,
@@ -2241,6 +2243,71 @@ describe('verify collection checks', () => {
     assert.match(gate, /psql\('grimoire', COLLECTION_GATE_SQL\)/)
 
     assert.match(checkBody('GET /api/openapi'), /paths\.includes\('\/api\/v1\/cards'\) && paths\.includes\('\/api\/v1\/cards\/\{id\}'\)/)
+  })
+})
+
+describe('verify catalog checks', () => {
+  const source = readFileSync(join(repositoryRoot, 'scripts', 'stack', 'stack.mjs'), 'utf8')
+  const verifyStart = source.indexOf('export async function verify(')
+  const verifyBody = source.slice(verifyStart, source.indexOf('\n}\n', verifyStart))
+  const checkBody = (name) => {
+    const start = verifyBody.indexOf(`await check('${name}`)
+    assert.notEqual(start, -1, `verify has no check named ${name}`)
+    return verifyBody.slice(start, verifyBody.indexOf('\n  })\n', start))
+  }
+  const openApi = (name) =>
+    JSON.parse(readFileSync(join(repositoryRoot, 'src', 'backend', 'Grimoire.Server', 'openapi', name), 'utf8'))
+  // Each probe as "GET /template": the probe identifier as {id} and the probe format as {format}.
+  const templates = (probes) =>
+    probes
+      .map(
+        (path) =>
+          `GET ${path
+            .replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?=\/|$)/, '/{id}')
+            .replace(/\/rules-support\/formats\/[a-z]+(?=\/|$)/, '/rules-support/formats/{format}')}`,
+      )
+      .sort()
+  const documented = (document, prefix) =>
+    Object.entries(document.paths)
+      .filter(([path]) => path.startsWith(`${prefix}/`))
+      .flatMap(([path, operations]) => Object.keys(operations).map((method) => `${method.toUpperCase()} ${path}`))
+      .sort()
+
+  test('the probes cover every documented catalog read on both transports', () => {
+    assert.deepEqual(templates(CATALOG_PUBLIC_PROBES), documented(openApi('grimoire-public.json'), '/api/v1/catalog'))
+    assert.deepEqual(templates(CATALOG_BROWSER_PROBES), documented(openApi('grimoire.json'), '/app-api/catalog'))
+    assert.equal(new Set(CATALOG_PUBLIC_PROBES).size, 8)
+    assert.equal(new Set(CATALOG_BROWSER_PROBES).size, 9)
+  })
+
+  test('the probes include the four rules support reads of each transport', () => {
+    for (const [probes, prefix] of [
+      [CATALOG_PUBLIC_PROBES, '/api/v1/catalog/mtg'],
+      [CATALOG_BROWSER_PROBES, '/app-api/catalog/mtg'],
+    ]) {
+      const listed = templates(probes)
+      for (const suffix of [
+        '/cards/{id}/rules-support',
+        '/rules-support/formats',
+        '/rules-support/formats/{format}',
+        '/rules-support/formats/{format}/cards',
+      ]) {
+        assert.ok(listed.includes(`GET ${prefix}${suffix}`), `${prefix}${suffix} is not probed`)
+      }
+    }
+  })
+
+  test('verify probes both catalog transports anonymously from the exported lists', () => {
+    const browser = checkBody('anonymous browser catalog routes are 401 unauthenticated problems')
+    assert.match(browser, /for \(const path of CATALOG_BROWSER_PROBES\)/)
+    assert.match(browser, /response\.status === 401/)
+    assert.match(browser, /urn:grimoire:problem:unauthenticated/)
+    assert.match(browser, /catalogState/)
+
+    const bearer = checkBody('tokenless public catalog routes are 401 errors envelopes')
+    assert.match(bearer, /for \(const path of CATALOG_PUBLIC_PROBES\)/)
+    assert.match(bearer, /response\.status === 401/)
+    assert.match(bearer, /body\.errors\?\.detail/)
   })
 })
 

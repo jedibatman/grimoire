@@ -17,8 +17,8 @@ internal abstract record CardRulesSupportResult
     /// <summary>No MTG Oracle card has the identifier.</summary>
     public sealed record NotFound : CardRulesSupportResult;
 
-    /// <summary>The catalog cannot be read.</summary>
-    public sealed record CatalogUnavailable(CatalogState State) : CardRulesSupportResult;
+    /// <summary>The catalog cannot be read, in <paramref name="State"/> for <paramref name="Reason"/>.</summary>
+    public sealed record CatalogUnavailable(CatalogState State, string Reason) : CardRulesSupportResult;
 
     /// <summary>The support manifest is not available, for <paramref name="Reason"/>.</summary>
     public sealed record SupportUnavailable(string Reason) : CardRulesSupportResult;
@@ -30,10 +30,11 @@ internal abstract record CardRulesSupportResult
 /// own decision. It never waits for the format snapshot. The route checks catalog readiness and
 /// its parameters before calling it.
 /// </summary>
-internal sealed class CardRulesSupportReader(ICatalogSupportManifest manifest, CatalogDeckCards cards)
+internal sealed class CardRulesSupportReader(ICatalogSupportManifest manifest, IRulesSupportCardReads cards)
 {
     public async Task<CardRulesSupportResult> ReadAsync(Guid oracleCardId, CancellationToken cancellationToken)
     {
+        await manifest.EnsureLoadedAsync(cancellationToken);
         if (RulesSupportUnavailableReasons.ForManifest(manifest.Availability) is { } reason)
         {
             return new CardRulesSupportResult.SupportUnavailable(reason);
@@ -43,7 +44,7 @@ internal sealed class CardRulesSupportReader(ICatalogSupportManifest manifest, C
         switch (read)
         {
             case CatalogRulesSupportCard.Unavailable unavailable:
-                return new CardRulesSupportResult.CatalogUnavailable(unavailable.State);
+                return new CardRulesSupportResult.CatalogUnavailable(unavailable.State, unavailable.Reason);
             case CatalogRulesSupportCard.NotFound:
                 return new CardRulesSupportResult.NotFound();
         }

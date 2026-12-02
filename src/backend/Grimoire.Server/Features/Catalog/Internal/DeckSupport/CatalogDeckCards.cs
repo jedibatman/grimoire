@@ -22,7 +22,7 @@ internal sealed class CatalogDeckCards(
     IDbContextFactory<CatalogDbContext> contexts,
     ICatalogReadiness readiness,
     ICatalogReadinessInvalidation readinessInvalidation,
-    TimeProvider timeProvider) : ICatalogDeckCards
+    TimeProvider timeProvider) : ICatalogDeckCards, IRulesSupportCardReads
 {
     /// <summary>
     /// The payload fields the special-print and release rules read, as a JSON object; a
@@ -143,12 +143,12 @@ internal sealed class CatalogDeckCards(
     /// from the one read-only transaction. Readiness and a revoked privilege answer as
     /// <see cref="GetAsync"/> answers them.
     /// </summary>
-    internal async Task<CatalogRulesSupportCard> GetRulesSupportCardAsync(Guid oracleCardId, CancellationToken cancellationToken)
+    public async Task<CatalogRulesSupportCard> GetRulesSupportCardAsync(Guid oracleCardId, CancellationToken cancellationToken)
     {
         var observed = await readiness.GetAsync(cancellationToken);
         if (observed.State is CatalogState.Absent or CatalogState.Incompatible)
         {
-            return new CatalogRulesSupportCard.Unavailable(observed.State);
+            return new CatalogRulesSupportCard.Unavailable(observed.State, observed.Reason);
         }
 
         CardsRead read;
@@ -159,7 +159,7 @@ internal sealed class CatalogDeckCards(
         catch (Exception exception) when (CatalogReadFailures.IsPrivilegeDenied(exception))
         {
             readinessInvalidation.Invalidate();
-            return new CatalogRulesSupportCard.Unavailable(CatalogState.Incompatible);
+            return new CatalogRulesSupportCard.Unavailable(CatalogState.Incompatible, CatalogReadFailures.PrivilegeDeniedReason);
         }
 
         if (read.CardRows is not [var row])
@@ -464,6 +464,19 @@ internal abstract record CatalogRulesSupportCard
     /// <summary>No MTG Oracle card has the identifier.</summary>
     public sealed record NotFound : CatalogRulesSupportCard;
 
-    /// <summary>The catalog cannot be read.</summary>
-    public sealed record Unavailable(CatalogState State) : CatalogRulesSupportCard;
+    /// <summary>
+    /// The catalog cannot be read, in <paramref name="State"/> for <paramref name="Reason"/>:
+    /// readiness's own reason, or <c>catalog_privilege_denied</c> after a <c>42501</c>.
+    /// </summary>
+    public sealed record Unavailable(CatalogState State, string Reason) : CatalogRulesSupportCard;
+}
+
+/// <summary>
+/// One card's read for its rules support, which <see cref="CatalogDeckCards"/> answers; the rules
+/// support read takes it through this seam so route tests can serve cards without a database.
+/// </summary>
+internal interface IRulesSupportCardReads
+{
+    /// <summary>The card's facts as the deck validator reads them, its stored Commander legality, and the catalog data time.</summary>
+    Task<CatalogRulesSupportCard> GetRulesSupportCardAsync(Guid oracleCardId, CancellationToken cancellationToken);
 }

@@ -462,6 +462,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/app-api/catalog/mtg/cards/{id}/rules-support": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch a single MTG Oracle card's rules support */
+        get: operations["GetCatalogCardRulesSupport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/app-api/catalog/mtg/filter-options": {
         parameters: {
             query?: never;
@@ -488,6 +505,57 @@ export interface paths {
         };
         /** Fetch a single MTG print */
         get: operations["GetCatalogPrint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/catalog/mtg/rules-support/formats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Summarize MTG rules support for every format */
+        get: operations["ListCatalogRulesSupportFormats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/catalog/mtg/rules-support/formats/{format}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch MTG rules support for one format */
+        get: operations["GetCatalogRulesSupportFormat"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/catalog/mtg/rules-support/formats/{format}/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List one format's MTG cards by rules support status */
+        get: operations["ListCatalogRulesSupportFormatCards"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1427,6 +1495,23 @@ export interface components {
             modal_image_uri: null | string;
             thumbnail_uri: null | string;
         };
+        CatalogCardRulesSupport: {
+            /** Format: uuid */
+            oracle_card_id: string;
+            name: string;
+            tier: components["schemas"]["CatalogRulesSupportTier"];
+            assessment: components["schemas"]["CatalogRulesSupportAssessment"];
+            not_assessed_reason: null | components["schemas"]["CatalogRulesSupportNotAssessedReason"];
+            outcome: null | components["schemas"]["CatalogRulesSupportOutcome"];
+            catalog_blocker: null | components["schemas"]["CatalogRulesSupportCode"];
+            tier_reasons: components["schemas"]["CatalogRulesSupportTierReason"][];
+            blockers: components["schemas"]["CatalogRulesSupportBlocker"][];
+            faces: components["schemas"]["CatalogRulesSupportFace"][];
+            provenance: components["schemas"]["CatalogRulesSupportProvenance"];
+        };
+        CatalogCardRulesSupportResponse: {
+            data: components["schemas"]["CatalogCardRulesSupport"];
+        };
         CatalogFilterOptions: {
             sets: components["schemas"]["CatalogSetFilterOption"][];
             rarities: string[];
@@ -1668,6 +1753,155 @@ export interface components {
         };
         /** @enum {string} */
         CatalogReleaseStatus: "released" | "preview";
+        /** @enum {string} */
+        CatalogRulesSupportAssessment: "current" | "stale" | "not_assessed";
+        CatalogRulesSupportBlocker: {
+            key: string;
+            kind: components["schemas"]["CatalogRulesSupportBlockerKind"];
+            code: string;
+            label: string;
+            rules: string[];
+        };
+        /** @enum {string} */
+        CatalogRulesSupportBlockerKind: "capability" | "keyword" | "production" | "characteristic" | "catalog" | "reason";
+        CatalogRulesSupportCardListMeta: {
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            page_size: number;
+            /** Format: int32 */
+            total_entries: number;
+            /** Format: int32 */
+            total_pages: number;
+            has_more: boolean;
+            /** Format: int32 */
+            next_page: null | number;
+            provenance: components["schemas"]["CatalogRulesSupportProvenance"];
+        };
+        CatalogRulesSupportCardListResponse: {
+            data: components["schemas"]["CatalogRulesSupportListedCard"][];
+            meta: components["schemas"]["CatalogRulesSupportCardListMeta"];
+        };
+        CatalogRulesSupportCode: {
+            code: string;
+            label: string;
+        };
+        CatalogRulesSupportFace: {
+            /** Format: int32 */
+            index: number;
+            name: null | string;
+            reasons: components["schemas"]["CatalogRulesSupportFaceReason"][];
+        };
+        CatalogRulesSupportFaceReason: {
+            code: string;
+            label: string;
+            capability: null | string;
+            capability_label: null | string;
+            detail: null | string;
+            /** Format: int32 */
+            start: null | number;
+            /** Format: int32 */
+            end: null | number;
+            excerpt: null | string;
+        };
+        CatalogRulesSupportFormat: {
+            provenance: components["schemas"]["CatalogRulesSupportProvenance"];
+            format: components["schemas"]["CatalogRulesSupportFormatCounts"];
+            capability_blockers: components["schemas"]["CatalogRulesSupportRankedBlocker"][];
+            other_blockers: components["schemas"]["CatalogRulesSupportRankedBlocker"][];
+        };
+        CatalogRulesSupportFormatCounts: {
+            key: string;
+            label: string;
+            /** Format: int32 */
+            legal_cards: number;
+            /** Format: int32 */
+            covered_cards: number;
+            /** Format: int32 */
+            verified_cards: number;
+            /** Format: int32 */
+            not_supported_cards: number;
+            /** Format: int32 */
+            stale_cards: number;
+            /** Format: int32 */
+            not_assessed_cards: number;
+        };
+        CatalogRulesSupportFormatResponse: {
+            data: components["schemas"]["CatalogRulesSupportFormat"];
+        };
+        CatalogRulesSupportFormats: {
+            provenance: components["schemas"]["CatalogRulesSupportProvenance"];
+            formats: components["schemas"]["CatalogRulesSupportFormatSummary"][];
+        };
+        CatalogRulesSupportFormatsResponse: {
+            data: components["schemas"]["CatalogRulesSupportFormats"];
+        };
+        CatalogRulesSupportFormatSummary: {
+            key: string;
+            label: string;
+            /** Format: int32 */
+            legal_cards: number;
+            /** Format: int32 */
+            covered_cards: number;
+            /** Format: int32 */
+            verified_cards: number;
+            /** Format: int32 */
+            not_supported_cards: number;
+            /** Format: int32 */
+            stale_cards: number;
+            /** Format: int32 */
+            not_assessed_cards: number;
+            top_capability_blockers: components["schemas"]["CatalogRulesSupportRankedBlocker"][];
+            top_other_blockers: components["schemas"]["CatalogRulesSupportRankedBlocker"][];
+        };
+        CatalogRulesSupportListedCard: {
+            /** Format: uuid */
+            oracle_card_id: string;
+            name: string;
+            tier: components["schemas"]["CatalogRulesSupportTier"];
+            assessment: components["schemas"]["CatalogRulesSupportAssessment"];
+            blockers: components["schemas"]["CatalogRulesSupportBlocker"][];
+        };
+        /** @enum {unknown} */
+        CatalogRulesSupportNotAssessedReason: "not_commander_legal" | "not_in_seed" | null;
+        /** @enum {unknown} */
+        CatalogRulesSupportOutcome: "complete" | "partial" | "failed" | null;
+        CatalogRulesSupportProvenance: {
+            parser_version: string;
+            grammar_digest: string;
+            /** Format: date-time */
+            catalog_data_as_of: null | string;
+            catalog_data_as_of_display: null | string;
+        };
+        CatalogRulesSupportRankedBlocker: {
+            key: string;
+            kind: components["schemas"]["CatalogRulesSupportBlockerKind"];
+            code: string;
+            label: string;
+            rules: string[];
+            /** Format: int32 */
+            cards: number;
+        };
+        /** @enum {string} */
+        CatalogRulesSupportTier: "verified" | "covered" | "not_supported";
+        CatalogRulesSupportTierReason: {
+            code: string;
+            label: string;
+            detail: null | string;
+        };
+        CatalogRulesSupportUnavailableProblem: {
+            type: string;
+            title: string;
+            /** Format: int32 */
+            status: number;
+            instance: string;
+            traceId: string;
+            catalogState?: components["schemas"]["CatalogUnavailableStateToken"];
+            catalogReason?: null | string;
+            reason?: components["schemas"]["CatalogRulesSupportUnavailableReason"];
+        };
+        /** @enum {string} */
+        CatalogRulesSupportUnavailableReason: "manifest_missing" | "manifest_malformed" | "manifest_version_mismatch" | "snapshot_failed";
         CatalogSearchMeta: {
             /** Format: int32 */
             page: number;
@@ -4372,6 +4606,65 @@ export interface operations {
             };
         };
     };
+    GetCatalogCardRulesSupport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scryfall Oracle card UUID, in its 36-character hyphenated form. Any other value is a 400. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogCardRulesSupportResponse"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: urn:grimoire:problem:catalog-card-not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:rules-support-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CatalogRulesSupportUnavailableProblem"];
+                };
+            };
+        };
+    };
     GetCatalogFilterOptions: {
         parameters: {
             query?: never;
@@ -4465,6 +4758,160 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["CatalogUnavailableProblem"];
+                };
+            };
+        };
+    };
+    ListCatalogRulesSupportFormats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogRulesSupportFormatsResponse"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:rules-support-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CatalogRulesSupportUnavailableProblem"];
+                };
+            };
+        };
+    };
+    GetCatalogRulesSupportFormat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A lowercase format key of the catalog's legality list, such as standard or commander. Any other value is a 404. */
+                format: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogRulesSupportFormatResponse"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: urn:grimoire:problem:catalog-format-not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:rules-support-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CatalogRulesSupportUnavailableProblem"];
+                };
+            };
+        };
+    };
+    ListCatalogRulesSupportFormatCards: {
+        parameters: {
+            query?: {
+                /** @description covered (covered and verified cards), verified, not_supported, stale, or not_assessed. Omit or leave empty for not_supported. Any other value, or the key repeated, is a 400. */
+                status?: "covered" | "verified" | "not_supported" | "stale" | "not_assessed";
+                /** @description A blocker key, kind:code, split at its first colon and matched case-sensitively, whose kind is capability, keyword, production, characteristic, catalog, or reason and whose code is not empty. Filters not_supported cards only, so any other status with a blocker is a 400. Leave empty for none. More than 200 characters (Unicode code points), another form, or the key repeated is a 400. */
+                blocker?: string;
+                /** @description One-based page. Any value other than digits from 1 to 2147483647 selects page 1. */
+                page?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A lowercase format key of the catalog's legality list, such as standard or commander. Any other value is a 404. */
+                format: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogRulesSupportCardListResponse"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: urn:grimoire:problem:catalog-format-not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:rules-support-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CatalogRulesSupportUnavailableProblem"];
                 };
             };
         };

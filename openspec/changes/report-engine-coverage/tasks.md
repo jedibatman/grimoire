@@ -39,11 +39,11 @@ Status: drafted 2026-12-01 and plan-reviewed against the 4a draft; the Repositor
 
 ## 5. Slice D: Routes And Contracts
 
-- [ ] 5.1 Map the four browser routes under the authenticated-session policy and the four bearer routes under `catalog:read`, as literal routes, with the order of checks, parameters, and problem types of design Decision 6
-- [ ] 5.2 Declare response types, problem types, and parameters so both OpenAPI documents describe the operations, with one browser `503` schema carrying an optional `reason` enum component; give `PublicApiFailures`' service-unavailable writer an optional `errors.reason` and `PublicApiError` an optional `reason`; regenerate the committed public document and the generated browser schema
-- [ ] 5.3 Move the route lists of the inline anonymous browser catalog and tokenless public catalog checks in `scripts/stack/stack.mjs` into exported constants, add the new routes, and cover them in `scripts/stack/stack.test.mjs` against the OpenAPI documents
-- [ ] 5.4 Add the integration and contract tests of design Decision 11: `PublicOpenApiDocumentTests`' path list and catalog operation table, the agreement test against `ICardCapabilitySupport`, the withheld-legality tests, `snapshot_failed` on both transports, and the display date
-- [ ] 5.5 Independent implementation review of slice D, with the pipeline and auth boundary of every new route stated in the review notes (AGENTS.md); fix and rereview until no material findings remain; commit
+- [x] 5.1 Map the four browser routes under the authenticated-session policy and the four bearer routes under `catalog:read`, as literal routes, with the order of checks, parameters, and problem types of design Decision 6
+- [x] 5.2 Declare response types, problem types, and parameters so both OpenAPI documents describe the operations, with one browser `503` schema carrying an optional `reason` enum component; give `PublicApiFailures`' service-unavailable writer an optional `errors.reason` and `PublicApiError` an optional `reason`; regenerate the committed public document and the generated browser schema
+- [x] 5.3 Move the route lists of the inline anonymous browser catalog and tokenless public catalog checks in `scripts/stack/stack.mjs` into exported constants, add the new routes, and cover them in `scripts/stack/stack.test.mjs` against the OpenAPI documents
+- [x] 5.4 Add the integration and contract tests of design Decision 11: `PublicOpenApiDocumentTests`' path list and catalog operation table, the agreement test against `ICardCapabilitySupport`, the withheld-legality tests, `snapshot_failed` on both transports, and the display date
+- [x] 5.5 Independent implementation review of slice D, with the pipeline and auth boundary of every new route stated in the review notes (AGENTS.md); fix and rereview until no material findings remain; commit
 
 ## 6. Slice E: Frontend
 

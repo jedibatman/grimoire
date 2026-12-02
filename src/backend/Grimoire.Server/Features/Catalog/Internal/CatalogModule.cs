@@ -83,12 +83,15 @@ internal sealed class CatalogModule : IFeatureModule
 
         // The rules support read: one card's support through the deck card facts query and the
         // bundle's own decision; the format snapshot, built once per completed import, behind
-        // IRulesSupportReads; and the setting that starts its build with the web host.
+        // IRulesSupportReads; the setting that starts its build with the web host; and the one
+        // read service both transports' rules support routes call.
+        services.AddSingleton<IRulesSupportCardReads>(static serviceProvider => serviceProvider.GetRequiredService<CatalogDeckCards>());
         services.AddSingleton<CardRulesSupportReader>();
         services.AddOptions<RulesSupportOptions>().BindConfiguration(RulesSupportOptions.SectionName);
         services.TryAddSingleton<IRulesSupportCardSource, CatalogRulesSupportCards>();
         services.AddSingleton<RulesSupportSnapshots>();
         services.AddSingleton<IRulesSupportReads>(static serviceProvider => serviceProvider.GetRequiredService<RulesSupportSnapshots>());
+        services.AddSingleton<RulesSupportReadService>();
 
         // The administrator transports and commands, composed the same way.
         services.AddCatalogAdmin();
