@@ -789,3 +789,61 @@ The check counts keywords under keyword equality, so the one case pair counts on
 - **Minor (carried to slice B).** `Mechanic`, `MechanicRule`, `GlossaryEditionRule` and `GlossaryCapability` compare their `ImmutableArray` members by reference, while `RulesetRuleEntry` compares examples by sequence. Nothing relies on either today; slice B aligns them if its cache needs value equality.
 - **Rereview.** No material findings. It confirmed each fix and rescanned purity, rules text in fixtures, the write set and `PublicSurface.txt`. Its one optional minor, a hash assertion in `DefaultExamplesAreStoredAsEmpty`, was not taken: `GetHashCode` returns `OrderIndex`, so the assertion holds trivially.
 - **Validate.** `pnpm validate` passed before the fixes (13 min 00 s, all lanes) and again after them (13 min 38 s, all lanes: GameRules 1,716 tests with 1,710 passed, integration 4,684 with 4,678 passed, server 442 passed, 0 failed).
+
+### Slice B (Tasks 4.1 To 4.5)
+
+**Rules text shape (task 4.1).** Everything is in `src/backend/Grimoire.Server/Features/Playtesting/Internal/Persistence/`.
+- `RulesTextShape.v1.json` is the manifest for `public.mtg_rule_texts`: six columns, the primary key, the unique `(ruleset_id, number)` index, the `examples` array check, and the cascading foreign key to `mtg_rulesets`. `RulesTextShapeDdl.cs` holds Decision 4's `CREATE` statements.
+- `RulesTextShape.cs` loads the manifest, names the shape `rules_text` at version 1, and lists its owned table.
+- `RulesTextShapeStep.cs` runs at `MigrationStepOrder.RulesTextShape = 950`, right after the rules shape step. Its preflight refuses a table the migration role does not own, a shape mismatch, and an index or type that takes one of its names. It creates the table on a database without it, adds it to an existing rules database, and otherwise verifies it without DDL. It stamps `rules_text`, grants the web role `SELECT` and `INSERT`, and asserts five privilege facts. It logs events 2174 to 2177.
+- `AddRulesShapeStep` also registers this step and its owned table, so one call still adds every rules table.
+- `PlaytestingDbContext` maps `RuleTextRow` (`examples` as `jsonb` text, like the catalog payload), and the availability probe reports a `RulesText` state from the `rules_text` stamp.
+
+**Ingest (task 4.2).** `RulesIngestCommand` now requires both shapes (`RulesTextAvailable`) and exits `3` naming the one that is missing.
+- A `--file` source stores one text row per stored entry in the same save. A `--url` source stores none.
+- A completed ruleset with no text rows, matched by a `--file` source with the same SHA-256 and parser version, gets its text filled in. The bytes are parsed again; a parse that is empty, gives a different entry count, or holds an unstorable entry is treated as a duplicate. A unique violation on `mtg_rule_texts_ruleset_id_number_index` from a concurrent fill-in is mapped to the duplicate exit `2`. Every other match stays a duplicate.
+- Storability now also covers each body and example, with the same text rule as titles.
+- Output and events carry counts only: `Stored completed ruleset …: N rules, H headings, T text rows` and `Added rule text to completed ruleset …: T text rows`.
+
+**Diagnostics (task 4.3).** `DiagnosticEvents.Playtesting.cs` adds 2174 to 2177 (`PlaytestRulesTextShapeCreated`, `Verified`, `Refused`, and `OwnershipRefused`) and updates the block comment. Event 2180 gains `textRowCount` and the `text_added` outcome. `DiagnosticEventRegistryTests` declares the four events, counts 29 logging methods, and feeds hostile values through every new wrapper and both 2180 outcomes.
+
+**Tests (task 4.4).** All pass.
+- `RulesTextShapePostgreSqlTests` (new): 45. They cover:
+  - clean create, adding the table to a rules database with rows, a second run verifying without DDL, and restamping. Like the sibling shape tests, "without DDL" is shown by its effects, not by capturing statements: the catalog projection, the rows, and `stamped_at` are unchanged, and the run logs 2175 only;
+  - the check, unique, foreign-key, and not-null constraints, and the cascade delete;
+  - 15 mismatches, plus a text table left without the ruleset tables;
+  - ownership, four name and type collisions, a plan that only reads, and the step order;
+  - the grant list and facts, web-role read and insert only, and seven excess privileges.
+- `RulesIngestPostgreSqlTests`: 57 (47 before). New cases:
+  - text, continuation lines, and examples from the rules body after a contents list;
+  - `--url` storing no text, and a second `--url` fetch of the same bytes being a duplicate (exit `2`, no text rows, reason `duplicate`); this test fails when the `--file` guard on the fill-in is removed;
+  - a later `--file` of the same bytes filling in the text, and a third run being a duplicate;
+  - two concurrent fill-ins (one exits `0`, one `2`);
+  - a `structural-v1` source ingested again;
+  - three nul cases in text, a continuation line, and an example;
+  - exit `3` for every non-available state of either shape;
+  - text-table update and delete refused for the web role.
+- Updated for the new table: `PlaytestingAvailabilityPostgreSqlTests` 19, `PlaytestingContextPostgreSqlTests` 9, `RulesShapePostgreSqlTests` 72, `PlaytestRulesetReaderPostgreSqlTests` 14, `DiagnosticEventRegistryTests` 26, `PersistencePostgreSqlTests` 12, `CatalogShapePostgreSqlTests` 46, the Decks persistence tests 76 (`DeckRulesStepPostgreSqlTests` 11 of them), and `ArchitectureBoundaryTests` 74 (which pins `mtg_rule_texts` to Playtesting).
+- Namespace runs: `Playtesting.Persistence` 169, `Playtesting.Commands` 122, the root `Playtesting` namespace 20, `Persistence` 121, and the other `Playtesting.*` namespaces 371, all passing. The server unit tests: 442 pass. The GameRules project: 1,716 tests, 1,710 pass, 6 skipped.
+- `PlaytestModesProcessTests.RulesIngestStoresAFileFromTheImportDirectory` now expects the text-row column (`{ 1, 5, 5, 0, 0 }`).
+- The Release build, `dotnet format --verify-no-changes`, and `pnpm check:naming` are clean.
+
+**Not anticipated by the design.**
+- **Write set widened.** The new manifest is an embedded resource, so `src/backend/Grimoire.Server/Grimoire.Server.csproj` joined `shared` (`main` at `732e0f79`) for one `EmbeddedResource` line.
+- **One availability gate.** `RulesTextAvailable` requires both the rules and rules text shapes, so ingest refuses when either is missing.
+- **Fill-in checks.** A fill-in whose parse does not reproduce the stored ruleset is a duplicate, not a failure.
+- **Event 2180's shape.** It takes a `textAdded` flag that picks the `text_added` or `completed` outcome.
+- **URL storability.** A `--url` source still checks text storability and fails if a body or example is unstorable, though it stores no text.
+- **Test support.** `CountsAsync` gains a fifth column for text rows, and `PlaytestingContextPostgreSqlTests` now maps five tables with three foreign keys.
+- **Partial refusal.** "Partial" is read as a text table left without the ruleset tables. The step refuses it as a `constraint` mismatch, because its foreign key no longer resolves.
+- **Insert order.** EF Core orders a save's inserts by key, and version 7 ids made in the same millisecond are not ordered. Two concurrent fill-ins deadlocked on the unique index. Text row ids are now sorted to follow the entry order, so the later fill-in waits and exits `2`.
+- **Process test in scope.** `tests/Grimoire.Server.IntegrationTests/Playtesting/PlaytestModesProcessTests.cs` asserted the old four counts, so it joined the write set (`main` at `8a2daef5`) for the fifth column.
+
+**Review (task 4.5).** An independent reviewer checked the slice against Decision 4, the spec deltas and every bullet of task 4.4, then reran the affected classes against a throwaway Testcontainers database. It found no material findings.
+- **Deadlock fix: sound.** Both racing fill-ins insert the same keys in the same order. The loser blocks on the first key before it holds a lock the winner needs, then gets the unique violation and exits `2`. The fix holds whether EF Core orders inserts by key or by insertion order, and the race test passed 5 of 5 repeated runs.
+- **Minor (fixed).**
+  - Deleting the `storesText` guard in the fill-in check broke no test. The new test `ASecondUrlFetchOfTheSameBytesIsADuplicateAndAddsNoText` covers it, and it fails with the guard removed.
+  - This evidence said the process test was outside the write set and the root `Playtesting` namespace passed 19 of 20. Both lines are refreshed above.
+  - "Verify without DDL" is shown by its effects, as in the sibling shape tests. The tests bullet above now says so.
+- **Rereview.** None was needed, since no material finding was raised. The fixes add one test and correct the evidence, and the guard was confirmed restored after the fail-without-guard check.
+- **Validate.** `pnpm validate` passed after the fixes in 19 min 14 s, across all lanes. GameRules ran 1,716 tests (1,710 passed), integration ran 4,744 (4,738 passed) and server ran 442 (all passed), with 0 failures.

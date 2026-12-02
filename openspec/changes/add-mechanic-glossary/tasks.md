@@ -65,7 +65,7 @@ Run on 2026-12-02 before task 1.4, at the orchestrator's request, so the owner a
 
 ## 4. Slice B: Rule Text Persistence And Ingest
 
-- [ ] 4.1 Add `RulesTextShape.v1.json`, `RulesTextShapeDdl.cs`, `RulesTextShape.cs`, and `RulesTextShapeStep.cs` at `MigrationStepOrder.RulesTextShape = 950` (design Decision 4), with:
+- [x] 4.1 Add `RulesTextShape.v1.json`, `RulesTextShapeDdl.cs`, `RulesTextShape.cs`, and `RulesTextShapeStep.cs` at `MigrationStepOrder.RulesTextShape = 950` (design Decision 4), with:
   - preflight and create-or-verify;
   - the `rules_text` stamp and the grant list;
   - owned-table registration and privilege facts.
@@ -78,14 +78,14 @@ Run on 2026-12-02 before task 1.4, at the orchestrator's request, so the owner a
   - add the rules text shape's table to the platform-facts owned list in `CatalogShapePostgreSqlTests.cs`;
   - set `RulesText` explicitly on every `PlaytestingAvailabilityProbe` path, with a test that a mismatched marker gives `absent`, and update `PlaytestingAvailabilityPostgreSqlTests`' whole-record assertions and its shape-row theory for `RulesText`;
   - make the tests that drop `mtg_rulesets` (`RulesShapePostgreSqlTests`, `PlaytestingAvailabilityPostgreSqlTests`, `PlaytestRulesetReaderPostgreSqlTests`) handle `mtg_rule_texts` (design Decision 4)
-- [ ] 4.2 Make `rules-ingest --file` store one text row per stored entry in the same transaction, and `--url` store none. Fill in the text of a completed text-less ruleset whose SHA-256 and parser version match a `--file` source, and refuse every other match as a duplicate, mapping a unique violation on `mtg_rule_texts_ruleset_id_number_index` from a concurrent fill-in to the duplicate exit `2`. Check text storability, and require the `rules_text` shape (exit `3`). Keep every message and diagnostic event free of rule bodies and examples
-- [ ] 4.3 In `DiagnosticEvents.Playtesting.cs`, add events 2174 to 2177 for the rules text shape step, add the text-row count and `text_added` outcome to event 2180, update the block comment, and extend `DiagnosticEventRegistryTests` (design Decision 4)
-- [ ] 4.4 Add integration tests:
+- [x] 4.2 Make `rules-ingest --file` store one text row per stored entry in the same transaction, and `--url` store none. Fill in the text of a completed text-less ruleset whose SHA-256 and parser version match a `--file` source, and refuse every other match as a duplicate, mapping a unique violation on `mtg_rule_texts_ruleset_id_number_index` from a concurrent fill-in to the duplicate exit `2`. Check text storability, and require the `rules_text` shape (exit `3`). Keep every message and diagnostic event free of rule bodies and examples
+- [x] 4.3 In `DiagnosticEvents.Playtesting.cs`, add events 2174 to 2177 for the rules text shape step, add the text-row count and `text_added` outcome to event 2180, update the block comment, and extend `DiagnosticEventRegistryTests` (design Decision 4)
+- [x] 4.4 Add integration tests:
   - shape: clean create, adding the table to an existing v1 rules database with rows, verify without DDL, mismatch and partial refusal, ownership, name and type collisions, grants, the excess-privilege fact;
   - ingest: text, continuation lines, and examples, the table-of-contents skip through the real command, `--url` through a local stub storing no text, a later `--file` of the same bytes filling in text, two concurrent fill-ins (one exits `0`, one `2`), re-ingest of a `structural-v1` source, duplicates, failed and unstorable sources, exit `3` without the shape;
   - captured output and logs holding no fixture rule body or example;
   - `OnlyTheRulesShapeGatesRulesIngest` renamed and its summary rewritten, because `rules_text` now gates ingest too.
-- [ ] 4.5 Independent implementation review of slice B, recorded in design Implementation Evidence. Fix and rereview until no material findings remain, then commit
+- [x] 4.5 Independent implementation review of slice B, recorded in design Implementation Evidence. Fix and rereview until no material findings remain, then commit
 
 ## 5. Slice C: Catalog Keyword Filter And Contract
 

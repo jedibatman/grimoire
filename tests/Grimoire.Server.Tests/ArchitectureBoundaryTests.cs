@@ -796,7 +796,7 @@ public sealed class ArchitectureBoundaryTests
         if (tablesByContext.TryGetValue(BanlistContexts[1], out var playtestingTables))
         {
             Assert.Equal(
-                ["mtg_banlist_entries", "mtg_banlist_snapshots", "mtg_rule_entries", "mtg_rulesets"],
+                ["mtg_banlist_entries", "mtg_banlist_snapshots", "mtg_rule_entries", "mtg_rule_texts", "mtg_rulesets"],
                 playtestingTables.Order(StringComparer.Ordinal));
         }
     }

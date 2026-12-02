@@ -60,6 +60,28 @@ internal sealed class RuleEntryRow
 }
 
 /// <summary>
+/// One row of <c>public.mtg_rule_texts</c>: a stored rule's text and examples, from a source
+/// read from a local file. Rows are added once and never changed. The text must never be
+/// written to a log, an exception, command output, or a diagnostic event.
+/// </summary>
+internal sealed class RuleTextRow
+{
+    public Guid Id { get; set; }
+
+    public Guid RulesetId { get; set; }
+
+    public string Number { get; set; } = string.Empty;
+
+    /// <summary>The numbered line's text, then each continuation line after a line feed.</summary>
+    public string Body { get; set; } = string.Empty;
+
+    /// <summary>The examples as the text of a JSON array of strings, in source order.</summary>
+    public string Examples { get; set; } = "[]";
+
+    public DateTime InsertedAt { get; set; }
+}
+
+/// <summary>
 /// One row of <c>public.mtg_banlist_snapshots</c>, which the deck shape owns. Playtesting only
 /// inserts it, with its counts computed before the insert; every read goes through the
 /// published Decks reader.
