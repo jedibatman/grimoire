@@ -719,3 +719,15 @@ Findings and fixes:
 
   Also left: two hand-built test bundles hard-code a version, one test name says more than the test covers, and a pre-change name branch in `GameState.Resolution.cs` that compiled cards cannot reach.
 - **Validation and rereview.** `pnpm validate` passed every lane on the closeout tree: dotnet 8 min 9 s, frontend 4 min 26 s, stack 2 min 52 s, and 8 min 57 s wall clock. Only OpenSpec text changed afterwards, and `check:openspec` passes on it. The reviewer's rereview found no material findings. Its two remaining nits are fixed: the write-set lists in `tasks.md` and in Decision 16 now name the perf paths, and the wording of one evidence line is corrected.
+
+### Owner Gate (Task 8.2)
+
+On 2026-12-02 the owner approved the change at gate 8.2 ("Approved, archive"). The approval covers:
+- the evidence and the reviewed samples;
+- the gains, including the 31 cards newly Covered through the legend rule;
+- the 13 lost hybrid and Phyrexian cards;
+- task 6.11's stale count;
+- the move to `rules-engine-4`;
+- the note that browser playtest readiness depends on the fixture manifest of task 6.20.
+
+Per the parallel-change workflow, task 8.3 archives the change on `main` after this branch merges, not on the branch. A trial archive on the branch synced the five main specs with no error (1 added, 15 modified, 2 renamed), and strict spec validation then passed 13 of 13. `check:write-set` flags an archive commit on the branch as outside the declared set, so that commit was dropped.
