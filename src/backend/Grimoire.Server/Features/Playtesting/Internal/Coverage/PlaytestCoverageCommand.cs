@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Grimoire.GameRules.Canonical;
-using Grimoire.GameRules.Snapshots;
 using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Decks.Contracts;
@@ -59,8 +58,10 @@ internal static class PlaytestCoverageTokens
 /// </para>
 /// <para>
 /// Catalog mode streams every Commander-legal Oracle card through
-/// <see cref="ICatalogCommanderLegalCards"/>, maps and normalizes each card as the adapter does,
-/// and builds the capabilities with the table's capability version and fixed build instant.
+/// <see cref="ICatalogCommanderLegalCards"/>, maps each card as the adapter does, decides its
+/// support in batches through <see cref="ICardCapabilitySupport.Decide"/>, and computes one
+/// capability version over every card. <c>Program</c> loads the support manifest before the
+/// command runs.
 /// </para>
 /// <para>
 /// Both modes report outcomes through events <c>2190</c> and <c>2191</c>. In table mode, event
@@ -77,6 +78,7 @@ internal sealed class PlaytestCoverageCommand(
     IPlaytestReadiness readiness,
     ICatalogCommanderLegalCards catalogCards,
     IPlaytestAdapter adapter,
+    ICardCapabilitySupport capabilitySupport,
     ILogger<PlaytestCoverageCommand> logger) : IPlaytestCoverageCommand
 {
     private const string Prefix = PlaytestCoverageArguments.Command + ": ";
@@ -221,11 +223,11 @@ internal sealed class PlaytestCoverageCommand(
         CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
-        var builder = new PlaytestCatalogCoverageBuilder();
+        var builder = new PlaytestCatalogCoverageBuilder(capabilitySupport);
         var result = await catalogCards.ReadAsync(
             (facts, _) =>
             {
-                builder.Add(CardSnapshotNormalizer.Normalize(adapter.MapFacts(facts)));
+                builder.Add(adapter.MapFacts(facts));
                 return ValueTask.CompletedTask;
             },
             cancellationToken);

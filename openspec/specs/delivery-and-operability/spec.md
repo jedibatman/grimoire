@@ -40,7 +40,7 @@ A clean database after `migrate` SHALL report `not_ready`. No catalog state SHAL
 ### Requirement: Structured Redacted Local Diagnostics
 Request and lifecycle logs SHALL be structured JSON containing UTC time, severity, event identifier, trace identifier, route, outcome, elapsed time, and relevant compatibility state. Logs and Problem Details MUST NOT include request bodies, cookies, tokens, passwords, connection strings, private keys, or catalog payloads.
 
-- **Catalog operations** SHALL use event identifiers in the reserved 1500–1599 block: import prepared, skipped, completed, and failed; bootstrap no-op; pricing; and signal decision.
+- **Catalog operations** SHALL use event identifiers in the reserved 1500–1599 block: import prepared, skipped, completed, and failed; bootstrap no-op; pricing; signal decision; and the rules support manifest's load (1500) and unavailability (1501), in a support sub-block of 1500–1509. Each process that loads the manifest SHALL write exactly one of the two; a process that never loads it writes neither. The load event SHALL carry the manifest format, parser version, and card and row counts; the unavailability event SHALL carry its reason (`manifest_missing`, `manifest_malformed`, or `manifest_version_mismatch`) and the header's parser version and grammar digest when the file has them. Neither SHALL carry card data.
 - **Jobs** SHALL use event identifiers in the reserved 1600–1699 block: enqueued, conflict, claimed, completed, retry scheduled, discarded, cancelled, recovered, reconciled, pruned, and administrator action.
 - **Fields:** these events MUST carry, where they apply, the job id, kind, queue, attempt, audit id, counts, and elapsed time.
 - **Never logged:** these events MUST NOT include job arguments or other payloads, file contents, a server-local path beyond its base name, set codes beyond the bounded signal summary, or connection details.
@@ -64,6 +64,10 @@ Request and lifecycle logs SHALL be structured JSON containing UTC time, severit
 #### Scenario: Log a local file import
 - **WHEN** a snapshot import from a server-local file completes
 - **THEN** the 1500-range completion event carries the audit id, job id, counts, and elapsed time and names the file only by its base name, without its directory or contents
+
+#### Scenario: Log the support manifest load
+- **WHEN** a process loads the committed rules support manifest, or finds it missing, malformed, or for another parser version or grammar digest
+- **THEN** it writes exactly one event, 1500 with the format, parser version, and counts, or 1501 with the reason, naming the file only by its base name and carrying no card data
 
 ### Requirement: Local Reset and Recovery Boundaries
 The repository SHALL document a one-command reset, `pnpm reset`, and a non-destructive stop, `pnpm stop`. Reset automation MUST affect only the selected profile's Compose project (by default `grimoire-app`): its containers, including the worker, and its `-pgdata` and `-catalog-cache` volumes (`grimoire-app-pgdata` and `grimoire-app-catalog-cache` by default). It MUST leave the host import directory unchanged and MUST refuse to delete an externally selected volume or any volume other than the selected profile's own. The repository SHALL document the recovery commands `pnpm catalog:bootstrap [--force]`, `pnpm catalog:sync [--force] [--from-file …] [--sets-from-file …]`, and `pnpm jobs list|retry|cancel|run-schedule`. Each MUST run against the selected profile's Compose project (by default `grimoire-app`) and its `grimoire` database only. Rolling back a code change SHALL require only checking out the previous revision and running `pnpm start`; when that revision's shape manifests differ, `migrate` refuses the database rather than alter it, and the owner restores a backup taken under that revision instead (the backups that `pnpm reset --discard-data` writes to `.tmp/backups/`). Every write lands in the `grimoire-app-pgdata` volume, so neither path touches another Compose project.
@@ -315,4 +319,3 @@ The Compose topology SHALL run exactly one `web` instance, because playtest sess
 #### Scenario: Run a coverage report through the wrapper
 - **WHEN** the operator runs `pnpm playtest:coverage --commander-catalog --json <path>`
 - **THEN** the wrapper writes the report to the host path, and the container writes no file and no database row
-

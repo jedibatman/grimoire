@@ -1,6 +1,6 @@
 {
-  "capabilityVersion": "initial-capabilities-v1",
-  "coverageSha256": "237c0a8ded483e250e91f3e8fe580fe1a85804f4c21d3c1bbe60304b5a37b1d3",
+  "capabilityVersion": "capabilities-e5fe46b9da47bcb865edc8129f13f366199b8a15db1660415bcd5825017d97dc",
+  "coverageSha256": "92d86826abbdffa0c47e920425f709adababe481a199ea3d6fafa9ccb5a7431d",
   "staples": [
     {
       "gameChanger": false,
@@ -77,13 +77,9 @@
       "name": "Talisman of Dominance",
       "oracleId": "4c0a0448-b9d6-43a0-8549-64066dac63f0",
       "position": 7,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability"
-      ],
+      "requirementCodes": [],
       "seedRank": 90,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -215,13 +211,9 @@
       "name": "Talisman of Creativity",
       "oracleId": "14d2979d-5728-42d7-a027-0eb1f754655d",
       "position": 17,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability"
-      ],
+      "requirementCodes": [],
       "seedRank": 124,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -229,13 +221,9 @@
       "name": "Talisman of Indulgence",
       "oracleId": "1d9aeaaa-66f6-41cb-9bac-162d6fd8662c",
       "position": 18,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability"
-      ],
+      "requirementCodes": [],
       "seedRank": 126,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -243,13 +231,9 @@
       "name": "Talisman of Progress",
       "oracleId": "00e35322-1a9a-41e3-9ce1-359c8eaa3bc7",
       "position": 19,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability"
-      ],
+      "requirementCodes": [],
       "seedRank": 135,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -401,13 +385,9 @@
       "name": "Talisman of Conviction",
       "oracleId": "6c326439-5620-4ec6-a56a-fe9c3d5d2a46",
       "position": 31,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability"
-      ],
+      "requirementCodes": [],
       "seedRank": 151,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -525,13 +505,9 @@
       "name": "Llanowar Elves",
       "oracleId": "68954295-54e3-4303-a6bc-fc4547a4e3a3",
       "position": 41,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability"
-      ],
+      "requirementCodes": [],
       "seedRank": 54,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -990,15 +966,9 @@
       "name": "Mind Stone",
       "oracleId": "c97361b5-af16-4a7b-af85-a429dbaf4ad2",
       "position": 75,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "card_draw",
-        "mana_ability",
-        "sacrifice"
-      ],
+      "requirementCodes": [],
       "seedRank": 32,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -1044,14 +1014,9 @@
       "name": "Timeless Lotus",
       "oracleId": "fec77e0a-433e-4d32-9260-e26a37f6ad23",
       "position": 79,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "replacement_or_prevention"
-      ],
+      "requirementCodes": [],
       "seedRank": 2065,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -1176,13 +1141,9 @@
       "name": "Talisman of Resilience",
       "oracleId": "42b8aa14-10bc-4bd6-88d9-4bb287eadd19",
       "position": 88,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability"
-      ],
+      "requirementCodes": [],
       "seedRank": 511,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -1393,13 +1354,9 @@
       "name": "Talisman of Curiosity",
       "oracleId": "8c34b089-aad1-476e-958a-3077bf1bbb51",
       "position": 103,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability"
-      ],
+      "requirementCodes": [],
       "seedRank": 492,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -1458,13 +1415,9 @@
       "name": "Avacyn's Pilgrim",
       "oracleId": "069f6530-e65c-4d52-85f3-e0a2acd148c5",
       "position": 107,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability"
-      ],
+      "requirementCodes": [],
       "seedRank": 497,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": true,
@@ -1641,13 +1594,9 @@
       "name": "Talisman of Impulse",
       "oracleId": "f2ccc9e8-8e92-4f8c-8728-8c748630e0dd",
       "position": 119,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability"
-      ],
+      "requirementCodes": [],
       "seedRank": 590,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -1890,13 +1839,9 @@
       "name": "Elves of Deep Shadow",
       "oracleId": "20347559-95a9-4689-bb79-c5bb3809b719",
       "position": 136,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability"
-      ],
+      "requirementCodes": [],
       "seedRank": 745,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -2049,15 +1994,9 @@
       "name": "Commander's Sphere",
       "oracleId": "0b67c4e2-f88b-4e01-85a1-9d5f5b8db13b",
       "position": 148,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "card_draw",
-        "mana_ability",
-        "sacrifice"
-      ],
+      "requirementCodes": [],
       "seedRank": 57,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -2586,13 +2525,9 @@
       "name": "Fyndhorn Elves",
       "oracleId": "df317532-7d36-40fd-938f-e972749c8792",
       "position": 185,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability"
-      ],
+      "requirementCodes": [],
       "seedRank": 215,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -3860,15 +3795,9 @@
       "name": "Sunken Hollow",
       "oracleId": "cd2c90ac-2b04-461c-92f3-939871b6b6a3",
       "position": 13,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
+      "requirementCodes": [],
       "seedRank": 87,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -3886,15 +3815,9 @@
       "name": "Dragonskull Summit",
       "oracleId": "63398c02-6fb1-481d-9d9f-81063532fbc0",
       "position": 15,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
+      "requirementCodes": [],
       "seedRank": 82,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -3912,15 +3835,9 @@
       "name": "Cinder Glade",
       "oracleId": "dfac0258-e148-4d7d-8ded-fc2466d9caa6",
       "position": 17,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
+      "requirementCodes": [],
       "seedRank": 91,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -3948,15 +3865,9 @@
       "name": "Drowned Catacomb",
       "oracleId": "819fc966-434e-470f-91e9-a38df974ad17",
       "position": 20,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
+      "requirementCodes": [],
       "seedRank": 100,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -3964,15 +3875,9 @@
       "name": "Smoldering Marsh",
       "oracleId": "390f1b56-264e-4336-83be-dc1fe79bfdcf",
       "position": 21,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
+      "requirementCodes": [],
       "seedRank": 95,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -3980,15 +3885,9 @@
       "name": "Prairie Stream",
       "oracleId": "5330e24a-8568-446e-840a-594cd08bd1bc",
       "position": 22,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
+      "requirementCodes": [],
       "seedRank": 101,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -4016,14 +3915,9 @@
       "name": "Shivan Reef",
       "oracleId": "0fe16212-66c3-4e45-a641-7391e9b2e304",
       "position": 25,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source"
-      ],
+      "requirementCodes": [],
       "seedRank": 111,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -4031,15 +3925,9 @@
       "name": "Canopy Vista",
       "oracleId": "dcb7e046-f01b-497c-88e5-57794eb30ce5",
       "position": 26,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
+      "requirementCodes": [],
       "seedRank": 107,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -4057,16 +3945,9 @@
       "name": "Ketria Triome",
       "oracleId": "6bae00e8-06cf-4ac4-a1cc-757e454109fe",
       "position": 28,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "card_draw",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
+      "requirementCodes": [],
       "seedRank": 361,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -4074,15 +3955,9 @@
       "name": "Rootbound Crag",
       "oracleId": "9516c4c1-d72d-434f-97e1-6a862434a169",
       "position": 29,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
+      "requirementCodes": [],
       "seedRank": 129,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -4100,15 +3975,9 @@
       "name": "Jungle Shrine",
       "oracleId": "2e69537c-c898-4e13-a72d-ce3957a90304",
       "position": 31,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
+      "requirementCodes": [],
       "seedRank": 327,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -4126,15 +3995,9 @@
       "name": "Opulent Palace",
       "oracleId": "f9e7e855-1e3b-42d3-91b0-64ba8b5b8982",
       "position": 33,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
+      "requirementCodes": [],
       "seedRank": 383,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -4142,15 +4005,9 @@
       "name": "Arcane Sanctum",
       "oracleId": "7d7cf15c-06b9-4062-a1eb-32614c458a3b",
       "position": 34,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
+      "requirementCodes": [],
       "seedRank": 350,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -4158,14 +4015,9 @@
       "name": "Battlefield Forge",
       "oracleId": "6b75b94e-83b7-457e-ac41-7ca90b5a59aa",
       "position": 35,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source"
-      ],
+      "requirementCodes": [],
       "seedRank": 115,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -4173,15 +4025,9 @@
       "name": "Mystic Monastery",
       "oracleId": "834b8f71-9a45-42ae-9e99-e749fa6fb45e",
       "position": 36,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
+      "requirementCodes": [],
       "seedRank": 369,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -4199,15 +4045,9 @@
       "name": "Nomad Outpost",
       "oracleId": "4619de7e-3d6e-4c6b-8e6e-e24db324839d",
       "position": 38,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
+      "requirementCodes": [],
       "seedRank": 382,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -4215,15 +4055,9 @@
       "name": "Crumbling Necropolis",
       "oracleId": "7190debf-708b-4f41-9714-0d0a5bd5a74e",
       "position": 39,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
+      "requirementCodes": [],
       "seedRank": 375,
-      "supported": false
+      "supported": true
     },
     {
       "gameChanger": false,
@@ -4231,16 +4065,9 @@
       "name": "Zagoth Triome",
       "oracleId": "fdd46004-eaba-4024-8687-39b23dc6a58c",
       "position": 40,
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "card_draw",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
+      "requirementCodes": [],
       "seedRank": 401,
-      "supported": false
+      "supported": true
     }
   ],
   "variant": "V2"

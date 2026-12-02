@@ -15,7 +15,7 @@ public sealed class PlaytestAdapterFingerprintTests
 {
     private static readonly PartnerTable Partners = new();
 
-    private readonly PlaytestAdapter adapter = new();
+    private readonly PlaytestAdapter adapter = NewAdapter();
 
     [Fact]
     public void DeckFingerprintCoversExactlyTheFrozenMembers()

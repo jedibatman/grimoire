@@ -111,6 +111,31 @@ public sealed class OpponentPolicyTests : IDisposable
                 Policy.Choose(context with { Seed = seed }).Value!.ActionId));
     }
 
+    /// <summary>
+    /// The policy has no score for the legend-rule keep, so both keeps tie at the unknown-type
+    /// score and the seeded rank picks one the same way whatever order the actions come in.
+    /// </summary>
+    [Fact]
+    public void PicksOneOfTwoLegendaryKeepsBySeededRank()
+    {
+        ImmutableArray<PlaytestActionView> keeps =
+        [
+            .. Enumerable.Range(0, 2).Select(static index => Action(
+                $"keep_legendary_permanent:p2:battlefield:{index}",
+                "keep_legendary_permanent",
+                args: RulesValue.Map([("object_id", $"p2:battlefield:{index}")]))),
+        ];
+        var expected = keeps.MinBy(action => SeededRank.Compute(Seed, "p2", action.Id), StringComparer.Ordinal)!.Id;
+
+        var decision = Choose(keeps);
+
+        Assert.Equal(expected, decision.ActionId);
+        Assert.Equal(-1L, decision.Score);
+        Assert.Equal("unknown_action_type", decision.Reason);
+        Assert.Empty(decision.InputArgs.Entries);
+        Assert.Equal(expected, Choose([.. keeps.Reverse()]).ActionId);
+    }
+
     [Fact]
     public void BottomsTheOwedCountFromTheSeatsOwnHandInRankOrder()
     {

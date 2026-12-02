@@ -172,7 +172,7 @@ The playtester also depends on decks and the catalog. Every deck read goes throu
 | `banlist_snapshot_missing` | Table | No completed Commander banlist snapshot exists. Load one with `pnpm banlist:ingest`. |
 | `banlist_unresolved_entries` | Table | The latest banlist has entries that matched no Oracle card or several. Fix the names in the snapshot file, or sync the catalog, then ingest a new snapshot. Readiness uses the latest completed Commander snapshot by `effectiveDate` (undated last), then by ingestion time, so give the new one a date no earlier than the old one's. |
 | `catalog_insufficient` | Table | The catalog is not `available`. Follow [Catalog States](#catalog-states). |
-| `banlist_violation`, `unsupported_card_capabilities`, and the Commander validation codes | Deck | Edit the deck, or pick another opponent. Unsupported cards are ones the rules engine cannot play yet; `pnpm playtest:coverage` lists them ([Playtest Coverage](#playtest-coverage)). |
+| `banlist_violation`, `unsupported_card_capabilities`, and the Commander validation codes | Deck | Edit the deck, or pick another opponent. Unsupported cards are ones the rules engine cannot play yet; `pnpm playtest:coverage` lists them ([Playtest Coverage](#playtest-coverage)). If every card is unsupported, see [Rules Support Manifest](#rules-support-manifest). |
 
 ## Rules Shape Refusals
 
@@ -198,6 +198,28 @@ Playtest sessions live only in the memory of the one `web` process. Nothing abou
 - **Stale decks.** Before each action the server reloads all four decks. If one changed, was deleted, or stopped being Commander, it ends the session and answers `409` `playtest-stale`; the page returns to setup.
 
 To end every session on purpose, restart `web` (`docker restart grimoire-app-web-1`). There is no command to list or end one session from the outside, and no log carries a session identifier.
+
+## Rules Support Manifest
+
+The rules engine plays a card only when the rules support manifest rates it Covered or Verified and its row still matches the card's catalog facts ([Platform Shape](../architecture.md#platform-shape)). The manifest is `rules_support_manifest.jsonl` in the catalog seed directory. The image carries it beside the seed bundle, at `/app/catalog-seed/mtg/`, copied from `src/catalog-seed/mtg/`, and `pnpm verify` checks that copy with the rest of the seed. `web` reads it once while it starts, before it serves requests, and each `playtest-coverage` run reads it once; the worker and the other modes never read it. Each process that reads it logs one event: `1500` when it loaded, or `1501` (warning) with a reason when it did not.
+
+An unavailable manifest never stops `web` and never changes `/health/ready`. Until the next start, every card without a catalog blocker is unsupported with the reason `support_manifest_unavailable`: deck reports warn about those cards, every playtest table is blocked with `unsupported_card_capabilities`, and `pnpm playtest:coverage` reports them all as unsupported.
+
+| `1501` Reason | Cause | Remedy |
+| --- | --- | --- |
+| `manifest_missing` | The seed directory has no readable `rules_support_manifest.jsonl`: an image built without it, or a `Catalog:SeedDirectory` that names a directory without it. | Rebuild and start from a checkout that has the committed file (`pnpm start`), or remove the `Catalog:SeedDirectory` override. |
+| `manifest_malformed` | The file is not a well-formed `rules-support-manifest-v2` file: it was damaged, edited, or is an older format. | Restore the committed file (`git restore src/catalog-seed/mtg/rules_support_manifest.jsonl`), then rebuild and start. |
+| `manifest_version_mismatch` | The header names another parser version or grammar digest than the server's rules library: the manifest and the server came from different revisions. | Build the image from one clean revision. The rules tests keep the committed manifest in step with the code at every commit. |
+
+The server reads the manifest only at start, so a fix takes effect when `web` starts again, which ends every playtest session ([Playtest Sessions](#playtest-sessions)). Check that the new start logged `1500`. Never edit or regenerate the manifest to clear the warning: it changes only in a reviewed change that runs the regeneration in [Rules Library Tests](../development/development.md#rules-library-tests).
+
+With the manifest loaded, a card can still be unsupported for a reason of its own:
+
+- `capability_not_covered`: the manifest rates the card `not_supported`; the engine cannot play it yet.
+- `support_manifest_stale`: the card's catalog facts no longer match its row, because its text, parsed form, compile outcome, or lowered records changed. This usually follows a `pnpm catalog:sync` that brought newer Scryfall data than the committed seed. A change to legalities alone never makes a card stale.
+- `capability_not_assessed`: the manifest has no row for the card, such as a card newer than the committed seed.
+
+None of these is an operator fault. They clear when a reviewed change refreshes the seed and regenerates the manifest.
 
 ## Catalog Replacement And Collection Copies
 
@@ -287,7 +309,8 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1432` | `AuthorizationLoginRequired`: a `prompt=none` request got `login_required` |
 | `1433` | `AuthorizationResumed`: `/openid/authorize/continue` sent the browser back to its stored request |
 | `1434` | `AuthorizationRefused` (warning): an authorization request was refused. The local error page logs a fixed refusal (`request_too_large`, `repeated_parameter`, `continuation_missing`, `continuation_invalid`, or `continuation_expired`) or the OAuth error code, such as `invalid_request` for an unknown client or redirect URI; `invalid_max_age` is a malformed `max_age` returned to the client as `invalid_request` |
-| `1500`–`1599` | Catalog operations block. `1500`–`1519` are reserved and unused. |
+| `1500`–`1599` | Catalog operations block, in sub-blocks: catalog support (`1500`–`1509`), administrator actions (`1520`–`1549`), ingestion (`1550`–`1579`), and recurring work (`1580`–`1599`). `1510`–`1519` are reserved and unused. |
+| `1500`, `1501` | The rules support manifest, once in each process that reads it: loaded, with the format, parser version, and card and row counts (`1500`); or unavailable, with the reason `manifest_missing`, `manifest_malformed`, or `manifest_version_mismatch` and the header's parser version and grammar digest, each `none` when the file has no readable header (`1501`, warning) ([Rules Support Manifest](#rules-support-manifest)) |
 | `1520`–`1525` | Administrator actions on either transport or from `catalog-sync`: an import enqueued, rejected with its field names, or refused for its body (`1520`–`1522`); a pricing refresh enqueued or refused because the catalog is not ready (`1523`, `1524`); and the console loaded, with each section's degraded flag (`1525`) |
 | `1550`–`1565` | Catalog ingestion: a bulk file downloaded or reused from the cache, an import path refused, and a card source streamed (`1550`–`1553`); a seed refresh completed or failed, and the embedded symbology copy updated (`1554`–`1556`); an import started, skipped, a no-op, completed, or failed (`1557`–`1561`); a catalog write-lock wait that expired, an import, pricing refresh, or signal evaluation refused because the catalog shape is absent, incompatible, or unverified (no audit row is written), and the write lock acquired (`1562`–`1564`); and a failed `catalog-bootstrap` run (`1565`) |
 | `1580`–`1586` | Recurring catalog work: a pricing refresh completed, skipped, or failed (`1580`–`1582`); a signal decision (`1583`); a degraded console section (`1584`); stale audits failed by the console's stale scan (`1585`); and a stale scan that failed while the console still loaded (`1586`) |
@@ -316,7 +339,7 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1900` | Process failure, written to standard error |
 
 - Identity events (`1400`–`1420` and `1430`–`1434`) log under the `Grimoire.Server.Identity` category at information level unless marked as warnings; `1419` is written by `migrate` under its client step's own category. They never carry an email, token, code, cookie, key material, or request parameter apart from the validated client ID. The OpenID Connect handler's own log category is silenced, because its errors carry upstream exception text, and the `OpenIddict` and `Microsoft.IdentityModel` categories log only warnings and errors.
-- Catalog and job events carry, where they apply, the job id, kind, queue, attempt, audit id, counts, and elapsed time. They never carry job arguments or other payloads, file contents, a server-local path beyond its base name, set codes beyond the bounded signal summary, or connection details. Job events log under the `Grimoire.Server.Jobs` category.
+- Catalog and job events carry, where they apply, the job id, kind, queue, attempt, audit id, counts, and elapsed time. They never carry job arguments or other payloads, file contents, a server-local path beyond its base name, set codes beyond the bounded signal summary, or connection details. The support manifest events (in `src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.CatalogSupport.cs`) name the file only by its base name and carry no card data. Job events log under the `Grimoire.Server.Jobs` category.
 - Request events carry `traceId`, the route template, an outcome (`success`, `client_error`, `server_error`, or `cancelled`), `elapsedMs`, `catalogState`, and `collectionState`. A catalog read on either transport, refused or not, logs only this one event, with the catalog state it saw; nothing logs the search text, filter values, identifiers, or catalog payloads. A collection request records the collection state once its gate has been consulted, so a request refused for its credentials carries none.
 - Collection events never carry a card name, set code, collector number, note, card, print, or owner identifier, a submitted value, or a request body.
 - Deck events (in `src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.Decks.cs`) carry the trace identifier, a fixed outcome, the elapsed time, and otherwise only counts, flags, and tokens from closed sets. They never carry import text, a file name or its contents, a card, deck, or note text, an Oracle card, print, deck, or owner identifier, or a fingerprint.

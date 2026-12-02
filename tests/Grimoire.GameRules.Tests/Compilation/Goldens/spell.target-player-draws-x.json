@@ -1,0 +1,196 @@
+{
+  "rule": "spell.target-player-draws-x",
+  "cases": [
+    {
+      "source": "0cc6d683-366f-4ae4-be60-20ad9621fdaf",
+      "name": "Stroke of Genius",
+      "typeLine": "Instant",
+      "text": "Target player draws X cards.",
+      "expected": {
+        "node": {
+          "rule": "spell.target-player-draws-x",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 28
+          },
+          "slots": [
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "X",
+                  "start": 20,
+                  "end": 21
+                }
+              ],
+              "values": [
+                "X"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "draw_cards",
+              "amount": 0,
+              "amountIsX": true,
+              "recipient": "target_player",
+              "target": "player"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "9908e597-9470-4c13-8387-39431b380138",
+      "name": "Braingeyser",
+      "typeLine": "Sorcery",
+      "text": "Target player draws X cards.",
+      "expected": {
+        "node": {
+          "rule": "spell.target-player-draws-x",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 28
+          },
+          "slots": [
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "X",
+                  "start": 20,
+                  "end": 21
+                }
+              ],
+              "values": [
+                "X"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "draw_cards",
+              "amount": 0,
+              "amountIsX": true,
+              "recipient": "target_player",
+              "target": "player"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "579cbd92-797f-4cdf-91ed-fca7a523eae5",
+      "name": "Deep Analysis",
+      "typeLine": "Sorcery",
+      "text": "Target player draws two cards.",
+      "expected": {
+        "node": {
+          "rule": "spell.target-player-draws-x",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 30
+          },
+          "slots": [
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "two",
+                  "start": 20,
+                  "end": 23
+                }
+              ],
+              "values": [
+                "2"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "draw_cards",
+              "amount": 2,
+              "amountIsX": false,
+              "recipient": "target_player",
+              "target": "player"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "9728dec9-d482-4c7a-8cdc-44d010dc878d",
+      "name": "Ancestral Vision",
+      "typeLine": "Sorcery",
+      "text": "Target player draws three cards.",
+      "expected": {
+        "node": {
+          "rule": "spell.target-player-draws-x",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 32
+          },
+          "slots": [
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "three",
+                  "start": 20,
+                  "end": 25
+                }
+              ],
+              "values": [
+                "3"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "draw_cards",
+              "amount": 3,
+              "amountIsX": false,
+              "recipient": "target_player",
+              "target": "player"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Mind",
+      "typeLine": "Sorcery",
+      "text": "Target opponent draws X cards.",
+      "expected": "rejected"
+    }
+  ]
+}

@@ -1,0 +1,261 @@
+{
+  "rule": "spell.damage-any-target",
+  "cases": [
+    {
+      "source": "4457ed35-7c10-48c8-9776-456485fdf070",
+      "name": "Lightning Bolt",
+      "typeLine": "Instant",
+      "text": "Lightning Bolt deals 3 damage to any target.",
+      "expected": {
+        "node": {
+          "rule": "spell.damage-any-target",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 44
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "self",
+                  "text": "Lightning Bolt",
+                  "start": 0,
+                  "end": 14
+                }
+              ],
+              "values": [
+                "self"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "number",
+                  "text": "3",
+                  "start": 21,
+                  "end": 22
+                }
+              ],
+              "values": [
+                "3"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "target": "any_target",
+              "recipient": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "6eb9865e-513c-43c6-81e1-6ad000e9c48e",
+      "name": "Transporter Malfunction",
+      "typeLine": "Sorcery",
+      "text": "Transporter Malfunction deals 3 damage to any target.",
+      "expected": {
+        "node": {
+          "rule": "spell.damage-any-target",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 53
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "self",
+                  "text": "Transporter Malfunction",
+                  "start": 0,
+                  "end": 23
+                }
+              ],
+              "values": [
+                "self"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "number",
+                  "text": "3",
+                  "start": 30,
+                  "end": 31
+                }
+              ],
+              "values": [
+                "3"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "target": "any_target",
+              "recipient": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "286213a8-ae53-4f97-9f81-e13bed462d0a",
+      "name": "Gin'tak Charge",
+      "typeLine": "Sorcery",
+      "text": "Gin'tak Charge deals 2 damage to any target.",
+      "expected": {
+        "node": {
+          "rule": "spell.damage-any-target",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 44
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "self",
+                  "text": "Gin'tak Charge",
+                  "start": 0,
+                  "end": 14
+                }
+              ],
+              "values": [
+                "self"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "number",
+                  "text": "2",
+                  "start": 21,
+                  "end": 22
+                }
+              ],
+              "values": [
+                "2"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 2,
+              "target": "any_target",
+              "recipient": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Blaze",
+      "typeLine": "Sorcery",
+      "text": "Test Blaze deals X damage to any target.",
+      "expected": {
+        "node": {
+          "rule": "spell.damage-any-target",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 40
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "self",
+                  "text": "Test Blaze",
+                  "start": 0,
+                  "end": 10
+                }
+              ],
+              "values": [
+                "self"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "X",
+                  "start": 17,
+                  "end": 18
+                }
+              ],
+              "values": [
+                "X"
+              ]
+            }
+          ],
+          "lowerable": false,
+          "abilities": [],
+          "effects": [],
+          "notLowerableCapabilities": [
+            "cap.x-costs"
+          ]
+        },
+        "reasons": [
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 40
+            },
+            "capability": "cap.x-costs",
+            "detail": null
+          }
+        ]
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Shock",
+      "typeLine": "Instant",
+      "text": "Test Shock deals 2 damage to target creature.",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Pinger",
+      "typeLine": "Creature — Goblin",
+      "text": "Test Pinger deals 1 damage to any target.",
+      "expected": "rejected"
+    }
+  ]
+}

@@ -178,20 +178,45 @@
           "effects": []
         },
         "claimed": [],
-        "outcome": "partial",
-        "reasons": [
-          {
-            "code": "unmapped_span",
-            "face": 0,
-            "span": {
-              "start": 0,
-              "end": 16
-            },
-            "capability": null,
-            "detail": null
-          }
-        ],
-        "capability": null
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "6ad8011d-3471-4369-9d68-b264cc027487",
+          "name": "Sol Ring",
+          "supportStatus": "supported",
+          "typeLine": "Artifact",
+          "supertypes": [],
+          "cardTypes": [
+            "Artifact"
+          ],
+          "subtypes": [],
+          "manaCosts": [
+            "{1}"
+          ],
+          "colorIdentity": [],
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "C",
+                  "amount": 2,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "unsupportedReasons": []
+        }
       }
     },
     {

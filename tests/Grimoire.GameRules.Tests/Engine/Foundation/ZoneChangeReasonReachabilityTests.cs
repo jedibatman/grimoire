@@ -98,6 +98,11 @@ public sealed class ZoneChangeReasonReachabilityTests
             [new SeatCard { CardId = "niv", CommanderDesignationId = "p1:commander:0", Characteristics = TestCards.Creature(2, 2) }],
             static card => card with { Damage = 2 });
         yield return AssertSuccess(ApplyLegal(game.CheckStateBasedActions(), "p1", "choose_commander_zone:p1:battlefield:0:command"));
+
+        // Two copies of a legendary creature, one kept: legend rule.
+        var legend = TestCards.Card("legend", "Legend", TestCards.Creature(2, 2) with { Supertypes = ["Legendary"] });
+        game = WithBattlefield(ManaTestGames.MainPhase(seed: "seed-reason-legend"), "p1", [legend, legend]);
+        yield return AssertSuccess(ApplyLegal(game, "p1", "keep_legendary_permanent:p1:battlefield:0"));
     }
 
     /// <summary>A removal spell cast by p1 and resolved against p2's creature.</summary>

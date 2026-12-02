@@ -47,9 +47,8 @@
     {
       "oracleId": "4c0a0448-b9d6-43a0-8549-64066dac63f0",
       "name": "Talisman of Dominance",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "7a2484a9-04fd-41a0-8224-610c1c07ed10",
@@ -142,23 +141,20 @@
     {
       "oracleId": "14d2979d-5728-42d7-a027-0eb1f754655d",
       "name": "Talisman of Creativity",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "1d9aeaaa-66f6-41cb-9bac-162d6fd8662c",
       "name": "Talisman of Indulgence",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "00e35322-1a9a-41e3-9ce1-359c8eaa3bc7",
       "name": "Talisman of Progress",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "53f7c868-b03e-4fc2-8dcf-a75bbfa3272b",
@@ -254,9 +250,8 @@
     {
       "oracleId": "6c326439-5620-4ec6-a56a-fe9c3d5d2a46",
       "name": "Talisman of Conviction",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "2fda4fe7-8b0c-489c-a000-6d358e614e34",
@@ -340,9 +335,8 @@
     {
       "oracleId": "68954295-54e3-4303-a6bc-fc4547a4e3a3",
       "name": "Llanowar Elves",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "95560508-7ac9-4be9-8a3f-3c7d5b52807b",
@@ -680,9 +674,8 @@
     {
       "oracleId": "c97361b5-af16-4a7b-af85-a429dbaf4ad2",
       "name": "Mind Stone",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. The self-sacrifice cannot hit a commander."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "3d6fa57a-aa53-4b5c-b8af-a7612c823117",
@@ -714,11 +707,8 @@
     {
       "oracleId": "fec77e0a-433e-4d32-9260-e26a37f6ad23",
       "name": "Timeless Lotus",
-      "supported": false,
-      "requires": [
-        "cap.enters-tapped-permanents"
-      ],
-      "note": "Needs absent capabilities. Today's enters-tapped path applies to lands only."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "ee579a32-a048-4335-b966-231ba731cdea",
@@ -810,9 +800,8 @@
     {
       "oracleId": "42b8aa14-10bc-4bd6-88d9-4bb287eadd19",
       "name": "Talisman of Resilience",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "5674f6ae-ed5d-441e-a534-b5dd415165fd",
@@ -958,9 +947,8 @@
     {
       "oracleId": "8c34b089-aad1-476e-958a-3077bf1bbb51",
       "name": "Talisman of Curiosity",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "240e85d3-e495-4877-8609-4b4056c402f7",
@@ -1000,9 +988,8 @@
     {
       "oracleId": "069f6530-e65c-4d52-85f3-e0a2acd148c5",
       "name": "Avacyn's Pilgrim",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "c5229c17-b7be-4b05-b683-f2277edc4849",
@@ -1126,9 +1113,8 @@
     {
       "oracleId": "f2ccc9e8-8e92-4f8c-8728-8c748630e0dd",
       "name": "Talisman of Impulse",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "f9d3b046-0b95-4103-a630-4b3fb88bb60b",
@@ -1302,9 +1288,8 @@
     {
       "oracleId": "20347559-95a9-4689-bb79-c5bb3809b719",
       "name": "Elves of Deep Shadow",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "44503105-3e13-408d-a44f-37d503c61d72",
@@ -1413,9 +1398,8 @@
     {
       "oracleId": "0b67c4e2-f88b-4e01-85a1-9d5f5b8db13b",
       "name": "Commander's Sphere",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. The self-sacrifice cannot hit a commander."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "09cc8709-fe10-472a-b05c-e89f3523018d",
@@ -1813,9 +1797,8 @@
     {
       "oracleId": "df317532-7d36-40fd-938f-e972749c8792",
       "name": "Fyndhorn Elves",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "c8cbf0ec-ec98-4cb3-8068-60e92bbd740d",
@@ -2752,9 +2735,8 @@
     {
       "oracleId": "cd2c90ac-2b04-461c-92f3-939871b6b6a3",
       "name": "Sunken Hollow",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "f413a83d-a40d-434c-b20a-4c707c0527fa",
@@ -2765,9 +2747,8 @@
     {
       "oracleId": "63398c02-6fb1-481d-9d9f-81063532fbc0",
       "name": "Dragonskull Summit",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "d7faa3c8-46cf-46b2-bfa4-89000307cf18",
@@ -2778,9 +2759,8 @@
     {
       "oracleId": "dfac0258-e148-4d7d-8ded-fc2466d9caa6",
       "name": "Cinder Glade",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "7e5d9efe-48a9-434b-bb09-056e0e09cc9a",
@@ -2797,23 +2777,20 @@
     {
       "oracleId": "819fc966-434e-470f-91e9-a38df974ad17",
       "name": "Drowned Catacomb",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "390f1b56-264e-4336-83be-dc1fe79bfdcf",
       "name": "Smoldering Marsh",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "5330e24a-8568-446e-840a-594cd08bd1bc",
       "name": "Prairie Stream",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "c9fe1383-1331-4a58-a45a-3320250221a9",
@@ -2830,16 +2807,14 @@
     {
       "oracleId": "0fe16212-66c3-4e45-a641-7391e9b2e304",
       "name": "Shivan Reef",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "dcb7e046-f01b-497c-88e5-57794eb30ce5",
       "name": "Canopy Vista",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "27b047e3-0d41-45e2-98e9-9391d7923a1e",
@@ -2850,16 +2825,14 @@
     {
       "oracleId": "6bae00e8-06cf-4ac4-a1cc-757e454109fe",
       "name": "Ketria Triome",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Cycling is a hand-zone discard-self ability."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "9516c4c1-d72d-434f-97e1-6a862434a169",
       "name": "Rootbound Crag",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "c23e5b80-08d2-4e24-9908-fe2aa4f30f6f",
@@ -2870,9 +2843,8 @@
     {
       "oracleId": "2e69537c-c898-4e13-a72d-ce3957a90304",
       "name": "Jungle Shrine",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "32116127-cf96-4a1b-8896-a1ebc087b597",
@@ -2883,30 +2855,26 @@
     {
       "oracleId": "f9e7e855-1e3b-42d3-91b0-64ba8b5b8982",
       "name": "Opulent Palace",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "7d7cf15c-06b9-4062-a1eb-32614c458a3b",
       "name": "Arcane Sanctum",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "6b75b94e-83b7-457e-ac41-7ca90b5a59aa",
       "name": "Battlefield Forge",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "834b8f71-9a45-42ae-9e99-e749fa6fb45e",
       "name": "Mystic Monastery",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "33de01e9-ce5a-42d4-afcb-343cd54a6d80",
@@ -2917,23 +2885,20 @@
     {
       "oracleId": "4619de7e-3d6e-4c6b-8e6e-e24db324839d",
       "name": "Nomad Outpost",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "7190debf-708b-4f41-9714-0d0a5bd5a74e",
       "name": "Crumbling Necropolis",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present."
+      "supported": true,
+      "requires": []
     },
     {
       "oracleId": "fdd46004-eaba-4024-8687-39b23dc6a58c",
       "name": "Zagoth Triome",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Cycling is a hand-zone discard-self ability."
+      "supported": true,
+      "requires": []
     }
   ]
 }

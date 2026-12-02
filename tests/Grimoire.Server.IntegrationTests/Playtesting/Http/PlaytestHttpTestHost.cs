@@ -355,7 +355,7 @@ internal sealed class ScriptedPlaytestReadiness : IPlaytestReadiness
                 null,
                 0,
                 true,
-                PlaytestTableVersions.Capabilities,
+                table.Bundle.Capabilities!.Version,
                 0));
     }
 

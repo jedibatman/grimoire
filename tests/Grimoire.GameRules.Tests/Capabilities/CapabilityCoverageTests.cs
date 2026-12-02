@@ -134,16 +134,16 @@ public sealed class CapabilityCoverageTests
             Power = "2",
             Toughness = "2",
         });
-        var capability = CapabilityBundle.Build([snapshot], "test-v1", true, CapabilityTestSupport.BuiltAt).CardsByOracleId[snapshot.OracleCardId];
+        // The normalizer's starting state: nothing has granted the card a capability.
         var card = new CoverageCard
         {
             OracleCardId = snapshot.OracleCardId,
             Name = snapshot.Name,
-            SupportStatus = capability.SupportStatus,
+            SupportStatus = snapshot.SupportStatus,
             TypeLine = snapshot.TypeLine,
             CardTypes = snapshot.CardTypes,
             Subtypes = snapshot.Subtypes,
-            Reasons = capability.UnsupportedReasons,
+            Reasons = snapshot.UnsupportedReasons,
             Requirements = CapabilityClassifier.RequirementsFor(snapshot),
         };
 

@@ -64,7 +64,7 @@ public sealed class CatalogSeedReaderTests
         var cards = CatalogSeedReader.CommittedCommanderLegalCards;
 
         // The committed support manifest pins the count its regeneration saw.
-        Assert.Equal(SupportManifest.Parse(File.ReadAllText(SupportManifest.ManifestPath)).Header.Cards, cards.Length);
+        Assert.Equal(SupportManifestBuilder.Parse(File.ReadAllText(SupportManifestBuilder.SeedManifestPath)).Header.Cards, cards.Length);
     }
 
     /// <summary>The facts as JSON, with legalities in ordinal key order.</summary>

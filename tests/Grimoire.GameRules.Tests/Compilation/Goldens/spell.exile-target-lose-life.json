@@ -1,0 +1,117 @@
+{
+  "rule": "spell.exile-target-lose-life",
+  "cases": [
+    {
+      "source": "ad09b3c3-c8e7-481c-8c45-e7f234935117",
+      "name": "Anguished Unmaking",
+      "typeLine": "Instant",
+      "text": "Exile target nonland permanent. You lose 3 life.",
+      "expected": {
+        "node": {
+          "rule": "spell.exile-target-lose-life",
+          "kind": "spell",
+          "variant": 1,
+          "span": {
+            "start": 0,
+            "end": 48
+          },
+          "slots": [
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "number",
+                  "text": "3",
+                  "start": 41,
+                  "end": 42
+                }
+              ],
+              "values": [
+                "3"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "exile",
+              "target": "nonland_permanent",
+              "targetControllerGainsLife": null
+            },
+            {
+              "type": "lose_life",
+              "amount": 3,
+              "recipient": "controller"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Unmaking",
+      "typeLine": "Sorcery",
+      "text": "Exile target creature. You lose 2 life.",
+      "expected": {
+        "node": {
+          "rule": "spell.exile-target-lose-life",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 39
+          },
+          "slots": [
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "number",
+                  "text": "2",
+                  "start": 32,
+                  "end": 33
+                }
+              ],
+              "values": [
+                "2"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "exile",
+              "target": "creature",
+              "targetControllerGainsLife": null
+            },
+            {
+              "type": "lose_life",
+              "amount": 2,
+              "recipient": "controller"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Mending",
+      "typeLine": "Instant",
+      "text": "Exile target nonland permanent. You gain 3 life.",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Undoing",
+      "typeLine": "Instant",
+      "text": "Exile target permanent. You lose 3 life.",
+      "expected": "rejected"
+    }
+  ]
+}

@@ -1,0 +1,193 @@
+{
+  "rule": "activated.mana-land-count",
+  "cases": [
+    {
+      "source": "cfdd5dc6-593e-495a-8cfe-3a56b3c4c7df",
+      "name": "Temple of the False God",
+      "typeLine": "Land",
+      "text": "{T}: Add {C}{C}. Activate only if you control five or more lands.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana-land-count",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 65
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 0,
+                  "end": 3
+                }
+              ],
+              "values": [
+                "tap"
+              ]
+            },
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{C}",
+                  "start": 9,
+                  "end": 12
+                },
+                {
+                  "class": "symbol",
+                  "text": "{C}",
+                  "start": 12,
+                  "end": 15
+                }
+              ],
+              "values": [
+                "fixed",
+                "CC"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "five",
+                  "start": 46,
+                  "end": 50
+                }
+              ],
+              "values": [
+                "5"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "C",
+                  "amount": 2,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": {
+                "type": "controller_controls_lands",
+                "minLands": 5
+              },
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Monolith",
+      "typeLine": "Land",
+      "text": "{T}: Add {C}{C}. Activate only if you control X or more lands.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana-land-count",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 62
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 0,
+                  "end": 3
+                }
+              ],
+              "values": [
+                "tap"
+              ]
+            },
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{C}",
+                  "start": 9,
+                  "end": 12
+                },
+                {
+                  "class": "symbol",
+                  "text": "{C}",
+                  "start": 12,
+                  "end": 15
+                }
+              ],
+              "values": [
+                "fixed",
+                "CC"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "X",
+                  "start": 46,
+                  "end": 47
+                }
+              ],
+              "values": [
+                "X"
+              ]
+            }
+          ],
+          "lowerable": false,
+          "abilities": [],
+          "effects": [],
+          "notLowerableCapabilities": [
+            "cap.x-costs"
+          ]
+        },
+        "reasons": [
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 62
+            },
+            "capability": "cap.x-costs",
+            "detail": null
+          }
+        ]
+      }
+    },
+    {
+      "source": "8ea46945-d5ab-4209-b473-4769e7b8b962",
+      "name": "Shrine of the Forsaken Gods",
+      "typeLine": "Land",
+      "text": "{T}: Add {C}{C}. Spend this mana only to cast colorless spells. Activate only if you control seven or more lands.",
+      "expected": "rejected"
+    }
+  ]
+}

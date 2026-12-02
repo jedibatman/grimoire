@@ -1,0 +1,286 @@
+{
+  "rule": "characteristic.spell-card",
+  "cases": [
+    {
+      "source": "938b4e2c-88d9-4637-bc00-e228920c9a78",
+      "name": "Murder",
+      "typeLine": "Instant",
+      "manaCost": "{1}{B}{B}",
+      "power": null,
+      "toughness": null,
+      "text": "Destroy target creature.",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.spell-card",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "938b4e2c-88d9-4637-bc00-e228920c9a78",
+          "name": "Murder",
+          "supportStatus": "supported",
+          "typeLine": "Instant",
+          "supertypes": [],
+          "cardTypes": [
+            "Instant"
+          ],
+          "subtypes": [],
+          "manaCosts": [
+            "{1}{B}{B}"
+          ],
+          "colorIdentity": [],
+          "abilities": [],
+          "effects": [
+            {
+              "type": "destroy",
+              "target": "creature"
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "4457ed35-7c10-48c8-9776-456485fdf070",
+      "name": "Lightning Bolt",
+      "typeLine": "Instant",
+      "manaCost": "{R}",
+      "power": null,
+      "toughness": null,
+      "text": "Lightning Bolt deals 3 damage to any target.",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.spell-card",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "4457ed35-7c10-48c8-9776-456485fdf070",
+          "name": "Lightning Bolt",
+          "supportStatus": "supported",
+          "typeLine": "Instant",
+          "supertypes": [],
+          "cardTypes": [
+            "Instant"
+          ],
+          "subtypes": [],
+          "manaCosts": [
+            "{R}"
+          ],
+          "colorIdentity": [],
+          "abilities": [],
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "target": "any_target",
+              "recipient": null
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "cc187110-1148-4090-bbb8-e205694a39f5",
+      "name": "Counterspell",
+      "typeLine": "Instant",
+      "manaCost": "{U}{U}",
+      "power": null,
+      "toughness": null,
+      "text": "Counter target spell.",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.spell-card",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "cc187110-1148-4090-bbb8-e205694a39f5",
+          "name": "Counterspell",
+          "supportStatus": "supported",
+          "typeLine": "Instant",
+          "supertypes": [],
+          "cardTypes": [
+            "Instant"
+          ],
+          "subtypes": [],
+          "manaCosts": [
+            "{U}{U}"
+          ],
+          "colorIdentity": [],
+          "abilities": [],
+          "effects": [
+            {
+              "type": "counter_spell",
+              "target": "spell"
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "b17ea905-0696-4e58-b564-557e87236e27",
+      "name": "Fumigate",
+      "typeLine": "Sorcery",
+      "manaCost": "{3}{W}{W}",
+      "power": null,
+      "toughness": null,
+      "text": "Destroy all creatures. You gain 1 life for each creature destroyed this way.",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.spell-card",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "b17ea905-0696-4e58-b564-557e87236e27",
+          "name": "Fumigate",
+          "supportStatus": "supported",
+          "typeLine": "Sorcery",
+          "supertypes": [],
+          "cardTypes": [
+            "Sorcery"
+          ],
+          "subtypes": [],
+          "manaCosts": [
+            "{3}{W}{W}"
+          ],
+          "colorIdentity": [],
+          "abilities": [],
+          "effects": [
+            {
+              "type": "destroy_all_creatures",
+              "scope": "all_creatures",
+              "controllerLifeGainPerDestroyed": 1,
+              "regeneration": null
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "87a97c72-143d-48a8-a1c5-3c44aa8e5a86",
+      "name": "Sokka's Haiku",
+      "typeLine": "Instant — Lesson",
+      "manaCost": "{3}{U}{U}",
+      "power": null,
+      "toughness": null,
+      "text": "Counter target spell.\nDraw a card, then mill three cards.\nUntap target land.",
+      "keywords": [
+        "Mill"
+      ],
+      "expected": {
+        "application": {
+          "rule": "characteristic.spell-card",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "partial",
+        "reasons": [
+          {
+            "code": "keyword_facts_mismatch",
+            "face": 0,
+            "span": null,
+            "capability": null,
+            "detail": null
+          },
+          {
+            "code": "unmapped_span",
+            "face": 0,
+            "span": {
+              "start": 22,
+              "end": 57
+            },
+            "capability": null,
+            "detail": null
+          },
+          {
+            "code": "unmapped_span",
+            "face": 0,
+            "span": {
+              "start": 58,
+              "end": 76
+            },
+            "capability": null,
+            "detail": null
+          }
+        ],
+        "capability": null
+      }
+    },
+    {
+      "source": "0230de18-8d15-4cfa-9d42-7ccddd9f9570",
+      "name": "Supreme Verdict",
+      "typeLine": "Sorcery",
+      "manaCost": "{1}{W}{W}{U}",
+      "power": null,
+      "toughness": null,
+      "text": "This spell can't be countered.\nDestroy all creatures.",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.spell-card",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "partial",
+        "reasons": [
+          {
+            "code": "unmapped_span",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 30
+            },
+            "capability": null,
+            "detail": null
+          }
+        ],
+        "capability": null
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Instant",
+      "typeLine": "Instant",
+      "manaCost": "{U}",
+      "power": null,
+      "toughness": null,
+      "text": "",
+      "keywords": [],
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Bolt",
+      "typeLine": "Instant",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "Test Bolt deals 3 damage to any target.",
+      "keywords": [],
+      "expected": "rejected"
+    }
+  ]
+}

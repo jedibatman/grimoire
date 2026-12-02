@@ -56,9 +56,16 @@ public static partial class RulesEngine
             return RulesResult.Failure<GameState>(RulesErrorCodes.CommanderZoneChoicePending);
         }
 
+        // The legend-rule choice follows any command-zone choice (rule 704.5j).
+        if (!game.CommanderZoneChoicePending && action.Type != ActionTypes.KeepLegendaryPermanent && game.LegendRuleChoicePending)
+        {
+            return RulesResult.Failure<GameState>(RulesErrorCodes.LegendRuleChoicePending);
+        }
+
         return action.Type switch
         {
             ActionTypes.ChooseCommanderZone => game.ChooseCommanderZone(playerId, args),
+            ActionTypes.KeepLegendaryPermanent => game.ChooseLegendToKeep(playerId, args),
             ActionTypes.Draw => game.Draw(playerId),
             ActionTypes.CastSpell => game.CastSpell(playerId, args),
             ActionTypes.PlayLand => game.PlayLand(playerId, args),
@@ -180,4 +187,5 @@ internal static class ActionTypes
     public const string BottomHand = "bottom_hand";
     public const string PassPriority = "pass_priority";
     public const string ChooseCommanderZone = "choose_commander_zone";
+    public const string KeepLegendaryPermanent = "keep_legendary_permanent";
 }

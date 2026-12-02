@@ -1,0 +1,48 @@
+{
+  "rule": "spell.exile-creature-controller-gains-life",
+  "cases": [
+    {
+      "source": "b1544f21-7e98-461b-aed5-e748b0168c52",
+      "name": "Swords to Plowshares",
+      "typeLine": "Instant",
+      "text": "Exile target creature. Its controller gains life equal to its power.",
+      "expected": {
+        "node": {
+          "rule": "spell.exile-creature-controller-gains-life",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 68
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "exile",
+              "target": "creature",
+              "targetControllerGainsLife": "power"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Plowshares",
+      "typeLine": "Instant",
+      "text": "Exile target creature. Its controller loses life equal to its power.",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Pardon",
+      "typeLine": "Instant",
+      "text": "Exile target permanent. Its controller gains life equal to its power.",
+      "expected": "rejected"
+    }
+  ]
+}

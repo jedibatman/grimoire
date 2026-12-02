@@ -1,0 +1,132 @@
+{
+  "rule": "spell.destroy-all-creatures",
+  "cases": [
+    {
+      "source": "d057289d-5e28-43d5-8ff3-4a1bc723477d",
+      "name": "Day of Judgment",
+      "typeLine": "Sorcery",
+      "text": "Destroy all creatures.",
+      "expected": {
+        "node": {
+          "rule": "spell.destroy-all-creatures",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 22
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "destroy_all_creatures",
+              "scope": "all_creatures",
+              "controllerLifeGainPerDestroyed": null,
+              "regeneration": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "38ece0fa-2c94-4eae-b6ab-74b783862f3e",
+      "name": "Doomskar",
+      "typeLine": "Sorcery",
+      "text": "Destroy all creatures.",
+      "expected": {
+        "node": {
+          "rule": "spell.destroy-all-creatures",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 22
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "destroy_all_creatures",
+              "scope": "all_creatures",
+              "controllerLifeGainPerDestroyed": null,
+              "regeneration": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "0230de18-8d15-4cfa-9d42-7ccddd9f9570",
+      "name": "Supreme Verdict",
+      "typeLine": "Sorcery",
+      "text": "Destroy all creatures.",
+      "expected": {
+        "node": {
+          "rule": "spell.destroy-all-creatures",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 22
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "destroy_all_creatures",
+              "scope": "all_creatures",
+              "controllerLifeGainPerDestroyed": null,
+              "regeneration": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "a332e80a-dc51-4dc6-bc85-e114a1c6fdb8",
+      "name": "Vanquish the Horde",
+      "typeLine": "Sorcery",
+      "text": "Destroy all creatures.",
+      "expected": {
+        "node": {
+          "rule": "spell.destroy-all-creatures",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 22
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "destroy_all_creatures",
+              "scope": "all_creatures",
+              "controllerLifeGainPerDestroyed": null,
+              "regeneration": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Shatterstorm",
+      "typeLine": "Sorcery",
+      "text": "Destroy all artifacts.",
+      "expected": "rejected"
+    }
+  ]
+}

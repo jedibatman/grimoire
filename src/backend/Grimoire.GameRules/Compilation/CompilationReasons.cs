@@ -4,7 +4,7 @@ using Grimoire.GameRules.Canonical;
 namespace Grimoire.GameRules.Compilation;
 
 /// <summary>The closed set of reasons an Oracle-text compilation is Partial or Failed.</summary>
-internal static class CompilationReasons
+public static class CompilationReasons
 {
     /// <summary>The card's layout is not one the grammar compiles. Failed.</summary>
     public const string UnsupportedLayout = "unsupported_layout";

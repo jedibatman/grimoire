@@ -58,6 +58,12 @@ const analyticsDataFixture = join(repositoryRoot, 'tests', 'Fixtures', 'analytic
  */
 const playtestDecksSupplement = join(repositoryRoot, 'tests', 'Fixtures', 'playtest', 'playtest-decks.supplement.sql')
 const playtestImportDirectory = join(repositoryRoot, 'tests', 'Fixtures', 'playtest', 'e2e-ingest')
+/**
+ * The playtest web servers' seed directory: it holds only the support manifest generated from the
+ * Oracle cards those servers' fixtures load, so readiness grants the cards they serve. The server
+ * resolves a relative value against its content root, so this is absolute.
+ */
+const playtestSeedDirectory = join(repositoryRoot, 'tests', 'Fixtures', 'playtest', 'e2e-seed')
 const logsRoot = join(outputRoot, 'logs')
 const stateFile = join(outputRoot, 'stack.json')
 /** Cross-worker locks (`withLock` in fixtures.ts); `startStack` empties it before any test runs. */
@@ -726,7 +732,10 @@ function serverSettings(plan: ServerPlan, baseUrl: string, port: number, credent
   }
 }
 
-/** The web process's settings: the server's settings plus its mail preview, rate limits, and provider. */
+/**
+ * The web process's settings: the server's settings plus its mail preview, rate limits, provider,
+ * and, on the playtest servers, the fixture seed directory.
+ */
 function webSettings(plan: ServerPlan, settings: Record<string, string>): Record<string, string> {
   const web: Record<string, string> = {
     ...settings,
@@ -747,6 +756,9 @@ function webSettings(plan: ServerPlan, settings: Record<string, string>): Record
     web[`${provider}Authority`] = loopbackProvider.authority
     web[`${provider}ClientId`] = loopbackProvider.clientId
     web[`${provider}Label`] = loopbackProvider.label
+  }
+  if (plan.name === 'playtest' || plan.name === 'playtest-restart') {
+    web['Catalog__SeedDirectory'] = playtestSeedDirectory
   }
   return web
 }

@@ -6,16 +6,15 @@ namespace Grimoire.Server.Features.Decks.Internal.Validation;
 
 /// <summary>
 /// Commander validation on explicit inputs: a construction, the card facts of its Oracle cards,
-/// an optional banlist snapshot, and the Commander-ready flag. It reads nothing. Each card's
-/// snapshot comes from <see cref="CardSnapshotNormalizer"/> and the unsupported-card warnings
-/// from one <see cref="CapabilityBundle"/> built per report; the construction checks are the
+/// an optional banlist snapshot, and the Commander-ready flag. It reads nothing at call time:
+/// each card's snapshot comes from <see cref="CardSnapshotNormalizer"/>, and the unsupported-card
+/// warnings from one <see cref="CapabilityBundle"/> built per report through
+/// <see cref="ICardCapabilitySupport"/>, which holds the process's already-loaded support
+/// manifest. The report carries that bundle's digest version; the construction checks are the
 /// deck's own.
 /// </summary>
-internal sealed partial class DeckCommanderValidator(TimeProvider timeProvider)
+internal sealed partial class DeckCommanderValidator(TimeProvider timeProvider, ICardCapabilitySupport capabilitySupport)
 {
-    /// <summary>The capability bundle version every report is built with.</summary>
-    public const string CapabilityBundleVersion = "initial-capabilities-v1";
-
     /// <summary>
     /// Validates the construction. Card facts are matched to construction rows by parsing each
     /// fact's Oracle card identifier; facts for cards the construction does not hold are
@@ -32,11 +31,9 @@ internal sealed partial class DeckCommanderValidator(TimeProvider timeProvider)
         ArgumentNullException.ThrowIfNull(cardFacts);
 
         var cards = Cards(construction, cardFacts);
-        var bundle = CapabilityBundle.Build(
-            cards.Values.Select(static card => card.Snapshot),
-            CapabilityBundleVersion,
-            includeInitialCapabilities: true,
-            builtAt: timeProvider.GetUtcNow());
+        var bundle = capabilitySupport.Build(
+            [.. cards.Values.Select(static card => card.Facts)],
+            timeProvider.GetUtcNow());
         return new Run(construction, cards, banlistSnapshot, commanderReady, bundle).Report();
     }
 

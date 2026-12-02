@@ -119,10 +119,10 @@ public sealed class OracleCompilerTests
     public void RenderingWritesLiteralsAsWrittenSlotsAsPrintedAndCapitalizesTheFirstLetter()
     {
         var face = OracleNormalizer.Normalize("When Jace enters, draw two cards.", ["Jace"]);
-        var match = OracleMatcher.Match(OracleGrammar.Starter.Rule(OracleGrammar.SelfEntersDraw)!, face.Lines[0], new OracleMatchContext(OracleGrammar.Starter.Keywords, null))!;
+        var match = OracleMatcher.Match(OracleGrammar.Starter.Rule(OracleGrammar.SelfEntersDraw)!, face.Lines[0], new OracleMatchContext(OracleGrammar.Starter.Keywords))!;
         var land = OracleNormalizer.Normalize("{T}: Add {C}.", []);
         var mana = OracleGrammar.Starter.Rule(OracleGrammar.BasicLandMana)!;
-        var landMatch = OracleMatcher.Match(mana, land.Lines[0], new OracleMatchContext(OracleGrammar.Starter.Keywords, null))!;
+        var landMatch = OracleMatcher.Match(mana, land.Lines[0], new OracleMatchContext(OracleGrammar.Starter.Keywords))!;
 
         Assert.Equal("When Jace enters, draw two cards.", OracleMatcher.Render(match.Rule, match.Variant, match.Slots));
         Assert.Equal("{T}: Add {C}.", OracleMatcher.Render(mana, landMatch.Variant, landMatch.Slots));
@@ -132,18 +132,48 @@ public sealed class OracleCompilerTests
         Assert.False(OracleMatcher.RoundTrips(face.Lines[0], "When jace enters, draw two cards.", ["Jace"]));
     }
 
+    [Theory]
+    [InlineData("Enchantment — Aura", "When this Aura enters, draw a card.")]
+    [InlineData("Artifact — Vehicle", "When this Vehicle enters, draw a card.")]
+    [InlineData("Artifact — Spacecraft", "When this Spacecraft enters, draw a card.")]
+    [InlineData("Land", "When this land enters, draw a card.")]
+    [InlineData("Artifact Creature — Golem", "When this artifact enters, draw a card.")]
+    [InlineData("Artifact Creature — Golem", "When this creature enters, draw a card.")]
+    [InlineData("Instant", "When this spell enters, draw a card.")]
+    public void TheSelfSlotAcceptsThisAndAnyTypeOrSubtypeOnTheCardsOwnTypeLine(string typeLine, string text)
+    {
+        var node = Assert.Single(Assert.Single(OracleCompiler.Compile(Card("Test Card", typeLine, text)).Faces).Nodes);
+
+        Assert.Equal(OracleGrammar.SelfEntersDraw, node.Rule);
+        Assert.Equal("this", Assert.Single(node.Slots, static slot => slot.Slot == OracleSlotKind.Self).Values[0]);
+    }
+
+    [Theory]
+    [InlineData("Creature — Bear", "When this land enters, draw a card.")]
+    [InlineData("Artifact — Equipment", "When this Vehicle enters, draw a card.")]
+    [InlineData("Sorcery", "When this creature enters, draw a card.")]
+    [InlineData("Creature — Bear", "When this spell enters, draw a card.")]
+    [InlineData("Legendary Creature — Bear", "When this legendary enters, draw a card.")]
+    public void TheSelfSlotRefusesATypeTheCardLacks(string typeLine, string text)
+    {
+        var card = OracleCompiler.Compile(Card("Test Card", typeLine, text));
+
+        Assert.Empty(Assert.Single(card.Faces).Nodes);
+        Assert.Contains(card.Reasons, static reason => reason.Code == CompilationReasons.UnmappedSpan);
+    }
+
     [Fact]
     public void MalformedTextFailsWithNoTree()
     {
         var card = OracleCompiler.Compile(Card("Test Bear", "Creature — Bear", "Flying (unbalanced"));
         var lone = OracleCompiler.Compile(Card("Test Bear", "Creature — Bear", "Flying \uD800"));
-        var twoFaces = OracleCompiler.Compile(Card("Test Bear", "Creature — Bear", "") with
+        var oneFace = OracleCompiler.Compile(Card("Test Bear", "Creature — Bear", "") with
         {
-            CardFaces = [new CatalogCardFace { Name = "Up", OracleText = "Scry 2." }, new CatalogCardFace { Name = "Down", OracleText = "Flying (unbalanced" }],
+            CardFaces = [new CatalogCardFace { Name = "Test Bear", OracleText = "Flying (unbalanced" }],
         });
 
         Assert.Equal(CompilationOutcome.Failed, lone.Outcome);
-        Assert.Equal([new CompilationReason(CompilationReasons.MalformedText, 1, null, null, null)], twoFaces.Reasons);
+        Assert.Equal([new CompilationReason(CompilationReasons.MalformedText, 0, null, null, null)], oneFace.Reasons);
         Assert.Equal(CompilationOutcome.Failed, card.Outcome);
         Assert.Empty(card.Faces);
         Assert.Equal([new CompilationReason(CompilationReasons.MalformedText, 0, null, null, null)], card.Reasons);

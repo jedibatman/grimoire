@@ -37,6 +37,7 @@ internal sealed class DecksModule : IFeatureModule
         services.AddSingleton(new OwnedTable("public", "mtg_banlist_entries"));
         services.AddSingleton<IDecksAvailabilityGate, DecksAvailabilityGate>();
         services.AddSingleton<IDeckCommanderBanlistReader, DeckCommanderBanlistReader>();
+        services.AddSingleton<ICardCapabilitySupport, CardCapabilitySupport>();
         services.AddSingleton<DeckCommanderValidator>();
         services.AddSingleton<IDeckReportService, DeckReportService>();
         services.TryAddSingleton<IDeckConstructionFaults>(NoDeckConstructionFaults.Instance);

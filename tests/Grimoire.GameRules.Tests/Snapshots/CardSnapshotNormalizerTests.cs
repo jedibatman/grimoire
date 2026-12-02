@@ -1,17 +1,22 @@
 using Grimoire.GameRules.Capabilities;
+using Grimoire.GameRules.Compilation;
 using Grimoire.GameRules.Snapshots;
+using Grimoire.GameRules.Tests.Compilation;
 using Grimoire.GameRules.Tests.Support;
 using static Grimoire.GameRules.Tests.Capabilities.CapabilityTestSupport;
 
 namespace Grimoire.GameRules.Tests.Snapshots;
 
-/// <summary>Catalog facts normalize into engine-facing snapshots, and basic lands build supported capabilities.</summary>
+/// <summary>
+/// Catalog facts normalize into engine-facing snapshots, and a bundle compiled with a covered test
+/// manifest grants basic lands and keeps the snapshot's catalog blockers.
+/// </summary>
 public sealed class CardSnapshotNormalizerTests
 {
     [Fact]
     public void NormalizesABasicLandIntoASupportedSnapshotAndCapability()
     {
-        var snapshot = CardSnapshotNormalizer.Normalize(new CatalogCardFacts
+        var facts = new CatalogCardFacts
         {
             OracleCardId = "island",
             Name = "Island",
@@ -19,8 +24,9 @@ public sealed class CardSnapshotNormalizerTests
             PayloadTypeLine = "Basic Land — Island",
             Cmc = 0,
             ColorIdentity = [],
-        });
-        var bundle = CapabilityBundle.Build([snapshot], "test-v1", false, BuiltAt);
+        };
+        var snapshot = CardSnapshotNormalizer.Normalize(facts);
+        var bundle = CompiledTestCards.Compile(SupportTiers.Covered, facts);
         var capability = bundle.CardsByOracleId["island"];
 
         Assert.Equal("island", snapshot.OracleCardId);
@@ -50,15 +56,16 @@ public sealed class CardSnapshotNormalizerTests
     [InlineData("Snow-Covered Wastes", "Basic Snow Land", "C")]
     public void EveryBasicLandTapsForItsColor(string name, string typeLine, string color)
     {
-        var snapshot = CardSnapshotNormalizer.Normalize(new CatalogCardFacts
+        var facts = new CatalogCardFacts
         {
             OracleCardId = name,
             Name = name,
             PayloadName = name,
             PayloadTypeLine = typeLine,
             Cmc = 0,
-        });
-        var capability = CapabilityBundle.Build([snapshot], "test-v1", false, BuiltAt).CardsByOracleId[name];
+        };
+        var snapshot = CardSnapshotNormalizer.Normalize(facts);
+        var capability = CompiledTestCards.Compile(SupportTiers.Covered, facts).CardsByOracleId[name];
 
         Assert.True(snapshot.IsBasicLand);
         Assert.Equal([color], snapshot.ProducedManaColors);
@@ -88,7 +95,7 @@ public sealed class CardSnapshotNormalizerTests
     [Fact]
     public void MarksALegendaryCreatureCommanderEligibleButUnsupported()
     {
-        var snapshot = CardSnapshotNormalizer.Normalize(new CatalogCardFacts
+        var facts = new CatalogCardFacts
         {
             OracleCardId = "niv",
             Name = "Niv-Mizzet, Parun",
@@ -104,8 +111,9 @@ public sealed class CardSnapshotNormalizerTests
             Legalities = System.Collections.Immutable.ImmutableSortedDictionary.CreateRange(
                 StringComparer.Ordinal,
                 [KeyValuePair.Create("commander", "legal")]),
-        });
-        var bundle = CapabilityBundle.Build([snapshot], "test-v1", false, BuiltAt);
+        };
+        var snapshot = CardSnapshotNormalizer.Normalize(facts);
+        var bundle = CapabilityBundle.Compile([facts], SupportManifest.FromRows([]), CompiledTestCards.BuiltAt);
 
         Assert.True(snapshot.IsLegendary);
         Assert.True(snapshot.IsCreature);
@@ -122,6 +130,7 @@ public sealed class CardSnapshotNormalizerTests
         Assert.Contains("capability_not_authored", snapshot.UnsupportedReasons);
 
         Assert.Equal(SupportStatus.Unsupported, bundle.CardsByOracleId["niv"].SupportStatus);
+        Assert.Equal([CapabilityUnsupportedReasons.CapabilityNotAssessed], bundle.CardsByOracleId["niv"].UnsupportedReasons);
         Assert.Contains("niv", bundle.UnsupportedCardIds);
     }
 
@@ -203,8 +212,8 @@ public sealed class CardSnapshotNormalizerTests
 
         Assert.Equal(TestGames.Canonical(fromOmitted), TestGames.Canonical(fromNulls));
         Assert.Equal(
-            TestGames.Canonical(CapabilityBundle.Build([fromOmitted], "test-v1", true, BuiltAt)),
-            TestGames.Canonical(CapabilityBundle.Build([fromNulls], "test-v1", true, BuiltAt)));
+            TestGames.Canonical(CompiledTestCards.Compile(SupportTiers.Covered, omitted)),
+            TestGames.Canonical(CompiledTestCards.Compile(SupportTiers.Covered, nulls)));
     }
 
     [Fact]
@@ -228,7 +237,7 @@ public sealed class CardSnapshotNormalizerTests
     [Fact]
     public void KeepsUnknownBasicLandManaExplicit()
     {
-        var snapshot = CardSnapshotNormalizer.Normalize(new CatalogCardFacts
+        var facts = new CatalogCardFacts
         {
             OracleCardId = "lair",
             Name = "Lair",
@@ -236,8 +245,9 @@ public sealed class CardSnapshotNormalizerTests
             PayloadTypeLine = "Basic Land — Lair",
             Cmc = 0,
             ColorIdentity = [],
-        });
-        var bundle = CapabilityBundle.Build([snapshot], "test-v1", false, BuiltAt);
+        };
+        var snapshot = CardSnapshotNormalizer.Normalize(facts);
+        var bundle = CompiledTestCards.Compile(SupportTiers.Covered, facts);
         var capability = bundle.CardsByOracleId["lair"];
 
         Assert.True(snapshot.IsBasicLand);
@@ -245,7 +255,7 @@ public sealed class CardSnapshotNormalizerTests
         Assert.Equal(SupportStatus.Unsupported, snapshot.SupportStatus);
         Assert.Equal(["basic_land_mana_unknown"], snapshot.UnsupportedReasons);
         Assert.Equal(SupportStatus.Unsupported, capability.SupportStatus);
-        Assert.Contains("basic_land_mana_unknown", capability.UnsupportedReasons);
+        Assert.Equal(["basic_land_mana_unknown"], capability.UnsupportedReasons);
         Assert.Contains("lair", bundle.UnsupportedCardIds);
     }
 }

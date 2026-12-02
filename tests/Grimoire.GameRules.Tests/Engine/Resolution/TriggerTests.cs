@@ -33,7 +33,7 @@ public sealed class TriggerTests
     [Rule("121.1")]
     public void CapabilitiesDriveNoTargetSpellEffects()
     {
-        var bundle = CapabilityBundle(CapabilityTestSupport.Snapshot("divination", "Divination"));
+        var bundle = CapabilityBundle(Spell("divination", "Divination", "Sorcery", "{2}{U}", "Draw two cards."));
         var game = MainPhase("seed-capabilities", Seats(Copies("divination", 10)), bundle);
         Assert.Contains(game.Players["p1"].Zones.Hand[0].Characteristics.Effects, static effect => effect is DrawCardsEffect { Amount: 2 });
 

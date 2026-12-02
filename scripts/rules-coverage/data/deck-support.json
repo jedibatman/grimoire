@@ -1,5 +1,5 @@
 {
-  "capabilityVersion": "initial-capabilities-v1",
+  "capabilityVersion": "capabilities-e5fe46b9da47bcb865edc8129f13f366199b8a15db1660415bcd5825017d97dc",
   "cards": [
     {
       "name": "Kindred Discovery",
@@ -15,24 +15,12 @@
     {
       "name": "Talisman of Progress",
       "oracleId": "00e35322-1a9a-41e3-9ce1-359c8eaa3bc7",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Urborg Volcano",
       "oracleId": "018129dd-f578-4fc9-b6f8-b13ed0c75a8d",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "New Blood",
@@ -119,37 +107,17 @@
     {
       "name": "Sungrass Prairie",
       "oracleId": "0a28dff0-2bd6-4105-b73a-b6c4735833fd",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Idyllic Beachfront",
       "oracleId": "0aea7e5d-40d7-46c7-a8a6-479cb8061e49",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Commander's Sphere",
       "oracleId": "0b67c4e2-f88b-4e01-85a1-9d5f5b8db13b",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "card_draw",
-        "mana_ability",
-        "sacrifice"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Lingering Souls",
@@ -210,13 +178,7 @@
     {
       "name": "Dreamstone Hedron",
       "oracleId": "0e2575be-c596-4c8c-bf07-7941ca065721",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "sacrifice"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Festercreep",
@@ -546,14 +508,7 @@
     {
       "name": "Seaside Citadel",
       "oracleId": "2ae77795-6a80-498b-bf69-6fd612f601e4",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Circle of Power",
@@ -584,14 +539,7 @@
     {
       "name": "Jungle Shrine",
       "oracleId": "2e69537c-c898-4e13-a72d-ce3957a90304",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Forgotten Ancient",
@@ -661,14 +609,7 @@
     {
       "name": "Wayfarer's Bauble",
       "oracleId": "31f15274-301b-47c5-ba19-0ced04520878",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "sacrifice",
-        "search_library",
-        "shuffle_library"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Snuff Out",
@@ -752,14 +693,7 @@
     {
       "name": "Rakdos Guildgate",
       "oracleId": "361f534b-39d1-4421-b5a8-d3813c62f86d",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Rain of Thorns",
@@ -950,26 +884,12 @@
     {
       "name": "Port Town",
       "oracleId": "458d2b12-f578-4392-98d3-c3bc83f316c4",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Nomad Outpost",
       "oracleId": "4619de7e-3d6e-4c6b-8e6e-e24db324839d",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Ancient Excavation",
@@ -996,13 +916,7 @@
     {
       "name": "Darkwater Catacombs",
       "oracleId": "4869a530-757f-4364-8d8e-4dc8001f433c",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Farseek",
@@ -1040,12 +954,7 @@
     {
       "name": "Talisman of Dominance",
       "oracleId": "4c0a0448-b9d6-43a0-8549-64066dac63f0",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Grip of Phyresis",
@@ -1126,26 +1035,12 @@
     {
       "name": "Prairie Stream",
       "oracleId": "5330e24a-8568-446e-840a-594cd08bd1bc",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Sandsteppe Citadel",
       "oracleId": "544dbabd-cbfc-40da-a5ba-2fea9cddb453",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Krile Baldesion",
@@ -1214,14 +1109,7 @@
     {
       "name": "Orzhov Guildgate",
       "oracleId": "57b37df5-fee4-4720-931f-f0cb0a8b338c",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Champions from Beyond",
@@ -1579,14 +1467,7 @@
     {
       "name": "Crumbling Necropolis",
       "oracleId": "7190debf-708b-4f41-9714-0d0a5bd5a74e",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Deathbringer Regent",
@@ -1624,14 +1505,7 @@
     {
       "name": "Boros Guildgate",
       "oracleId": "73c423b7-cab8-4e69-8070-9edbf96a6c2c",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Dancer's Chakrams",
@@ -1649,13 +1523,7 @@
     {
       "name": "Skycloud Expanse",
       "oracleId": "76f335d0-7f71-4b1a-b60d-73de954cbe2c",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Transpose",
@@ -1706,14 +1574,7 @@
     {
       "name": "Arcane Sanctum",
       "oracleId": "7d7cf15c-06b9-4062-a1eb-32614c458a3b",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Isolated Chapel",
@@ -1756,14 +1617,7 @@
     {
       "name": "Drowned Catacomb",
       "oracleId": "819fc966-434e-470f-91e9-a38df974ad17",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Archmage Emeritus",
@@ -1778,34 +1632,17 @@
     {
       "name": "Mystic Monastery",
       "oracleId": "834b8f71-9a45-42ae-9e99-e749fa6fb45e",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Ambition's Cost",
       "oracleId": "84de4fec-2f38-4293-93d3-b3882c5aac14",
-      "requirementCodes": [
-        "capability_not_authored",
-        "life_gain_loss"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Underground River",
       "oracleId": "857febd9-cdd7-4f8e-a852-d88084b0cfbc",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Broodmate Dragon",
@@ -1936,14 +1773,7 @@
     {
       "name": "Stone Quarry",
       "oracleId": "90bccf66-58ec-445d-ac96-c6013054a1b4",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Sangromancer",
@@ -1996,14 +1826,7 @@
     {
       "name": "Forsaken Sanctuary",
       "oracleId": "941b0dd1-0df2-48ee-8829-615e9c3177a7",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Intet, the Dreamer",
@@ -2223,14 +2046,7 @@
     {
       "name": "Savage Lands",
       "oracleId": "a3292406-3f49-42d6-a547-e43dd5797f84",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Mountain",
@@ -2268,14 +2084,7 @@
     {
       "name": "Evolving Wilds",
       "oracleId": "a75445d3-1303-4bb5-89ad-26ea93fecd48",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "sacrifice",
-        "search_library",
-        "shuffle_library"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Butcher of Malakir",
@@ -2467,13 +2276,7 @@
     {
       "name": "Worn Powerstone",
       "oracleId": "b166b670-febc-4821-855e-f8d465644c03",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Silumgar, the Drifting Death",
@@ -2664,14 +2467,7 @@
     {
       "name": "Contaminated Aquifer",
       "oracleId": "c27b771d-b5ec-459a-a101-f078cb8d0184",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Eye of Nidhogg",
@@ -2816,14 +2612,7 @@
     {
       "name": "Sunken Hollow",
       "oracleId": "cd2c90ac-2b04-461c-92f3-939871b6b6a3",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Temple of the False God",
@@ -2872,14 +2661,7 @@
     {
       "name": "Choked Estuary",
       "oracleId": "d473b507-8c33-4118-bc10-b0a268776074",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Hellkite Charger",
@@ -3006,14 +2788,7 @@
     {
       "name": "Frontier Bivouac",
       "oracleId": "e4cf6c2f-0f1e-4980-9ef9-e4eabcae42a9",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Ghave, Guru of Spores",
@@ -3031,13 +2806,7 @@
     {
       "name": "Sunken Ruins",
       "oracleId": "e6415ffb-8b7a-41c3-bedf-0d4112b7b795",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Propaganda",
@@ -3145,14 +2914,7 @@
     {
       "name": "Cinder Barrens",
       "oracleId": "f155a05f-9f5e-4875-a407-103b85ce30ee",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Crosis, the Purger",
@@ -3244,14 +3006,7 @@
     {
       "name": "Opulent Palace",
       "oracleId": "f9e7e855-1e3b-42d3-91b0-64ba8b5b8982",
-      "requirementCodes": [
-        "activated_ability",
-        "capability_not_authored",
-        "mana_ability",
-        "nonbasic_mana_source",
-        "replacement_or_prevention"
-      ],
-      "status": "unsupported"
+      "status": "supported"
     },
     {
       "name": "Mortify",
@@ -3317,5 +3072,5 @@
       "status": "unsupported"
     }
   ],
-  "coverageSha256": "237c0a8ded483e250e91f3e8fe580fe1a85804f4c21d3c1bbe60304b5a37b1d3"
+  "coverageSha256": "92d86826abbdffa0c47e920425f709adababe481a199ea3d6fafa9ccb5a7431d"
 }

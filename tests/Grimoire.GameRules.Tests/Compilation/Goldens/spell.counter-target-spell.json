@@ -1,0 +1,124 @@
+{
+  "rule": "spell.counter-target-spell",
+  "cases": [
+    {
+      "source": "cc187110-1148-4090-bbb8-e205694a39f5",
+      "name": "Counterspell",
+      "typeLine": "Instant",
+      "text": "Counter target spell.",
+      "expected": {
+        "node": {
+          "rule": "spell.counter-target-spell",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 21
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "counter_spell",
+              "target": "spell"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "99eff6e9-5911-4f89-bad1-0888067a7783",
+      "name": "Dismissive Denial",
+      "typeLine": "Instant",
+      "text": "Counter target spell.",
+      "expected": {
+        "node": {
+          "rule": "spell.counter-target-spell",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 21
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "counter_spell",
+              "target": "spell"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "431b2e52-1290-47b1-920d-2c1817553d96",
+      "name": "Out of Bounds",
+      "typeLine": "Instant",
+      "text": "Counter target spell.",
+      "expected": {
+        "node": {
+          "rule": "spell.counter-target-spell",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 21
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "counter_spell",
+              "target": "spell"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "873694c0-c100-4d24-a74f-1ab26442dd18",
+      "name": "Brush Off",
+      "typeLine": "Instant",
+      "text": "Counter target spell.",
+      "expected": {
+        "node": {
+          "rule": "spell.counter-target-spell",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 21
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "counter_spell",
+              "target": "spell"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Negate",
+      "typeLine": "Instant",
+      "text": "Counter target creature spell.",
+      "expected": "rejected"
+    }
+  ]
+}

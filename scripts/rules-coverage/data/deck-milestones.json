@@ -3,7 +3,7 @@
     {
       "cost": 232,
       "cumulativePoints": 232,
-      "cumulativeStaples": 189,
+      "cumulativeStaples": 190,
       "deckId": 4,
       "members": [
         "cap.ability-granting",
@@ -63,7 +63,7 @@
     {
       "cost": 59,
       "cumulativePoints": 291,
-      "cumulativeStaples": 253,
+      "cumulativeStaples": 254,
       "deckId": 3,
       "members": [
         "cap.attack-requirements",
@@ -89,12 +89,11 @@
       ]
     },
     {
-      "cost": 24,
-      "cumulativePoints": 315,
+      "cost": 23,
+      "cumulativePoints": 314,
       "cumulativeStaples": 257,
       "deckId": 2,
       "members": [
-        "cap.enters-tapped-permanents",
         "cap.face-down-exile",
         "cap.life-change-locks",
         "cap.phasing",
@@ -106,7 +105,7 @@
     },
     {
       "cost": 23,
-      "cumulativePoints": 338,
+      "cumulativePoints": 337,
       "cumulativeStaples": 269,
       "deckId": 1,
       "members": [
@@ -159,7 +158,6 @@
         "cap.library-placement",
         "cap.life-gain-and-loss-effects",
         "cap.lifelink",
-        "cap.mana-cost-symbols",
         "cap.mana-payment-substitutes",
         "cap.menace",
         "cap.modal-spells",
@@ -191,15 +189,15 @@
         "cap.until-end-of-turn-effects",
         "cap.x-costs"
       ],
-      "blocked": 61,
-      "capabilityReady": 14,
-      "cardsToAuthor": 75,
+      "blocked": 60,
+      "capabilityReady": 0,
+      "cardsToAuthor": 60,
       "commander": "Y'shtola, Night's Blessed",
       "deckId": 1,
       "distinctCards": 92,
       "name": "Scions & Spellcraft (FINAL FANTASY XIV)",
-      "pointsToPlayable": 276,
-      "supportedToday": 17
+      "pointsToPlayable": 273,
+      "supportedToday": 32
     },
     {
       "absentClosure": [
@@ -222,7 +220,6 @@
         "cap.delayed-triggers",
         "cap.discard-effects",
         "cap.edicts",
-        "cap.enters-tapped-permanents",
         "cap.equipment",
         "cap.face-down-exile",
         "cap.first-and-double-strike",
@@ -270,15 +267,15 @@
         "cap.until-end-of-turn-effects",
         "cap.x-costs"
       ],
-      "blocked": 67,
-      "capabilityReady": 10,
-      "cardsToAuthor": 77,
+      "blocked": 66,
+      "capabilityReady": 0,
+      "cardsToAuthor": 66,
       "commander": "Edgar Markov",
       "deckId": 2,
       "distinctCards": 88,
       "name": "Vampiric Bloodlust",
-      "pointsToPlayable": 268,
-      "supportedToday": 11
+      "pointsToPlayable": 267,
+      "supportedToday": 22
     },
     {
       "absentClosure": [
@@ -341,14 +338,14 @@
         "cap.x-costs"
       ],
       "blocked": 65,
-      "capabilityReady": 15,
-      "cardsToAuthor": 80,
+      "capabilityReady": 2,
+      "cardsToAuthor": 67,
       "commander": "The Ur-Dragon",
       "deckId": 3,
       "distinctCards": 87,
       "name": "Draconic Domination",
       "pointsToPlayable": 241,
-      "supportedToday": 7
+      "supportedToday": 20
     },
     {
       "absentClosure": [
@@ -406,31 +403,31 @@
         "cap.x-costs"
       ],
       "blocked": 59,
-      "capabilityReady": 11,
-      "cardsToAuthor": 70,
+      "capabilityReady": 2,
+      "cardsToAuthor": 61,
       "commander": "Atraxa, Praetors' Voice",
       "deckId": 4,
       "distinctCards": 83,
       "name": "Breed Lethality",
       "pointsToPlayable": 232,
-      "supportedToday": 13
+      "supportedToday": 22
     }
   ],
   "inputs": {
-    "capabilityTaxonomySha256": "df03af1cd3624b3e2242b22bf9bc867e6ba0a94ccb3bd2239e1aed5e4b373a50",
-    "deckCapabilityMapSha256": "8e72232367e14d03169c30c82fea9993b13bccb8026ef5d3d3912ec8e0684afb",
-    "deckSupportSha256": "04773180ca757f81a21c52c599b3a6faf664f693b50714bf85a40b57eb7e214b",
+    "capabilityTaxonomySha256": "3dd6a52051e0183da378d04ce4d5c738ba709906723bb8bc9b44e7df5754cf99",
+    "deckCapabilityMapSha256": "cdee3546040df1a22cfd173362450a856a67acc3713c7e6f5526ea3e2c0320fa",
+    "deckSupportSha256": "8e1907644e1437a790526fb76ccec9d60a41d5bdb69fff884d2cb815e3ee9cf0",
     "milestoneDecksSha256": "ff5aae91e48a4c2baacb9b123059579ef8106e76e15670259e363a32a7b5f75e",
-    "stapleCapabilityMapSha256": "4527d567e1821811267e4261ec17c9e1b8c199d03783d9d78d7495eeaffff46d"
+    "stapleCapabilityMapSha256": "f160be295106d67fe7a3939e15fab5d998c5ac95eb4f0009341ab6779561cd0c"
   },
   "stapleOrder": {
-    "d7Steps": 57,
+    "d7Steps": 56,
     "deckOnlySteps": [
       {
         "cost": 3,
         "cumulativeCost": 3,
-        "cumulativeGain": 266,
-        "cumulativeStaples": 266,
+        "cumulativeGain": 229,
+        "cumulativeStaples": 229,
         "gain": 5,
         "members": [
           "cap.player-auras"
@@ -447,8 +444,8 @@
       {
         "cost": 2,
         "cumulativeCost": 5,
-        "cumulativeGain": 268,
-        "cumulativeStaples": 268,
+        "cumulativeGain": 231,
+        "cumulativeStaples": 231,
         "gain": 2,
         "members": [
           "cap.face-down-exile"
@@ -462,8 +459,8 @@
       {
         "cost": 3,
         "cumulativeCost": 8,
-        "cumulativeGain": 271,
-        "cumulativeStaples": 271,
+        "cumulativeGain": 234,
+        "cumulativeStaples": 234,
         "gain": 3,
         "members": [
           "cap.mana-payment-substitutes"
@@ -478,8 +475,8 @@
       {
         "cost": 3,
         "cumulativeCost": 11,
-        "cumulativeGain": 273,
-        "cumulativeStaples": 273,
+        "cumulativeGain": 236,
+        "cumulativeStaples": 236,
         "gain": 2,
         "members": [
           "cap.mana-spent-records"
@@ -493,8 +490,8 @@
       {
         "cost": 5,
         "cumulativeCost": 16,
-        "cumulativeGain": 276,
-        "cumulativeStaples": 276,
+        "cumulativeGain": 239,
+        "cumulativeStaples": 239,
         "gain": 3,
         "members": [
           "cap.split-and-adventure-cards"
@@ -509,8 +506,8 @@
       {
         "cost": 2,
         "cumulativeCost": 18,
-        "cumulativeGain": 277,
-        "cumulativeStaples": 277,
+        "cumulativeGain": 240,
+        "cumulativeStaples": 240,
         "gain": 1,
         "members": [
           "cap.mana-retention"
@@ -523,8 +520,8 @@
       {
         "cost": 2,
         "cumulativeCost": 20,
-        "cumulativeGain": 278,
-        "cumulativeStaples": 278,
+        "cumulativeGain": 241,
+        "cumulativeStaples": 241,
         "gain": 1,
         "members": [
           "cap.remove-from-combat"
@@ -537,8 +534,8 @@
       {
         "cost": 2,
         "cumulativeCost": 22,
-        "cumulativeGain": 279,
-        "cumulativeStaples": 279,
+        "cumulativeGain": 242,
+        "cumulativeStaples": 242,
         "gain": 1,
         "members": [
           "cap.regeneration"
@@ -551,8 +548,8 @@
       {
         "cost": 3,
         "cumulativeCost": 25,
-        "cumulativeGain": 280,
-        "cumulativeStaples": 280,
+        "cumulativeGain": 243,
+        "cumulativeStaples": 243,
         "gain": 1,
         "members": [
           "cap.block-multiple-attackers"
@@ -565,8 +562,8 @@
       {
         "cost": 3,
         "cumulativeCost": 28,
-        "cumulativeGain": 281,
-        "cumulativeStaples": 281,
+        "cumulativeGain": 244,
+        "cumulativeStaples": 244,
         "gain": 1,
         "members": [
           "cap.exile-until-source-leaves"
@@ -579,8 +576,8 @@
       {
         "cost": 5,
         "cumulativeCost": 33,
-        "cumulativeGain": 282,
-        "cumulativeStaples": 282,
+        "cumulativeGain": 245,
+        "cumulativeStaples": 245,
         "gain": 1,
         "members": [
           "cap.text-changing"
@@ -593,39 +590,39 @@
     ],
     "decks": [
       {
-        "cardsToAuthor": 75,
-        "completingStep": 67,
+        "cardsToAuthor": 60,
+        "completingStep": 66,
         "completingStepSource": "deck-only",
-        "cumulativePoints": 392,
+        "cumulativePoints": 391,
         "cumulativeStaples": 300,
         "deckId": 1
       },
       {
-        "cardsToAuthor": 77,
-        "completingStep": 68,
+        "cardsToAuthor": 66,
+        "completingStep": 67,
         "completingStepSource": "deck-only",
-        "cumulativePoints": 397,
+        "cumulativePoints": 396,
         "cumulativeStaples": 300,
         "deckId": 2
       },
       {
-        "cardsToAuthor": 80,
-        "completingStep": 63,
+        "cardsToAuthor": 67,
+        "completingStep": 62,
         "completingStepSource": "deck-only",
-        "cumulativePoints": 382,
+        "cumulativePoints": 381,
         "cumulativeStaples": 300,
         "deckId": 3
       },
       {
-        "cardsToAuthor": 70,
-        "completingStep": 66,
+        "cardsToAuthor": 61,
+        "completingStep": 65,
         "completingStepSource": "deck-only",
-        "cumulativePoints": 389,
+        "cumulativePoints": 388,
         "cumulativeStaples": 300,
         "deckId": 4
       }
     ],
     "unreachableDeckCards": []
   },
-  "staplesSupportedToday": 46
+  "staplesSupportedToday": 79
 }

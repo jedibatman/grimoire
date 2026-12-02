@@ -1,0 +1,1886 @@
+{
+  "rule": "activated.mana",
+  "cases": [
+    {
+      "source": "6ad8011d-3471-4369-9d68-b264cc027487",
+      "name": "Sol Ring",
+      "typeLine": "Artifact",
+      "text": "{T}: Add {C}{C}.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 16
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 0,
+                  "end": 3
+                }
+              ],
+              "values": [
+                "tap"
+              ]
+            },
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{C}",
+                  "start": 9,
+                  "end": 12
+                },
+                {
+                  "class": "symbol",
+                  "text": "{C}",
+                  "start": 12,
+                  "end": 15
+                }
+              ],
+              "values": [
+                "fixed",
+                "CC"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "C",
+                  "amount": 2,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "e018773f-95b3-49a3-9674-6f04ddef2092",
+      "name": "Azorius Signet",
+      "typeLine": "Artifact",
+      "text": "{1}, {T}: Add {W}{U}.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 21
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{1}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 5,
+                  "end": 8
+                }
+              ],
+              "values": [
+                "mana:{1}",
+                "tap"
+              ]
+            },
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{W}",
+                  "start": 14,
+                  "end": 17
+                },
+                {
+                  "class": "symbol",
+                  "text": "{U}",
+                  "start": 17,
+                  "end": 20
+                }
+              ],
+              "values": [
+                "fixed",
+                "WU"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 1
+                },
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "W",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                },
+                {
+                  "color": "U",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "0895c9b7-ae7d-4bb3-af17-3b75deb50a25",
+      "name": "Command Tower",
+      "typeLine": "Land",
+      "text": "{T}: Add one mana of any color in your commander's color identity.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 66
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 0,
+                  "end": 3
+                }
+              ],
+              "values": [
+                "tap"
+              ]
+            },
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "one",
+                  "start": 9,
+                  "end": 12
+                },
+                {
+                  "class": "word",
+                  "text": "mana",
+                  "start": 13,
+                  "end": 17
+                },
+                {
+                  "class": "word",
+                  "text": "of",
+                  "start": 18,
+                  "end": 20
+                },
+                {
+                  "class": "word",
+                  "text": "any",
+                  "start": 21,
+                  "end": 24
+                },
+                {
+                  "class": "word",
+                  "text": "color",
+                  "start": 25,
+                  "end": 30
+                },
+                {
+                  "class": "word",
+                  "text": "in",
+                  "start": 31,
+                  "end": 33
+                },
+                {
+                  "class": "word",
+                  "text": "your",
+                  "start": 34,
+                  "end": 38
+                },
+                {
+                  "class": "word",
+                  "text": "commander's",
+                  "start": 39,
+                  "end": 50
+                },
+                {
+                  "class": "word",
+                  "text": "color",
+                  "start": 51,
+                  "end": 56
+                },
+                {
+                  "class": "word",
+                  "text": "identity",
+                  "start": 57,
+                  "end": 65
+                }
+              ],
+              "values": [
+                "commander_identity_choice"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "commander_identity_choice",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "27b047e3-0d41-45e2-98e9-9391d7923a1e",
+      "name": "Exotic Orchard",
+      "typeLine": "Land",
+      "text": "{T}: Add one mana of any color that a land an opponent controls could produce.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 78
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 0,
+                  "end": 3
+                }
+              ],
+              "values": [
+                "tap"
+              ]
+            },
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "one",
+                  "start": 9,
+                  "end": 12
+                },
+                {
+                  "class": "word",
+                  "text": "mana",
+                  "start": 13,
+                  "end": 17
+                },
+                {
+                  "class": "word",
+                  "text": "of",
+                  "start": 18,
+                  "end": 20
+                },
+                {
+                  "class": "word",
+                  "text": "any",
+                  "start": 21,
+                  "end": 24
+                },
+                {
+                  "class": "word",
+                  "text": "color",
+                  "start": 25,
+                  "end": 30
+                },
+                {
+                  "class": "word",
+                  "text": "that",
+                  "start": 31,
+                  "end": 35
+                },
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 36,
+                  "end": 37
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 38,
+                  "end": 42
+                },
+                {
+                  "class": "word",
+                  "text": "an",
+                  "start": 43,
+                  "end": 45
+                },
+                {
+                  "class": "word",
+                  "text": "opponent",
+                  "start": 46,
+                  "end": 54
+                },
+                {
+                  "class": "word",
+                  "text": "controls",
+                  "start": 55,
+                  "end": 63
+                },
+                {
+                  "class": "word",
+                  "text": "could",
+                  "start": 64,
+                  "end": 69
+                },
+                {
+                  "class": "word",
+                  "text": "produce",
+                  "start": 70,
+                  "end": 77
+                }
+              ],
+              "values": [
+                "opponent_land_choice"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "opponent_land_choice",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "f1603384-4361-49c9-98aa-7785fc3504c4",
+      "name": "Cascade Bluffs",
+      "typeLine": "Land",
+      "text": "{U/R}, {T}: Add {U}{U}, {U}{R}, or {R}{R}.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 42
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{U/R}",
+                  "start": 0,
+                  "end": 5
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 5,
+                  "end": 6
+                },
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 7,
+                  "end": 10
+                }
+              ],
+              "values": [
+                "mana:{U/R}",
+                "tap"
+              ]
+            },
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{U}",
+                  "start": 16,
+                  "end": 19
+                },
+                {
+                  "class": "symbol",
+                  "text": "{U}",
+                  "start": 19,
+                  "end": 22
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 22,
+                  "end": 23
+                },
+                {
+                  "class": "symbol",
+                  "text": "{U}",
+                  "start": 24,
+                  "end": 27
+                },
+                {
+                  "class": "symbol",
+                  "text": "{R}",
+                  "start": 27,
+                  "end": 30
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 30,
+                  "end": 31
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 32,
+                  "end": 34
+                },
+                {
+                  "class": "symbol",
+                  "text": "{R}",
+                  "start": 35,
+                  "end": 38
+                },
+                {
+                  "class": "symbol",
+                  "text": "{R}",
+                  "start": 38,
+                  "end": 41
+                }
+              ],
+              "values": [
+                "choice",
+                "UU",
+                "UR",
+                "RR"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": {
+                  "white": 0,
+                  "blue": 1,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 0
+                },
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "U",
+                  "amount": 2,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            },
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": {
+                  "white": 0,
+                  "blue": 1,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 0
+                },
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "R",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                },
+                {
+                  "color": "U",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            },
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": {
+                  "white": 0,
+                  "blue": 1,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 0
+                },
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "R",
+                  "amount": 2,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            },
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 1,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 0
+                },
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "U",
+                  "amount": 2,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            },
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 1,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 0
+                },
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "R",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                },
+                {
+                  "color": "U",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            },
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 1,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 0
+                },
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "R",
+                  "amount": 2,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "68954295-54e3-4303-a6bc-fc4547a4e3a3",
+      "name": "Llanowar Elves",
+      "typeLine": "Creature — Elf Druid",
+      "text": "{T}: Add {G}.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 13
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 0,
+                  "end": 3
+                }
+              ],
+              "values": [
+                "tap"
+              ]
+            },
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{G}",
+                  "start": 9,
+                  "end": 12
+                }
+              ],
+              "values": [
+                "fixed",
+                "G"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "G",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "402ec768-76fb-474e-ae74-babc90d833c4",
+      "name": "Sunpetal Grove",
+      "typeLine": "Land",
+      "text": "{T}: Add {G} or {W}.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 20
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 0,
+                  "end": 3
+                }
+              ],
+              "values": [
+                "tap"
+              ]
+            },
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{G}",
+                  "start": 9,
+                  "end": 12
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 13,
+                  "end": 15
+                },
+                {
+                  "class": "symbol",
+                  "text": "{W}",
+                  "start": 16,
+                  "end": 19
+                }
+              ],
+              "values": [
+                "choice",
+                "G",
+                "W"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "choice",
+                  "amount": 1,
+                  "choices": [
+                    "G",
+                    "W"
+                  ],
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Spire",
+      "typeLine": "Land",
+      "text": "{X}, {T}: Add {C}.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 18
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{X}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 5,
+                  "end": 8
+                }
+              ],
+              "values": [
+                "mana:{X}",
+                "tap"
+              ]
+            },
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{C}",
+                  "start": 14,
+                  "end": 17
+                }
+              ],
+              "values": [
+                "fixed",
+                "C"
+              ]
+            }
+          ],
+          "lowerable": false,
+          "abilities": [],
+          "effects": [],
+          "notLowerableCapabilities": [
+            "cap.x-costs"
+          ]
+        },
+        "reasons": [
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 18
+            },
+            "capability": "cap.x-costs",
+            "detail": null
+          }
+        ]
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Altar",
+      "typeLine": "Artifact",
+      "text": "Sacrifice this artifact: Add {C}.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 33
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "Sacrifice",
+                  "start": 0,
+                  "end": 9
+                },
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 10,
+                  "end": 14
+                },
+                {
+                  "class": "word",
+                  "text": "artifact",
+                  "start": 15,
+                  "end": 23
+                }
+              ],
+              "values": [
+                "sacrifice"
+              ]
+            },
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{C}",
+                  "start": 29,
+                  "end": 32
+                }
+              ],
+              "values": [
+                "fixed",
+                "C"
+              ]
+            }
+          ],
+          "lowerable": false,
+          "abilities": [],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": [
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 33
+            },
+            "capability": null,
+            "detail": null
+          }
+        ]
+      }
+    },
+    {
+      "source": "3f3b2c10-21f8-4e13-be83-4ef3fa36e123",
+      "name": "Elvish Mystic",
+      "typeLine": "Creature — Elf Druid",
+      "text": "{T}: Add {G}.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 13
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 0,
+                  "end": 3
+                }
+              ],
+              "values": [
+                "tap"
+              ]
+            },
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{G}",
+                  "start": 9,
+                  "end": 12
+                }
+              ],
+              "values": [
+                "fixed",
+                "G"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "G",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "2fda4fe7-8b0c-489c-a000-6d358e614e34",
+      "name": "Izzet Signet",
+      "typeLine": "Artifact",
+      "text": "{1}, {T}: Add {U}{R}.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 21
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{1}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 5,
+                  "end": 8
+                }
+              ],
+              "values": [
+                "mana:{1}",
+                "tap"
+              ]
+            },
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{U}",
+                  "start": 14,
+                  "end": 17
+                },
+                {
+                  "class": "symbol",
+                  "text": "{R}",
+                  "start": 17,
+                  "end": 20
+                }
+              ],
+              "values": [
+                "fixed",
+                "UR"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 1
+                },
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "U",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                },
+                {
+                  "color": "R",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "3edf9201-265f-4cd9-b27b-8073bf1a4cf2",
+      "name": "Desolate Mire",
+      "typeLine": "Land",
+      "text": "{1}, {T}: Add {W}{B}.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 21
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{1}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 5,
+                  "end": 8
+                }
+              ],
+              "values": [
+                "mana:{1}",
+                "tap"
+              ]
+            },
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{W}",
+                  "start": 14,
+                  "end": 17
+                },
+                {
+                  "class": "symbol",
+                  "text": "{B}",
+                  "start": 17,
+                  "end": 20
+                }
+              ],
+              "values": [
+                "fixed",
+                "WB"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 1
+                },
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "W",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                },
+                {
+                  "color": "B",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "95560508-7ac9-4be9-8a3f-3c7d5b52807b",
+      "name": "Fellwar Stone",
+      "typeLine": "Artifact",
+      "text": "{T}: Add one mana of any color that a land an opponent controls could produce.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 78
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 0,
+                  "end": 3
+                }
+              ],
+              "values": [
+                "tap"
+              ]
+            },
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "one",
+                  "start": 9,
+                  "end": 12
+                },
+                {
+                  "class": "word",
+                  "text": "mana",
+                  "start": 13,
+                  "end": 17
+                },
+                {
+                  "class": "word",
+                  "text": "of",
+                  "start": 18,
+                  "end": 20
+                },
+                {
+                  "class": "word",
+                  "text": "any",
+                  "start": 21,
+                  "end": 24
+                },
+                {
+                  "class": "word",
+                  "text": "color",
+                  "start": 25,
+                  "end": 30
+                },
+                {
+                  "class": "word",
+                  "text": "that",
+                  "start": 31,
+                  "end": 35
+                },
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 36,
+                  "end": 37
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 38,
+                  "end": 42
+                },
+                {
+                  "class": "word",
+                  "text": "an",
+                  "start": 43,
+                  "end": 45
+                },
+                {
+                  "class": "word",
+                  "text": "opponent",
+                  "start": 46,
+                  "end": 54
+                },
+                {
+                  "class": "word",
+                  "text": "controls",
+                  "start": 55,
+                  "end": 63
+                },
+                {
+                  "class": "word",
+                  "text": "could",
+                  "start": 64,
+                  "end": 69
+                },
+                {
+                  "class": "word",
+                  "text": "produce",
+                  "start": 70,
+                  "end": 77
+                }
+              ],
+              "values": [
+                "opponent_land_choice"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "opponent_land_choice",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "8e7641e1-e814-4d5a-9cb3-71ad2f4ceee8",
+      "name": "Rugged Prairie",
+      "typeLine": "Land",
+      "text": "{R/W}, {T}: Add {R}{R}, {R}{W}, or {W}{W}.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 42
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{R/W}",
+                  "start": 0,
+                  "end": 5
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 5,
+                  "end": 6
+                },
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 7,
+                  "end": 10
+                }
+              ],
+              "values": [
+                "mana:{R/W}",
+                "tap"
+              ]
+            },
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{R}",
+                  "start": 16,
+                  "end": 19
+                },
+                {
+                  "class": "symbol",
+                  "text": "{R}",
+                  "start": 19,
+                  "end": 22
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 22,
+                  "end": 23
+                },
+                {
+                  "class": "symbol",
+                  "text": "{R}",
+                  "start": 24,
+                  "end": 27
+                },
+                {
+                  "class": "symbol",
+                  "text": "{W}",
+                  "start": 27,
+                  "end": 30
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 30,
+                  "end": 31
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 32,
+                  "end": 34
+                },
+                {
+                  "class": "symbol",
+                  "text": "{W}",
+                  "start": 35,
+                  "end": 38
+                },
+                {
+                  "class": "symbol",
+                  "text": "{W}",
+                  "start": 38,
+                  "end": 41
+                }
+              ],
+              "values": [
+                "choice",
+                "RR",
+                "RW",
+                "WW"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 1,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 0
+                },
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "R",
+                  "amount": 2,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            },
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 1,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 0
+                },
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "R",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                },
+                {
+                  "color": "W",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            },
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 1,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 0
+                },
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "W",
+                  "amount": 2,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            },
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": {
+                  "white": 1,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 0
+                },
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "R",
+                  "amount": 2,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            },
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": {
+                  "white": 1,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 0
+                },
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "R",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                },
+                {
+                  "color": "W",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            },
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": {
+                  "white": 1,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 0
+                },
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "W",
+                  "amount": 2,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Wastes",
+      "typeLine": "Land",
+      "text": "{T}, Pay 1 life: Add {B} or {G}.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 32
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{T}",
+                  "start": 0,
+                  "end": 3
+                },
+                {
+                  "class": "punctuation",
+                  "text": ",",
+                  "start": 3,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "Pay",
+                  "start": 5,
+                  "end": 8
+                },
+                {
+                  "class": "number",
+                  "text": "1",
+                  "start": 9,
+                  "end": 10
+                },
+                {
+                  "class": "word",
+                  "text": "life",
+                  "start": 11,
+                  "end": 15
+                }
+              ],
+              "values": [
+                "tap",
+                "life:1"
+              ]
+            },
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{B}",
+                  "start": 21,
+                  "end": 24
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 25,
+                  "end": 27
+                },
+                {
+                  "class": "symbol",
+                  "text": "{G}",
+                  "start": 28,
+                  "end": 31
+                }
+              ],
+              "values": [
+                "choice",
+                "B",
+                "G"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": 1
+              },
+              "produces": [
+                {
+                  "color": "choice",
+                  "amount": 1,
+                  "choices": [
+                    "B",
+                    "G"
+                  ],
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "d3a0b660-358c-41bd-9cd2-41fbf3491b1a",
+      "name": "Birds of Paradise",
+      "typeLine": "Creature — Bird",
+      "text": "{T}: Add one mana of any color.",
+      "expected": "rejected"
+    }
+  ]
+}

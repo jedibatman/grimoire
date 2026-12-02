@@ -1,0 +1,115 @@
+{
+  "rule": "spell.destroy-target-lose-life",
+  "cases": [
+    {
+      "source": "94f0a572-e91c-4b56-a5d1-6cbbeabd210d",
+      "name": "Infernal Grasp",
+      "typeLine": "Instant",
+      "text": "Destroy target creature. You lose 2 life.",
+      "expected": {
+        "node": {
+          "rule": "spell.destroy-target-lose-life",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 41
+          },
+          "slots": [
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "number",
+                  "text": "2",
+                  "start": 34,
+                  "end": 35
+                }
+              ],
+              "values": [
+                "2"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "destroy",
+              "target": "creature"
+            },
+            {
+              "type": "lose_life",
+              "amount": 2,
+              "recipient": "controller"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Grasp",
+      "typeLine": "Sorcery",
+      "text": "Destroy target artifact, enchantment, or planeswalker. You lose 1 life.",
+      "expected": {
+        "node": {
+          "rule": "spell.destroy-target-lose-life",
+          "kind": "spell",
+          "variant": 1,
+          "span": {
+            "start": 0,
+            "end": 71
+          },
+          "slots": [
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "number",
+                  "text": "1",
+                  "start": 64,
+                  "end": 65
+                }
+              ],
+              "values": [
+                "1"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "destroy",
+              "target": "artifact_enchantment_or_planeswalker"
+            },
+            {
+              "type": "lose_life",
+              "amount": 1,
+              "recipient": "controller"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Gift",
+      "typeLine": "Instant",
+      "text": "Destroy target creature. You gain 2 life.",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Clutch",
+      "typeLine": "Instant",
+      "text": "Destroy target nonblack creature. You lose 2 life.",
+      "expected": "rejected"
+    }
+  ]
+}

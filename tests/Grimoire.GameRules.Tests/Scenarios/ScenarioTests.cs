@@ -5,6 +5,8 @@ using Grimoire.GameRules.Capabilities;
 using Grimoire.GameRules.Engine;
 using Grimoire.GameRules.Scenarios;
 using Grimoire.GameRules.Snapshots;
+using Grimoire.GameRules.Tests.Capabilities;
+using Grimoire.GameRules.Tests.Compilation;
 using Grimoire.GameRules.Tests.Support;
 
 namespace Grimoire.GameRules.Tests.Scenarios;
@@ -36,7 +38,7 @@ public sealed class ScenarioTests
         Assert.Equal(summary.SnapshotDigest, summary.ReplaySnapshotDigest);
         Assert.Equal(RulesContract.EngineVersion, summary.Versions.Engine);
         Assert.Equal(RulesContract.ShuffleAlgorithm, summary.Versions.ShuffleAlgorithm);
-        Assert.Equal("scenario-capabilities-v1", summary.Versions.Capabilities);
+        Assert.Matches("^capabilities-[0-9a-f]{64}$", summary.Versions.Capabilities);
         Assert.Equal("rules-v1", summary.Versions.Ruleset);
         Assert.Equal(["missing-card", "unknown"], summary.Unsupported.CardIds);
         Assert.Equal(["missing-card"], summary.Unsupported.MissingCardIds);
@@ -224,17 +226,20 @@ public sealed class ScenarioTests
     }
 
     /// <summary>
-    /// A bundle built with the initial capabilities from two unsupported snapshots, plus a bare
-    /// supported capability for every seat card except the unknown and missing ones.
+    /// A bundle of a compiled Sol Ring and an unsupported unknown card, plus a bare supported
+    /// capability for every seat card except the unknown and missing ones.
     /// </summary>
     private static SnapshotBundle ScenarioBundle(ImmutableArray<Seat>? seats = null)
     {
-        CatalogCardSnapshot[] snapshots =
-        [
-            new() { OracleCardId = "sol-ring", Name = "Sol Ring", SupportStatus = SupportStatus.Unsupported, UnsupportedReasons = ["capability_not_authored"] },
-            new() { OracleCardId = "unknown", Name = "Unknown Card", SupportStatus = SupportStatus.Unsupported, UnsupportedReasons = ["capability_not_authored"] },
-        ];
-        var built = CapabilityBundle.Build(snapshots, "scenario-capabilities-v1", includeInitialCapabilities: true, DateTimeOffset.UnixEpoch);
+        var solRing = CapabilityTestSupport.Card("sol-ring", "Sol Ring", "Artifact", ["Artifact"], "{T}: Add {C}{C}.", ["{1}"]);
+        var unknown = new CardCapability
+        {
+            OracleCardId = "unknown",
+            Name = "Unknown Card",
+            SupportStatus = SupportStatus.Unsupported,
+            UnsupportedReasons = [CapabilityUnsupportedReasons.CapabilityNotAuthored],
+        };
+        var built = CapabilityBundle.FromCapabilities([CompiledTestCards.Capability(solRing), unknown], DateTimeOffset.UnixEpoch);
         var fixtureCardIds = (seats ?? ScenarioSeats())
             .SelectMany(static seat => seat.Library.Concat(seat.Commanders))
             .Select(static card => card.CardId)

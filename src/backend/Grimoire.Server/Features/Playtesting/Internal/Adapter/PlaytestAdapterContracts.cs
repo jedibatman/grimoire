@@ -121,7 +121,6 @@ internal sealed record PlaytestTable(
 internal static class PlaytestTableVersions
 {
     public const string AiPolicy = "playtester-ai-policy-v2";
-    public const string Capabilities = "initial-capabilities-v1";
     public const string Catalog = "deck-playtest-catalog-v1";
     public const string Format = "commander";
     public const string HumanPlayerId = "p1";

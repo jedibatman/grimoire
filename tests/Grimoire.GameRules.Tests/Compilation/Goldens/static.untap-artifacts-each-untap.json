@@ -1,0 +1,41 @@
+{
+  "rule": "static.untap-artifacts-each-untap",
+  "cases": [
+    {
+      "source": "153fac93-5d2b-4348-a468-a5eef6a12da3",
+      "name": "Unwinding Clock",
+      "typeLine": "Artifact",
+      "text": "Untap all artifacts you control during each other player's untap step.",
+      "expected": {
+        "node": {
+          "rule": "static.untap-artifacts-each-untap",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 70
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "static_untap",
+              "scope": "controller_artifacts",
+              "timing": "each_other_player_untap_step"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Muse",
+      "typeLine": "Creature — Spirit",
+      "text": "Untap all permanents you control during each other player's untap step.",
+      "expected": "rejected"
+    }
+  ]
+}

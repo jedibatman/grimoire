@@ -1,0 +1,128 @@
+{
+  "rule": "spell.exile-target",
+  "cases": [
+    {
+      "source": "b14d3226-adc2-4bdd-9e69-fefdc946ac04",
+      "name": "Wander Off",
+      "typeLine": "Instant",
+      "text": "Exile target creature.",
+      "expected": {
+        "node": {
+          "rule": "spell.exile-target",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 22
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "exile",
+              "target": "creature",
+              "targetControllerGainsLife": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "cba94732-1f1f-4ffd-9aba-45db990043fa",
+      "name": "Utter End",
+      "typeLine": "Instant",
+      "text": "Exile target nonland permanent.",
+      "expected": {
+        "node": {
+          "rule": "spell.exile-target",
+          "kind": "spell",
+          "variant": 1,
+          "span": {
+            "start": 0,
+            "end": 31
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "exile",
+              "target": "nonland_permanent",
+              "targetControllerGainsLife": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "e654242f-c7c5-4713-bbd0-26d41de8e2e7",
+      "name": "Final Reward",
+      "typeLine": "Instant",
+      "text": "Exile target creature.",
+      "expected": {
+        "node": {
+          "rule": "spell.exile-target",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 22
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "exile",
+              "target": "creature",
+              "targetControllerGainsLife": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "99957aa7-b654-41b5-9b96-7bce47545d25",
+      "name": "Rite of Oblivion",
+      "typeLine": "Sorcery",
+      "text": "Exile target nonland permanent.",
+      "expected": {
+        "node": {
+          "rule": "spell.exile-target",
+          "kind": "spell",
+          "variant": 1,
+          "span": {
+            "start": 0,
+            "end": 31
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "exile",
+              "target": "nonland_permanent",
+              "targetControllerGainsLife": null
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Exile",
+      "typeLine": "Instant",
+      "text": "Exile target artifact.",
+      "expected": "rejected"
+    }
+  ]
+}

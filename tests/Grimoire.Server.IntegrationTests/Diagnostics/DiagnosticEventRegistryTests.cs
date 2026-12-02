@@ -31,10 +31,12 @@ public sealed class DiagnosticEventRegistryTests
     [Fact]
     public void CatalogSubBlocksAreDisjointAndInsideTheCatalogOperationsBlock()
     {
-        Assert.True(DiagnosticEvents.CatalogOperationsFirstEventId <= DiagnosticEvents.CatalogAdminFirstEventId);
+        Assert.True(DiagnosticEvents.CatalogOperationsFirstEventId <= DiagnosticEvents.CatalogSupportFirstEventId);
+        Assert.True(DiagnosticEvents.CatalogSupportLastEventId < DiagnosticEvents.CatalogAdminFirstEventId);
         Assert.True(DiagnosticEvents.CatalogAdminLastEventId < DiagnosticEvents.CatalogIngestionFirstEventId);
         Assert.True(DiagnosticEvents.CatalogIngestionLastEventId < DiagnosticEvents.CatalogRecurringFirstEventId);
         Assert.True(DiagnosticEvents.CatalogRecurringLastEventId <= DiagnosticEvents.CatalogOperationsLastEventId);
+        Assert.Equal((1500, 1509), (DiagnosticEvents.CatalogSupportFirstEventId, DiagnosticEvents.CatalogSupportLastEventId));
         Assert.Equal((1520, 1549, 1550, 1579, 1580, 1599), (
             DiagnosticEvents.CatalogAdminFirstEventId,
             DiagnosticEvents.CatalogAdminLastEventId,
@@ -50,6 +52,7 @@ public sealed class DiagnosticEventRegistryTests
         var unassigned = Events
             .Where(static entry =>
                 entry.Id is >= DiagnosticEvents.CatalogOperationsFirstEventId and <= DiagnosticEvents.CatalogOperationsLastEventId &&
+                entry.Id is not (>= DiagnosticEvents.CatalogSupportFirstEventId and <= DiagnosticEvents.CatalogSupportLastEventId) &&
                 entry.Id is not (>= DiagnosticEvents.CatalogAdminFirstEventId and <= DiagnosticEvents.CatalogAdminLastEventId) &&
                 entry.Id is not (>= DiagnosticEvents.CatalogIngestionFirstEventId and <= DiagnosticEvents.CatalogIngestionLastEventId) &&
                 entry.Id is not (>= DiagnosticEvents.CatalogRecurringFirstEventId and <= DiagnosticEvents.CatalogRecurringLastEventId))
@@ -168,7 +171,8 @@ public sealed class DiagnosticEventRegistryTests
         string[] tokenNames =
         [
             "traceId", "route", "outcome", "transport", "sourceKind", "fields", "field", "reason", "kind", "queue",
-            "action", "actor", "errorType", "fileName", "phase", "stage", "section", "state", "trigger"
+            "action", "actor", "errorType", "fileName", "phase", "stage", "section", "state", "trigger", "format",
+            "parserVersion", "grammarDigest"
         ];
         Type[] valueTypes =
         [
@@ -193,6 +197,49 @@ public sealed class DiagnosticEventRegistryTests
                     $"{where} ({parameter.ParameterType.Name}) is not a token or a number.");
             }
         }
+    }
+
+    /// <summary>
+    /// The catalog support sub-block, <c>1500</c>–<c>1509</c>, declares exactly the support
+    /// manifest's load and unavailability events, and their wrappers reduce every string to a
+    /// token: an unknown file name, format, or reason, a parser version that is not a short
+    /// lowercase name, or a grammar digest that is not 64 lowercase hexadecimal digits becomes
+    /// <c>unknown</c>, and an absent header value is <c>none</c>.
+    /// </summary>
+    [Fact]
+    public void CatalogSupportEventsAreDeclaredAndReduceHostileValuesToTokens()
+    {
+        Assert.Equal(
+            [(1500, "SupportManifestLoaded"), (1501, "SupportManifestUnavailable")],
+            Events
+                .Where(static entry => entry.Id is >= DiagnosticEvents.CatalogSupportFirstEventId and <= DiagnosticEvents.CatalogSupportLastEventId)
+                .OrderBy(static entry => entry.Id)
+                .Select(static entry => (entry.Id, entry.Name)));
+
+        using var logs = new TestLogCollectorProvider();
+        var logger = logs.CreateLogger("Catalog");
+        const string Hostile = "/srv/seed/secret manifest.jsonl";
+        var digest = new string('a', 64);
+
+        DiagnosticEvents.SupportManifestLoaded(logger, "rules_support_manifest.jsonl", "rules-support-manifest-v2", "oracle-parser-2", 3, 3, 1.5);
+        DiagnosticEvents.SupportManifestLoaded(logger, Hostile, Hostile, Hostile, 0, 0, 0);
+        DiagnosticEvents.SupportManifestUnavailable(logger, "rules_support_manifest.jsonl", "manifest_version_mismatch", "oracle-parser-1", digest, 2);
+        DiagnosticEvents.SupportManifestUnavailable(logger, Hostile, Hostile, Hostile, digest.ToUpperInvariant(), 0);
+        DiagnosticEvents.SupportManifestUnavailable(logger, "rules_support_manifest.jsonl", "manifest_missing", null, null, 0);
+
+        Assert.Equal([1500, 1500, 1501, 1501, 1501], logs.Entries.Select(static entry => entry.EventId.Id));
+        Assert.All(logs.Entries, static entry => Assert.DoesNotContain("secret", entry.SearchableText, StringComparison.Ordinal));
+        Assert.Contains(
+            "route=catalog_support_manifest outcome=loaded fileName=rules_support_manifest.jsonl format=rules-support-manifest-v2 parserVersion=oracle-parser-2 cardCount=3 rowCount=3",
+            logs.Entries[0].Message,
+            StringComparison.Ordinal);
+        Assert.Contains("fileName=unknown format=unknown parserVersion=unknown", logs.Entries[1].Message, StringComparison.Ordinal);
+        Assert.Contains(
+            $"outcome=unavailable fileName=rules_support_manifest.jsonl reason=manifest_version_mismatch parserVersion=oracle-parser-1 grammarDigest={digest}",
+            logs.Entries[2].Message,
+            StringComparison.Ordinal);
+        Assert.Contains("fileName=unknown reason=unknown parserVersion=unknown grammarDigest=unknown", logs.Entries[3].Message, StringComparison.Ordinal);
+        Assert.Contains("reason=manifest_missing parserVersion=none grammarDigest=none", logs.Entries[4].Message, StringComparison.Ordinal);
     }
 
     /// <summary>

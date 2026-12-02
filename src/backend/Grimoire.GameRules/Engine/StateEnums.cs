@@ -272,6 +272,7 @@ internal static class CanonicalNames
         ZoneChangeReason.ZeroToughness => "zero_toughness",
         ZoneChangeReason.InvalidAttachment => "invalid_attachment",
         ZoneChangeReason.ReturnedToCommandZone => "returned_to_command_zone",
+        ZoneChangeReason.LegendRule => "legend_rule",
         _ => throw Unmapped(value),
     };
 

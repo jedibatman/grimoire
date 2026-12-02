@@ -45,7 +45,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The pure MTG rules library; only Decks and Playtesting may reference its types. -->
+    <!-- The pure MTG rules library; only Catalog (its read surface), Decks, and Playtesting may reference its types. -->
     <ProjectReference Include="../Grimoire.GameRules/Grimoire.GameRules.csproj" />
   </ItemGroup>
 

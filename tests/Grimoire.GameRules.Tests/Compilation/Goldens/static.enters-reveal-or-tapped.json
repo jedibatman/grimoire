@@ -1,0 +1,333 @@
+{
+  "rule": "static.enters-reveal-or-tapped",
+  "cases": [
+    {
+      "source": "33f52df8-4b44-4422-8b0a-37fead9c894b",
+      "name": "Vineglimmer Snarl",
+      "typeLine": "Land",
+      "text": "As this land enters, you may reveal a Forest or Island card from your hand. If you don't, this land enters tapped.",
+      "expected": {
+        "node": {
+          "rule": "static.enters-reveal-or-tapped",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 114
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 3,
+                  "end": 7
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 8,
+                  "end": 12
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            },
+            {
+              "slot": "land_subtypes",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 36,
+                  "end": 37
+                },
+                {
+                  "class": "word",
+                  "text": "Forest",
+                  "start": 38,
+                  "end": 44
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 45,
+                  "end": 47
+                },
+                {
+                  "class": "word",
+                  "text": "Island",
+                  "start": 48,
+                  "end": 54
+                }
+              ],
+              "values": [
+                "Forest",
+                "Island"
+              ]
+            },
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 90,
+                  "end": 94
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 95,
+                  "end": 99
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "enters_tapped_unless_reveals_land_subtype",
+              "landSubtypes": [
+                "Forest",
+                "Island"
+              ]
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "c9fc13d6-bd10-47bc-b2b6-7f67a1f3371e",
+      "name": "Shineshadow Snarl",
+      "typeLine": "Land",
+      "text": "As this land enters, you may reveal a Plains or Swamp card from your hand. If you don't, this land enters tapped.",
+      "expected": {
+        "node": {
+          "rule": "static.enters-reveal-or-tapped",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 113
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 3,
+                  "end": 7
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 8,
+                  "end": 12
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            },
+            {
+              "slot": "land_subtypes",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "a",
+                  "start": 36,
+                  "end": 37
+                },
+                {
+                  "class": "word",
+                  "text": "Plains",
+                  "start": 38,
+                  "end": 44
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 45,
+                  "end": 47
+                },
+                {
+                  "class": "word",
+                  "text": "Swamp",
+                  "start": 48,
+                  "end": 53
+                }
+              ],
+              "values": [
+                "Plains",
+                "Swamp"
+              ]
+            },
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 89,
+                  "end": 93
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 94,
+                  "end": 98
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "enters_tapped_unless_reveals_land_subtype",
+              "landSubtypes": [
+                "Plains",
+                "Swamp"
+              ]
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "7137aae6-260d-41de-8b4e-42a8cf752697",
+      "name": "Frostboil Snarl",
+      "typeLine": "Land",
+      "text": "As this land enters, you may reveal an Island or Mountain card from your hand. If you don't, this land enters tapped.",
+      "expected": {
+        "node": {
+          "rule": "static.enters-reveal-or-tapped",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 117
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 3,
+                  "end": 7
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 8,
+                  "end": 12
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            },
+            {
+              "slot": "land_subtypes",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "an",
+                  "start": 36,
+                  "end": 38
+                },
+                {
+                  "class": "word",
+                  "text": "Island",
+                  "start": 39,
+                  "end": 45
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 46,
+                  "end": 48
+                },
+                {
+                  "class": "word",
+                  "text": "Mountain",
+                  "start": 49,
+                  "end": 57
+                }
+              ],
+              "values": [
+                "Island",
+                "Mountain"
+              ]
+            },
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 93,
+                  "end": 97
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 98,
+                  "end": 102
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "enters_tapped_unless_reveals_land_subtype",
+              "landSubtypes": [
+                "Island",
+                "Mountain"
+              ]
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Snarl",
+      "typeLine": "Land",
+      "text": "As this land enters, you may reveal a Dragon card from your hand. If you don't, this land enters tapped.",
+      "expected": "rejected"
+    }
+  ]
+}

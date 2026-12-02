@@ -4,6 +4,7 @@ using System.Text;
 using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Capabilities;
 using Grimoire.GameRules.Snapshots;
+using Grimoire.Server.Features.Decks.Contracts;
 using Grimoire.Server.Features.Playtesting.Internal.Adapter;
 using Grimoire.Server.Features.Playtesting.Internal.Readiness;
 
@@ -66,7 +67,7 @@ internal sealed record PlaytestTableCoverage(
 /// <param name="SupportStatusCounts">Every card counted by support status token.</param>
 /// <param name="UnsupportedCards">The unsupported cards, in the stream's order.</param>
 /// <param name="RequirementGroups">The rules library's grouping of <paramref name="UnsupportedCards"/>.</param>
-/// <param name="CapabilityVersion">The capability bundle version.</param>
+/// <param name="CapabilityVersion">The capability version over every card read, as a bundle over them would carry.</param>
 internal sealed record PlaytestCatalogCoverage(
     int CardCount,
     int SupportedCardCount,
@@ -217,25 +218,32 @@ internal static class PlaytestCoverageReports
 }
 
 /// <summary>
-/// Accumulates the catalog report one card at a time, so only one batch of snapshots is held:
-/// each batch's capabilities are built by the rules library's bundle builder, which decides each
-/// card on its own snapshot, and only unsupported cards are kept.
+/// Accumulates the catalog report one card at a time, so only one batch of card facts is held:
+/// each batch's decisions come from <see cref="ICardCapabilitySupport.Decide"/>, which decides
+/// each card on its own facts, and only unsupported cards are kept as report cards. Every card's
+/// recorded capability and, when granted, its tier are kept for the one capability version
+/// <see cref="CapabilityBundle.VersionOf"/> computes at the end, as a bundle over the same cards
+/// would.
 /// </summary>
-internal sealed class PlaytestCatalogCoverageBuilder(int batchSize = PlaytestCatalogCoverageBuilder.DefaultBatchSize)
+internal sealed class PlaytestCatalogCoverageBuilder(
+    ICardCapabilitySupport capabilitySupport,
+    int batchSize = PlaytestCatalogCoverageBuilder.DefaultBatchSize)
 {
     public const int DefaultBatchSize = 500;
 
-    private readonly List<CatalogCardSnapshot> _pending = [];
+    private readonly List<CatalogCardFacts> _pending = [];
     private readonly ImmutableArray<CoverageCard>.Builder _unsupported = ImmutableArray.CreateBuilder<CoverageCard>();
     private readonly SortedDictionary<string, long> _statusCounts = new(StringComparer.Ordinal);
+    private readonly SortedDictionary<string, CardCapability> _capabilities = new(StringComparer.Ordinal);
+    private readonly SortedDictionary<string, string> _tiers = new(StringComparer.Ordinal);
     private int _cardCount;
     private int _supportedCount;
 
     /// <summary>Adds one card, in stream order.</summary>
-    public void Add(CatalogCardSnapshot snapshot)
+    public void Add(CatalogCardFacts facts)
     {
-        ArgumentNullException.ThrowIfNull(snapshot);
-        _pending.Add(snapshot);
+        ArgumentNullException.ThrowIfNull(facts);
+        _pending.Add(facts);
         if (_pending.Count >= batchSize)
         {
             Flush();
@@ -252,7 +260,10 @@ internal sealed class PlaytestCatalogCoverageBuilder(int batchSize = PlaytestCat
             _statusCounts.ToImmutableSortedDictionary(StringComparer.Ordinal),
             unsupported,
             CoverageGrouping.Group(unsupported),
-            PlaytestTableVersions.Capabilities);
+            CapabilityBundle.VersionOf(
+                _capabilities,
+                _capabilities.Where(static pair => pair.Value.SupportStatus != SupportStatus.Supported).Select(static pair => pair.Key),
+                _tiers));
     }
 
     private void Flush()
@@ -262,15 +273,22 @@ internal sealed class PlaytestCatalogCoverageBuilder(int batchSize = PlaytestCat
             return;
         }
 
-        var bundle = CapabilityBundle.Build(
-            _pending,
-            PlaytestTableVersions.Capabilities,
-            includeInitialCapabilities: true,
-            builtAt: DateTimeOffset.UnixEpoch);
-        foreach (var snapshot in _pending)
+        var decisions = capabilitySupport.Decide(_pending);
+        for (var index = 0; index < _pending.Count; index++)
         {
-            var capability = bundle.CardsByOracleId.GetValueOrDefault(snapshot.OracleCardId);
-            var status = capability?.SupportStatus;
+            var decision = decisions[index];
+            var capability = decision.Capability;
+            _capabilities[capability.OracleCardId] = capability;
+            if (decision.Granted)
+            {
+                _tiers[capability.OracleCardId] = decision.Assessment.Tier!;
+            }
+            else
+            {
+                _tiers.Remove(capability.OracleCardId);
+            }
+
+            var status = capability.SupportStatus;
             var token = PlaytestCoverageReports.StatusToken(status);
             _statusCounts[token] = _statusCounts.GetValueOrDefault(token) + 1;
             _cardCount++;
@@ -280,7 +298,7 @@ internal sealed class PlaytestCatalogCoverageBuilder(int batchSize = PlaytestCat
             }
             else
             {
-                _unsupported.Add(PlaytestCoverageReports.CatalogCard(snapshot, capability));
+                _unsupported.Add(PlaytestCoverageReports.CatalogCard(CardSnapshotNormalizer.Normalize(_pending[index]), capability));
             }
         }
 

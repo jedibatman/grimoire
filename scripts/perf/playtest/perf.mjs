@@ -18,21 +18,22 @@
 //
 // It signs in enough fresh users for the memory workload under the per-user cap of 3 (16
 // sessions need 6; the latency workloads use the first), and hands the rest to lib/run.mjs:
-//   1. reads fixture.sql read-only through `docker exec … psql`;
-//   2. writes the synthetic commander (commander.sql) when it is missing;
-//   3. when no completed ruleset or Commander banlist snapshot exists, copies rules.txt and
+//   1. reads fixture.sql read-only through `docker exec … psql` and refuses unless the
+//      catalog holds exactly one Island and one row of the seed commander, Caelorna, Coral
+//      Tyrant, which compiled support covers; the run writes no catalog row;
+//   2. when no completed ruleset or Commander banlist snapshot exists, copies rules.txt and
 //      banlist.json into .tmp/catalog-imports/playtest-perf/ (after checking the web
 //      container's read-only /imports mount comes from this checkout), runs the real
 //      `rules-ingest` and `banlist-ingest` modes in the guarded web container, and removes
 //      the copies again;
-//   4. builds four ready Commander decks per user through /app-api/decks and checks each
+//   3. builds four ready Commander decks per user through /app-api/decks and checks each
 //      user's table through the real readiness route;
-//   5. measures the memory workload first, so its baseline is taken before this run starts
+//   4. measures the memory workload first, so its baseline is taken before this run starts
 //      any session, then readiness, start, action (commands with AI work), and read;
-//   6. ends every session and deletes the decks and the synthetic commander unless
-//      --keep-fixture. SIGINT or SIGTERM only asks the run to stop: no deck create or session
-//      start is sent after it, the run unwinds through the same cleanup, and the client then
-//      exits 130 or 143. A second signal exits at once.
+//   5. ends every session and deletes the decks unless --keep-fixture. SIGINT or SIGTERM only
+//      asks the run to stop: no deck create or session start is sent after it, the run
+//      unwinds through the same cleanup, and the client then exits 130 or 143. A second
+//      signal exits at once.
 // The memory figure is `docker stats` MemUsage of the web container (its cgroup use less page
 // cache), not the .NET process working set, and includes garbage not yet collected.
 // The ruleset and banlist rows stay: the tables are insert-only, and later runs reuse them.
@@ -175,7 +176,6 @@ const deps = {
 }
 const fixtures = {
   stateSql: readFixtureFile('fixture.sql'),
-  commanderSql: readFixtureFile('commander.sql'),
   banlist: JSON.parse(readFixtureFile(BANLIST_FILE)),
 }
 const report = {

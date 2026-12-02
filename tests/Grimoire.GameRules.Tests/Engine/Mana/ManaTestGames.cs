@@ -4,12 +4,13 @@ using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Capabilities;
 using Grimoire.GameRules.Engine;
 using Grimoire.GameRules.Snapshots;
+using Grimoire.GameRules.Tests.Compilation;
 using Grimoire.GameRules.Tests.Support;
 using static Grimoire.GameRules.Tests.Engine.Turn.TurnTestGames;
 
 namespace Grimoire.GameRules.Tests.Engine.Mana;
 
-/// <summary>Mana, land, cast, and activation helpers: capability-derived cards, placed objects, and direct actions.</summary>
+/// <summary>Mana, land, cast, and activation helpers: compiled cards, placed objects, and direct actions.</summary>
 internal static class ManaTestGames
 {
     /// <summary>A game with setup closed, empty hands and libraries, and p1 in the precombat main phase with priority.</summary>
@@ -30,7 +31,7 @@ internal static class ManaTestGames
         return EditZone(placed, playerId, zone, card => card with { Characteristics = characteristics[index++] });
     }
 
-    /// <summary>A catalog snapshot that no capability has been authored for yet, so a provider must claim it.</summary>
+    /// <summary>A catalog snapshot that no capability has been authored for yet, so the compiler must read its wording.</summary>
     public static CatalogCardSnapshot Snapshot(
         string name,
         string oracleText,
@@ -59,16 +60,10 @@ internal static class ManaTestGames
             UnsupportedReasons = [CapabilityUnsupportedReasons.CapabilityNotAuthored],
         };
 
-    /// <summary>The capability the default providers derive for <paramref name="snapshot"/>; asserts that it is supported.</summary>
-    public static CardCapability Derived(CatalogCardSnapshot snapshot)
-    {
-        var bundle = CapabilityBundle.Build([snapshot], "capabilities-v1", true, DateTimeOffset.UnixEpoch);
-        var capability = bundle.CardsByOracleId[snapshot.OracleCardId];
-        Assert.True(capability.SupportStatus == SupportStatus.Supported, snapshot.Name + ": " + string.Join(',', capability.UnsupportedReasons));
-        return capability;
-    }
+    /// <summary>The capability the compiler lowers <paramref name="snapshot"/>'s wording to; asserts that it compiles Complete.</summary>
+    public static CardCapability Derived(CatalogCardSnapshot snapshot) => CompiledTestCards.Capability(snapshot);
 
-    /// <summary>A snapshot bundle of the capabilities the default providers derive for <paramref name="snapshots"/>.</summary>
+    /// <summary>A snapshot bundle of the compiled capabilities of <paramref name="snapshots"/>.</summary>
     public static SnapshotBundle DerivedBundle(params IEnumerable<CatalogCardSnapshot> snapshots) => TestCards.Bundle(snapshots.Select(Derived));
 
     /// <summary>The five basic lands as capabilities, by their lowercase name.</summary>
@@ -81,7 +76,7 @@ internal static class ManaTestGames
         TestCards.BasicLandCapability("forest", "Forest", "G"),
     ];
 
-    /// <summary>A bundle of the basic lands plus the capabilities derived for <paramref name="snapshots"/>.</summary>
+    /// <summary>A bundle of the basic lands plus the compiled capabilities of <paramref name="snapshots"/>.</summary>
     public static SnapshotBundle BasicsAnd(params IEnumerable<CatalogCardSnapshot> snapshots) =>
         TestCards.Bundle(Basics.Concat(snapshots.Select(Derived)));
 

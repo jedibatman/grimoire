@@ -2,9 +2,10 @@ namespace Grimoire.Server.Features.Decks.Contracts;
 
 /// <summary>
 /// Identifies the decks feature's explicit public composition boundary. Decks publishes
-/// three contracts for other features: <see cref="IDeckConstructionReader"/>,
-/// <see cref="IDeckCommanderValidation"/>, and <see cref="IDeckCommanderBanlistReader"/>,
-/// with the records they return. No other feature reads the deck tables.
+/// four contracts for other features: <see cref="IDeckConstructionReader"/>,
+/// <see cref="IDeckCommanderValidation"/>, <see cref="IDeckCommanderBanlistReader"/>, and
+/// <see cref="ICardCapabilitySupport"/>, with the records they return. No other feature reads
+/// the deck tables.
 /// </summary>
 public static class DecksFeature;
 

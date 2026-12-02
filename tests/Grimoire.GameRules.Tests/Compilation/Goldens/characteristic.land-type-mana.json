@@ -1,0 +1,534 @@
+{
+  "rule": "characteristic.land-type-mana",
+  "cases": [
+    {
+      "source": "02418479-9455-417f-a6a1-004356faff37",
+      "name": "Tundra",
+      "typeLine": "Land — Plains Island",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "({T}: Add {W} or {U}.)",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.land-type-mana",
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "choice",
+                  "amount": 1,
+                  "choices": [
+                    "W",
+                    "U"
+                  ],
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "02418479-9455-417f-a6a1-004356faff37",
+          "name": "Tundra",
+          "supportStatus": "supported",
+          "typeLine": "Land — Plains Island",
+          "supertypes": [],
+          "cardTypes": [
+            "Land"
+          ],
+          "subtypes": [
+            "Plains",
+            "Island"
+          ],
+          "manaCosts": [],
+          "colorIdentity": [],
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "choice",
+                  "amount": 1,
+                  "choices": [
+                    "W",
+                    "U"
+                  ],
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "20283c4a-f1f0-42f0-bc08-6da87474426b",
+      "name": "Breeding Pool",
+      "typeLine": "Land — Forest Island",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "({T}: Add {G} or {U}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.land-type-mana",
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "choice",
+                  "amount": 1,
+                  "choices": [
+                    "G",
+                    "U"
+                  ],
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "20283c4a-f1f0-42f0-bc08-6da87474426b",
+          "name": "Breeding Pool",
+          "supportStatus": "supported",
+          "typeLine": "Land — Forest Island",
+          "supertypes": [],
+          "cardTypes": [
+            "Land"
+          ],
+          "subtypes": [
+            "Forest",
+            "Island"
+          ],
+          "manaCosts": [],
+          "colorIdentity": [],
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "choice",
+                  "amount": 1,
+                  "choices": [
+                    "G",
+                    "U"
+                  ],
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [
+            {
+              "type": "enters_tapped_unless_pays_life",
+              "life": 2
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "c7fa1dda-9312-4ec8-82cd-a1ba7bc33497",
+      "name": "Raugrin Triome",
+      "typeLine": "Land — Island Mountain Plains",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "({T}: Add {U}, {R}, or {W}.)\nThis land enters tapped.\nCycling {3} ({3}, Discard this card: Draw a card.)",
+      "keywords": [
+        "Cycling"
+      ],
+      "expected": {
+        "application": {
+          "rule": "characteristic.land-type-mana",
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "choice",
+                  "amount": 1,
+                  "choices": [
+                    "U",
+                    "R",
+                    "W"
+                  ],
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "c7fa1dda-9312-4ec8-82cd-a1ba7bc33497",
+          "name": "Raugrin Triome",
+          "supportStatus": "supported",
+          "typeLine": "Land — Island Mountain Plains",
+          "supertypes": [],
+          "cardTypes": [
+            "Land"
+          ],
+          "subtypes": [
+            "Island",
+            "Mountain",
+            "Plains"
+          ],
+          "manaCosts": [],
+          "colorIdentity": [],
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "choice",
+                  "amount": 1,
+                  "choices": [
+                    "U",
+                    "R",
+                    "W"
+                  ],
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            },
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": false,
+                "sacrificeSelf": false,
+                "discardSelf": true,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 3
+                },
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "draw_cards",
+                  "amount": 1,
+                  "amountIsX": false,
+                  "recipient": "controller",
+                  "target": null
+                }
+              ],
+              "zone": "hand"
+            }
+          ],
+          "effects": [
+            {
+              "type": "enters_tapped"
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "cd2c90ac-2b04-461c-92f3-939871b6b6a3",
+      "name": "Sunken Hollow",
+      "typeLine": "Land — Island Swamp",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "({T}: Add {U} or {B}.)\nThis land enters tapped unless you control two or more basic lands.",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.land-type-mana",
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "choice",
+                  "amount": 1,
+                  "choices": [
+                    "U",
+                    "B"
+                  ],
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "cd2c90ac-2b04-461c-92f3-939871b6b6a3",
+          "name": "Sunken Hollow",
+          "supportStatus": "supported",
+          "typeLine": "Land — Island Swamp",
+          "supertypes": [],
+          "cardTypes": [
+            "Land"
+          ],
+          "subtypes": [
+            "Island",
+            "Swamp"
+          ],
+          "manaCosts": [],
+          "colorIdentity": [],
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "choice",
+                  "amount": 1,
+                  "choices": [
+                    "U",
+                    "B"
+                  ],
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [
+            {
+              "type": "enters_tapped_unless_controller_controls_basic_lands",
+              "minLands": 2
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Grove",
+      "typeLine": "Land — Forest",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.land-type-mana",
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "G",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "00000000-0000-0000-0000-000000000000",
+          "name": "Test Grove",
+          "supportStatus": "supported",
+          "typeLine": "Land — Forest",
+          "supertypes": [],
+          "cardTypes": [
+            "Land"
+          ],
+          "subtypes": [
+            "Forest"
+          ],
+          "manaCosts": [],
+          "colorIdentity": [],
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "G",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "42b9d383-3fe2-4fc8-ab86-f80a288d502b",
+      "name": "Murmuring Bosk",
+      "typeLine": "Land — Forest",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "({T}: Add {G}.)\nAs this land enters, you may reveal a Treefolk card from your hand. If you don't, this land enters tapped.\n{T}: Add {W} or {B}. This land deals 1 damage to you.",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.land-type-mana",
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "G",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "partial",
+        "reasons": [
+          {
+            "code": "unmapped_span",
+            "face": 0,
+            "span": {
+              "start": 16,
+              "end": 122
+            },
+            "capability": null,
+            "detail": null
+          }
+        ],
+        "capability": null
+      }
+    },
+    {
+      "source": "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6",
+      "name": "Forest",
+      "typeLine": "Basic Land — Forest",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "({T}: Add {G}.)",
+      "keywords": [],
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Sands",
+      "typeLine": "Land — Desert",
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "text": "",
+      "keywords": [],
+      "expected": "rejected"
+    }
+  ]
+}

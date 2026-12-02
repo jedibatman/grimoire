@@ -4,8 +4,9 @@ namespace Grimoire.Server.Infrastructure.Diagnostics;
 /// Reserved event blocks for catalog operations and durable jobs. Each catalog
 /// operations file adds its events inside its own sub-block.
 /// <list type="bullet">
-/// <item><c>1500</c>–<c>1599</c>, catalog operations: import prepared, skipped, completed,
-/// and failed; bootstrap no-op; pricing; and the signal decision.</item>
+/// <item><c>1500</c>–<c>1599</c>, catalog operations: the rules support manifest's load and
+/// unavailability; import prepared, skipped, completed, and failed; bootstrap no-op; pricing;
+/// and the signal decision.</item>
 /// <item><c>1600</c>–<c>1699</c>, jobs: enqueued, conflict, claimed, completed, retry
 /// scheduled, discarded, cancelled, recovered, reconciled, pruned, and administrator
 /// action. The Operations runtime declares <c>1600</c>–<c>1619</c> below.</item>
@@ -22,8 +23,15 @@ internal static partial class DiagnosticEvents
     /// <summary>The last event id of the catalog operations block.</summary>
     internal const int CatalogOperationsLastEventId = 1599;
 
-    // Sub-blocks of the catalog operations block: administrator actions 1520–1549,
-    // ingestion 1550–1579, and recurring work 1580–1599. 1500–1519 is unassigned.
+    // Sub-blocks of the catalog operations block: catalog support 1500–1509, administrator
+    // actions 1520–1549, ingestion 1550–1579, and recurring work 1580–1599. 1510–1519 is
+    // unassigned.
+
+    /// <summary>The first event id of the catalog support sub-block (<c>DiagnosticEvents.CatalogSupport.cs</c>).</summary>
+    internal const int CatalogSupportFirstEventId = 1500;
+
+    /// <summary>The last event id of the catalog support sub-block.</summary>
+    internal const int CatalogSupportLastEventId = 1509;
 
     /// <summary>The first event id of the administrator-action sub-block (<c>DiagnosticEvents.CatalogAdmin.cs</c>).</summary>
     internal const int CatalogAdminFirstEventId = 1520;

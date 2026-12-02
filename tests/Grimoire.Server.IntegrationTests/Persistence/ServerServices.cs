@@ -1,6 +1,8 @@
+using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.Database;
+using Grimoire.Server.IntegrationTests.Catalog.Support;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -46,6 +48,10 @@ internal static class ServerServices
         services.AddSingleton<IConfiguration>(configuration);
         services.AddSingleton<IHostApplicationLifetime, ApplicationLifetime>();
 
+        // The walk fixture support manifest, constructed loaded, so no test service provider
+        // reads the committed seed manifest; a test's own registration below replaces it.
+        services.AddSingleton<ICatalogSupportManifest>(TestSupportManifests.WalkFixture());
+
         // Before the production registrations, so a test's seams win their TryAdd.
         configure?.Invoke(services);
         services.AddPersistence(configuration, mode);
@@ -88,9 +94,10 @@ internal static class ServerServices
         IReadOnlyDictionary<string, string?> settings,
         CancellationToken cancellationToken,
         TestLogCollectorProvider? logs = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        Action<IServiceCollection>? afterProduction = null)
     {
-        var services = Create(RuntimeMode.PromoteAdmin, settings, logs, timeProvider);
+        var services = Create(RuntimeMode.PromoteAdmin, settings, logs, timeProvider, afterProduction: afterProduction);
         try
         {
             await services.GetRequiredService<OneShotGuard>().RunAsync(cancellationToken);

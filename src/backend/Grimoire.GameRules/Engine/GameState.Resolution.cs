@@ -167,7 +167,7 @@ public sealed partial record GameState
         EntersTappedUnlessOpponentsControlLandsEffect => "enters_tapped_unless_opponents_control_lands",
         EntersTappedUnlessPaysLifeEffect => "enters_tapped_unless_pays_life",
         EntersTappedUnlessRevealsLandSubtypeEffect => "enters_tapped_unless_reveals_land_subtype",
-        NoMaximumHandSizeEffect => "no_maximum_hand_size",
+        NoMaximumHandSizeEffect => MetadataOnlyRecords.NoMaximumHandSize,
         IndestructibleEffect => "indestructible",
         CostReductionEffect => "cost_reduction",
         SearchLibraryToBattlefieldEffect => "search_library_to_battlefield",

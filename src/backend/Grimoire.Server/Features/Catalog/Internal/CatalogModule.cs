@@ -7,10 +7,12 @@ using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.PlaytestSupport;
 using Grimoire.Server.Features.Catalog.Internal.Reading;
 using Grimoire.Server.Features.Catalog.Internal.Rules;
+using Grimoire.Server.Features.Catalog.Internal.Seed;
 using Grimoire.Server.Features.Catalog.Internal.Summaries;
 using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Grimoire.Server.Features.Catalog.Internal;
 
@@ -64,6 +66,18 @@ internal sealed class CatalogModule : IFeatureModule
         // job kinds, and schedules behind one call.
         services.AddCatalogIngestion();
         services.AddCatalogRecurringWork();
+
+        // The rules support manifest, read from the seed directory once per process. Only the
+        // web host warms it up as it starts; the worker never reads it, and playtest-coverage
+        // loads it in Program before it runs. Document generation serves no request, so it
+        // skips the read.
+        services.TryAddSingleton<CatalogSupportManifestLoader>();
+        services.TryAddSingleton<ICatalogSupportManifest>(static serviceProvider =>
+            serviceProvider.GetRequiredService<CatalogSupportManifestLoader>());
+        if (RuntimeModeRegistration.Find(services) is null or { Mode: RuntimeMode.Web, DocumentGeneration: false })
+        {
+            services.AddHostedService<CatalogSupportManifestWarmup>();
+        }
 
         // The administrator transports and commands, composed the same way.
         services.AddCatalogAdmin();

@@ -1,0 +1,63 @@
+{
+  "rule": "spell.damage-each-creature-by-count",
+  "cases": [
+    {
+      "source": "086b2564-9114-4ba2-94fd-b490f98f38a7",
+      "name": "Chain Reaction",
+      "typeLine": "Sorcery",
+      "text": "Chain Reaction deals X damage to each creature, where X is the number of creatures on the battlefield.",
+      "expected": {
+        "node": {
+          "rule": "spell.damage-each-creature-by-count",
+          "kind": "spell",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 102
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "self",
+                  "text": "Chain Reaction",
+                  "start": 0,
+                  "end": 14
+                }
+              ],
+              "values": [
+                "self"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "dynamic_damage",
+              "amount": "creatures_on_battlefield",
+              "scope": "all_creatures"
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "baa85b14-1c9f-4a19-9f07-93e3192c597d",
+      "name": "Volcanic Wind",
+      "typeLine": "Sorcery",
+      "text": "Volcanic Wind deals X damage divided as you choose among any number of target creatures, where X is the number of creatures on the battlefield as you cast this spell.",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Reaction",
+      "typeLine": "Sorcery",
+      "text": "Test Reaction deals X damage to each creature, where X is the number of lands on the battlefield.",
+      "expected": "rejected"
+    }
+  ]
+}

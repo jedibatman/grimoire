@@ -1,0 +1,359 @@
+{
+  "rule": "keyword.cycling",
+  "cases": [
+    {
+      "source": "bdb9b2ce-342c-4935-8943-d0c3971b1e38",
+      "name": "Festering Thicket",
+      "typeLine": "Land — Swamp Forest",
+      "text": "Cycling {2}",
+      "expected": {
+        "node": {
+          "rule": "keyword.cycling",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 11
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{2}",
+                  "start": 8,
+                  "end": 11
+                }
+              ],
+              "values": [
+                "mana:{2}"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": false,
+                "sacrificeSelf": false,
+                "discardSelf": true,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 2
+                },
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "draw_cards",
+                  "amount": 1,
+                  "amountIsX": false,
+                  "recipient": "controller",
+                  "target": null
+                }
+              ],
+              "zone": "hand"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "c7fa1dda-9312-4ec8-82cd-a1ba7bc33497",
+      "name": "Raugrin Triome",
+      "typeLine": "Land — Island Mountain Plains",
+      "text": "Cycling {3}",
+      "expected": {
+        "node": {
+          "rule": "keyword.cycling",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 11
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{3}",
+                  "start": 8,
+                  "end": 11
+                }
+              ],
+              "values": [
+                "mana:{3}"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": false,
+                "sacrificeSelf": false,
+                "discardSelf": true,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 3
+                },
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "draw_cards",
+                  "amount": 1,
+                  "amountIsX": false,
+                  "recipient": "controller",
+                  "target": null
+                }
+              ],
+              "zone": "hand"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "932668fa-d6e3-41c0-ad0c-8e0a00e68d11",
+      "name": "Decree of Pain",
+      "typeLine": "Sorcery",
+      "text": "Cycling {3}{B}{B}",
+      "expected": {
+        "node": {
+          "rule": "keyword.cycling",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 17
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{3}",
+                  "start": 8,
+                  "end": 11
+                },
+                {
+                  "class": "symbol",
+                  "text": "{B}",
+                  "start": 11,
+                  "end": 14
+                },
+                {
+                  "class": "symbol",
+                  "text": "{B}",
+                  "start": 14,
+                  "end": 17
+                }
+              ],
+              "values": [
+                "mana:{3}{B}{B}"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": false,
+                "sacrificeSelf": false,
+                "discardSelf": true,
+                "mana": {
+                  "white": 0,
+                  "blue": 0,
+                  "black": 2,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "generic": 3
+                },
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "draw_cards",
+                  "amount": 1,
+                  "amountIsX": false,
+                  "recipient": "controller",
+                  "target": null
+                }
+              ],
+              "zone": "hand"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "d4eb65d5-99fd-4daf-b7d3-8ebf99ee9c61",
+      "name": "Tranquil Landscape",
+      "typeLine": "Land",
+      "text": "Cycling {G}{W}{U}",
+      "expected": {
+        "node": {
+          "rule": "keyword.cycling",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 17
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{G}",
+                  "start": 8,
+                  "end": 11
+                },
+                {
+                  "class": "symbol",
+                  "text": "{W}",
+                  "start": 11,
+                  "end": 14
+                },
+                {
+                  "class": "symbol",
+                  "text": "{U}",
+                  "start": 14,
+                  "end": 17
+                }
+              ],
+              "values": [
+                "mana:{G}{W}{U}"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "activated_ability",
+              "cost": {
+                "tap": false,
+                "sacrificeSelf": false,
+                "discardSelf": true,
+                "mana": {
+                  "white": 1,
+                  "blue": 1,
+                  "black": 0,
+                  "red": 0,
+                  "green": 1,
+                  "colorless": 0,
+                  "generic": 0
+                },
+                "life": null,
+                "lifeFromCommanderColorIdentity": false
+              },
+              "effects": [
+                {
+                  "type": "draw_cards",
+                  "amount": 1,
+                  "amountIsX": false,
+                  "recipient": "controller",
+                  "target": null
+                }
+              ],
+              "zone": "hand"
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
+      "source": "synthetic",
+      "name": "Test X Cycler",
+      "typeLine": "Creature — Bird",
+      "text": "Cycling {X}",
+      "expected": {
+        "node": {
+          "rule": "keyword.cycling",
+          "kind": "keyword",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 11
+          },
+          "slots": [
+            {
+              "slot": "cost",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{X}",
+                  "start": 8,
+                  "end": 11
+                }
+              ],
+              "values": [
+                "mana:{X}"
+              ]
+            }
+          ],
+          "lowerable": false,
+          "abilities": [],
+          "effects": [],
+          "notLowerableCapabilities": [
+            "cap.x-costs"
+          ]
+        },
+        "reasons": [
+          {
+            "code": "not_lowerable",
+            "face": 0,
+            "span": {
+              "start": 0,
+              "end": 11
+            },
+            "capability": "cap.x-costs",
+            "detail": null
+          }
+        ]
+      }
+    },
+    {
+      "source": "a7285536-6cc1-448e-839a-606d585fbd9d",
+      "name": "Humpback Whales",
+      "typeLine": "Creature — Whale",
+      "text": "Basic landcycling {2}",
+      "expected": "rejected"
+    }
+  ]
+}
