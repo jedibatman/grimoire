@@ -7,6 +7,7 @@ using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.PlaytestSupport;
 using Grimoire.Server.Features.Catalog.Internal.Reading;
 using Grimoire.Server.Features.Catalog.Internal.Rules;
+using Grimoire.Server.Features.Catalog.Internal.RulesSupport;
 using Grimoire.Server.Features.Catalog.Internal.Seed;
 using Grimoire.Server.Features.Catalog.Internal.Summaries;
 using Grimoire.Server.Features.Contracts;
@@ -59,7 +60,8 @@ internal sealed class CatalogModule : IFeatureModule
         // The contracts decks and playtesting consume: import resolution, deck card facts,
         // the Commander-legal card stream, and the Oracle name lookup.
         services.AddSingleton<ICatalogImportResolver, CatalogImportResolver>();
-        services.AddSingleton<ICatalogDeckCards, CatalogDeckCards>();
+        services.AddSingleton<CatalogDeckCards>();
+        services.AddSingleton<ICatalogDeckCards>(static serviceProvider => serviceProvider.GetRequiredService<CatalogDeckCards>());
         services.AddCatalogPlaytestSupport();
 
         // Catalog operations: ingestion and recurring work each compose their own services,
@@ -78,6 +80,18 @@ internal sealed class CatalogModule : IFeatureModule
         {
             services.AddHostedService<CatalogSupportManifestWarmup>();
         }
+
+        // The rules support read: one card's support through the deck card facts query and the
+        // bundle's own decision; the format snapshot, built once per completed import, behind
+        // IRulesSupportReads; the setting that starts its build with the web host; and the one
+        // read service both transports' rules support routes call.
+        services.AddSingleton<IRulesSupportCardReads>(static serviceProvider => serviceProvider.GetRequiredService<CatalogDeckCards>());
+        services.AddSingleton<CardRulesSupportReader>();
+        services.AddOptions<RulesSupportOptions>().BindConfiguration(RulesSupportOptions.SectionName);
+        services.TryAddSingleton<IRulesSupportCardSource, CatalogRulesSupportCards>();
+        services.AddSingleton<RulesSupportSnapshots>();
+        services.AddSingleton<IRulesSupportReads>(static serviceProvider => serviceProvider.GetRequiredService<RulesSupportSnapshots>());
+        services.AddSingleton<RulesSupportReadService>();
 
         // The administrator transports and commands, composed the same way.
         services.AddCatalogAdmin();

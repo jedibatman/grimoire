@@ -1,6 +1,7 @@
 using System.Globalization;
 using Grimoire.Server.Features.Catalog.Internal.Reading;
 using Grimoire.Server.Features.Catalog.Internal.Rules;
+using Grimoire.Server.Features.Catalog.Internal.RulesSupport;
 using Microsoft.AspNetCore.WebUtilities;
 
 namespace Grimoire.Server.Features.Catalog.Internal.Http;
@@ -52,6 +53,12 @@ internal sealed record CatalogSearchBinding(CatalogSearchRequest? Request)
     public bool QueryTooLong => Request is null;
 }
 
+/// <summary>The outcome of binding a rules support card list query string.</summary>
+/// <param name="Request">The bound request; <c>null</c> when a parameter is refused.</param>
+/// <param name="RefusedKey">The refused parameter's name, when <paramref name="Request"/> is <c>null</c>.</param>
+/// <param name="Message">The fixed refusal message, when <paramref name="Request"/> is <c>null</c>.</param>
+internal sealed record RulesSupportCardListBinding(RulesSupportCardListRequest? Request, string? RefusedKey, string? Message);
+
 /// <summary>
 /// Binds catalog query strings and identifiers (public-api
 /// <c>MTG Catalog Search Contract</c> and <c>MTG Catalog Detail and Print Contracts</c>).
@@ -69,6 +76,8 @@ internal static class CatalogParameterBinder
     public const string RaritiesKey = "rarities";
     public const string ColorsKey = "colors";
     public const string TypesKey = "types";
+    public const string StatusKey = "status";
+    public const string BlockerKey = "blocker";
 
     /// <summary>The array keys in document order.</summary>
     public static IReadOnlyList<string> ArrayKeys { get; } = [SetsKey, RaritiesKey, ColorsKey, TypesKey];
@@ -121,6 +130,110 @@ internal static class CatalogParameterBinder
             Normalize(rarities, upperCase: false),
             Normalize(colors, upperCase: true),
             Normalize(types, upperCase: false)));
+    }
+
+    /// <summary>
+    /// A rules support format key: one of the thirteen lowercase legality keys of
+    /// <see cref="LegalityProductRule.Formats"/>, matched ordinally.
+    /// </summary>
+    /// <returns>The key, or <c>null</c> for any other value, which the routes answer as not found.</returns>
+    public static string? BindFormat(string? value)
+    {
+        foreach (var format in LegalityProductRule.Formats)
+        {
+            if (string.Equals(format.Key, value, StringComparison.Ordinal))
+            {
+                return format.Key;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Binds a rules support card list (report-engine-coverage design Decision 6), checking
+    /// <c>status</c> and then <c>blocker</c>; every other key except <c>page</c> is ignored.
+    /// <list type="bullet">
+    /// <item><c>status</c>: one of <see cref="RulesSupportListStatuses.All"/>; absent or empty
+    /// means <c>not_supported</c>. Any other value, or the key repeated, is refused.</item>
+    /// <item><c>blocker</c>: empty or absent means none. Otherwise at most
+    /// <see cref="CatalogSearchRequest.MaximumQueryCodePoints"/> code points, split at its
+    /// first colon into a kind of <see cref="RulesSupportBlockerKinds.All"/> and a non-empty
+    /// code, matched case-sensitively and never trimmed, and allowed only with the
+    /// <c>not_supported</c> status. Anything else, or the key repeated, is refused.</item>
+    /// <item><c>page</c>: as catalog search binds it; a repeated page keeps its last value.</item>
+    /// </list>
+    /// </summary>
+    public static RulesSupportCardListBinding BindRulesSupportCards(QueryString queryString)
+    {
+        var statuses = new List<string>(1);
+        var blockers = new List<string>(1);
+        string? rawPage = null;
+
+        foreach (var pair in new QueryStringEnumerable(queryString.Value))
+        {
+            var name = pair.DecodeName().Span;
+            switch (name)
+            {
+                case StatusKey:
+                    statuses.Add(pair.DecodeValue().ToString());
+                    break;
+                case BlockerKey:
+                    blockers.Add(pair.DecodeValue().ToString());
+                    break;
+                case PageKey:
+                    rawPage = pair.DecodeValue().ToString();
+                    break;
+            }
+        }
+
+        if (statuses.Count > 1)
+        {
+            return Refuse(StatusKey, CatalogFailureText.InvalidRulesSupportStatus);
+        }
+
+        var status = statuses is [{ Length: > 0 } given] ? given : RulesSupportListStatuses.NotSupported;
+        if (!RulesSupportListStatuses.All.Contains(status, StringComparer.Ordinal))
+        {
+            return Refuse(StatusKey, CatalogFailureText.InvalidRulesSupportStatus);
+        }
+
+        if (blockers.Count > 1)
+        {
+            return Refuse(BlockerKey, CatalogFailureText.InvalidRulesSupportBlocker);
+        }
+
+        var blocker = blockers is [{ Length: > 0 } key] ? key : null;
+        if (blocker is not null)
+        {
+            if (!IsBlockerKey(blocker))
+            {
+                return Refuse(BlockerKey, CatalogFailureText.InvalidRulesSupportBlocker);
+            }
+
+            if (!string.Equals(status, RulesSupportListStatuses.NotSupported, StringComparison.Ordinal))
+            {
+                return Refuse(BlockerKey, CatalogFailureText.RulesSupportBlockerNeedsNotSupported);
+            }
+        }
+
+        return new RulesSupportCardListBinding(new RulesSupportCardListRequest(status, blocker, BindPage(rawPage)), null, null);
+
+        static RulesSupportCardListBinding Refuse(string key, string message) => new(null, key, message);
+    }
+
+    /// <summary>A well-formed blocker key: within the length bound, a known kind, a colon, and a non-empty code.</summary>
+    private static bool IsBlockerKey(string value)
+    {
+        if (CountCodePoints(value) > CatalogSearchRequest.MaximumQueryCodePoints)
+        {
+            return false;
+        }
+
+        var colon = value.IndexOf(':', StringComparison.Ordinal);
+        return colon > 0 &&
+               colon < value.Length - 1 &&
+               RulesSupportBlockerKinds.All.Contains(value[..colon]);
     }
 
     /// <summary>

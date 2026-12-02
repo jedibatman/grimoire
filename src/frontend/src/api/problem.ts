@@ -2,6 +2,9 @@ import type { components } from './generated/schema'
 
 export type CatalogState = components['schemas']['CatalogUnavailableStateToken']
 
+/** Why rules support cannot be read: the support manifest's state, or a failed format snapshot build. */
+export type RulesSupportUnavailableReason = components['schemas']['CatalogRulesSupportUnavailableReason']
+
 /** Why the collection is unavailable: its shape row is missing, or names another version. */
 export type CollectionState = 'absent' | 'incompatible'
 
@@ -51,6 +54,10 @@ export type ApiProblem =
    * `catalog_shape_incompatible` when the database's catalog shape row names another version.
    */
   | (ProblemBase & { kind: 'unavailable'; catalogState: CatalogState; catalogReason: string | null })
+  /** Rules support cannot be read (`503`) while the catalog can; `reason` says why. */
+  | (ProblemBase & { kind: 'rules-support-unavailable'; reason: RulesSupportUnavailableReason })
+  /** The rules support format key names none of the catalog's formats (`404`). */
+  | (ProblemBase & { kind: 'catalog-format-not-found' })
   /** The collection cannot be used (`503`); `collectionState` says why. */
   | (ProblemBase & { kind: 'collection-unavailable'; collectionState: CollectionState })
   /** A collection write met a concurrent change and was not applied (`409`); it can be retried. */
@@ -121,6 +128,8 @@ export const problemTypes = {
   unavailable: 'urn:grimoire:problem:catalog-unavailable',
   notFound: 'urn:grimoire:problem:catalog-card-not-found',
   printNotFound: 'urn:grimoire:problem:catalog-print-not-found',
+  rulesSupportUnavailable: 'urn:grimoire:problem:rules-support-unavailable',
+  formatNotFound: 'urn:grimoire:problem:catalog-format-not-found',
   collectionUnavailable: 'urn:grimoire:problem:collection-unavailable',
   collectionConflict: 'urn:grimoire:problem:collection-conflict',
   collectionCardNotFound: 'urn:grimoire:problem:collection-card-not-found',
@@ -170,6 +179,17 @@ const catalogStates: Readonly<Record<CatalogState, true>> = {
 
 function isCatalogState(value: string | null): value is CatalogState {
   return value !== null && Object.hasOwn(catalogStates, value)
+}
+
+const rulesSupportReasons: Readonly<Record<RulesSupportUnavailableReason, true>> = {
+  manifest_missing: true,
+  manifest_malformed: true,
+  manifest_version_mismatch: true,
+  snapshot_failed: true,
+}
+
+function isRulesSupportReason(value: string | null): value is RulesSupportUnavailableReason {
+  return value !== null && Object.hasOwn(rulesSupportReasons, value)
 }
 
 const collectionStates: Readonly<Record<CollectionState, true>> = {
@@ -376,6 +396,15 @@ export function classifyProblem(status: number, payload: unknown, headers?: Head
   const playtest = classifyPlaytestProblem(type, body, base, headers)
   if (playtest !== null) {
     return playtest
+  }
+  // Rules support types by type only: the 503 carries no catalog state, and the 404 is not a
+  // missing card. A rules-support-unavailable Problem without a known reason cannot be explained.
+  if (type === problemTypes.rulesSupportUnavailable) {
+    const reason = stringMember(body, 'reason')
+    return isRulesSupportReason(reason) ? { ...base, kind: 'rules-support-unavailable', reason } : { ...base, kind: 'unexpected' }
+  }
+  if (type === problemTypes.formatNotFound) {
+    return { ...base, kind: 'catalog-format-not-found' }
   }
 
   if (

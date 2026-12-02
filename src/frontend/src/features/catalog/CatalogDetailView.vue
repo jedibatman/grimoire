@@ -17,6 +17,9 @@ import OracleText from './OracleText.vue'
 import { enlargedImage, faceAt, featuredImage, oracleReleaseBadge, printReleaseBadge, priceRows } from './presentation'
 import { allPrints, hasReleasedGameplayPrint, legalityState, oracleDisplayPrint, setPrintCounts, variationRootId } from './prints'
 import { catalogCardQuery, catalogPrintQuery, catalogPrintsQuery } from './queries'
+import { rulesSupportCardQuery } from './rules-support/queries'
+import RulesSupportBadge from './rules-support/RulesSupportBadge.vue'
+import RulesSupportRegion from './rules-support/RulesSupportRegion.vue'
 import { parseCatalogQuery, toCatalogQuery } from './urlState'
 
 const route = useRoute()
@@ -47,6 +50,9 @@ const cardId = computed<string | null>(() => {
 })
 const cardQuery = useQuery(() => ({ ...catalogCardQuery(cardId.value ?? ''), enabled: cardId.value !== null }))
 const printsQuery = useQuery(() => ({ ...catalogPrintsQuery(cardId.value ?? ''), enabled: cardId.value !== null }))
+// Rules support loads beside the card, not after it: the Oracle route knows the id from the address
+// and the print route from its print. The badge and region read this same cache entry.
+useQuery(() => ({ ...rulesSupportCardQuery(cardId.value ?? ''), enabled: cardId.value !== null }))
 
 const card = computed(() => (cardQuery.data.value?.ok ? cardQuery.data.value.data : null))
 const grouped = computed(() => (printsQuery.data.value?.ok ? printsQuery.data.value.data : null))
@@ -226,14 +232,21 @@ function retry(): void {
       >
         Back To Search
       </RouterLink>
-      <h1
-        id="detail-title"
-        ref="detail-title"
-        class="catalog-title"
-        tabindex="-1"
-      >
-        {{ card?.name ?? (mode === 'print' ? 'Print Detail' : 'Card Detail') }}
-      </h1>
+      <div class="detail-title-row">
+        <h1
+          id="detail-title"
+          ref="detail-title"
+          class="catalog-title"
+          tabindex="-1"
+        >
+          {{ card?.name ?? (mode === 'print' ? 'Print Detail' : 'Card Detail') }}
+        </h1>
+        <!-- Rules support loads beside the card and never holds it up; no badge until it answers. -->
+        <RulesSupportBadge
+          v-if="ready && card"
+          :card-id="card.id"
+        />
+      </div>
     </header>
 
     <p
@@ -472,6 +485,12 @@ function retry(): void {
         </section>
       </div>
 
+      <!-- After the detail grid, whose last column is Legality; a release-pending card has it after Release Pending. -->
+      <RulesSupportRegion
+        v-if="releasedGameplay"
+        :card-id="card.id"
+      />
+
       <section
         class="prints-panel"
         aria-labelledby="prints-title"
@@ -555,6 +574,11 @@ function retry(): void {
         </p>
       </section>
 
+      <RulesSupportRegion
+        v-if="!releasedGameplay"
+        :card-id="card.id"
+      />
+
       <CatalogImageDialog
         ref="image-dialog"
         :face-name="faceName"
@@ -571,6 +595,18 @@ function retry(): void {
 <style scoped>
 .back-link {
   margin: 0 0 1rem;
+}
+
+.detail-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.detail-title-row .catalog-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .detail-layout {

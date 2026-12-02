@@ -1362,6 +1362,37 @@ export async function reset({ noBuild, discardData = false, noBackup = false }) 
 /** A well-formed identifier for the anonymous catalog probes; no catalog is read for them. */
 const CATALOG_PROBE_ID = '00000000-0000-4000-8000-000000000001'
 
+/** A legality key for the anonymous rules support format probes; no snapshot is read for them. */
+const CATALOG_PROBE_FORMAT = 'commander'
+
+/**
+ * The catalog routes verify probes anonymously: every browser and public catalog read,
+ * rules support included, each refused with 401 before catalog readiness, so an anonymous
+ * probe never reads the catalog or learns its state.
+ */
+export const CATALOG_BROWSER_PROBES = [
+  '/app-api/catalog/mtg/cards',
+  `/app-api/catalog/mtg/cards/${CATALOG_PROBE_ID}`,
+  `/app-api/catalog/mtg/cards/${CATALOG_PROBE_ID}/prints`,
+  `/app-api/catalog/mtg/cards/${CATALOG_PROBE_ID}/rules-support`,
+  `/app-api/catalog/mtg/prints/${CATALOG_PROBE_ID}`,
+  '/app-api/catalog/mtg/filter-options',
+  '/app-api/catalog/mtg/rules-support/formats',
+  `/app-api/catalog/mtg/rules-support/formats/${CATALOG_PROBE_FORMAT}`,
+  `/app-api/catalog/mtg/rules-support/formats/${CATALOG_PROBE_FORMAT}/cards`,
+]
+
+export const CATALOG_PUBLIC_PROBES = [
+  '/api/v1/catalog/mtg/cards',
+  `/api/v1/catalog/mtg/cards/${CATALOG_PROBE_ID}`,
+  `/api/v1/catalog/mtg/cards/${CATALOG_PROBE_ID}/prints`,
+  `/api/v1/catalog/mtg/cards/${CATALOG_PROBE_ID}/rules-support`,
+  `/api/v1/catalog/mtg/prints/${CATALOG_PROBE_ID}`,
+  '/api/v1/catalog/mtg/rules-support/formats',
+  `/api/v1/catalog/mtg/rules-support/formats/${CATALOG_PROBE_FORMAT}`,
+  `/api/v1/catalog/mtg/rules-support/formats/${CATALOG_PROBE_FORMAT}/cards`,
+]
+
 /**
  * The collection routes verify probes anonymously:
  * every browser and public operation, each refused with 401 before the collection gate,
@@ -1635,13 +1666,7 @@ export async function verify() {
 
   await check('anonymous browser catalog routes are 401 unauthenticated problems', async () => {
     const seen = []
-    for (const path of [
-      '/app-api/catalog/mtg/cards',
-      `/app-api/catalog/mtg/cards/${CATALOG_PROBE_ID}`,
-      `/app-api/catalog/mtg/cards/${CATALOG_PROBE_ID}/prints`,
-      `/app-api/catalog/mtg/prints/${CATALOG_PROBE_ID}`,
-      '/app-api/catalog/mtg/filter-options',
-    ]) {
+    for (const path of CATALOG_BROWSER_PROBES) {
       const response = await fetch(`${baseUrl}${path}`)
       const body = await response.json()
       expect(response.status === 401, `${path} status ${response.status}`)
@@ -1655,12 +1680,7 @@ export async function verify() {
 
   await check('tokenless public catalog routes are 401 errors envelopes', async () => {
     const seen = []
-    for (const path of [
-      '/api/v1/catalog/mtg/cards',
-      `/api/v1/catalog/mtg/cards/${CATALOG_PROBE_ID}`,
-      `/api/v1/catalog/mtg/cards/${CATALOG_PROBE_ID}/prints`,
-      `/api/v1/catalog/mtg/prints/${CATALOG_PROBE_ID}`,
-    ]) {
+    for (const path of CATALOG_PUBLIC_PROBES) {
       const response = await fetch(`${baseUrl}${path}`)
       const body = await response.json()
       expect(response.status === 401, `${path} status ${response.status}`)

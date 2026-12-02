@@ -1666,6 +1666,149 @@
         ]
       }
     },
+    "/api/v1/catalog/mtg/cards/{id}/rules-support": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "Fetch a single MTG Oracle card's rules support",
+        "operationId": "getCatalogCardRulesSupport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Scryfall Oracle card UUID, in its 36-character hyphenated form. Any other value is a 400.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogCardRulesSupportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oauth2": [
+              "catalog:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/catalog/mtg/prints/{id}": {
       "get": {
         "tags": [
@@ -1700,6 +1843,403 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CatalogIndividualPrintResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oauth2": [
+              "catalog:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/catalog/mtg/rules-support/formats": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "Summarize MTG rules support for every format",
+        "operationId": "listCatalogRulesSupportFormats",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogRulesSupportFormatsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oauth2": [
+              "catalog:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/catalog/mtg/rules-support/formats/{format}": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "Fetch MTG rules support for one format",
+        "operationId": "getCatalogRulesSupportFormat",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "path",
+            "description": "A lowercase format key of the catalog's legality list, such as standard or commander. Any other value is a 404.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogRulesSupportFormatResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oauth2": [
+              "catalog:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/catalog/mtg/rules-support/formats/{format}/cards": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "List one format's MTG cards by rules support status",
+        "operationId": "listCatalogRulesSupportFormatCards",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "path",
+            "description": "A lowercase format key of the catalog's legality list, such as standard or commander. Any other value is a 404.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "covered (covered and verified cards), verified, not_supported, stale, or not_assessed. Omit or leave empty for not_supported. Any other value, or the key repeated, is a 400.",
+            "schema": {
+              "enum": [
+                "covered",
+                "verified",
+                "not_supported",
+                "stale",
+                "not_assessed"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "blocker",
+            "in": "query",
+            "description": "A blocker key, kind:code, split at its first colon and matched case-sensitively, whose kind is capability, keyword, production, characteristic, catalog, or reason and whose code is not empty. Filters not_supported cards only, so any other status with a blocker is a 400. Leave empty for none. More than 200 characters (Unicode code points), another form, or the key repeated is a 400.",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "One-based page. Any value other than digits from 1 to 2147483647 selects page 1.",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogRulesSupportCardListResponse"
                 }
               }
             }
@@ -1891,6 +2431,99 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "CatalogCardRulesSupport": {
+        "required": [
+          "oracle_card_id",
+          "name",
+          "tier",
+          "assessment",
+          "not_assessed_reason",
+          "outcome",
+          "catalog_blocker",
+          "tier_reasons",
+          "blockers",
+          "faces",
+          "provenance"
+        ],
+        "type": "object",
+        "properties": {
+          "oracle_card_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/CatalogRulesSupportTier"
+          },
+          "assessment": {
+            "$ref": "#/components/schemas/CatalogRulesSupportAssessment"
+          },
+          "not_assessed_reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CatalogRulesSupportNotAssessedReason"
+              }
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CatalogRulesSupportOutcome"
+              }
+            ]
+          },
+          "catalog_blocker": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CatalogRulesSupportCode"
+              }
+            ]
+          },
+          "tier_reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogRulesSupportTierReason"
+            }
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogRulesSupportBlocker"
+            }
+          },
+          "faces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogRulesSupportFace"
+            }
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/CatalogRulesSupportProvenance"
+          }
+        }
+      },
+      "CatalogCardRulesSupportResponse": {
+        "required": [
+          "data"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CatalogCardRulesSupport"
           }
         }
       },
@@ -3340,6 +3973,530 @@
         ],
         "type": "string"
       },
+      "CatalogRulesSupportAssessment": {
+        "enum": [
+          "current",
+          "stale",
+          "not_assessed"
+        ],
+        "type": "string"
+      },
+      "CatalogRulesSupportBlocker": {
+        "required": [
+          "key",
+          "kind",
+          "code",
+          "label",
+          "rules"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CatalogRulesSupportBlockerKind"
+          },
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CatalogRulesSupportBlockerKind": {
+        "enum": [
+          "capability",
+          "keyword",
+          "production",
+          "characteristic",
+          "catalog",
+          "reason"
+        ],
+        "type": "string"
+      },
+      "CatalogRulesSupportCardListMeta": {
+        "required": [
+          "page",
+          "page_size",
+          "total_entries",
+          "total_pages",
+          "has_more",
+          "next_page",
+          "provenance"
+        ],
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page_size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total_entries": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total_pages": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_page": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/CatalogRulesSupportProvenance"
+          }
+        }
+      },
+      "CatalogRulesSupportCardListResponse": {
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogRulesSupportListedCard"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/CatalogRulesSupportCardListMeta"
+          }
+        }
+      },
+      "CatalogRulesSupportCode": {
+        "required": [
+          "code",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "CatalogRulesSupportFace": {
+        "required": [
+          "index",
+          "name",
+          "reasons"
+        ],
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogRulesSupportFaceReason"
+            }
+          }
+        }
+      },
+      "CatalogRulesSupportFaceReason": {
+        "required": [
+          "code",
+          "label",
+          "capability",
+          "capability_label",
+          "detail",
+          "start",
+          "end",
+          "excerpt"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "capability": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "capability_label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "start": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "end": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "excerpt": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CatalogRulesSupportFormat": {
+        "required": [
+          "provenance",
+          "format",
+          "capability_blockers",
+          "other_blockers"
+        ],
+        "type": "object",
+        "properties": {
+          "provenance": {
+            "$ref": "#/components/schemas/CatalogRulesSupportProvenance"
+          },
+          "format": {
+            "$ref": "#/components/schemas/CatalogRulesSupportFormatCounts"
+          },
+          "capability_blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogRulesSupportRankedBlocker"
+            }
+          },
+          "other_blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogRulesSupportRankedBlocker"
+            }
+          }
+        }
+      },
+      "CatalogRulesSupportFormatCounts": {
+        "required": [
+          "key",
+          "label",
+          "legal_cards",
+          "covered_cards",
+          "verified_cards",
+          "not_supported_cards",
+          "stale_cards",
+          "not_assessed_cards"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "legal_cards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "covered_cards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "verified_cards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "not_supported_cards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stale_cards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "not_assessed_cards": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CatalogRulesSupportFormatResponse": {
+        "required": [
+          "data"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CatalogRulesSupportFormat"
+          }
+        }
+      },
+      "CatalogRulesSupportFormats": {
+        "required": [
+          "provenance",
+          "formats"
+        ],
+        "type": "object",
+        "properties": {
+          "provenance": {
+            "$ref": "#/components/schemas/CatalogRulesSupportProvenance"
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogRulesSupportFormatSummary"
+            }
+          }
+        }
+      },
+      "CatalogRulesSupportFormatsResponse": {
+        "required": [
+          "data"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CatalogRulesSupportFormats"
+          }
+        }
+      },
+      "CatalogRulesSupportFormatSummary": {
+        "required": [
+          "key",
+          "label",
+          "legal_cards",
+          "covered_cards",
+          "verified_cards",
+          "not_supported_cards",
+          "stale_cards",
+          "not_assessed_cards",
+          "top_capability_blockers",
+          "top_other_blockers"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "legal_cards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "covered_cards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "verified_cards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "not_supported_cards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stale_cards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "not_assessed_cards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "top_capability_blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogRulesSupportRankedBlocker"
+            }
+          },
+          "top_other_blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogRulesSupportRankedBlocker"
+            }
+          }
+        }
+      },
+      "CatalogRulesSupportListedCard": {
+        "required": [
+          "oracle_card_id",
+          "name",
+          "tier",
+          "assessment",
+          "blockers"
+        ],
+        "type": "object",
+        "properties": {
+          "oracle_card_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/CatalogRulesSupportTier"
+          },
+          "assessment": {
+            "$ref": "#/components/schemas/CatalogRulesSupportAssessment"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogRulesSupportBlocker"
+            }
+          }
+        }
+      },
+      "CatalogRulesSupportNotAssessedReason": {
+        "enum": [
+          "not_commander_legal",
+          "not_in_seed",
+          null
+        ]
+      },
+      "CatalogRulesSupportOutcome": {
+        "enum": [
+          "complete",
+          "partial",
+          "failed",
+          null
+        ]
+      },
+      "CatalogRulesSupportProvenance": {
+        "required": [
+          "parser_version",
+          "grammar_digest",
+          "catalog_data_as_of",
+          "catalog_data_as_of_display"
+        ],
+        "type": "object",
+        "properties": {
+          "parser_version": {
+            "type": "string"
+          },
+          "grammar_digest": {
+            "type": "string"
+          },
+          "catalog_data_as_of": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "catalog_data_as_of_display": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CatalogRulesSupportRankedBlocker": {
+        "required": [
+          "key",
+          "kind",
+          "code",
+          "label",
+          "rules",
+          "cards"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CatalogRulesSupportBlockerKind"
+          },
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cards": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CatalogRulesSupportTier": {
+        "enum": [
+          "verified",
+          "covered",
+          "not_supported"
+        ],
+        "type": "string"
+      },
+      "CatalogRulesSupportTierReason": {
+        "required": [
+          "code",
+          "label",
+          "detail"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CatalogSearchMeta": {
         "required": [
           "page",
@@ -3926,6 +5083,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

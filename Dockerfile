@@ -35,6 +35,8 @@ RUN --mount=type=cache,id=grimoire-nuget,target=/root/.nuget/packages \
     dotnet restore src/backend/Grimoire.Server/Grimoire.Server.csproj
 
 COPY src/backend src/backend
+# The server embeds the committed capability taxonomy from outside its project directory.
+COPY scripts/rules-coverage/data/capability-taxonomy.json scripts/rules-coverage/data/
 # No --no-restore: the NuGet cache mount is not part of the layer cache (CI's GHA
 # cache never carries it), so publish must be able to restore into an empty mount.
 RUN --mount=type=cache,id=grimoire-nuget,target=/root/.nuget/packages \

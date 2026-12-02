@@ -85,8 +85,8 @@ public sealed class ArchitectureBoundaryTests
     /// </summary>
     private static readonly string[] CatalogInternalAreas =
         [
-            "Admin", "DeckSupport", "Http", "Ingestion", "Jobs", "Persistence", "Pricing", "PlaytestSupport", "Reading", "Rules", "Scryfall",
-            "Seed", "Signals", "Summaries", "Symbology"
+            "Admin", "DeckSupport", "Http", "Ingestion", "Jobs", "Persistence", "Pricing", "PlaytestSupport", "Reading", "Rules", "RulesSupport",
+            "Scryfall", "Seed", "Signals", "Summaries", "Symbology"
         ];
 
     /// <summary>Ambient clock reads that bypass the injected <see cref="TimeProvider"/>.</summary>

@@ -67,6 +67,11 @@ import { administratorEmail, type ServerName } from './support/stack'
 // | Print detail                        | available  | stored   | `/catalog/mtg/prints/{alpha print}`                      |
 // | Card not found                      | available  | stored   | `/catalog/mtg/cards/{unknown}`                           |
 // | Print not found                     | available  | stored   | `/catalog/mtg/prints/not-a-print-id`                     |
+// | Rules support overview              | available  | stored   | `/catalog/mtg/rules-support`                             |
+// | Rules support format page           | available  | stored   | `/catalog/mtg/rules-support/commander?blocker=…`         |
+// | Rules support detail region         | available  | stored   | `/catalog/mtg/cards/{atraxa}`, focused from the badge    |
+// | Rules support unavailable           | available  | stored   | overview and detail read answered 503 rules-support-…    |
+// | Rules support, catalog unavailable  | available  | stored   | format read answered 503 catalog-unavailable             |
 // | Administrator denial redirect       | available  | stored   | `/admin` as a member: home, with the denial announced    |
 // | Operator console, loading           | accounts   | admin    | console read held by `page.route`                        |
 // | Operator console                    | accounts   | admin    | `/admin`                                                 |
@@ -465,6 +470,87 @@ const availableRows: Row[] = [
   },
 ]
 
+const rulesSupportApiPrefix = '/app-api/catalog/mtg/rules-support/'
+const atraxaCardId = '7e6b9b59-cd68-4e3c-827b-38833c92d6eb'
+
+/** Answers every rules support read whose path `matches` with a real problem body reshaped as `overrides`. */
+async function fulfillRulesSupport(page: Page, matches: (path: string) => boolean, overrides: Record<string, unknown>): Promise<void> {
+  const body = await problemFrom(page, 'available', { status: 503, ...overrides })
+  await page.route(
+    (url) => matches(url.pathname),
+    (route) => route.fulfill({ status: 503, contentType: 'application/problem+json', body }),
+  )
+}
+
+const rulesSupportUnavailable = {
+  title: 'Rules support is unavailable.',
+  type: 'urn:grimoire:problem:rules-support-unavailable',
+}
+
+const rulesSupportRows: Row[] = [
+  {
+    name: 'rules support overview',
+    heading: 'Rules Support',
+    open: async (page) => {
+      await page.goto(at('available', '/catalog/mtg/rules-support'))
+      await expect(page.getByRole('article', { name: 'Commander' })).toBeVisible()
+    },
+  },
+  {
+    name: 'rules support format page',
+    heading: 'Commander Rules Support',
+    open: async (page) => {
+      await page.goto(at('available', '/catalog/mtg/rules-support/commander?blocker=capability:cap.lifelink'))
+      await expect(page.getByRole('group', { name: 'Active filter' })).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Not Supported Cards' }).getByRole('link', { name: "Atraxa, Praetors' Voice" })).toBeVisible()
+    },
+  },
+  {
+    name: 'rules support detail region',
+    heading: "Atraxa, Praetors' Voice",
+    open: async (page) => {
+      await page.goto(at('available', `/catalog/mtg/cards/${atraxaCardId}`))
+      await page.getByRole('link', { name: 'Rules: Not supported' }).click()
+      await expect(page.getByRole('region', { name: 'Rules Support' })).toBeFocused()
+      await expect(page.locator('#rules-support-face-0-reason-0')).toBeVisible()
+    },
+  },
+  {
+    name: 'rules support unavailable, overview',
+    heading: 'Rules Support',
+    open: async (page) => {
+      await fulfillRulesSupport(page, (path) => path.startsWith(rulesSupportApiPrefix), { ...rulesSupportUnavailable, reason: 'snapshot_failed' })
+      await page.goto(at('available', '/catalog/mtg/rules-support'))
+      await expect(page.getByRole('heading', { level: 2, name: 'Counts Not Prepared' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Try Again' })).toBeVisible()
+    },
+  },
+  {
+    name: 'rules support unavailable, detail region',
+    heading: "Atraxa, Praetors' Voice",
+    open: async (page) => {
+      await fulfillRulesSupport(page, (path) => path.endsWith('/rules-support'), { ...rulesSupportUnavailable, reason: 'manifest_version_mismatch' })
+      await page.goto(at('available', `/catalog/mtg/cards/${atraxaCardId}`))
+      await expect(page.getByRole('region', { name: 'Rules Support' }).getByText('Rules Support Out Of Date')).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Prints' })).toBeVisible()
+    },
+  },
+  {
+    name: 'rules support, catalog unavailable',
+    heading: 'Format Rules Support',
+    open: async (page) => {
+      await fulfillRulesSupport(page, (path) => path.startsWith(rulesSupportApiPrefix), {
+        title: 'The catalog is unavailable.',
+        type: 'urn:grimoire:problem:catalog-unavailable',
+        catalogState: 'not_ready',
+        catalogReason: 'catalog_not_imported',
+      })
+      await page.goto(at('available', '/catalog/mtg/rules-support/commander'))
+      await expect(page.getByRole('heading', { level: 2, name: 'Catalog Not Imported Yet' })).toBeVisible()
+    },
+  },
+]
+
 const adminConsolePath = '/app-api/admin/operations/console'
 
 /** Answers every console read with the real body, changed by `change`. */
@@ -746,7 +832,7 @@ for (const scheme of schemes) {
 
     test.describe('signed in, catalog available', () => {
       test.use({ catalogServer: 'available' })
-      for (const row of availableRows) {
+      for (const row of [...availableRows, ...rulesSupportRows]) {
         test(row.name, async ({ page }) => {
           await row.open(page)
           await expectRow(page, row, scheme)

@@ -16,6 +16,10 @@ public sealed class PublicOpenApiDocumentTests
     private const string Card = "/api/v1/catalog/mtg/cards/{id}";
     private const string CardPrints = "/api/v1/catalog/mtg/cards/{id}/prints";
     private const string Print = "/api/v1/catalog/mtg/prints/{id}";
+    private const string CardRulesSupport = "/api/v1/catalog/mtg/cards/{id}/rules-support";
+    private const string RulesSupportFormats = "/api/v1/catalog/mtg/rules-support/formats";
+    private const string RulesSupportFormat = "/api/v1/catalog/mtg/rules-support/formats/{format}";
+    private const string RulesSupportCards = "/api/v1/catalog/mtg/rules-support/formats/{format}/cards";
     private const string AdminImport = "/api/v1/admin/catalog/mtg/import";
     private const string CollectionCards = "/api/v1/cards";
     private const string CollectionCard = "/api/v1/cards/{id}";
@@ -49,7 +53,22 @@ public sealed class PublicOpenApiDocumentTests
         string[] publicPaths = [.. publicDocument.RootElement.GetProperty("paths").EnumerateObject().Select(static path => path.Name)];
         string[] applicationPaths = [.. applicationDocument.RootElement.GetProperty("paths").EnumerateObject().Select(static path => path.Name)];
 
-        Assert.Equal(["/api/health", AdminImport, CollectionCards, CollectionCard, Cards, Card, CardPrints, Print], publicPaths);
+        Assert.Equal(
+            [
+                "/api/health",
+                AdminImport,
+                CollectionCards,
+                CollectionCard,
+                Cards,
+                Card,
+                CardPrints,
+                CardRulesSupport,
+                Print,
+                RulesSupportFormats,
+                RulesSupportFormat,
+                RulesSupportCards,
+            ],
+            publicPaths);
         Assert.Empty(publicPaths.Intersect(applicationPaths, StringComparer.Ordinal));
         Assert.DoesNotContain(applicationPaths, static path => path.StartsWith("/api/", StringComparison.Ordinal));
         foreach (var paths in new[] { publicPaths, applicationPaths })
@@ -123,7 +142,11 @@ public sealed class PublicOpenApiDocumentTests
             (Cards, "searchCatalogCards", ["200", "400", "401", "403", "503"]),
             (Card, "getCatalogCard", ["200", "400", "401", "403", "404", "503"]),
             (CardPrints, "listCatalogCardPrints", ["200", "400", "401", "403", "404", "503"]),
-            (Print, "getCatalogPrint", ["200", "400", "401", "403", "404", "503"])
+            (Print, "getCatalogPrint", ["200", "400", "401", "403", "404", "503"]),
+            (CardRulesSupport, "getCatalogCardRulesSupport", ["200", "400", "401", "403", "404", "503"]),
+            (RulesSupportFormats, "listCatalogRulesSupportFormats", ["200", "401", "403", "503"]),
+            (RulesSupportFormat, "getCatalogRulesSupportFormat", ["200", "401", "403", "404", "503"]),
+            (RulesSupportCards, "listCatalogRulesSupportFormatCards", ["200", "400", "401", "403", "404", "503"]),
         };
 
         foreach (var (path, operationId, statuses) in expected)
@@ -328,9 +351,11 @@ public sealed class PublicOpenApiDocumentTests
         }
 
         // /api/health 200, search's five responses, six on each of the three identifier
-        // operations, the administrator import's seven, and the collection card operations'
-        // 44 (four on list, nine on create, six on get, nine on each update, seven on delete).
-        Assert.Equal(75, declared);
+        // operations, the administrator import's seven, the collection card operations'
+        // 44 (four on list, nine on create, six on get, nine on each update, seven on delete),
+        // and the rules support reads' 21 (six on the card, four on the formats, five on one
+        // format, six on its card list).
+        Assert.Equal(96, declared);
     }
 
     /// <summary>
@@ -359,13 +384,56 @@ public sealed class PublicOpenApiDocumentTests
             Assert.Equal("string", parameter.GetProperty("schema").GetProperty("items").GetProperty("type").GetString());
         });
 
-        foreach (var path in new[] { Card, CardPrints, Print })
+        foreach (var path in new[] { Card, CardPrints, Print, CardRulesSupport })
         {
             var parameter = Assert.Single(paths.GetProperty(path).GetProperty("get").GetProperty("parameters").EnumerateArray());
             Assert.Equal("id", parameter.GetProperty("name").GetString());
             Assert.Equal("path", parameter.GetProperty("in").GetString());
             Assert.True(parameter.GetProperty("required").GetBoolean());
         }
+    }
+
+    /// <summary>
+    /// The rules support reads' parameters: the format key in the path, then the card list's
+    /// <c>status</c> enum, the bounded <c>blocker</c>, and <c>page</c> as search documents it.
+    /// The formats summary takes none.
+    /// </summary>
+    [Fact]
+    public void RulesSupportOperationsDocumentTheirParameters()
+    {
+        using var document = PublicOpenApiDocument.Load();
+        var paths = document.RootElement.GetProperty("paths");
+
+        Assert.False(paths.GetProperty(RulesSupportFormats).GetProperty("get").TryGetProperty("parameters", out _));
+        var format = Assert.Single(paths.GetProperty(RulesSupportFormat).GetProperty("get").GetProperty("parameters").EnumerateArray());
+        Assert.Equal(("format", "path", true), (format.GetProperty("name").GetString(), format.GetProperty("in").GetString(), format.GetProperty("required").GetBoolean()));
+
+        var parameters = paths.GetProperty(RulesSupportCards).GetProperty("get").GetProperty("parameters").EnumerateArray().ToArray();
+        Assert.Equal(["format", "status", "blocker", "page"], parameters.Select(static parameter => parameter.GetProperty("name").GetString()));
+        Assert.Equal(["path", "query", "query", "query"], parameters.Select(static parameter => parameter.GetProperty("in").GetString()));
+        Assert.Equal(
+            ["covered", "verified", "not_supported", "stale", "not_assessed"],
+            parameters[1].GetProperty("schema").GetProperty("enum").EnumerateArray().Select(static status => status.GetString()));
+        Assert.Equal(200, parameters[2].GetProperty("schema").GetProperty("maxLength").GetInt32());
+        var searchPage = paths.GetProperty(Cards).GetProperty("get").GetProperty("parameters").EnumerateArray()
+            .Single(static parameter => parameter.GetProperty("name").GetString() == "page");
+        Assert.Equal(searchPage.GetProperty("schema").GetRawText(), parameters[3].GetProperty("schema").GetRawText());
+    }
+
+    /// <summary>
+    /// The public error carries an optional, nullable string <c>reason</c>, which only the rules
+    /// support <c>503</c> writes; <c>detail</c> stays the one required member.
+    /// </summary>
+    [Fact]
+    public void ThePublicErrorHasAnOptionalReason()
+    {
+        using var document = PublicOpenApiDocument.Load();
+        var error = document.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("PublicApiError");
+
+        Assert.Equal(["detail"], error.GetProperty("required").EnumerateArray().Select(static member => member.GetString()));
+        Assert.Equal(
+            ["null", "string"],
+            error.GetProperty("properties").GetProperty("reason").GetProperty("type").EnumerateArray().Select(static type => type.GetString()));
     }
 
     /// <summary>

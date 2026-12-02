@@ -61,6 +61,9 @@ internal sealed class CatalogTransportTestHost : IDisposable
     /// <param name="productLocaleRule">Resolve the display locale with the production rule instead of always answering <c>en-GB</c>.</param>
     /// <param name="readService">A read service registered in place of <paramref name="reads"/>, such as the real one over a database.</param>
     /// <param name="bearerLocale">The saved locale of the test bearer user.</param>
+    /// <param name="configureServices">Registrations made after the host's own, such as the rules support card reads, facts stream, or manifest.</param>
+    /// <param name="settings">Host settings, such as <c>Catalog:SeedDirectory</c>.</param>
+    /// <param name="readsSeedSupportManifest">Keep the production support manifest loader, which reads the seed directory's manifest.</param>
     public static CatalogTransportTestHost Create(
         bool signedIn,
         FakeCatalogReadiness? readiness = null,
@@ -68,13 +71,16 @@ internal sealed class CatalogTransportTestHost : IDisposable
         ILoggerProvider? logs = null,
         bool productLocaleRule = false,
         ICatalogReadService? readService = null,
-        string bearerLocale = TestBearerHandler.DefaultLocale)
+        string bearerLocale = TestBearerHandler.DefaultLocale,
+        Action<IServiceCollection>? configureServices = null,
+        IReadOnlyDictionary<string, string?>? settings = null,
+        bool readsSeedSupportManifest = false)
     {
         readiness ??= new FakeCatalogReadiness(CatalogState.Available);
         reads ??= new RecordingCatalogReadService();
         var locales = new RecordingDisplayLocaleResolver { UseProductRule = productLocaleRule };
         var invalidations = new RecordingReadinessInvalidation();
-        var factory = GrimoireWebApplicationFactory.Unreachable(configure: builder =>
+        var factory = GrimoireWebApplicationFactory.Unreachable(settings, configure: builder =>
         {
             builder.UseEnvironment(Environments.Development);
             if (logs is not null)
@@ -106,8 +112,11 @@ internal sealed class CatalogTransportTestHost : IDisposable
                 {
                     AccountTestHosts.AddInMemorySessions(services, store);
                 }
+
+                configureServices?.Invoke(services);
             });
         });
+        factory.ReadsSeedSupportManifest = readsSeedSupportManifest;
 
         return new CatalogTransportTestHost(factory, readiness, invalidations, reads, locales);
     }

@@ -93,13 +93,20 @@ public static class PublicApiFailures
         return WriteAsync(context, StatusCodes.Status404NotFound, Errors(detail));
     }
 
-    /// <summary><c>503</c> with <paramref name="detail"/> as <c>errors.detail</c>.</summary>
-    public static Task WriteServiceUnavailableAsync(HttpContext context, string detail)
+    /// <summary>
+    /// <c>503</c> with <paramref name="detail"/> as <c>errors.detail</c> and, when given, the fixed
+    /// <paramref name="reason"/> token as <c>errors.reason</c>.
+    /// </summary>
+    public static Task WriteServiceUnavailableAsync(HttpContext context, string detail, string? reason = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentException.ThrowIfNullOrWhiteSpace(detail);
+        if (reason is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        }
 
-        return WriteAsync(context, StatusCodes.Status503ServiceUnavailable, Errors(detail));
+        return WriteAsync(context, StatusCodes.Status503ServiceUnavailable, Errors(detail, reason: reason));
     }
 
     /// <summary>The <c>409</c> detail, the status-message envelope.</summary>
@@ -166,12 +173,20 @@ public static class PublicApiFailures
 
     // Dictionaries rather than nested records: every type in a Contracts namespace must be
     // public, and the member names are the baseline's snake_case JSON names.
-    private static Dictionary<string, object> Errors(string detail, IReadOnlyList<string>? requiredScopes = null)
+    private static Dictionary<string, object> Errors(
+        string detail,
+        IReadOnlyList<string>? requiredScopes = null,
+        string? reason = null)
     {
         var errors = new Dictionary<string, object>(StringComparer.Ordinal) { ["detail"] = detail };
         if (requiredScopes is not null)
         {
             errors["required_scopes"] = requiredScopes;
+        }
+
+        if (reason is not null)
+        {
+            errors["reason"] = reason;
         }
 
         return errors;
@@ -196,10 +211,13 @@ public sealed record PublicApiErrorResponse(
 /// <summary>The <c>errors</c> member of <see cref="PublicApiErrorResponse"/>.</summary>
 /// <param name="Detail">The failure's fixed detail string.</param>
 /// <param name="RequiredScopes">The missing scopes; present only on the scope <c>403</c>.</param>
+/// <param name="Reason">A fixed reason token; present only on a <c>503</c> that names why the service is unavailable.</param>
 public sealed record PublicApiError(
     [property: JsonPropertyName("detail")] string Detail,
     [property: JsonPropertyName("required_scopes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<string>? RequiredScopes = null);
+    IReadOnlyList<string>? RequiredScopes = null,
+    [property: JsonPropertyName("reason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Reason = null);
 
 /// <summary>
 /// The <c>422</c> field-error envelope in the public OpenAPI document and at runtime: each

@@ -11,6 +11,7 @@ import type { CollectionCardSummary } from '@/api'
 import { setProductEventsEnabled } from '@/api/productEvents'
 import AppShell from '@/app/AppShell.vue'
 import { card, filterOptions, grouped, individualPrint, print, searchPage, summary } from '@/app/catalogFixtures'
+import { cardSupport } from '@/app/rulesSupportFixtures'
 import {
   boltGroupId,
   boltOracleId,
@@ -92,6 +93,8 @@ const server = setupServer(
     HttpResponse.json({ data: individualPrint({ ...print(), available_finishes: ['nonfoil', 'foil'] }) }),
   ),
   http.get('/app-api/catalog/mtg/filter-options', () => HttpResponse.json({ data: filterOptions() })),
+  // The catalog detail reads rules support beside the card.
+  http.get('/app-api/catalog/mtg/cards/:id/rules-support', () => HttpResponse.json({ data: cardSupport() })),
 )
 
 beforeAll(() => {

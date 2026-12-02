@@ -10,7 +10,7 @@ All data lives in `data/`. Every file the tool writes is in sorted-key form with
 
 | File | What It Holds | Written By |
 | --- | --- | --- |
-| `capability-taxonomy.json` | The capabilities: ID, kind, a one-line definition, rule numbers, prerequisites, effort, and whether each is present | Hand |
+| `capability-taxonomy.json` | The capabilities: ID, kind, name, a one-line definition, rule numbers, prerequisites, effort, and whether each is present | Hand |
 | `staple-capability-map.json` | Each staple's absent capabilities, or `supported` | Hand |
 | `deck-capability-map.json` | The same for each unsupported milestone-deck card that is not a staple | Hand |
 | `milestone-decks.json` | The four precon decks by Oracle ID and count | `deck-extract`, then `deck-reseed` |
@@ -121,6 +121,12 @@ The rules library's tests declare the Comprehensive Rules numbers they check (`[
 The check accepts only a regular file of at most 10 MiB strictly inside `.tmp/catalog-imports/`, with no link from that directory down. It prints the file's SHA-256, the edition date, the parser version, and the entry counts, then each missing number with its source (`taxonomy <capability id>` or `test <test name>`), and fails if any is missing. The comparison prints each anchored or declared number whose own line changed, whose subtree changed, or that was added or removed, then the count unchanged; it fails only on a removed number. It never prints rules text or headings, only numbers, statuses, counts, digests, and dates. With `GRIMOIRE_RULES_FILE` unset, both tests report skipped, never passed. The default test run, `pnpm validate`, and CI never run it.
 
 Run it at each re-plan checkpoint, and in each change that adds taxonomy anchors or declares new rule numbers. Record the file's SHA-256, the edition date, and the result in that change's evidence, as numbers and digests only.
+
+## In The App
+
+The app's Rules Support pages and card detail region (`docs/architecture.md`, "Catalog Routes") show the support manifest's tiers and face reasons, not the files here. A card counts as covered there exactly when the rules library's per-card decision grants it: a `current` row rated Covered or Verified, with no catalog blocker. For a current card that is not granted, its face and tier reasons become blockers: `capability:<id>` for each capability a reason names, `keyword:<name>` for a keyword the engine cannot run, `production:<id>` for `template_untested`, `characteristic:<detail>`, `catalog:<code>`, and `reason:<code>` for the rest. Capability blockers rank apart from the others, by how many of a format's current, not-granted legal cards they block. So a regenerated manifest changes what the app shows after the next start.
+
+The server embeds `data/capability-taxonomy.json` when it is built and labels each capability blocker with its `name` and `rules` numbers. It reads only each capability's `id`, `name`, `kind`, and `rules`, and no other file here. A taxonomy edit therefore reaches the app on the next image build (`pnpm start` rebuilds it). The page counts catalog cards by format, while this tool ranks capabilities by staples and decks; neither reads the other's output.
 
 ## What Stays Out
 

@@ -11,6 +11,7 @@ import { hasUnsavedWork } from '@/shared/unsavedWork'
 
 import AppShell from './AppShell.vue'
 import { card, filterOptions, grouped, individualPrint, print, searchPage, summary } from './catalogFixtures'
+import { cardSupport } from './rulesSupportFixtures'
 import {
   boltGroupId,
   boltOracleId,
@@ -132,6 +133,8 @@ const server = setupServer(
       : problem(404, { type: 'urn:grimoire:problem:catalog-print-not-found' })
   }),
   http.get(filterOptionsUrl, () => HttpResponse.json({ data: filterOptions() })),
+  // The catalog detail reads rules support beside the card.
+  http.get('/app-api/catalog/mtg/cards/:id/rules-support', () => HttpResponse.json({ data: cardSupport() })),
   // Product events are on; answer them like the server does so they never count as unhandled.
   http.post('/app-api/analytics/events', () => new HttpResponse(null, { status: 204 })),
 )

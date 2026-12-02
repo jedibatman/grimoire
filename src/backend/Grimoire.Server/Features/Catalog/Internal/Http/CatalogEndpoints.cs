@@ -5,6 +5,7 @@ using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.Reading;
+using Grimoire.Server.Features.Catalog.Internal.RulesSupport;
 using Grimoire.Server.Http;
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
@@ -27,6 +28,9 @@ namespace Grimoire.Server.Features.Catalog.Internal.Http;
 /// the identifier. Identifiers are bound as strings, so a malformed one is answered here
 /// and never falls through to a fallback. The request completion event carries the
 /// catalog state; nothing logs the search text, a filter, an identifier, or a payload.
+/// The rules support reads (report-engine-coverage design Decision 6) then check their format
+/// key, <c>status</c>, and <c>blocker</c>, then rules support availability, then the card or the
+/// format snapshot, through one <see cref="RulesSupportReadService"/>.
 /// </summary>
 internal static class CatalogEndpoints
 {
@@ -34,6 +38,7 @@ internal static class CatalogEndpoints
     public const string BrowserPrefix = "/app-api/catalog/mtg";
     public const string CatalogTag = "Catalog";
     public const string IdentifierRouteValue = "id";
+    public const string FormatRouteValue = "format";
 
     private const string JsonContentType = "application/json";
     private const string ProblemContentType = "application/problem+json";
@@ -102,6 +107,48 @@ internal static class CatalogEndpoints
                 StatusCodes.Status404NotFound,
                 StatusCodes.Status503ServiceUnavailable)
             .DescribesIdentifier("Scryfall print UUID");
+
+        group
+            .MapGet("/cards/{id}/rules-support", static (HttpContext context, string id, CancellationToken cancellationToken) =>
+                GetCardRulesSupportAsync(context, CatalogTransport.Public, id, cancellationToken))
+            .WithSummary(CardRulesSupportSummary)
+            .WithPublicOperationId("getCatalogCardRulesSupport")
+            .Produces<CatalogCardRulesSupportResponse>(StatusCodes.Status200OK)
+            .ProducesPublicFailures(
+                StatusCodes.Status400BadRequest,
+                StatusCodes.Status404NotFound,
+                StatusCodes.Status503ServiceUnavailable)
+            .DescribesIdentifier("Scryfall Oracle card UUID");
+
+        group
+            .MapGet("/rules-support/formats", static (HttpContext context, CancellationToken cancellationToken) =>
+                GetRulesSupportFormatsAsync(context, CatalogTransport.Public, cancellationToken))
+            .WithSummary(RulesSupportFormatsSummary)
+            .WithPublicOperationId("listCatalogRulesSupportFormats")
+            .Produces<CatalogRulesSupportFormatsResponse>(StatusCodes.Status200OK)
+            .ProducesPublicFailures(StatusCodes.Status503ServiceUnavailable);
+
+        group
+            .MapGet("/rules-support/formats/{format}", static (HttpContext context, string format, CancellationToken cancellationToken) =>
+                GetRulesSupportFormatAsync(context, CatalogTransport.Public, format, cancellationToken))
+            .WithSummary(RulesSupportFormatSummary)
+            .WithPublicOperationId("getCatalogRulesSupportFormat")
+            .Produces<CatalogRulesSupportFormatResponse>(StatusCodes.Status200OK)
+            .ProducesPublicFailures(StatusCodes.Status404NotFound, StatusCodes.Status503ServiceUnavailable)
+            .DescribesFormat();
+
+        group
+            .MapGet("/rules-support/formats/{format}/cards", static (HttpContext context, string format, CancellationToken cancellationToken) =>
+                ListRulesSupportCardsAsync(context, CatalogTransport.Public, format, cancellationToken))
+            .WithSummary(RulesSupportCardsSummary)
+            .WithPublicOperationId("listCatalogRulesSupportFormatCards")
+            .Produces<CatalogRulesSupportCardListResponse>(StatusCodes.Status200OK)
+            .ProducesPublicFailures(
+                StatusCodes.Status400BadRequest,
+                StatusCodes.Status404NotFound,
+                StatusCodes.Status503ServiceUnavailable)
+            .DescribesFormat()
+            .DescribesCardListParameters();
     }
 
     private static void MapBrowser(IEndpointRouteBuilder endpoints)
@@ -172,7 +219,58 @@ internal static class CatalogEndpoints
             .WithSummary("List the MTG catalog filter options")
             .Produces<CatalogFilterOptionsResponse>(StatusCodes.Status200OK)
             .ProducesBrowserFailures();
+
+        group
+            .MapGet("/cards/{id}/rules-support", static (HttpContext context, string id, CancellationToken cancellationToken) =>
+                GetCardRulesSupportAsync(context, CatalogTransport.Browser, id, cancellationToken))
+            .WithName("GetCatalogCardRulesSupport")
+            .WithSummary(CardRulesSupportSummary)
+            .Produces<CatalogCardRulesSupportResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound, ProblemContentType)
+            .ProducesRulesSupportBrowserFailures()
+            .WithProblemTypes(StatusCodes.Status400BadRequest, ProblemTypes.Validation)
+            .WithProblemTypes(StatusCodes.Status404NotFound, CatalogProblemTypes.CardNotFound)
+            .DescribesIdentifier("Scryfall Oracle card UUID");
+
+        group
+            .MapGet("/rules-support/formats", static (HttpContext context, CancellationToken cancellationToken) =>
+                GetRulesSupportFormatsAsync(context, CatalogTransport.Browser, cancellationToken))
+            .WithName("ListCatalogRulesSupportFormats")
+            .WithSummary(RulesSupportFormatsSummary)
+            .Produces<CatalogRulesSupportFormatsResponse>(StatusCodes.Status200OK)
+            .ProducesRulesSupportBrowserFailures();
+
+        group
+            .MapGet("/rules-support/formats/{format}", static (HttpContext context, string format, CancellationToken cancellationToken) =>
+                GetRulesSupportFormatAsync(context, CatalogTransport.Browser, format, cancellationToken))
+            .WithName("GetCatalogRulesSupportFormat")
+            .WithSummary(RulesSupportFormatSummary)
+            .Produces<CatalogRulesSupportFormatResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status404NotFound, ProblemContentType)
+            .ProducesRulesSupportBrowserFailures()
+            .WithProblemTypes(StatusCodes.Status404NotFound, CatalogProblemTypes.FormatNotFound)
+            .DescribesFormat();
+
+        group
+            .MapGet("/rules-support/formats/{format}/cards", static (HttpContext context, string format, CancellationToken cancellationToken) =>
+                ListRulesSupportCardsAsync(context, CatalogTransport.Browser, format, cancellationToken))
+            .WithName("ListCatalogRulesSupportFormatCards")
+            .WithSummary(RulesSupportCardsSummary)
+            .Produces<CatalogRulesSupportCardListResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound, ProblemContentType)
+            .ProducesRulesSupportBrowserFailures()
+            .WithProblemTypes(StatusCodes.Status400BadRequest, ProblemTypes.Validation)
+            .WithProblemTypes(StatusCodes.Status404NotFound, CatalogProblemTypes.FormatNotFound)
+            .DescribesFormat()
+            .DescribesCardListParameters();
     }
+
+    private const string CardRulesSupportSummary = "Fetch a single MTG Oracle card's rules support";
+    private const string RulesSupportFormatsSummary = "Summarize MTG rules support for every format";
+    private const string RulesSupportFormatSummary = "Fetch MTG rules support for one format";
+    private const string RulesSupportCardsSummary = "List one format's MTG cards by rules support status";
 
     private static async Task<IResult> SearchAsync(
         HttpContext context,
@@ -234,6 +332,97 @@ internal static class CatalogEndpoints
                 await reads.GetFilterOptionsAsync(locale, cancellationToken))), cancellationToken);
     }
 
+    private static Task<IResult> GetCardRulesSupportAsync(
+        HttpContext context,
+        CatalogTransport transport,
+        string id,
+        CancellationToken cancellationToken)
+    {
+        var identifier = CatalogParameterBinder.BindIdentifier(id);
+
+        return ReadRulesSupportAsync(context, transport, identifier is null ? transport.MalformedIdentifier() : null, (reads, locale) =>
+            reads.GetCardAsync(identifier!.Value.Value, locale, cancellationToken), cancellationToken);
+    }
+
+    private static Task<IResult> GetRulesSupportFormatsAsync(
+        HttpContext context,
+        CatalogTransport transport,
+        CancellationToken cancellationToken)
+    {
+        return ReadRulesSupportAsync(context, transport, inputRefusal: null, (reads, locale) =>
+            reads.GetFormatsAsync(locale, cancellationToken), cancellationToken);
+    }
+
+    private static Task<IResult> GetRulesSupportFormatAsync(
+        HttpContext context,
+        CatalogTransport transport,
+        string format,
+        CancellationToken cancellationToken)
+    {
+        var key = CatalogParameterBinder.BindFormat(format);
+
+        return ReadRulesSupportAsync(context, transport, key is null ? transport.FormatNotFound() : null, (reads, locale) =>
+            reads.GetFormatAsync(key!, locale, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>The format key first, then <c>status</c>, then <c>blocker</c>; <c>page</c> is never refused.</summary>
+    private static Task<IResult> ListRulesSupportCardsAsync(
+        HttpContext context,
+        CatalogTransport transport,
+        string format,
+        CancellationToken cancellationToken)
+    {
+        var key = CatalogParameterBinder.BindFormat(format);
+        var binding = CatalogParameterBinder.BindRulesSupportCards(context.Request.QueryString);
+        var refusal = key is null
+            ? transport.FormatNotFound()
+            : binding.Request is null
+                ? transport.InvalidParameter(binding.RefusedKey!, binding.Message!)
+                : null;
+
+        return ReadRulesSupportAsync(context, transport, refusal, (reads, locale) =>
+            reads.ListCardsAsync(key!, binding.Request!, locale, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>
+    /// A rules support read: readiness and the bound input as every catalog read checks them, then
+    /// the read service, which checks rules support availability before the card or the snapshot.
+    /// </summary>
+    private static Task<IResult> ReadRulesSupportAsync<T>(
+        HttpContext context,
+        CatalogTransport transport,
+        IResult? inputRefusal,
+        Func<RulesSupportReadService, string, Task<RulesSupportAnswer<T>>> read,
+        CancellationToken cancellationToken)
+    {
+        return ReadAsync(context, transport, inputRefusal, async (services, locale) =>
+            await read(services.GetRequiredService<RulesSupportReadService>(), locale) switch
+            {
+                RulesSupportAnswer<T>.Found found => TypedResults.Ok(found.Value),
+                RulesSupportAnswer<T>.CardNotFound => transport.CardNotFound(),
+                RulesSupportAnswer<T>.CatalogUnavailable unavailable =>
+                    Unavailable(context, transport, unavailable.State, unavailable.Reason),
+                RulesSupportAnswer<T>.SupportUnavailable unavailable => transport.RulesSupportUnavailable(unavailable.Reason),
+                var other => throw new InvalidOperationException($"Unknown rules support answer {other.GetType().Name}."),
+            }, cancellationToken);
+    }
+
+    /// <summary>A catalog read through the read service; see the general overload.</summary>
+    private static Task<IResult> ReadAsync(
+        HttpContext context,
+        CatalogTransport transport,
+        IResult? inputRefusal,
+        Func<ICatalogReadService, string, Task<IResult>> read,
+        CancellationToken cancellationToken)
+    {
+        return ReadAsync(
+            context,
+            transport,
+            inputRefusal,
+            (services, locale) => read(services.GetRequiredService<ICatalogReadService>(), locale),
+            cancellationToken);
+    }
+
     /// <summary>
     /// Readiness, then the bound input, then the read. Scope has already been checked by
     /// the endpoint's policy, so an unauthorized caller never reaches readiness.
@@ -243,7 +432,7 @@ internal static class CatalogEndpoints
         HttpContext context,
         CatalogTransport transport,
         IResult? inputRefusal,
-        Func<ICatalogReadService, string, Task<IResult>> read,
+        Func<IServiceProvider, string, Task<IResult>> read,
         CancellationToken cancellationToken)
     {
         var services = context.RequestServices;
@@ -265,7 +454,7 @@ internal static class CatalogEndpoints
 
         try
         {
-            return await read(services.GetRequiredService<ICatalogReadService>(), locale);
+            return await read(services, locale);
         }
         catch (CatalogReadUnavailableException unavailable)
         {
@@ -331,6 +520,83 @@ internal static class CatalogEndpoints
                 ProblemTypes.IdentityUnavailable);
     }
 
+    /// <summary>
+    /// The session <c>401</c>, and the one rules support <c>503</c> schema covering the catalog,
+    /// rules support, and identity problem types (report-engine-coverage design Decision 7).
+    /// </summary>
+    private static RouteHandlerBuilder ProducesRulesSupportBrowserFailures(this RouteHandlerBuilder builder)
+    {
+        return builder
+            .ProducesProblem(StatusCodes.Status401Unauthorized, ProblemContentType)
+            .Produces<CatalogRulesSupportUnavailableProblem>(StatusCodes.Status503ServiceUnavailable, ProblemContentType)
+            .WithProblemTypes(StatusCodes.Status401Unauthorized, ProblemTypes.Unauthenticated)
+            .WithProblemTypes(
+                StatusCodes.Status503ServiceUnavailable,
+                CatalogProblemTypes.Unavailable,
+                CatalogProblemTypes.RulesSupportUnavailable,
+                ProblemTypes.IdentityUnavailable);
+    }
+
+    private static RouteHandlerBuilder DescribesFormat(this RouteHandlerBuilder builder)
+    {
+        return builder.AddOpenApiOperationTransformer(static (operation, _, _) =>
+        {
+            foreach (var parameter in operation.Parameters ?? [])
+            {
+                if (parameter is OpenApiParameter { Name: FormatRouteValue } format)
+                {
+                    format.Description =
+                        "A lowercase format key of the catalog's legality list, such as standard or commander. Any other value is a 404.";
+                }
+            }
+
+            return Task.CompletedTask;
+        });
+    }
+
+    /// <summary>
+    /// The handler reads the raw query string, so the generator sees no query parameter; these
+    /// are the documented ones, after the format path parameter.
+    /// </summary>
+    private static RouteHandlerBuilder DescribesCardListParameters(this RouteHandlerBuilder builder)
+    {
+        return builder.AddOpenApiOperationTransformer(static (operation, _, _) =>
+        {
+            operation.Parameters ??= [];
+            operation.Parameters.Add(new OpenApiParameter
+            {
+                Name = CatalogParameterBinder.StatusKey,
+                In = ParameterLocation.Query,
+                Description =
+                    "covered (covered and verified cards), verified, not_supported, stale, or not_assessed. " +
+                    "Omit or leave empty for not_supported. Any other value, or the key repeated, is a 400.",
+                Schema = new OpenApiSchema
+                {
+                    Type = JsonSchemaType.String,
+                    Enum = [.. RulesSupportListStatuses.All.Select(static status => (JsonNode)JsonValue.Create(status)!)]
+                }
+            });
+            operation.Parameters.Add(new OpenApiParameter
+            {
+                Name = CatalogParameterBinder.BlockerKey,
+                In = ParameterLocation.Query,
+                Description =
+                    "A blocker key, kind:code, split at its first colon and matched case-sensitively, whose kind is " +
+                    "capability, keyword, production, characteristic, catalog, or reason and whose code is not empty. " +
+                    "Filters not_supported cards only, so any other status with a blocker is a 400. Leave empty for none. " +
+                    $"More than {CatalogSearchRequest.MaximumQueryCodePoints} characters (Unicode code points), " +
+                    "another form, or the key repeated is a 400.",
+                Schema = new OpenApiSchema
+                {
+                    Type = JsonSchemaType.String,
+                    MaxLength = CatalogSearchRequest.MaximumQueryCodePoints
+                }
+            });
+            operation.Parameters.Add(PageParameter());
+            return Task.CompletedTask;
+        });
+    }
+
     private static RouteHandlerBuilder DescribesIdentifier(this RouteHandlerBuilder builder, string description)
     {
         return builder.AddOpenApiOperationTransformer((operation, _, _) =>
@@ -370,20 +636,7 @@ internal static class CatalogEndpoints
                     MaxLength = CatalogSearchRequest.MaximumQueryCodePoints
                 }
             },
-            new OpenApiParameter
-            {
-                Name = CatalogParameterBinder.PageKey,
-                In = ParameterLocation.Query,
-                Description = "One-based page. Any value other than digits from 1 to 2147483647 selects page 1.",
-                Schema = new OpenApiSchema
-                {
-                    Type = JsonSchemaType.Integer,
-                    Format = "int32",
-                    Minimum = "1",
-                    Maximum = int.MaxValue.ToString(CultureInfo.InvariantCulture),
-                    Default = JsonValue.Create(1)
-                }
-            },
+            PageParameter(),
             ArrayParameter(
                 CatalogParameterBinder.SetsKey,
                 "Set codes, matched case-insensitively. Combined with rarities, one print must satisfy both."),
@@ -397,6 +650,24 @@ internal static class CatalogEndpoints
                 CatalogParameterBinder.TypesKey,
                 "Type-line fragments, any of which may match, case-insensitively.")
         ];
+    }
+
+    private static OpenApiParameter PageParameter()
+    {
+        return new OpenApiParameter
+        {
+            Name = CatalogParameterBinder.PageKey,
+            In = ParameterLocation.Query,
+            Description = "One-based page. Any value other than digits from 1 to 2147483647 selects page 1.",
+            Schema = new OpenApiSchema
+            {
+                Type = JsonSchemaType.Integer,
+                Format = "int32",
+                Minimum = "1",
+                Maximum = int.MaxValue.ToString(CultureInfo.InvariantCulture),
+                Default = JsonValue.Create(1)
+            }
+        };
     }
 
     private static OpenApiParameter ArrayParameter(string key, string description)
@@ -437,6 +708,29 @@ internal sealed record CatalogUnavailableProblem(
     /// <summary>Present only on the catalog <c>503</c>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CatalogReason { get; init; }
+}
+
+/// <summary>
+/// Documents the browser rules support <c>503</c> body in the application document: one schema for
+/// the catalog-unavailable, rules-support-unavailable, and identity-unavailable problems. Each
+/// extra member is present only on its own type, so every one is optional.
+/// </summary>
+internal sealed record CatalogRulesSupportUnavailableProblem(
+    string Type,
+    string Title,
+    int Status,
+    string Instance,
+    string TraceId)
+{
+    /// <summary>Present only on the catalog <c>503</c>.</summary>
+    public CatalogUnavailableStateToken CatalogState { get; init; }
+
+    /// <summary>Present only on the catalog <c>503</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CatalogReason { get; init; }
+
+    /// <summary>Present only on the rules-support-unavailable <c>503</c>.</summary>
+    public CatalogRulesSupportUnavailableReason Reason { get; init; }
 }
 
 /// <summary>The catalog states that refuse reads.</summary>

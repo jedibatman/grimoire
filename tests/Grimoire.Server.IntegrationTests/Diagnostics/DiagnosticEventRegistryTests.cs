@@ -32,11 +32,13 @@ public sealed class DiagnosticEventRegistryTests
     public void CatalogSubBlocksAreDisjointAndInsideTheCatalogOperationsBlock()
     {
         Assert.True(DiagnosticEvents.CatalogOperationsFirstEventId <= DiagnosticEvents.CatalogSupportFirstEventId);
-        Assert.True(DiagnosticEvents.CatalogSupportLastEventId < DiagnosticEvents.CatalogAdminFirstEventId);
+        Assert.True(DiagnosticEvents.CatalogSupportLastEventId < DiagnosticEvents.CatalogRulesSupportFirstEventId);
+        Assert.True(DiagnosticEvents.CatalogRulesSupportLastEventId < DiagnosticEvents.CatalogAdminFirstEventId);
         Assert.True(DiagnosticEvents.CatalogAdminLastEventId < DiagnosticEvents.CatalogIngestionFirstEventId);
         Assert.True(DiagnosticEvents.CatalogIngestionLastEventId < DiagnosticEvents.CatalogRecurringFirstEventId);
         Assert.True(DiagnosticEvents.CatalogRecurringLastEventId <= DiagnosticEvents.CatalogOperationsLastEventId);
         Assert.Equal((1500, 1509), (DiagnosticEvents.CatalogSupportFirstEventId, DiagnosticEvents.CatalogSupportLastEventId));
+        Assert.Equal((1510, 1519), (DiagnosticEvents.CatalogRulesSupportFirstEventId, DiagnosticEvents.CatalogRulesSupportLastEventId));
         Assert.Equal((1520, 1549, 1550, 1579, 1580, 1599), (
             DiagnosticEvents.CatalogAdminFirstEventId,
             DiagnosticEvents.CatalogAdminLastEventId,
@@ -53,6 +55,7 @@ public sealed class DiagnosticEventRegistryTests
             .Where(static entry =>
                 entry.Id is >= DiagnosticEvents.CatalogOperationsFirstEventId and <= DiagnosticEvents.CatalogOperationsLastEventId &&
                 entry.Id is not (>= DiagnosticEvents.CatalogSupportFirstEventId and <= DiagnosticEvents.CatalogSupportLastEventId) &&
+                entry.Id is not (>= DiagnosticEvents.CatalogRulesSupportFirstEventId and <= DiagnosticEvents.CatalogRulesSupportLastEventId) &&
                 entry.Id is not (>= DiagnosticEvents.CatalogAdminFirstEventId and <= DiagnosticEvents.CatalogAdminLastEventId) &&
                 entry.Id is not (>= DiagnosticEvents.CatalogIngestionFirstEventId and <= DiagnosticEvents.CatalogIngestionLastEventId) &&
                 entry.Id is not (>= DiagnosticEvents.CatalogRecurringFirstEventId and <= DiagnosticEvents.CatalogRecurringLastEventId))
@@ -240,6 +243,45 @@ public sealed class DiagnosticEventRegistryTests
             StringComparison.Ordinal);
         Assert.Contains("fileName=unknown reason=unknown parserVersion=unknown grammarDigest=unknown", logs.Entries[3].Message, StringComparison.Ordinal);
         Assert.Contains("reason=manifest_missing parserVersion=none grammarDigest=none", logs.Entries[4].Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The rules support snapshot sub-block, <c>1510</c>–<c>1519</c>, declares exactly the built
+    /// and failed events, and the failed event reduces its outcome and error type to tokens.
+    /// </summary>
+    [Fact]
+    public void CatalogRulesSupportEventsAreDeclaredAndReduceHostileValuesToTokens()
+    {
+        Assert.Equal(
+            [(1510, "CatalogRulesSupportSnapshotBuilt"), (1511, "CatalogRulesSupportSnapshotFailed")],
+            Events
+                .Where(static entry => entry.Id is >= DiagnosticEvents.CatalogRulesSupportFirstEventId and <= DiagnosticEvents.CatalogRulesSupportLastEventId)
+                .OrderBy(static entry => entry.Id)
+                .Select(static entry => (entry.Id, entry.Name)));
+
+        using var logs = new TestLogCollectorProvider();
+        var logger = logs.CreateLogger("Catalog");
+        const string Hostile = "/srv/seed/secret card.json";
+        var importId = Guid.Parse("10000000-0000-0000-0000-000000000002");
+
+        DiagnosticEvents.CatalogRulesSupportSnapshotBuilt(logger, importId, 3, 1.5);
+        DiagnosticEvents.CatalogRulesSupportSnapshotFailed(logger, importId, 2, 60, "snapshot_failed", "NpgsqlException", 4);
+        DiagnosticEvents.CatalogRulesSupportSnapshotFailed(logger, null, 1, 30, Hostile, Hostile, 0);
+
+        Assert.Equal([1510, 1511, 1511], logs.Entries.Select(static entry => entry.EventId.Id));
+        Assert.Equal([LogLevel.Information, LogLevel.Error, LogLevel.Error], logs.Entries.Select(static entry => entry.Level));
+        Assert.All(logs.Entries, static entry => Assert.DoesNotContain("secret", entry.SearchableText, StringComparison.Ordinal));
+        Assert.Contains(
+            $"route=catalog_rules_support_snapshot outcome=built importId={importId} cardCount=3",
+            logs.Entries[0].Message,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            $"outcome=snapshot_failed importId={importId} failureCount=2 backoffSeconds=60 errorType=NpgsqlException",
+            logs.Entries[1].Message,
+            StringComparison.Ordinal);
+        Assert.Contains("outcome=unknown importId=", logs.Entries[2].Message, StringComparison.Ordinal);
+        Assert.Contains("failureCount=1 backoffSeconds=30 errorType=unknown", logs.Entries[2].Message, StringComparison.Ordinal);
+        Assert.Null(logs.Entries[2].Properties["importId"]);
     }
 
     /// <summary>

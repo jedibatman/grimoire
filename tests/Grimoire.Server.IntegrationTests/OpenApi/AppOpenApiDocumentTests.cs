@@ -9,6 +9,13 @@ namespace Grimoire.Server.IntegrationTests.OpenApi;
 /// </summary>
 public sealed class AppOpenApiDocumentTests
 {
+    private static readonly string[] RulesSupportUnavailableTypes =
+    [
+        "urn:grimoire:problem:catalog-unavailable",
+        "urn:grimoire:problem:rules-support-unavailable",
+        "urn:grimoire:problem:identity-unavailable",
+    ];
+
     private static readonly string[] ExpectedPaths =
     [
         "/app-api/account/access-requests",
@@ -38,8 +45,12 @@ public sealed class AppOpenApiDocumentTests
         "/app-api/catalog/mtg/cards",
         "/app-api/catalog/mtg/cards/{id}",
         "/app-api/catalog/mtg/cards/{id}/prints",
+        "/app-api/catalog/mtg/cards/{id}/rules-support",
         "/app-api/catalog/mtg/filter-options",
         "/app-api/catalog/mtg/prints/{id}",
+        "/app-api/catalog/mtg/rules-support/formats",
+        "/app-api/catalog/mtg/rules-support/formats/{format}",
+        "/app-api/catalog/mtg/rules-support/formats/{format}/cards",
         "/app-api/collection/cards",
         "/app-api/collection/cards/{id}",
         "/app-api/collection/import/apply",
@@ -434,6 +445,19 @@ public sealed class AppOpenApiDocumentTests
             ["get /app-api/catalog/mtg/prints/{id} 404"] = ["urn:grimoire:problem:catalog-print-not-found"],
             ["get /app-api/catalog/mtg/prints/{id} 503"] =
                 ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"],
+            ["get /app-api/catalog/mtg/cards/{id}/rules-support 400"] = ["urn:grimoire:problem:validation"],
+            ["get /app-api/catalog/mtg/cards/{id}/rules-support 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/catalog/mtg/cards/{id}/rules-support 404"] = ["urn:grimoire:problem:catalog-card-not-found"],
+            ["get /app-api/catalog/mtg/cards/{id}/rules-support 503"] = RulesSupportUnavailableTypes,
+            ["get /app-api/catalog/mtg/rules-support/formats 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/catalog/mtg/rules-support/formats 503"] = RulesSupportUnavailableTypes,
+            ["get /app-api/catalog/mtg/rules-support/formats/{format} 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/catalog/mtg/rules-support/formats/{format} 404"] = ["urn:grimoire:problem:catalog-format-not-found"],
+            ["get /app-api/catalog/mtg/rules-support/formats/{format} 503"] = RulesSupportUnavailableTypes,
+            ["get /app-api/catalog/mtg/rules-support/formats/{format}/cards 400"] = ["urn:grimoire:problem:validation"],
+            ["get /app-api/catalog/mtg/rules-support/formats/{format}/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/catalog/mtg/rules-support/formats/{format}/cards 404"] = ["urn:grimoire:problem:catalog-format-not-found"],
+            ["get /app-api/catalog/mtg/rules-support/formats/{format}/cards 503"] = RulesSupportUnavailableTypes,
             ["get /app-api/collection/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
             ["get /app-api/collection/cards 503"] = ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"],
             ["post /app-api/collection/cards 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
@@ -698,6 +722,48 @@ public sealed class AppOpenApiDocumentTests
         Assert.Contains("catalogState", properties);
         Assert.Contains("catalogReason", properties);
         Assert.Contains("traceId", properties);
+    }
+
+    /// <summary>
+    /// The rules support <c>503</c> is one schema for its three problem types: the catalog
+    /// members and the rules support <c>reason</c> are all optional, so the catalog-unavailable,
+    /// rules-support-unavailable, and identity-unavailable bodies each conform, and
+    /// <c>reason</c> names the four-value enum component.
+    /// </summary>
+    [Fact]
+    public void RulesSupportUnavailableProblemDocumentsItsReasons()
+    {
+        using var document = AppOpenApiDocument.Load();
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        var reason = schemas.GetProperty("CatalogRulesSupportUnavailableReason");
+        var problem = schemas.GetProperty("CatalogRulesSupportUnavailableProblem");
+        var properties = problem.GetProperty("properties");
+
+        Assert.Equal("string", reason.GetProperty("type").GetString());
+        Assert.Equal(
+            ["manifest_missing", "manifest_malformed", "manifest_version_mismatch", "snapshot_failed"],
+            reason.GetProperty("enum").EnumerateArray().Select(static value => value.GetString()));
+        Assert.Equal("#/components/schemas/CatalogRulesSupportUnavailableReason", properties.GetProperty("reason").GetProperty("$ref").GetString());
+        Assert.Equal("#/components/schemas/CatalogUnavailableStateToken", properties.GetProperty("catalogState").GetProperty("$ref").GetString());
+        Assert.Contains("catalogReason", properties.EnumerateObject().Select(static property => property.Name));
+        Assert.Equal(
+            ["type", "title", "status", "instance", "traceId"],
+            problem.GetProperty("required").EnumerateArray().Select(static name => name.GetString()));
+
+        string[] bodies =
+        [
+            """{"type":"urn:grimoire:problem:catalog-unavailable","title":"t","status":503,"instance":"urn:grimoire:problem:app-api","traceId":"x","catalogState":"not_ready","catalogReason":"catalog_import_not_ready"}""",
+            """{"type":"urn:grimoire:problem:rules-support-unavailable","title":"t","status":503,"instance":"urn:grimoire:problem:app-api","traceId":"x","reason":"snapshot_failed"}""",
+            """{"type":"urn:grimoire:problem:identity-unavailable","title":"t","status":503,"instance":"urn:grimoire:problem:app-api","traceId":"x"}""",
+        ];
+        foreach (var path in new[] { "/app-api/catalog/mtg/cards/{id}/rules-support", "/app-api/catalog/mtg/rules-support/formats" })
+        {
+            foreach (var body in bodies)
+            {
+                using var parsed = JsonDocument.Parse(body);
+                AppOpenApiDocument.AssertConformsDeeply(path, 503, "application/problem+json", parsed.RootElement);
+            }
+        }
     }
 
     /// <summary>

@@ -965,6 +965,7 @@ sealed class Grimoire.GameRules.Compilation.SupportManifestFace : System.IEquata
   .ctor()
   Grimoire.GameRules.Compilation.SupportManifestFace <Clone>$()
   System.Boolean Equals(Grimoire.GameRules.Compilation.SupportManifestFace other)
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Compilation.SupportManifestFaceReason> Reasons { get; init; }
   System.Int32 Index { get; init; }
   System.String TextDigest { get; init; }
   System.String TreeDigest { get; init; }
@@ -973,6 +974,20 @@ sealed class Grimoire.GameRules.Compilation.SupportManifestFace : System.IEquata
   override System.String ToString()
   static System.Boolean op_Equality(Grimoire.GameRules.Compilation.SupportManifestFace left, Grimoire.GameRules.Compilation.SupportManifestFace right)
   static System.Boolean op_Inequality(Grimoire.GameRules.Compilation.SupportManifestFace left, Grimoire.GameRules.Compilation.SupportManifestFace right)
+sealed class Grimoire.GameRules.Compilation.SupportManifestFaceReason : System.IEquatable<Grimoire.GameRules.Compilation.SupportManifestFaceReason>
+  .ctor()
+  Grimoire.GameRules.Compilation.SupportManifestFaceReason <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Compilation.SupportManifestFaceReason other)
+  System.Nullable<System.Int32> End { get; init; }
+  System.Nullable<System.Int32> Start { get; init; }
+  System.String Capability { get; init; }
+  System.String Code { get; init; }
+  System.String Detail { get; init; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Compilation.SupportManifestFaceReason left, Grimoire.GameRules.Compilation.SupportManifestFaceReason right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Compilation.SupportManifestFaceReason left, Grimoire.GameRules.Compilation.SupportManifestFaceReason right)
 sealed class Grimoire.GameRules.Compilation.SupportManifestHeader : System.IEquatable<Grimoire.GameRules.Compilation.SupportManifestHeader>
   .ctor()
   Grimoire.GameRules.Compilation.SupportManifestHeader <Clone>$()

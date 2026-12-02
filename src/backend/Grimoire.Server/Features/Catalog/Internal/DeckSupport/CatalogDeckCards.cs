@@ -22,7 +22,7 @@ internal sealed class CatalogDeckCards(
     IDbContextFactory<CatalogDbContext> contexts,
     ICatalogReadiness readiness,
     ICatalogReadinessInvalidation readinessInvalidation,
-    TimeProvider timeProvider) : ICatalogDeckCards
+    TimeProvider timeProvider) : ICatalogDeckCards, IRulesSupportCardReads
 {
     /// <summary>
     /// The payload fields the special-print and release rules read, as a JSON object; a
@@ -126,7 +126,7 @@ internal sealed class CatalogDeckCards(
 
         try
         {
-            return await ReadAsync([.. oracleCardIds.Distinct()], [.. printIds.Distinct()], cancellationToken);
+            return Available(await ReadAsync([.. oracleCardIds.Distinct()], [.. printIds.Distinct()], cancellationToken));
         }
         catch (Exception exception) when (CatalogReadFailures.IsPrivilegeDenied(exception))
         {
@@ -137,7 +137,63 @@ internal sealed class CatalogDeckCards(
         }
     }
 
-    private async Task<DeckCatalogCardsResult> ReadAsync(
+    /// <summary>
+    /// One card for its rules support: the facts <see cref="GetAsync"/> returns for it, withheld
+    /// legalities included, with its stored Commander legality and the catalog data time, all
+    /// from the one read-only transaction. Readiness and a revoked privilege answer as
+    /// <see cref="GetAsync"/> answers them.
+    /// </summary>
+    public async Task<CatalogRulesSupportCard> GetRulesSupportCardAsync(Guid oracleCardId, CancellationToken cancellationToken)
+    {
+        var observed = await readiness.GetAsync(cancellationToken);
+        if (observed.State is CatalogState.Absent or CatalogState.Incompatible)
+        {
+            return new CatalogRulesSupportCard.Unavailable(observed.State, observed.Reason);
+        }
+
+        CardsRead read;
+        try
+        {
+            read = await ReadAsync([oracleCardId], [], cancellationToken);
+        }
+        catch (Exception exception) when (CatalogReadFailures.IsPrivilegeDenied(exception))
+        {
+            readinessInvalidation.Invalidate();
+            return new CatalogRulesSupportCard.Unavailable(CatalogState.Incompatible, CatalogReadFailures.PrivilegeDeniedReason);
+        }
+
+        if (read.CardRows is not [var row])
+        {
+            return new CatalogRulesSupportCard.NotFound();
+        }
+
+        return new CatalogRulesSupportCard.Found(
+            Facts(row, read.Withheld.Contains(row.Id)),
+            Legalities(ProviderPayload.Parse(row.Payload))?.GetValueOrDefault("commander"),
+            read.SourceUpdatedAt);
+    }
+
+    private static DeckCatalogCardsResult.Available Available(CardsRead read)
+    {
+        return new DeckCatalogCardsResult.Available(
+            read.CardRows.ToDictionary(
+                static row => row.Id,
+                row => new DeckCatalogCard(Facts(row, read.Withheld.Contains(row.Id)), FeaturedPrint(row))),
+            read.PrintRows.ToDictionary(
+                static row => row.Id,
+                static row => new DeckCatalogPrint(
+                    row.Id,
+                    row.OracleCardId,
+                    row.SetCode,
+                    row.SetName,
+                    row.CollectorNumber,
+                    row.Rarity,
+                    row.IconSvgUri,
+                    row.ImageUri,
+                    row.PriceUsd)));
+    }
+
+    private async Task<CardsRead> ReadAsync(
         Guid[] oracleCardIds,
         Guid[] printIds,
         CancellationToken cancellationToken)
@@ -198,22 +254,7 @@ internal sealed class CatalogDeckCards(
                 today))
             .ToHashSet();
 
-        return new DeckCatalogCardsResult.Available(
-            cardRows.ToDictionary(
-                static row => row.Id,
-                row => new DeckCatalogCard(Facts(row, withheld.Contains(row.Id)), FeaturedPrint(row))),
-            printRows.ToDictionary(
-                static row => row.Id,
-                static row => new DeckCatalogPrint(
-                    row.Id,
-                    row.OracleCardId,
-                    row.SetCode,
-                    row.SetName,
-                    row.CollectorNumber,
-                    row.Rarity,
-                    row.IconSvgUri,
-                    row.ImageUri,
-                    row.PriceUsd)));
+        return new CardsRead(cardRows, printRows, withheld, CatalogFreshness.Utc(sourceUpdatedAt));
     }
 
     /// <summary>
@@ -361,6 +402,13 @@ internal sealed class CatalogDeckCards(
         return new NpgsqlParameter(name, NpgsqlDbType.Date) { Value = value is { } date ? date : DBNull.Value };
     }
 
+    /// <summary>What one transaction read: the cards, the prints, the cards whose legalities are withheld, and the catalog data time.</summary>
+    private sealed record CardsRead(
+        List<CardRow> CardRows,
+        List<PrintRow> PrintRows,
+        HashSet<Guid> Withheld,
+        DateTimeOffset? SourceUpdatedAt);
+
     internal sealed record CardRow(
         Guid Id,
         string Name,
@@ -398,4 +446,37 @@ internal sealed class CatalogDeckCards(
         string? SetType,
         string? SetName,
         string Payload);
+}
+
+/// <summary>The outcome of reading one card for its rules support.</summary>
+internal abstract record CatalogRulesSupportCard
+{
+    private CatalogRulesSupportCard()
+    {
+    }
+
+    /// <summary>
+    /// The card's facts as the deck validator reads them, its stored Commander legality (read
+    /// even when those facts' legalities are withheld), and the catalog data time.
+    /// </summary>
+    public sealed record Found(DeckCatalogCardFacts Facts, string? StoredCommanderLegality, DateTimeOffset? CatalogDataAsOf) : CatalogRulesSupportCard;
+
+    /// <summary>No MTG Oracle card has the identifier.</summary>
+    public sealed record NotFound : CatalogRulesSupportCard;
+
+    /// <summary>
+    /// The catalog cannot be read, in <paramref name="State"/> for <paramref name="Reason"/>:
+    /// readiness's own reason, or <c>catalog_privilege_denied</c> after a <c>42501</c>.
+    /// </summary>
+    public sealed record Unavailable(CatalogState State, string Reason) : CatalogRulesSupportCard;
+}
+
+/// <summary>
+/// One card's read for its rules support, which <see cref="CatalogDeckCards"/> answers; the rules
+/// support read takes it through this seam so route tests can serve cards without a database.
+/// </summary>
+internal interface IRulesSupportCardReads
+{
+    /// <summary>The card's facts as the deck validator reads them, its stored Commander legality, and the catalog data time.</summary>
+    Task<CatalogRulesSupportCard> GetRulesSupportCardAsync(Guid oracleCardId, CancellationToken cancellationToken);
 }
