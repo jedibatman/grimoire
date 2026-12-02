@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     "src/backend/Grimoire.GameRules/Provenance/RulesetStructureParser.cs",
     "src/backend/Grimoire.GameRules/Glossary/**",
@@ -77,5 +77,7 @@
     "tests/Grimoire.Server.IntegrationTests/Catalog/CatalogShapePostgreSqlTests.cs",
     "tests/Grimoire.Server.IntegrationTests/Catalog/PlaytestSupport/PlaytestCatalogTestHost.cs"
   ],
-  "eventIds": ["2174-2177"]
+  "eventIds": [
+    "2174-2177"
+  ]
 }
