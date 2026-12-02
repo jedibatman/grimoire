@@ -353,3 +353,45 @@ describe('playtest problem classification', () => {
     ).toBe('unavailable')
   })
 })
+
+describe('rules support problem classification', () => {
+  const unavailableType = 'urn:grimoire:problem:rules-support-unavailable'
+
+  it('classifies rules-support-unavailable with each reason', () => {
+    for (const reason of ['manifest_missing', 'manifest_malformed', 'manifest_version_mismatch', 'snapshot_failed'] as const) {
+      expect(classifyProblem(503, { type: unavailableType, title: 'Rules support unavailable', traceId, reason })).toEqual({
+        kind: 'rules-support-unavailable',
+        status: 503,
+        title: 'Rules support unavailable',
+        traceId,
+        reason,
+      })
+    }
+  })
+
+  it('does not trust a missing or unknown reason', () => {
+    expect(classifyProblem(503, { type: unavailableType }).kind).toBe('unexpected')
+    expect(classifyProblem(503, { type: unavailableType, reason: 'bogus' }).kind).toBe('unexpected')
+    // An untyped 503 with a reason is not rules support: only the type says so.
+    expect(classifyProblem(503, { reason: 'snapshot_failed' }).kind).toBe('unexpected')
+  })
+
+  it('keeps rules support and catalog unavailability apart under the shared 503 schema', () => {
+    expect(classifyProblem(503, { type: unavailableType, reason: 'manifest_missing', catalogState: 'absent' }).kind).toBe(
+      'rules-support-unavailable',
+    )
+    expect(
+      classifyProblem(503, { type: 'urn:grimoire:problem:catalog-unavailable', catalogState: 'incompatible', reason: 'snapshot_failed' }),
+    ).toMatchObject({ kind: 'unavailable', catalogState: 'incompatible' })
+  })
+
+  it('classifies catalog-format-not-found by type, apart from a missing card', () => {
+    expect(classifyProblem(404, { type: 'urn:grimoire:problem:catalog-format-not-found', title: 'Not found', traceId })).toEqual({
+      kind: 'catalog-format-not-found',
+      status: 404,
+      title: 'Not found',
+      traceId,
+    })
+    expect(classifyProblem(404, { type: 'urn:grimoire:problem:catalog-card-not-found' }).kind).toBe('not-found')
+  })
+})

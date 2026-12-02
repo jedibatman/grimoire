@@ -24,6 +24,45 @@ export type CatalogOracleTextSegment = Schemas['CatalogOracleTextSegment']
 export type CatalogLegalityRow = Schemas['CatalogLegalityRow']
 export type CatalogPricesDisplay = Schemas['CatalogPricesDisplay']
 
+export type CatalogCardRulesSupport = Schemas['CatalogCardRulesSupport']
+export type CatalogRulesSupportTier = Schemas['CatalogRulesSupportTier']
+export type CatalogRulesSupportAssessment = Schemas['CatalogRulesSupportAssessment']
+export type CatalogRulesSupportNotAssessedReason = Schemas['CatalogRulesSupportNotAssessedReason']
+export type CatalogRulesSupportOutcome = Schemas['CatalogRulesSupportOutcome']
+export type CatalogRulesSupportCode = Schemas['CatalogRulesSupportCode']
+export type CatalogRulesSupportTierReason = Schemas['CatalogRulesSupportTierReason']
+export type CatalogRulesSupportBlocker = Schemas['CatalogRulesSupportBlocker']
+export type CatalogRulesSupportBlockerKind = Schemas['CatalogRulesSupportBlockerKind']
+export type CatalogRulesSupportRankedBlocker = Schemas['CatalogRulesSupportRankedBlocker']
+export type CatalogRulesSupportFace = Schemas['CatalogRulesSupportFace']
+export type CatalogRulesSupportFaceReason = Schemas['CatalogRulesSupportFaceReason']
+export type CatalogRulesSupportProvenance = Schemas['CatalogRulesSupportProvenance']
+export type CatalogRulesSupportFormatCounts = Schemas['CatalogRulesSupportFormatCounts']
+export type CatalogRulesSupportFormatSummary = Schemas['CatalogRulesSupportFormatSummary']
+export type CatalogRulesSupportFormats = Schemas['CatalogRulesSupportFormats']
+export type CatalogRulesSupportFormat = Schemas['CatalogRulesSupportFormat']
+export type CatalogRulesSupportListedCard = Schemas['CatalogRulesSupportListedCard']
+export type CatalogRulesSupportCardListMeta = Schemas['CatalogRulesSupportCardListMeta']
+export type CatalogRulesSupportCardListResponse = Schemas['CatalogRulesSupportCardListResponse']
+
+type RulesSupportCardsQuery = NonNullable<
+  paths['/app-api/catalog/mtg/rules-support/formats/{format}/cards']['get']['parameters']['query']
+>
+
+/** The card statuses a format's card list filters by. */
+export type CatalogRulesSupportCardStatus = NonNullable<RulesSupportCardsQuery['status']>
+
+/**
+ * A format card-list request. `status` and `blocker` go out as given, so a value the server
+ * refuses comes back as its validation problem; `not_supported`, a blank blocker, and page 1 are
+ * the server's defaults and are not sent.
+ */
+export interface CatalogRulesSupportCardsRequest {
+  status?: string
+  blocker?: string
+  page?: number
+}
+
 /** Search and filter state sent to the catalog search. Blank values are never sent. */
 export interface CatalogSearchRequest {
   /** Search text; blank or whitespace-only means browse and is not sent. */
@@ -128,6 +167,66 @@ export function getCatalogPrint(id: string, options: RequestOptions = {}): Promi
 export function getCatalogFilterOptions(options: RequestOptions = {}): Promise<ApiOutcome<CatalogFilterOptions>> {
   return unwrap(
     settle(() => transport.GET('/app-api/catalog/mtg/filter-options', { ...options }), options.signal),
+  )
+}
+
+/** Reads one Oracle card's rules support: its tier, assessment, reasons, and blockers. */
+export function getCatalogCardRulesSupport(
+  id: string,
+  options: RequestOptions = {},
+): Promise<ApiOutcome<CatalogCardRulesSupport>> {
+  return unwrap(
+    settle(
+      () => transport.GET('/app-api/catalog/mtg/cards/{id}/rules-support', { params: { path: { id } }, ...options }),
+      options.signal,
+    ),
+  )
+}
+
+/** Reads every format's rules support counts and top blockers, in legality-list order. */
+export function getCatalogRulesSupportFormats(options: RequestOptions = {}): Promise<ApiOutcome<CatalogRulesSupportFormats>> {
+  return unwrap(
+    settle(() => transport.GET('/app-api/catalog/mtg/rules-support/formats', { ...options }), options.signal),
+  )
+}
+
+/** Reads one format's rules support counts and every blocker, by its lowercase legality key. */
+export function getCatalogRulesSupportFormat(
+  format: string,
+  options: RequestOptions = {},
+): Promise<ApiOutcome<CatalogRulesSupportFormat>> {
+  return unwrap(
+    settle(
+      () => transport.GET('/app-api/catalog/mtg/rules-support/formats/{format}', { params: { path: { format } }, ...options }),
+      options.signal,
+    ),
+  )
+}
+
+/** Lists one page of a format's cards with a status, and for not-supported cards a blocker. */
+export function listCatalogRulesSupportFormatCards(
+  format: string,
+  request: CatalogRulesSupportCardsRequest = {},
+  options: RequestOptions = {},
+): Promise<ApiOutcome<CatalogRulesSupportCardListResponse>> {
+  const query: Record<string, string | number> = {}
+  if (request.status !== undefined && request.status !== '' && request.status !== 'not_supported') {
+    query['status'] = request.status
+  }
+  if (request.blocker !== undefined && request.blocker !== '') {
+    query['blocker'] = request.blocker
+  }
+  if (request.page !== undefined && request.page !== 1) {
+    query['page'] = request.page
+  }
+  return settle(
+    () =>
+      transport.GET('/app-api/catalog/mtg/rules-support/formats/{format}/cards', {
+        // A status outside the documented values is sent as typed, so the server's 400 says so.
+        params: { path: { format }, query: query as RulesSupportCardsQuery },
+        ...options,
+      }),
+    options.signal,
   )
 }
 

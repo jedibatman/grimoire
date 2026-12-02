@@ -47,13 +47,13 @@ Status: drafted 2026-12-01 and plan-reviewed against the 4a draft; the Repositor
 
 ## 6. Slice E: Frontend
 
-- [ ] 6.1 Add the adapter functions and type aliases to `src/frontend/src/api/catalog.ts`, and the `rules-support-unavailable` and `catalog-format-not-found` kinds to `src/frontend/src/api/problem.ts`, with their unit tests
-- [ ] 6.2 Add `RulesSupportRegion.vue` and the detail badge ("Rules: Verified", "Rules: Covered", "Rules: Not supported") to the Oracle and print detail routes (design Decision 8), with stable reason ids
-- [ ] 6.3 Add the overview and format routes and views, URL state for `status`, `blocker`, and `page`, and the "Rules Support" navigation link
-- [ ] 6.4 Add the Vitest suites of design Decision 11, and update `src/frontend/src/app/collection.test.ts`, `src/frontend/src/features/collection/productEvents.test.ts` (rules support handlers for the detail page), and `src/frontend/src/app/admin.test.ts` (the navigation list)
-- [ ] 6.5 Confirm that the `available` e2e server's existing fixture cards still assess `current` for each tier against the committed manifest (design Decision 11); add no fixture and leave `src/frontend/e2e/support/stack.ts` and the playtest `e2e-seed` manifest untouched; add the Playwright journeys and the accessibility matrix entries of design Decision 11
-- [ ] 6.6 Run the frontend check and the release-mode end-to-end suite; record the catalog route group's and the initial bundle's gzip sizes before and after in design Implementation Evidence
-- [ ] 6.7 Independent implementation review of slice E, including keyboard and screen-reader passes at 390 and 1440 pixels, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
+- [x] 6.1 Add the adapter functions and type aliases to `src/frontend/src/api/catalog.ts`, and the `rules-support-unavailable` and `catalog-format-not-found` kinds to `src/frontend/src/api/problem.ts`, with their unit tests
+- [x] 6.2 Add `RulesSupportRegion.vue` and the detail badge ("Rules: Verified", "Rules: Covered", "Rules: Not supported") to the Oracle and print detail routes (design Decision 8), with stable reason ids
+- [x] 6.3 Add the overview and format routes and views, URL state for `status`, `blocker`, and `page`, and the "Rules Support" navigation link
+- [x] 6.4 Add the Vitest suites of design Decision 11, and update `src/frontend/src/app/collection.test.ts`, `src/frontend/src/features/collection/productEvents.test.ts` (rules support handlers for the detail page), and `src/frontend/src/app/admin.test.ts` (the navigation list)
+- [x] 6.5 Confirm that the `available` e2e server's existing fixture cards still assess `current` for each tier against the committed manifest (design Decision 11); add no fixture and leave `src/frontend/e2e/support/stack.ts` and the playtest `e2e-seed` manifest untouched; add the Playwright journeys and the accessibility matrix entries of design Decision 11
+- [x] 6.6 Run the frontend check and the release-mode end-to-end suite; record the catalog route group's and the initial bundle's gzip sizes before and after in design Implementation Evidence
+- [x] 6.7 Independent implementation review of slice E, including keyboard and screen-reader passes at 390 and 1440 pixels, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
 
 ## 7. Slice F: Documentation And Evidence (Orchestrator)
 

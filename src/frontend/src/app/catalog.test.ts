@@ -19,12 +19,14 @@ import {
   summary,
 } from './catalogFixtures'
 import { createAppRouter } from './router'
+import { cardSupport } from './rulesSupportFixtures'
 
 const listUrl = '/app-api/catalog/mtg/cards'
 const cardUrl = '/app-api/catalog/mtg/cards/:id'
 const printsUrl = '/app-api/catalog/mtg/cards/:id/prints'
 const printUrl = '/app-api/catalog/mtg/prints/:id'
 const filterOptionsUrl = '/app-api/catalog/mtg/filter-options'
+const rulesSupportUrl = '/app-api/catalog/mtg/cards/:id/rules-support'
 const traceId = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
 
 const boltId = '6f1c1e4e-31a2-4d6c-9a49-6a2b1f0b7c11'
@@ -223,9 +225,10 @@ function serveList(respond: (request: ListRequest) => Response | Promise<Respons
   return requests
 }
 
-/** Serves the card, prints, and print reads from `catalog`, recording each request. */
+/** Serves the card, prints, and print reads from `catalog`, recording each request, and a covered rules support read. */
 function serveDetail(catalog: Catalog = defaultCatalog) {
   server.use(
+    http.get(rulesSupportUrl, ({ params }) => HttpResponse.json({ data: cardSupport({ oracle_card_id: String(params['id']) }) })),
     http.get(printsUrl, ({ params }) => {
       const id = String(params['id'])
       detailRequests.push(`prints ${id}`)
@@ -266,8 +269,10 @@ function currentUrl() {
   return decodeURI(`${window.location.pathname}${window.location.search}`)
 }
 
+/** The page's status line; the rules support region on a detail page has its own. */
 function status() {
-  return screen.getByRole('status', { name: '' }).textContent?.trim() ?? ''
+  const [page] = screen.getAllByRole('status', { name: '' }).filter((element) => element.closest('#rules-support') === null)
+  return page?.textContent?.trim() ?? ''
 }
 
 function catalogStatus() {

@@ -160,6 +160,7 @@ describe('administrator routing', () => {
     expect(within(primaryNavigation()).getAllByRole('link').map((item) => item.textContent?.trim())).toEqual([
       'Home',
       'Catalog',
+      'Rules Support',
       'Collection',
       'Decks',
       'Admin',

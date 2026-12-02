@@ -5,9 +5,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import {
   classifyProblem,
   getCatalogCard,
+  getCatalogCardRulesSupport,
   getCatalogFilterOptions,
   getCatalogPrint,
+  getCatalogRulesSupportFormat,
+  getCatalogRulesSupportFormats,
   listCatalogCardPrints,
+  listCatalogRulesSupportFormatCards,
   printFlavorName,
   searchCatalogCards,
 } from './index'
@@ -288,5 +292,92 @@ describe('catalog adapter', () => {
     expect(
       classifyProblem(503, { type: 'urn:grimoire:problem:catalog-unavailable', catalogState: 'bogus' }).kind,
     ).toBe('unexpected')
+  })
+})
+
+describe('rules support adapter', () => {
+  const supportUrl = '/app-api/catalog/mtg/cards/:id/rules-support'
+  const formatsUrl = '/app-api/catalog/mtg/rules-support/formats'
+  const formatUrl = '/app-api/catalog/mtg/rules-support/formats/:format'
+  const cardsUrl = '/app-api/catalog/mtg/rules-support/formats/:format/cards'
+  const provenance = { parser_version: 'oracle-parser-2', grammar_digest: 'abc', catalog_data_as_of: null, catalog_data_as_of_display: null }
+  const listMeta = { page: 1, page_size: 20, total_entries: 0, total_pages: 0, has_more: false, next_page: null, provenance }
+
+  it('unwraps the card, overview, and format reads and keeps the card list with its meta', async () => {
+    const requested: string[] = []
+    server.use(
+      http.get(supportUrl, ({ params }) => {
+        requested.push(`card ${String(params['id'])}`)
+        return HttpResponse.json({ data: { name: 'Lightning Bolt' } })
+      }),
+      http.get(formatsUrl, () => {
+        requested.push('formats')
+        return HttpResponse.json({ data: { provenance, formats: [] } })
+      }),
+      http.get(formatUrl, ({ params }) => {
+        requested.push(`format ${String(params['format'])}`)
+        return HttpResponse.json({ data: { provenance } })
+      }),
+      http.get(cardsUrl, ({ params }) => {
+        requested.push(`cards ${String(params['format'])}`)
+        return HttpResponse.json({ data: [], meta: listMeta })
+      }),
+    )
+
+    expect(await getCatalogCardRulesSupport(cardId)).toEqual({ ok: true, data: { name: 'Lightning Bolt' } })
+    expect(await getCatalogRulesSupportFormats()).toEqual({ ok: true, data: { provenance, formats: [] } })
+    expect(await getCatalogRulesSupportFormat('commander')).toEqual({ ok: true, data: { provenance } })
+    expect(await listCatalogRulesSupportFormatCards('commander')).toEqual({ ok: true, data: { data: [], meta: listMeta } })
+    expect(requested).toEqual([`card ${cardId}`, 'formats', 'format commander', 'cards commander'])
+  })
+
+  it('omits the card list defaults and sends status, blocker, and page as given', async () => {
+    const searches: string[] = []
+    server.use(
+      http.get(cardsUrl, ({ request }) => {
+        searches.push(new URL(request.url).search)
+        return HttpResponse.json({ data: [], meta: listMeta })
+      }),
+    )
+
+    await listCatalogRulesSupportFormatCards('modern', { status: 'not_supported', blocker: '', page: 1 })
+    await listCatalogRulesSupportFormatCards('modern', { blocker: 'characteristic:subtype:Vehicle', page: 3 })
+    await listCatalogRulesSupportFormatCards('modern', { status: 'covered' })
+    // A value the server refuses still goes out, so its validation problem says why.
+    await listCatalogRulesSupportFormatCards('modern', { status: 'bogus' })
+
+    expect(searches.map((search) => decodeURIComponent(search))).toEqual([
+      '',
+      '?blocker=characteristic:subtype:Vehicle&page=3',
+      '?status=covered',
+      '?status=bogus',
+    ])
+  })
+
+  it('classifies rules-support-unavailable with its reason, format-not-found, and the filter validation problem', async () => {
+    server.use(
+      http.get(formatsUrl, () => problem(503, { type: 'urn:grimoire:problem:rules-support-unavailable', reason: 'snapshot_failed' })),
+      http.get(formatUrl, () => problem(404, { type: 'urn:grimoire:problem:catalog-format-not-found' })),
+      http.get(cardsUrl, () => problem(400, { type: 'urn:grimoire:problem:validation', errors: { status: ['Unknown status.'] } })),
+      http.get(supportUrl, () =>
+        problem(503, { type: 'urn:grimoire:problem:catalog-unavailable', catalogState: 'not_ready', catalogReason: 'catalog_not_imported' }),
+      ),
+    )
+
+    const overview = await getCatalogRulesSupportFormats()
+    const single = await getCatalogRulesSupportFormat('unknown')
+    const cards = await listCatalogRulesSupportFormatCards('commander', { status: 'bogus' })
+    const card = await getCatalogCardRulesSupport(cardId)
+
+    expect(!overview.ok && overview.problem).toEqual({
+      kind: 'rules-support-unavailable',
+      reason: 'snapshot_failed',
+      status: 503,
+      title: 'Problem',
+      traceId,
+    })
+    expect(!single.ok && single.problem).toEqual({ kind: 'catalog-format-not-found', status: 404, title: 'Problem', traceId })
+    expect(!cards.ok && cards.problem).toMatchObject({ kind: 'validation', errors: { status: ['Unknown status.'] } })
+    expect(!card.ok && card.problem).toMatchObject({ kind: 'unavailable', catalogState: 'not_ready' })
   })
 })

@@ -612,6 +612,66 @@ Decisions 9 and 10 hold against 4a as built and against `add-mechanic-glossary`'
   - the card route's own `42501` path has no route test, and Decision 11 does not require one;
   - a blocker-filtered list is materialized per request, which stays within the read budget.
 
+### Slice E: Frontend (Tasks 6.1 To 6.7)
+
+- **Built.**
+  - **Adapter.** `api/catalog.ts` gains the card, overview, format, and card-list reads. `api/problem.ts` gains two kinds: `rules-support-unavailable`, whose `reason` is checked against the generated union, and `catalog-format-not-found`. An unknown reason classifies as `unexpected`.
+  - **Detail page.** `RulesSupportBadge.vue` sits beside the card name. `RulesSupportRegion.vue` follows the detail grid and comes before Prints, or follows Release Pending on a card with no released gameplay print.
+  - **Badge behavior.** Activating the badge focuses the region without a route change. No badge shows while loading or when support is unavailable.
+  - **Loading.** On the Oracle route the detail starts the rules support read alongside the card, as Decision 6 asks. On the print route it waits for the print's Oracle id. The badge and region share that one read.
+  - **Overview and format pages.** `RulesSupportOverview.vue` and `RulesSupportFormatView.vue` are lazy catalog routes, `rules-support` and `rules-support-format`, with `CardListPagination.vue`. Canonical URL state lives in `urlState.ts`. The "Rules Support" link follows "Catalog" in Primary Navigation.
+- **Choices recorded.**
+  - **Number format.** Percentages and counts format with `en-US`, as the rest of the client does. The app's two saved locales, `en-US` and `en-GB`, format these numbers identically, so the result is always in the user's locale. A browser locale could disagree with the saved one.
+  - **`QueryLink.vue` and `aria-current`.** `QueryLink.vue` marks `aria-current` by the full query. Plain `RouterLink` ignores the query, so it would mark every status link.
+  - **Invalid filters.** An invalid `status` or `blocker` stays in the URL, so the server's `400` drives the invalid-filter state. A repeated key keeps its first value.
+  - **Where a failure shows.** A failed format read replaces the page. A failed list read stays inside the list.
+- **Tests.**
+  - **Unit (Vitest).**
+    - `app/rulesSupport.test.ts` covers every scenario in the frontend delta.
+    - `presentation.test.ts` covers the percentage edges.
+    - `urlState.test.ts` covers the canonical form and the link rules.
+    - The adapter and problem kinds have tests in `api/catalog.test.ts` and `api/problem.test.ts`.
+    - The detail-page tests in `collection.test.ts` and `productEvents.test.ts` gain a rules support handler. `admin.test.ts`'s navigation list gains the link.
+  - **End to end (`e2e/rules-support.e2e.ts`).**
+    - **Assessments.** A guard confirms that the `available` server's fixture cards assess `current` for each tier against the committed manifest (task 6.5). No fixture was added. `e2e/support/stack.ts` and the `e2e-seed` manifest are untouched.
+    - **Detail pages.** Each tier's detail is checked, along with `not_in_seed` (Dawnward Pilgrim) and `not_commander_legal` (Newmoon Herald).
+    - **Journey.** From the navigation it opens the Commander format, then Covered, then Not supported, then the Lifelink blocker. It reloads, opens Atraxa, and goes back.
+    - **Paging.** Focus moves correctly on a page change, and the Vintage `not_assessed` list holds Black Lotus.
+  - **Accessibility matrix.** Six rows, each in three schemes on both projects:
+    - the overview;
+    - the format page with a blocker;
+    - the detail region;
+    - `snapshot_failed`, `manifest_version_mismatch`, and catalog `not_ready`, through route interception.
+- **Bundle (task 6.6), gzip.** Both stay within budget.
+
+  | Bundle | Before | After | Budget |
+  | --- | --- | --- | --- |
+  | Catalog route group | 18,962 bytes | 29,246 bytes | 153,600 bytes |
+  | Initial | 61,673 bytes | 62,431 bytes | 256,000 bytes |
+
+  The frontend check passes with 1,350 tests. The release end-to-end suite passed 837 of 840 before the review fixes, with 1 skipped. Its 2 failures were an outdated locator in the new spec. After the fix, the rules support spec and matrix rows pass 44 of 44.
+- **Review (task 6.7).** The independent review ran keyboard and screen-reader passes with Playwright on the `available` server, at 390 and 1440 pixels. It covered the overview, the format page, and the detail region and badge, checking:
+  - axe;
+  - landmarks, heading order, and accessible names;
+  - `aria-current`;
+  - visible focus on every tab stop;
+  - focus moves.
+
+  It also deliberately broke three tested behaviors (refetch, `aria-current`, and a status link keeping its blocker) to confirm the tests catch each one.
+  - **One material finding, fixed in two rounds.** The region's loading and error states were not announced.
+    - **First fix.** A `role="status"` element was added. It announced late failures and failed retries.
+    - **Remaining gap.** A failure that came back before the region mounted was still silent. The parallel read made that the usual case for a fast `503`.
+    - **Second fix.** The status element now mounts empty and receives its text one task later, so every state change happens inside an existing live region. A unit test fails without this fix.
+    - **Final rereview.** At 390 and 1440 pixels, the early fast `503`, an early `500`, loading, a late failure, and a failed retry are all announced. No material findings remain.
+  - **Locale, fixed.** The percentage locale moved to `en-US`, as recorded above.
+  - **Nits fixed.**
+    - A stale focus flag after re-selecting the current blocker.
+    - The rules support read now starts alongside the card.
+    - The region's nested landmarks are gone.
+    - The paging list is now `aria-busy`.
+    - The problem heading inside the list is now `h3`.
+    - The face heading ids now read `rules-support-title-face-<n>`, so they no longer share the reason ids' `rules-support-face-` prefix that 5a may select on.
+
 ### Change Evidence
 
 Task 7.4 records here the roadmap's area 15 per-change evidence items 1 to 8 (estimate 8, structural), the actual points, and the commit count, which `add-mechanic-glossary`'s checkpoint 3 reads.
