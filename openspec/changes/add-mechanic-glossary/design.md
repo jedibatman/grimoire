@@ -638,6 +638,10 @@ Changes: that test is added to Decision 4, task 4.1, and `write-set.json`. The c
 - the availability probe sets `RulesText` on every path, with a marker-mismatch test;
 - the consumer name for the conventions change's `<Consumer>Support` rule is settled at the recheck.
 
+**Round 6 (2026-12-02, rereview of round 5 and closing scan): no material findings, one minor.** A fresh reviewer confirmed both round 5 fixes against `DeckShapeStep.cs`, `RulesShapeStep.cs`, and the two main specs. It also grepped `tests/` for every hard-coded shape table, owned-table, and grant-fact list: each one that breaks is in the write set and named by a task, and the rest are dynamic or unaffected. Minor, fixed: task 4.1 also updates `PlaytestingAvailabilityPostgreSqlTests`' whole-record assertions and shape-row theory for `RulesText`.
+
+**Closeout (2026-12-02).** No further material feedback on the plan as reconciled with 4a and with `main` at `18256044`. Two parts stay open and rerun after `report-engine-coverage` archives (tasks 1.2 and 1.3): a recheck of the coverage-dependent parts against its synced specs and code, with a closing rereview of them, and the conventions-change check of Decision 15. Then the Repository Owner approves (task 1.4).
+
 ## Implementation Evidence
 
 Pending. Each slice records its tests, reviews, and measurements here, with the area 15 items of Decision 17.
