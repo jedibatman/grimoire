@@ -59,13 +59,13 @@ Status: drafted 2026-12-01 and plan-reviewed against the 4a draft; the Repositor
 
 - [x] 7.1 Update `README.md`, `docs/architecture.md`, `docs/development/development.md`, `docs/operations/operations.md`, and `scripts/rules-coverage/README.md` as design Decision 13 lists; run `pnpm run check:docs`
 - [x] 7.2 Map every added and modified requirement and scenario to a passing test in design Implementation Evidence
-- [ ] 7.3 Open the overview and three card details in `grimoire-validate` and record the figures shown for three formats next to the manifest header's tier counts; then run a catalog refresh there and record the stale count per format
-- [ ] 7.4 Record in design Implementation Evidence the roadmap's area 15 per-change evidence items 1 to 8 (estimate 8, structural; actual effort as hindsight points and commit count; capabilities added, split, merged, or found unneeded; D5 or deck-map corrections; staples and milestone decks unlocked, none predicted; performance p95 with machine load; productions, templates, and tier moves, none expected; walk, AI policy, and fingerprint effects, none expected), for `add-mechanic-glossary`'s checkpoint 3
-- [ ] 7.5 Run `pnpm validate` and `pnpm check:naming`
-- [ ] 7.6 Independent implementation and evidence review across all slices, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
+- [x] 7.3 Open the overview and three card details in `grimoire-validate` and record the figures shown for three formats next to the manifest header's tier counts; then run a catalog refresh there and record the stale count per format (read through `RulesSupportReadService` instead of a signed-in browser, because `grimoire-validate` has no account and none was created; design "Stack Figures (Task 7.3)" records the deviation)
+- [x] 7.4 Record in design Implementation Evidence the roadmap's area 15 per-change evidence items 1 to 8 (estimate 8, structural; actual effort as hindsight points and commit count; capabilities added, split, merged, or found unneeded; D5 or deck-map corrections; staples and milestone decks unlocked, none predicted; performance p95 with machine load; productions, templates, and tier moves, none expected; walk, AI policy, and fingerprint effects, none expected), for `add-mechanic-glossary`'s checkpoint 3
+- [x] 7.5 Run `pnpm validate` and `pnpm check:naming`
+- [x] 7.6 Independent implementation and evidence review across all slices, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
 
 ## 8. Archive
 
-- [ ] 8.1 Merge the current `main` (never rebase); if a touched main spec changed since the plan was approved, reconcile the deltas and rerun strict validation and `pnpm run check:openspec`
+- [x] 8.1 Merge the current `main` (never rebase); if a touched main spec changed since the plan was approved, reconcile the deltas and rerun strict validation and `pnpm run check:openspec` (main had no new commits at the closing commit; nothing to merge)
 - [ ] 8.2 Rehearse the archive in a throwaway worktree
 - [ ] 8.3 Archive with normal spec sync, strip any trailing blank line from the synced main specs, rerun the governance, documentation, and naming checks, and commit the archive move with the main-spec changes

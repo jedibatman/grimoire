@@ -544,7 +544,7 @@ Decisions 9 and 10 hold against 4a as built and against `add-mechanic-glossary`'
   - **Events (task 4.5).** 1510 records a built snapshot and 1511 a failed one. Both carry only tokens, numbers, and the import id. The 1510–1519 bounds are in `DiagnosticEvents.Operations.cs` and in both catalog sub-block tests.
 - **Tests (task 4.6)** in `tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/`:
   - **Builder:** nine aggregation tests for every Decision 11 item.
-  - **Lifecycle:** sixteen tests, using a scripted stream and a manual clock.
+  - **Lifecycle:** fifteen tests (seventeen cases), using a scripted stream and a manual clock.
   - **Startup:** three tests in a real web host:
     - the setting is off in integration hosts;
     - with it on, the host starts one build and stopping cancels it;
@@ -783,6 +783,73 @@ Weaknesses accepted as they are:
 - A capability on two faces is deduplicated only at card level in the snapshot test. Per-card tests cover the deduplication across faces.
 - Long production identifiers wrapping is a layout clause, not a scenario. The slice E keyboard pass checked a production chip of more than 200 characters at 390 pixels without overflow.
 
+### Stack Figures (Task 7.3)
+
+**How they were read.** The pages sit behind a signed-in session, and `grimoire-validate` has no account. Making one means creating an account, which this change did not do without the owner. So the figures were read through `RulesSupportReadService`, the one read both transports serve, by the explicit `RulesSupportStackFiguresTests`. It ran against `grimoire-validate`'s database with the committed seed manifest. The pages render these values as they come; slice E's tests cover that.
+
+**After the seed import.** `pnpm catalog:bootstrap --profile validate` imported the committed seed: 39,412 Oracle cards and 120,184 prints, with data dated Nov 27, 2026. The manifest header's tier counts are 1,147 covered, 33 verified, and 31,463 not supported, over 32,643 cards.
+
+| Format | Legal | Covered (of which verified) | Not Supported | Stale | Not Assessed |
+| --- | --- | --- | --- | --- | --- |
+| Commander | 32,643 | 1,180 (33) | 31,463 | 0 | 0 |
+| Modern | 23,012 | 876 (28) | 22,125 | 0 | 11 |
+| Standard | 5,460 | 125 (13) | 5,335 | 0 | 0 |
+
+Commander's row is the header: covered counts verified cards too, so 1,147 plus 33 is 1,180, and not supported is the same 31,463. Every one of the 13 formats sums to its legal count.
+
+| Card | Tier | Outcome | Blockers |
+| --- | --- | --- | --- |
+| Lightning Bolt | verified | complete | none |
+| Llanowar Elves | covered | complete | none |
+| Atraxa, Praetors' Voice | not supported | partial | `capability:cap.deathtouch`, `capability:cap.lifelink`, `reason:keyword_facts_mismatch`, `reason:unmapped_span` |
+
+**After a catalog refresh.** `pnpm catalog:sync --profile validate` queued one snapshot refresh, and the worker imported Scryfall's bulk file of Dec 2, 2026: 120,186 prints, 39,412 Oracle cards, 92 skipped. The snapshot rebuilt for that import; its provenance now reads Dec 2, 2026. The stale count is 0 in every one of the 13 formats.
+
+| Format | Legal | Covered (of which verified) | Not Supported | Stale | Not Assessed |
+| --- | --- | --- | --- | --- | --- |
+| Commander | 32,643 | 1,180 (33) | 31,463 | 0 | 0 |
+| Modern | 23,010 | 876 (28) | 22,123 | 0 | 11 |
+| Standard | 5,460 | 125 (13) | 5,335 | 0 | 0 |
+
+The five days between the seed and the refresh changed legalities, not card text: Modern lost 2 legal cards and Pioneer 3, and no assessed card's face count, text, tree, outcome, or records moved. Under 4a's staleness rule, legality changes leave a card current (see Risks), so 0 stale is the expected answer. The three card details read the same as before. A live refresh with no rewording does not exercise the stale path; `RulesSupportRoutePostgreSqlTests` (a stale card on both transports), `RulesSupportSnapshotBuilderTests`, and `CardRulesSupportTests.AStaleCardShowsNoReasons` do. Machine load average during both reads: 8 to 10 from other sessions.
+
+`pnpm stop --profile validate` stopped the stack afterwards; its volumes stay disposable.
+
 ### Change Evidence
 
 Task 7.4 records here the roadmap's area 15 per-change evidence items 1 to 8 (estimate 8, structural), the actual points, and the commit count, which `add-mechanic-glossary`'s checkpoint 3 reads.
+
+**Per-change evidence (task 7.4), per the coverage README.**
+1. **Estimated points:** 8, structural.
+2. **Actual effort:** 13 points in hindsight. The 8 did not anticipate three things:
+   - the snapshot's lifecycle (one build per import, waiters, remembered failures, backoff, and a stop that hosts call twice), which took a review fix round of its own;
+   - the two transports' shared order of checks and their 503 reasons;
+   - the frontend's three pages, badge, and region with their accessibility matrix.
+
+   Before the closing commit the branch had 10 commits: two plan commits, one merge of main, slices A to E, the docs, and the gap tests. The closing commit (the stack figures, this evidence, and the review record) makes 11. A merge of main at task 8.1 adds one if main has moved, and the archive adds one more.
+3. **Capabilities:** none added, split, merged, or found unneeded. The change reads the taxonomy and adds no capability.
+4. **Map corrections:** none. The staple map and the deck map are unchanged.
+5. **Staples and milestone decks unlocked:** predicted 0, actual 0. The change reports support and moves no card's tier.
+6. **Performance:** the p95 values and machine load of tasks 3.7 and 4.7 above. Every budget holds: snapshot build p95 5.74 s against 15 s, aggregate read under 0.001 ms and list read 0.62 ms against 50 ms, one-card read 2.82 ms against 100 ms (0.122 ms for the decision alone), and 27.6 MB per snapshot against 128 MB. The parsed manifest grows by 8.7 MB with face reasons. The compiler is untouched, so its own performance command has nothing new to measure.
+7. **Compiler effects:** no production or template added, and no card moved tier. `src/catalog-seed` is unchanged on the branch, and `SupportManifestTests` passes with the manifest unchanged.
+8. **Walk, AI policy, and fingerprint effects:** none. The walks passed unchanged at task 2.3, and the AI policy is untouched. `ABundleBuiltAfterARulesSupportReadIsUnchanged` shows that rules support reads leave the deck and playtest bundles, their grants, and the session fingerprint as they were.
+
+### Validation (Task 7.5)
+
+`pnpm validate` passed every lane on the tree with the stack figures test, the README wording fix, and this evidence: the .NET lane in 10 m 52 s, the frontend lane in 5 m 32 s, and the stack lane in 4 m 03 s, 11 m 50 s in all. `pnpm check:naming` passed. Only wording in this file changed after the run, and `pnpm run check:docs`, strict OpenSpec validation, and `git diff --check` pass on the result.
+
+### Cross-Slice Review (Task 7.6)
+
+One independent reviewer read the whole branch since `main`, the docs, and this file's evidence, with the specs and decisions as the authority.
+- **Code.** It found no material defect. It confirmed the order of route checks on both transports, the 503 reasons, the count arithmetic (covered, not supported, stale, and not assessed sum to legal; verified is a subset of covered), the wire shapes from the representations through `schema.ts` to the frontend adapter, and the snapshot lifecycle of Decision 5, including the stop after disposal.
+- **Evidence.** Every test the requirement-to-test map names exists in its named class, and the assertions it spot-checked hold. It ran `RulesSupportSnapshotsTests`, `RulesSupportSnapshotBuilderTests`, `CardRulesSupportTests`, and `RulesSupportParameterBindingTests` (93 passed), strict OpenSpec validation, `check:docs`, and `check:naming`.
+- **Material findings, both fixed.**
+  1. Change Evidence item 2 counted commits that did not exist yet. It now counts the commits there are and names what each later step adds.
+  2. Task 7.3 says to open the pages in `grimoire-validate`, and the figures were read through the service instead. The task line now names the substitution and points to the Stack Figures section, which records why.
+- **Nits fixed.** The lifecycle test count reads fifteen tests (seventeen cases); the Stack Figures blockers use their wire keys; `scripts/rules-coverage/README.md` ranks blockers by current, not-granted legal cards, as the spec says.
+- **Nits accepted.**
+  - Percentages always format in `en-US`, as Decision 8 records; the spec's "user's locale" reads the same for these numbers in the locales the app serves.
+  - `RulesSupportSnapshots.WarmAsync` does not log a failed startup readiness or import check. The next format read checks again and logs any build failure.
+  - If logging a build failure itself throws, waiting requests see a cancellation rather than `snapshot_failed`. Nothing in the logging path is known to throw.
+
+The rereview of the fixes found no further material feedback.
