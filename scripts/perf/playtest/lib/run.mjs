@@ -1,8 +1,8 @@
-// The playtest resource run's lifecycle: check the database, write the synthetic commander and
+// The playtest resource run's lifecycle: check the database holds the seed commander and Island,
 // ingest the ruleset and banlist when they are missing, build every fixture user's four decks
 // and check their table is ready, measure the memory workload and then the latency workloads,
-// then end every session and delete what the run made. Pure apart from the injected
-// dependencies; unit-tested in ../playtest-perf.test.mjs.
+// then end every session and delete the decks. The run writes no catalog row. Pure apart from
+// the injected dependencies; unit-tested in ../playtest-perf.test.mjs.
 //
 // `deps` is `{ sends, sql, copyImportFiles, removeImportFiles, ingest, memory, sleep, now? }`:
 // one `send(request)` per signed-in fixture user (`{ method, path, body }` to `{ status, body }`),
@@ -22,8 +22,6 @@
 // create a session or deck is sent after the signal.
 import {
   DECKS_PREFIX,
-  commanderDelete,
-  commanderInsert,
   deckCreateBody,
   deckNames,
   deckProblems,
@@ -39,7 +37,7 @@ import { PLAYTESTS_PREFIX, commandRequest, createTable, measureWorkload, memoryV
 
 /** A fresh lifecycle state. */
 export function createState() {
-  return { decks: [], sessions: new Map(), fixtureChecked: false, stopping: null, cleanup: { sessions: [], decks: [], commander: null } }
+  return { decks: [], sessions: new Map(), stopping: null, cleanup: { sessions: [], decks: [] } }
 }
 
 /** Thrown at the next checkpoint after a signal set `state.stopping`. */
@@ -86,26 +84,10 @@ export async function endSessions(sends, state) {
 }
 
 /**
- * The result of the commander delete from its `remaining|references` line. A row that stays
- * because decks an earlier `--keep-fixture` run kept still name it is `kept`, not a failure;
- * the next run reuses it.
+ * Ends every session, then, unless `keepFixture`, deletes every recorded deck. Each result is
+ * in `state.cleanup`.
  */
-export function commanderOutcome(output) {
-  const [remaining, references] = String(output).trim().split('\n').pop().split('|').map(Number)
-  if (remaining === 0) {
-    return { deleted: true, remaining }
-  }
-  if (references > 0) {
-    return { deleted: false, kept: true, remaining, references, reason: 'decks kept by an earlier --keep-fixture run name it' }
-  }
-  return { deleted: false, remaining, references }
-}
-
-/**
- * Ends every session, then, unless `keepFixture`, deletes every recorded deck and, when every
- * deck delete answered 204, the synthetic commander. Each result is in `state.cleanup`.
- */
-export async function cleanupFixture({ sends, sql, state, keepFixture }) {
+export async function cleanupFixture({ sends, state, keepFixture }) {
   await endSessions(sends, state)
   if (keepFixture) {
     return state.cleanup
@@ -121,24 +103,13 @@ export async function cleanupFixture({ sends, sql, state, keepFixture }) {
     }
     state.cleanup.decks.push(result)
   }
-  if (state.fixtureChecked && state.cleanup.commander === null) {
-    if (state.cleanup.decks.some((result) => !result.deleted)) {
-      state.cleanup.commander = { deleted: false, error: 'kept: a fixture deck of this run was not deleted and still names it' }
-    } else {
-      try {
-        state.cleanup.commander = commanderOutcome(sql({ script: commanderDelete(), readOnly: false }))
-      } catch (error) {
-        state.cleanup.commander = { deleted: false, error: String(error.message) }
-      }
-    }
-  }
   return state.cleanup
 }
 
-/** True when a session or deck delete failed, or the commander stayed for any reason but kept decks. */
+/** True when a session end or deck delete failed. */
 export function cleanupFailed(state) {
-  const { sessions, decks, commander } = state.cleanup
-  return sessions.some((result) => !result.ended) || decks.some((result) => !result.deleted) || (commander?.deleted === false && commander.kept !== true)
+  const { sessions, decks } = state.cleanup
+  return sessions.some((result) => !result.ended) || decks.some((result) => !result.deleted)
 }
 
 /**
@@ -308,20 +279,13 @@ function ingestMissing(deps, needs) {
 }
 
 /**
- * Checks the database, writes what is missing, builds the decks of `users` fresh fixture
+ * Checks the database, ingests what is missing, builds the decks of `users` fresh fixture
  * users, and checks each table is ready. Fills `report.fixture` and returns each user's deck
  * identifiers, human deck first.
  */
 export async function prepareFixture({ plan, users, deps, fixtures, label, state, report, halt = haltFor(state) }) {
   halt()
   const needs = fixtureNeeds(parseState(deps.sql({ script: stateQuery(fixtures.stateSql, fixtures.banlist), readOnly: true })))
-  state.fixtureChecked = true
-  if (needs.insertCommander) {
-    const found = String(deps.sql({ script: commanderInsert(fixtures.commanderSql), readOnly: false })).trim().split('\n').pop()
-    if (found !== '1') {
-      throw new Error('The synthetic commander was not written.')
-    }
-  }
   halt()
   const ingested = ingestMissing(deps, needs)
 
@@ -365,7 +329,6 @@ export async function prepareFixture({ plan, users, deps, fixtures, label, state
     users,
     decksPerUser: plan.fixture.decksPerUser,
     deck: { commander: 1, mainboardIslands: plan.fixture.mainboardIslands },
-    commanderWritten: needs.insertCommander,
     ingested,
     readinessFacts: facts,
   }
@@ -381,8 +344,7 @@ export function runOrder(workloads) {
  * Runs the whole measured part of a run and fills `report.fixture`, `report.workloads`, and
  * `report.cleanup` (the shared `state.cleanup`). `onRecord(record)` sees each workload record
  * as it is made. Whatever fails, a signal included, every session is ended and, unless
- * `keepFixture`, the decks and the synthetic commander are deleted; the failure is then
- * rethrown.
+ * `keepFixture`, the decks are deleted; the failure is then rethrown.
  */
 export async function runPlaytestPerf({ plan, workloads, users, deps, fixtures, label, keepFixture = false, state = createState(), report, onRecord = () => {} }) {
   report.fixtureKept = keepFixture
@@ -405,6 +367,6 @@ export async function runPlaytestPerf({ plan, workloads, users, deps, fixtures, 
     await tables.endMeasured()
     return report
   } finally {
-    await cleanupFixture({ sends: deps.sends, sql: deps.sql, state, keepFixture })
+    await cleanupFixture({ sends: deps.sends, state, keepFixture })
   }
 }

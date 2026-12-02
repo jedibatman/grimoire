@@ -118,6 +118,19 @@ public sealed class SupportManifestTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void EverySeedRowOfAWalkCardIsVerifiedAndNoOtherIs()
+    {
+        // Verified cases match by card name, so a walk card's seed rows carry its tier too; a seed
+        // refresh that broke a pin would otherwise only move the row to covered with a pin mismatch.
+        var walkNames = CommittedFixture.Rows.Select(static row => row.Name).ToHashSet(StringComparer.Ordinal);
+        var seedWalkRows = CommittedSeed.Rows.Where(row => walkNames.Contains(row.Name)).ToArray();
+
+        Assert.Equal(33, seedWalkRows.Select(static row => row.OracleId).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(seedWalkRows, static row => Assert.Equal((row.Name, SupportTiers.Verified), (row.Name, row.Tier)));
+        Assert.All(CommittedSeed.Rows.Where(row => !walkNames.Contains(row.Name)), static row => Assert.NotEqual(SupportTiers.Verified, row.Tier));
+    }
+
+    [Fact]
     public void ASyntheticSeedGivesOneOrderedRowPerFaceUnderAHeader()
     {
         var manifest = Synthetic(SyntheticCards).Manifest;

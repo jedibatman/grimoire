@@ -10,12 +10,13 @@ Status: approved by the owner on 2026-12-01 (task 1.4); apply in progress. One c
 - `tests/Grimoire.Server.Tests/**` and `tests/Grimoire.Server.IntegrationTests/**`
 - `src/frontend/src/features/playtest/testing/fixtures.ts`
 - `scripts/rules-coverage/data/**` and `scripts/rules-coverage/README.md`
+- `scripts/perf/playtest/**` and `scripts/perf/README.md` (the playtest perf harness's commander, added at closeout 8.1)
 - `scripts/stack/stack.test.mjs`, only if the seed file list it pins changes
 - `docs/architecture.md`, `docs/development/development.md`, and `docs/operations/operations.md`
 - `.github/workflows/ci.yml`, only under design Decision 14's CI rule
 - this change's directory
 
-The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md`, `openspec/specs/commander-playtesting/spec.md`, `openspec/specs/modern-dotnet-platform/spec.md`, and `openspec/specs/delivery-and-operability/spec.md` by normal sync. Before each slice commit, run `pnpm check:naming` and `pnpm run check:openspec`, and commit the slice with its evidence and ticked tasks.
+The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md`, `openspec/specs/commander-playtesting/spec.md`, `openspec/specs/modern-dotnet-platform/spec.md`, `openspec/specs/delivery-and-operability/spec.md`, and `openspec/specs/catalog-management/spec.md` by normal sync. Before each slice commit, run `pnpm check:naming` and `pnpm run check:openspec`, and commit the slice with its evidence and ticked tasks.
 
 ## 1. Plan Approval (Orchestrator)
 
@@ -120,6 +121,6 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md`, `opensp
 
 ## 8. Closeout (Orchestrator)
 
-- [ ] 8.1 Run an independent closeout review of the whole change and its evidence against the deltas; fix and rereview until no material finding remains
+- [x] 8.1 Run an independent closeout review of the whole change and its evidence against the deltas; fix and rereview until no material finding remains
 - [ ] 8.2 Get the owner's approval of the evidence, the reviewed samples, the gains (including the cards newly Covered through the legend rule, task 6.16), the 13 lost cards, task 6.11's stale count, the move to `rules-engine-4`, and the note that browser playtest readiness depends on the fixture manifest of task 6.20, not on the committed seed
-- [ ] 8.3 Archive with spec sync. In the same commit, update the link in `docs/decisions/0005-rules-engine-architecture-direction.md` from `#requirement-verified-typed-primitives-and-authored-provider-coverage` to `#requirement-verified-typed-primitives-and-covered-grammar-templates` (a mechanical link fix; the record's text is unchanged), run strict validation and `pnpm run check:docs`, and commit the archive move with the synced main specs. Archive with the repository's pinned OpenSpec (`pnpm exec openspec archive`); a newer global `openspec` rejects the MODIFIED requirements that drop provider-era scenarios, which this change intends to drop.
+- [ ] 8.3 Archive with spec sync. In the same commit, update the link in `docs/decisions/0005-rules-engine-architecture-direction.md` from `#requirement-verified-typed-primitives-and-authored-provider-coverage` to `#requirement-verified-typed-primitives-and-covered-grammar-templates`, with the link's label renamed to match (a mechanical link fix; the record's other text is unchanged), run strict validation and `pnpm run check:docs`, and commit the archive move with the synced main specs. Archive with the repository's pinned OpenSpec (`pnpm exec openspec archive`); a newer global `openspec` rejects the MODIFIED requirements that drop provider-era scenarios, which this change intends to drop.

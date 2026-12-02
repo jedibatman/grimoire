@@ -330,7 +330,7 @@ One contributor writes at a time, and the orchestrator commits. Each slice commi
 
 **The walk capture.** Slice C commits `tests/Fixtures/playtest/walks/provider-capabilities.json`: the canonical encoding of each of the 48 walk-fixture cards' capability as `CapabilityBundle.Build` builds it today from the fixture snapshots (basic lands with known colors from the derivation, every other card through the providers), mapped through `WalkFixtureFacts`, including the 15 cards that are not in the seed and so never reach the gate. A slice C test compares each card's compiled capability with the capture, byte for byte. Slice D keeps the same test against the bundle that `CapabilityBundle.Compile` builds from the fixture manifest, before it deletes the providers and before it changes any walk pin. Slice E deletes the capture and its test once the evidence is recorded; from then on the Verified pins hold the walk records.
 
-Write set: `src/backend/Grimoire.GameRules/**`, `tests/Grimoire.GameRules.Tests/**`, `src/catalog-seed/mtg/rules_support_manifest.jsonl`, `tests/Fixtures/playtest/walks/**`, `src/backend/Grimoire.Server/Features/{Catalog,Decks,Playtesting}/**`, `src/backend/Grimoire.Server/Program.cs` (the `playtest-coverage` load), `src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.Playtesting.cs`, `DiagnosticEvents.Operations.cs` (the sub-block constants), and the new `DiagnosticEvents.CatalogSupport.cs`, `tests/Grimoire.Server.Tests/**`, `tests/Grimoire.Server.IntegrationTests/**`, `src/frontend/src/features/playtest/testing/fixtures.ts`, `src/frontend/e2e/support/stack.ts` (the two browser playtest servers' seed directory, Decision 18), `tests/Fixtures/playtest/e2e-seed/**`, `openspec/specs/catalog-management` through this change's delta, `scripts/rules-coverage/data/**`, `scripts/rules-coverage/README.md`, `scripts/stack/stack.test.mjs` (only if the seed file list it pins changes, which it should not), `docs/architecture.md`, `docs/development/development.md`, `docs/operations/operations.md`, `.github/workflows/ci.yml` (only under Decision 14's CI rule), `docs/decisions/0005-rules-engine-architecture-direction.md` (the link to the renamed requirement only, at archive), and this change's directory. The archive writes the four touched main specs.
+Write set: `src/backend/Grimoire.GameRules/**`, `tests/Grimoire.GameRules.Tests/**`, `src/catalog-seed/mtg/rules_support_manifest.jsonl`, `tests/Fixtures/playtest/walks/**`, `src/backend/Grimoire.Server/Features/{Catalog,Decks,Playtesting}/**`, `src/backend/Grimoire.Server/Program.cs` (the `playtest-coverage` load), `src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.Playtesting.cs`, `DiagnosticEvents.Operations.cs` (the sub-block constants), and the new `DiagnosticEvents.CatalogSupport.cs`, `tests/Grimoire.Server.Tests/**`, `tests/Grimoire.Server.IntegrationTests/**`, `src/frontend/src/features/playtest/testing/fixtures.ts`, `src/frontend/e2e/support/stack.ts` (the two browser playtest servers' seed directory, Decision 18), `tests/Fixtures/playtest/e2e-seed/**`, `openspec/specs/catalog-management` through this change's delta, `scripts/rules-coverage/data/**`, `scripts/rules-coverage/README.md`, `scripts/perf/playtest/**` and `scripts/perf/README.md` (the perf harness's commander, added at closeout), `scripts/stack/stack.test.mjs` (only if the seed file list it pins changes, which it should not), `docs/architecture.md`, `docs/development/development.md`, `docs/operations/operations.md`, `.github/workflows/ci.yml` (only under Decision 14's CI rule), `docs/decisions/0005-rules-engine-architecture-direction.md` (the link to the renamed requirement only, at archive), and this change's directory. The archive writes the four touched main specs.
 
 ### Decision 17: Validation And Evidence
 
@@ -679,3 +679,43 @@ The amendment's review is closed with no further material feedback.
   - Item 7 left out `characteristic.land-type-mana`.
 
   It also raised four nits, all fixed. The rereview found no material findings.
+
+### Closeout (Task 8.1)
+
+An independent reviewer checked the whole change against its deltas, Decisions 8 to 12 and 14 to 18, and every ticked task.
+- **Checks it ran.** `pnpm exec openspec validate switch-bundles-to-compiled-cards --strict` passed, along with `check:openspec`, `check:docs`, `check:rules-coverage` and `check:naming`. Spot tests passed 88 of 88.
+- **Archive dry run.** In a scratch copy of `openspec/`, it applied 1 added, 15 modified and 2 renamed requirements with no error. Strict spec validation then passed 13 of 13.
+- **Evidence.** It confirmed the numbers against the repository: manifest headers, the v1-to-v2 diff, the 31 legend gains, the pinned set's 13 exceptions, the tracking data, the walk pins, the samples, and the legend tests.
+
+Findings and fixes:
+- **Material: the playtest perf harness could no longer build a ready table.** `scripts/perf/playtest` inserted a synthetic legendary "Grizzly Bears" commander that the providers had granted by name. The seed manifest has no row for it, so it became `capability_not_assessed`. The design's list of provider-path callers had missed this script, and neither validate nor CI runs it.
+  - The orchestrator widened the write set (`18a38853`).
+  - The harness now uses Caelorna, Coral Tyrant from the committed seed, which the legend rule makes Covered, and writes no catalog row. `commander.sql` is deleted, and the README, comments and `workloads.json` are updated.
+  - Its unit tests (29) check that every query it runs is read-only and that Caelorna's seed rows are Covered.
+  - One run on a freshly reset and bootstrapped `grimoire-validate` stack, with `web` and `db` limited to 2 CPUs and 2 GiB, reached a ready table. Every workload passed with zero errors:
+
+    | Workload | Budget | Per-Repetition p95 |
+    | --- | --- | --- |
+    | readiness | 1,500 ms | 12.9, 9.2, 9.2 ms |
+    | start | 2,000 ms | 16.3, 15.7, 14.7 ms |
+    | action with AI work | 400 ms | 23.2, 27.6, 26.9 ms |
+    | read | 50 ms | 5.4, 3.3, 3.7 ms |
+
+    Sixteen sessions at 500 steps added −20.1 MiB, within garbage-collector noise and against a 512 MiB budget. The one-minute load average was 2.2 to 3.2, and the stack was stopped afterwards.
+- **A seed Verified scenario was untested.** `SupportManifestTests.EverySeedRowOfAWalkCardIsVerifiedAndNoOtherIs` now asserts that the seed rows of the 33 walk cards are `verified` and that no other seed row is.
+- **Half of the catalog-management fixture scenario was untested.** `BrowserFixtureManifestConfigurationTests` now asserts two things:
+  - `Dockerfile`, the Compose files and `appsettings*.json` never name `e2e-seed`.
+  - Only `src/frontend/e2e/support/stack.ts` names it under `src/frontend`.
+- **Nits fixed:**
+  - The inventory requirement now names the third manifest.
+  - The covered-templates list names legendary permanents.
+  - The archive list in the header of `tasks.md` names `catalog-management`.
+  - `inputs.json`'s `headCommit` is the slice D commit, whose code the report ran on.
+  - Task 8.3's link fix also updates the link's label.
+- **Nits left:** several clauses are enforced by construction rather than by a test:
+  - Playtesting builds bundles only through `ICardCapabilitySupport`.
+  - A card has exactly one card-shape rule.
+  - The regeneration prints its "blocks the most cards" summary.
+
+  Also left: two hand-built test bundles hard-code a version, one test name says more than the test covers, and a pre-change name branch in `GameState.Resolution.cs` that compiled cards cannot reach.
+- **Validation and rereview.** `pnpm validate` passed every lane on the closeout tree: dotnet 8 min 9 s, frontend 4 min 26 s, stack 2 min 52 s, and 8 min 57 s wall clock. Only OpenSpec text changed afterwards, and `check:openspec` passes on it. The reviewer's rereview found no material findings. Its two remaining nits are fixed: the write-set lists in `tasks.md` and in Decision 16 now name the perf paths, and the wording of one evidence line is corrected.

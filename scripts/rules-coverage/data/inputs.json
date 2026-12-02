@@ -3,7 +3,7 @@
   "coverageReport": {
     "capabilityVersion": "capabilities-e5fe46b9da47bcb865edc8129f13f366199b8a15db1660415bcd5825017d97dc",
     "generatedAt": "2026-12-01",
-    "headCommit": "16ad8c416b18415c63960d33c04859da78c97a12",
+    "headCommit": "993096f8752962b1d2a5e20d7ed12b20fbc34479",
     "imagePlatformManifestAfterBuild": "sha256:a4bd613ebde3b4abc6f05021eb843e6a2f191a81c007dd80054b2013b7891a9c",
     "imagePlatformManifestAfterReport": "sha256:a4bd613ebde3b4abc6f05021eb843e6a2f191a81c007dd80054b2013b7891a9c",
     "path": ".tmp/rules-coverage/commander-catalog-coverage.json (ignored, not committed)",

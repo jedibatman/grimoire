@@ -3,7 +3,7 @@
 // whose PATH holds a docker stub that fails loudly.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { describe, it } from 'node:test'
@@ -11,9 +11,8 @@ import { describe, it } from 'node:test'
 import { repositoryRoot } from '../../stack/stack.mjs'
 import {
   COMMANDER_ID,
+  COMMANDER_NAME,
   bannedNameKey,
-  commanderDelete,
-  commanderInsert,
   deckProblems,
   deckRequests,
   fixtureNeeds,
@@ -26,7 +25,7 @@ import {
   stateQuery,
 } from './lib/fixture.mjs'
 import { loadJson, parseOptions, planProblems, PLAYTEST_PERF_DIRECTORY, requestCount, requirePerfProject, sessionSpread, usersNeeded } from './lib/plan.mjs'
-import { cleanupFailed, commanderOutcome, createState, runOrder, runPlaytestPerf, StopRequested } from './lib/run.mjs'
+import { cleanupFailed, createState, runOrder, runPlaytestPerf, StopRequested } from './lib/run.mjs'
 import {
   commandRequest,
   measureWorkload,
@@ -139,17 +138,14 @@ function fakeApp({ users, ready = true, budgetMs = 0, clock, aiSteps = () => 2 }
   return { decks, sessions, calls, sends: Array.from({ length: users }, (_, user) => send(user)) }
 }
 
-/** A fake psql: the state query, the commander insert, and the commander delete. */
-function fakeSql(state = {}, deleteOutput = '0|0') {
+/** A fake psql that answers only the read-only state query: the run writes no SQL. */
+function fakeSql(state = {}) {
   const scripts = []
   const sql = ({ script, readOnly }) => {
     scripts.push({ script, readOnly })
-    if (script.includes('completedRulesets')) {
-      assert.equal(readOnly, true)
-      return `${JSON.stringify({ islands: [ISLAND], commander: null, commanderReferences: 0, bannedNameMatches: 1, completedRulesets: 0, completedBanlists: 0, ...state })}\n`
-    }
-    assert.equal(readOnly, false)
-    return script.includes('DELETE FROM') ? `${deleteOutput}\n` : '1\n'
+    assert.equal(readOnly, true)
+    assert.match(script, /completedRulesets/u)
+    return `${JSON.stringify({ islands: [ISLAND], commanders: [COMMANDER_ID], bannedNameMatches: 1, completedRulesets: 0, completedBanlists: 0, ...state })}\n`
   }
   return { sql, scripts }
 }
@@ -390,37 +386,56 @@ describe('percentiles, budgets, and memory', () => {
 })
 
 describe('the fixture', () => {
-  it('fills the queries and guards the commander delete', () => {
+  it('fills the state query with the seed commander and the banned name', () => {
     const query = stateQuery(readFixtureFile('fixture.sql'), BANLIST)
-    assert.doesNotMatch(query, /:commander_id|:banned_name_key/u)
-    assert.match(query, new RegExp(`'${COMMANDER_ID}'::uuid`, 'u'))
+    assert.doesNotMatch(query, /:commander_id|:commander_name|:banned_name_key/u)
+    assert.match(query, new RegExp(`c\\.id = '${COMMANDER_ID}'::uuid AND c\\.name = 'Caelorna, Coral Tyrant'`, 'u'))
     assert.match(query, /lower\(c\.name\) = 'black lotus'/u)
+    assert.doesNotMatch(query, /\b(INSERT|UPDATE|DELETE)\b/u)
+    assert.equal(COMMANDER_ID, '4bbc5df9-60d7-46c1-8856-91c9c74abf18')
+    assert.equal(COMMANDER_NAME, 'Caelorna, Coral Tyrant')
     assert.equal(bannedNameKey(BANLIST), 'black lotus')
     assert.throws(() => bannedNameKey({ entries: [] }), /exactly one entry/u)
-    const insert = commanderInsert(readFixtureFile('commander.sql'))
-    assert.doesNotMatch(insert, /:commander_id/u)
-    assert.match(insert, /ON CONFLICT \(id\) DO NOTHING/u)
-    const remove = commanderDelete()
-    assert.match(remove, /NOT EXISTS \(SELECT 1 FROM public\.deck_entries/u)
-    assert.match(remove, /NOT EXISTS \(SELECT 1 FROM public\.deck_commanders/u)
-    assert.match(remove, /print_count = 0/u)
   })
 
-  it('decides what to write from the database state', () => {
-    const base = { islands: [ISLAND], commander: null, bannedNameMatches: 1, completedRulesets: 0, completedBanlists: 0 }
-    assert.deepEqual(fixtureNeeds(base), { islandId: ISLAND, insertCommander: true, ingestRules: true, ingestBanlist: true })
-    const ours = { id: COMMANDER_ID, name: 'Grizzly Bears', typeLine: 'Legendary Creature — Bear', printCount: 0 }
-    assert.deepEqual(fixtureNeeds({ ...base, commander: ours, completedRulesets: 2, completedBanlists: 1, bannedNameMatches: 0 }), {
+  it('uses a commander the committed compiled support manifest covers', () => {
+    const rows = readFileSync(join(repositoryRoot, 'src/catalog-seed/mtg/rules_support_manifest.jsonl'), 'utf8')
+      .split('\n')
+      .filter((line) => line.includes(COMMANDER_ID))
+      .map((line) => JSON.parse(line))
+      .filter((row) => row.oracleId === COMMANDER_ID)
+    assert.ok(rows.length > 0)
+    assert.ok(rows.every((row) => row.name === COMMANDER_NAME && row.tier === 'covered'))
+  })
+
+  it('decides what to ingest from the database state', () => {
+    const base = { islands: [ISLAND], commanders: [COMMANDER_ID], bannedNameMatches: 1, completedRulesets: 0, completedBanlists: 0 }
+    assert.deepEqual(fixtureNeeds(base), { islandId: ISLAND, ingestRules: true, ingestBanlist: true })
+    assert.deepEqual(fixtureNeeds({ ...base, completedRulesets: 2, completedBanlists: 1, bannedNameMatches: 0 }), {
       islandId: ISLAND,
-      insertCommander: false,
       ingestRules: false,
       ingestBanlist: false,
     })
     assert.throws(() => fixtureNeeds({ ...base, islands: [] }), /0 Oracle cards named Island/u)
-    assert.throws(() => fixtureNeeds({ ...base, commander: { ...ours, name: 'Other' } }), /is not the synthetic commander/u)
     assert.throws(() => fixtureNeeds({ ...base, bannedNameMatches: 2 }), /unresolved entry/u)
     assert.deepEqual(parseState('{"islands":[]}\n'), { islands: [] })
     assert.throws(() => parseState('a\nb\n'), /printed 2 lines/u)
+  })
+
+  it('refuses unless the catalog holds exactly one row of the seed commander', () => {
+    const base = { islands: [ISLAND], commanders: [COMMANDER_ID], bannedNameMatches: 1, completedRulesets: 1, completedBanlists: 1 }
+    assert.deepEqual(fixtureNeeds(base), { islandId: ISLAND, ingestRules: false, ingestBanlist: false })
+    const { commanders, ...missing } = base
+    assert.equal(commanders.length, 1)
+    for (const state of [missing, { ...base, commanders: [] }, { ...base, commanders: [COMMANDER_ID, uuid(9)] }]) {
+      assert.throws(
+        () => fixtureNeeds(state),
+        (error) =>
+          error.message.includes(COMMANDER_ID) && error.message.includes('Caelorna, Coral Tyrant') && /bootstrap the committed seed first/u.test(error.message),
+      )
+    }
+    assert.throws(() => fixtureNeeds({ ...base, commanders: [] }), /holds 0 Oracle cards/u)
+    assert.throws(() => fixtureNeeds({ ...base, commanders: [COMMANDER_ID, uuid(9)] }), /holds 2 Oracle cards/u)
   })
 
   it('runs the real ingest modes on files under the import mount, read-only from this checkout', () => {
@@ -483,7 +498,7 @@ describe('the run lifecycle', () => {
     }
   }
 
-  it('seeds, measures every workload, and deletes everything it made', async () => {
+  it('ingests, measures every workload, and deletes every deck it made', async () => {
     const clock = fakeClock()
     const plan = smallPlan()
     const users = usersNeeded(plan, plan.workloads)
@@ -493,14 +508,14 @@ describe('the run lifecycle', () => {
     const harness = deps(app, clock, { sql })
     const state = createState()
     const report = { limited: true, workloads: [] }
-    const fixtures = { stateSql: readFixtureFile('fixture.sql'), commanderSql: readFixtureFile('commander.sql'), banlist: BANLIST }
+    const fixtures = { stateSql: readFixtureFile('fixture.sql'), banlist: BANLIST }
     await runPlaytestPerf({ plan, workloads: plan.workloads, users, deps: harness.value, fixtures, label: 'Perf', state, report })
 
     assert.deepEqual(harness.ingests, ['rules-ingest', 'banlist-ingest'])
     assert.equal(harness.copies(), 1)
     assert.equal(harness.removals(), 1)
     assert.deepEqual(report.fixture.ingested, ['rules-ingest', 'banlist-ingest'])
-    assert.equal(report.fixture.commanderWritten, true)
+    assert.deepEqual(Object.keys(report.fixture).sort(), ['deck', 'decksPerUser', 'ingested', 'readinessFacts', 'users'])
     assert.deepEqual(
       report.workloads.map((workload) => [workload.id, workload.pass]),
       [
@@ -520,13 +535,13 @@ describe('the run lifecycle', () => {
     assert.ok(memory.perSession.every((session) => session.steps >= 12 && session.live))
     assert.equal(overallPass(report), true)
 
-    // Every session ended, every deck deleted, and the commander deleted last.
+    // Every session ended and every deck deleted; the only SQL was the read-only state query.
     assert.equal(app.sessions.size, 0)
     assert.equal(app.decks.size, 0)
     assert.equal(state.cleanup.decks.length, users * 4)
-    assert.deepEqual(state.cleanup.commander, { deleted: true, remaining: 0 })
+    assert.deepEqual(Object.keys(state.cleanup).sort(), ['decks', 'sessions'])
     assert.equal(cleanupFailed(state), false)
-    assert.match(scripts.at(-1).script, /DELETE FROM public\.catalog_oracle_cards/u)
+    assert.deepEqual(scripts.map((script) => script.readOnly), [true])
   })
 
   it('stops at a table that is not ready and still deletes what it made', async () => {
@@ -536,7 +551,7 @@ describe('the run lifecycle', () => {
     const harness = deps(app, clock, { sql: fakeSql({ completedRulesets: 1, completedBanlists: 1 }).sql })
     const state = createState()
     const report = { limited: true, workloads: [] }
-    const fixtures = { stateSql: readFixtureFile('fixture.sql'), commanderSql: readFixtureFile('commander.sql'), banlist: BANLIST }
+    const fixtures = { stateSql: readFixtureFile('fixture.sql'), banlist: BANLIST }
     await assert.rejects(
       runPlaytestPerf({ plan, workloads: plan.workloads.filter((workload) => workload.kind !== 'memory'), users: 1, deps: harness.value, fixtures, label: 'Perf', state, report }),
       /the table is not ready: ruleset_missing/u,
@@ -544,28 +559,28 @@ describe('the run lifecycle', () => {
     assert.deepEqual(harness.ingests, [])
     assert.equal(app.decks.size, 0)
     assert.equal(state.cleanup.decks.length, 4)
-    assert.equal(state.cleanup.commander.deleted, true)
+    assert.ok(state.cleanup.decks.every((result) => result.deleted))
   })
 
-  it('keeps the decks and the commander with --keep-fixture, but always ends the sessions', async () => {
+  it('keeps the decks with --keep-fixture, but always ends the sessions', async () => {
     const clock = fakeClock()
     const plan = smallPlan()
     const app = fakeApp({ users: 1, clock })
     const harness = deps(app, clock)
     const state = createState()
     const report = { limited: true, workloads: [] }
-    const fixtures = { stateSql: readFixtureFile('fixture.sql'), commanderSql: readFixtureFile('commander.sql'), banlist: BANLIST }
+    const fixtures = { stateSql: readFixtureFile('fixture.sql'), banlist: BANLIST }
     const workloads = plan.workloads.filter((workload) => workload.id === 'action' || workload.id === 'read')
     await runPlaytestPerf({ plan, workloads, users: 1, deps: harness.value, fixtures, label: 'Perf', keepFixture: true, state, report })
     assert.equal(app.sessions.size, 0)
     assert.equal(app.decks.size, 4)
-    assert.equal(state.cleanup.commander, null)
+    assert.deepEqual(state.cleanup.decks, [])
     assert.equal(report.fixtureKept, true)
   })
 })
 
 describe('review follow-ups', () => {
-  const fixtures = () => ({ stateSql: readFixtureFile('fixture.sql'), commanderSql: readFixtureFile('commander.sql'), banlist: BANLIST })
+  const fixtures = () => ({ stateSql: readFixtureFile('fixture.sql'), banlist: BANLIST })
   const quietDeps = (app, clock, sql, memory = () => 300 * MIB) => ({
     sends: app.sends,
     sql,
@@ -628,7 +643,7 @@ describe('review follow-ups', () => {
     assert.equal(app.calls.filter((call) => call.method === 'POST' && call.path.endsWith('/sessions')).length, 0)
     assert.equal(app.sessions.size, 0)
     assert.equal(app.decks.size, 0)
-    assert.equal(state.cleanup.commander.deleted, true)
+    assert.equal(cleanupFailed(state), false)
 
     // A signal during deck creation stops before the next create.
     const second = createState()
@@ -648,15 +663,15 @@ describe('review follow-ups', () => {
     assert.equal(app2.decks.size, 0)
   })
 
-  it('keeps a commander that decks kept by an earlier run still name, without failing', () => {
-    assert.deepEqual(commanderOutcome('0|0\n'), { deleted: true, remaining: 0 })
-    const kept = commanderOutcome('1|5\n')
-    assert.equal(kept.kept, true)
+  it('fails cleanup only on a session end or deck delete that did not finish', () => {
     const state = createState()
-    state.cleanup.commander = kept
     assert.equal(cleanupFailed(state), false)
-    state.cleanup.commander = commanderOutcome('1|0')
+    state.cleanup.decks.push({ user: 0, role: 'human', status: 204, deleted: true })
+    assert.equal(cleanupFailed(state), false)
+    state.cleanup.sessions.push({ user: 0, status: null, ended: false })
     assert.equal(cleanupFailed(state), true)
-    assert.match(commanderDelete(), /\|\| '\|' \|\|/u)
+    state.cleanup.sessions.length = 0
+    state.cleanup.decks.push({ user: 0, role: 'opponent 1', status: 500, deleted: false })
+    assert.equal(cleanupFailed(state), true)
   })
 })
