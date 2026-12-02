@@ -44,7 +44,7 @@ Status: drafted 2026-12-01; plan review closed after two rounds with no further 
 
 ## 6. Slice E: Documentation And Closeout
 
-- [ ] 6.1 Update `README.md` (collection import and its limits), `docs/architecture.md` (the import routes, their pipeline and auth boundary, and the catalog contract), and `docs/development/development.md` (fixtures and how to try an import on the validation stack)
-- [ ] 6.2 Run `pnpm validate`, `pnpm check:naming`, and `pnpm exec openspec validate add-collection-import --strict`
-- [ ] 6.3 Independent implementation and evidence review of the whole change; fix and rereview until no material findings remain; commit
+- [x] 6.1 Update `README.md` (collection import and its limits), `docs/architecture.md` (the import routes, their pipeline and auth boundary, and the catalog contract), `docs/development/development.md` (fixtures and how to try an import on the validation stack), and `docs/operations/operations.md` (events 1730 to 1732 and the import's unavailable and stale states)
+- [x] 6.2 Run `pnpm validate`, `pnpm check:naming`, and `pnpm exec openspec validate add-collection-import --strict`
+- [x] 6.3 Independent implementation and evidence review of the whole change; fix and rereview until no material findings remain; commit
 - [ ] 6.4 Archive with normal spec sync after the Repository Owner's acceptance

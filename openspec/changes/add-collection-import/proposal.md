@@ -49,4 +49,4 @@ Non-goals: image recognition; text-list, Delver Lens, Dragon Shield, or TCGplaye
 - **Frontend:** `src/frontend/src/features/collection/**` (import view, adapter calls in `src/frontend/src/api/`), Vitest suites, Playwright journeys and accessibility matrix entries, inside the 60 KiB gzip collection budget.
 - **Stack script:** `scripts/stack/stack.mjs` and its test add the two routes to the anonymous route checks.
 - **Tests:** `tests/Grimoire.Server.Tests`, `tests/Grimoire.Server.IntegrationTests`, with ManaBox CSV fixtures under `tests/Fixtures/collection/`.
-- **Documentation:** `README.md`, `docs/architecture.md`, and `docs/development/development.md`.
+- **Documentation:** `README.md`, `docs/architecture.md`, `docs/development/development.md`, and the import events and states in `docs/operations/operations.md`.

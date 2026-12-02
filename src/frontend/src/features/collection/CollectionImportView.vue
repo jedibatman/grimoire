@@ -366,7 +366,7 @@ function checkAgain(): void {
         <p class="import-unsaved">
           Nothing has been saved yet.
           <template v-if="held.complete">
-            Save adds these copies to your collection.
+            Save adds these copies to your collection. Saving the same file again adds its copies again.
           </template>
           <template v-else>
             Fix the file and choose it again.

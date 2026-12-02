@@ -236,8 +236,9 @@ The drafted order put this change first. When slice A started, it turned out 4a 
   - `scripts/stack/stack.mjs` and its test, and `README.md`, `docs/architecture.md`, and `docs/development/development.md`, each in separate sections. The second merge resolves any conflicts in them.
   - The generated OpenAPI documents and `schema.ts` are never merged by hand. Whichever change merges second regenerates them from the merged tree.
 - A file a later slice finds it must edit, and which is not listed here, is added to this list before it is edited.
+- **Widened as the slices landed.** Since the [Parallel Changes](../../../docs/development/parallel-changes.md) convention, the claimed `write-set.json` on `main` is the authoritative list, and this decision follows it. Slice D owns all of `src/frontend/**` for this change's files, including `src/frontend/src/api/problem.ts`, `src/frontend/src/api/problem.test.ts`, and `src/frontend/e2e/support/collection.ts`. Slice E adds `docs/operations/operations.md` to the shared files, for the import's own event row and state lines only (claim widened at `6986a617`).
 
-The work happens on `feat/collection-import`, in the worktree `.claude/worktrees/collection-import`, and merges into `migrate/bootstrap-slice-4` when the change archives.
+The work happens on `feat/collection-import`, in the worktree `.claude/worktrees/collection-import`, and merges into `main`, the one trunk, before the change archives there.
 
 ## Risks / Trade-offs
 
@@ -492,3 +493,35 @@ The Repository Owner approved the plan with the default for each choice: Decisio
   - Stack: the stack checks.
 
   The round 2 lock landed while that run was going. It was checked by the 15 view tests and lint.
+
+### Slice E (2026-12-01)
+
+- **Task 6.1 documentation.**
+  - `README.md`: the Collection status row names the browser-only import at `/cards/import`, and Known Gaps lists its limits. Those are ManaBox CSV only, 2 MiB, 10,000 rows, 25,000 copies, add-only, no language or flags recorded, and no `/api/v1` or text-list import.
+  - `docs/architecture.md`: the Collection layout names the mutation runner and `Internal/Import`, and the Catalog contracts line names the set-based print resolution. The collection routes table gains the two import routes. An **Import** bullet gives the pipeline and auth boundary (session policy, antiforgery, expected user, collection gate, body limits, then the service), and the browser app list gains `/cards/import`. "Collection Mutations And Concurrency" now covers the import's apply.
+  - `docs/development/development.md`: a "Collection Import Tests" section lists the targeted commands, describes the fixtures, and gives steps to try an import by hand on the validation stack.
+  - `docs/operations/operations.md`: covers events 1730 to 1732, the import routes in Collection States, and held import previews across catalog replacement. The write-set claim on `main` was widened at `6986a617` to share this file.
+- **Task 1.1 evidence, recorded late.** `pnpm exec openspec validate add-collection-import --strict` passes, and `openspec show add-collection-import --json --deltas-only` lists 7 deltas.
+- **Task 6.2 validation.**
+  - `pnpm validate` passed (exit 0, 11m41s) on the round 1 documentation tree:
+    - .NET: 6,186 tests across the integration, unit, and rules projects.
+    - Frontend: Vitest and the full Playwright suite (795 tests).
+    - Stack: a clean volume, start, verify, restart gates, and stop.
+  - The round 1 fixes came after that run and touched only docs, specs, one view sentence, and two tests. They were checked by `CollectionImportTransportTests` (25 passed), the import Vitest file (15 passed), ESLint, `dotnet format --verify-no-changes`, `check:docs`, `check:openspec`, `check:naming`, `openspec validate --strict`, and `check:write-set`.
+- **Task 6.3 review, round 1** (independent general-purpose reviewer, read-only, whole change). It found three material findings, all fixed:
+  1. The architecture concurrency steps described only card mutations. A paragraph now gives the apply's order: rebuild, hold every print `FOR KEY SHARE` through the Catalog import resolver's reference lock, compare. It also gives the failure mapping.
+  2. The Catalog contracts line credited the print lookup with the print hold. The hold belongs to the deck import resolver's reference lock.
+  3. The `modern-dotnet-platform` delta gave the hold to the print lookup contract. It now names the import resolver's reference lock.
+
+  Minor findings, all fixed:
+  - Operations routes and event placement, and the file codes limited to 1730 and 1732.
+  - The `collection-management` apply order, now rebuild before hold.
+  - The `delivery-and-operability` file-code wording.
+  - A transport theory showing that `/api/v1` import paths answer `404` with a bearer token and never reach the service.
+  - The re-import warning promised by Decision 8, now in the view and asserted.
+  - Decision 15, the proposal Impact list, and task 6.1, widened to the claimed write set (`api/problem.ts`, `api/problem.test.ts`, `e2e/support/collection.ts`, `docs/operations/operations.md`).
+  - The development guide's Vitest row.
+  - This task 1.1 record.
+
+  Accepted without change: event 1714 stays conflict-only, and owner removal logs no import event, as the collection runner does for card mutations.
+- **Task 6.3 review, round 2** (the same reviewer). Every finding is closed, and there are no further material findings. Its one nit, the retry text naming only the form or delete dialog, is fixed.

@@ -101,6 +101,26 @@ public sealed class CollectionImportTransportTests
         Assert.Equal(0, host.Probe.Calls);
     }
 
+    /// <summary>The import is browser-only: the same paths under <c>/api/v1</c> are unknown public routes.</summary>
+    [Theory]
+    [InlineData("/api/v1/cards/import/preview")]
+    [InlineData("/api/v1/cards/import/apply")]
+    [InlineData("/api/v1/collection/import/preview")]
+    public async Task NoPublicApiRouteImports(string route)
+    {
+        using var host = CollectionTransportTestHost.Create();
+        using var client = host.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, route) { Content = new ByteArrayContent(SmallFile) };
+        request.Headers.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            TestBearerHandler.Token(ApiScopes.CardsRead, ApiScopes.CardsWrite));
+
+        using var response = await client.SendAsync(request, Cancellation);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(0, host.Probe.Calls);
+    }
+
     [Theory]
     [MemberData(nameof(Routes))]
     public async Task ARequestWithoutTheAntiforgeryTokenIsRefused(string route)

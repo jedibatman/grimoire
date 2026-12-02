@@ -372,6 +372,26 @@ Deck fixtures live in `tests/Fixtures/decks/`:
 
 - **`deck-catalog.supplement.sql`** adds the cards deck tests need on top of the catalog fixture; the browser suite loads it after the catalog fixture. **`banlists.sql`** holds banlist rows the tests load as the migration role.
 
+### Collection Import Tests
+
+`pnpm validate` runs every import test. To run only them while iterating:
+
+| Tests | Where | Command |
+| --- | --- | --- |
+| Backend | `tests/Grimoire.Server.IntegrationTests/Collection/Import/**`: the CSV reader, the ManaBox parser and field mapping, and the preview builder (no database); the transport refusals (no database); the PostgreSQL tests of the import service, its concurrency and fault cases, and the 10,000-row timing; the HTTP tests of both routes; and the fixtures previewed against the real catalog fixture | `dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --filter-namespace 'Grimoire.Server.IntegrationTests.Collection.Import'` |
+| Catalog support | `tests/Grimoire.Server.IntegrationTests/Catalog/Reading/CatalogImportPrintsPostgreSqlTests.cs`: the set-based import resolution and the print hold | `dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --filter-class '*CatalogImportPrintsPostgreSqlTests'` |
+| Vitest | `src/frontend/src/app/collectionImport.test.ts` and the import cases of `src/frontend/src/api/collection.test.ts` and `src/frontend/src/api/problem.test.ts` | `pnpm --filter @grimoire/frontend exec vitest run src/app/collectionImport.test.ts src/api/collection.test.ts src/api/problem.test.ts` |
+| Browser | The import journey in `src/frontend/e2e/collection-journeys.e2e.ts` and the import rows of `accessibility-matrix.e2e.ts` | `pnpm --filter @grimoire/frontend run release:prepare`, then `pnpm --filter @grimoire/frontend exec playwright test collection-journeys -g import`; the matrix rows need `pnpm --filter @grimoire/frontend exec playwright test accessibility-matrix -g 'read-only collection rows'` |
+
+The ManaBox fixtures in `tests/Fixtures/collection/manabox/` are built from catalog-fixture prints, not real exports: a current collection export, an older list export, a list export, foreign-language rows, flagged rows, row errors, and under `malformed/` a Dragon Shield header, a repeated column, a header with no rows, and an unterminated quote.
+
+To try an import by hand, use the disposable `validate` profile, never `grimoire-app`:
+
+1. `pnpm start --profile validate`, then `pnpm catalog:bootstrap --profile validate --no-build`.
+2. Sign in at `http://localhost:4110/users/log-in` with any email, taking the link from `/dev/mailbox` ([Identity In Development](#identity-in-development)).
+3. Open `/cards/import` and choose `tests/Fixtures/collection/manabox/collection-export.csv`; its five prints are in the seed bundle. `row-errors.csv` and the files under `malformed/` show the skipped-row and refused-file states.
+4. Select Save, then see the imported groups on `/cards`. `pnpm stop --profile validate` when done.
+
 ### Analytics Tests
 
 `pnpm validate` runs every analytics test. To run only them while iterating:

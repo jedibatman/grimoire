@@ -185,6 +185,7 @@ describe('collection import', () => {
 
     const result = screen.getByTestId('import-preview')
     expect(within(result).getByText(/Save will skip 1 row\./u)).toBeTruthy()
+    expect(within(result).getByText(/Saving the same file again adds its copies again\./u)).toBeTruthy()
     const totals = Object.fromEntries(
       [...result.querySelectorAll('.import-totals div')].map((pair) => [
         pair.querySelector('dt')?.textContent?.trim(),
