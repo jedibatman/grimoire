@@ -6,7 +6,6 @@
     "tests/Grimoire.GameRules.Tests/Compilation/SupportManifestFaceReasonTests.cs",
     "tests/Grimoire.GameRules.Tests/PublicSurface.txt",
     "src/backend/Grimoire.Server/Features/Catalog/Internal/RulesSupport/**",
-    "src/backend/Grimoire.Server/Features/Catalog/Contracts/RulesSupportReads.cs",
     "src/backend/Grimoire.Server/Features/Catalog/Internal/Seed/CatalogSupportManifestWarmup.cs",
     "src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.CatalogRulesSupport.cs",
     "tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/**",
@@ -28,7 +27,6 @@
     "tests/Grimoire.Server.Tests/GameRulesReferenceBoundaryTests.cs",
     "tests/Grimoire.Server.IntegrationTests/Diagnostics/DiagnosticEventRegistryTests.cs",
     "tests/Grimoire.Server.IntegrationTests/OpenApi/AppOpenApiDocumentTests.cs",
-    "tests/Grimoire.Server.IntegrationTests/Catalog/PublicApiSurfaceTests.cs",
     "tests/Grimoire.Server.IntegrationTests/Operations/OperationsModeRegistrationTests.cs",
     "tests/Grimoire.Server.IntegrationTests/Playtesting/Adapter/PlaytestFactsMappingTests.cs",
     "Dockerfile",
@@ -48,7 +46,19 @@
     "docs/architecture.md",
     "docs/development/development.md",
     "docs/operations/operations.md",
-    "scripts/rules-coverage/README.md"
+    "scripts/rules-coverage/README.md",
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/DeckSupport/CatalogDeckCards.cs",
+    "tests/Grimoire.Server.IntegrationTests/OpenApi/PublicOpenApiDocumentTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/GrimoireWebApplicationFactory.cs",
+    "scripts/naming/terms.json",
+    "src/frontend/src/api/problem.ts",
+    "src/frontend/src/api/problem.test.ts",
+    "src/frontend/src/app/collection.test.ts",
+    "src/frontend/src/features/collection/productEvents.test.ts",
+    "src/frontend/src/app/admin.test.ts",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/CatalogTransportTestHost.cs"
   ],
-  "eventIds": ["1510-1519"]
+  "eventIds": [
+    "1510-1519"
+  ]
 }
