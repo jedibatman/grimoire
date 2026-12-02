@@ -49,7 +49,7 @@ public sealed class RulesIngestPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(5, ruleset["rule_count"]);
         Assert.Equal(2, ruleset["heading_count"]);
         Assert.Equal(Sha256(RulesFixture), ruleset["source_sha256"]);
-        Assert.Equal("structural-v1", ruleset["parser_version"]);
+        Assert.Equal("structural-v2", ruleset["parser_version"]);
         Assert.Null(ruleset["error_summary"]);
 
         var entries = await RowsAsync(fixture, "SELECT * FROM public.mtg_rule_entries ORDER BY order_index");
@@ -159,10 +159,11 @@ public sealed class RulesIngestPostgreSqlTests(PostgreSqlFixture fixture)
 
     /// <summary>
     /// The contents list of the comprehensive rules repeats each section's number before the
-    /// rules themselves; each number is stored once, from its first line.
+    /// rules themselves; the parser skips it, so each number is stored once, from its line in the
+    /// rules body, at that line's order position.
     /// </summary>
     [Fact]
-    public async Task ARepeatedRuleNumberKeepsItsFirstLine()
+    public async Task TableOfContentsLinesYieldToTheRulesBody()
     {
         await ResetAndMigrateAsync(fixture);
         await using var host = await PlaytestCommandHost.CreateAsync(fixture);
@@ -172,8 +173,8 @@ public sealed class RulesIngestPostgreSqlTests(PostgreSqlFixture fixture)
 
         Assert.Equal(PlaytestIngestExitCodes.Completed, run.ExitCode);
         var entries = await RowsAsync(fixture, "SELECT number, order_index FROM public.mtg_rule_entries ORDER BY order_index");
-        Assert.Equal(["100", "903", "100.1", "100.1a", "903.1"], entries.Select(static entry => entry["number"]));
-        Assert.Equal([1, 2, 5, 6, 8], entries.Select(static entry => entry["order_index"]));
+        Assert.Equal(["100", "100.1", "100.1a", "903", "903.1"], entries.Select(static entry => entry["number"]));
+        Assert.Equal([4, 5, 6, 7, 8], entries.Select(static entry => entry["order_index"]));
         Assert.Equal(5, Assert.Single(await RowsAsync(fixture, "SELECT rule_count FROM public.mtg_rulesets"))["rule_count"]);
     }
 

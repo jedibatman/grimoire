@@ -696,4 +696,96 @@ It found one material governance item outside its scope: ticked tasks 2.5 and 2.
 
 ## Implementation Evidence
 
-Pending. Each slice records its tests, reviews, and measurements here, with the area 15 items of Decision 17.
+Each later slice adds its own subsection here with its tests, reviews, and measurements, and the area 15 items of Decision 17.
+
+### Slice A (Tasks 3.1 To 3.7)
+
+**Parser (tasks 3.1 and 3.2).**
+- `RulesetRuleEntry` gains `Body` and `Examples`. Its equality compares examples by sequence, so two parses of the same text are equal, and a default `Examples` is stored as empty, so equality never throws.
+- `RulesetRuleEntry`, `GlossaryEditionRule`, and `MechanicRule` override `PrintMembers`, so `ToString()` prints numbers, order, depth, digest, and an example count, never rules text, a title, or examples.
+- `RulesetStructureParser` captures each kept line's text, its continuation lines (joined with a line feed), and its `Example:` lines. It skips a table of contents when the first number recurs before the first subrule, keeps the first remaining occurrence of each number, and drops every line after the last subrule. Its version is `structural-v2`, entry digests are unchanged, and the class summary now says it returns rule text for storage that callers must never print.
+- It uses only library-allowed collections (the purity rules refuse `List` and `HashSet`), and `PublicSurface.txt` gains the two new properties.
+- `LocalRulesAnchorCheck` indexes one digest per number, and its comment says each number occurs once.
+
+**Tests.**
+- Synthetic fixtures `tests/Fixtures/glossary/rules-edition.txt`, `rules-edition-renumbered.txt` (Moonwake moves from 702.6 to 702.7), and `rules-edition-no-contents.txt`.
+- `RulesetStructureParserTests`: 16 tests, 16 pass. They cover text, continuation lines, examples, digests on the numbered line, blank lines, the contents skip, the cut with its numbered senses, the first remaining occurrence with its examples, a file with no table of contents, a file with no subrule, the renumbered fixture, line-break styles, the version, an entry's `ToString()` leaving out its title, text, and examples, and a default `Examples` comparing equal to an empty one.
+- `LocalRulesAnchorCheckLogicTests`: 22 tests, 22 pass. They now expect one entry per number. A changed contents line changes nothing, and a new test shows a changed body heading still reads `line-changed`.
+- `RulesIngestPostgreSqlTests`: 47 tests, 47 pass. They assert `structural-v2`, and `TableOfContentsLinesYieldToTheRulesBody` stores `[100, 100.1, 100.1a, 903, 903.1]` at `[4, 5, 6, 7, 8]`.
+- The GameRules project: 1,652 tests, 1,647 pass, 5 skipped (the explicit local anchor checks and performance budgets), 0 fail.
+
+**Local anchor check (owner's 2026-11-06 edition, SHA-256 `d7cdcc11f2b7ab88b1164791dd0cafb6bf0c4e1f0863e0ee6abca2d3a7fb7674`).** The check ran before and after the bump, both alone and against the same file as the previous edition.
+
+| Line | Before (`structural-v1`) | After (`structural-v2`) |
+| --- | --- | --- |
+| Entries | 3,556 | 3,339 |
+| Distinct numbers | 3,339 | 3,339 |
+| Checked numbers | 291 | 291 |
+| Missing-number lines | none | none (identical) |
+| Diff against itself | `same 291` | `same 291` |
+
+- **Why entries fell by 217.** The 157 numbered contents lines (lines 13 to 177) are skipped, and the 60 numbered senses of the end-of-file glossary (numbers 1 to 5, after the last subrule on line 7,145) are cut. Each of those numbers also appears in the rules body, so distinct numbers stay at 3,339, and entries now equal distinct numbers.
+- **Diff statuses.** None changed. The check parses both editions with the same parser, so the bump changes no status. All 157 contents lines are identical to their body lines, so section and top-level line digests change only by no longer being joined with the contents and glossary lines.
+- **Text kept.** 278 examples and 3 continuation lines fall inside the kept span, which matches the counts in Context.
+
+**Glossary library (tasks 3.3, 3.5, and 3.6).** Everything is in `src/backend/Grimoire.GameRules/Glossary/`.
+- **Enums and tokens.** `MechanicKind`, `MechanicEngineStatus`, `MechanicParserRecognition`, `MechanicMatchKind`, and `GlossaryRulesState`, with `GlossaryNames.NameOf` per enum (an exhaustive switch that throws).
+- **Alias table.** `KeywordAlias(Form, Mechanic)` and `KeywordAliases.All`, an ordinal sorted map keyed by the lowered form. The internal `Entries` is the source list, and the internal `From` builds a synthetic table.
+- **Inputs.** `GlossaryEdition` (a `RulesetManifest` plus `GlossaryEditionRule(Number, OrderIndex, Body, Examples)` rows) and `GlossaryCapability(Id, Present, Rules)` in taxonomy order.
+- **Model.** `Mechanic`, `MechanicRule`, `MechanicCapability`, `MechanicMatch`, and `MechanicGlossaryModel` (rules state, ruleset, mechanics in source order, and `Find(id)`).
+- **Functions.** `MechanicGlossary.Build(edition, capabilities)`, `Empty(state, ruleset)`, `Search(model, query, kind, status)`, `IsQueryValid`, and `MaxQueryCodePoints`. An internal `Build` overload takes the alias table, keyword table, and productions.
+- `PublicSurface.txt` gains 153 lines for the namespace. No purity or architecture list changed. The purity test caught one `List` that a collection expression with a spread emitted, and that line was rewritten.
+
+**Tests (tasks 3.4 and 3.5).** All are in `tests/Grimoire.GameRules.Tests/Glossary/`.
+- `KeywordAliasTests`: 7, all pass. They check the committed table against the seed, and use synthetic tables to show each check fires: an alias pointing at an alias names both keys, a key no seed card lists, keys differing only by case, and a key equal to its target.
+- `GlossaryDriftLogicTests`: 12 (7 facts, 5 theory rows), all pass. They cover a clean edition, a keyword-table entry the edition lacks, an alias with no keyword rule, duplicate normalized names, both candidate groups, an aliased keyword that is no candidate, the shared-ending rule, and a report free of fixture text.
+- `MechanicGlossaryTests`: 40 (24 facts, 16 theory rows), all pass. They cover every bullet of task 3.5, plus the three empty rules states, a capability the taxonomy lacks, the query length in code points, and the two rule records' `ToString()` leaving out text and examples. One query puts a name, keyword, rule-number, and rule-text match side by side to show the full order.
+- `GlossaryNamesTests`: 2, all pass.
+- `GlossaryDriftCheck`: 1 explicit test, reported skipped when `GRIMOIRE_RULES_FILE` is unset. It reads the file with `LocalRulesAnchorCheck`'s variables and file rules (run it with `--explicit only --filter-class '*GlossaryDriftCheck'`).
+- `SeedKeywords` reads 39,412 Oracle cards and 941 distinct keywords, 940 under keyword equality (`Family Gathering` and `Family gathering`).
+- The GameRules project: 1,716 tests, 1,710 pass, 6 skipped (the three explicit local checks and the three performance budgets), 0 fail. The Release build, `dotnet format --verify-no-changes`, and `pnpm check:naming` are clean.
+
+**Drift check (the same 2026-11-06 edition and SHA-256 as above).** The first column is the alias table left empty, the second is the table as committed.
+
+| Line | No aliases | 29 aliases |
+| --- | --- | --- |
+| Keyword rules | 266 (71 under 701, 195 under 702) | 266 |
+| Mechanics | 266 | 266 |
+| Duplicate normalized names | none | none |
+| Seed keywords resolved | 238 | 267 |
+| Seed keywords unresolved | 702 | 673 |
+| Failures | 8: the eight landwalk keyword-table entries | 0 |
+| Contains group | 77 | 56 |
+| Shares-an-ending group | 126 | 118 |
+
+The check counts keywords under keyword equality, so the one case pair counts once. That is why Decision 2's 703 unresolved keywords and 204 candidates read 702 and 203 here.
+
+**Alias entries chosen (29).** Each group is listed under the mechanic's identifier, with the subrule that says the form is that mechanic.
+- `landwalk`, 8 (702.14a, walk forms named for a land type or a kind of land): Islandwalk, Legendary landwalk, and Nonbasic landwalk from the contains group; Swampwalk, Forestwalk, Mountainwalk, Plainswalk, and Desertwalk from the shares-an-ending group. Wind Walk stays out.
+- `cycling`, 11 (702.29e, typecycling forms named for a card type, subtype, or supertype): Typecycling, Landcycling, Basic landcycling, Plainscycling, Islandcycling, Swampcycling, Mountaincycling, Forestcycling, Slivercycling, Wizardcycling, and Halflingcycling.
+- `partner`, 3 (702.124a lists the partner abilities): Partner with; Choose a background, which the report placed under `rebound`; and Doctor's companion, which it placed under `companion`.
+- One each, from the subrule that calls the form a variant: Hexproof from to `hexproof` (702.11d), Multikicker to `kicker` (702.33c), Megamorph to `morph` (702.37b), Commander ninjutsu to `ninjutsu` (702.49d), and Double agenda to `hidden-agenda` (702.106f; the report placed it under `double`).
+- `daybound-and-nightbound`, 2 (702.145b and 702.145e): Daybound and Nightbound.
+- **Left out.**
+  - Affinitycycling, the contains group's twelfth cycling form. Its card searches for a card with affinity, which is not a card type, subtype, or supertype, so 702.29e's general wording does not cover it.
+  - Every other candidate. Each is a named ability, an ability word, or a word the keyword rule does not mention, such as Devour Intellect, Metalcraft, Magecraft, and Warp Blast.
+
+**Not anticipated by the design.**
+- **Fewer typecycling forms.** The table holds 11 typecycling forms, not the 12 that Decision 2 counts, because Affinitycycling fails 702.29e. The owner can overrule this with one entry.
+- **More forms than expected.** The rules text also names Choose a background, Doctor's companion, Double agenda, Daybound, Nightbound, Hexproof from, Multikicker, Megamorph, and Commander ninjutsu as forms of their mechanics. Three of them sat in a candidate group under the wrong mechanic.
+- **Extra public members.** `Empty(state, ruleset)` gives the server a model for the three empty rules states, and `IsQueryValid` with `MaxQueryCodePoints` lets it reuse the query rule.
+- **Edge cases with no spec text.**
+  - A capability the grammar names but the given taxonomy lacks counts as not present and sorts last.
+  - A rule-number query may end with one period, and matches after lowering. Accepting the trailing period is a deliberate choice the spec does not state.
+  - The drift check's keyword-table failure does not read productions' `keywordFacts`. The four declaring productions name Enchant, Scry, and Cycling, which are all rule names.
+- **README step.** The owner-run drift-check step in `scripts/rules-coverage/README.md` (Decision 2) is outside this part's write scope; task 8.1 (slice F) owns it.
+
+**Review (task 3.7).** An independent reviewer read the whole slice: the parser against Decision 4, library purity, the read model against every bullet of its requirement, the 29 alias entries by rule number against the local file, the drift check, and the write set.
+- **Material (fixed).** `ARuleNumberMatchRanksAfterKeywordsAndBeforeRuleText` never produced a keyword match, so the name > keyword > rule number > rule text order was only partly tested. It is now `MatchesRankNameThenKeywordThenRuleNumberThenRuleText`: one synthetic query matches four mechanics, one per kind, and the test asserts the full order.
+- **Minor (fixed).**
+  - The generated `ToString()` of `RulesetRuleEntry`, `GlossaryEditionRule` and `MechanicRule` printed rule text and examples. Each now overrides `PrintMembers` to print only number, order, depth, digest and an example count, and two tests prove it.
+  - A default `Examples` made `RulesetRuleEntry` equality throw. It is now stored as empty, with a test.
+  - Three evidence corrections: the Affinitycycling reason, the README step's owner (task 8.1), and the trailing-period choice recorded as deliberate.
+- **Minor (carried to slice B).** `Mechanic`, `MechanicRule`, `GlossaryEditionRule` and `GlossaryCapability` compare their `ImmutableArray` members by reference, while `RulesetRuleEntry` compares examples by sequence. Nothing relies on either today; slice B aligns them if its cache needs value equality.
+- **Rereview.** No material findings. It confirmed each fix and rescanned purity, rules text in fixtures, the write set and `PublicSurface.txt`. Its one optional minor, a hash assertion in `DefaultExamplesAreStoredAsEmpty`, was not taken: `GetHashCode` returns `OrderIndex`, so the assertion holds trivially.
+- **Validate.** `pnpm validate` passed before the fixes (13 min 00 s, all lanes) and again after them (13 min 38 s, all lanes: GameRules 1,716 tests with 1,710 passed, integration 4,684 with 4,678 passed, server 442 passed, 0 failed).

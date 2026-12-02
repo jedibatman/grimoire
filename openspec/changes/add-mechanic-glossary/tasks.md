@@ -40,17 +40,17 @@ Run on 2026-12-02 before task 1.4, at the orchestrator's request, so the owner a
 
 ## 3. Slice A: Rules Library
 
-- [ ] 3.1 Extend `RulesetRuleEntry` with `Body` and `Examples`, and `RulesetStructureParser` with text, continuation-line, and example capture, the table-of-contents skip, first remaining occurrence, the cut after the last subrule, and version `structural-v2` (design Decision 4). Keep entry digests unchanged. Add `tests/Fixtures/glossary/rules-edition.txt`, `rules-edition-renumbered.txt`, and the no-table-of-contents fixture (design Decision 13), and parser tests on them for:
+- [x] 3.1 Extend `RulesetRuleEntry` with `Body` and `Examples`, and `RulesetStructureParser` with text, continuation-line, and example capture, the table-of-contents skip, first remaining occurrence, the cut after the last subrule, and version `structural-v2` (design Decision 4). Keep entry digests unchanged. Add `tests/Fixtures/glossary/rules-edition.txt`, `rules-edition-renumbered.txt`, and the no-table-of-contents fixture (design Decision 13), and parser tests on them for:
   - text, continuation lines, and examples;
   - blank lines dropped;
   - the table-of-contents skip;
   - lines and numbered senses after the last subrule dropped;
   - a file with no table of contents, and one with no subrule at all (nothing skipped or cut);
   - the version.
-- [ ] 3.2 In the same commit, update the tests that read the parser's version or output: `RulesetStructureParserTests`, `LocalRulesAnchorCheckLogicTests`, and in `RulesIngestPostgreSqlTests.cs` the version assertion and `ARepeatedRuleNumberKeepsItsFirstLine`, rewritten as `TableOfContentsLinesYieldToTheRulesBody` (numbers `[100, 100.1, 100.1a, 903, 903.1]` at order positions `[4, 5, 6, 7, 8]`). Update the `LocalRulesAnchorCheck` comment and grouping for one entry per number (design Decision 4). Run the local anchor check on the owner's local edition before and after the bump, and record, as numbers and digests only, that missing-number lines are identical, with an explanation for each changed entry count or diff status
-- [ ] 3.3 Add `Glossary/MechanicKind.cs`, the other glossary enums, and `Glossary/GlossaryNames.cs` with a public `NameOf` per enum (design Decision 2), and `Glossary/KeywordAliases.cs` seeded from the drift check's candidate report over the committed seed (design Decision 2). Commit no rule number or rule text, and stop for the owner if the local file is missing
-- [ ] 3.4 Add `KeywordAliasTests`, `SeedKeywords` (every Oracle card of the committed seed), and the explicit `GlossaryDriftCheck` under `tests/Grimoire.GameRules.Tests/Glossary/`. Run the drift check on the local edition, and record its result in design Implementation Evidence as numbers, IDs, and seed keyword names
-- [ ] 3.5 Add `Glossary/MechanicGlossary.cs` with `Build` and `Search` (design Decisions 2, 5, and 8). Add tests on synthetic editions and synthetic alias and keyword-table inputs for:
+- [x] 3.2 In the same commit, update the tests that read the parser's version or output: `RulesetStructureParserTests`, `LocalRulesAnchorCheckLogicTests`, and in `RulesIngestPostgreSqlTests.cs` the version assertion and `ARepeatedRuleNumberKeepsItsFirstLine`, rewritten as `TableOfContentsLinesYieldToTheRulesBody` (numbers `[100, 100.1, 100.1a, 903, 903.1]` at order positions `[4, 5, 6, 7, 8]`). Update the `LocalRulesAnchorCheck` comment and grouping for one entry per number (design Decision 4). Run the local anchor check on the owner's local edition before and after the bump, and record, as numbers and digests only, that missing-number lines are identical, with an explanation for each changed entry count or diff status
+- [x] 3.3 Add `Glossary/MechanicKind.cs`, the other glossary enums, and `Glossary/GlossaryNames.cs` with a public `NameOf` per enum (design Decision 2), and `Glossary/KeywordAliases.cs` seeded from the drift check's candidate report over the committed seed (design Decision 2). Commit no rule number or rule text, and stop for the owner if the local file is missing
+- [x] 3.4 Add `KeywordAliasTests`, `SeedKeywords` (every Oracle card of the committed seed), and the explicit `GlossaryDriftCheck` under `tests/Grimoire.GameRules.Tests/Glossary/`. Run the drift check on the local edition, and record its result in design Implementation Evidence as numbers, IDs, and seed keyword names
+- [x] 3.5 Add `Glossary/MechanicGlossary.cs` with `Build` and `Search` (design Decisions 2, 5, and 8). Add tests on synthetic editions and synthetic alias and keyword-table inputs for:
   - derivation, kinds, and general rules excluded;
   - identifiers and clashes, identifiers kept across renumbering, and duplicates;
   - subtree order and depth, with continuation lines in the text;
@@ -60,8 +60,8 @@ Run on 2026-12-02 before task 1.4, at the orchestrator's request, so the owner a
   - every engine status, including `no_capability_needed`;
   - every match kind and the ordering;
   - determinism.
-- [ ] 3.6 Update `PublicSurface.txt` and any purity list under `tests/Grimoire.GameRules.Tests/Architecture/` the new files need, and run the library test project
-- [ ] 3.7 Independent implementation review of slice A, recorded in design Implementation Evidence. Fix and rereview until no material findings remain, then commit
+- [x] 3.6 Update `PublicSurface.txt` and any purity list under `tests/Grimoire.GameRules.Tests/Architecture/` the new files need, and run the library test project
+- [x] 3.7 Independent implementation review of slice A, recorded in design Implementation Evidence. Fix and rereview until no material findings remain, then commit
 
 ## 4. Slice B: Rule Text Persistence And Ingest
 
