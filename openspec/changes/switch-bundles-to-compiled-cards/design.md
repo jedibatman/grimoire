@@ -619,3 +619,63 @@ The amendment's review is closed with no further material feedback.
   - `RowProblem` does not limit a Covered row's tier reasons.
   - A textless Aura compiles Complete with no abilities; no seed card has that shape.
   - `GameRulesReferenceBoundaryTests.SignatureRuleReportsExactlyTheProbeViolations` fails under Debug only, as it does at HEAD.
+
+### Slice E (Tasks 7.1 To 7.5)
+
+- **7.1, documentation.**
+  - `docs/architecture.md` describes compiled support and its tiers, how grants are decided and in what reason order, the digest bundle version, and the server wiring (`ICatalogSupportManifest`, the startup warm-up, the `playtest-coverage` load, `ICardCapabilitySupport`). It covers `rules-engine-4` with the minimal legend rule, and `Catalog` as a library consumer limited to the read surface. The provider and `initial-capabilities-v1` text is gone.
+  - `docs/development/development.md` has a table of the three manifests and their readers, and the `GRIMOIRE_SUPPORT_MANIFEST_WRITE=1` command that rewrites them. It also covers the agreement tests, the pinned 704-card set, Verified cases, the `walks.json` `finalStateHash` pins, and the renamed `ManifestsPinTheirSources`. It says browser playtest readiness depends on the e2e fixture manifest.
+  - `docs/operations/operations.md` gives the catalog support sub-block (1500–1509) and events `1500` and `1501`. A new "Rules Support Manifest" section covers recovery when the manifest is unavailable and the per-card reasons.
+  - `scripts/rules-coverage/README.md` describes the v2 manifest and the digest version. Its seed refresh now regenerates the manifest before the fresh catalog report, because the report reads the image's manifest; a report built first would show the new seed's cards as stale or not assessed.
+- **7.2, walk capture retired.** Slice D recorded the walk evidence: every walk card's compiled capability matched the capture byte for byte, and the 24 walks' traces are unchanged. So `tests/Fixtures/playtest/walks/provider-capabilities.json` and `WalkCaptureTests` are deleted. The Verified pins now hold the walk records.
+- **7.3, CI time.** Run on its own at a one-minute load average of 6.1, the full backend run took 6 min 21 s (6,357 tests). Inside `pnpm validate`, with the other lanes running alongside, the dotnet lane took 14 min 51 s. `SupportManifestTests`, which checks all three manifests, takes 21.8 s, under Decision 14's 120 s rule, so `.github/workflows/ci.yml` is unchanged. In the standalone run, `BrowserFixtureManifestAgreementTests` failed once in fixture setup: its database port answered HTTP, because another stack was holding it. It passes alone and passed inside validate.
+- **7.4, per-change evidence**, per the coverage README.
+  1. **Estimated points:** 8 (structural), plus 1 for the legend rule moved from entry 14 (Decision 18). The design's Risks expected 14 to 22.
+  2. **Actual effort:** 21 points in hindsight. The checkpoint, five slices, the legend rule, a third manifest, and 1,019 reviewed sample rows outran the 8. The branch has these commits: checkpoint 2, slices A to D, the legend-rule amendment, slice E, any closeout fixes, and the archive. Main was merged in once.
+  3. **Capabilities:**
+     - Added and present: `cap.static-artifact-untap` and `cap.land-play`, both at checkpoint 2.
+     - Added at checkpoint 2 as absent, then marked present by Decision 18: `cap.legend-rule`.
+     - Marked present: `cap.enters-tapped-permanents`.
+     - Split: `cap.static-artifact-untap` came out of `cap.tap-untap-effects` at checkpoint 2.
+     - Widened definitions at checkpoint 2: `cap.single-target-destroy-and-exile`, `cap.sweepers`, `cap.simple-activated-abilities`, and `cap.library-search-to-battlefield`.
+     - Boundary sentences at checkpoint 2: `cap.life-gain-and-loss-effects`, `cap.computed-amounts`, `cap.tap-untap-effects`, `cap.turn-structure`, and `cap.enters-tapped-lands`.
+     - None merged or found unneeded.
+  4. **Map corrections:**
+     - Staple map: 33 staples flipped to supported.
+     - Deck map: the 25 non-staple deck cards that became supported left it.
+     - `cap.legend-rule`: added to every Legendary card's `requires` at checkpoint 2, then removed from 64 staple and 42 deck entries.
+  5. **Staples and milestone decks unlocked:** predicted 46 supported staples, minus the cost-unpayable exceptions among them (none), plus the new productions' gains (task 2.6); actual 79. Of those, 63 are Covered and 16 Verified; 221 are `not_supported`. Of the 309 distinct milestone-deck cards, 64 are supported (51 Covered, 13 Verified), up from 27. No deck becomes playable. Each deck's points to playable against the change's base:
+
+     | Deck | Before | After |
+     | --- | --- | --- |
+     | Scions & Spellcraft | 276 | 273 |
+     | Vampiric Bloodlust | 268 | 267 |
+     | Draconic Domination | 241 | 241 |
+     | Breed Lethality | 232 | 232 |
+
+     Points to all 300 staples fall from 364 to 363 on the unweighted and rank-weighted curves, and from 472 to 471 on the doubled-framework run.
+  6. **Performance.** The explicit command ran in Release, single-threaded, at a one-minute load average of 4.8 on a shared machine. Every budget passed.
+
+     | Workload | Budget | p95 | Headroom |
+     | --- | --- | --- | --- |
+     | New game, four 100-card seats (n=200) | 25 ms | 2.331 ms | 10.7x |
+     | Decision step in games with up to 2,000 events (n=11,808) | 5 ms | 4.304 ms | 1.2x |
+     | Replay of 1,000 actions (budget on the max, n=10) | 2,000 ms | max 16.529 ms | 121.0x |
+
+     The decision step keeps the 1.2x headroom it had before; it now also checks the battlefield for a pending legend choice. Load differences between runs were not isolated.
+  7. **Compiler effects:**
+     - **Productions:** slice B added 21 productions and `characteristic.land-type-mana`, and slice A added `characteristic.land-card`. Slice C added 16 spell productions and `characteristic.spell-card`, and slice D added `characteristic.legendary-permanent`. Each has its reviewed sample: 1,019 rows, 761 distinct cards, no misread left.
+     - **Seed manifest, v1 against v2:** 4,160 cards changed tree. 591 moved from Partial to Complete. By tier, 560 moved from `not_supported` to Covered, 27 to Verified, and 6 from Covered to Verified. Covered is now 1,147 and Verified 33, so 1,180 of 32,643 commander-legal cards are supported, against 1,149 before the legend rule.
+     - **Lost cards:** 13 cards the providers granted are `capability_not_covered`; these are the approved hybrid and Phyrexian exceptions.
+  8. **Walk, AI policy, and fingerprint effects:**
+     - **Walks:** all 24 walk `finalStateHash` pins changed in slice D, for the bundle version and `rules-engine-4`. Action counts, reason sets, and traces are unchanged.
+     - **AI policy:** it stays v2 and takes the keep action through its unknown-type path.
+     - **Fingerprints:** playtest fingerprints change with the digest bundle version.
+- **7.5, validation and review.** `pnpm validate` passed every lane on the slice E tree: dotnet 8 min 25 s, frontend 4 min 20 s with every e2e test, and stack 2 min 49 s; 9 min 7 s wall clock. Afterwards one test-file comment changed, and `dotnet format --verify-no-changes` passes on the result. `pnpm run check:docs` passes. An independent review of slice E checked the four docs against the code and the deltas, and spot-checked the evidence numbers against the change's base. It found five material findings, all fixed:
+  - The seed-refresh guard named only one cause.
+  - Item 3 left out the split and the boundary sentences.
+  - The walk agreement test was described as a database test.
+  - A comment still named the walk capture.
+  - Item 7 left out `characteristic.land-type-mana`.
+
+  It also raised four nits, all fixed. The rereview found no material findings.

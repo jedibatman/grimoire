@@ -112,11 +112,11 @@ The archive also writes `openspec/specs/mtg-rules-capabilities/spec.md`, `opensp
 
 ## 7. Slice E: Docs, Evidence
 
-- [ ] 7.1 Update `scripts/rules-coverage/README.md` for the v2 manifest and the digest version; `docs/architecture.md` (rules library: compiled grants, the manifest read by `Catalog` at startup, the version digest; the Catalog and Decks contracts; `Catalog` as a library consumer); `docs/development/development.md` (the three manifests and their regeneration commands, the pinned gate set, Verified cases, the walk pins); and `docs/operations/operations.md` (events `1500` and `1501`, and the sub-block)
-- [ ] 7.2 Delete the walk capture and its test after recording the walk evidence (design Decision 16)
-- [ ] 7.3 Remeasure the full backend run and `SupportManifestTests`, and apply design Decision 14's CI rule
-- [ ] 7.4 Record the roadmap's per-change evidence items 1 to 8, the Covered and Verified counts for the catalog, staples, and milestone decks, and the actual points
-- [ ] 7.5 Run `pnpm validate` and `pnpm run check:docs`. Get an independent implementation review of slice E, fix and rereview, and commit
+- [x] 7.1 Update `scripts/rules-coverage/README.md` for the v2 manifest and the digest version; `docs/architecture.md` (rules library: compiled grants, the manifest read by `Catalog` at startup, the version digest; the Catalog and Decks contracts; `Catalog` as a library consumer); `docs/development/development.md` (the three manifests and their regeneration commands, the pinned gate set, Verified cases, the walk pins); and `docs/operations/operations.md` (events `1500` and `1501`, and the sub-block)
+- [x] 7.2 Delete the walk capture and its test after recording the walk evidence (design Decision 16)
+- [x] 7.3 Remeasure the full backend run and `SupportManifestTests`, and apply design Decision 14's CI rule
+- [x] 7.4 Record the roadmap's per-change evidence items 1 to 8, the Covered and Verified counts for the catalog, staples, and milestone decks, and the actual points
+- [x] 7.5 Run `pnpm validate` and `pnpm run check:docs`. Get an independent implementation review of slice E, fix and rereview, and commit
 
 ## 8. Closeout (Orchestrator)
 

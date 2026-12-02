@@ -8,8 +8,8 @@ namespace Grimoire.GameRules.Tests.Compilation;
 /// <summary>
 /// The rules-test mapping of the 48 walk-fixture cards in <c>tests/Fixtures/playtest/walks/cards.json</c>
 /// onto <see cref="CatalogCardFacts"/>, member for member as the server tests'
-/// <c>PlaytestGameFixtures.Facts</c> maps them (design Decision 8). The walk capture and the fixture
-/// manifest read the cards through it.
+/// <c>PlaytestGameFixtures.Facts</c> maps them (design Decision 8). The fixture manifest and the Verified
+/// registry read the cards through it.
 /// </summary>
 internal static class WalkFixtureFacts
 {
