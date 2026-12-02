@@ -1,4 +1,4 @@
-Status: drafted 2026-12-01; reconciled with 4a on 2026-12-02 and plan review rerun (design Apply Preflight and Plan Review Evidence). The parts that depend on `report-engine-coverage` are rechecked after it archives, then the owner approves. Sequenced after 4a and `report-engine-coverage`, and carrying checkpoint 3 (design Decision 17).
+Status: drafted 2026-12-01; reconciled with 4a and with the archived `report-engine-coverage` on 2026-12-02, with plan review rerun and checkpoint 3 run (design Apply Preflight, Re-Plan Checkpoint, and Plan Review Evidence). The Repository Owner approves next (task 1.4). Sequenced after 4a and `report-engine-coverage`, and carrying checkpoint 3 (design Decision 17).
 
 Rules for every slice:
 - Write sets are in design Decision 15 and `write-set.json` (phase `planned`). The archive also writes the six main specs this change touches and decision records 0002 and 0006.
@@ -9,31 +9,34 @@ Rules for every slice:
 ## 1. Plan Approval (Orchestrator)
 
 - [x] 1.1 Run `pnpm exec openspec validate add-mechanic-glossary --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, and `pnpm check:naming` (all pass, 2026-12-02)
-- [ ] 1.2 When 4a and `report-engine-coverage` have archived, read their synced main specs and code. If either did not archive, stop for the orchestrator. Then:
+- [x] 1.2 When 4a and `report-engine-coverage` have archived, read their synced main specs and code. If either did not archive, stop for the orchestrator. Then:
   - confirm that `KeywordEntry` carries a capability list (design Decision 2), and that production descriptors carry `keywordFacts`;
   - confirm the snapshot, embedded taxonomy with rule anchors, and `IRulesSupportReads` that `ICatalogMechanicSupport` builds on (design Decision 7), and record the result there;
-  - check the "Catalog Read Feature" delta, which already carries that change's drafted text, against the synced text, and fix any difference.
-
+  - check the "Catalog Read Feature" delta, which already carries that change's drafted text, against the synced text, and fix any difference;
   - check which slices of `adopt-independent-change-conventions` have merged, and revise this plan's registration steps and write set as design Decision 15 says.
 
-  Partly done 2026-12-02 (design Apply Preflight): the 4a half is reconciled at `3e66cc33`. The coverage half was checked only against `report-engine-coverage`'s plan, so it is rechecked against its synced specs and code after it archives, and this task stays open until then.
-- [ ] 1.3 Run independent plan review against the rules library, the `Playtesting` and `Catalog` features, the frontend, the main specs, and `docs/decisions/decision-index.md`. The review covers the proposal, the six deltas, the design (including the estimate of 13), this ledger, and decision records 0002 and 0006. Fix and rereview material findings until none remain, and record each round and the no-further-material-feedback closeout in design Plan Review Evidence. Rounds 4 and later ran on 2026-12-02 after the 4a reconciliation. A closing rereview of the coverage-dependent parts follows `report-engine-coverage`'s archive, so this task stays open until then
+  Done 2026-12-02 (design Apply Preflight): the 4a half at `3e66cc33`, and the coverage half at `df932806`. The coverage half found that the taxonomy reader needs the `present` flag and order (slice C), that the contract implementation belongs in the existing `PlaytestSupport` area, and one phrase of "Catalog Read Feature" to resync. No conventions slice has merged.
+- [x] 1.3 Run independent plan review against the rules library, the `Playtesting` and `Catalog` features, the frontend, the main specs, and `docs/decisions/decision-index.md`. The review covers the proposal, the six deltas, the design (including the estimate, rescaled to 21 at checkpoint 3), this ledger, and decision records 0002 and 0006. Fix and rereview material findings until none remain, and record each round and the no-further-material-feedback closeout in design Plan Review Evidence. Rounds 4 to 6 ran on 2026-12-02 after the 4a reconciliation, and round 7, the closing rereview of the coverage-dependent parts, after `report-engine-coverage` archived
 - [ ] 1.4 Get the Repository Owner's approval of the plan and commit it
 
 ## 2. Checkpoint 3 (Design Decision 17)
 
-- [ ] 2.1 From the Implementation Evidence of 4a and `report-engine-coverage`, record each one's kind, estimate, actual points, and commit count
-- [ ] 2.2 Compute the structural ratio over entries 1, 2, 3, 4a, and `report-engine-coverage` (estimated at 8 by 4a's Decision 13). Scale and snap entries 4b, 5a, 13, and this change to the Decision 8 scale with ties going up, and record old and new estimates. Record the framework ratio from entry 4 without applying it, because only one framework entry has landed
-- [ ] 2.3 Confirm which mapping corrections 4a and `report-engine-coverage` recorded, and record the roadmap's corrected cumulative Staples column from 4a's slice D tracking refresh (4a Re-Plan Checkpoint, "Rank moves"). Rerun `rank` and `deck` twice:
+Run on 2026-12-02 before task 1.4, at the orchestrator's request, so the owner approves the plan and the checkpoint together.
+
+- [x] 2.1 From the Implementation Evidence of 4a and `report-engine-coverage`, record each one's kind, estimate, actual points, and commit count (4a 9 to 21 in 10 commits; `report-engine-coverage` 8 to 13 in 11)
+- [x] 2.2 Compute the structural ratio over entries 1, 2, 3, 4a, and `report-engine-coverage` (estimated at 8 by 4a's Decision 13). Scale and snap entries 4b, 5a, 13, and this change to the Decision 8 scale with ties going up, and record old and new estimates. Record the framework ratio from entry 4 without applying it, because only one framework entry has landed (structural 55 / 38 ≈ 1.45: 4b 5 to 8, 5a 8 to 13, 13 5 to 8, this change 13 to 21)
+- [x] 2.3 Confirm which mapping corrections 4a and `report-engine-coverage` recorded, and record the roadmap's corrected cumulative Staples column from 4a's slice D tracking refresh (4a Re-Plan Checkpoint, "Rank moves"). Rerun `rank` and `deck` twice:
   - with corrections, commit inputs, pins, and outputs together under the tracking requirement;
   - with none, confirm both runs match the committed outputs and record "none".
-- [ ] 2.4 Record the order of follow-ups not yet proposed: 4b, 5, then 5a (checkpoint 4), then entry 6 onward with the renumbered carriers, unless 2.3 moved a capability
-- [ ] 2.5 Record the carried items:
+
+  Done: none; both runs match, and the corrected column reads 83 for entries 1 to 5a and is unchanged from entry 6.
+- [x] 2.4 Record the order of follow-ups not yet proposed: 4b, 5, then 5a (checkpoint 4), then entry 6 onward with the renumbered carriers, unless 2.3 moved a capability
+- [x] 2.5 Record the carried items:
   - 800.4a carried to entry 21;
   - the local Release wall time of the full backend test run and of `SupportManifestTests`;
   - the 82 figure as 4b's staple target, beside the Covered and Verified staple counts 4a measured.
-- [ ] 2.6 Update the design's Re-Plan Checkpoint section from 2.1 to 2.5 with the run's commit
-- [ ] 2.7 Run `pnpm check:naming` and `pnpm run check:openspec`. Get an independent review of the checkpoint, and commit
+- [x] 2.6 Update the design's Re-Plan Checkpoint section from 2.1 to 2.5 with the run's commit
+- [x] 2.7 Run `pnpm check:naming` and `pnpm run check:openspec`. Get an independent review of the checkpoint, and commit
 
 ## 3. Slice A: Rules Library
 
@@ -87,10 +90,10 @@ Rules for every slice:
 ## 5. Slice C: Catalog Keyword Filter And Contract
 
 - [ ] 5.1 Bind `keywords[]` and plain `keywords` in `CatalogParameterBinder`. Add the per-import keyword spelling cache (scoped to `game = 'mtg'` and `provider = 'scryfall'`), the .NET keyword-equality expansion, and the exact keyword predicate to catalog search (design Decision 10), and carry keywords through both catalog transports
-- [ ] 5.2 Add `ICatalogMechanicSupport` (design Decision 7) under `Internal/MechanicSupport/`, and add `MechanicSupport` to `CatalogInternalAreas` in `ArchitectureBoundaryTests.cs`. It has:
+- [ ] 5.2 Add `ICatalogMechanicSupport` in `Contracts/PlaytestCatalogMechanics.cs` (design Decision 7), implemented in `Internal/PlaytestSupport/CatalogMechanicSupport.cs` and registered in `AddCatalogPlaytestSupport`. Extend `CapabilityTaxonomy` to keep each capability's `present` flag and the file's order, leaving its existing members unchanged. Put the tests in `tests/Grimoire.Server.IntegrationTests/Catalog/PlaytestSupport/CatalogMechanicSupport*`. The contract has:
   - `KeywordCardsAsync`, tested to give the same total and first concepts as the list's first page for the fixture catalog, plus the not-ready test;
   - `CapabilityPresence`, with rule anchors, in taxonomy order;
-  - `KeywordCoverageAsync`, tested for union counting with differing letter case, awaiting the shared snapshot build, and `unavailable` for a missing manifest, a remembered build failure, a catalog that is not `available`, and a `42501` read.
+  - `KeywordCoverageAsync`, which checks catalog readiness before `IRulesSupportReads`, tested for union counting with differing letter case, awaiting the shared snapshot build, and `unavailable` for a missing manifest, a remembered build failure, a catalog that is not `available`, and a `42501` read.
 - [ ] 5.3 Add catalog tests for any-match, exact match, case differences, a synthetic keyword with an uppercase non-ASCII letter, and combination with other filters. Update the search-parameter pin in `PublicOpenApiDocumentTests.cs` and the positional search records in `CatalogReadSqlShapeTests.cs` and `PersistencePostgreSqlTests.cs`. Regenerate both OpenAPI documents and the browser schema
 - [ ] 5.4 Add "Keyword" chips to the catalog list route, carry keywords through back-to-search and print-family links, and extend the catalog browser journey
 - [ ] 5.5 On the validate stack, measure keyword browse p95 against the same browse without the filter, and record it. Stop for the owner if the keyword browse is more than twice as slow

@@ -14,15 +14,15 @@
     "src/backend/Grimoire.Server/Features/Playtesting/Internal/Glossary/**",
     "src/backend/Grimoire.Server/Features/Playtesting/Internal/PlaytestingModule.cs",
     "src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.Playtesting.cs",
-    "src/backend/Grimoire.Server/Features/Catalog/Contracts/ICatalogMechanicSupport.cs",
-    "src/backend/Grimoire.Server/Features/Catalog/Internal/MechanicSupport/**",
+    "src/backend/Grimoire.Server/Features/Catalog/Contracts/PlaytestCatalogMechanics.cs",
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/PlaytestSupport/CatalogMechanicSupport.cs",
     "src/backend/Grimoire.Server/Features/Catalog/Internal/Http/**",
     "src/backend/Grimoire.Server/Features/Catalog/Internal/Reading/**",
     "src/backend/Grimoire.Server/Features/Catalog/Internal/Persistence/CatalogSearchSql.cs",
     "tests/Grimoire.Server.IntegrationTests/Playtesting/Commands/**",
     "tests/Grimoire.Server.IntegrationTests/Playtesting/Persistence/**",
     "tests/Grimoire.Server.IntegrationTests/Playtesting/Glossary/**",
-    "tests/Grimoire.Server.IntegrationTests/Catalog/MechanicSupport/**",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/PlaytestSupport/CatalogMechanicSupport*",
     "tests/Grimoire.Server.IntegrationTests/Catalog/Keywords/**",
     "tests/Grimoire.Server.Tests/Glossary/**",
     "src/frontend/src/features/glossary/**",
@@ -41,6 +41,8 @@
     "tests/Grimoire.GameRules.Tests/Architecture/**",
     "src/backend/Grimoire.Server/Infrastructure/Persistence/PlatformPersistenceContracts.cs",
     "src/backend/Grimoire.Server/Features/Catalog/Internal/CatalogModule.cs",
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/PlaytestSupport/CatalogPlaytestSupportServiceCollectionExtensions.cs",
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/RulesSupport/CapabilityTaxonomy.cs",
     "tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs",
     "tests/Grimoire.Server.IntegrationTests/Persistence/**",
     "tests/Grimoire.Server.IntegrationTests/Diagnostics/DiagnosticEventRegistryTests.cs",
@@ -72,7 +74,8 @@
     "src/frontend/eslint.config.js",
     "src/frontend/src/app/admin.test.ts",
     "src/frontend/src/api/problem.test.ts",
-    "tests/Grimoire.Server.IntegrationTests/Catalog/CatalogShapePostgreSqlTests.cs"
+    "tests/Grimoire.Server.IntegrationTests/Catalog/CatalogShapePostgreSqlTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/PlaytestSupport/PlaytestCatalogTestHost.cs"
   ],
   "eventIds": ["2174-2177"]
 }

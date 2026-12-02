@@ -16,10 +16,10 @@ On 2026-12-01 the owner accepted showing the Comprehensive Rules text in this pe
 - no agent or CI job fetches from Wizards' sites;
 - only signed-in users see it, in the browser.
 
-**Status: drafted 2026-12-01; reconciled with 4a (archived 2026-12-02) and plan review rerun, recorded in the design. The parts that depend on `report-engine-coverage` are rechecked after it archives, then the Repository Owner approves.** Roadmap order (4a design Decision 13) is:
+**Status: drafted 2026-12-01; reconciled with 4a and `report-engine-coverage` (both archived 2026-12-02), plan review rerun, and checkpoint 3 run, all recorded in the design. The Repository Owner approves next.** Roadmap order (4a design Decision 13) is:
 
 1. `switch-bundles-to-compiled-cards` (4a), archived 2026-12-02;
-2. `report-engine-coverage`;
+2. `report-engine-coverage`, archived 2026-12-02;
 3. this change, which carries checkpoint 3;
 4. then 4b, 5, and 5a.
 
@@ -29,7 +29,7 @@ On 2026-12-01 the owner accepted showing the Comprehensive Rules text in this pe
 
 ## What Changes
 
-- **Checkpoint 3.** This is the first task group after plan approval. It records 4a's and `report-engine-coverage`'s actuals, rescales the remaining structural estimates, reruns `rank` and `deck`, and records the order of later follow-ups (design Decision 17 and the Re-Plan Checkpoint section).
+- **Checkpoint 3.** This is task group 2. It ran on 2026-12-02, before plan approval at the orchestrator's request, so the owner approves the plan and the checkpoint together. It records 4a's and `report-engine-coverage`'s actuals, rescales the remaining structural estimates, reruns `rank` and `deck`, and records the order of later follow-ups (design Decision 17 and the Re-Plan Checkpoint section).
 - **Rule text storage and the table-of-contents fix.** `rules-ingest --file` stores each numbered rule's text, continuation lines, and examples in a new `mtg_rule_texts` table; `--url` stores structure only. A new `rules_text` shape and `migrate` step create it, so no existing table changes. The structure parser becomes `structural-v2` and skips the rules file's table of contents, so each rule is stored from its body line instead of its contents line. The owner can re-ingest the same local file to fill in text. Nothing logs or prints rule bodies or examples.
 - **Mechanics derived from the edition.** There is no committed mechanic registry. Every keyword rule of the loaded edition is a mechanic, with an identifier from its name. Its capabilities come from 4a's keyword table and the taxonomy's rule anchors. The only committed glossary data is a small table mapping catalog keyword forms, such as landwalk variants, to mechanic names; it holds no rule numbers or text. Ability words are out. A default-run test checks the alias table, and an explicit owner-run check compares it and the keyword table with a local edition.
 - **Glossary read model.** Pure functions in the rules library:
