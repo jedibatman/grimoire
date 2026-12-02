@@ -10,10 +10,10 @@ Status: drafted 2026-12-01 and plan-reviewed against the 4a draft; the Repositor
 
 ## 2. Slice A: Face Reasons On The Parsed Manifest
 
-- [ ] 2.1 Parse each face's `reasons` list (discarded today) into a new public record, `SupportManifestFaceReason` (code, capability or null, detail or null, UTF-16 start and end or null), exposed in file order as `SupportManifestFace.Reasons`, with a malformed reason making the manifest malformed; leave `SupportManifestRows.FromCompilation` unchanged; change no tier, outcome, digest, version, or grant
-- [ ] 2.2 Add the library tests of design Decision 11: face reasons against the committed manifest's file text for every reason code present, a two-faced card, a spanless reason, and reasons with and without capability, detail, and span, and a malformed reason
-- [ ] 2.3 Update `PublicSurface.txt`; run the library test project and confirm `SupportManifestTests` and the playtest walks pass unchanged
-- [ ] 2.4 Independent implementation review of slice A, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
+- [x] 2.1 Parse each face's `reasons` list (discarded today) into a new public record, `SupportManifestFaceReason` (code, capability or null, detail or null, UTF-16 start and end or null), exposed in file order as `SupportManifestFace.Reasons`, with a malformed reason making the manifest malformed; leave `SupportManifestRows.FromCompilation` unchanged; change no tier, outcome, digest, version, or grant
+- [x] 2.2 Add the library tests of design Decision 11: face reasons against the committed manifest's file text for every reason code present, a two-faced card, a spanless reason, and reasons with and without capability, detail, and span, and a malformed reason
+- [x] 2.3 Update `PublicSurface.txt`; run the library test project and confirm `SupportManifestTests` and the playtest walks pass unchanged
+- [x] 2.4 Independent implementation review of slice A, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
 
 ## 3. Slice B: Labels And Per-Card Read
 

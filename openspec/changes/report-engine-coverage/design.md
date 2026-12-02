@@ -462,4 +462,27 @@ Decisions 9 and 10 hold against 4a as built and against `add-mechanic-glossary`'
 
 ## Implementation Evidence
 
-Not started. Task 7.4 records here the roadmap's area 15 per-change evidence items 1 to 8 (estimate 8, structural), the actual points, and the commit count, which `add-mechanic-glossary`'s checkpoint 3 reads.
+### Slice A: Face Reasons (Tasks 2.1 To 2.4)
+
+- **Built.**
+  - `SupportManifestFaceReason` is a new public record holding the code, the capability or null, the detail or null, and the UTF-16 start and end or null.
+  - `SupportManifestFace.Reasons` exposes the reasons in file order.
+  - A reason that is not well formed makes the manifest malformed. That covers a missing or empty code, a non-text text field, an offset that is not an integer in `0..int.MaxValue`, a span with one end, and a start after its end.
+  - `FromRows` applies the same check.
+  - `SupportManifestRows.FromCompilation` and every tier, outcome, digest, version, and grant are unchanged.
+  - `SupportManifestFace` has a value `Equals` over its reasons. Its hash uses only the index and reason count, because the library's purity rules ban string hashing.
+- **Tests.**
+  - `SupportManifestFaceReasonTests` compares every face of the committed manifest with its file text: 69,329 reasons, every code present within `CompilationReasons.All`, and all four shapes of capability, detail, and span.
+  - It also checks a two-faced card's spanless `unsupported_layout` on each face, 12 malformed reasons, a reason with every field, and reasons attached with `with` through `FromRows`.
+  - `PublicSurface.txt` adds only the record and `SupportManifestFace.Reasons`.
+  - The full library project passed: 1,641 total, 1,636 passed, 5 skipped. That includes `SupportManifestTests` and the determinism walks.
+- **Review.** An independent implementation review found no material issue.
+  - It accepted two nits on purpose: a null capability or detail is allowed, as with the tier-reason detail, and the 69,329 count stays pinned.
+  - It deferred one nit, the parsed manifest's memory growth, to task 4.7's measurement.
+  - It applied the rest: more malformed cases, plus doc comments on the offset bounds and on the code membership check, which the parser does not make.
+  - The library's purity test caught the first hash, which used `System.HashCode`; the fix replaced it.
+  - A rereview of the fixes found no material issue.
+
+### Change Evidence
+
+Task 7.4 records here the roadmap's area 15 per-change evidence items 1 to 8 (estimate 8, structural), the actual points, and the commit count, which `add-mechanic-glossary`'s checkpoint 3 reads.

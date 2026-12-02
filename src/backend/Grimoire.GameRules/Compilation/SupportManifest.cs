@@ -74,7 +74,7 @@ public sealed record SupportManifestHeader
     } = SortedKeyed.Empty<long>();
 }
 
-/// <summary>One face of a manifest card: its index, its text digest, and its tree digest, null without a tree.</summary>
+/// <summary>One face of a manifest card: its index, its text digest, its tree digest, null without a tree, and its recorded reasons.</summary>
 public sealed record SupportManifestFace
 {
     public required int Index { get; init; }
@@ -84,6 +84,20 @@ public sealed record SupportManifestFace
 
     /// <summary>The canonical hash of the face's tree under the caller tag <c>oracle-tree</c>, or null without a tree.</summary>
     public string? TreeDigest { get; init; }
+
+    /// <summary>The reasons the manifest records on this face, in file order; read only, never compared by an assessment.</summary>
+    public ImmutableArray<SupportManifestFaceReason> Reasons { get; init; } = [];
+
+    /// <summary>Faces are equal when their fields and their reasons, in order, are equal.</summary>
+    public bool Equals(SupportManifestFace? other) =>
+        other is not null && Index == other.Index && TextDigest == other.TextDigest && TreeDigest == other.TreeDigest &&
+        Reasons.IsDefault == other.Reasons.IsDefault && (Reasons.IsDefault || Reasons.SequenceEqual(other.Reasons));
+
+    /// <summary>
+    /// Hashes only the index and reason count, which equal faces share. String hashes are randomized
+    /// per process, so the library's purity rules keep them out.
+    /// </summary>
+    public override int GetHashCode() => unchecked((Index * 397) ^ (Reasons.IsDefault ? -1 : Reasons.Length));
 }
 
 /// <summary>
@@ -387,6 +401,11 @@ public sealed class SupportManifest
             return "its faces are missing, out of order, or carry a malformed digest";
         }
 
+        if (row.Faces.Any(static face => face.Reasons.IsDefault || face.Reasons.Any(static reason => !IsWellFormed(reason))))
+        {
+            return "a face reason is not well formed";
+        }
+
         return null;
     }
 
@@ -437,10 +456,21 @@ public sealed class SupportManifest
             !NullableText(row, "recordsDigest", out var recordsDigest) || Text(row, "outcome") is not { } outcome || Text(row, "tier") is not { } tier ||
             !row.Entries.TryGetValue("tierReasons", out var tierReasonsValue) || tierReasonsValue is not RulesList tierReasonList ||
             Integer(row, "face") is not { } face || face is < 0 or > int.MaxValue || Text(row, "textDigest") is not { } textDigest ||
-            !row.Entries.TryGetValue("reasons", out var reasons) || reasons is not RulesList ||
+            !row.Entries.TryGetValue("reasons", out var reasonsValue) || reasonsValue is not RulesList reasonList ||
             !NullableText(row, "treeDigest", out var treeDigest))
         {
             return null;
+        }
+
+        var faceReasons = ImmutableArray.CreateBuilder<SupportManifestFaceReason>(reasonList.Items.Length);
+        foreach (var item in reasonList.Items)
+        {
+            if (item is not RulesMap reasonMap || ReadFaceReason(reasonMap) is not { } faceReason)
+            {
+                return null;
+            }
+
+            faceReasons.Add(faceReason);
         }
 
         var tierReasons = ImmutableArray.CreateBuilder<SupportTierReason>();
@@ -454,7 +484,7 @@ public sealed class SupportManifest
             tierReasons.Add(new SupportTierReason(code, detail));
         }
 
-        var parsedFace = new SupportManifestFace { Index = (int)face, TextDigest = textDigest, TreeDigest = treeDigest };
+        var parsedFace = new SupportManifestFace { Index = (int)face, TextDigest = textDigest, TreeDigest = treeDigest, Reasons = faceReasons.MoveToImmutable() };
         return (
             new SupportManifestRow
             {
@@ -468,6 +498,42 @@ public sealed class SupportManifest
                 Faces = [parsedFace],
             },
             parsedFace);
+    }
+
+    /// <summary>One face reason; null when its code is missing or empty, a text field holds another value, an offset is not an integer in <c>0..int.MaxValue</c>, or its span is not both ends or neither with start no greater than end.</summary>
+    private static SupportManifestFaceReason? ReadFaceReason(RulesMap reason)
+    {
+        if (Text(reason, "code") is not { } code || !NullableTextOrAbsent(reason, "capability", out var capability) ||
+            !NullableTextOrAbsent(reason, "detail", out var detail) || !Offset(reason, "start", out var start) || !Offset(reason, "end", out var end))
+        {
+            return null;
+        }
+
+        var parsed = new SupportManifestFaceReason { Code = code, Capability = capability, Detail = detail, Start = start, End = end };
+        return IsWellFormed(parsed) ? parsed : null;
+    }
+
+    /// <summary>A face reason is well formed when its code is not empty and its span has both ends or neither, with start no greater than end.</summary>
+    private static bool IsWellFormed(SupportManifestFaceReason? reason) =>
+        reason is not null && !string.IsNullOrEmpty(reason.Code) && (reason.Start is null) == (reason.End is null) &&
+        (reason.Start is null || (reason.Start >= 0 && reason.Start <= reason.End));
+
+    /// <summary>An offset field that may be absent, or a non-negative integer that fits in an <see cref="int"/>.</summary>
+    private static bool Offset(RulesMap map, string name, out int? offset)
+    {
+        offset = null;
+        if (!map.Entries.TryGetValue(name, out var value))
+        {
+            return true;
+        }
+
+        if (value is not RulesInteger { Value: >= 0 and <= int.MaxValue } integer)
+        {
+            return false;
+        }
+
+        offset = (int)integer.Value;
+        return true;
     }
 
     private static bool SameCardFields(SupportManifestRow left, SupportManifestRow right) =>
