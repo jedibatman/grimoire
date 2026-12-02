@@ -16,14 +16,14 @@ On 2026-12-01 the owner accepted showing the Comprehensive Rules text in this pe
 - no agent or CI job fetches from Wizards' sites;
 - only signed-in users see it, in the browser.
 
-**Status: drafted 2026-12-01; plan review closed with no further material feedback (three rounds, a final cross-change review, and a closing verification, recorded in the design); awaiting the Repository Owner's approval.** Roadmap order (4a design Decision 13) is:
+**Status: drafted 2026-12-01; reconciled with 4a (archived 2026-12-02) and plan review rerun, recorded in the design. The parts that depend on `report-engine-coverage` are rechecked after it archives, then the Repository Owner approves.** Roadmap order (4a design Decision 13) is:
 
-1. `switch-bundles-to-compiled-cards` (4a);
+1. `switch-bundles-to-compiled-cards` (4a), archived 2026-12-02;
 2. `report-engine-coverage`;
 3. this change, which carries checkpoint 3;
 4. then 4b, 5, and 5a.
 
-**Sequencing note (2026-12-01):** `add-collection-import` ran at the same time as the rules-engine changes, with ownership split by file, and archived on 2026-12-02 as `archive/2026-12-02-add-collection-import`. Its design Decision 15 records the files it owned and the shared files where each change added only its own lines.
+**Sequencing note (2026-12-01):** `add-collection-import` ran at the same time as the rules-engine changes, with ownership split by file, and archived on 2026-12-02 as `archive/2026-12-02-add-collection-import`. Its design Decision 15 records the files it owned and the shared files where each change added only its own lines. Merge `main` into this change's branches, never rebase, and regenerate generated contracts rather than merging them by hand.
 
 `report-engine-coverage`'s support data supplies the glossary's engine status and coverage counts (design Decision 7). Plan review is recorded in the design.
 
