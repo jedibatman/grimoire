@@ -10,7 +10,7 @@
 
 ## Context
 
-Roadmap placement comes from 4a's checkpoint 2 (`openspec/changes/switch-bundles-to-compiled-cards/design.md`, Decision 13): 4a, then `report-engine-coverage`, then `add-mechanic-glossary` (checkpoint 3), then 4b, 5, and 5a (checkpoint 4). This change changes no support, engine, walk, AI policy, or fingerprint. Kind and estimate: structural, estimate 8 (set by 4a's Decision 13), outside the cumulative D2 totals.
+Roadmap placement comes from 4a's checkpoint 2 (`openspec/changes/archive/2026-12-02-switch-bundles-to-compiled-cards/design.md`, Decision 13): 4a, then `report-engine-coverage`, then `add-mechanic-glossary` (checkpoint 3), then 4b, 5, and 5a (checkpoint 4). This change changes no support, engine, walk, AI policy, or fingerprint. Kind and estimate: structural, estimate 8 (set by 4a's Decision 13), outside the cumulative D2 totals.
 
 **What 4a provides** (its design Decisions 7 to 11 and its `mtg-rules-capabilities`, `commander-playtesting`, and `modern-dotnet-platform` deltas):
 
