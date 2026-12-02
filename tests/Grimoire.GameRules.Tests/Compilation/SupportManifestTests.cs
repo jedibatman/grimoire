@@ -3,54 +3,118 @@ using System.Diagnostics;
 using System.Globalization;
 using Grimoire.GameRules.Compilation;
 using Grimoire.GameRules.Snapshots;
-using Grimoire.GameRules.Tests.Compilation.Seed;
+using Grimoire.GameRules.Tests.Compilation.Verified;
 
 namespace Grimoire.GameRules.Tests.Compilation;
 
 /// <summary>
-/// The committed support manifest pins the committed seed and the current compiler, and regenerates
-/// byte for byte (design Decision 12). One regeneration per test run serves all three checks. To
-/// accept an intended change, run <see cref="SupportManifestBuilder.RegenerateCommand"/>, review the printed
-/// summary and the diff, and commit the manifest.
+/// The committed support manifests, the seed's, the walk fixture's, and the browser playtest
+/// fixture's, pin their sources and the current compiler, and regenerate byte for byte (design
+/// Decisions 8 and 18). One regeneration of each per test run serves all the checks. To accept an
+/// intended change, run <see cref="SupportManifestBuilder.RegenerateCommand"/>, which writes all
+/// three, review the printed summaries and diffs, and commit the manifests.
 /// </summary>
 public sealed class SupportManifestTests(ITestOutputHelper output)
 {
-    private static readonly Lazy<(SupportManifestBuilder.Generation Generation, TimeSpan Elapsed, string? Written)> Regeneration = new(Regenerate);
+    private static readonly Lazy<Regenerated> SeedRegeneration =
+        new(static () => Regenerate(SupportManifestBuilder.FromCommittedSeed, SupportManifestBuilder.SeedManifestPath));
 
-    private static ParsedManifest Committed => SupportManifestBuilder.Parse(File.ReadAllText(SupportManifestBuilder.ManifestPath));
+    private static readonly Lazy<Regenerated> FixtureRegeneration =
+        new(static () => Regenerate(SupportManifestBuilder.FromWalkFixture, SupportManifestBuilder.FixtureManifestPath));
+
+    private static readonly Lazy<Regenerated> BrowserFixtureRegeneration =
+        new(static () => Regenerate(SupportManifestBuilder.FromBrowserFixture, SupportManifestBuilder.BrowserFixtureManifestPath));
+
+    private static ParsedManifest CommittedSeed => SupportManifestBuilder.Parse(File.ReadAllText(SupportManifestBuilder.SeedManifestPath));
+
+    private static ParsedManifest CommittedFixture => SupportManifestBuilder.Parse(File.ReadAllText(SupportManifestBuilder.FixtureManifestPath));
+
+    private static ParsedManifest CommittedBrowserFixture => SupportManifestBuilder.Parse(File.ReadAllText(SupportManifestBuilder.BrowserFixtureManifestPath));
 
     [Fact]
-    public void ManifestPinsTheCommittedSeed()
+    public void ManifestsPinTheirSources()
     {
-        _ = Regeneration.Value;
+        _ = SeedRegeneration.Value;
+        _ = FixtureRegeneration.Value;
+        _ = BrowserFixtureRegeneration.Value;
 
-        Assert.Null(SupportManifestBuilder.SeedMismatch(
-            Committed.Header,
-            SupportManifestBuilder.FileSha256(CatalogSeedReader.CardsPath),
-            SupportManifestBuilder.FileSha256(CatalogSeedReader.ManifestPath)));
+        Assert.Null(SupportManifestBuilder.SourceMismatch(CommittedSeed.Header, SupportManifestBuilder.SeedSource));
+        Assert.Null(SupportManifestBuilder.SourceMismatch(CommittedFixture.Header, SupportManifestBuilder.FixtureSource));
+        Assert.Null(SupportManifestBuilder.SourceMismatch(CommittedBrowserFixture.Header, SupportManifestBuilder.BrowserFixtureSource));
     }
 
     [Fact]
-    public void ManifestPinsTheCurrentParserAndGrammar()
+    public void ManifestsPinTheCurrentParserAndGrammar()
     {
-        _ = Regeneration.Value;
+        _ = SeedRegeneration.Value;
+        _ = FixtureRegeneration.Value;
+        _ = BrowserFixtureRegeneration.Value;
 
-        Assert.Null(SupportManifestBuilder.VersionMismatch(Committed.Header, OracleGrammar.ParserVersion, OracleGrammar.Starter.Digest));
+        Assert.Null(SupportManifestBuilder.VersionMismatch(CommittedSeed.Header, OracleGrammar.ParserVersion, OracleGrammar.Starter.Digest));
+        Assert.Null(SupportManifestBuilder.VersionMismatch(CommittedFixture.Header, OracleGrammar.ParserVersion, OracleGrammar.Starter.Digest));
+        Assert.Null(SupportManifestBuilder.VersionMismatch(CommittedBrowserFixture.Header, OracleGrammar.ParserVersion, OracleGrammar.Starter.Digest));
     }
 
     [Fact]
-    public void ManifestRegeneratesByteIdentically()
-    {
-        var (generation, elapsed, written) = Regeneration.Value;
-        output.WriteLine("regenerated in " + elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture) + " s");
-        if (written is not null)
-        {
-            output.WriteLine(written);
-        }
+    public void SeedManifestRegeneratesByteIdentically() => AssertRegeneratesByteIdentically(SeedRegeneration.Value, SupportManifestBuilder.SeedManifestPath);
 
-        output.WriteLine(SupportManifestBuilder.Summary(generation));
-        var differences = SupportManifestBuilder.FileDifferences(File.ReadAllBytes(SupportManifestBuilder.ManifestPath), generation.Manifest);
-        Assert.True(differences is null, differences);
+    [Fact]
+    public void FixtureManifestRegeneratesByteIdentically() => AssertRegeneratesByteIdentically(FixtureRegeneration.Value, SupportManifestBuilder.FixtureManifestPath);
+
+    [Fact]
+    public void BrowserFixtureManifestRegeneratesByteIdentically() =>
+        AssertRegeneratesByteIdentically(BrowserFixtureRegeneration.Value, SupportManifestBuilder.BrowserFixtureManifestPath);
+
+    /// <summary>
+    /// The browser fixture manifest holds the catalog fixture's served cards, the deck supplement's,
+    /// and the playtest supplement's synthetic legendary Grizzly Bears, which a ready Commander deck
+    /// needs granted; its directory holds nothing else.
+    /// </summary>
+    [Fact]
+    public void TheBrowserFixtureManifestGrantsThePlaytestCommanderAndHoldsEveryServedCard()
+    {
+        var generation = BrowserFixtureRegeneration.Value.Generation;
+
+        Assert.Equal(110, generation.Cards.Length);
+        Assert.Equal(generation.Cards.Length, generation.Cards.Select(static card => card.Facts.OracleCardId).Distinct(StringComparer.Ordinal).Count());
+        Assert.DoesNotContain(generation.Cards, static card => card.Facts.OracleCardId == "50000000-0000-0000-0000-000000000001");
+        var bears = Assert.Single(generation.Cards, static card => card.Facts.OracleCardId == "e0000000-0000-4000-8000-000000000001");
+        Assert.Contains(bears.Tier.Tier, (string[])[SupportTiers.Covered, SupportTiers.Verified]);
+        Assert.Contains(bears.Compiled.Rules, static rule => rule.Rule == OracleGrammar.LegendaryPermanent);
+        Assert.Equal(
+            ["rules_support_manifest.jsonl"],
+            Directory.EnumerateFileSystemEntries(BrowserFixtureFacts.FixtureDirectory).Select(Path.GetFileName));
+        Assert.Contains(SupportManifestSource.Fixture, CommittedBrowserFixture.Lines[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheBrowserFixtureReaderTakesOnlyOracleCardValuesAndUndoesDoubledQuotes()
+    {
+        var rows = BrowserFixtureFacts.OracleCardRows(
+            """
+            INSERT INTO public.catalog_prints (id, payload) VALUES ('p', '{}');
+            INSERT INTO public.catalog_oracle_cards
+                (id, game, provider, name, face_names, payload)
+            VALUES
+            ('a', 'mtg', 'scryfall', 'It''s', ARRAY['x', 'y']::character varying(255)[], '{"name": "It''s (one)"}'::jsonb),
+            ('b', 'other', 'other', 'B', '{}'::character varying(255)[], '{}');
+            INSERT INTO public.catalog_oracle_cards (id, game) SELECT id, game FROM pg_temp.elsewhere;
+            """);
+
+        Assert.Equal(
+            [new BrowserFixtureFacts.OracleCardRow("a", "mtg", "scryfall", "{\"name\": \"It's (one)\"}"), new BrowserFixtureFacts.OracleCardRow("b", "other", "other", "{}")],
+            rows);
+    }
+
+    [Fact]
+    public void EveryFixtureCardIsVerified()
+    {
+        var generation = FixtureRegeneration.Value.Generation;
+
+        Assert.Equal(48, generation.Cards.Length);
+        Assert.All(generation.Cards, static card => Assert.Equal((card.Facts.Name, SupportTiers.Verified), (card.Facts.Name, card.Tier.Tier)));
+        Assert.Equal(48, CommittedFixture.Rows.Count(static row => row.Tier == SupportTiers.Verified));
+        Assert.Equal(CommittedFixture.Rows.Length, CommittedFixture.Rows.Count(static row => row.Tier == SupportTiers.Verified));
     }
 
     [Fact]
@@ -58,15 +122,20 @@ public sealed class SupportManifestTests(ITestOutputHelper output)
     {
         var manifest = Synthetic(SyntheticCards).Manifest;
 
-        Assert.Equal(new ManifestHeader(SupportManifestBuilder.Format, OracleGrammar.ParserVersion, OracleGrammar.Starter.Digest, CardsSha, ManifestSha, 3, 4), manifest.Header);
+        Assert.Equal(new ManifestHeader(SupportManifestBuilder.Format, OracleGrammar.ParserVersion, OracleGrammar.Starter.Digest, SeedSource, 3, 4), manifest.Header);
+        Assert.Equal("rules-support-manifest-v2", manifest.Header.Format);
         Assert.Equal(
             ["00000000-0000-0000-0000-000000000001/0", "00000000-0000-0000-0000-000000000002/0", "00000000-0000-0000-0000-000000000002/1", "00000000-0000-0000-0000-000000000003/0"],
             manifest.Rows.Select(static row => row.OracleId + "/" + row.Face.ToString(CultureInfo.InvariantCulture)));
         Assert.Equal(
-            [("complete", SupportTiers.Covered, ProviderComparison.Same), ("failed", SupportTiers.NotSupported, ProviderComparison.Neither), ("partial", SupportTiers.NotSupported, ProviderComparison.Neither)],
-            manifest.Rows.DistinctBy(static row => row.OracleId).Select(static row => (row.Outcome, row.Tier, row.Comparison)));
+            [("complete", SupportTiers.Covered, true), ("failed", SupportTiers.NotSupported, false), ("partial", SupportTiers.NotSupported, false)],
+            manifest.Rows.DistinctBy(static row => row.OracleId).Select(static row => (row.Outcome, row.Tier, row.RecordsDigest is not null)));
+        Assert.Equal(OracleCompiler.Compile(SyntheticCards[1]).RecordsDigest, manifest.Rows[0].RecordsDigest);
         Assert.Null(manifest.Rows[1].TreeDigest);
-        Assert.Contains("\"counts\":{\"comparison\":{\"compiler_only\":0,\"neither\":2,\"provider_only\":0,\"records_differ\":0,\"same\":1}", manifest.Lines[0], StringComparison.Ordinal);
+        Assert.Contains("\"counts\":{\"outcome\":{\"complete\":1,\"failed\":1,\"partial\":1},\"tier\":{\"covered\":1,\"not_supported\":2,\"verified\":0}}", manifest.Lines[0], StringComparison.Ordinal);
+        Assert.Contains("\"source\":{\"cardsSha256\":\"" + CardsSha + "\",\"kind\":\"seed\",\"manifestSha256\":\"" + ManifestSha + "\"}", manifest.Lines[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("comparison", string.Concat(manifest.Lines), StringComparison.Ordinal);
+        Assert.Contains("\"recordsDigest\":null", manifest.Rows[3].Line, StringComparison.Ordinal);
         Assert.Contains("\"reasons\":[{\"code\":\"unsupported_layout\"}]", manifest.Rows[2].Line, StringComparison.Ordinal);
         Assert.Contains("\"code\":\"characteristic_not_modeled\",\"detail\":\"card_shape\"", manifest.Rows[3].Line, StringComparison.Ordinal);
         Assert.Contains("{\"code\":\"unmapped_span\",\"end\":", manifest.Rows[3].Line, StringComparison.Ordinal);
@@ -76,22 +145,61 @@ public sealed class SupportManifestTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AFixtureSourceHoldsOnlyItsCardFileDigest()
+    {
+        var manifest = SupportManifestBuilder.Build(SyntheticCards, FixtureSource, [], NoCases).Manifest;
+
+        Assert.Equal(FixtureSource, manifest.Header.Source);
+        Assert.Contains("\"source\":{\"cardsSha256\":\"" + CardsSha + "\",\"kind\":\"fixture\"}", manifest.Lines[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AVerifiedCaseMakesACoveredCardVerifiedAndAPinMismatchKeepsItCoveredWithItsReason()
+    {
+        var bear = OracleCompiler.Compile(SyntheticCards[1]);
+        var passing = new VerifiedCase(
+            "Test Bear",
+            [.. bear.Faces.Select(static face => face.TextDigest)],
+            [.. bear.Faces.Select(static face => face.TreeDigest)],
+            bear.RecordsDigest!,
+            static () => { });
+
+        var verified = SupportManifestBuilder.Build(SyntheticCards, SeedSource, [], Cases(passing)).Manifest;
+        var mismatched = SupportManifestBuilder.Build(SyntheticCards, SeedSource, [], Cases(passing with { RecordsDigest = new string('0', 64) })).Manifest;
+        var failing = SupportManifestBuilder.Build(SyntheticCards, SeedSource, [], Cases(passing with { Run = static () => Assert.Fail("probe") })).Manifest;
+
+        Assert.Equal(SupportTiers.Verified, verified.Rows[0].Tier);
+        Assert.Contains("\"tier\":{\"covered\":0,\"not_supported\":2,\"verified\":1}", verified.Lines[0], StringComparison.Ordinal);
+        Assert.Equal(SupportTiers.Covered, mismatched.Rows[0].Tier);
+        Assert.Contains("\"tierReasons\":[{\"code\":\"" + SupportTierReasons.VerifiedPinMismatch + "\"}]", mismatched.Rows[0].Line, StringComparison.Ordinal);
+        Assert.Equal(SupportTiers.Covered, failing.Rows[0].Tier);
+        Assert.Contains("\"tierReasons\":[]", failing.Rows[0].Line, StringComparison.Ordinal);
+
+        // Covered and verified are both supported tiers, so moving between them is neither a gain nor a loss.
+        var differences = SupportManifestBuilder.Differences(Synthetic(SyntheticCards).Manifest, verified);
+        Assert.NotNull(differences);
+        Assert.DoesNotContain("tier gained", differences, StringComparison.Ordinal);
+        Assert.Contains("other change: 1\n", differences, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnUntestedTemplateIsNamedInTheRowsTierReasons()
     {
-        var manifest = SupportManifestBuilder.Build(SyntheticCards, CardsSha, ManifestSha, [OracleGrammar.CreatureStats]).Manifest;
+        var manifest = SupportManifestBuilder.Build(SyntheticCards, SeedSource, [OracleGrammar.CreatureStats], NoCases).Manifest;
 
         Assert.Equal(SupportTiers.NotSupported, manifest.Rows[0].Tier);
         Assert.Contains("\"tierReasons\":[{\"code\":\"template_untested\",\"detail\":\"characteristic.creature-stats\"}]", manifest.Rows[0].Line, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ADifferentSeedFailsWithTheSeedMismatchMessage()
+    public void ADifferentSourceFailsWithTheSourceMismatchMessage()
     {
         var header = Synthetic(SyntheticCards).Manifest.Header;
 
-        Assert.Null(SupportManifestBuilder.SeedMismatch(header, CardsSha, ManifestSha));
-        Assert.StartsWith("Seed mismatch: ", SupportManifestBuilder.SeedMismatch(header, new string('c', 64), ManifestSha), StringComparison.Ordinal);
-        Assert.StartsWith("Seed mismatch: ", SupportManifestBuilder.SeedMismatch(header, CardsSha, new string('c', 64)), StringComparison.Ordinal);
+        Assert.Null(SupportManifestBuilder.SourceMismatch(header, SeedSource));
+        Assert.StartsWith("Source mismatch: ", SupportManifestBuilder.SourceMismatch(header, SeedSource with { CardsSha256 = new string('c', 64) }), StringComparison.Ordinal);
+        Assert.StartsWith("Source mismatch: ", SupportManifestBuilder.SourceMismatch(header, SeedSource with { ManifestSha256 = new string('c', 64) }), StringComparison.Ordinal);
+        Assert.StartsWith("Source mismatch: ", SupportManifestBuilder.SourceMismatch(header, FixtureSource), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -191,6 +299,14 @@ public sealed class SupportManifestTests(ITestOutputHelper output)
     private const string CardsSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     private const string ManifestSha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
+    private static SupportManifestSource SeedSource { get; } = new() { Kind = SupportManifestSource.Seed, CardsSha256 = CardsSha, ManifestSha256 = ManifestSha };
+
+    private static SupportManifestSource FixtureSource { get; } = new() { Kind = SupportManifestSource.Fixture, CardsSha256 = CardsSha };
+
+    private static IReadOnlyDictionary<string, VerifiedCase> NoCases { get; } = new Dictionary<string, VerifiedCase>(StringComparer.Ordinal);
+
+    private static Dictionary<string, VerifiedCase> Cases(VerifiedCase verified) => new(StringComparer.Ordinal) { [verified.Name] = verified };
+
     /// <summary>A Complete creature, a split card that fails per face, and a Partial instant, out of Oracle ID order.</summary>
     private static ImmutableArray<CatalogCardFacts> SyntheticCards { get; } =
     [
@@ -224,19 +340,35 @@ public sealed class SupportManifestTests(ITestOutputHelper output)
         },
     ];
 
-    private static SupportManifestBuilder.Generation Synthetic(ImmutableArray<CatalogCardFacts> cards) => SupportManifestBuilder.Build(cards, CardsSha, ManifestSha, []);
+    private static SupportManifestBuilder.Generation Synthetic(ImmutableArray<CatalogCardFacts> cards) => SupportManifestBuilder.Build(cards, SeedSource, [], NoCases);
+
+    private void AssertRegeneratesByteIdentically(Regenerated regenerated, string path)
+    {
+        output.WriteLine("regenerated in " + regenerated.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture) + " s");
+        if (regenerated.Written is not null)
+        {
+            output.WriteLine(regenerated.Written);
+        }
+
+        output.WriteLine(SupportManifestBuilder.Summary(regenerated.Generation));
+        var differences = SupportManifestBuilder.FileDifferences(File.ReadAllBytes(path), regenerated.Generation.Manifest);
+        Assert.True(differences is null, differences);
+    }
+
+    /// <summary>A regeneration, how long it took, and, in write mode, what writing it changed.</summary>
+    private sealed record Regenerated(SupportManifestBuilder.Generation Generation, TimeSpan Elapsed, string? Written);
 
     /// <summary>Regenerates once per run and, in write mode, applies the writer guard and writes the file.</summary>
-    private static (SupportManifestBuilder.Generation, TimeSpan, string?) Regenerate()
+    private static Regenerated Regenerate(Func<SupportManifestBuilder.Generation> build, string path)
     {
         var clock = Stopwatch.StartNew();
-        var generation = SupportManifestBuilder.FromCommittedSeed();
+        var generation = build();
         clock.Stop();
         if (Environment.GetEnvironmentVariable(SupportManifestBuilder.WriteVariable) != "1")
         {
-            return (generation, clock.Elapsed, null);
+            return new Regenerated(generation, clock.Elapsed, null);
         }
 
-        return (generation, clock.Elapsed, SupportManifestBuilder.Write(SupportManifestBuilder.ManifestPath, generation.Manifest));
+        return new Regenerated(generation, clock.Elapsed, SupportManifestBuilder.Write(path, generation.Manifest));
     }
 }

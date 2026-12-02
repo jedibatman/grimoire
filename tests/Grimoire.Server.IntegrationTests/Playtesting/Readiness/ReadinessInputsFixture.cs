@@ -5,6 +5,7 @@ using Grimoire.Server.Features.Decks.Contracts;
 using Grimoire.Server.Features.Decks.Internal.Validation;
 using Grimoire.Server.Features.Playtesting.Internal.Adapter;
 using Grimoire.Server.Features.Playtesting.Internal.Readiness;
+using Grimoire.Server.IntegrationTests.Catalog.Support;
 using Grimoire.Server.IntegrationTests.Playtesting.Adapter;
 
 namespace Grimoire.Server.IntegrationTests.Playtesting.Readiness;
@@ -23,7 +24,9 @@ internal static class ReadinessInputsFixture
     public static readonly ImmutableSortedDictionary<string, string> CommanderLegal =
         ImmutableSortedDictionary.CreateRange(StringComparer.Ordinal, [KeyValuePair.Create("commander", "legal")]);
 
-    /// <summary>A legendary vanilla commander the capability bundle supports by name.</summary>
+    /// <summary>
+    /// A legendary vanilla commander, which the real support contract grants, so a table can be ready.
+    /// </summary>
     public static DeckCatalogCardFacts Bears { get; } = Facts(
         "Grizzly Bears", "Legendary Creature — Bear", "{1}{U}", ["U"], power: "2", toughness: "2");
 
@@ -31,7 +34,7 @@ internal static class ReadinessInputsFixture
 
     public static DeckCatalogCardFacts SolRing { get; } = Facts("Sol Ring", "Artifact", "{1}", [], "{T}: Add {C}{C}.");
 
-    /// <summary>A legendary commander with text no provider authors.</summary>
+    /// <summary>A legendary commander with text the compiler cannot lower, so its manifest row is <c>not_supported</c>.</summary>
     public static DeckCatalogCardFacts Unsupported { get; } = Facts(
         "Unsupported Commander",
         "Legendary Creature — Human Advisor",
@@ -72,6 +75,10 @@ internal static class ReadinessInputsFixture
 
     public static IReadOnlyDictionary<Guid, DeckCatalogCardFacts> AllFacts { get; } =
         PlaytestTableFixture.FactsById(Bears, Island, SolRing, Unsupported, RedCardA, RedCardB, Withheld, NotLegal);
+
+    /// <summary>The real card capability support contract over a manifest with a row for every card in <see cref="AllFacts"/>.</summary>
+    public static ICardCapabilitySupport CapabilitySupport { get; } =
+        TestSupportManifests.Support(AllFacts.Values.Select(DeckCatalogCardFactsMapping.ToCatalogCardFacts));
 
     public static Guid IdOf(string label) => PlaytestTableFixture.IdOf(label);
 
@@ -182,10 +189,15 @@ internal static class ReadinessInputsFixture
             catalogReady,
             Seed);
 
-    public static (PlaytestReadinessEvaluator Evaluator, RecordingValidation Validation) Evaluator()
+    /// <summary>
+    /// The evaluator over <paramref name="support"/>, by default <see cref="CapabilitySupport"/>,
+    /// which grants <see cref="Bears"/>.
+    /// </summary>
+    public static (PlaytestReadinessEvaluator Evaluator, RecordingValidation Validation) Evaluator(ICardCapabilitySupport? support = null)
     {
-        var validation = new RecordingValidation(new ExplicitOnlyValidation(new DeckCommanderValidator(TimeProvider.System)));
-        return (new PlaytestReadinessEvaluator(new PlaytestAdapter(), validation), validation);
+        support ??= CapabilitySupport;
+        var validation = new RecordingValidation(new ExplicitOnlyValidation(new DeckCommanderValidator(TimeProvider.System, support)));
+        return (new PlaytestReadinessEvaluator(new PlaytestAdapter(support), validation), validation);
     }
 
     public static PlaytestPreparation.Prepared Evaluate(PlaytestReadinessInputs inputs) => Evaluator().Evaluator.Evaluate(inputs);

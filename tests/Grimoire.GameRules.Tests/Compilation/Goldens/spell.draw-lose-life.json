@@ -291,6 +291,13 @@
       "typeLine": "Sorcery",
       "text": "You draw two cards and gain 2 life.",
       "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Whisper",
+      "typeLine": "Sorcery",
+      "text": "Target player draws two cards and loses 2 life.",
+      "expected": "rejected"
     }
   ]
 }

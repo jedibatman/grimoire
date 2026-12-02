@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Engine;
-using static Grimoire.GameRules.Capabilities.Providers.ProviderSupport;
+using static Grimoire.GameRules.Capabilities.CapabilityBuilders;
 
 namespace Grimoire.GameRules.Capabilities;
 

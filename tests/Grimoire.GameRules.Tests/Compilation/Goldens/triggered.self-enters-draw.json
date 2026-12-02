@@ -872,6 +872,20 @@
       "typeLine": "Artifact — Equipment",
       "text": "When this Vehicle enters, draw a card.",
       "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Dispatch",
+      "typeLine": "Artifact",
+      "text": "When this artifact enters, target player draws a card.",
+      "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Scholar",
+      "typeLine": "Creature — Human",
+      "text": "When this creature enters, you may draw a card.",
+      "expected": "rejected"
     }
   ]
 }

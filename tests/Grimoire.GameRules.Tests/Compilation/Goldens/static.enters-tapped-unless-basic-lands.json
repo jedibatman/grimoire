@@ -194,6 +194,70 @@
       }
     },
     {
+      "source": "6216635f-8e6e-40a3-9659-ef6352ab92ce",
+      "name": "Eclipsed Steppe",
+      "typeLine": "Land — Plains Swamp",
+      "text": "This land enters tapped unless you control two or more basic lands.",
+      "expected": {
+        "node": {
+          "rule": "static.enters-tapped-unless-basic-lands",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 67
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "This",
+                  "start": 0,
+                  "end": 4
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 5,
+                  "end": 9
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "two",
+                  "start": 43,
+                  "end": 46
+                }
+              ],
+              "values": [
+                "2"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "enters_tapped_unless_controller_controls_basic_lands",
+              "minLands": 2
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
       "source": "synthetic",
       "name": "Test Steppe",
       "typeLine": "Land",

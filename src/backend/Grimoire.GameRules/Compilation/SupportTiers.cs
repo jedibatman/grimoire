@@ -27,8 +27,8 @@ internal enum VerifiedCaseResult
     PinMismatch,
 }
 
-/// <summary>One tier reason: its code and, for <c>template_untested</c>, the production or rule it names.</summary>
-internal sealed record SupportTierReason(string Code, string? Detail) : ICanonicalRecord
+/// <summary>One tier reason: its code from <see cref="SupportTierReasons"/> and, for <c>template_untested</c>, the production or rule it names.</summary>
+public sealed record SupportTierReason(string Code, string? Detail) : ICanonicalRecord
 {
     void ICanonicalRecord.WriteCanonical(CanonicalWriter writer) => writer.BeginObject()
         .Field("code", Code)
@@ -40,8 +40,8 @@ internal sealed record SupportTierReason(string Code, string? Detail) : ICanonic
 internal sealed record SupportTier(string Tier, ImmutableArray<SupportTierReason> Reasons);
 
 /// <summary>
-/// The support tier of a compiled card, from evidence alone (design Decision 8). A tier is recorded
-/// and never granted: it changes no support status, bundle, or version.
+/// The support tier of a compiled card, from evidence alone (design Decision 8). The manifest builder
+/// records it; <c>CapabilityBundle.Decide</c> grants a card only through its manifest row's tier.
 /// </summary>
 internal static class SupportTiers
 {

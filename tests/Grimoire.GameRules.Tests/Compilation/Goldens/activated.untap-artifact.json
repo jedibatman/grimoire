@@ -234,6 +234,13 @@
       "typeLine": "Artifact",
       "text": "{1}, {T}: Untap target creature.",
       "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Latch",
+      "typeLine": "Artifact",
+      "text": "{1}, {T}: Untap target permanent.",
+      "expected": "rejected"
     }
   ]
 }

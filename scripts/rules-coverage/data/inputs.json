@@ -1,22 +1,22 @@
 {
   "acceptedVariant": "V2",
   "coverageReport": {
-    "capabilityVersion": "initial-capabilities-v1",
+    "capabilityVersion": "capabilities-e5fe46b9da47bcb865edc8129f13f366199b8a15db1660415bcd5825017d97dc",
     "generatedAt": "2026-12-01",
-    "headCommit": "5f8d630d200a77d0eaa1ad020d6fa022bba71bac",
-    "imagePlatformManifestAfterBuild": "sha256:1909e6401eea51377030629e736dc8b9c8d6bb5962826e04b6fa578cec5e155f",
-    "imagePlatformManifestAfterReport": "sha256:1909e6401eea51377030629e736dc8b9c8d6bb5962826e04b6fa578cec5e155f",
+    "headCommit": "16ad8c416b18415c63960d33c04859da78c97a12",
+    "imagePlatformManifestAfterBuild": "sha256:a4bd613ebde3b4abc6f05021eb843e6a2f191a81c007dd80054b2013b7891a9c",
+    "imagePlatformManifestAfterReport": "sha256:a4bd613ebde3b4abc6f05021eb843e6a2f191a81c007dd80054b2013b7891a9c",
     "path": ".tmp/rules-coverage/commander-catalog-coverage.json (ignored, not committed)",
-    "sha256": "237c0a8ded483e250e91f3e8fe580fe1a85804f4c21d3c1bbe60304b5a37b1d3",
-    "supportedOfCommanderLegal": "704 of 32643"
+    "sha256": "92d86826abbdffa0c47e920425f709adababe481a199ea3d6fafa9ccb5a7431d",
+    "supportedOfCommanderLegal": "1180 of 32643"
   },
   "digests": {
-    "capabilityTaxonomy": "ad9cf9a20b9f947176bc6f1d053cf8ed243fbc9cb67dc4cb649c86a2b89f5b6f",
-    "deckCapabilityMap": "945bee07bb8eaf08d9b2627d2766b68eb4b11d080980c7d356e481a3847134e2",
-    "deckSupport": "04773180ca757f81a21c52c599b3a6faf664f693b50714bf85a40b57eb7e214b",
+    "capabilityTaxonomy": "3dd6a52051e0183da378d04ce4d5c738ba709906723bb8bc9b44e7df5754cf99",
+    "deckCapabilityMap": "cdee3546040df1a22cfd173362450a856a67acc3713c7e6f5526ea3e2c0320fa",
+    "deckSupport": "8e1907644e1437a790526fb76ccec9d60a41d5bdb69fff884d2cb815e3ee9cf0",
     "milestoneDecks": "ff5aae91e48a4c2baacb9b123059579ef8106e76e15670259e363a32a7b5f75e",
-    "stapleCapabilityMap": "05f1110881e8ac906262ac848f5d7e40a831506138fe8f5a914b59c3e7d433c2",
-    "stapleSupport": "ff626bcfab43efc5331302b47f62c27e170e32dc237d92c247400f5f8c787cdd"
+    "stapleCapabilityMap": "f160be295106d67fe7a3939e15fab5d998c5ac95eb4f0009341ab6779561cd0c",
+    "stapleSupport": "929551b594c960d16ab7f04b5c1411b89423c1f14b9985932a9cb8c72a154fa0"
   },
   "pinnedCommit": "3909d30ee6ba89be54d0e8f69eea9d137273f1d4",
   "pinnedCommitNote": "Merge of the refresh-catalog-seed change (branch data/refresh-catalog-seed, archive commit 3b0b7b1a) into this branch on 2026-11-27, approved by the owner for the gate rerun (task 4.7). The rules library and its tests are unchanged from the earlier pin 22d9675d230f38a9f026d6083964e6082688b10b, at which the engine assessment was written (design Decision 2).",
@@ -53,7 +53,7 @@
   },
   "rulesContract": {
     "capabilitySchemaVersion": "capability-schema-1",
-    "engineVersion": "rules-engine-3",
+    "engineVersion": "rules-engine-4",
     "hashFormat": "canonical-json-sha256-v1",
     "shuffleAlgorithm": "sha256-rank-v1"
   },

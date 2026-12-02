@@ -92,6 +92,7 @@ internal enum OracleLoweringKind
     BasicLandMana,
     PermanentCard,
     LandCard,
+    LegendaryPermanent,
     ActivatedMana,
     ActivatedManaLandCount,
     ActivatedManaSelfDamage,
@@ -256,6 +257,7 @@ internal static class OracleGrammar
     public const string BasicLandMana = "characteristic.basic-land-mana";
     public const string PermanentCard = "characteristic.permanent-card";
     public const string LandCard = "characteristic.land-card";
+    public const string LegendaryPermanent = "characteristic.legendary-permanent";
     public const string LandTypeMana = "characteristic.land-type-mana";
     public const string ActivatedMana = "activated.mana";
     public const string ActivatedManaLandCount = "activated.mana-land-count";
@@ -498,6 +500,7 @@ internal static class OracleGrammar
             new(LandCard, false, OracleNodeKind.Characteristic, [], OracleLoweringKind.LandCard, [LandPlay]),
             new(LandTypeMana, false, OracleNodeKind.Characteristic, [], OracleLoweringKind.LandTypeMana, [ManaAbilities]),
             new(SpellCard, false, OracleNodeKind.Characteristic, [], OracleLoweringKind.SpellCard, [BasicCastingAndCosts]),
+            new(LegendaryPermanent, false, OracleNodeKind.Characteristic, [], OracleLoweringKind.LegendaryPermanent, [LegendRule]),
         ],
         [
             Keyword("flying", OracleKeywordLowering.KeywordAbility, BasicCombatKeywords),
@@ -531,7 +534,7 @@ internal static class OracleGrammar
             Keyword("station", OracleKeywordLowering.NotLowerable, "cap.station"),
         ],
         [
-            new(LegendaryDetail, LegendRule),
+            new(LegendaryDetail, null),
             new(SubtypePrefix + "Equipment", Equipment),
             new(SubtypePrefix + "Vehicle", null),
             new(SubtypePrefix + "Fortification", null),
@@ -656,6 +659,7 @@ internal static class OracleGrammar
         OracleLoweringKind.BasicLandMana => "basic_land_mana",
         OracleLoweringKind.PermanentCard => "permanent_card",
         OracleLoweringKind.LandCard => "land_card",
+        OracleLoweringKind.LegendaryPermanent => "legendary_permanent",
         OracleLoweringKind.ActivatedMana => "activated_mana",
         OracleLoweringKind.ActivatedManaLandCount => "activated_mana_land_count",
         OracleLoweringKind.ActivatedManaSelfDamage => "activated_mana_self_damage",

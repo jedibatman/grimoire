@@ -4,7 +4,9 @@ using System.Security.Cryptography;
 using System.Text;
 using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Capabilities;
+using Grimoire.GameRules.Compilation;
 using Grimoire.GameRules.Snapshots;
+using Grimoire.GameRules.Tests.Compilation;
 
 namespace Grimoire.GameRules.Tests.Snapshots;
 
@@ -91,7 +93,7 @@ public sealed class SnapshotContractTests
         Assert.Equal(bundle.Digest(), new SnapshotBundle { Ruleset = Ruleset("rules-1") }.Digest());
         Assert.NotEqual(bundle.Digest(), new SnapshotBundle { Ruleset = Ruleset("rules-2") }.Digest());
         Assert.NotEqual(bundle.Digest(), new SnapshotBundle().Digest());
-        Assert.Equal("rules-engine-3", bundle.EngineVersion);
+        Assert.Equal("rules-engine-4", bundle.EngineVersion);
         Assert.Equal("sha256-rank-v1", bundle.ShuffleAlgorithm);
     }
 
@@ -103,23 +105,24 @@ public sealed class SnapshotContractTests
         string DigestOf(string bundleJson) =>
             Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("[\"bundle\"," + bundleJson + "]")));
 
-        Assert.EndsWith(",\"engineVersion\":\"rules-engine-3\",\"shuffleAlgorithm\":\"sha256-rank-v1\"}", canonical, StringComparison.Ordinal);
+        Assert.EndsWith(",\"engineVersion\":\"rules-engine-4\",\"shuffleAlgorithm\":\"sha256-rank-v1\"}", canonical, StringComparison.Ordinal);
         Assert.Equal(bundle.Digest(), DigestOf(canonical));
-        Assert.NotEqual(bundle.Digest(), DigestOf(canonical.Replace("\"rules-engine-3\"", "\"rules-engine-4\"", StringComparison.Ordinal)));
+        Assert.NotEqual(bundle.Digest(), DigestOf(canonical.Replace("\"rules-engine-4\"", "\"rules-engine-5\"", StringComparison.Ordinal)));
         Assert.NotEqual(bundle.Digest(), DigestOf(canonical.Replace("\"sha256-rank-v1\"", "\"sha256-rank-v2\"", StringComparison.Ordinal)));
     }
 
     [Fact]
     public void BuildingABundleTwiceWithTheSameInputsAndBuildTimeGivesTheSameDigest()
     {
-        ImmutableArray<CatalogCardSnapshot> snapshots =
+        ImmutableArray<CatalogCardFacts> facts =
         [
-            CardSnapshotNormalizer.Normalize(new CatalogCardFacts { OracleCardId = "forest", Name = "Forest", PayloadTypeLine = "Basic Land — Forest" }),
-            CardSnapshotNormalizer.Normalize(new CatalogCardFacts { OracleCardId = "relic", Name = "Relic", PayloadTypeLine = "Artifact" }),
+            new CatalogCardFacts { OracleCardId = "forest", Name = "Forest", PayloadTypeLine = "Basic Land — Forest" },
+            new CatalogCardFacts { OracleCardId = "relic", Name = "Relic", PayloadTypeLine = "Artifact" },
         ];
+        var manifest = CompiledTestCards.Manifest(SupportTiers.Covered, facts);
         var builtAt = new DateTimeOffset(2026, 11, 24, 9, 30, 0, TimeSpan.FromHours(-5));
         string DigestOf(DateTimeOffset at) =>
-            new SnapshotBundle { Capabilities = CapabilityBundle.Build(snapshots, "capabilities-1", true, at) }.Digest();
+            new SnapshotBundle { Capabilities = CapabilityBundle.Compile(facts, manifest, at) }.Digest();
 
         Assert.Equal(DigestOf(builtAt), DigestOf(builtAt));
         Assert.Equal(DigestOf(builtAt), DigestOf(builtAt.ToUniversalTime()));

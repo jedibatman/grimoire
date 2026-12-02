@@ -94,6 +94,10 @@ public static class RulesErrorCodes
 
     public const string LandPlayLimitReached = "land_play_limit_reached";
 
+    public const string LegendRuleChoiceNotPending = "legend_rule_choice_not_pending";
+
+    public const string LegendRuleChoicePending = "legend_rule_choice_pending";
+
     public const string ManaColorChoiceRequired = "mana_color_choice_required";
 
     public const string MulliganAlreadyDeclared = "mulligan_already_declared";
@@ -249,6 +253,8 @@ public static class RulesErrorCodes
         InvalidTrustedInput,
         InvalidXValue,
         LandPlayLimitReached,
+        LegendRuleChoiceNotPending,
+        LegendRuleChoicePending,
         ManaColorChoiceRequired,
         MulliganAlreadyDeclared,
         MulliganLimitReached,

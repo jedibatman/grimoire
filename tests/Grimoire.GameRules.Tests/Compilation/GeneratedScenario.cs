@@ -107,7 +107,7 @@ internal static class GeneratedScenario
             capability,
             TestCards.CreatureCapability(VanillaId, "Generated Vanilla", "{1}", 1, 1),
             TestCards.CreatureCapability(HostId, "Generated Host", "{1}", 2, hostToughness),
-            TestCards.Supported(ColorlessSourceId, "Generated Colorless Source", ["Land"], abilities: [ProviderSupportMana("C")]),
+            TestCards.Supported(ColorlessSourceId, "Generated Colorless Source", ["Land"], abilities: [TapForMana("C")]),
             TestCards.Supported(ArtifactSpellId, "Generated Artifact", ["Artifact"], manaCost: "{2}"),
             TestCards.Supported(AuraSpellId, "Generated Aura", ["Enchantment"], effects: [new AttachmentEffect("creature")], manaCost: "{2}", typeLine: "Enchantment — Aura", subtypes: ["Aura"]),
             TestCards.Supported(SorcerySpellId, "Generated Sorcery", ["Sorcery"], manaCost: "{0}"),
@@ -1030,7 +1030,7 @@ internal static class GeneratedScenario
     private static long HostToughnessChange(CardCapability capability) =>
         Effects(capability).OfType<PowerToughnessModifierEffect>().Where(static effect => effect.AppliesTo == "attached_host").Sum(static effect => effect.ToughnessDelta);
 
-    private static ManaAbility ProviderSupportMana(string color) => new(new ManaAbilityCost(true, null, null), [new ManaProduction(color, 1, null, null)], null, []);
+    private static ManaAbility TapForMana(string color) => new(new ManaAbilityCost(true, null, null), [new ManaProduction(color, 1, null, null)], null, []);
 
     private static string BasicId(string color) => "generated-scenario-basic-" + color.ToLowerInvariant();
 

@@ -12,13 +12,6 @@
       "note": "Needs absent capabilities. The creature-type choice made on entry is an as-enters choice; the trigger listens for other creatures of that type entering or attacking. The draw is today's fixed draw."
     },
     {
-      "oracleId": "018129dd-f578-4fc9-b6f8-b13ed0c75a8d",
-      "name": "Urborg Volcano",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Tapped dual land."
-    },
-    {
       "oracleId": "021d654e-b731-40d0-a18e-eaff43f9fdb9",
       "name": "New Blood",
       "supported": false,
@@ -86,20 +79,6 @@
       "note": "Needs absent capabilities. Listens for any Dragon you control entering, not only itself; damage counted from Dragons you control to a target of today's any-target kind, so no creature-sourced damage, as for Aragorn; the firebreathing pump is an activated ability beyond today's simple effects."
     },
     {
-      "oracleId": "0a28dff0-2bd6-4105-b73a-b6c4735833fd",
-      "name": "Sungrass Prairie",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. A filter land: a mana ability with a generic mana cost that adds two fixed colors."
-    },
-    {
-      "oracleId": "0aea7e5d-40d7-46c7-a8a6-479cb8061e49",
-      "name": "Idyllic Beachfront",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Tapped dual land with basic land types."
-    },
-    {
       "oracleId": "0b8c3337-04dd-4798-8203-6d8b8cfb936b",
       "name": "Lingering Souls",
       "supported": false,
@@ -117,7 +96,6 @@
       "requires": [
         "cap.commander-zone-choice-any-cause",
         "cap.edicts",
-        "cap.legend-rule",
         "cap.phase-and-step-triggers"
       ],
       "note": "Needs absent capabilities. Upkeep trigger making each player sacrifice a creature of their choice, an edict that may take a commander; the non-Vampire limit is a subtype filter inside the edict."
@@ -144,13 +122,6 @@
         "cap.target-model"
       ],
       "note": "Needs absent capabilities. Flash Aura whose enchant filter is a creature an opponent controls; its own entry trigger removes the creature from combat, which no D2 capability owns, then draws by a count of that player's tapped creatures; it strips all abilities and forbids attacking and blocking."
-    },
-    {
-      "oracleId": "0e2575be-c596-4c8c-bf07-7941ca065721",
-      "name": "Dreamstone Hedron",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Fixed colorless mana, and a tap, mana, and sacrifice-self draw ability that today's simple abilities cover. The self-sacrifice cannot hit a commander."
     },
     {
       "oracleId": "0f7f841a-1913-4396-9c94-bbd49dfdb9d1",
@@ -217,7 +188,6 @@
       "requires": [
         "cap.commander-zone-choice-any-cause",
         "cap.edicts",
-        "cap.legend-rule",
         "cap.tokens",
         "cap.trample",
         "cap.trigger-system"
@@ -319,7 +289,6 @@
         "cap.ability-granting",
         "cap.counters",
         "cap.leaves-battlefield-triggers",
-        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.menace",
         "cap.phase-and-step-triggers",
@@ -422,7 +391,6 @@
       "name": "Ojutai, Soul of Winter",
       "supported": false,
       "requires": [
-        "cap.legend-rule",
         "cap.tap-untap-effects",
         "cap.target-model",
         "cap.trigger-system"
@@ -446,19 +414,11 @@
       "requires": [
         "cap.computed-amounts",
         "cap.counters",
-        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.phase-and-step-triggers",
         "cap.until-end-of-turn-effects"
       ],
       "note": "Needs absent capabilities. Noncreature cast trigger adds a counter and grants flying for the turn. The second-main-phase trigger draws and loses life by a count of opponents dealt combat damage this turn by it or a Dragon, which needs recorded damage events; the counted life loss belongs to the life capability."
-    },
-    {
-      "oracleId": "2ae77795-6a80-498b-bf69-6fd612f601e4",
-      "name": "Seaside Citadel",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Tapped tri-land."
     },
     {
       "oracleId": "2d41fd1f-4a98-45dd-a3c5-f7c5e0152109",
@@ -510,8 +470,7 @@
       "requires": [
         "cap.computed-amounts",
         "cap.counters",
-        "cap.general-activated-abilities",
-        "cap.legend-rule"
+        "cap.general-activated-abilities"
       ],
       "note": "Needs absent capabilities. Artifact, creature, or land is a mixed target filter; doubling adds as many counters of each kind as the target already has, a counted amount. The keyword tag is not a real keyword."
     },
@@ -521,7 +480,6 @@
       "supported": false,
       "requires": [
         "cap.commander-zone-choice-any-cause",
-        "cap.legend-rule",
         "cap.target-model",
         "cap.trample",
         "cap.trigger-system"
@@ -537,13 +495,6 @@
         "cap.multi-target"
       ],
       "note": "Needs absent capabilities. Artifact-or-enchantment exile is not a fixed kind and may hit an artifact or Background commander; a second target is allowed only when cast in a main phase."
-    },
-    {
-      "oracleId": "31f15274-301b-47c5-ba19-0ced04520878",
-      "name": "Wayfarer's Bauble",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Mana, tap, and sacrifice-self costs that search for a basic land entering tapped, as for Farseek."
     },
     {
       "oracleId": "324824cb-f938-401c-b9b5-d8908b431ef0",
@@ -598,7 +549,6 @@
         "cap.commander-zone-choice-any-cause",
         "cap.edicts",
         "cap.general-activated-abilities",
-        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.player-group-scopes",
         "cap.trigger-system"
@@ -613,13 +563,6 @@
         "cap.life-gain-and-loss-effects"
       ],
       "note": "Needs absent capabilities. Tapped dual land whose own entry trigger gains life, an effect beyond today's entry trigger shapes."
-    },
-    {
-      "oracleId": "361f534b-39d1-4421-b5a8-d3813c62f86d",
-      "name": "Rakdos Guildgate",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Enters-tapped land with a two-color choice."
     },
     {
       "oracleId": "363b0504-27bf-40df-96ec-9e3cb1e47588",
@@ -648,7 +591,6 @@
       "requires": [
         "cap.commander-zone-choice-any-cause",
         "cap.edicts",
-        "cap.legend-rule",
         "cap.library-manipulation",
         "cap.life-gain-and-loss-effects",
         "cap.phase-and-step-triggers",
@@ -703,8 +645,7 @@
       "requires": [
         "cap.computed-amounts",
         "cap.counters",
-        "cap.leaves-battlefield-triggers",
-        "cap.legend-rule"
+        "cap.leaves-battlefield-triggers"
       ],
       "note": "Needs absent capabilities. Enters with counters on today's entry path. The trigger listens for your creatures dying or going to the command zone and looks back at their +1/+1 counters to move that many to a target creature. Partner lets it share the command zone with another partner; it is inert in a deck where it is not a commander. Reconciled: Partner matters only when the card is a commander; here it is in the 99."
     },
@@ -730,7 +671,6 @@
         "cap.counters",
         "cap.first-and-double-strike",
         "cap.haste",
-        "cap.legend-rule",
         "cap.tokens",
         "cap.trigger-system"
       ],
@@ -749,18 +689,10 @@
       "supported": false,
       "requires": [
         "cap.hexproof-and-ward",
-        "cap.legend-rule",
         "cap.restrictions",
         "cap.until-end-of-turn-effects"
       ],
       "note": "Needs absent capabilities. Ward 2. Own entry plus noncreature cast trigger gives a target creature +1/+0 and makes it unblockable for the turn; the can't-be-blocked part is an evasion restriction carried for the turn."
-    },
-    {
-      "oracleId": "458d2b12-f578-4392-98d3-c3bc83f316c4",
-      "name": "Port Town",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Reveal-or-tapped land, which today's enters-tapped choices cover."
     },
     {
       "oracleId": "46db3dc2-9eb1-4be3-96f9-0013119fcd97",
@@ -781,18 +713,10 @@
         "cap.ability-granting",
         "cap.first-and-double-strike",
         "cap.general-cost-reduction",
-        "cap.legend-rule",
         "cap.trigger-system",
         "cap.until-end-of-turn-effects"
       ],
       "note": "Needs absent capabilities. Prowess is a cast trigger with a pump until end of turn; noncreature spells cost less; double strike is granted to itself while you have cast two noncreature spells this turn, counted as part of the static check."
-    },
-    {
-      "oracleId": "4869a530-757f-4364-8d8e-4dc8001f433c",
-      "name": "Darkwater Catacombs",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. A filter land: a mana ability with a generic mana cost that adds two fixed colors."
     },
     {
       "oracleId": "4aae7102-301a-429d-b169-4f462384d55d",
@@ -800,7 +724,6 @@
       "supported": false,
       "requires": [
         "cap.counters",
-        "cap.legend-rule",
         "cap.trigger-system"
       ],
       "note": "Needs absent capabilities. Listens for opponents casting spells. Generic Partner is already accepted by deck validation."
@@ -812,7 +735,6 @@
       "requires": [
         "cap.first-and-double-strike",
         "cap.general-cost-reduction",
-        "cap.legend-rule",
         "cap.pending-decisions",
         "cap.tutor-to-hand"
       ],
@@ -900,19 +822,11 @@
       "note": "Needs absent capabilities. Choose one; mass destroy scoped by a creature subtype or its absence; a commander may be destroyed."
     },
     {
-      "oracleId": "544dbabd-cbfc-40da-a5ba-2fea9cddb453",
-      "name": "Sandsteppe Citadel",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Tri-land entering tapped."
-    },
-    {
       "oracleId": "546a217a-ac24-4fc0-97a8-424cfe1aafc0",
       "name": "Krile Baldesion",
       "supported": false,
       "requires": [
         "cap.graveyard-recursion",
-        "cap.legend-rule",
         "cap.lifelink",
         "cap.trigger-system"
       ],
@@ -962,18 +876,10 @@
         "cap.first-and-double-strike",
         "cap.general-activated-abilities",
         "cap.general-cost-reduction",
-        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.lifelink"
       ],
       "note": "Needs absent capabilities. Self cost reduction counted from life gained this turn; that turn record of life changes is placed with the life capability, as for Y'shtola; a life-cost ability adds counters, limited to your turn and once each turn."
-    },
-    {
-      "oracleId": "57b37df5-fee4-4720-931f-f0cb0a8b338c",
-      "name": "Orzhov Guildgate",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Enters-tapped land with a two-color choice."
     },
     {
       "oracleId": "57e4a1c0-4218-4a07-88e7-d6083884c2b6",
@@ -1082,8 +988,7 @@
       "supported": false,
       "requires": [
         "cap.general-sweepers",
-        "cap.leaves-battlefield-triggers",
-        "cap.legend-rule"
+        "cap.leaves-battlefield-triggers"
       ],
       "note": "Needs absent capabilities. Own dies trigger with fixed damage to each creature without flying, a sweeper scope beyond today's form; deaths are by lethal damage, which the present zone choice covers."
     },
@@ -1156,7 +1061,6 @@
       "requires": [
         "cap.cast-during-resolution",
         "cap.general-cost-reduction",
-        "cap.legend-rule",
         "cap.play-from-graveyard",
         "cap.target-model",
         "cap.trigger-system"
@@ -1178,7 +1082,6 @@
       "name": "Hermes, Overseer of Elpis",
       "supported": false,
       "requires": [
-        "cap.legend-rule",
         "cap.library-manipulation",
         "cap.tokens",
         "cap.trigger-system"
@@ -1200,7 +1103,6 @@
       "supported": false,
       "requires": [
         "cap.general-activated-abilities",
-        "cap.legend-rule",
         "cap.until-end-of-turn-effects",
         "cap.x-costs"
       ],
@@ -1255,7 +1157,6 @@
       "supported": false,
       "requires": [
         "cap.leaves-battlefield-triggers",
-        "cap.legend-rule",
         "cap.play-from-graveyard",
         "cap.split-and-adventure-cards",
         "cap.static-anthems",
@@ -1294,7 +1195,6 @@
       "name": "Tataru Taru",
       "supported": false,
       "requires": [
-        "cap.legend-rule",
         "cap.sacrifice-self-mana-cost",
         "cap.tokens",
         "cap.trigger-system"
@@ -1328,17 +1228,9 @@
       "supported": false,
       "requires": [
         "cap.counters",
-        "cap.legend-rule",
         "cap.trigger-system"
       ],
       "note": "Needs absent capabilities. Dragon attack trigger; bolster picks a least-toughness creature on resolution, a choice inside the trigger system's pending decisions."
-    },
-    {
-      "oracleId": "73c423b7-cab8-4e69-8070-9edbf96a6c2c",
-      "name": "Boros Guildgate",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Enters-tapped land with a two-color choice."
     },
     {
       "oracleId": "7465d02f-3eee-483c-8de3-404381aa21eb",
@@ -1353,13 +1245,6 @@
         "cap.type-changing"
       ],
       "note": "Needs absent capabilities. Job select makes a token and attaches to it; the stat and lifelink boost use the attachment modifier path; the equipped creature gains a non-keyword anthem ability over your other commanders and a creature subtype."
-    },
-    {
-      "oracleId": "76f335d0-7f71-4b1a-b60d-73de954cbe2c",
-      "name": "Skycloud Expanse",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Filter land: a tap ability with a mana cost that adds two fixed colors."
     },
     {
       "oracleId": "77d5f298-06b4-49d1-9b33-f1f176665ba2",
@@ -1406,7 +1291,6 @@
         "cap.face-down-exile",
         "cap.general-activated-abilities",
         "cap.general-cost-reduction",
-        "cap.legend-rule",
         "cap.library-manipulation",
         "cap.life-gain-and-loss-effects",
         "cap.play-from-exile",
@@ -1425,20 +1309,6 @@
         "cap.tokens"
       ],
       "note": "Needs absent capabilities. Entry and activated token makers; sacrificing a Bat is a cost on another permanent; no D2 capability owns regeneration shields, so cap.regeneration is proposed."
-    },
-    {
-      "oracleId": "84de4fec-2f38-4293-93d3-b3882c5aac14",
-      "name": "Ambition's Cost",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Fixed draw with the controller's fixed life loss."
-    },
-    {
-      "oracleId": "857febd9-cdd7-4f8e-a852-d88084b0cfbc",
-      "name": "Underground River",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Painland: colorless mana, or colored mana with self-damage."
     },
     {
       "oracleId": "86529f12-6f0f-4b0d-96f1-785474f6763a",
@@ -1489,7 +1359,6 @@
       "supported": false,
       "requires": [
         "cap.general-activated-abilities",
-        "cap.legend-rule",
         "cap.trigger-system"
       ],
       "note": "Needs absent capabilities. Listens for its own damage to a player with an optional draw; the ping to any target is beyond today's simple ability effects."
@@ -1538,13 +1407,6 @@
       "note": "Needs absent capabilities. Same shape as Rakdos Carnarium."
     },
     {
-      "oracleId": "90bccf66-58ec-445d-ac96-c6013054a1b4",
-      "name": "Stone Quarry",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Tapped dual land."
-    },
-    {
       "oracleId": "920445ab-0ac2-4de7-bc1c-f5e58eb4424c",
       "name": "Sangromancer",
       "supported": false,
@@ -1586,19 +1448,11 @@
       "note": "Needs absent capabilities. Multikicker is an additional cost paid any number of times; the own entry trigger makes a target opponent, a fixed kind, discard a number counted from the kicks."
     },
     {
-      "oracleId": "941b0dd1-0df2-48ee-8829-615e9c3177a7",
-      "name": "Forsaken Sanctuary",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Enters-tapped land with a two-color choice."
-    },
-    {
       "oracleId": "9518ffbc-bb3d-4f48-a900-f5bad8302a87",
       "name": "Intet, the Dreamer",
       "supported": false,
       "requires": [
         "cap.alternative-and-additional-costs",
-        "cap.legend-rule",
         "cap.play-from-exile",
         "cap.resolution-payments",
         "cap.trigger-system"
@@ -1760,7 +1614,6 @@
       "name": "Ikra Shidiqi, the Usurper",
       "supported": false,
       "requires": [
-        "cap.legend-rule",
         "cap.life-gain-and-loss-effects",
         "cap.menace",
         "cap.trigger-system"
@@ -1787,13 +1640,6 @@
       "note": "Needs absent capabilities. Hybrid cost; token copy of any creature; retrace casts from the graveyard with an additional land-discard cost."
     },
     {
-      "oracleId": "a3292406-3f49-42d6-a547-e43dd5797f84",
-      "name": "Savage Lands",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Tri-land entering tapped."
-    },
-    {
       "oracleId": "a5ec7ccd-d1fe-4ca6-b019-d4616c233771",
       "name": "Bloodsworn Steward",
       "supported": false,
@@ -1817,13 +1663,6 @@
       "note": "Needs absent capabilities. Flash. Own entry trigger casts a targeted instant card from your graveyard free while resolving; the graveyard card target is outside the fixed kinds, and the exile-instead clause is the stated exile of a graveyard cast."
     },
     {
-      "oracleId": "a75445d3-1303-4bb5-89ad-26ea93fecd48",
-      "name": "Evolving Wilds",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Tap and sacrifice-self search for a basic land entering tapped."
-    },
-    {
       "oracleId": "a85197ab-dc94-4b72-9716-8dbdbbe90ff8",
       "name": "Butcher of Malakir",
       "supported": false,
@@ -1840,7 +1679,6 @@
       "supported": false,
       "requires": [
         "cap.counters",
-        "cap.legend-rule",
         "cap.menace",
         "cap.trigger-system",
         "cap.until-end-of-turn-effects"
@@ -2010,21 +1848,11 @@
       "note": "Needs absent capabilities. Job select makes a token and attaches; end-step counters counted from players who lost life this turn, which needs recorded life-loss events; the boost is counted from its counters; adds a creature subtype."
     },
     {
-      "oracleId": "b166b670-febc-4821-855e-f8d465644c03",
-      "name": "Worn Powerstone",
-      "supported": false,
-      "requires": [
-        "cap.enters-tapped-permanents"
-      ],
-      "note": "Needs absent capabilities. Today's enters-tapped path applies to lands only."
-    },
-    {
       "oracleId": "b26c91d9-87de-45f7-a24c-bbe0cef3a35c",
       "name": "Silumgar, the Drifting Death",
       "supported": false,
       "requires": [
         "cap.hexproof-and-ward",
-        "cap.legend-rule",
         "cap.until-end-of-turn-effects"
       ],
       "note": "Needs absent capabilities. Dragon attack trigger with a mass shrink until end of turn over the defending player's creatures; the trigger system is inside hexproof-and-ward's prerequisites; zero-toughness deaths use the present choice."
@@ -2055,7 +1883,6 @@
       "requires": [
         "cap.copying",
         "cap.general-activated-abilities",
-        "cap.legend-rule",
         "cap.tutor-to-hand"
       ],
       "note": "Needs absent capabilities. Searching for a Dragon permanent card into the graveyard is a destination variant of the tutor record; becoming a copy of it until end of turn is a copy effect with a duration."
@@ -2159,7 +1986,6 @@
       "supported": false,
       "requires": [
         "cap.first-and-double-strike",
-        "cap.legend-rule",
         "cap.trample",
         "cap.trigger-system",
         "cap.until-end-of-turn-effects"
@@ -2173,17 +1999,9 @@
       "requires": [
         "cap.general-activated-abilities",
         "cap.graveyard-recursion",
-        "cap.legend-rule",
         "cap.until-end-of-turn-effects"
       ],
       "note": "Needs absent capabilities. Its own entry trigger returns a targeted Dragon permanent card from graveyard to battlefield; the activated pump gives each Dragon creature +1/+1 for the turn."
-    },
-    {
-      "oracleId": "c27b771d-b5ec-459a-a101-f078cb8d0184",
-      "name": "Contaminated Aquifer",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Tapped dual land with basic land types."
     },
     {
       "oracleId": "c288f184-0beb-4cc9-9b0a-5f3c4b9e70d7",
@@ -2195,7 +2013,6 @@
         "cap.deathtouch",
         "cap.graveyard-recursion",
         "cap.leaves-battlefield-triggers",
-        "cap.legend-rule",
         "cap.type-changing"
       ],
       "note": "Needs absent capabilities. Aura sets the creature's color, Dragon type, and base power and toughness in their layers; deathtouch uses the attachment path; static goad is an attack requirement; it goes back to hand when it dies off the battlefield."
@@ -2319,7 +2136,6 @@
       "name": "Alphinaud Leveilleur",
       "supported": false,
       "requires": [
-        "cap.legend-rule",
         "cap.trigger-system",
         "cap.tutor-to-hand"
       ],
@@ -2340,18 +2156,10 @@
       "supported": false,
       "requires": [
         "cap.graveyard-recursion",
-        "cap.legend-rule",
         "cap.resolution-payments",
         "cap.trigger-system"
       ],
       "note": "Needs absent capabilities. Combat-damage trigger with an optional mana payment on resolution; returns a targeted creature card from any graveyard under your control."
-    },
-    {
-      "oracleId": "d473b507-8c33-4118-bc10-b0a268776074",
-      "name": "Choked Estuary",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Reveal-or-enter-tapped land with a two-color choice."
     },
     {
       "oracleId": "d4f28a4b-d821-4132-bdec-4c528318f8e2",
@@ -2427,7 +2235,6 @@
       "requires": [
         "cap.ability-granting",
         "cap.flash-and-timing-permissions",
-        "cap.legend-rule",
         "cap.target-model",
         "cap.trigger-system",
         "cap.until-end-of-turn-effects"
@@ -2475,17 +2282,9 @@
         "cap.ability-granting",
         "cap.cant-be-countered",
         "cap.cast-during-resolution",
-        "cap.delayed-triggers",
-        "cap.legend-rule"
+        "cap.delayed-triggers"
       ],
       "note": "Needs absent capabilities. Makes listed spells uncounterable; a cast trigger with an intervening attacked-this-turn condition grants rebound to a spell on the stack; rebound's free cast from exile is a delayed trigger, as for Transpose."
-    },
-    {
-      "oracleId": "e4cf6c2f-0f1e-4980-9ef9-e4eabcae42a9",
-      "name": "Frontier Bivouac",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Enters-tapped land with a three-color choice."
     },
     {
       "oracleId": "e579a72f-4933-40fe-9e57-96f8d65370bc",
@@ -2495,20 +2294,10 @@
         "cap.commander-zone-choice-any-cause",
         "cap.counters",
         "cap.general-activated-abilities",
-        "cap.legend-rule",
         "cap.sacrifice-outlets",
         "cap.tokens"
       ],
       "note": "Needs absent capabilities. Enters with counters; one ability removes a counter from any creature you control as a cost and makes a token; the other sacrifices a creature, possibly a commander, to put a counter on a target."
-    },
-    {
-      "oracleId": "e6415ffb-8b7a-41c3-bedf-0d4112b7b795",
-      "name": "Sunken Ruins",
-      "supported": false,
-      "requires": [
-        "cap.mana-cost-symbols"
-      ],
-      "note": "Needs absent capabilities. Filter land with a hybrid symbol in its activation cost; the chosen two-mana outputs exist today."
     },
     {
       "oracleId": "eac94269-4baa-4b8e-a0fd-d6b227d1cde3",
@@ -2600,20 +2389,12 @@
       "note": "Needs absent capabilities. Chosen creature type filters the counter target among creatures you control; creatures with the counter gain indestructible."
     },
     {
-      "oracleId": "f155a05f-9f5e-4875-a407-103b85ce30ee",
-      "name": "Cinder Barrens",
-      "supported": false,
-      "requires": [],
-      "note": "Authoring only: every listed capability is present. Tapped dual land."
-    },
-    {
       "oracleId": "f1ae1dcd-76cd-4714-9df2-1ab0ebd2ca41",
       "name": "Crosis, the Purger",
       "supported": false,
       "requires": [
         "cap.characteristic-model",
         "cap.discard-effects",
-        "cap.legend-rule",
         "cap.resolution-payments",
         "cap.trigger-system"
       ],
@@ -2645,7 +2426,6 @@
       "requires": [
         "cap.computed-amounts",
         "cap.counters",
-        "cap.legend-rule",
         "cap.lifelink",
         "cap.resolution-payments",
         "cap.tokens",
@@ -2675,7 +2455,6 @@
         "cap.commander-zone-replacement",
         "cap.delayed-triggers",
         "cap.haste",
-        "cap.legend-rule",
         "cap.until-end-of-turn-effects"
       ],
       "note": "Needs absent capabilities. Dragon attack trigger pumps your creatures until end of turn; dash is an alternative cost that grants haste while it stays and returns it to hand by a delayed end-step trigger, which is a bounce, and a returned commander needs the hand replacement."

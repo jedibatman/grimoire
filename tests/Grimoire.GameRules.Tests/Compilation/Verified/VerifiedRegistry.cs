@@ -12,9 +12,9 @@ internal sealed record VerifiedCase(string Name, ImmutableArray<string> TextDige
 
 /// <summary>
 /// The Verified registry, by card name: a case for each of the 48 walk-fixture cards. It runs as
-/// xUnit tests in slice C; the manifest builder starts recording the <c>verified</c> tier with
-/// manifest v2 (design Decision 8). A grammar change that alters a card's tree or records fails its
-/// case until the case and its pins change in the same change.
+/// xUnit tests and inside the manifest builder, which records a covered card with a passing case as
+/// <c>verified</c> in both manifests (design Decision 8). A grammar change that alters a card's tree
+/// or records fails its case until the case and its pins change in the same change.
 /// </summary>
 internal static class VerifiedRegistry
 {

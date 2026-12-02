@@ -69,7 +69,7 @@ public sealed class CommanderReadinessValidationTests
     }
 
     [Fact]
-    public void AuthoredCapabilitiesDecideUnsupportedWarnings()
+    public void CompiledGrantsDecideUnsupportedWarnings()
     {
         var report = KefnetDeck().Validate(commanderReady: true);
 
@@ -80,9 +80,11 @@ public sealed class CommanderReadinessValidationTests
         var kefnet = Assert.Single(unsupported);
         Assert.Equal(IdOf(Kefnet), kefnet.OracleCardId);
         Assert.Equal("Kefnet the Mindful is not supported by the current capability bundle.", kefnet.Message);
-        Assert.Equal([CapabilityUnsupportedReasons.CapabilityNotAuthored], kefnet.Reasons!);
-        Assert.Equal("initial-capabilities-v1", report.Facts.CapabilityBundleVersion);
-        Assert.Equal(DeckCommanderValidator.CapabilityBundleVersion, report.Facts.CapabilityBundleVersion);
+        Assert.Equal([CapabilityUnsupportedReasons.CapabilityNotCovered], kefnet.Reasons!);
+        Assert.Matches("^capabilities-[0-9a-f]{64}$", report.Facts.CapabilityBundleVersion);
+        Assert.Equal(
+            CapabilitySupport.Build([Kefnet, Island, SolRing, Counterspell], CommanderDeckDraft.At).Version,
+            report.Facts.CapabilityBundleVersion);
         Assert.True(report.Facts.CatalogReady);
         Assert.DoesNotContain(Codes.CatalogReadinessUnverified, CodesOf(report.Warnings));
         Assert.Equal(DeckCommanderValidationStatus.Valid, report.Status);

@@ -89,6 +89,35 @@
       }
     },
     {
+      "source": "c9722086-23e8-43dc-8a8c-541ff6962318",
+      "name": "Enthusiastic Mechanaut",
+      "typeLine": "Artifact Creature — Goblin Artificer",
+      "text": "Artifact spells you cast cost {1} less to cast.",
+      "expected": {
+        "node": {
+          "rule": "static.cost-reduction",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 47
+          },
+          "slots": [],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "cost_reduction",
+              "scope": "controller_artifact_spells",
+              "generic": 1
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
       "source": "28045b32-4c1a-40e5-a15d-524d0f8fe6ec",
       "name": "Archmage of Runes",
       "typeLine": "Creature — Giant Wizard",

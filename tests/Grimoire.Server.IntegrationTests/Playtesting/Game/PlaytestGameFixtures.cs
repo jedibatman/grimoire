@@ -2,11 +2,12 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json;
 using Grimoire.GameRules.Canonical;
-using Grimoire.GameRules.Capabilities;
 using Grimoire.GameRules.Engine;
 using Grimoire.GameRules.Snapshots;
+using Grimoire.Server.Features.Decks.Contracts;
 using Grimoire.Server.Features.Playtesting.Internal.Adapter;
 using Grimoire.Server.Features.Playtesting.Internal.Game;
+using Grimoire.Server.IntegrationTests.Catalog.Support;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.Server.IntegrationTests.Playtesting.Game;
@@ -14,8 +15,9 @@ namespace Grimoire.Server.IntegrationTests.Playtesting.Game;
 /// <summary>
 /// The curated walk fixtures under <c>tests/Fixtures/playtest/walks</c>, built into tables
 /// straight from rules library calls: card facts normalized by <see cref="CardSnapshotNormalizer"/>,
-/// a capability bundle from <see cref="CapabilityBundle.Build"/>, a catalog manifest, and four
-/// Commander seats. The fixture commanders are plain two-color creatures, so the table exercises
+/// a capability bundle compiled through <see cref="ICardCapabilitySupport.Build"/> against the walk
+/// fixture support manifest (<c>rules_support_manifest.jsonl</c> beside the cards), a catalog
+/// manifest, and four Commander seats. The fixture commanders are plain two-color creatures, so the table exercises
 /// commander casting without any readiness rule; tables here never pass through readiness.
 /// </summary>
 internal static class PlaytestGameFixtures
@@ -170,7 +172,8 @@ internal static class PlaytestGameFixtures
                 Version = PlaytestTableVersions.Catalog,
                 CardsByOracleId = snapshots.ToImmutableSortedDictionary(static snapshot => snapshot.OracleCardId, static snapshot => snapshot, StringComparer.Ordinal),
             },
-            Capabilities = CapabilityBundle.Build(snapshots, PlaytestTableVersions.Capabilities, includeInitialCapabilities: true, builtAt: DateTimeOffset.UnixEpoch),
+            Capabilities = TestSupportManifests.Support(TestSupportManifests.WalkFixture())
+                .Build([.. Cards.Select(static card => Facts(card))], DateTimeOffset.UnixEpoch),
         };
     }
 

@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Capabilities;
-using Grimoire.GameRules.Capabilities.Providers;
 using Grimoire.GameRules.Compilation;
 using Grimoire.GameRules.Snapshots;
+using Grimoire.GameRules.Tests.Capabilities;
 
 namespace Grimoire.GameRules.Tests.Compilation;
 
@@ -82,7 +82,8 @@ public sealed class OracleCardChecksTests
     }
 
     [Theory]
-    [InlineData("Legendary Creature — Bear", "{1}{G}", "2", "2", "supertype:Legendary", "cap.legend-rule")]
+    [InlineData("Legendary Sorcery", "{1}{R}", null, null, "supertype:Legendary", null)]
+    [InlineData("Legendary Instant", "{U}", null, null, "supertype:Legendary", null)]
     [InlineData("Artifact — Equipment", "{1}", null, null, "subtype:Equipment", "cap.equipment")]
     [InlineData("Artifact — Vehicle", "{1}", null, null, "subtype:Vehicle", null)]
     [InlineData("Artifact — Fortification", "{1}", null, null, "subtype:Fortification", null)]
@@ -153,10 +154,10 @@ public sealed class OracleCardChecksTests
 
         Assert.Equal(CompilationOutcome.Complete, dual.Outcome);
         Assert.Equal([OracleGrammar.LandCard, OracleGrammar.LandTypeMana], dual.Rules.Select(static rule => rule.Rule));
-        Assert.Equal(Encoded<CapabilityAbility>([ProviderSupport.TapFor(ProviderSupport.ChoiceOf("W", "U"))]), Encoded(dual.Capability!.Abilities));
-        Assert.Equal(Encoded<CapabilityAbility>([ProviderSupport.TapFor(ProviderSupport.Mana("G"))]), Encoded(forest.Capability!.Abilities));
+        Assert.Equal(Encoded<CapabilityAbility>([CapabilityTestSupport.TapFor(CapabilityTestSupport.ChoiceOf("W", "U"))]), Encoded(dual.Capability!.Abilities));
+        Assert.Equal(Encoded<CapabilityAbility>([CapabilityTestSupport.TapFor(CapabilityTestSupport.Mana("G"))]), Encoded(forest.Capability!.Abilities));
         Assert.Equal(
-            Encoded<CapabilityAbility>([ProviderSupport.TapFor(ProviderSupport.ChoiceOf("W", "U")), ProviderSupport.TapFor(ProviderSupport.Mana("C"))]),
+            Encoded<CapabilityAbility>([CapabilityTestSupport.TapFor(CapabilityTestSupport.ChoiceOf("W", "U")), CapabilityTestSupport.TapFor(CapabilityTestSupport.Mana("C"))]),
             Encoded(printed.Capability!.Abilities));
     }
 
@@ -278,7 +279,51 @@ public sealed class OracleCardChecksTests
         var forest = OracleCompiler.Compile(Card("Forest", "Basic Land — Forest", "({T}: Add {G}.)") with { PayloadManaCost = "" });
 
         Assert.Equal(CompilationOutcome.Complete, aura.Outcome);
+        Assert.Contains(aura.Rules, static rule => rule.Rule == OracleGrammar.LegendaryPermanent);
         Assert.Equal(CompilationOutcome.Complete, forest.Outcome);
+    }
+
+    [Theory]
+    [InlineData("Legendary Creature — Dog", "{W}", "2", "2")]
+    [InlineData("Legendary Artifact", "{5}", null, null)]
+    [InlineData("Legendary Enchantment Creature — God", "{3}{B}", "4", "5")]
+    [InlineData("Legendary Land", "", null, null)]
+    public void ALegendaryPermanentWithNoOtherTextCompilesCompleteThroughTheLegendaryPermanentRule(string typeLine, string manaCost, string? power, string? toughness)
+    {
+        var card = OracleCompiler.Compile(Card("Test Legend", typeLine, "") with { PayloadManaCost = manaCost, Power = power, Toughness = toughness });
+
+        Assert.Equal(CompilationOutcome.Complete, card.Outcome);
+        var applied = Assert.Single(card.Rules, static rule => rule.Rule == OracleGrammar.LegendaryPermanent);
+        Assert.Empty(applied.Abilities);
+        Assert.Empty(applied.Effects);
+        Assert.DoesNotContain(card.Reasons, static reason => reason.Detail == OracleGrammar.LegendaryDetail);
+        Assert.Equal(["Legendary"], card.Capability!.Supertypes);
+    }
+
+    [Theory]
+    [InlineData("Legendary Planeswalker — Jace", "{1}{U}", "card_type:Planeswalker")]
+    [InlineData("Legendary Battle — Siege", "{1}{R}", "card_type:Battle")]
+    public void TheLegendaryPermanentRuleClaimsTheSupertypeOfAPermanentAnotherBlockerHolds(string typeLine, string manaCost, string blocker)
+    {
+        var card = OracleCompiler.Compile(Card("Test Legend", typeLine, "") with { PayloadManaCost = manaCost });
+
+        Assert.Equal(CompilationOutcome.Partial, card.Outcome);
+        Assert.Contains(card.Rules, static rule => rule.Rule == OracleGrammar.LegendaryPermanent);
+        Assert.Contains(card.Reasons, reason => reason.Detail == blocker);
+        Assert.DoesNotContain(card.Reasons, static reason => reason.Detail == OracleGrammar.LegendaryDetail);
+    }
+
+    [Fact]
+    public void ALegendarySorceryStaysBlockedAndANonlegendaryCreatureIsNotClaimed()
+    {
+        var sorcery = OracleCompiler.Compile(Card("Test Sorcery", "Legendary Sorcery", "Draw a card.") with { PayloadManaCost = "{1}{U}" });
+        var bear = OracleCompiler.Compile(Card("Test Bear", "Creature — Bear", "") with { PayloadManaCost = "{1}{G}", Power = "2", Toughness = "2" });
+
+        Assert.NotEqual(CompilationOutcome.Complete, sorcery.Outcome);
+        Assert.Contains(new CompilationReason(CompilationReasons.CharacteristicNotModeled, 0, null, null, OracleGrammar.LegendaryDetail), sorcery.Reasons);
+        Assert.DoesNotContain(sorcery.Rules, static rule => rule.Rule == OracleGrammar.LegendaryPermanent);
+        Assert.Equal(CompilationOutcome.Complete, bear.Outcome);
+        Assert.DoesNotContain(bear.Rules, static rule => rule.Rule == OracleGrammar.LegendaryPermanent);
     }
 
     [Fact]
@@ -309,7 +354,7 @@ public sealed class OracleCardChecksTests
     }
 
     [Fact]
-    public void RecordsFollowTheProvidersOrder()
+    public void RecordsListKeywordsFirstAndMergeKeywordModifiers()
     {
         var wall = OracleCompiler.Compile(Card("Test Wall", "Creature — Wall", "Defender\nReach\nWhen this creature enters, draw a card.", "Reach", "Defender"));
         var aura = OracleCompiler.Compile(Card(
@@ -351,7 +396,7 @@ public sealed class OracleCardChecksTests
         Assert.Empty(node.Abilities);
         Assert.Equal(CompilationOutcome.Complete, wastes.Outcome);
         Assert.Equal(
-            Encoded<CapabilityAbility>([ProviderSupport.TapFor(ProviderSupport.Mana("C"))]),
+            Encoded<CapabilityAbility>([CapabilityTestSupport.TapFor(CapabilityTestSupport.Mana("C"))]),
             Encoded(wastes.Capability!.Abilities));
         Assert.Equal(
             [
@@ -371,7 +416,21 @@ public sealed class OracleCardChecksTests
         var ritual = OracleCompiler.Compile(Card("Test Ritual", "Sorcery", "Add {R}{R}{R}."));
 
         Assert.Equal([OracleGrammar.CreatureStats, OracleGrammar.PermanentCard], bear.Rules.Select(static rule => rule.Rule));
-        Assert.Equal(Encoded<CardCapability>([ProviderSupport.Supported(CardSnapshotNormalizer.Normalize(Card("Test Bear", "Artifact Creature — Bear", "")), [], [new CreatureCharacteristicsEffect("2", "2")])]), Encoded<CardCapability>([bear.Capability!]));
+        var bearSnapshot = CardSnapshotNormalizer.Normalize(Card("Test Bear", "Artifact Creature — Bear", ""));
+        var expectedBear = new CardCapability
+        {
+            OracleCardId = bearSnapshot.OracleCardId,
+            Name = bearSnapshot.Name,
+            SupportStatus = SupportStatus.Supported,
+            TypeLine = bearSnapshot.TypeLine,
+            Supertypes = bearSnapshot.Supertypes,
+            CardTypes = bearSnapshot.CardTypes,
+            Subtypes = bearSnapshot.Subtypes,
+            ManaCosts = bearSnapshot.ManaCosts,
+            ColorIdentity = bearSnapshot.ColorIdentity,
+            Effects = [new CreatureCharacteristicsEffect("2", "2")],
+        };
+        Assert.Equal(Encoded<CardCapability>([expectedBear]), Encoded<CardCapability>([bear.Capability!]));
         Assert.Equal([OracleGrammar.SpellCard], bolt.Rules.Select(static rule => rule.Rule));
         Assert.Equal(CompilationOutcome.Complete, bolt.Outcome);
         Assert.Empty(ritual.Rules);

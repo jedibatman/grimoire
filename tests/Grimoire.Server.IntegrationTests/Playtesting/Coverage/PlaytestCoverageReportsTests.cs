@@ -7,6 +7,7 @@ using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Playtesting.Internal.Adapter;
 using Grimoire.Server.Features.Playtesting.Internal.Coverage;
 using Grimoire.Server.Features.Playtesting.Internal.Readiness;
+using Grimoire.Server.IntegrationTests.Catalog.Support;
 using static Grimoire.Server.IntegrationTests.Playtesting.Readiness.ReadinessInputsFixture;
 
 namespace Grimoire.Server.IntegrationTests.Playtesting.Coverage;
@@ -59,7 +60,7 @@ public sealed class PlaytestCoverageReportsTests
         Assert.Equal(Political.OracleCardId, card.OracleCardId);
         Assert.Equal(SupportStatus.Unsupported, card.SupportStatus);
         Assert.Equal(["Creature"], card.CardTypes);
-        Assert.Contains("capability_not_authored", card.Reasons);
+        Assert.Equal(["capability_not_assessed"], card.Reasons);
         var codes = card.Requirements.Select(static requirement => requirement.Code).ToList();
         Assert.All(PlaytestCoverageTestHost.PoliticalCodes, code => Assert.Contains(code, codes));
 
@@ -121,7 +122,7 @@ public sealed class PlaytestCoverageReportsTests
 
         var versions = root.GetProperty("versions");
         Assert.Equal(
-            (Ruleset.RulesVersion, table.Bundle.Banlist!.Version, PlaytestTableVersions.Catalog, PlaytestTableVersions.Capabilities, PlaytestTableVersions.AiPolicy),
+            (Ruleset.RulesVersion, table.Bundle.Banlist!.Version, PlaytestTableVersions.Catalog, table.Bundle.Capabilities!.Version, PlaytestTableVersions.AiPolicy),
             (versions.GetProperty("ruleset").GetString(), versions.GetProperty("banlist").GetString(), versions.GetProperty("catalog").GetString(),
                 versions.GetProperty("capabilities").GetString(), versions.GetProperty("ai_policy").GetString()));
 
@@ -183,44 +184,52 @@ public sealed class PlaytestCoverageReportsTests
     [InlineData(500)]
     public void TheCatalogReportEqualsTheLibraryGroupingWhateverTheBatchSize(int batchSize)
     {
-        var adapter = new PlaytestAdapter();
-        var snapshots = FactsWithPolitical.Values
-            .Select(facts => CardSnapshotNormalizer.Normalize(adapter.MapFacts(facts)))
-            .OrderBy(static snapshot => snapshot.Name.ToLowerInvariant(), StringComparer.Ordinal)
-            .ThenBy(static snapshot => snapshot.OracleCardId, StringComparer.Ordinal)
+        // An in-memory manifest with a row for every card but the political commander, which is
+        // therefore not assessed.
+        var adapter = new PlaytestAdapter(CapabilitySupport);
+        var facts = FactsWithPolitical.Values
+            .Select(adapter.MapFacts)
+            .OrderBy(static card => card.Name.ToLowerInvariant(), StringComparer.Ordinal)
+            .ThenBy(static card => card.OracleCardId, StringComparer.Ordinal)
             .ToList();
-        var builder = new PlaytestCatalogCoverageBuilder(batchSize);
-        snapshots.ForEach(builder.Add);
+        var manifest = TestSupportManifests.Covering(facts.Where(static card => card.Name != PlaytestCoverageTestHost.PoliticalName));
+        var builder = new PlaytestCatalogCoverageBuilder(TestSupportManifests.Support(manifest), batchSize);
+        facts.ForEach(builder.Add);
 
         var coverage = builder.Build();
 
         // The expectation: one bundle over every card, then the library's grouping of the unsupported ones.
-        var bundle = CapabilityBundle.Build(snapshots, PlaytestTableVersions.Capabilities, includeInitialCapabilities: true, builtAt: DateTimeOffset.UnixEpoch);
-        var unsupported = snapshots
-            .Where(snapshot => bundle.CardsByOracleId[snapshot.OracleCardId].SupportStatus != SupportStatus.Supported)
-            .Select(snapshot => PlaytestCoverageReports.CatalogCard(snapshot, bundle.CardsByOracleId[snapshot.OracleCardId]))
+        var bundle = CapabilityBundle.Compile(facts, manifest.Manifest, DateTimeOffset.UnixEpoch);
+        var unsupported = facts
+            .Where(card => bundle.CardsByOracleId[card.OracleCardId].SupportStatus != SupportStatus.Supported)
+            .Select(card => PlaytestCoverageReports.CatalogCard(CardSnapshotNormalizer.Normalize(card), bundle.CardsByOracleId[card.OracleCardId]))
             .ToImmutableArray();
         var groups = CoverageGrouping.Group(unsupported);
 
-        Assert.Equal(snapshots.Count, coverage.CardCount);
-        Assert.Equal(snapshots.Count - unsupported.Length, coverage.SupportedCardCount);
+        Assert.Equal(facts.Count, coverage.CardCount);
+        Assert.Equal(facts.Count - unsupported.Length, coverage.SupportedCardCount);
         Assert.Equal(unsupported.Select(static card => card.OracleCardId), coverage.UnsupportedCards.Select(static card => card.OracleCardId));
         Assert.Equal(GroupShape(groups), GroupShape(coverage.RequirementGroups));
         Assert.Equal(
-            snapshots.GroupBy(snapshot => PlaytestCoverageReports.StatusToken(bundle.CardsByOracleId[snapshot.OracleCardId].SupportStatus))
+            facts.GroupBy(card => PlaytestCoverageReports.StatusToken(bundle.CardsByOracleId[card.OracleCardId].SupportStatus))
                 .OrderBy(static group => group.Key, StringComparer.Ordinal)
                 .Select(static group => KeyValuePair.Create(group.Key, (long)group.Count())),
             coverage.SupportStatusCounts);
         Assert.False(coverage.Complete);
         Assert.Contains(coverage.RequirementGroups, static group => group.Code == "political_choice" &&
             group.Cards.Single().Name == PlaytestCoverageTestHost.PoliticalName);
-        Assert.Equal(PlaytestTableVersions.Capabilities, coverage.CapabilityVersion);
+        var political = Assert.Single(coverage.UnsupportedCards, static card => card.Name == PlaytestCoverageTestHost.PoliticalName);
+        Assert.Equal([CapabilityUnsupportedReasons.CapabilityNotAssessed], political.Reasons);
+
+        // One version over every card, as the bundle over the same cards carries.
+        Assert.Matches("^capabilities-[0-9a-f]{64}$", coverage.CapabilityVersion);
+        Assert.Equal(bundle.Version, coverage.CapabilityVersion);
     }
 
     [Fact]
     public void AnEmptyCatalogIsCompleteAndItsJsonSaysSo()
     {
-        var coverage = new PlaytestCatalogCoverageBuilder().Build();
+        var coverage = new PlaytestCatalogCoverageBuilder(CapabilitySupport).Build();
 
         Assert.True(coverage.Complete);
         using var json = JsonDocument.Parse(PlaytestCoverageOutput.Json(coverage));

@@ -24,8 +24,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/backend/Grimoire.Server/Grimoire.Server.csproj" />
     <!--
-      Test-only: GameRulesReferenceBoundaryTests loads the pure rules library beside the server.
-      Grimoire.Server itself does not reference it.
+      GameRulesReferenceBoundaryTests loads the pure rules library beside the server, and its
+      probes reference library types directly.
     -->
     <ProjectReference Include="../../src/backend/Grimoire.GameRules/Grimoire.GameRules.csproj" />
   </ItemGroup>

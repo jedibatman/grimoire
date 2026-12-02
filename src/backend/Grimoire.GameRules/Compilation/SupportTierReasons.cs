@@ -7,7 +7,7 @@ namespace Grimoire.GameRules.Compilation;
 /// The closed set of tier reasons: why a compiled card's support tier is <c>not_supported</c>, and
 /// <c>verified_pin_mismatch</c>, the one reason a <c>covered</c> card can carry.
 /// </summary>
-internal static class SupportTierReasons
+public static class SupportTierReasons
 {
     /// <summary>The card's compilation outcome is not Complete.</summary>
     public const string NotComplete = "not_complete";

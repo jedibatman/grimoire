@@ -37,6 +37,12 @@ public static partial class RulesEngine
             return CommanderZoneActions(game, playerId);
         }
 
+        // Then the legend rule's choice of which permanent to keep (rule 704.5j).
+        if (game.LegendRuleChoicePending)
+        {
+            return LegendRuleActions(game, playerId);
+        }
+
         var combat = CombatDeclarationActions(game, playerId);
         if (!combat.IsEmpty)
         {

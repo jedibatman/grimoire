@@ -32,7 +32,7 @@ public sealed class FoundationRecordTests
     public void ContractNamesTheHashEngineShuffleAndSchemaVersions()
     {
         Assert.Equal("canonical-json-sha256-v1", RulesContract.HashFormat);
-        Assert.Equal("rules-engine-3", RulesContract.EngineVersion);
+        Assert.Equal("rules-engine-4", RulesContract.EngineVersion);
         Assert.Equal("sha256-rank-v1", RulesContract.ShuffleAlgorithm);
         Assert.Equal("capability-schema-1", RulesContract.CapabilitySchemaVersion);
     }

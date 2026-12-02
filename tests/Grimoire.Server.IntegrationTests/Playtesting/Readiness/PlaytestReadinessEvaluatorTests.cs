@@ -61,7 +61,8 @@ public sealed class PlaytestReadinessEvaluatorTests
         Assert.Equal(("completed", "explicit-rules-v1"), (facts.RulesetStatus, facts.RulesetVersion));
         Assert.Equal((SnapshotId, "completed", 0), (facts.BanlistSnapshotId!.Value, facts.BanlistStatus, facts.BanlistUnresolvedEntryCount));
         Assert.True(facts.CatalogReady);
-        Assert.Equal(PlaytestTableVersions.Capabilities, facts.CapabilityBundleVersion);
+        Assert.Equal(prepared.Table.Bundle.Capabilities!.Version, facts.CapabilityBundleVersion);
+        Assert.Matches("^capabilities-[0-9a-f]{64}$", facts.CapabilityBundleVersion);
         Assert.Equal(0, facts.UnsupportedCardCount);
         Assert.Equal(Seed, prepared.Table.Seed);
 
@@ -152,8 +153,8 @@ public sealed class PlaytestReadinessEvaluatorTests
         Assert.Equal("Off Color has 2 Commander construction issues: color_identity_violation.", colors.Message);
         // A group keeps the validator's own issue order; the evaluator only groups by code.
         var issues = Items(Detail(colors, "issues")).Select(MapOf).ToList();
-        var adapter = new PlaytestAdapter();
-        var validated = new DeckCommanderValidator(TimeProvider.System).Validate(
+        var adapter = new PlaytestAdapter(CapabilitySupport);
+        var validated = new DeckCommanderValidator(TimeProvider.System, CapabilitySupport).Validate(
             offColor, [.. AllFacts.Values.Select(adapter.MapFacts)], null, commanderReady: true);
         Assert.Equal(
             validated.Errors
@@ -169,6 +170,26 @@ public sealed class PlaytestReadinessEvaluatorTests
             Assert.False(issue.Entries.ContainsKey("code"));
             Assert.False(issue.Entries.ContainsKey("message"));
         });
+    }
+
+    /// <summary>
+    /// On the real support contract a vanilla legendary commander is granted, since the library
+    /// models the legend rule, so a table of its decks is ready.
+    /// </summary>
+    [Fact]
+    public void OnTheRealSupportAVanillaLegendaryCommanderIsReady()
+    {
+        var (evaluator, _) = Evaluator(CapabilitySupport);
+
+        var prepared = evaluator.Evaluate(Inputs());
+
+        var capability = prepared.Table.Bundle.Capabilities!.CardsByOracleId[Bears.OracleCardId];
+        Assert.Equal(SupportStatus.Supported, capability.SupportStatus);
+        Assert.Empty(capability.UnsupportedReasons);
+        Assert.Equal(["Legendary"], capability.Supertypes);
+        Assert.True(prepared.Report.Ready);
+        Assert.All(prepared.Report.DeckResults, static result => Assert.Empty(result.Blockers));
+        Assert.Equal(0, prepared.Report.Facts.UnsupportedCardCount);
     }
 
     [Fact]
@@ -194,7 +215,7 @@ public sealed class PlaytestReadinessEvaluatorTests
             var card = MapOf(Assert.Single(Items(Detail(blocker, "cards"))));
             Assert.Equal("Unsupported Commander", Text(card.Entries["name"]));
             Assert.Equal(CardId(Unsupported).ToString("D"), Text(card.Entries["oracle_card_id"]));
-            Assert.Contains(CapabilityUnsupportedReasons.CapabilityNotAuthored, Items(card.Entries["reasons"]).Select(Text));
+            Assert.Equal([CapabilityUnsupportedReasons.CapabilityNotCovered], Items(card.Entries["reasons"]).Select(Text));
         });
         Assert.Equal(1, report.Facts.UnsupportedCardCount);
     }

@@ -16,7 +16,10 @@ internal sealed record FakeStoredState(string StateHash, int Turn) : IPlaytestSt
 
     public string AiPolicyVersion => "playtester-ai-policy-v2";
 
-    public string CapabilityVersion => "initial-capabilities-v1";
+    /// <summary>A well-formed capability bundle version: <c>capabilities-</c> and 64 lowercase hex digits.</summary>
+    public const string SampleCapabilityVersion = "capabilities-a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
+
+    public string CapabilityVersion => SampleCapabilityVersion;
 
     public static FakeStoredState At(string hash) => new(hash, 0);
 

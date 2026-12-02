@@ -61,6 +61,10 @@ public sealed class EngineTemplateCaseTests
     public void ACompiledLandIsPlayedAsTheTurnsLandPlay() => EngineTemplateCases.ACompiledLandIsPlayedAsTheTurnsLandPlay();
 
     [Fact]
+    [Rule("704.5j")]
+    public void ACompiledLegendaryPermanentKeepsOneOfTwoCopies() => EngineTemplateCases.ACompiledLegendaryPermanentKeepsOneOfTwoCopies();
+
+    [Fact]
     [Rule("605.1a")]
     [Rule("605.3b")]
     [Rule("106.4")]

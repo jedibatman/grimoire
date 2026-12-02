@@ -410,6 +410,108 @@
       }
     },
     {
+      "source": "32116127-cf96-4a1b-8896-a1ebc087b597",
+      "name": "Llanowar Wastes",
+      "typeLine": "Land",
+      "text": "{T}: Add {B} or {G}. This land deals 1 damage to you.",
+      "expected": {
+        "node": {
+          "rule": "activated.mana-self-damage",
+          "kind": "activated",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 53
+          },
+          "slots": [
+            {
+              "slot": "mana_output",
+              "printed": [
+                {
+                  "class": "symbol",
+                  "text": "{B}",
+                  "start": 9,
+                  "end": 12
+                },
+                {
+                  "class": "word",
+                  "text": "or",
+                  "start": 13,
+                  "end": 15
+                },
+                {
+                  "class": "symbol",
+                  "text": "{G}",
+                  "start": 16,
+                  "end": 19
+                }
+              ],
+              "values": [
+                "choice",
+                "B",
+                "G"
+              ]
+            },
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "This",
+                  "start": 21,
+                  "end": 25
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 26,
+                  "end": 30
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "choice",
+                  "amount": 1,
+                  "choices": [
+                    "B",
+                    "G"
+                  ],
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": [
+                {
+                  "type": "damage",
+                  "amount": 1,
+                  "target": null,
+                  "recipient": "controller"
+                }
+              ]
+            }
+          ],
+          "effects": [],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
       "source": "synthetic",
       "name": "Test Mire",
       "typeLine": "Land",

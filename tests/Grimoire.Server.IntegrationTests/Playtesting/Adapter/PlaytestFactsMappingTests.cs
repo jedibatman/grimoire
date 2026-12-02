@@ -17,7 +17,7 @@ public sealed class PlaytestFactsMappingTests
 {
     private const BindingFlags Members = BindingFlags.Public | BindingFlags.Instance;
 
-    private readonly PlaytestAdapter adapter = new();
+    private readonly PlaytestAdapter adapter = NewAdapter();
 
     [Theory]
     [InlineData(typeof(CatalogCardFacts), typeof(DeckCatalogCardFacts))]

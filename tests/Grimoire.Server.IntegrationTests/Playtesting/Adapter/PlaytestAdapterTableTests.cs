@@ -14,7 +14,7 @@ namespace Grimoire.Server.IntegrationTests.Playtesting.Adapter;
 /// </summary>
 public sealed class PlaytestAdapterTableTests
 {
-    private readonly PlaytestAdapter adapter = new();
+    private readonly PlaytestAdapter adapter = NewAdapter();
 
     [Fact]
     public void BuildsFourSeatsWithTheHumanDeckFirst()
@@ -214,12 +214,17 @@ public sealed class PlaytestAdapterTableTests
     }
 
     [Fact]
-    public void CapabilityBundleIsBuiltAtTheEpochWithInitialCapabilities()
+    public void CapabilityBundleIsCompiledAtTheEpochWithItsDigestVersion()
     {
         var table = adapter.Build(Input());
         var capabilities = table.Bundle.Capabilities!;
 
-        Assert.Equal("initial-capabilities-v1", capabilities.Version);
+        var expected = CapabilitySupport.Build([.. new[] { Commander, Island, SolRing }.Select(adapter.MapFacts)], DateTimeOffset.UnixEpoch);
+
+        // The version is the digest of the cards, the unsupported set, and the tiers.
+        Assert.Matches("^capabilities-[0-9a-f]{64}$", capabilities.Version);
+        Assert.Equal(expected.Version, capabilities.Version);
+        Assert.Equal(expected.UnsupportedCardIds, capabilities.UnsupportedCardIds);
         Assert.Equal(DateTimeOffset.UnixEpoch, capabilities.BuiltAt);
         Assert.Equal(table.Bundle.Catalog!.CardsByOracleId.Keys, capabilities.CardsByOracleId.Keys);
         Assert.Equal(SupportStatus.Supported, capabilities.CardsByOracleId[Island.OracleCardId].SupportStatus);
@@ -229,7 +234,7 @@ public sealed class PlaytestAdapterTableTests
     [Fact]
     public void RegistersOneAdapterInstance()
     {
-        using var provider = new ServiceCollection().AddPlaytestAdapter().BuildServiceProvider();
+        using var provider = new ServiceCollection().AddSingleton(CapabilitySupport).AddPlaytestAdapter().BuildServiceProvider();
 
         var first = provider.GetRequiredService<IPlaytestAdapter>();
 
@@ -252,7 +257,7 @@ public sealed class PlaytestAdapterTableTests
         Assert.Equal(HumanDeck.Id, table.Assignments[0].DeckId);
         Assert.Equal("synthetic-rules-v1", table.Bundle.Ruleset!.RulesVersion);
         Assert.Equal("commander-banlist-v1", table.Bundle.Banlist!.Version);
-        Assert.Equal("initial-capabilities-v1", table.Bundle.Capabilities!.Version);
+        Assert.Matches("^capabilities-[0-9a-f]{64}$", table.Bundle.Capabilities!.Version);
         Assert.Equal(DateTimeOffset.UnixEpoch, table.Bundle.Capabilities.BuiltAt);
         Assert.Equal("Test Commander", Assert.Single(table.Seats[0].Commanders).Name);
         Assert.All(table.Assignments.Skip(1), assignment => Assert.Equal(table.AiPolicyVersion, assignment.AiPolicyVersion));

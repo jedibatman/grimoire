@@ -203,7 +203,8 @@ internal interface IPlaytestCoverageCommand
 /// The <see cref="PlaytestCoverageModeCommand"/> the composition root runs: it parses the
 /// mode's arguments before touching the database (exit <c>2</c>), runs the one-shot guard
 /// (exit <c>3</c> when it refuses the database), and hands the parsed arguments to
-/// <see cref="IPlaytestCoverageCommand"/>.
+/// <see cref="IPlaytestCoverageCommand"/>. The composition root loads the process's card
+/// support before it invokes the runner, so the runner reads no Catalog contract itself.
 /// </summary>
 internal sealed class PlaytestCoverageModeRunner(
     OneShotGuard guard,

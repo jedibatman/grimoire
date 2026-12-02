@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Capabilities;
 using Grimoire.GameRules.Compilation;
 using Grimoire.GameRules.Engine;
@@ -32,6 +33,7 @@ internal static class EngineTemplateCases
         new(nameof(ACompiledIndestructibleCreatureSurvivesLethalDamage), [OracleGrammar.KeywordList], ACompiledIndestructibleCreatureSurvivesLethalDamage),
         new(nameof(ACompiledPartnerLineLowersToNoRecords), [OracleGrammar.KeywordList], ACompiledPartnerLineLowersToNoRecords),
         new(nameof(ACompiledLandIsPlayedAsTheTurnsLandPlay), [OracleGrammar.LandCard], ACompiledLandIsPlayedAsTheTurnsLandPlay),
+        new(nameof(ACompiledLegendaryPermanentKeepsOneOfTwoCopies), [OracleGrammar.LegendaryPermanent], ACompiledLegendaryPermanentKeepsOneOfTwoCopies),
         new(
             nameof(CompiledManaAbilitiesAddTheirManaWithoutTheStack),
             [OracleGrammar.ActivatedMana, OracleGrammar.ActivatedManaLandCount, OracleGrammar.ActivatedManaSelfDamage],
@@ -263,6 +265,32 @@ internal static class EngineTemplateCases
         var another = ManaTestGames.Place(final, final.SnapshotBundle, "p1", Zone.Hand, TestCards.Card(ruins.OracleCardId));
         Assert.DoesNotContain("play_land:p1:hand:0", LegalActionIds(another, "p1"));
         Assert.Contains("play_land:p1:hand:0", LegalActionIds(another with { LandPlays = another.LandPlays.Remove("p1") }, "p1"));
+    }
+
+    /// <summary>
+    /// A legendary creature resolves alone, and a player who controls two copies keeps one through
+    /// its published action while the other goes to its owner's graveyard.
+    /// </summary>
+    public static void ACompiledLegendaryPermanentKeepsOneOfTwoCopies()
+    {
+        var hound = Compiled("Test Hound", "Legendary Creature — Dog", "{W}", "", "2", "2");
+        Assert.Equal(["Legendary"], hound.Supertypes);
+        Assert.Contains(Assert.Single(PassedScenario(hound).Final!.Players["p1"].Zones.Battlefield, card => card.CardId == hound.OracleCardId).Characteristics.Supertypes, static supertype => supertype == "Legendary");
+
+        var bundle = TestCards.Bundle(hound);
+        var game = ManaTestGames.Place(ManaTestGames.MainPhase(bundle, "engine-template-legend-rule"), bundle, "p1", Zone.Battlefield, TestCards.Card(hound.OracleCardId), TestCards.Card(hound.OracleCardId));
+        Assert.Equal(
+            ["keep_legendary_permanent:p1:battlefield:0", "keep_legendary_permanent:p1:battlefield:1"],
+            LegalActionIds(game, "p1"));
+        Assert.Empty(LegalActionIds(game, "p2"));
+
+        var kept = AssertSuccess(GeneratedScenario.ApplyPublished(game, "p1", "keep_legendary_permanent:p1:battlefield:1"));
+
+        Assert.Equal("p1:battlefield:1", Assert.Single(kept.Players["p1"].Zones.Battlefield).Id);
+        Assert.Equal("p1:battlefield:0", Assert.Single(kept.Players["p1"].Zones.Graveyard).Id);
+        var moved = Assert.Single(Events(kept, GameEventTypes.ObjectZoneChanged), static gameEvent => gameEvent.ObjectId == "p1:battlefield:0");
+        Assert.Equal((RulesValue)"legend_rule", moved.Details.Entries["reason"]);
+        Assert.Contains("pass_priority", LegalActionIds(kept, "p1"));
     }
 
     /// <summary>

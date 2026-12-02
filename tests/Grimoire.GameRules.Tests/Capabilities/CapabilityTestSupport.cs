@@ -2,9 +2,9 @@ using System.Collections.Immutable;
 using System.Text;
 using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Capabilities;
-using Grimoire.GameRules.Capabilities.Providers;
 using Grimoire.GameRules.Engine;
 using Grimoire.GameRules.Snapshots;
+using Grimoire.GameRules.Tests.Compilation;
 
 namespace Grimoire.GameRules.Tests.Capabilities;
 
@@ -50,17 +50,12 @@ internal static class CapabilityTestSupport
             FaceOracleTexts = [oracleText ?? ""],
         };
 
-    /// <summary>Builds a bundle with the default providers opted in.</summary>
-    public static CapabilityBundle Build(params ImmutableArray<CatalogCardSnapshot> snapshots) =>
-        CapabilityBundle.Build(snapshots, "test-v1", true, BuiltAt);
-
-    /// <summary>Builds a bundle with only <paramref name="providers"/> opted in.</summary>
-    public static CapabilityBundle BuildWith(ImmutableArray<ICapabilityProvider> providers, params ImmutableArray<CatalogCardSnapshot> snapshots) =>
-        CapabilityBundle.Build(snapshots, "test-v1", true, BuiltAt, providers);
+    /// <summary>A bundle of the compiled capabilities of <paramref name="snapshots"/>; each must compile Complete.</summary>
+    public static CapabilityBundle Build(params ImmutableArray<CatalogCardSnapshot> snapshots) => CompiledTestCards.Bundle(snapshots);
 
     /// <summary>Builds a bundle from explicit capabilities.</summary>
     public static CapabilityBundle FromCapabilities(params ImmutableArray<CardCapability> capabilities) =>
-        CapabilityBundle.FromCapabilities(capabilities, "manual-v1", BuiltAt);
+        CapabilityBundle.FromCapabilities(capabilities, BuiltAt);
 
     /// <summary>A supported capability with the given abilities and effects.</summary>
     public static CardCapability Supported(
@@ -94,10 +89,4 @@ internal static class CapabilityTestSupport
     public static ManaProduction ChoiceOf(params ImmutableArray<string> choices) => new("choice", 1, choices, null);
 
     public static Cost Generic(long amount) => new() { Generic = amount };
-
-    /// <summary>A provider that claims only the card named <paramref name="name"/>, with a fixed capability.</summary>
-    public sealed class FixedProvider(string name, Func<CatalogCardSnapshot, CardCapability> author) : ICapabilityProvider
-    {
-        public CardCapability? ForSnapshot(CatalogCardSnapshot snapshot) => snapshot.Name == name ? author(snapshot) : null;
-    }
 }

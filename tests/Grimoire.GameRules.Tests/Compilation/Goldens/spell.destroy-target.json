@@ -154,6 +154,13 @@
       "typeLine": "Creature — Giant",
       "text": "Destroy target creature.",
       "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Ruin",
+      "typeLine": "Instant",
+      "text": "Destroy target permanent.",
+      "expected": "rejected"
     }
   ]
 }

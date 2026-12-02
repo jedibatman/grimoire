@@ -4,19 +4,19 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Grimoire.GameRules.Canonical;
-using Grimoire.GameRules.Capabilities;
 using Grimoire.GameRules.Compilation;
 using Grimoire.GameRules.Snapshots;
 using Grimoire.GameRules.Tests.Compilation.Goldens;
 using Grimoire.GameRules.Tests.Compilation.Seed;
+using Grimoire.GameRules.Tests.Compilation.Verified;
 
 namespace Grimoire.GameRules.Tests.Compilation;
 
 /// <summary>A manifest's header fields that the checks read.</summary>
-internal sealed record ManifestHeader(string Format, string ParserVersion, string GrammarDigest, string SeedCardsSha256, string SeedManifestSha256, long Cards, long Rows);
+internal sealed record ManifestHeader(string Format, string ParserVersion, string GrammarDigest, SupportManifestSource Source, long Cards, long Rows);
 
 /// <summary>One face row's fields that the diff and the writer guard read, with the row's canonical line.</summary>
-internal sealed record ManifestRow(string OracleId, string Name, long Face, string InputDigest, string Outcome, string Tier, string Comparison, string? TreeDigest, string Line);
+internal sealed record ManifestRow(string OracleId, string Name, long Face, string InputDigest, string? RecordsDigest, string Outcome, string Tier, string? TreeDigest, string Line);
 
 /// <summary>A manifest as lines, with its header and rows parsed.</summary>
 internal sealed record ParsedManifest(ManifestHeader Header, ImmutableArray<ManifestRow> Rows, ImmutableArray<string> Lines)
@@ -26,57 +26,96 @@ internal sealed record ParsedManifest(ManifestHeader Header, ImmutableArray<Mani
 }
 
 /// <summary>
-/// The support manifest of design Decision 12: one canonical JSON header line, then one row per face
-/// of every Commander-legal Oracle card, ordered by Oracle ID and face. It is derived from committed
-/// files alone, by the same compiler, comparison, engine template cases, goldens, and generated
-/// scenarios the tests run.
+/// Builds the support manifests of design Decision 8 (<c>rules-support-manifest-v2</c>): one
+/// canonical JSON header line, then one row per face of every card, ordered by Oracle ID and face.
+/// The seed manifest holds every Commander-legal Oracle card of the committed seed; the fixture
+/// manifest holds the 48 walk-fixture cards. Each is derived from committed files alone, by the same
+/// compiler, engine template cases, goldens, generated scenarios, and Verified cases the tests run.
 /// </summary>
 internal static class SupportManifestBuilder
 {
-    public const string Format = "rules-support-manifest-v1";
+    public const string Format = SupportManifest.Format;
     public const string WriteVariable = "GRIMOIRE_SUPPORT_MANIFEST_WRITE";
     public const string RegenerateCommand =
         "GRIMOIRE_SUPPORT_MANIFEST_WRITE=1 dotnet test --project tests/Grimoire.GameRules.Tests -c Release --filter-class Grimoire.GameRules.Tests.Compilation.SupportManifestTests --show-live-output on --output detailed";
 
-    private const string BundleVersion = "support-manifest";
     private const int ListedRowsPerKind = 50;
     private const int ListedBlockers = 20;
 
     private static readonly ImmutableArray<string> Outcomes = ["complete", "partial", "failed"];
-    private static readonly ImmutableArray<string> Tiers = [SupportTiers.Covered, SupportTiers.NotSupported];
-    private static readonly ImmutableArray<string> Comparisons =
-        [ProviderComparison.Same, ProviderComparison.RecordsDiffer, ProviderComparison.ProviderOnly, ProviderComparison.CompilerOnly, ProviderComparison.Neither];
+    private static readonly ImmutableArray<string> Tiers = [SupportTiers.Covered, SupportTiers.NotSupported, SupportTiers.Verified];
 
-    public static string ManifestPath => Path.Combine(CatalogSeedReader.SeedDirectory, "rules_support_manifest.jsonl");
+    /// <summary>The seed manifest, beside the committed seed.</summary>
+    public static string SeedManifestPath => Path.Combine(CatalogSeedReader.SeedDirectory, "rules_support_manifest.jsonl");
+
+    /// <summary>The fixture manifest, beside the walk fixture's cards.</summary>
+    public static string FixtureManifestPath => Path.Combine(WalkFixtureFacts.FixtureDirectory, "rules_support_manifest.jsonl");
+
+    /// <summary>The browser playtest fixture manifest, alone in the browser playtest servers' seed directory (design Decision 18).</summary>
+    public static string BrowserFixtureManifestPath => Path.Combine(BrowserFixtureFacts.FixtureDirectory, "rules_support_manifest.jsonl");
+
+    /// <summary>The walk fixture's card file, which the fixture manifest's source pins.</summary>
+    public static string FixtureCardsPath => Path.Combine(WalkFixtureFacts.FixtureDirectory, "cards.json");
 
     /// <summary>The lowercase hex SHA-256 of a file's bytes, as the seed manifest pins files.</summary>
     public static string FileSha256(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
 
-    /// <summary>Regenerates the manifest from the committed seed under the starter grammar.</summary>
-    public static Generation FromCommittedSeed() => Build(
-        CatalogSeedReader.CommittedCommanderLegalCards,
-        FileSha256(CatalogSeedReader.CardsPath),
-        FileSha256(CatalogSeedReader.ManifestPath),
-        EngineTemplateCases.UntestedTemplates(OracleGrammar.Starter, OracleGoldenTests.GoldensPass));
+    /// <summary>The committed seed's source: its card file and its seed manifest.</summary>
+    public static SupportManifestSource SeedSource => new()
+    {
+        Kind = SupportManifestSource.Seed,
+        CardsSha256 = FileSha256(CatalogSeedReader.CardsPath),
+        ManifestSha256 = FileSha256(CatalogSeedReader.ManifestPath),
+    };
+
+    /// <summary>The walk fixture's source: its card file.</summary>
+    public static SupportManifestSource FixtureSource => new() { Kind = SupportManifestSource.Fixture, CardsSha256 = FileSha256(FixtureCardsPath) };
+
+    /// <summary>The browser fixture's source: the three catalog fixture files, concatenated in load order.</summary>
+    public static SupportManifestSource BrowserFixtureSource => new() { Kind = SupportManifestSource.Fixture, CardsSha256 = BrowserFixtureFacts.CardsSha256 };
+
+    /// <summary>Regenerates the seed manifest from the committed seed under the starter grammar.</summary>
+    public static Generation FromCommittedSeed() => Build(CatalogSeedReader.CommittedCommanderLegalCards, SeedSource, UntestedTemplates);
+
+    /// <summary>Regenerates the fixture manifest from the walk fixture's cards, mapped through <see cref="WalkFixtureFacts"/>.</summary>
+    public static Generation FromWalkFixture() => Build(WalkFixtureFacts.Cards, FixtureSource, UntestedTemplates);
+
+    /// <summary>Regenerates the browser fixture manifest from the catalog rows of the browser playtest servers' fixture files.</summary>
+    public static Generation FromBrowserFixture() => Build(BrowserFixtureFacts.Cards, BrowserFixtureSource, UntestedTemplates);
+
+    private static ImmutableArray<string> UntestedTemplates => EngineTemplateCases.UntestedTemplates(OracleGrammar.Starter, OracleGoldenTests.GoldensPass);
 
     /// <summary>A regenerated manifest and the per-card results its summary reads.</summary>
-    internal sealed record Generation(ParsedManifest Manifest, ImmutableArray<(CatalogCardFacts Facts, CompiledCard Compiled, SupportTier Tier, string Comparison)> Cards);
+    internal sealed record Generation(ParsedManifest Manifest, ImmutableArray<(CatalogCardFacts Facts, CompiledCard Compiled, SupportTier Tier)> Cards);
 
-    /// <summary>Builds the manifest for the given cards, seed digests, and untested templates.</summary>
-    public static Generation Build(ImmutableArray<CatalogCardFacts> cards, string seedCardsSha256, string seedManifestSha256, ImmutableArray<string> untestedTemplates)
+    /// <summary>
+    /// Builds the manifest for the given cards, source, and untested templates. A covered card with a
+    /// Verified case of its name in <paramref name="verifiedCases"/> (the registry when null) is
+    /// <c>verified</c> when the case passes with matching pins, and stays <c>covered</c> with
+    /// <c>verified_pin_mismatch</c> when its pins differ.
+    /// </summary>
+    public static Generation Build(
+        ImmutableArray<CatalogCardFacts> cards,
+        SupportManifestSource source,
+        ImmutableArray<string> untestedTemplates,
+        IReadOnlyDictionary<string, VerifiedCase>? verifiedCases = null)
     {
+        ArgumentNullException.ThrowIfNull(source);
+        var cases = verifiedCases ?? VerifiedRegistry.Cases;
         var ordered = cards.OrderBy(static card => card.OracleCardId, StringComparer.Ordinal).ToImmutableArray();
-        var snapshots = ordered.Select(CardSnapshotNormalizer.Normalize).ToImmutableArray();
-        var providers = CapabilityBundle.Build(snapshots, BundleVersion, includeInitialCapabilities: true, default).CardsByOracleId;
-        var results = ImmutableArray.CreateBuilder<(CatalogCardFacts, CompiledCard, SupportTier, string)>();
+        var results = ImmutableArray.CreateBuilder<(CatalogCardFacts, CompiledCard, SupportTier)>();
         var rows = new List<string>();
         foreach (var facts in ordered)
         {
             var compiled = OracleCompiler.Compile(facts);
-            var comparison = ProviderComparison.Compare(compiled, providers[facts.OracleCardId]);
             var scenario = compiled.Outcome == CompilationOutcome.Complete ? GeneratedScenario.Evaluate(compiled.Capability!) : (GeneratedScenarioResult?)null;
             var tier = SupportTiers.Evaluate(compiled, untestedTemplates, scenario);
-            results.Add((facts, compiled, tier, comparison));
+            if (tier.Tier == SupportTiers.Covered && cases.TryGetValue(facts.Name, out var verifiedCase))
+            {
+                tier = SupportTiers.Evaluate(compiled, untestedTemplates, scenario, VerifiedRegistry.Evaluate(verifiedCase, compiled));
+            }
+
+            results.Add((facts, compiled, tier));
             var inputDigest = OracleCompilationInput.Of(facts).Digest;
             var stored = OracleCompiler.StoredFaces(facts);
             for (var face = 0; face < stored.Length; face++)
@@ -86,10 +125,10 @@ internal static class SupportManifestBuilder
                     ("oracleId", facts.OracleCardId),
                     ("name", facts.Name),
                     ("inputDigest", inputDigest),
+                    ("recordsDigest", compiled.RecordsDigest),
                     ("outcome", OracleCompiler.NameOf(compiled.Outcome)),
                     ("tier", tier.Tier),
                     ("tierReasons", RulesValue.List(tier.Reasons.Select(TierReason))),
-                    ("comparison", comparison),
                     ("face", (long)face),
                     ("textDigest", OracleCompiler.TextDigest(stored[face].Text)),
                     ("reasons", RulesValue.List(compiled.Reasons.Where(reason => reason.Face == face).Select(Reason))),
@@ -104,15 +143,13 @@ internal static class SupportManifestBuilder
             ("format", Format),
             ("parserVersion", OracleGrammar.ParserVersion),
             ("grammarDigest", OracleGrammar.Starter.Digest),
-            ("seedCardsSha256", seedCardsSha256),
-            ("seedManifestSha256", seedManifestSha256),
+            ("source", Source(source)),
             ("cards", (long)ordered.Length),
             ("rows", (long)rows.Count),
             ("counts", RulesValue.Map(
             [
                 ("outcome", Counts(Outcomes, cardResults.Select(static card => OracleCompiler.NameOf(card.Item2.Outcome)))),
                 ("tier", Counts(Tiers, cardResults.Select(static card => card.Item3.Tier))),
-                ("comparison", Counts(Comparisons, cardResults.Select(static card => card.Item4))),
             ])),
         ]));
         return new Generation(Parse([header, .. rows]), cardResults);
@@ -125,26 +162,32 @@ internal static class SupportManifestBuilder
     {
         using var header = JsonDocument.Parse(lines[0]);
         var root = header.RootElement;
+        var source = root.GetProperty("source");
         return new ParsedManifest(
             new ManifestHeader(
                 Text(root, "format")!,
                 Text(root, "parserVersion")!,
                 Text(root, "grammarDigest")!,
-                Text(root, "seedCardsSha256")!,
-                Text(root, "seedManifestSha256")!,
+                new SupportManifestSource { Kind = Text(source, "kind")!, CardsSha256 = Text(source, "cardsSha256")!, ManifestSha256 = Text(source, "manifestSha256") },
                 root.GetProperty("cards").GetInt64(),
                 root.GetProperty("rows").GetInt64()),
             [.. lines.Skip(1).Select(ParseRow)],
             lines);
     }
 
-    /// <summary>The seed-mismatch message, or null when the header pins the given seed files.</summary>
-    public static string? SeedMismatch(ManifestHeader header, string seedCardsSha256, string seedManifestSha256) =>
-        header.SeedCardsSha256 == seedCardsSha256 && header.SeedManifestSha256 == seedManifestSha256
+    /// <summary>The source-mismatch message, or null when the header pins the given source files.</summary>
+    public static string? SourceMismatch(ManifestHeader header, SupportManifestSource source)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        ArgumentNullException.ThrowIfNull(source);
+        return header.Source == source
             ? null
-            : "Seed mismatch: the support manifest pins seed cards " + header.SeedCardsSha256 + " and seed manifest " + header.SeedManifestSha256 +
-              ", but the committed seed is " + seedCardsSha256 + " and " + seedManifestSha256 +
-              ". The seed bundle was replaced without regenerating the manifest. Regenerate it with: " + RegenerateCommand;
+            : "Source mismatch: the support manifest pins the " + Describe(header.Source) + ", but the committed source is the " + Describe(source) +
+              ". Its card file was replaced without regenerating the manifest. Regenerate it with: " + RegenerateCommand;
+
+        static string Describe(SupportManifestSource source) =>
+            source.Kind + " cards " + source.CardsSha256 + (source.ManifestSha256 is { } manifest ? " and seed manifest " + manifest : "");
+    }
 
     /// <summary>The version-mismatch message, or null when the header holds the current parser version and grammar digest.</summary>
     public static string? VersionMismatch(ManifestHeader header, string parserVersion, string grammarDigest) =>
@@ -199,13 +242,19 @@ internal static class SupportManifestBuilder
 
     /// <summary>
     /// Writes the regeneration to <paramref name="path"/> after the writer guard of design Decision 9,
-    /// and returns what changed. Throws, leaving the file as it was, when the guard refuses.
+    /// and returns what changed. Throws, leaving the file as it was, when the guard refuses. A
+    /// committed file of another format is replaced without the guard, since its rows cannot be
+    /// compared with the current format's.
     /// </summary>
     public static string Write(string path, ParsedManifest generated)
     {
         ArgumentNullException.ThrowIfNull(generated);
         var differences = "new manifest";
-        if (File.Exists(path))
+        if (File.Exists(path) && CommittedFormat(path) is { } format && format != Format)
+        {
+            differences = "format changed from " + format + " to " + Format;
+        }
+        else if (File.Exists(path))
         {
             var committedFile = File.ReadAllBytes(path);
             ParsedManifest committed;
@@ -233,8 +282,9 @@ internal static class SupportManifestBuilder
     }
 
     /// <summary>
-    /// The changed rows by kind (tier gained, tier lost, outcome changed, tree changed, comparison
-    /// changed, other change, added, removed), with up to 50 of each, or null when the bytes match.
+    /// The changed rows by kind (tier gained, tier lost, outcome changed, tree changed, other change,
+    /// added, removed), with up to 50 of each, or null when the bytes match. A tier is gained or lost
+    /// when it moves between <c>not_supported</c> and either supported tier, <c>covered</c> or <c>verified</c>.
     /// </summary>
     public static string? Differences(ParsedManifest committed, ParsedManifest generated)
     {
@@ -263,13 +313,13 @@ internal static class SupportManifestBuilder
             }
 
             var classified = false;
-            if (old.Tier != SupportTiers.Covered && row.Tier == SupportTiers.Covered)
+            if (!Supported(old.Tier) && Supported(row.Tier))
             {
                 Add("tier gained", row);
                 classified = true;
             }
 
-            if (old.Tier == SupportTiers.Covered && row.Tier != SupportTiers.Covered)
+            if (Supported(old.Tier) && !Supported(row.Tier))
             {
                 Add("tier lost", row);
                 classified = true;
@@ -284,12 +334,6 @@ internal static class SupportManifestBuilder
             if (old.TreeDigest != row.TreeDigest)
             {
                 Add("tree changed", row);
-                classified = true;
-            }
-
-            if (old.Comparison != row.Comparison)
-            {
-                Add("comparison changed", row);
                 classified = true;
             }
 
@@ -322,7 +366,7 @@ internal static class SupportManifestBuilder
         return text.ToString();
     }
 
-    /// <summary>The counts by outcome, tier, and comparison, and the reason codes, productions, and capabilities that block the most cards.</summary>
+    /// <summary>The counts by outcome and tier, and the reason codes, productions, and capabilities that block the most cards.</summary>
     public static string Summary(Generation generation)
     {
         var cards = generation.Cards;
@@ -332,7 +376,6 @@ internal static class SupportManifestBuilder
         Section("outcome", cards.Select(static card => OracleCompiler.NameOf(card.Compiled.Outcome)), int.MaxValue);
         Section("tier", cards.Select(static card => card.Tier.Tier), int.MaxValue);
         Section("tier reason", cards.SelectMany(static card => card.Tier.Reasons.Select(static reason => reason.Detail is null ? reason.Code : reason.Code + " " + reason.Detail).Distinct(StringComparer.Ordinal)), int.MaxValue);
-        Section("comparison", cards.Select(static card => card.Comparison), int.MaxValue);
         Section("blocking reason code", cards.SelectMany(static card => card.Compiled.Reasons.Select(static reason => reason.Code).Distinct(StringComparer.Ordinal)), ListedBlockers);
         Section(
             "blocking production",
@@ -358,7 +401,28 @@ internal static class SupportManifestBuilder
         }
     }
 
+    /// <summary>The format the committed file's first line names, or null when it names none.</summary>
+    private static string? CommittedFormat(string path)
+    {
+        try
+        {
+            using var header = JsonDocument.Parse(File.ReadLines(path).FirstOrDefault() ?? "");
+            return header.RootElement.ValueKind == JsonValueKind.Object ? Text(header.RootElement, "format") : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     private static string Line(RulesValue value) => Encoding.UTF8.GetString(CanonicalWriter.Write(value));
+
+    private static bool Supported(string tier) => tier is SupportTiers.Covered or SupportTiers.Verified;
+
+    private static RulesMap Source(SupportManifestSource source) => RulesValue.Map(
+        source.ManifestSha256 is { } manifest
+            ? [("kind", source.Kind), ("cardsSha256", source.CardsSha256), ("manifestSha256", manifest)]
+            : [("kind", source.Kind), ("cardsSha256", source.CardsSha256)]);
 
     private static RulesMap Counts(ImmutableArray<string> keys, IEnumerable<string> values)
     {
@@ -400,9 +464,9 @@ internal static class SupportManifestBuilder
             Text(row, "name")!,
             row.GetProperty("face").GetInt64(),
             Text(row, "inputDigest")!,
+            Text(row, "recordsDigest"),
             Text(row, "outcome")!,
             Text(row, "tier")!,
-            Text(row, "comparison")!,
             Text(row, "treeDigest"),
             line);
     }

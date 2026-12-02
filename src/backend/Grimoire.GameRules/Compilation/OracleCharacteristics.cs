@@ -19,6 +19,8 @@ internal static class OracleCharacteristics
 
     private static ImmutableArray<string> NonlandPermanentCardTypes { get; } = ["Artifact", "Battle", "Creature", "Enchantment", "Planeswalker"];
 
+    private static ImmutableArray<string> PermanentTypes { get; } = ["Artifact", "Battle", "Creature", "Enchantment", "Land", "Planeswalker"];
+
     /// <summary>Only a <c>normal</c> or absent layout with at most one face is compiled.</summary>
     public static bool CompilableLayout(CatalogCardFacts facts) =>
         facts.Layout is null or "normal" && (facts.CardFaces is not { IsDefaultOrEmpty: false } faces || faces.Length == 1);
@@ -81,6 +83,16 @@ internal static class OracleCharacteristics
         snapshot.FaceNames.Length <= 1 && snapshot.FaceOracleTexts.Length <= 1;
 
     /// <summary>
+    /// <c>characteristic.legendary-permanent</c>: the Legendary supertype, at least one permanent card
+    /// type, and neither Instant nor Sorcery. It lowers to no records and claims no card shape.
+    /// </summary>
+    public static bool LegendaryPermanentApplies(CatalogCardSnapshot snapshot) =>
+        snapshot.IsLegendary &&
+        snapshot.CardTypes.Any(type => PermanentTypes.Contains(type, StringComparer.Ordinal)) &&
+        !snapshot.CardTypes.Contains("Instant", StringComparer.Ordinal) &&
+        !snapshot.CardTypes.Contains("Sorcery", StringComparer.Ordinal);
+
+    /// <summary>
     /// The card-level half of <c>characteristic.basic-land-mana</c>: a basic land with known produced
     /// colors. The compiler checks the text half against the normalized lines.
     /// </summary>
@@ -90,7 +102,8 @@ internal static class OracleCharacteristics
     /// The blocker table's rows that apply to the card, in table order, then a <c>card_type:&lt;type&gt;</c>
     /// row with no capability for each other card type no rule or production models. The
     /// <c>card_type:Land</c> row applies to a land no applied rule claims, and the <c>card_shape</c>
-    /// row to a card no shape rule claims.
+    /// row to a card no shape rule claims. The <c>supertype:Legendary</c> row applies to a legendary
+    /// card <c>characteristic.legendary-permanent</c> does not claim.
     /// </summary>
     public static ImmutableArray<CharacteristicBlocker> Blockers(
         CatalogCardSnapshot snapshot,
@@ -105,6 +118,8 @@ internal static class OracleCharacteristics
             var applies = row.Detail switch
             {
                 OracleGrammar.CardShapeDetail => !shaped,
+                OracleGrammar.LegendaryDetail => snapshot.IsLegendary &&
+                    !appliedRules.Contains(OracleGrammar.LegendaryPermanent, StringComparer.Ordinal),
                 _ when row.Detail == OracleGrammar.CardTypePrefix + "Land" => snapshot.IsLand &&
                     !appliedRules.Contains(OracleGrammar.BasicLandMana, StringComparer.Ordinal) &&
                     !appliedRules.Contains(OracleGrammar.LandCard, StringComparer.Ordinal),
@@ -147,7 +162,6 @@ internal static class OracleCharacteristics
 
     private static bool Applies(string detail, CatalogCardSnapshot snapshot) => detail switch
     {
-        OracleGrammar.LegendaryDetail => snapshot.IsLegendary && !snapshot.Subtypes.Contains("Aura", StringComparer.Ordinal),
         OracleGrammar.ManaCostDetail => !snapshot.IsLand &&
             snapshot.CardTypes.Any(type => NonlandPermanentCardTypes.Contains(type, StringComparer.Ordinal)) &&
             !HasManaCost(snapshot),

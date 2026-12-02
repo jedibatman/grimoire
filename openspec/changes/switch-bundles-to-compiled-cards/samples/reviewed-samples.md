@@ -1,11 +1,11 @@
 # Reviewed Samples
 
-TL;DR: Tasks 4.7 and 5.7 drew the samples of design Decision 15 from the regenerated support manifest: slice B's 21 productions and two characteristic rules (`characteristic.land-type-mana`, and `characteristic.land-card`, which slice A added and slice B widened), then slice C's 16 spell productions and `characteristic.spell-card`. Independent review lanes, subagents that did not write the grammar, checked each card's tree, spans, round trip, and lowered records against its Oracle text. In slice B they found one misread, Murmuring Bosk losing its Forest mana; `characteristic.land-type-mana` was fixed, the samples were redrawn, and a rereview found the card's rows correct. Slice B's implementation review then found that the first draw had read milestone-deck cards from the deck capability map, which lists only some of them; the redraw added nine rows, and a lane reviewed them. Three lanes reviewed slice C's 200 rows and found no misread. All 864 rows (607 distinct cards) are now correct. The owner signs these tables off at task 8.2.
+TL;DR: Tasks 4.7 and 5.7 drew the samples of design Decision 15 from the regenerated support manifest: slice B's 21 productions and two characteristic rules (`characteristic.land-type-mana`, and `characteristic.land-card`, which slice A added and slice B widened), then slice C's 16 spell productions and `characteristic.spell-card`. Independent review lanes, subagents that did not write the grammar, checked each card's tree, spans, round trip, and lowered records against its Oracle text. In slice B they found one misread, Murmuring Bosk losing its Forest mana; `characteristic.land-type-mana` was fixed, the samples were redrawn, and a rereview found the card's rows correct. Slice B's implementation review then found that the first draw had read milestone-deck cards from the deck capability map, which lists only some of them; the redraw added nine rows, and a lane reviewed them. Three lanes reviewed slice C's 200 rows and found no misread. Task 6.16 drew slice D's `characteristic.legendary-permanent`, the minimal legend rule's characteristic rule, and a lane reviewed its 155 rows with no misread. All 1,019 rows (761 distinct cards) are now correct. The owner signs these tables off at task 8.2.
 
 ## Description
 
-- **Draw.** Every user of a template when there are at most 25; otherwise up to 25 Complete users and up to 10 other users ranked by `SeededRank.Compute(<template id>, oracle id)`; plus every user that is a D5 staple (`staple-capability-map.json`) or a card in one of the four milestone decks (`milestone-decks.json`, commanders included). A user is a card with a tree node from the production, or a card the characteristic rule applies to. The `Set` column says which: `all` when every user is drawn, `seeded` for the ranked draw, `staple/deck` for a staple or milestone-deck card added beyond it. Slice B's rows come from the manifest at `17a5aba5`, slice C's from the manifest slice C commits.
-- **Tree and round trip.** `Tree Digest` is the first 16 hex digits of the first face's tree digest in the manifest the row was drawn from. `Round Trip` is `exact` when rendering the tree reproduces the normalized text, so the card has no `round_trip_mismatch` reason; all 864 rows are `exact`.
+- **Draw.** Every user of a template when there are at most 25; otherwise up to 25 Complete users and up to 10 other users ranked by `SeededRank.Compute(<template id>, oracle id)`; plus every user that is a D5 staple (`staple-capability-map.json`) or a card in one of the four milestone decks (`milestone-decks.json`, commanders included). A user is a card with a tree node from the production, or a card the characteristic rule applies to. The `Set` column says which: `all` when every user is drawn, `seeded` for the ranked draw, `staple/deck` for a staple or milestone-deck card added beyond it. Slice B's rows come from the manifest at `17a5aba5`, slice C's from the manifest slice C commits, and slice D's from the manifest slice D commits.
+- **Tree and round trip.** `Tree Digest` is the first 16 hex digits of the first face's tree digest in the manifest the row was drawn from. `Round Trip` is `exact` when rendering the tree reproduces the normalized text, so the card has no `round_trip_mismatch` reason; all 1,019 rows are `exact`.
 - **Verdicts.** `correct` means the tree, the spans, the rendered text, and any lowered records and characteristic-rule records agree with the card. A Partial or Failed card is correct when its unmapped spans and blockers are the right ones.
 - **The misread and its fix.** Murmuring Bosk (Land — Forest) prints a pain-land mana line, and the first draft of `characteristic.land-type-mana` skipped any land with a mana line of its own, so the Forest type's green mana was dropped with no reason. The rule now applies to every nonbasic land with basic land types, beside any printed mana line; Bosk is the only catalog card this changes, and it stays Partial for its Treefolk reveal line. It was flagged under `activated.mana-self-damage` and `characteristic.land-card`, and it is now also drawn under `characteristic.land-type-mana`.
 - **Notes the slice B lanes raised that are not misreads.** They are coverage gaps for later entries:
@@ -61,6 +61,7 @@ TL;DR: Tasks 4.7 and 5.7 drew the samples of design Decision 15 from the regener
 | `spell.damage-each-creature-by-count` | 1 | 1 | 1 | 0 | 1 | 0 |
 | `spell.search-land-subtype` | 2 | 2 | 2 | 0 | 2 | 0 |
 | `characteristic.spell-card` | 533 | 68 | 35 | 15 | 50 | 0 |
+| `characteristic.legendary-permanent` | 4,175 | 31 | 35 | 100 | 155 | 0 |
 
 ## `activated.mana`
 
@@ -1125,3 +1126,167 @@ TL;DR: Tasks 4.7 and 5.7 drew the samples of design Decision 15 from the regener
 | Counterspell | complete | staple/deck | `0ebb544b675135b1` | exact | correct |  |
 | Sublime Exhalation | partial | staple/deck | `b634f693cb704217` | exact | correct | Undaunted read as a keyword but not lowerable. |
 | Deadly Rollick | partial | staple/deck | `b455c604a696f55d` | exact | correct | Gap: commander free-cast alternative cost unread. |
+
+## `characteristic.legendary-permanent`
+
+Task 6.16 drew this sample from the support manifest slice D regenerates after the legend rule (grammar digest `b2955feb`, parser `oracle-parser-2`), with a scratch dump of the compiler over the committed seed whose outcome, tree digest, and records digest agree with the manifest for all 4,373 legendary Commander-legal cards. A user is a card whose compiled rules include `characteristic.legendary-permanent`: 4,175 cards, 31 Complete (all Covered) and 4,144 Partial. The 190 legendary cards with an unsupported layout fail before characteristic rules run and carry neither the rule nor the blocker, as do the 32 Commander-legal transform and flip cards that are legendary only on a back face. The draw is the 25 Complete and 10 other users with the lowest `SeededRank.Compute("characteristic.legendary-permanent", oracle id)`, the other 6 Covered cards (`covered`), and the 100 further staple or milestone-deck users. Three sets go beyond Decision 15: every legendary instant and sorcery the rule must refuse (`near-miss`, all 8), Spock, Logical Choice, the one card of the 32 whose only reason was `supertype:Legendary` that did not become Complete (`only-legendary`), and five cards for shapes the draw missed, legendary lands, a Snow land, an enchantment artifact, and an artifact planeswalker (`shape probe`).
+
+The lane checked each row against the seed's type line and Oracle text: the rule applies exactly to legendary cards with a permanent card type and no Instant or Sorcery, lowers to no records, and no user carries `supertype:Legendary`; each near miss carries the blocker with no capability, and its 205.4d reminder line is dropped as reminder text. For the 31 Complete cards the assembled records were dumped and compared to the whole card: 22 are vanilla creatures with stats only, and the rest add vigilance or reach keyword abilities, `{T}` mana abilities, or enters tapped, with nothing dropped. For the Partial users every printed line is either a node or an `unmapped_span`, `not_lowerable`, `keyword_facts_mismatch`, or other blocker that names the unread text. No row is a misread.
+
+| Card | Outcome | Set | Tree Digest | Round Trip | Verdict | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sokka, Wolf Cove's Protector | complete | seeded | `52b02a3563dea0ef` | exact | correct | Vigilance as a keyword ability, 3/3 stats; no legend record; Covered. |
+| Winter Soldier, Bucky Barnes | complete | seeded | `d04abcf54f4c19f4` | exact | correct | 2/2 stats, enters tapped; no legend record; Covered. |
+| Isamaru, Hound of Konda | complete | seeded | `a988bdc3db75567b` | exact | correct | Vanilla: 2/2 stats; no legend record; Covered. |
+| Sunastian Falconer | complete | seeded | `90c10c7e3c4a0cea` | exact | correct | {T} mana ability for {C}{C}, 4/4 stats; no legend record; Covered. |
+| Worf, Chief Tactical Officer | complete | seeded | `52b02a3563dea0ef` | exact | correct | Vigilance as a keyword ability, 2/3 stats; no legend record; Covered. |
+| Lady Orca | complete | seeded | `a988bdc3db75567b` | exact | correct | Vanilla: 7/4 stats; no legend record; Covered. |
+| Tyrox, Saurid Tyrant | complete | seeded | `a988bdc3db75567b` | exact | correct | Vanilla: 4/1 stats; no legend record; Covered. |
+| Jasmine Boreal | complete | seeded | `a988bdc3db75567b` | exact | correct | Vanilla: 4/5 stats; no legend record; Covered. |
+| Caelorna, Coral Tyrant | complete | seeded | `a988bdc3db75567b` | exact | correct | Vanilla: 0/8 stats; no legend record; Covered. |
+| Riven Turnbull | complete | seeded | `40d04a83678238b5` | exact | correct | {T} mana ability for {B}, 5/7 stats; no legend record; Covered. |
+| Kasimir the Lone Wolf | complete | seeded | `a988bdc3db75567b` | exact | correct | Vanilla: 5/3 stats; no legend record; Covered. |
+| Happy Hogan, Dauntless Driver | complete | seeded | `a988bdc3db75567b` | exact | correct | Vanilla: 2/1 stats; no legend record; Covered. |
+| Kalakscion, Hunger Tyrant | complete | seeded | `a988bdc3db75567b` | exact | correct | Vanilla: 7/2 stats; no legend record; Covered. |
+| Terrian, World Tyrant | complete | seeded | `a988bdc3db75567b` | exact | correct | Vanilla: 9/7 stats; no legend record; Covered. |
+| Jerrard of the Closed Fist | complete | seeded | `a988bdc3db75567b` | exact | correct | Vanilla: 6/5 stats; no legend record; Covered. |
+| The Lady of the Mountain | complete | seeded | `a988bdc3db75567b` | exact | correct | Vanilla: 5/5 stats; no legend record; Covered. |
+| Tobias Andrion | complete | seeded | `a988bdc3db75567b` | exact | correct | Vanilla: 4/4 stats; no legend record; Covered. |
+| The Fabulous Frog-Man | complete | seeded | `259328e1086a9ff8` | exact | correct | Reach as a keyword ability, 3/3 stats; no legend record; Covered. |
+| Black Widow, Natasha Romanoff | complete | seeded | `a988bdc3db75567b` | exact | correct | Vanilla: 2/2 stats; no legend record; Covered. |
+| Hawkeye, Clint Barton | complete | seeded | `52b02a3563dea0ef` | exact | correct | Vigilance as a keyword ability, 3/5 stats; no legend record; Covered. |
+| Sivitri Scarzam | complete | seeded | `a988bdc3db75567b` | exact | correct | Vanilla: 6/4 stats; no legend record; Covered. |
+| Sir Shandlar of Eberyn | complete | seeded | `a988bdc3db75567b` | exact | correct | Vanilla: 4/7 stats; no legend record; Covered. |
+| Timeless Lotus | complete | seeded | `879f126d0351b77e` | exact | correct | {T} mana ability for {W}{U}{B}{R}{G}, enters tapped; no legend record; Covered. |
+| Yargle, Glutton of Urborg | complete | seeded | `a988bdc3db75567b` | exact | correct | Vanilla: 9/3 stats; no legend record; Covered. |
+| Sundial, Dawn Tyrant | complete | seeded | `a988bdc3db75567b` | exact | correct | Vanilla: 3/3 stats; no legend record; Covered. |
+| Istvan, Butcher of Eln | partial | seeded | `21d8eeff92a487fa` | exact | correct |  |
+| Torsten, Founder of Benalia | partial | seeded | `20fd0647a1b6353f` | exact | correct |  |
+| Skyship Weatherlight | partial | seeded | `e6620d73cbc9adcd` | exact | correct |  |
+| Deanna Troi, Psychic Counsel | partial | seeded | `fda579ab804c70b7` | exact | correct |  |
+| Duggan, Private Detective | partial | seeded | `9baf39dbbab6903d` | exact | correct | Characteristic P/T stays blocked by `cap.computed-amounts`; stats rule correctly absent. |
+| Splinter, Aging Champion | partial | seeded | `312e5e06cb94b94f` | exact | correct |  |
+| Lithoform Engine | partial | seeded | `12090ede309a7dd9` | exact | correct |  |
+| General Chang, Cold Warrior | partial | seeded | `4bac02c0c087ed80` | exact | correct |  |
+| Grishnákh, Brash Instigator | partial | seeded | `b29426ad2e019b88` | exact | correct |  |
+| Sam Kirk, Xenoanthropologist | partial | seeded | `d80a05d4caf4866b` | exact | correct |  |
+| Barktooth Warbeard | complete | covered | `a988bdc3db75567b` | exact | correct | Vanilla: 6/5 stats; no legend record; Covered. |
+| Yargle and Multani | complete | covered | `a988bdc3db75567b` | exact | correct | Vanilla: 18/6 stats; no legend record; Covered. |
+| Princess Lucrezia | complete | covered | `e39430fa8ca80b29` | exact | correct | {T} mana ability for {U}, 5/4 stats; no legend record; Covered. |
+| Jedit Ojanen | complete | covered | `a988bdc3db75567b` | exact | correct | Vanilla: 5/5 stats; no legend record; Covered. |
+| Torsten Von Ursus | complete | covered | `a988bdc3db75567b` | exact | correct | Vanilla: 5/5 stats; no legend record; Covered. |
+| Yargle, Goliath of Otaria | complete | covered | `a988bdc3db75567b` | exact | correct | Vanilla: 3/9 stats; no legend record; Covered. |
+| Sliver Overlord | partial | staple/deck | `d33a3bd35d5357f2` | exact | correct |  |
+| Estinien Varlineau | partial | staple/deck | `ec3d7295390cde78` | exact | correct |  |
+| Aesi, Tyrant of Gyre Strait | partial | staple/deck | `d421914fdadc497f` | exact | correct |  |
+| Caesar, Legion's Emperor | partial | staple/deck | `8a282a183df11843` | exact | correct |  |
+| Kardur, Doomscourge | partial | staple/deck | `070372ac0f97bcd5` | exact | correct |  |
+| Intet, the Dreamer | partial | staple/deck | `520b4cd71416faf6` | exact | correct |  |
+| Pantlaza, Sun-Favored | partial | staple/deck | `afa63c176e9c93ec` | exact | correct |  |
+| Bladewing the Risen | partial | staple/deck | `6b281bffc01f58bb` | exact | correct |  |
+| Jodah, the Unifier | partial | staple/deck | `4c3172d473138fb4` | exact | correct |  |
+| Emet-Selch of the Third Seat | partial | staple/deck | `b71f42b8833ee898` | exact | correct |  |
+| Zurgo Stormrender | partial | staple/deck | `c5f9cf6c23e6edbc` | exact | correct |  |
+| Miirym, Sentinel Wyrm | partial | staple/deck | `5089cc62220e54c4` | exact | correct |  |
+| Kykar, Wind's Fury | partial | staple/deck | `21ad290a73938061` | exact | correct |  |
+| Betor, Kin to All | partial | staple/deck | `54a042a67dcf60c0` | exact | correct |  |
+| Ryusei, the Falling Star | partial | staple/deck | `f5fd5252f8ced556` | exact | correct |  |
+| Tiamat | partial | staple/deck | `8b0e731e6b7a1bdd` | exact | correct |  |
+| Y'shtola, Night's Blessed | partial | staple/deck | `64ddca08be2f9a20` | exact | correct |  |
+| Tataru Taru | partial | staple/deck | `234be0aa1277d2ea` | exact | correct |  |
+| The Great Henge | partial | staple/deck | `7cb5f1b21a7831c7` | exact | correct | `{T}: Add {G}{G}. You gain 2 life.` correctly left unmapped rather than read as a bare mana line. |
+| Licia, Sanguine Tribune | partial | staple/deck | `fe693767b729aa87` | exact | correct |  |
+| Queen Marchesa | partial | staple/deck | `63791b47beff5bea` | exact | correct |  |
+| Edgar Markov | partial | staple/deck | `f85e345db8a91dc6` | exact | correct |  |
+| Dromoka, the Eternal | partial | staple/deck | `a1b6dbe01977ba17` | exact | correct |  |
+| Silumgar, the Drifting Death | partial | staple/deck | `d39b0b033148b480` | exact | correct |  |
+| Omnath, Locus of Rage | partial | staple/deck | `7684eed15a09bd97` | exact | correct |  |
+| Teval, the Balanced Scale | partial | staple/deck | `73e01f2d6823eb79` | exact | correct |  |
+| Drana, Kalastria Bloodchief | partial | staple/deck | `8bad398035552e67` | exact | correct |  |
+| Niv-Mizzet, Parun | partial | staple/deck | `e8b31df3e40e1e28` | exact | correct |  |
+| Chulane, Teller of Tales | partial | staple/deck | `fab34e045505aa5e` | exact | correct |  |
+| Chatterfang, Squirrel General | partial | staple/deck | `d107e604497a4ef5` | exact | correct |  |
+| Niv-Mizzet, Dracogenius | partial | staple/deck | `618dc4fc3e3b9945` | exact | correct |  |
+| Muldrotha, the Gravetide | partial | staple/deck | `f9e561fb66da8f69` | exact | correct |  |
+| Ulalek, Fused Atrocity | partial | staple/deck | `ce868c74000f5746` | exact | correct |  |
+| Elas il-Kor, Sadistic Pilgrim | partial | staple/deck | `280122dd70dd93b3` | exact | correct |  |
+| Kenrith, the Returned King | partial | staple/deck | `8172276a4c93e9f4` | exact | correct |  |
+| Ziatora, the Incinerator | partial | staple/deck | `9ed6f11ce66dd9b7` | exact | correct |  |
+| Ramos, Dragon Engine | partial | staple/deck | `cfeda465863985e0` | exact | correct |  |
+| Aurelia, the Warleader | partial | staple/deck | `5dd90cea536c002b` | exact | correct |  |
+| Morophon, the Boundless | partial | staple/deck | `a60dae380ddf6474` | exact | correct |  |
+| Isshin, Two Heavens as One | partial | staple/deck | `64eb4150e5bad2ec` | exact | correct |  |
+| Aragorn, the Uniter | partial | staple/deck | `5de49964a741b7d4` | exact | correct |  |
+| Ureni of the Unwritten | partial | staple/deck | `9bd9b2ac3d16b39d` | exact | correct |  |
+| Teneb, the Harvester | partial | staple/deck | `708b85e2e3c45866` | exact | correct |  |
+| Kutzil, Malamet Exemplar | partial | staple/deck | `6b480255255a09d4` | exact | correct |  |
+| Fandaniel, Telophoroi Ascian | partial | staple/deck | `b83d5dce716c3d0c` | exact | correct |  |
+| Maelstrom Wanderer | partial | staple/deck | `3ac3053df9dddecd` | exact | correct |  |
+| Tatyova, Benthic Druid | partial | staple/deck | `c216d8ea1b0c090b` | exact | correct |  |
+| Syr Konrad, the Grim | partial | staple/deck | `6b4bc439bd570ee2` | exact | correct |  |
+| Ikra Shidiqi, the Usurper | partial | staple/deck | `4a4c93c3e21afdba` | exact | correct |  |
+| Reyhan, Last of the Abzan | partial | staple/deck | `cd137de2ae6acdc6` | exact | correct |  |
+| Vorel of the Hull Clade | partial | staple/deck | `9a1a93876e87c456` | exact | correct |  |
+| Go-Shintai of Life's Origin | partial | staple/deck | `95e5b4edd4a5ee09` | exact | correct |  |
+| G'raha Tia, Scion Reborn | partial | staple/deck | `e80f5fd0f22ed0ac` | exact | correct |  |
+| Omnath, Locus of Creation | partial | staple/deck | `1777bf6d77fde653` | exact | correct |  |
+| Tamiyo, Field Researcher | partial | staple/deck | `d564b69d6907b659` | exact | correct | Legendary planeswalker: the rule claims the supertype; `card_shape` and `card_type:Planeswalker` stay. |
+| The Ur-Dragon | partial | staple/deck | `c4dbed5ab42ef0c1` | exact | correct |  |
+| Crosis, the Purger | partial | staple/deck | `d096172d981f1b58` | exact | correct |  |
+| Hearthhull, the Worldseed | partial | staple/deck | `a177b05b49b89665` | exact | correct | Legendary Spacecraft: rule applies through Artifact; Station `not_lowerable`. |
+| The Gitrog Monster | partial | staple/deck | `43ef3c5be10dcc8e` | exact | correct |  |
+| Zacama, Primal Calamity | partial | staple/deck | `db453789eb0a4ff8` | exact | correct |  |
+| Alphinaud Leveilleur | partial | staple/deck | `c13d32f72087885c` | exact | correct |  |
+| Atraxa, Praetors' Voice | partial | staple/deck | `34343302346f2703` | exact | correct |  |
+| Atarka, World Render | partial | staple/deck | `d8d99a567425052e` | exact | correct |  |
+| The First Sliver | partial | staple/deck | `5cc5ef28facc17d9` | exact | correct |  |
+| O-Kagachi, Vengeful Kami | partial | staple/deck | `116c350ef3930330` | exact | correct |  |
+| Kolaghan, the Storm's Fury | partial | staple/deck | `c2409bedeb84e394` | exact | correct |  |
+| Ojutai, Soul of Winter | partial | staple/deck | `8d402d6474ead6d8` | exact | correct |  |
+| Anowon, the Ruin Sage | partial | staple/deck | `5f8a2ee57aee6a55` | exact | correct |  |
+| Scion of the Ur-Dragon | partial | staple/deck | `fe16f28cb8edc016` | exact | correct |  |
+| Gishath, Sun's Avatar | partial | staple/deck | `ab0b70018f734f0f` | exact | correct |  |
+| Ishai, Ojutai Dragonspeaker | partial | staple/deck | `c29b1a3ca2fd7082` | exact | correct |  |
+| Annie Joins Up | partial | staple/deck | `4ac650a744bedca4` | exact | correct |  |
+| Animar, Soul of Elements | partial | staple/deck | `25ec29821423eee2` | exact | correct |  |
+| Taigam, Ojutai Master | partial | staple/deck | `30c00278dd276e01` | exact | correct |  |
+| Urianger Augurelt | partial | staple/deck | `7ed65123ea6ab8ad` | exact | correct |  |
+| Sliver Hivelord | partial | staple/deck | `8fe28f36a686ed7a` | exact | correct |  |
+| Ardbert, Warrior of Darkness | partial | staple/deck | `5c0728d15a4ce737` | exact | correct |  |
+| Papalymo Totolymo | partial | staple/deck | `955af95e37f65b56` | exact | correct |  |
+| Yarok, the Desecrated | partial | staple/deck | `43105a3326380446` | exact | correct |  |
+| Ghave, Guru of Spores | partial | staple/deck | `e2fcf2bc6a1be8a4` | exact | correct |  |
+| Lyse Hext | partial | staple/deck | `fde2ef51be55b988` | exact | correct |  |
+| Lotho, Corrupt Shirriff | partial | staple/deck | `1594bdfe013e906f` | exact | correct |  |
+| Eye of Nidhogg | partial | staple/deck | `5d39fd8718466069` | exact | correct | Legendary Aura now claimed by the rule (the old Aura exemption is gone); unread static and return trigger remain. |
+| Mathas, Fiend Seeker | partial | staple/deck | `63fa054ac6388bff` | exact | correct |  |
+| Hraesvelgr of the First Brood | partial | staple/deck | `178cbd2427da7c92` | exact | correct |  |
+| Sliver Legion | partial | staple/deck | `4c6c6a0cde607a3d` | exact | correct |  |
+| Atraxa, Grand Unifier | partial | staple/deck | `7cbe973dbdf32196` | exact | correct |  |
+| Thancred Waters | partial | staple/deck | `5d5198e3734676f3` | exact | correct |  |
+| Jetmir, Nexus of Revels | partial | staple/deck | `fe5e9c62604ade92` | exact | correct |  |
+| Baylen, the Haymaker | partial | staple/deck | `9d1699ed2eff4e19` | exact | correct |  |
+| Hermes, Overseer of Elpis | partial | staple/deck | `01f83759c051069e` | exact | correct |  |
+| Alisaie Leveilleur | partial | staple/deck | `6a229d39d43e4d67` | exact | correct |  |
+| Veyran, Voice of Duality | partial | staple/deck | `324ef0296b3f97d4` | exact | correct |  |
+| Korvold, Fae-Cursed King | partial | staple/deck | `76467708c6b8329f` | exact | correct |  |
+| Sisay, Weatherlight Captain | partial | staple/deck | `45b4c3866c59a411` | exact | correct |  |
+| Wasitora, Nekoru Queen | partial | staple/deck | `8a1ed5325ab6340d` | exact | correct |  |
+| Vivi Ornitier | partial | staple/deck | `02023a98b2bb9bb7` | exact | correct |  |
+| Jegantha, the Wellspring | partial | staple/deck | `3080a42ae1885855` | exact | correct | Restricted mana line correctly left unmapped. |
+| Kilo, Apogee Mind | partial | staple/deck | `00c18d280e4f1dcb` | exact | correct |  |
+| Krile Baldesion | partial | staple/deck | `ec81101d665accb3` | exact | correct |  |
+| Ashaya's Enduring Bond | partial | near-miss | `3e9c3fb210140bdd` | exact | correct | Legendary sorcery: rule refused; `supertype:Legendary` blocker with no capability, plus `card_shape`. |
+| Yawgmoth's Vile Offering | partial | near-miss | `3a81781a42a3a30d` | exact | correct | Legendary sorcery: rule refused; `supertype:Legendary` blocker with no capability, plus `card_shape`. |
+| Jaya's Immolating Inferno | partial | near-miss | `ac93a98fb9d42607` | exact | correct | Legendary sorcery: rule refused; `supertype:Legendary` blocker with no capability, plus `card_shape`. |
+| Kamahl's Druidic Vow | partial | near-miss | `fca24e16f9a476dd` | exact | correct | Legendary sorcery: rule refused; `supertype:Legendary` blocker with no capability, plus `card_shape`. |
+| Karn's Temporal Sundering | partial | near-miss | `fbff56f715e10898` | exact | correct | Legendary sorcery: rule refused; `supertype:Legendary` blocker with no capability, plus `card_shape`. |
+| Isildur's Fateful Strike | partial | near-miss | `de8b6d17ac6312b3` | exact | correct | Legendary instant: rule refused; `supertype:Legendary` blocker with no capability, plus `card_shape`. |
+| Primevals' Glorious Rebirth | partial | near-miss | `4493b069b8aa59a6` | exact | correct | Legendary sorcery: rule refused; `supertype:Legendary` blocker with no capability, plus `card_shape`. |
+| Urza's Ruinous Blast | partial | near-miss | `f14d39bd8b0a2315` | exact | correct | Legendary sorcery: rule refused; `supertype:Legendary` blocker with no capability, plus `card_shape`. |
+| The Aetherspark | partial | shape probe | `f988575be33147ad` | exact | correct | Legendary artifact planeswalker: the rule applies through Artifact; `card_shape`, Equipment, and Planeswalker blockers stay. |
+| Mikokoro, Center of the Sea | partial | shape probe | `99aab5996a4a5239` | exact | correct | Legendary land: rule beside `characteristic.land-card`, no `card_type:Land` blocker; draw line unmapped. |
+| Spock, Logical Choice | partial | only-legendary | `4c6a364956ecb993` | exact | correct | The 32nd card whose only reason was `supertype:Legendary`: now `lowering_rejected` because `{T}: Draw a card.` is a tap-only activated cost the record schema refuses (known slice B gap), not a legend-rule fault. |
+| Dark Depths | partial | shape probe | `a7afc0e608d21986` | exact | correct | Legendary Snow land: Snow still records no reason (slice B note); all three lines unmapped. |
+| Teferi's Isle | partial | shape probe | `37dc610dcade751e` | exact | correct | Legendary land whose only blocker is phasing (`not_lowerable` `cap.phasing`); mana and enters tapped read. |
+| Bident of Thassa | partial | shape probe | `7e04c94230960949` | exact | correct | Legendary enchantment artifact: rule beside `characteristic.permanent-card`; both lines unmapped. |

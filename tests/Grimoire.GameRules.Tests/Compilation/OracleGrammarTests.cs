@@ -79,7 +79,7 @@ public sealed class OracleGrammarTests
             Starter.Productions.Select(static rule => rule.Id));
         Assert.All(Starter.Productions, static rule => Assert.True(rule.IsProduction));
         Assert.Equal(
-            [OracleGrammar.CreatureStats, OracleGrammar.BasicLandMana, OracleGrammar.PermanentCard, OracleGrammar.LandCard, OracleGrammar.LandTypeMana, OracleGrammar.SpellCard],
+            [OracleGrammar.CreatureStats, OracleGrammar.BasicLandMana, OracleGrammar.PermanentCard, OracleGrammar.LandCard, OracleGrammar.LandTypeMana, OracleGrammar.SpellCard, OracleGrammar.LegendaryPermanent],
             Starter.CharacteristicRules.Select(static rule => rule.Id));
         Assert.All(Starter.CharacteristicRules, static rule => Assert.False(rule.IsProduction));
         Assert.Equal(Starter.Keywords.Length, Starter.Keywords.Select(static keyword => keyword.Name).Distinct(StringComparer.Ordinal).Count());
@@ -95,7 +95,10 @@ public sealed class OracleGrammarTests
         Assert.Equal(
             [(OracleGrammar.EnchantCreature, "Enchant"), (OracleGrammar.ActivatedScry, "Scry"), (OracleGrammar.KeywordCycling, "Cycling"), (OracleGrammar.SelfEntersScry, "Scry")],
             Starter.Productions.SelectMany(static rule => rule.KeywordFacts.Select(fact => (rule.Id, fact))));
-        Assert.Equal(OracleGrammar.LegendRule, Starter.Blockers.Single(static blocker => blocker.Detail == OracleGrammar.LegendaryDetail).Capability);
+        Assert.Null(Starter.Blockers.Single(static blocker => blocker.Detail == OracleGrammar.LegendaryDetail).Capability);
+        var legendary = Starter.Rule(OracleGrammar.LegendaryPermanent)!;
+        Assert.Equal([OracleGrammar.LegendRule], legendary.Capabilities);
+        Assert.Equal(("legendary_permanent", OracleNodeKind.Characteristic), (OracleGrammar.NameOf(legendary.Lowering), legendary.NodeKind));
         Assert.Contains(Starter.Blockers, static blocker => blocker.Detail == OracleGrammar.CardShapeDetail && blocker.Capability is null);
         Assert.Equal("oracle-parser-2", OracleGrammar.ParserVersion);
     }

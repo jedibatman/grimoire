@@ -1,0 +1,279 @@
+{
+  "rule": "characteristic.legendary-permanent",
+  "cases": [
+    {
+      "source": "cfb756dd-6fe1-430a-8f04-8b10cac62a86",
+      "name": "Isamaru, Hound of Konda",
+      "typeLine": "Legendary Creature — Dog",
+      "manaCost": "{W}",
+      "power": "2",
+      "toughness": "2",
+      "text": "",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.legendary-permanent",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "cfb756dd-6fe1-430a-8f04-8b10cac62a86",
+          "name": "Isamaru, Hound of Konda",
+          "supportStatus": "supported",
+          "typeLine": "Legendary Creature — Dog",
+          "supertypes": [
+            "Legendary"
+          ],
+          "cardTypes": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Dog"
+          ],
+          "manaCosts": [
+            "{W}"
+          ],
+          "colorIdentity": [],
+          "abilities": [],
+          "effects": [
+            {
+              "type": "creature_characteristics",
+              "power": "2",
+              "toughness": "2"
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "fec77e0a-433e-4d32-9260-e26a37f6ad23",
+      "name": "Timeless Lotus",
+      "typeLine": "Legendary Artifact",
+      "manaCost": "{5}",
+      "power": null,
+      "toughness": null,
+      "text": "Timeless Lotus enters tapped.\n{T}: Add {W}{U}{B}{R}{G}.",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.legendary-permanent",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "fec77e0a-433e-4d32-9260-e26a37f6ad23",
+          "name": "Timeless Lotus",
+          "supportStatus": "supported",
+          "typeLine": "Legendary Artifact",
+          "supertypes": [
+            "Legendary"
+          ],
+          "cardTypes": [
+            "Artifact"
+          ],
+          "subtypes": [],
+          "manaCosts": [
+            "{5}"
+          ],
+          "colorIdentity": [],
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "W",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                },
+                {
+                  "color": "U",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                },
+                {
+                  "color": "B",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                },
+                {
+                  "color": "R",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                },
+                {
+                  "color": "G",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [
+            {
+              "type": "enters_tapped"
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "dd1d21f5-f5cd-43e4-8155-3cca85da80a9",
+      "name": "Princess Lucrezia",
+      "typeLine": "Legendary Creature — Human Wizard",
+      "manaCost": "{3}{U}{U}{B}",
+      "power": "5",
+      "toughness": "4",
+      "text": "{T}: Add {U}.",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.legendary-permanent",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "dd1d21f5-f5cd-43e4-8155-3cca85da80a9",
+          "name": "Princess Lucrezia",
+          "supportStatus": "supported",
+          "typeLine": "Legendary Creature — Human Wizard",
+          "supertypes": [
+            "Legendary"
+          ],
+          "cardTypes": [
+            "Creature"
+          ],
+          "subtypes": [
+            "Human",
+            "Wizard"
+          ],
+          "manaCosts": [
+            "{3}{U}{U}{B}"
+          ],
+          "colorIdentity": [],
+          "abilities": [
+            {
+              "type": "mana_ability",
+              "cost": {
+                "tap": true,
+                "mana": null,
+                "life": null
+              },
+              "produces": [
+                {
+                  "color": "U",
+                  "amount": 1,
+                  "choices": null,
+                  "restriction": null
+                }
+              ],
+              "condition": null,
+              "effects": []
+            }
+          ],
+          "effects": [
+            {
+              "type": "creature_characteristics",
+              "power": "5",
+              "toughness": "4"
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "9ca808c5-9338-4199-a45b-df1a1a20625e",
+      "name": "Sundial, Dawn Tyrant",
+      "typeLine": "Legendary Artifact Creature — Construct",
+      "manaCost": "{1}{W}",
+      "power": "3",
+      "toughness": "3",
+      "text": "",
+      "keywords": [],
+      "expected": {
+        "application": {
+          "rule": "characteristic.legendary-permanent",
+          "abilities": [],
+          "effects": []
+        },
+        "claimed": [],
+        "outcome": "complete",
+        "reasons": [],
+        "capability": {
+          "oracleCardId": "9ca808c5-9338-4199-a45b-df1a1a20625e",
+          "name": "Sundial, Dawn Tyrant",
+          "supportStatus": "supported",
+          "typeLine": "Legendary Artifact Creature — Construct",
+          "supertypes": [
+            "Legendary"
+          ],
+          "cardTypes": [
+            "Artifact",
+            "Creature"
+          ],
+          "subtypes": [
+            "Construct"
+          ],
+          "manaCosts": [
+            "{1}{W}"
+          ],
+          "colorIdentity": [],
+          "abilities": [],
+          "effects": [
+            {
+              "type": "creature_characteristics",
+              "power": "3",
+              "toughness": "3"
+            }
+          ],
+          "unsupportedReasons": []
+        }
+      }
+    },
+    {
+      "source": "978e0d87-3ff2-4a73-916c-ff0dc0ab2797",
+      "name": "Urza's Ruinous Blast",
+      "typeLine": "Legendary Sorcery",
+      "manaCost": "{4}{W}",
+      "power": null,
+      "toughness": null,
+      "text": "(You may cast a legendary sorcery only if you control a legendary creature or planeswalker.)\nExile all nonland permanents that aren't legendary.",
+      "keywords": [],
+      "expected": "rejected"
+    },
+    {
+      "source": "86e3c86c-d50e-4aa9-b080-f68b6afee87c",
+      "name": "Alpine Grizzly",
+      "typeLine": "Creature — Bear",
+      "manaCost": "{2}{G}",
+      "power": "4",
+      "toughness": "2",
+      "text": "",
+      "keywords": [],
+      "expected": "rejected"
+    }
+  ]
+}

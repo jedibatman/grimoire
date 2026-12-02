@@ -103,6 +103,13 @@
       "typeLine": "Instant",
       "text": "Destroy target creature. You gain 2 life.",
       "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Clutch",
+      "typeLine": "Instant",
+      "text": "Destroy target nonblack creature. You lose 2 life.",
+      "expected": "rejected"
     }
   ]
 }

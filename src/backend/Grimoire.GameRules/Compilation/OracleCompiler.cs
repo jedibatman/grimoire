@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using System.Globalization;
 using Grimoire.GameRules.Canonical;
 using Grimoire.GameRules.Capabilities;
-using Grimoire.GameRules.Capabilities.Providers;
 using Grimoire.GameRules.Engine;
 using Grimoire.GameRules.Snapshots;
 
@@ -10,7 +9,8 @@ namespace Grimoire.GameRules.Compilation;
 
 /// <summary>
 /// Compiles a card's stored Oracle text into a tree of ability nodes and lowers each node to
-/// capability records. It runs in shadow mode: nothing it returns grants support.
+/// capability records. Its output grants nothing by itself: <c>CapabilityBundle.Decide</c> grants a
+/// card's lowered records only when the support manifest's row for it is current and supported.
 /// </summary>
 internal static class OracleCompiler
 {
@@ -31,7 +31,7 @@ internal static class OracleCompiler
             return Failed(facts, grammar, [.. stored.Select(static (_, index) => new CompilationReason(CompilationReasons.UnsupportedLayout, index, null, null, null))]);
         }
 
-        if (!ProviderSupport.StructurallyAuthored(snapshot))
+        if (!CapabilityBuilders.StructurallyAuthored(snapshot))
         {
             return Failed(facts, grammar, [new CompilationReason(CompilationReasons.CatalogFactsInsufficient, 0, null, null, null)]);
         }
@@ -138,7 +138,7 @@ internal static class OracleCompiler
         return new CompiledCard(
             facts.OracleCardId,
             OracleGrammar.ParserVersion,
-            grammar.Digest,
+            DigestOf(grammar),
             reasons.Count > 0 ? CompilationOutcome.Partial : CompilationOutcome.Complete,
             CompilationReason.Ordered(reasons),
             faces.ToImmutable(),
@@ -167,7 +167,10 @@ internal static class OracleCompiler
             : [(null, facts.OracleText)];
 
     private static CompiledCard Failed(CatalogCardFacts facts, Grammar grammar, ImmutableArray<CompilationReason> reasons) =>
-        new(facts.OracleCardId, OracleGrammar.ParserVersion, grammar.Digest, CompilationOutcome.Failed, CompilationReason.Ordered(reasons), [], [], null);
+        new(facts.OracleCardId, OracleGrammar.ParserVersion, DigestOf(grammar), CompilationOutcome.Failed, CompilationReason.Ordered(reasons), [], [], null);
+
+    /// <summary>The grammar's digest, computed once for the starter grammar, which every catalog card compiles under.</summary>
+    private static string DigestOf(Grammar grammar) => ReferenceEquals(grammar, OracleGrammar.Starter) ? OracleCompilation.GrammarDigest : grammar.Digest;
 
     /// <summary>The basic-land rule's claim on a face's only line: its template, with the symbol of the card's one produced color.</summary>
     private static OracleMatch? Claim(GrammarRule rule, OracleLine line, OracleMatchContext context, CatalogCardSnapshot snapshot) =>
@@ -198,12 +201,15 @@ internal static class OracleCompiler
                     rules.Add(new OracleRuleApplication(rule.Id, [], [new CreatureCharacteristicsEffect(snapshot.Power!, snapshot.Toughness!)]));
                     break;
                 case OracleLoweringKind.BasicLandMana when basicLandApplies:
-                    rules.Add(new OracleRuleApplication(rule.Id, [ProviderSupport.TapFor([.. snapshot.ProducedManaColors.Select(static color => ProviderSupport.Mana(color))])], []));
+                    rules.Add(new OracleRuleApplication(rule.Id, [CapabilityBuilders.TapFor([.. snapshot.ProducedManaColors.Select(static color => CapabilityBuilders.Mana(color))])], []));
                     break;
                 case OracleLoweringKind.PermanentCard when OracleCharacteristics.PermanentCardApplies(snapshot):
                     rules.Add(new OracleRuleApplication(rule.Id, [], []));
                     break;
                 case OracleLoweringKind.LandCard when OracleCharacteristics.LandCardApplies(snapshot):
+                    rules.Add(new OracleRuleApplication(rule.Id, [], []));
+                    break;
+                case OracleLoweringKind.LegendaryPermanent when OracleCharacteristics.LegendaryPermanentApplies(snapshot):
                     rules.Add(new OracleRuleApplication(rule.Id, [], []));
                     break;
                 case OracleLoweringKind.SpellCard when OracleCharacteristics.SpellCardApplies(snapshot) && nodes.Any(static node => node.Kind == OracleNodeKind.Spell):
@@ -214,7 +220,7 @@ internal static class OracleCompiler
                     var colors = OracleCharacteristics.LandTypeColors(snapshot);
                     rules.Add(new OracleRuleApplication(
                         rule.Id,
-                        [ProviderSupport.TapFor(colors is [var color] ? ProviderSupport.Mana(color) : ProviderSupport.ChoiceOf(colors))],
+                        [CapabilityBuilders.TapFor(colors is [var color] ? CapabilityBuilders.Mana(color) : CapabilityBuilders.ChoiceOf(colors))],
                         []));
                     break;
             }
@@ -263,7 +269,7 @@ internal static class OracleCompiler
         }
 
         var abilities = ImmutableArray.CreateBuilder<CapabilityAbility>();
-        abilities.AddRange(ProviderSupport.Distinct(snapshot.Keywords.Select(static keyword => keyword.ToLowerInvariant()))
+        abilities.AddRange(CapabilityBuilders.Distinct(snapshot.Keywords.Select(static keyword => keyword.ToLowerInvariant()))
             .Where(keyword => keywords.FirstOrDefault(entry => entry.Name == keyword)?.Lowering == OracleKeywordLowering.KeywordAbility)
             .Select(static keyword => new KeywordAbility(keyword)));
         var nodeAbilities = nodes.SelectMany(static node => node.Abilities).ToImmutableArray();
@@ -281,7 +287,7 @@ internal static class OracleCompiler
             throw new InvalidOperationException("Assembly merges only static keyword modifiers of the attached host, not one for " + unmerged.AppliesTo + ".");
         }
 
-        var modifierKeywords = ProviderSupport.Distinct(nodeEffects.OfType<KeywordModifierEffect>().SelectMany(static effect => effect.AddKeywords));
+        var modifierKeywords = CapabilityBuilders.Distinct(nodeEffects.OfType<KeywordModifierEffect>().SelectMany(static effect => effect.AddKeywords));
         if (!modifierKeywords.IsEmpty)
         {
             effects.Add(new KeywordModifierEffect("attached_host", "static", modifierKeywords));
@@ -289,7 +295,7 @@ internal static class OracleCompiler
 
         effects.AddRange(rules.SelectMany(static rule => rule.Effects));
         effects.AddRange(nodeEffects.Where(static effect => effect is not (AttachmentEffect or PowerToughnessModifierEffect or KeywordModifierEffect)));
-        return ProviderSupport.Supported(snapshot, abilities.ToImmutable(), effects.ToImmutable());
+        return CapabilityBuilders.Supported(snapshot, abilities.ToImmutable(), effects.ToImmutable());
     }
 
     /// <summary>
@@ -316,7 +322,7 @@ internal static class OracleCompiler
 
     /// <summary>Whether the capability survives <c>CapabilityBundle.FromCapabilities</c>'s schema validation as supported.</summary>
     private static bool Accepted(CardCapability capability) =>
-        CapabilityBundle.FromCapabilities(ImmutableArray.Create(capability), OracleGrammar.ParserVersion, default)
+        CapabilityBundle.FromCapabilities(ImmutableArray.Create(capability), default)
             .CardsByOracleId[capability.OracleCardId].SupportStatus == SupportStatus.Supported;
 
     /// <summary>
@@ -435,7 +441,7 @@ internal static class OracleCompiler
                 span,
                 [],
                 [new SearchLibraryToBattlefieldEffect(new SearchSelector("land_subtype", Slot(slots, OracleSlotKind.LandSubtypes).Values), false, true, null)]),
-            OracleLoweringKind.CreatureCharacteristics or OracleLoweringKind.BasicLandMana or OracleLoweringKind.PermanentCard or OracleLoweringKind.LandCard or OracleLoweringKind.LandTypeMana or OracleLoweringKind.SpellCard =>
+            OracleLoweringKind.CreatureCharacteristics or OracleLoweringKind.BasicLandMana or OracleLoweringKind.PermanentCard or OracleLoweringKind.LandCard or OracleLoweringKind.LegendaryPermanent or OracleLoweringKind.LandTypeMana or OracleLoweringKind.SpellCard =>
                 throw new InvalidOperationException("Lowering " + OracleGrammar.NameOf(rule.Lowering) + " belongs to a characteristic rule, not production " + rule.Id + "."),
             _ => throw new ArgumentOutOfRangeException(nameof(match), rule.Lowering, null),
         };
@@ -484,7 +490,7 @@ internal static class OracleCompiler
                         .. group.Select(static symbol => symbol.ToString())
                             .GroupBy(static symbol => symbol, StringComparer.Ordinal)
                             .OrderBy(static grouping => grouping.Key, StringComparer.Ordinal)
-                            .Select(static grouping => ProviderSupport.Mana(grouping.Key, grouping.Count())),
+                            .Select(static grouping => CapabilityBuilders.Mana(grouping.Key, grouping.Count())),
                     ];
                     expanded.Add(new ManaAbility(new ManaAbilityCost(cost.Tap, OneOf(color), cost.Life), grouped, condition, effects));
                 }
@@ -495,15 +501,15 @@ internal static class OracleCompiler
 
         ImmutableArray<ManaProduction>? production = output switch
         {
-            ["commander_identity_choice"] => [ProviderSupport.Mana("commander_identity_choice")],
-            ["opponent_land_choice"] => [ProviderSupport.Mana("opponent_land_choice")],
+            ["commander_identity_choice"] => [CapabilityBuilders.Mana("commander_identity_choice")],
+            ["opponent_land_choice"] => [CapabilityBuilders.Mana("opponent_land_choice")],
             ["fixed", var group] =>
             [
                 .. group.Select(static symbol => symbol.ToString())
                     .GroupBy(static symbol => symbol, StringComparer.Ordinal)
-                    .Select(static grouping => ProviderSupport.Mana(grouping.Key, grouping.Count())),
+                    .Select(static grouping => CapabilityBuilders.Mana(grouping.Key, grouping.Count())),
             ],
-            ["choice", .. var groups] when groups.All(static group => group.Length == 1) => [ProviderSupport.ChoiceOf([.. groups])],
+            ["choice", .. var groups] when groups.All(static group => group.Length == 1) => [CapabilityBuilders.ChoiceOf([.. groups])],
             _ => null,
         };
         return production is { } produces

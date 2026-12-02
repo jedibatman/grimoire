@@ -105,6 +105,13 @@
       "typeLine": "Instant",
       "text": "Exile target nonland permanent. You gain 3 life.",
       "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Undoing",
+      "typeLine": "Instant",
+      "text": "Exile target permanent. You lose 3 life.",
+      "expected": "rejected"
     }
   ]
 }

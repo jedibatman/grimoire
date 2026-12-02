@@ -37,6 +37,13 @@
       "typeLine": "Sorcery",
       "text": "Destroy all creatures that are enchanted. They can't be regenerated.",
       "expected": "rejected"
+    },
+    {
+      "source": "synthetic",
+      "name": "Test Gale",
+      "typeLine": "Sorcery",
+      "text": "Destroy all creatures that aren't enchanted.",
+      "expected": "rejected"
     }
   ]
 }

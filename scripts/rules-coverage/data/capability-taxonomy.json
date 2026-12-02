@@ -537,8 +537,8 @@
         "614.1d"
       ],
       "prerequisites": [],
-      "effort": 1,
-      "present": false
+      "effort": 0,
+      "present": true
     },
     {
       "id": "cap.equipment",
@@ -855,8 +855,8 @@
         "704.5j"
       ],
       "prerequisites": [],
-      "effort": 1,
-      "present": false
+      "effort": 0,
+      "present": true
     },
     {
       "id": "cap.library-manipulation",

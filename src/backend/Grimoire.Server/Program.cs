@@ -243,7 +243,17 @@ try
         // The playtest modes each parse their arguments, run the one-shot guard themselves (a
         // refused database exits 3), and only then read or write, as the web role; coverage's
         // sessions are read-only. The host never runs, so no hosted service starts. With
-        // coverage's --json, stdout carries only the report and logs go to stderr.
+        // coverage's --json, stdout carries only the report and logs go to stderr. Coverage is
+        // the one command mode that reaches the card capability support contract, and command
+        // modes run no hosted services, so the support manifest is loaded here before the mode
+        // runs; nothing loads it on first use.
+        if (runtimeMode == RuntimeMode.PlaytestCoverage)
+        {
+            await app.Services
+                .GetRequiredService<ICatalogSupportManifest>()
+                .EnsureLoadedAsync(CancellationToken.None);
+        }
+
         Environment.ExitCode = runtimeMode switch
         {
             RuntimeMode.RulesIngest => await app.Services

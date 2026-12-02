@@ -194,6 +194,70 @@
       }
     },
     {
+      "source": "43985bbc-a0f6-4812-984e-392bc8562633",
+      "name": "Blood Crypt",
+      "typeLine": "Land — Swamp Mountain",
+      "text": "As this land enters, you may pay 2 life. If you don't, it enters tapped.",
+      "expected": {
+        "node": {
+          "rule": "static.enters-pay-life-or-tapped",
+          "kind": "static",
+          "variant": 0,
+          "span": {
+            "start": 0,
+            "end": 72
+          },
+          "slots": [
+            {
+              "slot": "self",
+              "printed": [
+                {
+                  "class": "word",
+                  "text": "this",
+                  "start": 3,
+                  "end": 7
+                },
+                {
+                  "class": "word",
+                  "text": "land",
+                  "start": 8,
+                  "end": 12
+                }
+              ],
+              "values": [
+                "this",
+                "land"
+              ]
+            },
+            {
+              "slot": "amount",
+              "printed": [
+                {
+                  "class": "number",
+                  "text": "2",
+                  "start": 33,
+                  "end": 34
+                }
+              ],
+              "values": [
+                "2"
+              ]
+            }
+          ],
+          "lowerable": true,
+          "abilities": [],
+          "effects": [
+            {
+              "type": "enters_tapped_unless_pays_life",
+              "life": 2
+            }
+          ],
+          "notLowerableCapabilities": []
+        },
+        "reasons": []
+      }
+    },
+    {
       "source": "synthetic",
       "name": "Test Crypt",
       "typeLine": "Land — Swamp Mountain",
