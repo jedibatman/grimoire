@@ -23,7 +23,7 @@ On 2026-12-01 the owner accepted showing the Comprehensive Rules text in this pe
 3. this change, which carries checkpoint 3;
 4. then 4b, 5, and 5a.
 
-**Sequencing note (2026-12-01):** `add-collection-import` runs at the same time as the rules-engine changes, with ownership split by file. Its design Decision 15 lists the files it owns and the shared files where each change adds only its own lines.
+**Sequencing note (2026-12-01):** `add-collection-import` ran at the same time as the rules-engine changes, with ownership split by file, and archived on 2026-12-02 as `archive/2026-12-02-add-collection-import`. Its design Decision 15 records the files it owned and the shared files where each change added only its own lines.
 
 `report-engine-coverage`'s support data supplies the glossary's engine status and coverage counts (design Decision 7). Plan review is recorded in the design.
 
