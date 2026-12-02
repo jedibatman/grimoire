@@ -15,11 +15,13 @@ using Grimoire.Server.Features.Catalog.Internal.RulesSupport;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.IntegrationTests.Catalog.DeckSupport;
 using Grimoire.Server.IntegrationTests.Catalog.Support;
+using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Grimoire.Server.IntegrationTests.Playtesting.Adapter;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using static Grimoire.Server.IntegrationTests.Catalog.RulesSupport.RulesSupportRoutes;
 
@@ -252,6 +254,102 @@ public sealed class RulesSupportRoutePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.True(routes.Host.Invalidations.Calls >= 1);
     }
 
+    /// <summary>
+    /// The snapshot events over the real facts stream: a build logs 1510, and a build whose
+    /// transaction fails after reading the decisive import logs 1511, each naming the import that
+    /// build's transaction read and a non-negative <c>elapsedMs</c>.
+    /// </summary>
+    [Fact]
+    public async Task TheSnapshotEventsNameTheImportTheBuildReadAndTheirElapsedTime()
+    {
+        await using var deck = await DeckCatalogTestHost.CreateAsync(fixture);
+        using var logs = new TestLogCollectorProvider();
+
+        await using (var built = await RoutesAsync(deck, TestSupportManifests.WalkFixtureManifest, logs: logs))
+        {
+            using var client = built.Host.CreateClient();
+            await SendAsync(client, Browser + FormatsTemplate, bearer: false);
+        }
+
+        await using (var failed = await RoutesAsync(deck, TestSupportManifests.WalkFixtureManifest, logs: logs))
+        {
+            failed.Fault.Arm(new InvalidOperationException("injected build failure"), static sql => sql.Contains("unnest(@formats)", StringComparison.Ordinal));
+            using var client = failed.Host.CreateClient();
+            using var response = await client.GetAsync(Browser + FormatsTemplate, Cancellation);
+            using var problem = await ReadProblemAsync(response);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.Equal("snapshot_failed", problem.RootElement.GetProperty("reason").GetString());
+        }
+
+        var success = Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1510);
+        var failure = Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1511);
+        Assert.Equal(DeckCatalogTestHost.DecisiveImportId.ToString(), success.Properties["importId"]?.ToString());
+        Assert.True(Convert.ToInt32(success.Properties["cardCount"], System.Globalization.CultureInfo.InvariantCulture) > 0);
+        Assert.Equal(DeckCatalogTestHost.DecisiveImportId.ToString(), failure.Properties["importId"]?.ToString());
+        Assert.Equal("snapshot_failed", failure.Properties["outcome"]?.ToString());
+        Assert.Equal(nameof(InvalidOperationException), failure.Properties["errorType"]?.ToString());
+        foreach (var entry in new[] { success, failure })
+        {
+            Assert.True(entry.Properties.ContainsKey("elapsedMs"));
+            Assert.True(Convert.ToDouble(entry.Properties["elapsedMs"], System.Globalization.CultureInfo.InvariantCulture) >= 0);
+        }
+    }
+
+    /// <summary>
+    /// A card list filtered by a <c>capability:</c> key over the fixture. Atraxa's row carries
+    /// <c>cap.deathtouch</c> and <c>cap.lifelink</c> reasons, attached with <c>with</c>: the filtered
+    /// list holds exactly Atraxa on both transports, its total equals the one-format route's count
+    /// for the key, the card route shows the key, and a capability no row names lists nothing.
+    /// </summary>
+    [Fact]
+    public async Task ACardListFilteredByACapabilityKeyListsExactlyTheCardsItBlocks()
+    {
+        await using var deck = await DeckCatalogTestHost.CreateAsync(fixture);
+        var facts = await MappedFactsAsync(deck, Atraxa, LightningBolt, LlanowarElves);
+        var atraxaRow = TestSupportManifests.RowOf(facts[Atraxa]);
+        Assert.Equal(TestSupportManifests.NotSupported, atraxaRow.Tier);
+        atraxaRow = atraxaRow with
+        {
+            Faces =
+            [
+                atraxaRow.Faces[0] with
+                {
+                    Reasons =
+                    [
+                        .. atraxaRow.Faces[0].Reasons,
+                        new SupportManifestFaceReason { Code = CompilationReasons.NotLowerable, Capability = "cap.deathtouch" },
+                        new SupportManifestFaceReason { Code = CompilationReasons.NotLowerable, Capability = "cap.lifelink" },
+                    ],
+                },
+                .. atraxaRow.Faces.Skip(1),
+            ],
+        };
+        var manifest = SupportManifest.FromRows(
+            [atraxaRow, TestSupportManifests.RowOf(facts[LightningBolt]), TestSupportManifests.RowOf(facts[LlanowarElves])]);
+        await using var routes = await RoutesAsync(deck, manifest);
+        using var client = routes.Host.CreateClient();
+        const string key = "capability:cap.lifelink";
+
+        using var atraxa = await GetBearerJsonAsync(client, Public + Card(Atraxa));
+        Assert.Contains(key, atraxa.RootElement.GetProperty("data").GetProperty("blockers").EnumerateArray().Select(static blocker => blocker.GetProperty("key").GetString()));
+        using var format = await GetBearerJsonAsync(client, Public + Format("commander"));
+        var ranked = Assert.Single(
+            format.RootElement.GetProperty("data").GetProperty("capability_blockers").EnumerateArray(),
+            static blocker => blocker.GetProperty("key").GetString() == key);
+
+        var browser = await SendAsync(client, Browser + Cards("commander", $"?blocker={Uri.EscapeDataString(key)}"), bearer: false);
+        var bearer = await SendAsync(client, Public + Cards("commander", $"?status=not_supported&blocker={Uri.EscapeDataString(key)}"), bearer: true);
+        using var list = JsonDocument.Parse(bearer);
+        using var none = JsonDocument.Parse(await SendAsync(client, Public + Cards("commander", "?blocker=capability%3Acap.not-in-any-row"), bearer: true));
+
+        Assert.Equal(browser, bearer);
+        var listed = Assert.Single(list.RootElement.GetProperty("data").EnumerateArray());
+        Assert.Equal(Atraxa, listed.GetProperty("oracle_card_id").GetGuid());
+        Assert.Equal(("not_supported", "current"), (listed.GetProperty("tier").GetString(), listed.GetProperty("assessment").GetString()));
+        Assert.Equal((1, 1), (ranked.GetProperty("cards").GetInt32(), list.RootElement.GetProperty("meta").GetProperty("total_entries").GetInt32()));
+        Assert.Empty(none.RootElement.GetProperty("data").EnumerateArray());
+    }
+
     private static async Task AssertCatalogUnavailableAsync(HttpClient client, string suffix, Action beforeEachRequest)
     {
         beforeEachRequest();
@@ -291,7 +389,11 @@ public sealed class RulesSupportRoutePostgreSqlTests(PostgreSqlFixture fixture)
     /// whose snapshot streams through a <c>CatalogRulesSupportCards</c> on a capturing, faultable
     /// context, both over the deck host's production readiness.
     /// </summary>
-    private static Task<RouteHost> RoutesAsync(DeckCatalogTestHost deck, SupportManifest manifest, string bearerLocale = "en-US")
+    private static Task<RouteHost> RoutesAsync(
+        DeckCatalogTestHost deck,
+        SupportManifest manifest,
+        string bearerLocale = "en-US",
+        ILoggerProvider? logs = null)
     {
         var statements = new DeckCatalogTestHost.StatementCapture();
         var fault = new SqlFault();
@@ -299,6 +401,7 @@ public sealed class RulesSupportRoutePostgreSqlTests(PostgreSqlFixture fixture)
         var host = CatalogTransportTestHost.Create(
             signedIn: true,
             productLocaleRule: true,
+            logs: logs,
             bearerLocale: bearerLocale,
             configureServices: services =>
             {

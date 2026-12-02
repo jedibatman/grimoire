@@ -672,6 +672,117 @@ Decisions 9 and 10 hold against 4a as built and against `add-mechanic-glossary`'
     - The problem heading inside the list is now `h3`.
     - The face heading ids now read `rules-support-title-face-<n>`, so they no longer share the reason ids' `rules-support-face-` prefix that 5a may select on.
 
+### Requirement To Test Map (Task 7.2)
+
+Built by reading each test's assertions; every listed test passes in the final `pnpm validate`. 8 requirements (4 ADDED, 4 MODIFIED) and 61 scenarios. The 38 ADDED scenarios and the 7 changed or new MODIFIED scenarios each have a row. The 16 unchanged MODIFIED scenarios sit in one "unchanged part" row per requirement. Server classes live in `tests/Grimoire.Server.IntegrationTests` unless the row names another project. Vitest and Playwright files are under `src/frontend`.
+
+#### MTG Rules Capabilities
+
+| Requirement | Scenario | Test(s) |
+| --- | --- | --- |
+| Support Manifest Face Reasons For Callers (ADDED) | A caller reads a face's reasons | `SupportManifestFaceReasonTests.EveryFaceExposesTheReasonsTheCommittedManifestRecords`, `.ATwoFacedCardCarriesItsSpanlessReasonOnEachFace`, `.AWellFormedReasonParsesWithEveryField`, `.AReasonThatIsNotWellFormedMakesTheManifestMalformed` (GameRules.Tests) |
+| | Face reasons change no support | Unchanged and still passing: `SupportManifestTests.SeedManifestRegeneratesByteIdentically`, `SupportManifestTests.EverySeedRowOfAWalkCardIsVerifiedAndNoOtherIs`, `RepeatedWalkTests.*`, `PlaytestWalkManifestAgreementTests`. Only `SupportManifestFaceReasonTests` and `PublicSurface.txt` changed in GameRules.Tests. |
+
+#### Catalog Management
+
+| Requirement | Scenario | Test(s) |
+| --- | --- | --- |
+| Card Rules Support Read Model (ADDED) | A covered card is read | `CardRulesSupportTests.AGrantedCoveredCardShowsItsTierReasons` |
+| | A verified card is read | `CardRulesSupportTests.AGrantedVerifiedCardShowsItsOutcomeAndNoBlockers`; `RulesSupportSnapshotBuilderTests.VerifiedCountsAsCoveredAndAsVerifiedAndEveryStatusSumsToLegal` |
+| | A card has a catalog blocker | `CardRulesSupportTests.ACatalogBlockedCardIsNotSupportedAndShowsItsBlockerOnlyWhenCurrent`; `RulesSupportSnapshotBuilderTests.ACatalogBlockedCardIsNotCovered`; `RulesSupportRouteContractTests.ACatalogBlockedCardAgreesWithTheCapabilitySupportContract` |
+| | A card is blocked by a capability | `CardRulesSupportTests.ANotSupportedCardShowsItsFaceReasonsWithExcerptsAndBlockers` (`cap.trample` → "Trample", `capability:cap.trample`, rules) |
+| | The catalog changed after the manifest was generated | `CardRulesSupportTests.AStaleCardShowsNoReasons`; `RulesSupportRouteContractTests.TheCardRouteListsEveryFaceOfACurrentCardAndNoneOfAStaleOne` |
+| | A card is not in the manifest | `CardRulesSupportTests.ACardWithNoRowGetsItsNotAssessedReasonFromItsStoredCommanderLegality`; `RulesSupportSnapshotBuilderTests.NotAssessedCardsTakeTheirReasonFromTheStoredCommanderLegality` and `.VerifiedCountsAsCoveredAndAsVerified…` (counted in Vintage, not Historic) |
+| | A card has a keyword the engine cannot run | `CardRulesSupportTests.EachFaceReasonGivesItsKey` (`keyword:convoke` → keyword kind); `.ANotSupportedCardShowsItsFaceReasonsWithExcerptsAndBlockers` (`keyword:devoid`) |
+| | A preview card has no manifest row | `CardRulesSupportTests.ACardWithNoRowGetsItsNotAssessedReason…` (withheld legalities); `RulesSupportRoutePostgreSqlTests.AWithheldCardFollowsItsPlaytestGrantAndIsNotInSeedWithoutARow`; `CardRulesSupportPostgreSqlTests.ACardWithNoRowIsNotInSeedWhenItsStoredCommanderLegalityIsLegal` |
+| | A double-faced card is counted | `RulesSupportSnapshotBuilderTests.ACardLegalNowhereIsNotKeptAndAMultiFaceCardCountsOnce`; `CardRulesSupportTests.ATableKeywordGivesOneKeyPerCapabilityAndACapabilityOnTwoFacesCountsOnce`, `.AReasonEveryFaceRecordsGivesOneBlocker` |
+| | A restricted card is counted | `RulesSupportSnapshotBuilderTests.RestrictedIsLegalAndBannedOrOmittedIsNot` |
+| | The manifest was built by another grammar | `RulesSupportSeedManifestRouteTests.EveryRouteAnswersTheSeedManifestsReason` (`manifest_version_mismatch`); `CatalogSupportManifestLoaderTests.AVersionMismatchedManifestIsUnavailableWithOneEvent` (bundle decision unsupported) |
+| | One loader serves every feature | `RulesSupportSeedManifestRouteTests.OneLoaderServesTheRoutesAndAPlaytestBundleAndReadsTheFileOnce`; `CatalogSupportManifestLoaderTests.ConcurrentCallersShareOneReadAndOneEvent` |
+| | Withheld legalities do not change the badge | `RulesSupportRoutePostgreSqlTests.AWithheldCardFollowsItsPlaytestGrantAndIsNotInSeedWithoutARow`; `CardRulesSupportPostgreSqlTests.TheReadCountsACardCoveredExactlyWhenItsPlaytestGrantIs` |
+| | The support read agrees with a bundle | `RulesSupportRoutePostgreSqlTests.TheCardRouteAgreesWithTheCapabilitySupportContract`; `RulesSupportRouteContractTests.ACatalogBlockedCardAgreesWithTheCapabilitySupportContract` |
+| | A catalog import completes | `RulesSupportSnapshotsTests.ConcurrentReadsShareOneBuildAndALaterReadIsServedFromMemory`, `.AWaiterThatObservedANewerImportWaitsForTheNextBuild`, `.ACancelledReadLeavesTheBuildRunning` |
+| | A snapshot build keeps failing | `RulesSupportSnapshotsTests.AFailureIsAnsweredWithoutABuildUntilItsBackoffExpiresThenBacksOffFurtherAndResetsOnANewImport`, `.TheBackoffDoublesFromThirtySecondsToFifteenMinutes` |
+| | Reading support changes nothing | `RulesSupportRoutePostgreSqlTests.EveryRulesSupportReadSendsOnlyReadsAndChangesNoRow`; `RulesSupportRouteContractTests.ABundleBuiltAfterARulesSupportReadIsUnchanged` |
+| | (body) Labels, Text, Snapshot | `RulesSupportReferenceDataTests.EveryPublishedCodeHasALabelAndNoOtherCodeDoes`, `.TheEmbeddedTaxonomyHoldsEveryCapabilityTheCommittedManifestNames`, `.EverySpanFallsInsideTheStoredTextCatalogPicksForItsFace`; `CatalogRulesSupportCardsPostgreSqlTests.TheStreamReadsTheDecisiveImportThenEveryCardLegalInAFormatAndNoOther`; `RulesSupportStartupBuildTests.WithItOnTheHostStartsOneBackgroundBuildAndStoppingCancelsItWithoutAFailure` |
+
+#### Public API
+
+| Requirement | Scenario | Test(s) |
+| --- | --- | --- |
+| MTG Card Rules Support Contract (ADDED) | Read one card's rules support | `RulesSupportRouteContractTests.EveryOperationServesTheSameDocumentedRepresentationOnBothTransports` (deep schema conformance, provenance), `.TheCardRouteListsEveryFaceOfACurrentCardAndNoneOfAStaleOne` |
+| | Read every format | `RulesSupportRouteContractTests.TheFormatReadsRankBothBlockerGroupsAndListEveryFormatInOrder` (order, top five, group split), `.TheFormatReadsCountAndFilterTheSnapshot` (13 formats, counts) |
+| | Read one format | `RulesSupportRouteContractTests.TheFormatReadsRankBothBlockerGroupsAndListEveryFormatInOrder` (Commander, full ranked groups with `cards`) |
+| | Check readiness before parameters | `RulesSupportRouteContractTests.EveryRouteAnswersCatalogUnavailableBeforeItsParameters` |
+| | List a format's cards by blocker | `RulesSupportRouteContractTests.TheFormatReadsCountAndFilterTheSnapshot` (`catalog:` key), `.TheCardListPagesByTwenty`; `rules-support.e2e.ts › open Rules Support from the navigation…` (`capability:cap.lifelink`) |
+| | Request an unknown format | `RulesSupportRouteContractTests.AnUnknownFormatOrCardIsA404` |
+| | Send an invalid filter | `RulesSupportRouteContractTests.AMalformedIdentifierStatusOrBlockerIsA400` (asserts no snapshot read); `RulesSupportParameterBindingTests.*` |
+| | Read after a failed snapshot build | `RulesSupportRouteContractTests.ASnapshotBuildFailureIsSnapshotFailedOnBothTransports` |
+| | Read rules support without the scope | `RulesSupportRouteContractTests.APublicRouteRefusesASessionCookieAndATokenWithoutCatalogReadBeforeReadiness` |
+| Bounded Public REST Surface (MODIFIED: four operations) | Enumerate the public REST operations | `PublicOpenApiDocumentTests.DocumentsAreSeparate` (exact path list), `.CatalogOperationsDeclareScopeAndStatuses`; `stack.test.mjs › the probes include the four rules support reads of each transport` |
+| | Unchanged part (health, other operations) | `PublicApiSurfaceTests.HealthAnswersTheFixedBody`; `PublicOpenApiDocumentTests.CollectionOperationsDeclareScopeBodyAndStatuses` |
+| JSON Envelopes and Error Outcomes (MODIFIED: card list `meta`, filter `400`, rules support `503`) | Return a rules-support-unavailable envelope | `RulesSupportRouteContractTests.AnUnavailableManifestAnswersItsReasonAfterTheParameters`; `PublicOpenApiDocumentTests.ThePublicErrorHasAnOptionalReason` |
+| | (changed body) `data` + `meta`, filter `400` | `RulesSupportRouteContractTests.TheCardListPagesByTwenty`, `.AMalformedIdentifierStatusOrBlockerIsA400` |
+| | Unchanged part (4 scenarios) | `CollectionContractTests.TheFieldKeyedUnprocessableEntityIsTheErrorsEnvelope`; `CollectionIdorSuite.AMissingCardWrapperOnUpdateIs400BeforeOwnership` |
+
+#### Modern .NET Platform
+
+| Requirement | Scenario | Test(s) |
+| --- | --- | --- |
+| Catalog Read Feature (MODIFIED: four browser routes, snapshot exemption, rules-support-unavailable outcome) | Serve the same result to both transports (rules support added) | `RulesSupportRouteContractTests.EveryOperationServesTheSameDocumentedRepresentationOnBothTransports`; `RulesSupportRoutePostgreSqlTests.BothTransportsServeTheSameRepresentationWithTheSavedLocalesDate` |
+| | Read the catalog without writing (rules support added) | `RulesSupportRoutePostgreSqlTests.EveryRulesSupportReadSendsOnlyReadsAndChangesNoRow` |
+| | Cancel a request that waits for a snapshot build (new) | `RulesSupportRouteContractTests.ACancelledFormatRequestLeavesTheBuildRunningForTheNextRequest`; `RulesSupportSnapshotsTests.ACancelledReadLeavesTheBuildRunning` |
+| | Read rules support from a misconfigured seed directory (new) | `RulesSupportSeedManifestRouteTests.EveryRouteAnswersTheSeedManifestsReason` (also asserts search answers `200`) |
+| | (changed body) browser routes, `401` on the wrong credential, `42501` | `AppOpenApiDocumentTests.AppApiProblemResponsesNameTheirProblemTypes`; `RulesSupportRouteContractTests.ABrowserRouteRefusesNoSessionAndABearerTokenBeforeReadiness`, `.LiteralRoutesOutrankTheFallbacks`; `RulesSupportRoutePostgreSqlTests.APrivilegeDenialDuringTheSnapshotBuildIsCatalogUnavailable` |
+| | Unchanged part (5 scenarios) | `CatalogTransportContractTests.BrowserTransportRefusesABearerToken`; `PersistencePostgreSqlTests.ShapeVersionRowGatesTheCatalogUntilMigrateStampsItAgain` |
+
+#### Delivery And Operability
+
+| Requirement | Scenario | Test(s) |
+| --- | --- | --- |
+| Structured Redacted Local Diagnostics (MODIFIED: 1510–1519 sub-block) | Log a rules support snapshot build (new) | `DiagnosticEventRegistryTests.CatalogRulesSupportEventsAreDeclaredAndReduceHostileValuesToTokens`, `.CatalogSubBlocksAreDisjointAndInsideTheCatalogOperationsBlock`, `.CatalogAndJobEventsCarryOnlyTokensAndNumbers`; `RulesSupportSnapshotsTests.ConcurrentReadsShare…` (1510), `.AFailureIsAnsweredWithoutABuild…` (1511 fields) |
+| | Unchanged part (6 scenarios) | `CatalogSupportManifestLoaderTests.AnAvailableManifestLoadsWithOneLoadedEvent`; `CatalogTransportContractTests.EveryCatalogOutcomeLogsOneRedactedEvent` |
+
+#### Vue Frontend Application
+
+| Requirement | Scenario | Test(s) |
+| --- | --- | --- |
+| Rules Support Experience (ADDED) | Read a covered card's region | `rulesSupport.test.ts › reads a covered card: the badge links to the region…`; `rules-support.e2e.ts › each detail shows its badge and region` |
+| | Read a verified card's region | `rulesSupport.test.ts › reads a verified card…`; `rules-support.e2e.ts › each detail shows its badge and region` |
+| | Read why a card is not supported | `rulesSupport.test.ts › reads why a card is not supported…` (`rules-support-face-0-reason-<n>`); `rules-support.e2e.ts › each detail shows its badge and region` (Atraxa) |
+| | Support is unavailable on a detail page | `rulesSupport.test.ts › renders the detail in full with no badge when support is unavailable…`; `accessibility-matrix.e2e.ts › rules support unavailable, detail region` |
+| | Open a format's blocked cards | `rulesSupport.test.ts › opens a format's blocked cards from the navigation, and a refresh reproduces the filter`; `rules-support.e2e.ts › open Rules Support from the navigation, a format, a status, and a blocker; refresh…` |
+| | Retry after a failed snapshot build | `rulesSupport.test.ts › explains a failed snapshot build, makes no request on focus or reconnect, and retries on request`; `accessibility-matrix.e2e.ts › rules support unavailable, overview` |
+| | Change status while a blocker filter is active | `rulesSupport.test.ts › drops the blocker and the page when the Covered status link is chosen…`; `urlState.test.ts › drops the blocker on a link to any status but not supported…` |
+| | Open an unknown format | `rulesSupport.test.ts › renders the format-not-found state with a link to the overview` |
+| | Read the region on a release-pending card | `rulesSupport.test.ts › places the region after Release Pending on a card with no released gameplay print` |
+| | Check the new routes for accessibility | `accessibility-matrix.e2e.ts` rows: rules support overview, format page, detail region, unavailable (overview and detail), catalog unavailable. Each runs on `mobile-390` and `desktop-1440` in three schemes, with axe and a sideways-scroll check. |
+
+#### Gaps Found And Closed
+
+The first pass of this map found the gaps below. Each was closed before the final validate:
+
+1. **"A covered card has a catalog blocker" could not happen as written.** A blocked card compiles Failed, so its `covered` row is never current. The scenario now reads "A card has a catalog blocker", for a current `not_supported` row whose facts have no type line.
+2. **"One loader serves every feature" had no single test.** `OneLoaderServesTheRoutesAndAPlaytestBundleAndReadsTheFileOnce` now runs both callers in one host, and checks that they share one loader and read the file once.
+3. **"Reading support changes nothing" lacked its second THEN.** `ABundleBuiltAfterARulesSupportReadIsUnchanged` compares the deck and playtest bundles before and after all four reads. It checks the version, every grant, and the session fingerprint.
+4. **The cancelled waiting request had no route test.** `ACancelledFormatRequestLeavesTheBuildRunningForTheNextRequest` now proves it at the route level.
+5. **Events 1510 and 1511 lacked field assertions.** `TheSnapshotEventsNameTheImportTheBuildReadAndTheirElapsedTime` checks the decisive import, `elapsedMs`, and the 1511 outcome on a real build against PostgreSQL.
+6. **Keyboard retry was unproven.** `rules-support.e2e.ts` now presses Enter on "Try Again" after a `snapshot_failed` overview, then sees the counts.
+7. **A capability-key filter had no integration test.** `ACardListFilteredByACapabilityKeyListsExactlyTheCardsItBlocks` covers it on both transports.
+8. **No journey kept `page` across a refresh.** The paging journey now reloads page 2 and sees the same page and cards.
+
+Two full validate runs in this stretch failed on one load-sensitive test each, both outside this change. In each, the machine's load average from other sessions was 15 to 20.
+- `HealthEndpointTests.ReadinessCapsACatalogProbeThatNeverAnswers` took 8 s against a 4 s cap, then passed 3 of 3 runs on its own. That run is the one slice E's commit was made after.
+- `JobRecoveryPostgreSqlTests.Case19AttemptOnAnotherCheckedInInstanceIsNotRescued` timed out waiting for a worker check-in, then passed 19 of 19 on its own.
+
+The next full `pnpm validate` passed, with slice E, the docs, and these gap tests together.
+
+Weaknesses accepted as they are:
+- Some tests use equivalent values instead of the scenario's own. They use Vintage or Modern instead of Historic, and `status=supported` instead of `status=unknown`.
+- The rules support `42501` tests do not assert a trace identifier.
+- A capability on two faces is deduplicated only at card level in the snapshot test. Per-card tests cover the deduplication across faces.
+- Long production identifiers wrapping is a layout clause, not a scenario. The slice E keyboard pass checked a production chip of more than 200 characters at 390 pixels without overflow.
+
 ### Change Evidence
 
 Task 7.4 records here the roadmap's area 15 per-change evidence items 1 to 8 (estimate 8, structural), the actual points, and the commit count, which `add-mechanic-glossary`'s checkpoint 3 reads.

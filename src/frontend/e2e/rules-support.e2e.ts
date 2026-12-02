@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { boltCardId, catalogStatus, expect, expectVisibleFocus, server, test } from './support/fixtures'
+import { boltCardId, catalogStatus, expect, expectVisibleFocus, realProblem, server, test } from './support/fixtures'
 
 // Rules support journeys on the `available` server, which reads the committed seed support
 // manifest (only the two playtest servers read their own fixture manifest). The shared catalog
@@ -143,11 +143,64 @@ test.describe('rules support journeys', () => {
     await expect(list.getByRole('link', { name: "Atraxa, Praetors' Voice" })).toBeVisible()
   })
 
-  test('paging moves focus to the list heading, and a format list opens a card legal nowhere in Commander', async ({ page }) => {
+  test('a failed snapshot build retries from the keyboard, then shows the counts', async ({ page }) => {
+    const notFound = await realProblem(page.request, at('/app-api/nope'), 404)
+    const failed = JSON.stringify({
+      ...notFound,
+      status: 503,
+      title: 'Rules support is unavailable.',
+      type: 'urn:grimoire:problem:rules-support-unavailable',
+      reason: 'snapshot_failed',
+    })
+    // The first overview read fails as a failed snapshot build; every later read reaches the server.
+    let failures = 0
+    await page.route(
+      (url) => url.pathname === '/app-api/catalog/mtg/rules-support/formats',
+      async (route) => {
+        if (failures === 0) {
+          failures += 1
+          await route.fulfill({ status: 503, contentType: 'application/problem+json', body: failed })
+          return
+        }
+        await route.continue()
+      },
+    )
+
+    await page.goto(at('/catalog/mtg/rules-support'))
+    await expect(page.getByRole('heading', { level: 2, name: 'Counts Not Prepared' })).toBeVisible()
+    const retry = page.getByRole('button', { name: 'Try Again' })
+    await retry.focus()
+    await page.keyboard.press('Enter')
+
+    const commander = page.getByRole('article', { name: 'Commander' })
+    await expect(commander).toBeVisible()
+    await expect(commander.getByText(/\d%/u).first()).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: 'Counts Not Prepared' })).toHaveCount(0)
+    expect(failures).toBe(1)
+  })
+
+  test('paging moves focus to the list heading, a reload keeps the page, and a format list opens a card legal nowhere in Commander', async ({
+    page,
+  }) => {
     await page.goto(at('/catalog/mtg/rules-support/commander'))
     await page.getByRole('navigation', { name: 'Card list pages' }).getByRole('link', { name: 'Next Page' }).click()
     await expect(page).toHaveURL(/\/commander\?page=2$/u)
-    await expectVisibleFocus(page.getByRole('heading', { level: 2, name: 'Not Supported Cards' }))
+    const listHeading = page.getByRole('heading', { level: 2, name: 'Not Supported Cards' })
+    await expectVisibleFocus(listHeading)
+    const pageTwo = page.getByRole('region', { name: 'Not Supported Cards' })
+    await expect(pageTwo.getByText(/· Page 2 of \d+/u)).toBeVisible()
+    const cardsOnPageTwo = await pageTwo.locator('ol.card-list > li > a').allTextContents()
+    expect(cardsOnPageTwo.length).toBeGreaterThan(0)
+
+    // The page lives in the address, so a reload shows the same page of the same list.
+    await page.reload()
+    await expect(page).toHaveURL(/\/commander\?page=2$/u)
+    await expect(listHeading).toBeVisible()
+    await expect(pageTwo.getByText(/· Page 2 of \d+/u)).toBeVisible()
+    await expect(pageTwo.locator('ol.card-list > li > a')).toHaveText(cardsOnPageTwo)
+    const pages = page.getByRole('navigation', { name: 'Card list pages' })
+    await expect(pages.getByText('Page 2', { exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(pages.getByRole('link', { name: 'Previous Page' })).toHaveAttribute('href', '/catalog/mtg/rules-support/commander')
 
     await page.goto(at('/catalog/mtg/rules-support/vintage?status=not_assessed'))
     const list = page.getByRole('region', { name: 'Not Assessed Cards' })

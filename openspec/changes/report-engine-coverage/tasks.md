@@ -58,7 +58,7 @@ Status: drafted 2026-12-01 and plan-reviewed against the 4a draft; the Repositor
 ## 7. Slice F: Documentation And Evidence (Orchestrator)
 
 - [x] 7.1 Update `README.md`, `docs/architecture.md`, `docs/development/development.md`, `docs/operations/operations.md`, and `scripts/rules-coverage/README.md` as design Decision 13 lists; run `pnpm run check:docs`
-- [ ] 7.2 Map every added and modified requirement and scenario to a passing test in design Implementation Evidence
+- [x] 7.2 Map every added and modified requirement and scenario to a passing test in design Implementation Evidence
 - [ ] 7.3 Open the overview and three card details in `grimoire-validate` and record the figures shown for three formats next to the manifest header's tier counts; then run a catalog refresh there and record the stale count per format
 - [ ] 7.4 Record in design Implementation Evidence the roadmap's area 15 per-change evidence items 1 to 8 (estimate 8, structural; actual effort as hindsight points and commit count; capabilities added, split, merged, or found unneeded; D5 or deck-map corrections; staples and milestone decks unlocked, none predicted; performance p95 with machine load; productions, templates, and tier moves, none expected; walk, AI policy, and fingerprint effects, none expected), for `add-mechanic-glossary`'s checkpoint 3
 - [ ] 7.5 Run `pnpm validate` and `pnpm check:naming`

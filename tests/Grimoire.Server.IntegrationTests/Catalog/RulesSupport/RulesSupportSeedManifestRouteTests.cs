@@ -1,4 +1,5 @@
 using System.Net;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Grimoire.Server.Features.Catalog.Contracts;
@@ -6,9 +7,12 @@ using Grimoire.Server.Features.Catalog.Internal.DeckSupport;
 using Grimoire.Server.Features.Catalog.Internal.Http;
 using Grimoire.Server.Features.Catalog.Internal.RulesSupport;
 using Grimoire.Server.Features.Catalog.Internal.Seed;
+using Grimoire.Server.Features.Decks.Contracts;
+using Grimoire.Server.Features.Playtesting.Internal.Adapter;
 using Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 using Grimoire.Server.IntegrationTests.OpenApi;
 using Grimoire.Server.IntegrationTests.Persistence;
+using Grimoire.Server.IntegrationTests.Playtesting.Adapter;
 using Microsoft.Extensions.DependencyInjection;
 using static Grimoire.Server.IntegrationTests.Catalog.RulesSupport.RulesSupportRoutes;
 
@@ -78,17 +82,59 @@ public sealed class RulesSupportSeedManifestRouteTests : IDisposable
         Assert.Equal((0, 0, 0), (cards.Calls, source.Observations, source.Reads));
     }
 
+    /// <summary>
+    /// catalog-management "One loader serves every feature": in one process the card route, the
+    /// format snapshot, and a playtest table's capability bundle all hold the one loader
+    /// <c>Catalog</c> registers, and that loader reads the seed manifest file once.
+    /// </summary>
+    [Fact]
+    public async Task OneLoaderServesTheRoutesAndAPlaytestBundleAndReadsTheFileOnce()
+    {
+        WriteManifest("available");
+        var card = RulesSupportCards.Card(CardId, "Lightning Bolt", "Instant", "{R}", "Lightning Bolt deals 3 damage to any target.", "commander");
+        using var host = CatalogTransportTestHost.Create(
+            signedIn: true,
+            settings: new Dictionary<string, string?> { ["Catalog:SeedDirectory"] = _seed.Root },
+            readsSeedSupportManifest: true,
+            configureServices: services =>
+            {
+                services.AddSingleton<IRulesSupportCardReads>(new FakeRulesSupportCardReads([card]));
+                services.AddSingleton<IRulesSupportCardSource>(new FixedRulesSupportCardSource([card]));
+            });
+        using var client = host.CreateClient();
+        var services = host.Factory.Services;
+
+        using var cardRead = await client.GetAsync(Browser + Card(CardId), TestContext.Current.CancellationToken);
+        using var formatsRead = await client.GetAsync(Browser + FormatsTemplate, TestContext.Current.CancellationToken);
+        var adapter = services.GetRequiredService<IPlaytestAdapter>();
+        var table = adapter.Build(PlaytestTableFixture.Input());
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (cardRead.StatusCode, formatsRead.StatusCode));
+        var loader = Assert.IsType<CatalogSupportManifestLoader>(services.GetRequiredService<ICatalogSupportManifest>());
+        Assert.Equal(CatalogSupportManifestAvailability.Available, loader.Availability);
+        var capabilitySupport = services.GetRequiredService<ICardCapabilitySupport>();
+        Assert.Same(capabilitySupport, Held<ICardCapabilitySupport>(adapter));
+        Assert.Same(loader, Held<ICatalogSupportManifest>(capabilitySupport));
+        Assert.Same(loader, Held<ICatalogSupportManifest>(services.GetRequiredService<CardRulesSupportReader>()));
+        Assert.Same(loader, Held<ICatalogSupportManifest>(services.GetRequiredService<RulesSupportSnapshots>()));
+        Assert.Same(loader, Held<ICatalogSupportManifest>(services.GetRequiredService<RulesSupportReadService>()));
+        Assert.NotNull(table.Bundle.Capabilities);
+        Assert.NotEmpty(table.Bundle.Capabilities.CardsByOracleId);
+        Assert.Equal(1, loader.ReadCount);
+    }
+
     public void Dispose()
     {
         _seed.Dispose();
     }
 
-    /// <summary>No file, an unreadable file, or the walk manifest under another parser version.</summary>
+    /// <summary>The walk manifest, no file, an unreadable file, or the walk manifest under another parser version.</summary>
     private void WriteManifest(string reason)
     {
         var walk = File.ReadAllLines(PostgreSqlFixture.FixturePath("playtest", "walks", CatalogSupportManifestLoader.FileName));
         string[]? lines = reason switch
         {
+            "available" => walk,
             "manifest_missing" => null,
             "manifest_malformed" => ["not a manifest"],
             "manifest_version_mismatch" =>
@@ -103,5 +149,15 @@ public sealed class RulesSupportSeedManifestRouteTests : IDisposable
         {
             _seed.Write(CatalogSupportManifestLoader.FileName, Encoding.UTF8.GetBytes(string.Join('\n', lines) + "\n"));
         }
+    }
+
+    /// <summary>The one instance field of type <typeparamref name="T"/> that <paramref name="owner"/> holds.</summary>
+    private static T Held<T>(object owner)
+        where T : class
+    {
+        var field = Assert.Single(
+            owner.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic),
+            static candidate => candidate.FieldType == typeof(T));
+        return Assert.IsAssignableFrom<T>(field.GetValue(owner));
     }
 }

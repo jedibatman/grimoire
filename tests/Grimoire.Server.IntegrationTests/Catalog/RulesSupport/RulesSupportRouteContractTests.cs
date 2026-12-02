@@ -8,9 +8,12 @@ using Grimoire.Server.Features.Catalog.Internal.DeckSupport;
 using Grimoire.Server.Features.Catalog.Internal.Http;
 using Grimoire.Server.Features.Catalog.Internal.Rules;
 using Grimoire.Server.Features.Catalog.Internal.RulesSupport;
+using Grimoire.Server.Features.Decks.Contracts;
+using Grimoire.Server.Features.Playtesting.Internal.Adapter;
 using Grimoire.Server.IntegrationTests.Catalog.Support;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.OpenApi;
+using Grimoire.Server.IntegrationTests.Playtesting.Adapter;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using static Grimoire.Server.IntegrationTests.Catalog.RulesSupport.RulesSupportRoutes;
@@ -672,6 +675,99 @@ public sealed class RulesSupportRouteContractTests
         Assert.Equal("stale", staleData.GetProperty("assessment").GetString());
         Assert.Empty(staleData.GetProperty("faces").EnumerateArray());
         Assert.Empty(staleData.GetProperty("blockers").EnumerateArray());
+    }
+
+    /// <summary>
+    /// catalog-management "Reading support changes nothing": capability bundles built after the
+    /// manifest has served the card route and a snapshot build, through the deck contract and a
+    /// playtest table, equal the ones built before, grant for grant and fingerprint for fingerprint.
+    /// </summary>
+    [Fact]
+    public async Task ABundleBuiltAfterARulesSupportReadIsUnchanged()
+    {
+        var (host, _, source) = Host(
+            manifest: new InMemoryCatalogSupportManifest(Manifest()),
+            cards: AllCards,
+            source: new FixedRulesSupportCardSource(AllCards, DataAsOf));
+        using var _ = host;
+        using var client = host.CreateClient();
+        var services = host.Factory.Services;
+        var facts = AllCards.Select(RulesSupportFacts.From).ToArray();
+        var before = Capture(services, facts);
+
+        foreach (var (_, suffix) in ReadOperations(BoltId))
+        {
+            using var browser = await client.GetAsync(Browser + suffix, Cancellation);
+            using var bearer = await SendBearerAsync(client, Public + suffix);
+            Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (browser.StatusCode, bearer.StatusCode));
+        }
+
+        var after = Capture(services, facts);
+
+        Assert.Equal(1, source.Reads);
+        Assert.Contains((Bolt.OracleCardId, "Supported"), before.DeckGrants);
+        Assert.Equal(before.DeckVersion, after.DeckVersion);
+        Assert.Equal(before.DeckGrants, after.DeckGrants);
+        Assert.Equal(before.TableVersion, after.TableVersion);
+        Assert.Equal(before.TableGrants, after.TableGrants);
+        Assert.Equal(before.SessionFingerprint, after.SessionFingerprint);
+
+        static (string DeckVersion, (string, string)[] DeckGrants, string TableVersion, (string, string)[] TableGrants, string SessionFingerprint) Capture(
+            IServiceProvider services,
+            Grimoire.GameRules.Snapshots.CatalogCardFacts[] facts)
+        {
+            var deck = services.GetRequiredService<ICardCapabilitySupport>().Build(facts, DateTimeOffset.UnixEpoch);
+            var table = services.GetRequiredService<IPlaytestAdapter>().Build(PlaytestTableFixture.Input());
+            var capabilities = table.Bundle.Capabilities!;
+            return (
+                deck.Version,
+                [.. deck.CardsByOracleId.Select(static card => (card.Key, card.Value.SupportStatus.ToString()))],
+                capabilities.Version,
+                [.. capabilities.CardsByOracleId.Select(static card => (card.Key, card.Value.SupportStatus.ToString()))],
+                table.SessionFingerprint);
+        }
+    }
+
+    /// <summary>
+    /// modern-dotnet-platform "Cancel a request that waits for a snapshot build", on the browser
+    /// route: the cancelled request ends while the build is held, the build is not cancelled, and
+    /// once released a later request is served from that one build, with a 1510 event carrying a
+    /// non-negative <c>elapsedMs</c> and no 1511.
+    /// </summary>
+    [Fact]
+    public async Task ACancelledFormatRequestLeavesTheBuildRunningForTheNextRequest()
+    {
+        using var logs = new TestLogCollectorProvider();
+        var source = new RulesSupportSnapshotsTests.ScriptedSource { Latest = FixedRulesSupportCardSource.Import };
+        var gate = source.GateNextRead();
+        using var host = CatalogTransportTestHost.Create(
+            signedIn: true,
+            logs: logs,
+            configureServices: services =>
+            {
+                services.AddSingleton<IRulesSupportCardReads>(new FakeRulesSupportCardReads());
+                services.AddSingleton<IRulesSupportCardSource>(source);
+            });
+        using var client = host.CreateClient();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+
+        var waiting = client.GetAsync(Browser + Format("commander"), cancellation.Token);
+        await source.WaitForReadsAsync(1);
+        Assert.False(waiting.IsCompleted);
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+        Assert.False(source.ReadCancelled);
+
+        gate.SetResult();
+        using var later = await client.GetAsync(Browser + Format("commander"), Cancellation);
+
+        Assert.Equal(HttpStatusCode.OK, later.StatusCode);
+        Assert.Equal(1, source.Reads);
+        Assert.False(source.ReadCancelled);
+        Assert.DoesNotContain(logs.Entries, static entry => entry.EventId.Id == 1511);
+        var built = Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1510);
+        Assert.Equal(FixedRulesSupportCardSource.Import.Id.ToString(), built.Properties["importId"]?.ToString());
+        Assert.True(Convert.ToDouble(built.Properties["elapsedMs"], System.Globalization.CultureInfo.InvariantCulture) >= 0);
     }
 
     private static (CatalogTransportTestHost Host, FakeRulesSupportCardReads Cards, FixedRulesSupportCardSource Source) Host(
