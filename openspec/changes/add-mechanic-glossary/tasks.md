@@ -72,6 +72,8 @@ Rules for every slice:
   - in `PostgreSqlFixture.cs`, run `RulesTextShapeDdl.CreateSql` in `ApplyMigrationsDirectlyAsync` after the rules shape DDL, and add the `SELECT, INSERT` grant on `mtg_rule_texts` in `GrantWebPrivilegesAsync`;
   - add the rules text shape's table to the owned-table list in `PersistencePostgreSqlTests.cs`;
   - make `MigrateWithoutRulesStepAsync` in `DecksPersistenceTestSupport.cs` remove the rules text step and its table too;
+  - add the rules text shape's table to the platform-facts owned list in `CatalogShapePostgreSqlTests.cs`;
+  - set `RulesText` explicitly on every `PlaytestingAvailabilityProbe` path, with a test that a mismatched marker gives `absent`;
   - make the tests that drop `mtg_rulesets` (`RulesShapePostgreSqlTests`, `PlaytestingAvailabilityPostgreSqlTests`, `PlaytestRulesetReaderPostgreSqlTests`) handle `mtg_rule_texts` (design Decision 4)
 - [ ] 4.2 Make `rules-ingest --file` store one text row per stored entry in the same transaction, and `--url` store none. Fill in the text of a completed text-less ruleset whose SHA-256 and parser version match a `--file` source, and refuse every other match as a duplicate, mapping a unique violation on `mtg_rule_texts_ruleset_id_number_index` from a concurrent fill-in to the duplicate exit `2`. Check text storability, and require the `rules_text` shape (exit `3`). Keep every message and diagnostic event free of rule bodies and examples
 - [ ] 4.3 In `DiagnosticEvents.Playtesting.cs`, add events 2174 to 2177 for the rules text shape step, add the text-row count and `text_added` outcome to event 2180, update the block comment, and extend `DiagnosticEventRegistryTests` (design Decision 4)

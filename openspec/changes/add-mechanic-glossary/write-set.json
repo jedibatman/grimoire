@@ -71,7 +71,8 @@
     "tests/Grimoire.Server.IntegrationTests/Catalog/CatalogReadSqlShapeTests.cs",
     "src/frontend/eslint.config.js",
     "src/frontend/src/app/admin.test.ts",
-    "src/frontend/src/api/problem.test.ts"
+    "src/frontend/src/api/problem.test.ts",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/CatalogShapePostgreSqlTests.cs"
   ],
   "eventIds": ["2174-2177"]
 }
