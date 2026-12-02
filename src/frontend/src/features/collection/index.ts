@@ -23,6 +23,12 @@ export const collectionRoutes: RouteRecordRaw[] = [
     meta: { title: 'New Card', requiresSession: true },
   },
   {
+    path: '/cards/import',
+    name: 'collection-import',
+    component: () => import('./CollectionImportView.vue'),
+    meta: { title: 'Import Cards', requiresSession: true },
+  },
+  {
     path: '/cards/:id',
     name: 'collection-card',
     component: () => import('./CollectionDetailView.vue'),

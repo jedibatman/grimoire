@@ -3073,6 +3073,227 @@
         }
       }
     },
+    "/app-api/collection/import/apply": {
+      "post": {
+        "tags": [
+          "Collection"
+        ],
+        "summary": "Add a held preview's copies after rebuilding and verifying it",
+        "operationId": "ApplyCollectionImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionImportApplyRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionImportApplyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:collection-import-stale, urn:grimoire:problem:collection-conflict, urn:grimoire:problem:principal-changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-import-stale",
+              "urn:grimoire:problem:collection-conflict",
+              "urn:grimoire:problem:principal-changed"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Entity. Problem types: urn:grimoire:problem:collection-import-incomplete.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionImportIncompleteProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-import-incomplete"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/collection/import/preview": {
+      "post": {
+        "tags": [
+          "Collection"
+        ],
+        "summary": "Preview one ManaBox CSV export without changing the collection",
+        "operationId": "PreviewCollectionImport",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "One ManaBox CSV export of at most 2 MiB; its raw bytes are parsed.",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionImportPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
     "/app-api/decks": {
       "get": {
         "tags": [
@@ -9483,6 +9704,284 @@
           "other"
         ],
         "type": "string"
+      },
+      "CollectionImportApplyRequestBody": {
+        "required": [
+          "sourceText",
+          "previewFingerprint"
+        ],
+        "type": "object",
+        "properties": {
+          "sourceText": {
+            "type": "string"
+          },
+          "previewFingerprint": {
+            "type": "string"
+          }
+        }
+      },
+      "CollectionImportApplyResponse": {
+        "required": [
+          "copiesAdded",
+          "groupsTouched",
+          "rowsSkipped"
+        ],
+        "type": "object",
+        "properties": {
+          "copiesAdded": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "groupsTouched": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rowsSkipped": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CollectionImportIncompleteProblem": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "instance",
+          "traceId",
+          "preview"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/CollectionImportPreviewResponse"
+          }
+        }
+      },
+      "CollectionImportIssueResponse": {
+        "required": [
+          "severity",
+          "code",
+          "message",
+          "lineNumber",
+          "details"
+        ],
+        "type": "object",
+        "properties": {
+          "severity": {
+            "$ref": "#/components/schemas/CollectionImportIssueSeverityToken"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "lineNumber": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CollectionImportIssueSeverityToken": {
+        "enum": [
+          "error",
+          "warning"
+        ],
+        "type": "string"
+      },
+      "CollectionImportPreviewResponse": {
+        "required": [
+          "sourceText",
+          "sourceHash",
+          "previewFingerprint",
+          "complete",
+          "totals",
+          "rows",
+          "issues"
+        ],
+        "type": "object",
+        "properties": {
+          "sourceText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceHash": {
+            "type": "string"
+          },
+          "previewFingerprint": {
+            "type": "string"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/CollectionImportTotalsResponse"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionImportRowResponse"
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionImportIssueResponse"
+            }
+          }
+        }
+      },
+      "CollectionImportPrintResponse": {
+        "required": [
+          "id",
+          "name",
+          "setCode",
+          "collectorNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "setCode": {
+            "type": "string"
+          },
+          "collectorNumber": {
+            "type": "string"
+          }
+        }
+      },
+      "CollectionImportRowResponse": {
+        "required": [
+          "lineNumber",
+          "status",
+          "sourceName",
+          "sourceSetCode",
+          "sourceCollectorNumber",
+          "print",
+          "finish",
+          "condition",
+          "copies"
+        ],
+        "type": "object",
+        "properties": {
+          "lineNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CollectionImportRowStatusToken"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "sourceSetCode": {
+            "type": "string"
+          },
+          "sourceCollectorNumber": {
+            "type": "string"
+          },
+          "print": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollectionImportPrintResponse"
+              }
+            ]
+          },
+          "finish": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "condition": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "copies": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "CollectionImportRowStatusToken": {
+        "enum": [
+          "importable",
+          "skipped"
+        ],
+        "type": "string"
+      },
+      "CollectionImportTotalsResponse": {
+        "required": [
+          "rowsRead",
+          "importableRows",
+          "skippedRows",
+          "copiesToAdd",
+          "importGroups"
+        ],
+        "type": "object",
+        "properties": {
+          "rowsRead": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "importableRows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skippedRows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "copiesToAdd": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "importGroups": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "CollectionListMeta": {
         "required": [

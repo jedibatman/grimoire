@@ -223,6 +223,7 @@ describe('collection list', () => {
       '/catalog/mtg/cards?acquisition_context=single_card',
       '/catalog/mtg/cards?acquisition_context=pack',
       '/cards/new?game=other&acquisition_context=manual',
+      '/cards/import',
     ])
 
     expect(screen.getByRole('link', { name: 'Lightning Bolt' }).getAttribute('href')).toBe(`/cards/${boltGroupId}`)

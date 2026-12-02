@@ -133,6 +133,28 @@ describe('deck problem classification', () => {
     })
   })
 
+  it('classifies the collection import problems, and an incomplete one without a preview as unexpected', () => {
+    expect(classifyProblem(409, { type: 'urn:grimoire:problem:collection-import-stale', title: 'Stale', traceId })).toEqual({
+      kind: 'collection-import-stale',
+      status: 409,
+      title: 'Stale',
+      traceId,
+    })
+    const importPreview = {
+      sourceText: null,
+      sourceHash: 'a'.repeat(64),
+      previewFingerprint: 'f'.repeat(64),
+      complete: false,
+      totals: { rowsRead: 0, importableRows: 0, skippedRows: 0, copiesToAdd: 0, importGroups: 0 },
+      rows: [],
+      issues: [],
+    }
+    expect(
+      classifyProblem(422, { type: 'urn:grimoire:problem:collection-import-incomplete', traceId, preview: importPreview }),
+    ).toEqual({ kind: 'collection-import-incomplete', status: 422, title: null, traceId, preview: importPreview })
+    expect(classifyProblem(422, { type: 'urn:grimoire:problem:collection-import-incomplete', preview: {} }).kind).toBe('unexpected')
+  })
+
   it('classifies deck-conflict as its own kind, by type only', () => {
     expect(classifyProblem(409, { type: 'urn:grimoire:problem:deck-conflict', title: 'Conflict', traceId })).toEqual({
       kind: 'deck-conflict',

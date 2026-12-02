@@ -3,6 +3,8 @@ import type {
   CollectionCondition,
   CollectionFinish,
   CollectionGame,
+  CollectionImportApplyResult,
+  CollectionImportIssue,
   CollectionPricing,
   CollectionStats,
 } from '@/api'
@@ -143,3 +145,89 @@ export function formSubtitle(options: { context: EntryContext | null; hasPrint: 
   }
   return 'Use the MTG catalog for Magic cards, or capture a manual fallback entry for other games.'
 }
+
+/** Import preview rows shown per page. */
+export const importPageSize = 100
+
+const importIssueLabels: Readonly<Record<string, string>> = {
+  file_too_large: 'File too large',
+  invalid_encoding: 'Not UTF-8 text',
+  malformed_csv: 'Not valid CSV',
+  unsupported_csv_header: 'Not a ManaBox export',
+  too_many_rows: 'Too many rows',
+  empty_import: 'No card rows',
+  catalog_not_synced: 'Catalog not synchronized',
+  import_too_large: 'Too many copies',
+  no_importable_rows: 'Nothing to import',
+  malformed_row: 'Malformed row',
+  invalid_quantity: 'Invalid quantity',
+  invalid_finish: 'Invalid foil value',
+  invalid_condition: 'Invalid condition',
+  print_not_found: 'Print not found',
+  ambiguous_print: 'Ambiguous print',
+  print_name_mismatch: 'Name mismatch',
+  finish_unavailable: 'Finish unavailable',
+  scryfall_id_not_in_catalog: 'Matched by set and number',
+  language_not_recorded: 'Language not recorded',
+  attribute_not_recorded: 'Attributes not recorded',
+}
+
+const importDetailLabels: Readonly<Record<string, string>> = {
+  missing: 'Missing columns',
+  duplicated: 'Repeated columns',
+  language: 'Language',
+  attributes: 'Attributes',
+}
+
+/** A short title for an import issue code; an unknown code reads as itself. */
+export function importIssueLabel(issue: Pick<CollectionImportIssue, 'code'>): string {
+  return importIssueLabels[issue.code] ?? issue.code
+}
+
+/** "Line 4" for a row issue, "File" for a file-level one. */
+export function importIssueWhere(issue: Pick<CollectionImportIssue, 'lineNumber'>): string {
+  return issue.lineNumber === null ? 'File' : `Line ${String(issue.lineNumber)}`
+}
+
+/** The issue's non-empty details, such as the missing columns of a refused header. */
+export function importIssueDetails(issue: Pick<CollectionImportIssue, 'details'>): string[] {
+  return Object.entries(issue.details)
+    .filter(([, value]) => value !== '')
+    .map(([key, value]) => `${importDetailLabels[key] ?? key}: ${value}`)
+}
+
+/** A finish token the preview names, labelled when it is one the collection knows. */
+export function importFinishLabel(finish: string | null): string {
+  return finish !== null && Object.hasOwn(finishLabels, finish) ? finishLabel(finish as CollectionFinish) : (finish ?? '—')
+}
+
+/** A condition token the preview names, labelled when it is one the collection knows. */
+export function importConditionLabel(condition: string | null): string {
+  return condition === null ? '—' : conditionLabel(condition as CollectionCondition)
+}
+
+function rows(count: number): string {
+  return `${String(count)} ${count === 1 ? 'row' : 'rows'}`
+}
+
+/** "Save will skip 3 rows." */
+export function importSkipNotice(skipped: number): string {
+  return `Save will skip ${rows(skipped)}.`
+}
+
+/** "Imported 5 copies into 2 groups and skipped 1 row." */
+export function importedMessage(result: CollectionImportApplyResult): string {
+  const groups = `${String(result.groupsTouched)} ${result.groupsTouched === 1 ? 'group' : 'groups'}`
+  const skipped = result.rowsSkipped > 0 ? ` and skipped ${rows(result.rowsSkipped)}` : ''
+  return `Imported ${copyCount(result.copiesAdded)} into ${groups}${skipped}.`
+}
+
+/** "Showing rows 101 to 200 of 250." */
+export function importPageText(page: number, total: number): string {
+  const first = page * importPageSize + 1
+  const last = Math.min(total, (page + 1) * importPageSize)
+  return `Showing rows ${String(first)} to ${String(last)} of ${String(total)}.`
+}
+
+export const staleImportMessage =
+  'The catalog changed since this preview, so nothing was saved. Choose the file again to preview it with the current catalog.'

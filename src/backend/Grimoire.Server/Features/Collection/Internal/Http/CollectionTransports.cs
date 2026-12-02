@@ -12,6 +12,11 @@ internal static class CollectionProblemTypes
     public const string Unavailable = "urn:grimoire:problem:collection-unavailable";
     public const string CardNotFound = "urn:grimoire:problem:collection-card-not-found";
     public const string Conflict = "urn:grimoire:problem:collection-conflict";
+    public const string ImportStale = "urn:grimoire:problem:collection-import-stale";
+    public const string ImportIncomplete = "urn:grimoire:problem:collection-import-incomplete";
+
+    /// <summary>The incomplete-import member carrying the rebuilt preview.</summary>
+    public const string PreviewMember = "preview";
 
     /// <summary>The collection-unavailable member carrying the state token.</summary>
     public const string StateMember = "collectionState";
@@ -33,6 +38,20 @@ internal static class CollectionFailureText
 
     /// <summary>The browser's field message for a body without a <c>card</c> object.</summary>
     public const string InvalidCardMessage = "is invalid";
+
+    public const string ImportStaleTitle = "The catalog or the file changed since the preview. Preview the file again.";
+    public const string ImportIncompleteTitle = "The collection import is incomplete.";
+    public const string InvalidImportTitle = "The collection import request is invalid.";
+    public const string PayloadTooLargeTitle = "The request body is too large.";
+
+    /// <summary>The import field message for a missing, null, or whitespace-only member.</summary>
+    public const string Blank = "can't be blank";
+
+    /// <summary>The import field message for a body that is not a JSON object.</summary>
+    public const string BodyNotObject = "must be a JSON object";
+
+    public const string NoFile = "Choose a ManaBox CSV export file.";
+    public const string TooManyFiles = "Upload one file at a time.";
 }
 
 /// <summary>

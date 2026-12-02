@@ -1,4 +1,3 @@
-using System.Data;
 using System.Text.Json;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Collection.Contracts;
@@ -6,10 +5,8 @@ using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Internal.Reading;
 using Grimoire.Server.Features.Collection.Internal.Rules;
 using Grimoire.Server.Infrastructure.Diagnostics;
-using Grimoire.Server.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using Npgsql;
 
 namespace Grimoire.Server.Features.Collection.Internal.Mutation;
 
@@ -33,15 +30,10 @@ internal sealed class CollectionMutationService(
     TimeProvider time,
     ILogger<CollectionMutationService> logger) : ICollectionMutationService
 {
-    public const int MaximumAttempts = 2;
-
-    private const string DeadlockSqlState = "40P01";
-    private const string ForeignKeySqlState = "23503";
-    private const string PrintForeignKey = "cards_catalog_print_id_fkey";
-    private const string OwnerForeignKey = "cards_user_id_fkey";
-    private const string DeadlockReason = "deadlock";
     private const string ReverifyReason = "reverify";
     private const string CardField = "card";
+
+    private readonly CollectionMutationRunner _runner = new(contexts, probe, notifier, faults, time, logger);
 
     public Task<CollectionMutationOutcome> CreateAsync(
         Guid ownerId,
@@ -196,7 +188,7 @@ internal sealed class CollectionMutationService(
             return new Attempt.Commit(null, cardId, 0, group.Count);
         }, cancellationToken);
 
-    private async Task<CollectionMutationOutcome> RunAsync(
+    private Task<CollectionMutationOutcome> RunAsync(
         Guid ownerId,
         CollectionMutationKind kind,
         string transport,
@@ -205,83 +197,25 @@ internal sealed class CollectionMutationService(
         CancellationToken cancellationToken)
     {
         var token = CollectionMutationNotifier.KindToken(kind);
-        var started = time.GetTimestamp();
-        for (var attempt = 1; ; attempt++)
-        {
-            string retryReason;
-            Attempt.Commit? committed = null;
-            try
+        return _runner.RunAsync(
+            ownerId,
+            kind,
+            token,
+            transport,
+            new CardAnswers(logger, transport, token),
+            async (context, attempt, ct) => await body(context, attempt, ct) switch
             {
-                await using var context = await contexts.CreateDbContextAsync(cancellationToken);
-                await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-                await CollectionLocks.AcquireOwnerAsync(context, ownerId, cancellationToken);
-                await faults.AtAsync(CollectionFaultPoint.AfterOwnerLock, attempt, cancellationToken);
-
-                var outcome = await body(context, attempt, cancellationToken);
-                switch (outcome)
-                {
-                    case Attempt.Done done:
-                        await transaction.RollbackAsync(cancellationToken);
-                        return Refused(done.Outcome, transport, token);
-                    case Attempt.Retry retry:
-                        await transaction.RollbackAsync(cancellationToken);
-                        retryReason = retry.Reason;
-                        break;
-                    case Attempt.Commit commit:
-                        await faults.AtAsync(CollectionFaultPoint.BeforeCommit, attempt, cancellationToken);
-                        await transaction.CommitAsync(cancellationToken);
-                        committed = commit;
-                        retryReason = string.Empty;
-                        break;
-                    default:
-                        throw new InvalidOperationException("Unknown mutation attempt outcome.");
-                }
-            }
-            catch (Exception exception) when (SqlState(exception) is { SqlState: DeadlockSqlState })
-            {
-                retryReason = DeadlockReason;
-            }
-            catch (Exception exception) when (SqlState(exception) is { SqlState: ForeignKeySqlState, ConstraintName: PrintForeignKey })
-            {
-                DiagnosticEvents.CollectionPrintLockBackstopHit(logger, transport, token);
-                return Refused(
-                    new CollectionMutationOutcome.Invalid(new Dictionary<string, IReadOnlyList<string>>
-                    {
-                        [CollectionFieldNames.CatalogPrintId] = [CollectionChangesetProductRule.UnknownPrint]
-                    }),
-                    transport,
-                    token);
-            }
-            catch (Exception exception) when (SqlState(exception) is { SqlState: ForeignKeySqlState, ConstraintName: OwnerForeignKey })
-            {
-                return Refused(new CollectionMutationOutcome.NotFound(), transport, token);
-            }
-            catch (ReadOnlyCommandRejectedException)
-            {
-                var state = await probe.ObserveAsync(cancellationToken);
-                return new CollectionMutationOutcome.Unavailable(
-                    state.IsAvailable ? CollectionState.Incompatible : state.State);
-            }
-
-            if (committed is not null)
-            {
-                return await CommittedAsync(committed, ownerId, kind, transport, token, displayLocale, started, cancellationToken);
-            }
-
-            if (attempt >= MaximumAttempts)
-            {
-                DiagnosticEvents.CollectionMutationRetryExhausted(logger, transport, token, attempt);
-                return new CollectionMutationOutcome.Conflict();
-            }
-
-            DiagnosticEvents.CollectionMutationRetried(logger, transport, token, attempt, retryReason);
-        }
+                Attempt.Done done => new CollectionMutationAttempt<CollectionMutationOutcome>.Done(done.Outcome),
+                Attempt.Retry retry => new CollectionMutationAttempt<CollectionMutationOutcome>.Retry(retry.Reason),
+                Attempt.Commit commit => new CollectionMutationAttempt<CollectionMutationOutcome>.Commit(
+                    (started, committedToken) => CommittedAsync(commit, transport, token, displayLocale, started, committedToken)),
+                _ => throw new InvalidOperationException("Unknown mutation attempt outcome.")
+            },
+            cancellationToken);
     }
 
     private async Task<CollectionMutationOutcome> CommittedAsync(
         Attempt.Commit commit,
-        Guid ownerId,
-        CollectionMutationKind kind,
         string transport,
         string token,
         string displayLocale,
@@ -308,26 +242,7 @@ internal sealed class CollectionMutationService(
             commit.Added,
             commit.Removed,
             groupSize,
-            time.GetElapsedTime(started).TotalMilliseconds);
-        await notifier.NotifyAsync(ownerId, kind, cancellationToken);
-        return outcome;
-    }
-
-    private CollectionMutationOutcome Refused(CollectionMutationOutcome outcome, string transport, string token)
-    {
-        switch (outcome)
-        {
-            case CollectionMutationOutcome.NotFound:
-                DiagnosticEvents.CollectionCardNotFound(logger, transport, token);
-                break;
-            case CollectionMutationOutcome.Invalid invalid:
-                DiagnosticEvents.CollectionMutationRejected(logger, transport, token, invalid.Errors.Keys);
-                break;
-            case CollectionMutationOutcome.MalformedCard:
-                DiagnosticEvents.CollectionMutationRejected(logger, transport, token, [CardField]);
-                break;
-        }
-
+            _runner.ElapsedMilliseconds(started));
         return outcome;
     }
 
@@ -350,31 +265,13 @@ internal sealed class CollectionMutationService(
         }
     }
 
-    /// <summary>The mutation timestamp: UTC, whole seconds, stored without a zone.</summary>
-    private DateTime Now()
-    {
-        var now = time.GetUtcNow().UtcDateTime;
-        return new DateTime(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Unspecified);
-    }
+    private DateTime Now() => _runner.Now();
 
     private static CollectionCardFields Fields(CollectionCardRow copy, int copyCount) =>
         new(copy.CatalogPrintId, copy.Game, copy.Name, copy.SetCode, copy.CollectorNumber, copyCount, copy.Finish, copy.Condition, copy.Notes);
 
     private static CollectionGroupIdentity Identity(CollectionCardDraft draft) =>
         new(draft.Game, draft.Name, draft.SetCode, draft.CollectorNumber, draft.CatalogPrintId, draft.Finish, draft.Condition, draft.Notes);
-
-    private static PostgresException? SqlState(Exception exception)
-    {
-        for (var current = exception; current is not null; current = current.InnerException)
-        {
-            if (current is PostgresException postgres)
-            {
-                return postgres;
-            }
-        }
-
-        return null;
-    }
 
     private abstract record Attempt
     {
@@ -390,5 +287,46 @@ internal sealed class CollectionMutationService(
 
         /// <summary>Commit; <see cref="Group"/> is the resulting group, or null after a delete.</summary>
         public sealed record Commit(CollectionGroupRow? Group, Guid Id, int Added, int Removed) : Attempt;
+    }
+
+    /// <summary>
+    /// The create, update, and delete answers: refusals log events 1711 and 1715, and a removed
+    /// print reference logs event 1716 and answers an invalid <c>catalog_print_id</c>.
+    /// </summary>
+    private sealed class CardAnswers(ILogger logger, string transport, string token)
+        : ICollectionMutationAnswers<CollectionMutationOutcome>
+    {
+        public CollectionMutationOutcome Refused(CollectionMutationOutcome result)
+        {
+            switch (result)
+            {
+                case CollectionMutationOutcome.NotFound:
+                    DiagnosticEvents.CollectionCardNotFound(logger, transport, token);
+                    break;
+                case CollectionMutationOutcome.Invalid invalid:
+                    DiagnosticEvents.CollectionMutationRejected(logger, transport, token, invalid.Errors.Keys);
+                    break;
+                case CollectionMutationOutcome.MalformedCard:
+                    DiagnosticEvents.CollectionMutationRejected(logger, transport, token, [CardField]);
+                    break;
+            }
+
+            return result;
+        }
+
+        public CollectionMutationOutcome PrintReferenceRemoved()
+        {
+            DiagnosticEvents.CollectionPrintLockBackstopHit(logger, transport, token);
+            return Refused(new CollectionMutationOutcome.Invalid(new Dictionary<string, IReadOnlyList<string>>
+            {
+                [CollectionFieldNames.CatalogPrintId] = [CollectionChangesetProductRule.UnknownPrint]
+            }));
+        }
+
+        public CollectionMutationOutcome OwnerRemoved() => Refused(new CollectionMutationOutcome.NotFound());
+
+        public CollectionMutationOutcome Conflict() => new CollectionMutationOutcome.Conflict();
+
+        public CollectionMutationOutcome Unavailable(CollectionState state) => new CollectionMutationOutcome.Unavailable(state);
     }
 }
