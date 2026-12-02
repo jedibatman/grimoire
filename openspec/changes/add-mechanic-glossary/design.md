@@ -104,7 +104,7 @@ The provenance requirement keeps its name, "Versioned Rules And Banlist Provenan
 - Search text keeps its own mapping; nothing about search changes.
 - No helper is shared across the library boundary, and slice C does not depend on slice A.
 
-`MechanicKind` is a public enum written to the wire as `keyword_ability` and `keyword_action` through `CanonicalNames.Of`.
+`MechanicKind`, the engine status, the parser recognition, and the match kind are public enums in `Glossary/`. `CanonicalNames` is internal to the library and lives in `Engine/StateEnums.cs`, so it is not used. Instead `Glossary/GlossaryNames.cs` has a public `NameOf` overload per enum, with an exhaustive switch that throws on an unmapped value, as `OracleGrammar.NameOf` does. That gives `keyword_ability`, `keyword_action`, and the other snake_case tokens. `GlossaryRepresentations` writes these to the wire, and `PublicSurface.txt` pins them.
 
 **The only committed data.** `src/backend/Grimoire.GameRules/Glossary/KeywordAliases.cs` is a static table from a catalog keyword form to the mechanic name it belongs to, such as one landwalk or typecycling form, or a "Partner with" form. Slice A seeds it from the drift check's candidate report over the committed seed. A form joins only when the keyword rule's own text says the form is that mechanic; the implementer checks that by reading the local file, never by copying it.
 
@@ -122,7 +122,8 @@ The alias table is the one piece neither the edition nor the keyword table knows
 
 **Staying in step.**
 - **Default run (CI):** `KeywordAliasTests` checks that keys are unique, that no key equals its target, that no target is also a key, and that every key equals a keyword of the committed seed, all under keyword equality. Without an edition there is nothing else to check in CI.
-- **Owner-run:** `GlossaryDriftCheck`, an explicit test beside the local rules anchor check, uses the same environment variable and file rules. It derives the glossary from the local edition and fails when:
+- **Seed keywords.** Both checks read the keyword lists of every Oracle card in the committed seed print file, not only the Commander-legal cards that `CatalogSeedReader` returns. The design's counts (941 keywords over 39,412 Oracle cards) are over all cards. A small reader, `tests/Grimoire.GameRules.Tests/Glossary/SeedKeywords.cs`, opens that file the way `CatalogSeedReader` does and leaves the reader unchanged.
+- **Owner-run:** `GlossaryDriftCheck` (`tests/Grimoire.GameRules.Tests/Glossary/GlossaryDriftCheck.cs`) is an explicit test that uses the local rules anchor check's environment variable and file rules. It derives the glossary from the local edition and fails when:
   - an alias target names no keyword rule;
   - a keyword-table entry resolves to no mechanic, directly or through an alias;
   - two keyword rules share a normalized name.
@@ -163,13 +164,18 @@ ALTER TABLE ONLY public.mtg_rule_texts
 
 No `updated_at`: rows are never updated, and the web role cannot update them. The foreign key points at `mtg_rulesets(id)` like the entries' does, so the rules shape's verification sees nothing new.
 
+**The step needs the rules shape.** The foreign key needs `mtg_rulesets`, so `AddRulesShapeStep` registers the rules text step and its owned table together with the rules shape step, and any test that removes the rules step removes both. Tests that drop the ruleset tables change too:
+- `MigrateWithoutRulesStepAsync` (`tests/Grimoire.Server.IntegrationTests/Decks/Persistence/DecksPersistenceTestSupport.cs`), used by `DeckRulesStepPostgreSqlTests`, removes the rules text step and `mtg_rule_texts` with the rules step. Its count assertion grows by two.
+- The plain `DROP TABLE … mtg_rulesets` in `RulesShapePostgreSqlTests`, `PlaytestingAvailabilityPostgreSqlTests`, and `PlaytestRulesetReaderPostgreSqlTests` drops `mtg_rule_texts` first.
+- `RulesShapePostgreSqlTests`' `DROP … CASCADE` either drops `mtg_rule_texts` too, or its next `migrate` expects the rules text step's refusal.
+
 **Step.** `RulesTextShapeStep` at `MigrationStepOrder.RulesTextShape = 950` mirrors `RulesShapeStep`:
 - a read-only preflight for ownership and name and type collisions;
 - create-or-verify in one transaction, then the `rules_text` stamp with `v1`;
 - a grant list of exactly `SELECT, INSERT` on `mtg_rule_texts`;
 - owned-table registration, and privilege facts forbidding `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, and `TRIGGER`.
 
-Feature availability adds a `RulesText` probe. Ingest requires it, and the glossary uses it only to choose the `unavailable` rules state.
+Feature availability adds a `RulesText` probe. Ingest requires it, and the glossary uses it only to choose the `unavailable` rules state. `PlaytestingAvailability` is a positional record built in test hosts outside this change (`Playtesting/Http/PlaytestHttpTestHost.cs`), so `RulesText` is an init-only member defaulting to `available`, and those callers do not change.
 
 **Parser.** `RulesetRuleEntry` gains `Body` (string) and `Examples` (`ImmutableArray<string>`), and `RulesetStructureParser.Version` becomes `structural-v2`.
 - `Body` is the regex's existing `body` group, trimmed, followed by each continuation line after a line feed. A continuation line is a later non-blank unnumbered line, trimmed, that does not start with `Example:`, before the next numbered line.
@@ -197,7 +203,7 @@ On the 2026-11-06 layout, step 1 skips lines 13 to 182, and step 2 keeps the bod
 
 `RulesIngestPostgreSqlTests.ARepeatedRuleNumberKeepsItsFirstLine` also changes meaning. It ingests a contents list (`100.`, `903.`) before the rules and today expects the contents lines to win: numbers `[100, 903, 100.1, 100.1a, 903.1]` at order positions `[1, 2, 5, 6, 8]`. With the table-of-contents skip, the body lines win: `[100, 100.1, 100.1a, 903, 903.1]` at `[4, 5, 6, 7, 8]`. Slice A rewrites it as `TableOfContentsLinesYieldToTheRulesBody`, with that expectation and a summary saying the body occurrence is stored.
 
-Slice B touches two more pins when `PlaytestingDbContext` maps `mtg_rule_texts`. `ArchitectureBoundaryTests` pins Playtesting's mapped tables to the four it maps today, and gains `mtg_rule_texts`. `PostgreSqlFixture` builds schemas for tests that skip `migrate`: `ApplyMigrationsDirectlyAsync` runs each shape's DDL, ending with `RulesShapeDdl.CreateSql`, and then grants the web role `SELECT, INSERT` on the ruleset tables. It gains a `RulesTextShapeDdl.CreateSql` run after the rules shape DDL and before that grant, and the same grant on `mtg_rule_texts`.
+Slice B touches two more pins when `PlaytestingDbContext` maps `mtg_rule_texts`. `ArchitectureBoundaryTests` pins Playtesting's mapped tables to the four it maps today, and gains `mtg_rule_texts`. `PostgreSqlFixture` builds schemas for tests that skip `migrate`. `ApplyMigrationsDirectlyAsync` runs each shape's DDL, ending with `RulesShapeDdl.CreateSql`, and grants nothing; `GrantWebPrivilegesAsync` grants the web role `SELECT, INSERT` on the ruleset tables. The first gains a `RulesTextShapeDdl.CreateSql` run after the rules shape DDL, and the second gains the same grant on `mtg_rule_texts`. `PersistencePostgreSqlTests`' allowed owned-table list gains the rules text shape's table.
 
 Other `structural-v1` literals in the test suite are stored fixture values that do not come from the parser, and stay.
 
@@ -235,7 +241,7 @@ Engine status uses `CapabilityPresence()` and parser recognition:
 - `no_capability_needed` when it has no capability and its recognition is `lowerable` (labelled "No engine support needed");
 - `not_implemented` otherwise.
 
-**When `report-engine-coverage` changes before it archives.** Task 1.2 reads its synced main specs and `Catalog` code, then maps names and shapes onto the three methods. If its snapshot does not keep each card's keywords and Commander legality, `KeywordCoverageAsync` is computed in that snapshot's build pass, not in a second pass. If it does not archive, this change stops for the orchestrator.
+**When `report-engine-coverage` changes before it archives.** Task 1.2 reads its synced main specs and `Catalog` code, then maps names and shapes onto the three methods. If its snapshot does not keep each card's keywords and Commander legality, this change stops for the orchestrator: computing coverage in that snapshot's build pass, not in a second pass, means editing that change's builder, which widens this write set through a claim. If it does not archive, this change stops for the orchestrator.
 
 *Provisional check (task 1.2, 2026-12-02), against that change's plan on `main` at `3e66cc33`, before its build:* its snapshot keeps each card's legal formats, stored keywords, `Decide` result, and effective tier for `IRulesSupportReads` (its Decision 5); its embedded taxonomy carries each capability's id, name, kind, rule numbers, and present flag (its Decision 4); and its Decision 10 offers `IRulesSupportReads` and the taxonomy reader. So the three methods above need nothing it does not plan to build. This is rechecked against its synced specs and code after it archives.
 
@@ -264,7 +270,7 @@ Both are pure, with ordinal and invariant comparisons only, and are covered by t
 2. Read the latest completed ruleset with readiness's ordering, and whether it has text rows (one `EXISTS`).
 3. When it has text, read its 701 and 702 rows (`number LIKE '701.%' OR number LIKE '702.%'`) from `mtg_rule_texts` joined to `mtg_rule_entries`, in one read-only transaction.
 4. Build the rule-dependent model once per ruleset identifier, in a singleton cache of one entry, and only once that ruleset has text rows. The model includes capabilities and their presence. Presence comes from the taxonomy embedded in the server at build time, so it never changes within a process and is safe to cache with the rules. Entries are never updated and a ruleset's text rows are all added in one transaction, so the key is exact even when text is filled in after a URL ingest.
-5. Per request, read capability presence and keyword coverage through `ICatalogMechanicSupport` (one call for all mechanics' keyword sets), then apply search and filters. The detail operation also asks for 12 example cards.
+5. Per request, read keyword coverage through `ICatalogMechanicSupport` (one call for all mechanics' keyword sets) and attach it to the cached model, then apply search and filters. Capability presence is read once, when the model is built (step 4). The detail operation also asks for 12 example cards.
 
 No glossary operation returns `503`.
 
@@ -273,7 +279,7 @@ No glossary operation returns `503`.
 | Route | Pipeline and auth | Failures |
 | --- | --- | --- |
 | `GET /app-api/rules/mtg/mechanics` | Authenticated-session policy; application OpenAPI document | Problem Details `400` (the catalog list's invalid-request shape), `401` |
-| `GET /app-api/rules/mtg/mechanics/{id}` | Same | Adds `404` `urn:grimoire:problem:mechanic-not-found`, carrying `rulesState` |
+| `GET /app-api/rules/mtg/mechanics/{id}` | Same | Adds `404` `urn:grimoire:problem:mechanic-not-found`, carrying `rulesState`, declared in `Playtesting/Internal/Glossary/GlossaryProblems.cs` |
 
 Order inside each operation: the session policy, then query validation, then reads. `{id}` is matched against the derived identifiers only; nothing from it reaches SQL. A bearer token without a session gets `401`, as on every `/app-api` route. Nothing is mapped under `/api/v1`, and the public OpenAPI document gains nothing from the glossary. A test asserts both. The routes are mapped in `PlaytestingModule` through a `GlossaryEndpoints` class.
 
@@ -349,7 +355,8 @@ Detail adds the following. The subrule and example texts are placeholders, and t
 - **API:** `src/frontend/src/api/glossary.ts` in the app-owned adapter, with `listMechanics({ q, kind, status })` and `getMechanic(id)`. The URL and adapter call the filter `status`; the adapter sends it as the API's `engine_status` with the same value, and drops an unknown value before sending. Both functions return typed success or Problem outcomes. Query keys are `['glossary', 'list', q, kind, status]` and `['glossary', 'mechanic', id]`, with a 5-minute stale time. The first read after a catalog import may wait for the support snapshot build; the loading state says the counts are being prepared.
 - **Header:** a "Glossary" `RouterLink` in `AppShell.vue`, next to `report-engine-coverage`'s "Rules Support" link, shown whenever the session is signed in.
 - **URL state:** `q`, `kind`, and `status`. Input is debounced 300 milliseconds and written with `router.replace`. Unknown `kind` or `status` values are dropped. A `q` over 100 characters shows the validation message and sends no request.
-- **Catalog list:** reads `keywords[]` into filter state, renders a removable chip "Keyword: <value>" per value, and carries keywords through back-to-search and print-family links.
+- **Catalog list:** reads `keywords[]` into filter state, renders a removable chip "Keyword: <value>" per value, and carries keywords through back-to-search and print-family links. The Filters dialog gains no keyword group.
+- **Registration files.** The entrypoint lint rule's file list is in `src/frontend/eslint.config.js`; `check-boundaries.mjs` only tests that rule, so slice E edits both. `src/frontend/src/app/admin.test.ts` pins the Primary Navigation link list and gains "Glossary".
 - **Accessibility:**
   - one `h1` per route, with `h2` sections (Rules, Engine Support, Coverage, Example Cards);
   - results in a `ul`, and status as text, not color alone;
@@ -401,20 +408,27 @@ Library tests use synthetic alias and keyword-table inputs through internal over
 | Slice | Write set | Depends on |
 | --- | --- | --- |
 | Checkpoint 3 | `scripts/rules-coverage/data/**` (only if a mapping correction is found), this design's Re-Plan Checkpoint section | Plan approval; 4a and `report-engine-coverage` archived |
-| A. Rules library | `src/backend/Grimoire.GameRules/Provenance/**`, `src/backend/Grimoire.GameRules/Glossary/**`, `tests/Grimoire.GameRules.Tests/**` (including `RuleIndex/LocalRulesAnchorCheck.cs` and its logic tests), `tests/Fixtures/glossary/**`, and in `tests/Grimoire.Server.IntegrationTests/Playtesting/Commands/RulesIngestPostgreSqlTests.cs` the parser-version assertion and `ARepeatedRuleNumberKeepsItsFirstLine` | Checkpoint 3 |
-| B. Persistence and ingest | `Playtesting/Internal/Persistence/**`, `Playtesting/Internal/Commands/**`, `Infrastructure/Persistence/PlatformPersistenceContracts.cs`, `Infrastructure/Diagnostics/DiagnosticEvents.Playtesting.cs`, the availability probe, their integration tests including `Diagnostics/DiagnosticEventRegistryTests.cs`, the Playtesting table pin in `tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs`, and in `tests/Grimoire.Server.IntegrationTests/Persistence/PostgreSqlFixture.cs` the `RulesTextShapeDdl.CreateSql` run in `ApplyMigrationsDirectlyAsync` and the `mtg_rule_texts` grant | A |
-| C. Catalog filter and contract | `Features/Catalog/Contracts/ICatalogMechanicSupport.cs`, `Features/Catalog/Internal/MechanicSupport/**`, `Internal/Http/**`, `Internal/Reading/**` (not `CatalogPrintLookup.cs`), `Internal/Persistence/CatalogSearchSql.cs`, and the shared `Internal/CatalogModule.cs`, catalog tests, the catalog list route, both OpenAPI documents (catalog parts), `src/frontend/src/api/generated/schema.ts`, `src/frontend/src/api/catalog.ts`, `src/frontend/e2e/catalog-journeys.e2e.ts` | Checkpoint 3 |
+| A. Rules library | `src/backend/Grimoire.GameRules/Provenance/RulesetStructureParser.cs`, `src/backend/Grimoire.GameRules/Glossary/**`, `tests/Grimoire.GameRules.Tests/Glossary/**` (including `GlossaryDriftCheck.cs` and `SeedKeywords.cs`), `Provenance/RulesetStructureParserTests.cs`, `RuleIndex/LocalRulesAnchorCheck.cs` and its logic tests, the shared `PublicSurface.txt` and `Architecture/**` lists, `tests/Fixtures/glossary/**`, and in `tests/Grimoire.Server.IntegrationTests/Playtesting/Commands/RulesIngestPostgreSqlTests.cs` the parser-version assertion and `ARepeatedRuleNumberKeepsItsFirstLine` | Checkpoint 3 |
+| B. Persistence and ingest | `Playtesting/Internal/Persistence/**`, `Playtesting/Internal/Commands/**`, `Infrastructure/Persistence/PlatformPersistenceContracts.cs`, `Infrastructure/Diagnostics/DiagnosticEvents.Playtesting.cs`, the availability probe, their integration tests including `Diagnostics/DiagnosticEventRegistryTests.cs`, the Playtesting table pin in `tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs`, in `tests/Grimoire.Server.IntegrationTests/Persistence/PostgreSqlFixture.cs` the `RulesTextShapeDdl.CreateSql` run in `ApplyMigrationsDirectlyAsync` and the `mtg_rule_texts` grant in `GrantWebPrivilegesAsync`, the owned-table list in `Persistence/PersistencePostgreSqlTests.cs`, the existing `Playtesting/Persistence/**` and `Playtesting/Commands/**` tests that drop ruleset tables or name the gating shape, and the shared `Decks/Persistence/DecksPersistenceTestSupport.cs` | A |
+| C. Catalog filter and contract | `Features/Catalog/Contracts/ICatalogMechanicSupport.cs`, `Features/Catalog/Internal/MechanicSupport/**`, `Internal/Http/**`, `Internal/Reading/**` (not `CatalogPrintLookup.cs`), `Internal/Persistence/CatalogSearchSql.cs`, and the shared `Internal/CatalogModule.cs`, catalog tests, `CatalogInternalAreas` in `tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs`, the search-parameter pin in `tests/Grimoire.Server.IntegrationTests/OpenApi/PublicOpenApiDocumentTests.cs`, the positional search records in `Catalog/CatalogReadSqlShapeTests.cs` and `Persistence/PersistencePostgreSqlTests.cs`, keyword spelling unit tests under `tests/Grimoire.Server.Tests/Catalog/Keywords/**`, the catalog list route, both OpenAPI documents (catalog parts), `src/frontend/src/api/generated/schema.ts`, `src/frontend/src/api/catalog.ts`, `src/frontend/e2e/catalog-journeys.e2e.ts` | Checkpoint 3 |
 | D. Glossary service and routes | `Playtesting/Internal/Glossary/**`, `Playtesting/Internal/PlaytestingModule.cs`, glossary integration tests, `tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs`, the application OpenAPI document, `src/frontend/src/api/generated/schema.ts` | A, B, C |
-| E. Frontend glossary | `src/frontend/src/features/glossary/**`, `src/frontend/src/api/glossary.ts` and its test, the shared `src/frontend/src/api/index.ts` and `problem.ts`, `src/frontend/src/app/AppShell.vue`, `router.ts`, and a new `glossary.test.ts`, `src/frontend/scripts/check-boundaries.mjs` and `check-bundle-budgets.mjs`, `src/frontend/e2e/glossary.e2e.ts` and `glossary-accessibility.e2e.ts`, the e2e rules fixture | C, D |
+| E. Frontend glossary | `src/frontend/src/features/glossary/**`, `src/frontend/src/api/glossary.ts` and its test, the shared `src/frontend/src/api/index.ts` and `problem.ts`, `src/frontend/src/app/AppShell.vue`, `router.ts`, and a new `glossary.test.ts`, `src/frontend/scripts/check-boundaries.mjs` and `check-bundle-budgets.mjs`, `src/frontend/eslint.config.js`, `src/frontend/src/app/admin.test.ts`, `src/frontend/src/api/problem.test.ts`, `src/frontend/e2e/glossary.e2e.ts` and `glossary-accessibility.e2e.ts`, the e2e rules fixture | C, D |
 | F. Docs and evidence | The files in Decision 14, this design's evidence sections | A to E |
 
-C may run beside A and B with a separate contributor: their write sets are disjoint, and C uses no library type from A, because keyword equality is plain `ToLowerInvariant` on both sides. B and D both edit `ArchitectureBoundaryTests.cs`, and C, D, and E all touch the generated browser schema, but those slices run in order (B before D, C before D before E), so no two contributors hold a file at once. The orchestrator alone then edits `tasks.md`, regenerates the OpenAPI documents, and commits.
+C may run beside A with a separate contributor: their write sets are disjoint, and C uses no library type from A, because keyword equality is plain `ToLowerInvariant` on both sides. C follows B by default: both edit `ArchitectureBoundaryTests.cs` (C adds `MechanicSupport` to `CatalogInternalAreas`, B adds `mtg_rule_texts` to the Playtesting table pin) and different files under `tests/Grimoire.Server.IntegrationTests/Persistence/`. They may run together only if each contributor adds only its own lines and the orchestrator merges them. D adds `Glossary` to `PlaytestingInternalAreas`. B and D both edit `ArchitectureBoundaryTests.cs`, and C, D, and E all touch the generated browser schema, but those slices run in order (B before D, C before D before E), so no two contributors hold a file at once. The orchestrator alone then edits `tasks.md` and commits. Slices regenerate the OpenAPI documents and browser schema themselves (tasks 5.3 and 6.4).
 
-**The planned write set.** `write-set.json` (phase `planned`, event ids `2174-2177`) is the union of the slice rows above, with new files owned and list files shared. Before `pnpm change:claim`, which runs only after plan approval and after `report-engine-coverage` archives:
+**The planned write set.** `write-set.json` (phase `planned`, event ids `2174-2177`) is the union of the slice rows above, with new files owned and list files shared. At the claim, `owned` narrows to the first slice's paths and widens slice by slice through `pnpm change:claim`, as the parallel-changes guide describes. Before `pnpm change:claim`, which runs only after plan approval and after `report-engine-coverage` archives:
 - `add-collection-import`, whose `src/frontend/**` ownership overlapped every frontend path here, archived on 2026-12-02 (`18256044`), so it no longer blocks the claim. The `exclude` of `Internal/Reading/CatalogPrintLookup.cs` stays: that file is import's lookup, which this change does not edit.
 - `report-engine-coverage` modifies "Catalog Read Feature" too, so the two cannot be `building` together; it archives first anyway.
 - If a change still `building` at claim time shares `ArchitectureBoundaryTests.cs` or `PostgreSqlFixture.cs`, the first slice that edits the file splits it per feature first ("Split On Second Touch").
-- `scripts/rules-coverage/data/**` is shared and written only if checkpoint 3 finds a mapping correction. Every slice ends with an independent implementation review, fixes, and rereview until no material findings remain. F ends with an evidence review across all slices.
+- `scripts/rules-coverage/data/**` is shared and written only if checkpoint 3 finds a mapping correction.
+
+**`adopt-independent-change-conventions` may move the shared lists first.** That change is `building` with no paths claimed. Its slices B to E, which its owner may run before this change claims, replace several list edits this plan makes. Its tasks 3.7 and 4.11 hand this change a pointer when each lands. At the recheck (task 1.2), each slice that has merged changes this plan as follows:
+- **B:** the new app API operations go in an `OpenApi/Areas/` expectations file, and events 2174 to 2177 in the Playtesting partial of `DiagnosticEventRegistryTests`, not in the shared list files.
+- **C:** the glossary route, header link, and 40 KiB budget come from `src/frontend/src/features/glossary/index.ts`'s `feature` manifest and a `budget.json` beside it, and the lint rule's glob covers the entrypoint. Slice E then does not edit `router.ts`, `AppShell.vue`, `eslint.config.js`, or the two scripts.
+- **E:** the mechanic support contract follows that slice's consumer-named rule, as a contract file and a `<Consumer>Support` area registered through `ICatalogSupportRegistration`, so it adds no line to `CatalogModule.cs` and no `CatalogInternalAreas` entry.
+
+The design, tasks, and `write-set.json` are revised to match before the claim, and the revision is rereviewed. If none of those slices has merged, the plan stands as written. Every slice ends with an independent implementation review, fixes, and rereview until no material findings remain. F ends with an evidence review across all slices.
 
 ### Decision 16: Validation
 
@@ -431,6 +445,8 @@ No slice touches the owner's `grimoire-app` project. Running `migrate` and the r
 ### Decision 17: Checkpoint 3 And Roadmap Duties
 
 This change is a structural entry outside D2, placed by 4a's checkpoint 2 (4a design Decision 13). It adds no capability and changes no support, engine, walk, AI policy, fingerprint, or performance budget. Its estimate is 13 on the Decision 8 scale, as 4a's Decision 13 set it. Dropping the registry is offset by the parser work (table-of-contents skip, continuation lines), the alias table and drift check, and the URL fill-in path. Plan review confirms or changes it, and it stays out of cumulative D2 totals.
+
+*Projection (plan review, 2026-12-02).* 4a came in at 21 against 9. If `report-engine-coverage` lands at its estimate of 8, the structural ratio over entries 1, 2, 3, 4a, and `report-engine-coverage` is (5 + 3 + 13 + 21 + 8) / (5 + 3 + 13 + 9 + 8) = 50 / 38 ≈ 1.32. Then this change's 13 scales to about 17 and snaps to 21; 4b goes from 5 to 8, 5a from 8 to 13 (a tie, rounded up), and entry 13 from 5 to 8. Checkpoint 3 (task 2.2) sets the values from the actuals; the projection only warns that 13 is likely low.
 
 **Checkpoint 3** is task group 2. It runs the area 15 procedure (archived `analyze-rules-engine-architecture`, `analysis/target-architecture.md`) before slice A, and changes no support model, invariant, or decision record:
 
@@ -598,7 +614,18 @@ Minor items:
 
 **Closing verification (2026-12-01): no material findings.**
 
-**Closeout.** No further material feedback. Plan review is closed, and the plan awaits the Repository Owner's approval (task 1.4).
+**Closeout (2026-12-01).** No further material feedback at that time. The rounds below reopened review after 4a archived.
+
+**Round 4 (2026-12-02, after the 4a reconciliation): seven material, thirteen minor.** Two independent lanes ran: one on the rules library and Playtesting persistence and ingest, and one on Catalog, the API, the frontend, and the write set. Both found the Catalog Read Feature delta equal to `report-engine-coverage`'s draft plus this change's additions, the modified requirements carrying the full main text, and the 4a member names right. Material:
+- the rules text table's foreign key breaks tests that remove the rules step or drop `mtg_rulesets`, some outside the write set;
+- `CanonicalNames` is internal to the library, so the planned enum mapping could not reach the wire;
+- the Playtesting delta named the rules shape step as the only source of ruleset privileges while granting on `mtg_rule_texts` from another step;
+- slice C must add `MechanicSupport` to `CatalogInternalAreas`, which also put it beside slice B in `ArchitectureBoundaryTests.cs`;
+- `keywords[]` breaks the public search-parameter pin and two positional search-record call sites outside the write set;
+- slice E missed the lint rule's file list in `eslint.config.js` and the navigation pin in `admin.test.ts`;
+- `adopt-independent-change-conventions`, still `building`, may move the shared lists this plan edits.
+
+Changes: the text step is registered with the rules step, and the dropping tests are listed (Decision 4, task 4.1); a public `GlossaryNames.NameOf` replaces `CanonicalNames` (Decision 2, task 3.3); the grant clause is limited per step; C follows B by default, D adds `Glossary` to `PlaytestingInternalAreas`, and the missing files join their slices and `write-set.json`; a conditional plan for each conventions slice, checked at task 1.2 (Decision 15). Minor: the estimate projection (Decision 17); the fixture's grant method and owned-table list; the init-only availability member; the renamed gating test; the drift check's location and its all-cards seed reader; presence read once and coverage attached by the server, in the design and the delta; the snapshot fallback stops for the orchestrator; where `mechanic-not-found` is declared; keyword unit tests' folder; `owned` narrowed per slice at the claim; the `q` validation state and the meaning of N in the delta; no keyword group in the Filters dialog; slices regenerate contracts. The import-overlap note was already updated by the `main` merge. `report-engine-coverage`'s Decisions 9 and 10 need no change.
 
 ## Implementation Evidence
 

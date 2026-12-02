@@ -30,7 +30,8 @@
     "src/frontend/src/api/glossary.test.ts",
     "src/frontend/src/app/glossary.test.ts",
     "src/frontend/e2e/glossary.e2e.ts",
-    "src/frontend/e2e/glossary-accessibility.e2e.ts"
+    "src/frontend/e2e/glossary-accessibility.e2e.ts",
+    "tests/Grimoire.Server.Tests/Catalog/Keywords/**"
   ],
   "exclude": [
     "src/backend/Grimoire.Server/Features/Catalog/Internal/Reading/CatalogPrintLookup.cs"
@@ -64,7 +65,13 @@
     "README.md",
     "docs/architecture.md",
     "docs/development/development.md",
-    "docs/operations/operations.md"
+    "docs/operations/operations.md",
+    "tests/Grimoire.Server.IntegrationTests/Decks/Persistence/DecksPersistenceTestSupport.cs",
+    "tests/Grimoire.Server.IntegrationTests/OpenApi/PublicOpenApiDocumentTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/CatalogReadSqlShapeTests.cs",
+    "src/frontend/eslint.config.js",
+    "src/frontend/src/app/admin.test.ts",
+    "src/frontend/src/api/problem.test.ts"
   ],
   "eventIds": ["2174-2177"]
 }
