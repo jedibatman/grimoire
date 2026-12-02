@@ -18,14 +18,14 @@ The application backend SHALL use the pinned .NET 11 SDK, target the `net11.0` f
 The application SHALL implement catalog reads in one `Catalog` feature with one read service behind two transports:
 
 - `/api/v1/catalog/mtg/**` for bearer clients, through the shared `catalog:read` bearer policy and the public `errors` envelope;
-- `/app-api/catalog/mtg/cards`, `/cards/{id}`, `/cards/{id}/prints`, `/prints/{id}`, and `/filter-options` for the browser application, through the authenticated-session policy and Problem Details.
+- `/app-api/catalog/mtg/cards`, `/cards/{id}`, `/cards/{id}/prints`, `/cards/{id}/rules-support`, `/prints/{id}`, `/filter-options`, `/rules-support/formats`, `/rules-support/formats/{format}`, and `/rules-support/formats/{format}/cards` for the browser application, through the authenticated-session policy and Problem Details.
 
-Both transports MUST return the same representations for the same request and locale. The `/api/v1` catalog routes MUST be mapped as literal routes that take precedence over the anonymous `/api/v1/{**path}` `404` fallback. Catalog reads MUST use `CatalogDbContext` on the platform connection without change tracking and honor request cancellation. They MUST also refuse service with the catalog-unavailable outcome while the catalog state is `absent`, `incompatible`, or `not_ready`.
+Both transports MUST return the same representations for the same request and locale. The `/api/v1` catalog routes MUST be mapped as literal routes that take precedence over the anonymous `/api/v1/{**path}` `404` fallback. Catalog reads MUST use `CatalogDbContext` on the platform connection without change tracking and honor request cancellation, except that a shared rules support snapshot build is exempt: a cancelled request stops waiting for it, and the build continues on the host's stopping token. They MUST also refuse service with the catalog-unavailable outcome while the catalog state is `absent`, `incompatible`, or `not_ready`. Rules support reads MUST additionally refuse service with the rules-support-unavailable outcome, `503` with the `urn:grimoire:problem:rules-support-unavailable` problem type and its `reason` on the browser transport and with `errors.reason` on the bearer transport, while catalog-management "Card Rules Support Read Model" reports rules support unavailable.
 
 Reads MUST be enabled only while the database marker matches the current server identity and database and the `catalog` shape-version row names the current manifest version. A row that names another manifest version MUST leave the catalog `incompatible` until `migrate` runs again. A permission failure (`42501`) during a read MUST produce the catalog-unavailable outcome, never an unexpected error. The read path MUST issue no write. The feature MUST publish a readiness contract reporting general and Commander catalog readiness for other features. Presentation that depends on the date MUST use an injectable clock.
 
 #### Scenario: Serve the same result to both transports
-- **WHEN** a signed-in browser and a bearer client with `catalog:read` request the same catalog search, detail, grouped prints, or print with the same locale
+- **WHEN** a signed-in browser and a bearer client with `catalog:read` request the same catalog search, detail, grouped prints, print, or rules support read with the same locale
 - **THEN** both receive identical representations, wrapped in each transport's success shape
 
 #### Scenario: Refuse a bearer token on the browser transport
@@ -49,8 +49,16 @@ Reads MUST be enabled only while the database marker matches the current server 
 - **THEN** the read returns the catalog-unavailable outcome with a trace identifier instead of an unexpected-error response
 
 #### Scenario: Read the catalog without writing
-- **WHEN** the integration suite runs every catalog read operation on both transports while capturing the statements issued on the platform connection
+- **WHEN** the integration suite runs every catalog read operation, rules support reads included, on both transports while capturing the statements issued on the platform connection
 - **THEN** every statement is a read, and no catalog, job, or audit row changes
+
+#### Scenario: Cancel a request that waits for a snapshot build
+- **WHEN** a browser cancels a format request while it waits for a rules support snapshot build
+- **THEN** the request ends, the build continues, and a later request is served from the built snapshot
+
+#### Scenario: Read rules support from a misconfigured seed directory
+- **WHEN** a signed-in browser requests a rules support route while `Catalog:SeedDirectory` holds no support manifest
+- **THEN** the application returns `503` Problem Details of type `urn:grimoire:problem:rules-support-unavailable` with reason `manifest_missing`, and the other catalog routes still answer normally
 
 ### Requirement: Operations Feature Owns Durable Execution
 The application backend SHALL implement durable execution in one `Operations` feature. It owns the job record `grimoire_operations.jobs`, the Quartz.NET scheduler and its store, job dispatch, recovery, reconciliation, and retention, and it MUST contain no catalog or other product rules. Other features MUST use only the published Operations contracts:
@@ -480,4 +488,3 @@ The application backend SHALL implement Commander playtesting in one `Playtestin
 #### Scenario: Ingest a banlist without the deck or catalog shape
 - **WHEN** `banlist-ingest` runs while the `decks` or `catalog` shape row is missing or names another version
 - **THEN** it exits `3`, reads no catalog name, and writes no banlist row
-

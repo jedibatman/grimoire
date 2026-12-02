@@ -67,5 +67,5 @@ Status: drafted 2026-12-01 and plan-reviewed against the 4a draft; the Repositor
 ## 8. Archive
 
 - [x] 8.1 Merge the current `main` (never rebase); if a touched main spec changed since the plan was approved, reconcile the deltas and rerun strict validation and `pnpm run check:openspec` (main had no new commits at the closing commit; nothing to merge)
-- [ ] 8.2 Rehearse the archive in a throwaway worktree
-- [ ] 8.3 Archive with normal spec sync, strip any trailing blank line from the synced main specs, rerun the governance, documentation, and naming checks, and commit the archive move with the main-spec changes
+- [x] 8.2 Rehearse the archive in a throwaway worktree
+- [x] 8.3 Archive with normal spec sync, strip any trailing blank line from the synced main specs, rerun the governance, documentation, and naming checks, and commit the archive move with the main-spec changes
