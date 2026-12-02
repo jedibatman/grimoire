@@ -64,6 +64,9 @@
     <EmbeddedResource Include="Features/Playtesting/Internal/Persistence/RulesShape.v1.json" />
     <EmbeddedResource Include="Features/Accounts/Internal/Persistence/IdentityShape.v1.json" />
     <EmbeddedResource Include="Features/Catalog/Internal/Symbology/symbology.v1.json" />
+    <!-- The committed capability taxonomy, outside the project directory: Catalog labels rules
+         support blockers from it. The Dockerfile copies this one file into the publish stage. -->
+    <EmbeddedResource Include="../../../scripts/rules-coverage/data/capability-taxonomy.json" LogicalName="Grimoire.Server.capability-taxonomy.json" />
   </ItemGroup>
 
   <ItemGroup>

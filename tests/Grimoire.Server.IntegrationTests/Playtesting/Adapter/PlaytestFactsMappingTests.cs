@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Reflection;
 using Grimoire.GameRules.Snapshots;
 using Grimoire.Server.Features.Catalog.Contracts;
+using Grimoire.Server.Features.Catalog.Internal.RulesSupport;
 using Grimoire.Server.Features.Decks.Internal.Validation;
 using Grimoire.Server.Features.Playtesting.Internal.Adapter;
 using static Grimoire.Server.IntegrationTests.Playtesting.Adapter.PlaytestTableFixture;
@@ -10,7 +11,8 @@ namespace Grimoire.Server.IntegrationTests.Playtesting.Adapter;
 
 /// <summary>
 /// <see cref="IPlaytestAdapter.MapFacts"/> sets every library member from the Catalog record and
-/// agrees with the Decks mapping. The completeness test fails when the library record gains a
+/// agrees with the Decks mapping and Catalog's own rules support mapping, which cannot reference
+/// either feature. The completeness test fails when the library record gains a
 /// member the mapping leaves unset.
 /// </summary>
 public sealed class PlaytestFactsMappingTests
@@ -43,6 +45,8 @@ public sealed class PlaytestFactsMappingTests
             Assert.Equal(Render(sourceProperty.GetValue(source)), Render(actual));
         }
 
+        Assert.Equal(Render(mapped), Render(RulesSupportFacts.From(source)));
+
         var face = Assert.Single(mapped.CardFaces!.Value, static face => face.Name == "Name-value");
         foreach (var property in typeof(CatalogCardFace).GetProperties(Members))
         {
@@ -56,6 +60,7 @@ public sealed class PlaytestFactsMappingTests
         var mapped = adapter.MapFacts(new DeckCatalogCardFacts { OracleCardId = "a", Name = "b" });
 
         Assert.Equal(new CatalogCardFacts { OracleCardId = "a", Name = "b" }, mapped);
+        Assert.Equal(Render(mapped), Render(RulesSupportFacts.From(new DeckCatalogCardFacts { OracleCardId = "a", Name = "b" })));
     }
 
     [Fact]
@@ -75,6 +80,7 @@ public sealed class PlaytestFactsMappingTests
             var decks = DeckCatalogCardFactsMapping.ToCatalogCardFacts(facts);
 
             Assert.Equal(Render(decks), Render(mine));
+            Assert.Equal(Render(decks), Render(RulesSupportFacts.From(facts)));
             Assert.Equal(Render(CardSnapshotNormalizer.Normalize(decks)), Render(CardSnapshotNormalizer.Normalize(mine)));
         }
     }

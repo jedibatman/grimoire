@@ -1905,8 +1905,14 @@ describe('catalog-bootstrap', () => {
     const ignore = readFileSync(join(repositoryRoot, '.dockerignore'), 'utf8').split('\n')
     assert.ok(ignore.includes('!src/catalog-seed/mtg'), 'the build context must include the seed bundle')
     assert.equal(ignore.includes('!src/catalog-seed'), false, 'only the seed bundle may enter the build context')
+    assert.ok(
+      ignore.includes('!scripts/rules-coverage/data/capability-taxonomy.json'),
+      'the build context must include the capability taxonomy the server embeds',
+    )
+    assert.equal(ignore.includes('!scripts'), false, 'only the taxonomy file may enter the build context from scripts')
     const dockerfile = readFileSync(join(repositoryRoot, 'Dockerfile'), 'utf8')
     assert.match(dockerfile, new RegExp(`^COPY src/catalog-seed/mtg \\./catalog-seed/mtg$`, 'm'))
+    assert.match(dockerfile, /^COPY scripts\/rules-coverage\/data\/capability-taxonomy\.json scripts\/rules-coverage\/data\/$/m)
     assert.equal(SEED_IMAGE_DIRECTORY, '/app/catalog-seed/mtg')
     assert.ok(existsSync(join(repositoryRoot, SEED_DIRECTORY, SEED_MANIFEST)))
     const verifyStart = source.indexOf('export async function verify(')

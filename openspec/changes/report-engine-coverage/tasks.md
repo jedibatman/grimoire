@@ -17,14 +17,14 @@ Status: drafted 2026-12-01 and plan-reviewed against the 4a draft; the Repositor
 
 ## 3. Slice B: Labels And Per-Card Read
 
-- [ ] 3.1 Map 4a's `ICatalogSupportManifest` availability to the reasons of design Decision 1
-- [ ] 3.2 Add the `Catalog` mapping from `DeckCatalogCardFacts` to `CatalogCardFacts` and hold it equal to `DeckCatalogCardFactsMapping` and `PlaytestAdapter.MapFacts` from the test side, in `tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/` or the existing `PlaytestFactsMappingTests.cs`
-- [ ] 3.3 Embed `scripts/rules-coverage/data/capability-taxonomy.json` in `Grimoire.Server.csproj` with a relative `Include` and a fixed `LogicalName`; copy that file into the `Dockerfile` publish stage before `dotnet publish`; re-include it in `.dockerignore`; add a `scripts/stack/stack.test.mjs` assertion for the new allowlist line beside its seed-bundle assertions
-- [ ] 3.4 Add the taxonomy reader and the label table over the three published code sets, with characteristic-prefix labels (design Decision 4)
-- [ ] 3.5 Add the per-card read: one card's facts through a new internal `CatalogDeckCards` entry point that runs the query `ICatalogDeckCards` uses and returns its stored Commander legality from the same transaction, 4a's `CapabilityBundle.Decide`, assessment and not-assessed reason, effective tier, catalog blocker, tier reasons and face reasons with excerpts when current, and blockers in their two groups when current and not granted (design Decisions 2 to 4)
-- [ ] 3.6 Add the unit tests of design Decision 11, in `tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/`, for availability mapping, the committed manifest and taxonomy, label totality, wire token constants, the excerpt stored-faces rule, per-card status for each decision, and blockers; add `RulesSupport` to `ArchitectureBoundaryTests`' `Catalog` internal areas
-- [ ] 3.7 Measure the per-card read p95 and record it in design Implementation Evidence; stop for the owner on a budget miss
-- [ ] 3.8 Independent implementation review of slice B, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
+- [x] 3.1 Map 4a's `ICatalogSupportManifest` availability to the reasons of design Decision 1
+- [x] 3.2 Add the `Catalog` mapping from `DeckCatalogCardFacts` to `CatalogCardFacts` and hold it equal to `DeckCatalogCardFactsMapping` and `PlaytestAdapter.MapFacts` from the test side, in `tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/` or the existing `PlaytestFactsMappingTests.cs`
+- [x] 3.3 Embed `scripts/rules-coverage/data/capability-taxonomy.json` in `Grimoire.Server.csproj` with a relative `Include` and a fixed `LogicalName`; copy that file into the `Dockerfile` publish stage before `dotnet publish`; re-include it in `.dockerignore`; add a `scripts/stack/stack.test.mjs` assertion for the new allowlist line beside its seed-bundle assertions
+- [x] 3.4 Add the taxonomy reader and the label table over the three published code sets, with characteristic-prefix labels (design Decision 4)
+- [x] 3.5 Add the per-card read: one card's facts through a new internal `CatalogDeckCards` entry point that runs the query `ICatalogDeckCards` uses and returns its stored Commander legality from the same transaction, 4a's `CapabilityBundle.Decide`, assessment and not-assessed reason, effective tier, catalog blocker, tier reasons and face reasons with excerpts when current, and blockers in their two groups when current and not granted (design Decisions 2 to 4)
+- [x] 3.6 Add the unit tests of design Decision 11, in `tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/`, for availability mapping, the committed manifest and taxonomy, label totality, wire token constants, the excerpt stored-faces rule, per-card status for each decision, and blockers; add `RulesSupport` to `ArchitectureBoundaryTests`' `Catalog` internal areas
+- [x] 3.7 Measure the per-card read p95 and record it in design Implementation Evidence; stop for the owner on a budget miss
+- [x] 3.8 Independent implementation review of slice B, recorded in design Implementation Evidence; fix and rereview until no material findings remain; commit
 
 ## 4. Slice C: Format Snapshot
 

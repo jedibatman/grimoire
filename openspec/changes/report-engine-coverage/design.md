@@ -483,6 +483,40 @@ Decisions 9 and 10 hold against 4a as built and against `add-mechanic-glossary`'
   - The library's purity test caught the first hash, which used `System.HashCode`; the fix replaced it.
   - A rereview of the fixes found no material issue.
 
+### Slice B: Labels And Per-Card Read (Tasks 3.1 To 3.8)
+
+- **Built** under `Catalog/Internal/RulesSupport/`:
+  - **Availability reasons.** The loader's three manifest reasons, written with the loader's tokens, plus `snapshot_failed`.
+  - **Wire tokens** for tier, outcome, and assessment.
+  - **Facts mapping.** `RulesSupportFacts`, the third copy of the facts mapping. `PlaytestFactsMappingTests` holds it equal to the `Decks` and `Playtesting` mappings.
+  - **Taxonomy.** The embedded taxonomy reader, `CapabilityTaxonomy`.
+  - **Labels.** The label table holds 28 codes and 6 characteristic prefixes, plus the keyword, production, and characteristic forms.
+  - **Blockers.** `RulesSupportBlockers` derives the keys of Decision 4, deduplicated per card in ordinal key order. That order already puts `capability:` first.
+  - **Per-card read.** `CardRulesSupport` and `CardRulesSupportReader` read one card. The reader checks the manifest's availability, then calls `CatalogDeckCards.GetRulesSupportCardAsync`. That new entry point returns the deck facts, the stored Commander legality, and the catalog data time, all from one read-only `REPEATABLE READ` transaction, and `GetAsync` is unchanged. The reader then calls `CapabilityBundle.Decide`.
+- **Packaging and layout.**
+  - The taxonomy is embedded through a relative `Include` with the fixed `LogicalName` `Grimoire.Server.capability-taxonomy.json`.
+  - The Dockerfile copies the file into the publish stage, and `.dockerignore` re-includes it. `stack.test.mjs` asserts both lines.
+  - `RulesSupport` joins `ArchitectureBoundaryTests`' Catalog areas.
+- **A design table row that cannot occur.** The row "covered card with a catalog blocker" never happens: a blocked card compiles Failed, so a covered row of it is never current (4a's `TheCatalogBlockerComesFirstWhateverTheManifestSays`). The tests cover the two reachable cases instead: a current `not_supported` card with its blocker shown, and a stale covered card that shows no blocker.
+- **Tests** in `tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/`:
+  - **Reference data:** availability mapping; the committed manifest is current for the library; every one of its capabilities is in the embedded taxonomy, which equals the committed file; label totality and the prefix labels; wire tokens equal to the header's keys.
+  - **Excerpt rule:** every span reason in the committed manifest falls inside the stored text Catalog's rule picks. The text comes from the seed card mapped through the server's facts path.
+  - **Per-card status:** each decision; blocker keys for every kind, deduplicated across faces; `not_assessed_reason` from the stored legality when the facts' legalities are withheld.
+  - **Against PostgreSQL:** the entry point; `not_in_seed`; the reader's grant agreement with a playtest bundle built through `PlaytestAdapter.MapFacts`, including a withheld card.
+- **Budget (task 3.7).** The limit is 100 ms at p95. The explicit `CardRulesSupportBudgetTests` ran in Release on an Apple M4 Pro with 14 cores, at a load average of about 7 from other sessions.
+  - **Decision and support** for every one of the committed seed's 39,412 Oracle cards, through the server's facts path: p50 0.055 ms, p95 0.122 ms, p99 0.234 ms, max 1.157 ms.
+  - **One-card catalog transaction** on the deck catalog fixture, 545 reads: p50 2.026 ms, p95 3.159 ms, p99 5.896 ms.
+  - The transaction is a key lookup plus a per-card scan of that card's own prints. Task 4.7 measures it again over the full catalog in `grimoire-validate`.
+- **Review.** An independent implementation review found no material issue.
+  - Applied:
+    - the grant-agreement test now covers a withheld card and maps facts through `PlaytestAdapter`;
+    - the `not_in_seed` test now explains its coverage;
+    - the excerpt test now reads through the server's facts path;
+    - a test pins one key per capability and dedup across faces;
+    - the blocker order is now plain ordinal.
+  - Left: a second payload parse for one card's Commander legality, and loader coverage, which 4a's loader tests own.
+  - `GameRulesReferenceBoundaryTests.SignatureRuleReportsExactlyTheProbeViolations` fails only in a Debug build, because of how the async probe compiles. It passes in Release, which validate runs, and the failure predates this change.
+
 ### Change Evidence
 
 Task 7.4 records here the roadmap's area 15 per-change evidence items 1 to 8 (estimate 8, structural), the actual points, and the commit count, which `add-mechanic-glossary`'s checkpoint 3 reads.

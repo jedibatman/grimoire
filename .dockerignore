@@ -12,6 +12,8 @@
 # The committed catalog seed bundle: catalog-bootstrap and the
 # seed refresh job read the image's copy.
 !src/catalog-seed/mtg
+# The capability taxonomy the server embeds to label rules support blockers.
+!scripts/rules-coverage/data/capability-taxonomy.json
 
 # Re-exclude generated, local, and test-only content inside the allowlist.
 **/.env
