@@ -14,7 +14,8 @@
     "tests/Grimoire.Server.Tests/**",
     "tests/Grimoire.Server.IntegrationTests/**",
     "src/frontend/src/features/playtest/testing/fixtures.ts",
-    "scripts/rules-coverage/data/**"
+    "scripts/rules-coverage/data/**",
+    "scripts/perf/playtest/**"
   ],
   "exclude": [
     "src/backend/Grimoire.Server/Features/Catalog/Contracts/ICatalogPrintLookup.cs",
@@ -40,7 +41,8 @@
     "docs/architecture.md",
     "docs/development/development.md",
     "docs/operations/operations.md",
-    "docs/decisions/0005-rules-engine-architecture-direction.md"
+    "docs/decisions/0005-rules-engine-architecture-direction.md",
+    "scripts/perf/README.md"
   ],
   "eventIds": [
     "1500-1509"
