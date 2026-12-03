@@ -1,9 +1,16 @@
 {
   "phase": "building",
   "owned": [
-    "src/backend/Grimoire.Server/Features/Catalog/Internal/RulesSupport/CatalogRulesSupportCards.cs",
-    "tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/CatalogRulesSupportCardsPostgreSqlTests.cs",
-    "tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/RulesSupportRoutePostgreSqlTests.cs"
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/Reading/CatalogKeywordBrowseIndex.cs",
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/Reading/CatalogReadService.cs",
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/Persistence/CatalogSearchSql.cs",
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/Seed/CatalogSupportManifestWarmup.cs",
+    "src/backend/Grimoire.Server/Features/Playtesting/Internal/Glossary/GlossaryReadService.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/Keywords/**",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/RulesSupportStartupBuildTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Playtesting/Glossary/**",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/PlaytestSupport/PlaytestCatalogTestHost.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/PlaytestSupport/CatalogMechanicSupportTests.cs"
   ],
   "shared": [],
   "exclude": []
