@@ -63,19 +63,19 @@ Built on `change/adopt-independent-change-conventions/a` in its own worktree, wi
 
 ## 6. Slice E: Catalog Support Registration
 
-- [ ] 6.1 Widen `owned` to slice E's files with `pnpm change:claim`; stop if another `building` change owns them
-- [ ] 6.2 Add `Features/Catalog/Internal/Composition/ICatalogSupportRegistration.cs`, discovered by `CatalogModule` in ordinal type-name order; move no existing registration
-- [ ] 6.3 Add `Composition` to `CatalogInternalAreas` and let the layout test accept any area ending in `Support`; add architecture probes proving a `<Consumer>Support` registration is discovered, an unlisted area that does not end in `Support` is still refused, and a loose type in `Catalog.Internal` is still refused
-- [ ] 6.4 Add the `Composition` area and the `<Consumer>Support` rule to the Catalog internal-areas line of `docs/architecture.md`
-- [ ] 6.5 Independent implementation review of slice E; fix and rereview until no material findings remain; commit, merge, and narrow `owned` back to empty through `pnpm change:claim`
+- [x] 6.1 Widen `owned` to slice E's files with `pnpm change:claim`; stop if another `building` change owns them
+- [x] 6.2 Add `Features/Catalog/Internal/Composition/ICatalogSupportRegistration.cs`, discovered by `CatalogModule` in ordinal type-name order; move no existing registration
+- [x] 6.3 Add `Composition` to `CatalogInternalAreas` and let the layout test accept any area ending in `Support`; add architecture probes proving a `<Consumer>Support` registration is discovered, an unlisted area that does not end in `Support` is still refused, and a loose type in `Catalog.Internal` is still refused
+- [x] 6.4 Add the `Composition` area and the `<Consumer>Support` rule to the Catalog internal-areas line of `docs/architecture.md`
+- [x] 6.5 Independent implementation review of slice E; fix and rereview until no material findings remain; commit, merge, and narrow `owned` back to empty through `pnpm change:claim`
 
 ## 7. Closeout
 
-- [ ] 7.1 Run `pnpm validate`, `pnpm check:naming`, and `pnpm run check:openspec` on the trunk with every slice merged
-- [ ] 7.2 Independent implementation and evidence review of the whole change; fix and rereview until no material findings remain
-- [ ] 7.3 Archive with normal spec sync and commit the archive and spec mutations together
+- [x] 7.1 Run `pnpm validate`, `pnpm check:naming`, and `pnpm run check:openspec` on the trunk with every slice merged
+- [x] 7.2 Independent implementation and evidence review of the whole change; fix and rereview until no material findings remain
+- [x] 7.3 Archive with normal spec sync and commit the archive and spec mutations together
 
 ## 8. Owner Decisions (Not Taken By This Change)
 
-- [ ] 8.1 Ask the Repository Owner whether to push the trunk to `origin`; if approved, first scan the history for local machine paths and secrets, push only the approved branch, and read back the remote state
-- [ ] 8.2 Ask the Repository Owner before retiring any topic branch or worktree, after proving it is merged into the trunk
+- [x] 8.1 Ask the Repository Owner whether to push the trunk to `origin`; if approved, first scan the history for local machine paths and secrets, push only the approved branch, and read back the remote state (asked 2026-12-03: the owner approved pushing `main` to `origin` after the archive commit; the scan, push, and read-back follow it)
+- [x] 8.2 Ask the Repository Owner before retiring any topic branch or worktree, after proving it is merged into the trunk (asked 2026-12-03: the owner approved retiring the merged `change/adopt-independent-change-conventions/b`, `c`, `d`, `e`, and `closeout` branches and their worktrees once each is proven merged into `main`; `a` stays while its session's worktree uses it)

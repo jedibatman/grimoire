@@ -6,7 +6,8 @@
     "tests/Grimoire.Server.IntegrationTests/Accounts/AccountExternalSignInPostgreSqlTests.cs"
   ],
   "shared": [
-    "tests/Grimoire.Server.IntegrationTests/Persistence/PostgreSqlFixture.cs"
+    "tests/Grimoire.Server.IntegrationTests/Persistence/PostgreSqlFixture.cs",
+    "tests/Grimoire.Server.IntegrationTests/Persistence/PersistencePostgreSqlCollection.cs"
   ],
   "exclude": []
 }
