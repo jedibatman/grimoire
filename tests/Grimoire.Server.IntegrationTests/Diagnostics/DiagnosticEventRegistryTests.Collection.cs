@@ -1,0 +1,167 @@
+using System.Reflection;
+using Grimoire.Server.Infrastructure.Diagnostics;
+using Microsoft.Extensions.Logging;
+
+namespace Grimoire.Server.IntegrationTests.Diagnostics;
+
+/// <summary>The registry checks for the collection block, 1700–1799.</summary>
+public sealed partial class DiagnosticEventRegistryTests
+{
+    /// <summary>
+    /// The collection block, <c>1700</c>–<c>1799</c>:
+    /// four disjoint sub-blocks inside it, and exactly the declared events, each in the
+    /// server's one event registry.
+    /// </summary>
+    [Fact]
+    public void CollectionEventsAreDeclaredInTheirSubBlocks()
+    {
+        Assert.Equal(1700, DiagnosticEvents.CollectionFirstEventId);
+        Assert.Equal(1799, DiagnosticEvents.CollectionLastEventId);
+        Assert.True(DiagnosticEvents.CollectionFirstEventId <= DiagnosticEvents.CollectionShapeFirstEventId);
+        Assert.True(DiagnosticEvents.CollectionShapeLastEventId < DiagnosticEvents.CollectionMutationFirstEventId);
+        Assert.True(DiagnosticEvents.CollectionMutationLastEventId < DiagnosticEvents.CollectionUnavailableFirstEventId);
+        Assert.True(DiagnosticEvents.CollectionUnavailableLastEventId <= DiagnosticEvents.CollectionLastEventId);
+        Assert.True(DiagnosticEvents.CollectionUnavailableLastEventId < DiagnosticEvents.CollectionImportFirstEventId);
+        Assert.True(DiagnosticEvents.CollectionImportLastEventId <= DiagnosticEvents.CollectionLastEventId);
+
+        var collection = Events
+            .Where(static entry => entry.Id is >= DiagnosticEvents.CollectionFirstEventId and <= DiagnosticEvents.CollectionLastEventId)
+            .OrderBy(static entry => entry.Id)
+            .Select(static entry => (entry.Id, entry.Name))
+            .ToList();
+        Assert.Equal(
+            [
+                (1700, "CollectionShapeCreated"),
+                (1701, "CollectionShapeVerified"),
+                (1702, "CollectionShapeRefused"),
+                (1703, "CollectionShapeOwnershipRefused"),
+                (1710, "CollectionMutationCommitted"),
+                (1711, "CollectionMutationRejected"),
+                (1712, "CollectionMutationObserverFailed"),
+                (1713, "CollectionMutationRetried"),
+                (1714, "CollectionMutationRetryExhausted"),
+                (1715, "CollectionCardNotFound"),
+                (1716, "CollectionPrintLockBackstopHit"),
+                (1720, "CollectionUnavailableAbsent"),
+                (1721, "CollectionUnavailableIncompatible"),
+                (1730, "CollectionImportPreviewed"),
+                (1731, "CollectionImportApplied"),
+                (1732, "CollectionImportRefused")
+            ],
+            collection);
+        Assert.All(collection, static entry => Assert.True(
+            entry.Id is >= DiagnosticEvents.CollectionShapeFirstEventId and <= DiagnosticEvents.CollectionShapeLastEventId ||
+            entry.Id is >= DiagnosticEvents.CollectionMutationFirstEventId and <= DiagnosticEvents.CollectionMutationLastEventId ||
+            entry.Id is >= DiagnosticEvents.CollectionUnavailableFirstEventId and <= DiagnosticEvents.CollectionUnavailableLastEventId ||
+            entry.Id is >= DiagnosticEvents.CollectionImportFirstEventId and <= DiagnosticEvents.CollectionImportLastEventId,
+            $"{entry.Name} ({entry.Id}) is outside the collection sub-blocks."));
+    }
+
+    /// <summary>
+    /// Every collection event value is a number or a string from a closed set of token names:
+    /// no card name, set code, collector number, note, owner, or request body can reach the
+    /// log through a parameter.
+    /// </summary>
+    [Fact]
+    public void CollectionEventsCarryOnlyTokensAndNumbers()
+    {
+        string[] tokenNames =
+        [
+            "traceId", "route", "outcome", "transport", "kind", "fields", "reason", "objectClass", "manifestVersion", "errorType",
+            "skippedCodes", "fileCodes"
+        ];
+        Type[] valueTypes = [typeof(int), typeof(double)];
+        var methods = typeof(DiagnosticEvents)
+            .GetMethods(BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Where(static method => method.GetCustomAttribute<LoggerMessageAttribute>() is { EventId: >= 1700 and <= 1799 })
+            .ToList();
+        Assert.Equal(16, methods.Count);
+
+        foreach (var method in methods)
+        {
+            foreach (var parameter in method.GetParameters().Where(static parameter => parameter.ParameterType != typeof(ILogger)))
+            {
+                var where = $"{method.GetCustomAttribute<LoggerMessageAttribute>()!.EventName}.{parameter.Name}";
+                Assert.False(typeof(Exception).IsAssignableFrom(parameter.ParameterType), where);
+                Assert.True(
+                    parameter.ParameterType == typeof(string)
+                        ? tokenNames.Contains(parameter.Name, StringComparer.Ordinal)
+                        : valueTypes.Contains(parameter.ParameterType),
+                    $"{where} ({parameter.ParameterType.Name}) is not a token or a number.");
+            }
+        }
+    }
+
+    /// <summary>The collection wrappers reduce every hostile string to a token.</summary>
+    [Fact]
+    public void CollectionEventsReduceHostileValuesToTokens()
+    {
+        using var logs = new TestLogCollectorProvider();
+        var logger = logs.CreateLogger("Collection");
+        const string Hostile = "Host=db;Password=secret Lightning Bolt";
+
+        DiagnosticEvents.CollectionShapeCreated(logger, Hostile);
+        DiagnosticEvents.CollectionShapeVerified(logger, "v1");
+        DiagnosticEvents.CollectionShapeRefused(logger, Hostile, Hostile, Hostile);
+        DiagnosticEvents.CollectionShapeOwnershipRefused(logger, "collection_ownership", "v1");
+        DiagnosticEvents.CollectionMutationCommitted(logger, Hostile, "create", 2, 0, 3, 1.5);
+        DiagnosticEvents.CollectionMutationRejected(logger, DiagnosticEvents.CollectionPublicTransport, Hostile, [Hostile, "quantity"]);
+        DiagnosticEvents.CollectionMutationObserverFailed(logger, "delete", new InvalidOperationException(Hostile));
+        DiagnosticEvents.CollectionMutationRetried(logger, DiagnosticEvents.CollectionBrowserTransport, "update", 2, Hostile);
+        DiagnosticEvents.CollectionMutationRetryExhausted(logger, Hostile, "update", 3);
+        DiagnosticEvents.CollectionCardNotFound(logger, DiagnosticEvents.CollectionBrowserTransport, Hostile);
+        DiagnosticEvents.CollectionPrintLockBackstopHit(logger, DiagnosticEvents.CollectionPublicTransport, "create");
+        DiagnosticEvents.CollectionUnavailable(logger, DiagnosticEvents.CollectionPublicTransport, "absent", "collection_shape_absent");
+        DiagnosticEvents.CollectionUnavailable(logger, Hostile, "incompatible", Hostile);
+
+        Assert.Equal(
+            [1700, 1701, 1702, 1703, 1710, 1711, 1712, 1713, 1714, 1715, 1716, 1720, 1721],
+            logs.Entries.Select(static entry => entry.EventId.Id));
+        Assert.All(logs.Entries, static entry =>
+        {
+            Assert.DoesNotContain("secret", entry.SearchableText, StringComparison.Ordinal);
+            Assert.DoesNotContain("Lightning", entry.SearchableText, StringComparison.Ordinal);
+        });
+        Assert.Contains("outcome=created manifestVersion=unknown", logs.Entries[0].Message, StringComparison.Ordinal);
+        Assert.Contains("reason=database_refused objectClass=unknown manifestVersion=unknown", logs.Entries[2].Message, StringComparison.Ordinal);
+        Assert.Contains("reason=collection_ownership manifestVersion=v1", logs.Entries[3].Message, StringComparison.Ordinal);
+        Assert.Contains("transport=unknown kind=create copiesAdded=2 copiesRemoved=0 groupSize=3", logs.Entries[4].Message, StringComparison.Ordinal);
+        Assert.Contains("transport=api_v1 kind=unknown fields=quantity,unknown", logs.Entries[5].Message, StringComparison.Ordinal);
+        Assert.Contains("kind=delete errorType=InvalidOperationException", logs.Entries[6].Message, StringComparison.Ordinal);
+        Assert.Contains("transport=app_api kind=update attempt=2 reason=unknown", logs.Entries[7].Message, StringComparison.Ordinal);
+        Assert.Contains("outcome=conflict transport=unknown kind=update attempts=3", logs.Entries[8].Message, StringComparison.Ordinal);
+        Assert.Contains("transport=app_api kind=unknown", logs.Entries[9].Message, StringComparison.Ordinal);
+        Assert.Contains("state=absent reason=collection_shape_absent", logs.Entries[11].Message, StringComparison.Ordinal);
+        Assert.Contains("transport=unknown state=incompatible reason=unknown", logs.Entries[12].Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>The import events keep only counts and issue-code tokens, each code counted once per occurrence.</summary>
+    [Fact]
+    public void CollectionImportEventsReduceHostileValuesToTokens()
+    {
+        using var logs = new TestLogCollectorProvider();
+        var logger = logs.CreateLogger("Collection");
+        const string Hostile = "Host=db;Password=secret Lightning Bolt";
+
+        DiagnosticEvents.CollectionImportPreviewed(
+            logger, false, 83, 80, 3, ["print_not_found", Hostile, "print_not_found"], ["no_importable_rows"], 12.5);
+        DiagnosticEvents.CollectionImportApplied(logger, 83, 80, 3, ["invalid_finish"], 120, 40.0);
+        DiagnosticEvents.CollectionImportRefused(logger, Hostile, Hostile, 83, 80, 3, ["print_not_found"], [Hostile], 7.0);
+
+        Assert.Equal([1730, 1731, 1732], logs.Entries.Select(static entry => entry.EventId.Id));
+        Assert.All(logs.Entries, static entry =>
+        {
+            Assert.DoesNotContain("secret", entry.SearchableText, StringComparison.Ordinal);
+            Assert.DoesNotContain("Lightning", entry.SearchableText, StringComparison.Ordinal);
+        });
+        Assert.Contains(
+            "outcome=incomplete rowsRead=83 importableRows=80 skippedRows=3 skippedCodes=print_not_found:2,unknown:1 fileCodes=no_importable_rows:1",
+            logs.Entries[0].Message,
+            StringComparison.Ordinal);
+        Assert.Contains("outcome=committed rowsRead=83 importableRows=80 skippedRows=3 skippedCodes=invalid_finish:1 copiesAdded=120", logs.Entries[1].Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "outcome=unknown reason=unknown rowsRead=83 importableRows=80 skippedRows=3 skippedCodes=print_not_found:1 fileCodes=unknown:1",
+            logs.Entries[2].Message,
+            StringComparison.Ordinal);
+    }
+}
