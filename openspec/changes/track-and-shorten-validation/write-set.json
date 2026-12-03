@@ -5,7 +5,10 @@
     "scripts/stack/validate-history.test.mjs",
     "tests/Grimoire.Server.IntegrationTests/Harness/**",
     "tests/Grimoire.Server.IntegrationTests/Accounts/AccountsExternalPostgreSqlTestGroup.cs",
-    "tests/Grimoire.Server.IntegrationTests/Accounts/AccountExternalSignInPostgreSqlTests.cs"
+    "tests/Grimoire.Server.IntegrationTests/Accounts/AccountExternalSignInPostgreSqlTests.cs",
+    ".github/workflows/ci.yml",
+    "scripts/ci/check-integration-shards.mjs",
+    "scripts/ci/check-integration-shards.test.mjs"
   ],
   "shared": [
     "scripts/stack/stack.mjs",
@@ -13,7 +16,8 @@
     "package.json",
     "src/frontend/playwright.config.ts",
     "tests/Grimoire.Server.IntegrationTests/Persistence/PostgreSqlFixture.cs",
-    "docs/development/development.md"
+    "docs/development/development.md",
+    "docs/architecture.md"
   ],
   "exclude": []
 }

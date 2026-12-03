@@ -1,4 +1,4 @@
-TL;DR: `pnpm validate` took 9m36s on a quiet machine on 2026-12-03, and the .NET lane set that length at 8m51s. A trial of the fix that looked best on paper, starting the longest xUnit collections first and splitting the longest, saved only about 45 seconds in a gate: starting the heavy collections together made each one slower, so the integration tests are limited by their total work, not their order. This change makes the gate remember its timings (a local JSONL history, a `pnpm validate:history` report, and a one-line warning on regressions), fixes a fixture flake that failed a collection in 2 of 6 runs of the integration assembly, and takes the cheap scheduling gains: about a minute, from 9m36s to about 8m30s on today's base. Getting to about 7 minutes needs less work per test: cloning a migrated template database (`migrate` is about a quarter of integration-test time) and cheaper per-test web hosts (about another quarter). The measurements are recorded here; that work is a follow-up change.
+TL;DR: `pnpm validate` took 9m36s on a quiet machine on 2026-12-03, and the .NET lane set that length at 8m51s. A trial of the fix that looked best on paper, starting the longest xUnit collections first and splitting the longest, saved only about 45 seconds in a gate: starting the heavy collections together made each one slower, so the integration tests are limited by their total work, not their order. This change makes the gate remember its timings (a local JSONL history, a `pnpm validate:history` report, and a one-line warning on regressions), fixes a fixture flake that failed a collection in 2 of 6 runs of the integration assembly, and takes the cheap scheduling gains: about a minute, from 9m36s to about 8m30s on today's base. Getting to about 7 minutes needs less work per test: cloning a migrated template database (`migrate` is about a quarter of integration-test time) and cheaper per-test web hosts (about another quarter). The measurements are recorded here; that work is a follow-up change. A last slice fixes CI, which the first iteration's local tuning left timing out on GitHub's small runners: a pinned runner image, one test assembly at a time, and the integration tests in five parallel jobs with a check that every test runs exactly once.
 
 ## Context
 
@@ -140,12 +140,13 @@ From the lane results other worktrees left behind (`.tmp/validate/*.json`; prefi
 - Every run leaves a timing record. Anyone can see a slowdown from a command, without a measuring pass, and the gate itself says when a run was slow.
 - Cut the gate's quiet-machine wall time by about a minute, from 9m36s to about 8m30s on today's base, with no loss of coverage. Each speed slice reports its measured gain against its own merge base: the median of its three gate runs against the median of three on the `main` it merged, with no failures and no lost tests. The sum of those gains is reported as this change's estimated saving; it is not a gate, because `main` keeps adding tests between slices. Acceptance on `main` is simple: no failures, no lost tests, and no regression against the run history. Leave a measured path to about 7 minutes (Decision 11).
 - Remove the flakes whose cause is the harness.
+- Make CI pass on its own runners: every job inside its timeout, every integration test in exactly one shard, and a pinned runner image.
 
 **Non-Goals:**
 
 - Changing production code, a test's assertions, the set of tests, or skips.
 - Cloning a template database or reworking per-test web hosts (Decision 11 records why and what was measured).
-- CI's job layout, the Compose topology, and its durable database.
+- The Compose topology and its durable database. CI's job layout changes only as Decision 13 says.
 - New dependencies.
 
 ## Decisions
@@ -261,6 +262,7 @@ Savings are on the quiet-machine gate of 9m36s. The `dotnet` lane sets the gate'
 | 8 | Cheaper per-test web hosts | Host creation is 987 of 3,790 collection-seconds; 0.16s alone against 0.78s in the suite, so contention, not the host's own work, dominates | Medium: needs profiling first | No: deferred (Decision 11) |
 | 9 | Shorten `ReadinessAnswersWithinTheCapForAnUnroutableCatalogHost` (123s, mostly waiting for an unroutable connection's 60-second timeout) | Nothing until the assembly falls near 2 minutes | Low, but it edits a test's input | No: deferred |
 | 10 | Speed up `test:scripts` (70s, three `staple-coverage` tests at about 22s each) | Nothing: the `stack` lane is not on the critical path | Low | No |
+| 11 | Size CI for its runners: pinned image, one assembly at a time, five integration shards, and a shard-coverage check (Decision 13) | Takes CI from a 30-minute timeout to an expected 15 to 20 minutes per run; no local saving | Low: CI only; needs a push the owner approves | Yes, slice E |
 
 ### 10. Write sets and coordination
 
@@ -270,12 +272,14 @@ Savings are on the quiet-machine gate of 9m36s. The `dotnet` lane sets the gate'
 - **Added in slice D:** only the harness files a confirmed cause names, such as the `admin-jobs` lock or teardown helper under `src/frontend/e2e/support/` for `accessibility-matrix.e2e.ts:904`. No test file is added: slice D edits no test body.
 - **Re-measure after merging `main`.** `main` has added collections and tests since `2483198a`. Slice B takes the base totals and the seed weights from a gate run on the merged base.
 - **`scripts/stack/stack.test.mjs`.** `adopt-independent-change-conventions` owns it while its slice D builds, and shares `stack.mjs` and `package.json`. Slices A and C edit `stack.test.mjs` (its source-shape tests pin `validatePrefix()`, the lanes, and the summary), so they start only after that change narrows `owned` to drop `stack.test.mjs`; then this change shares it. The `test:scripts` list: if adopt's task 5.4 (`node --test "scripts/*/**/*.test.mjs"`) has landed, `validate-history.test.mjs` is picked up by the pattern; if not, slice A adds it to the list in `package.json`.
+- **Slice E** owns `.github/workflows/ci.yml`, `scripts/ci/check-integration-shards.mjs`, and `scripts/ci/check-integration-shards.test.mjs`, which no other change claims, and shares `docs/architecture.md` (Delivery Gates) and `package.json` (`test:scripts`). It touches no file slices A to D touch except `package.json`, so it may build beside them once approved.
 - **No overlap in requirements.** `adopt-independent-change-conventions` adds "Feature-Owned Stack Verification Checks" and `add-mechanic-glossary` modifies "Playtest Diagnostics" in `delivery-and-operability`; this change modifies only "Compact Validation Gate".
 - **Slices** run in order A, B, C, D on `change/track-and-shorten-validation/<a…d>` branches, each merged before the next, because A's history measures B and C. Slice B touches no file A or C touches, so it may build beside A if the owner wants it sooner; its evidence then runs after A merges. Task 1.4 says how the first claim changes then.
 
 ### 11. Deferred levers
 
 - **Template clone.** About a third of `migrate`'s 0.79s average is contention; alone it is 0.53s, and RSA-3072 key generation (median 229 ms under load) is about 40% of that. A clone needs roles that survive resets (a clone's ownership and grants name the template's role OIDs, and today's reset drops and recreates the roles) and a proof that a cloned database equals a fresh `migrate`: schema dump, security snapshot, marker, and provisioned credentials. The first iteration deferred it for the same reason. It is the largest single lever after this change and deserves its own change.
+- **One PostgreSQL server per test run.** Each of the 30 fixture collections starts its own PostgreSQL container, and locally all of them run inside Docker Desktop's VM, capped at 10 CPUs and 16 GB; the VM used 250 to 500% CPU during the gate's peak. One server, or a small pool, with a database per collection would start a few containers instead of 30, take load off that cap, and is the natural home for the template clone above (`CREATE DATABASE … TEMPLATE`). Container start time per collection was not measured; the follow-up change measures it first, and keeps each collection's database, roles, and marker as isolated as today's per-container setup.
 - **Web hosts.** 1,264 hosts at 0.78s each in the suite, 0.16s alone. Profiling should come before any change, for example an EventPipe trace of one collection. Sharing one host across a class's tests would change isolation in many files that other changes own.
 - **The rules tests.** `OracleGoldenTests` (154s) and `SupportManifestTests` (about 110s, one full seed regeneration) are CPU-heavy during the CPU peak, but the assembly ends long before the integration assembly.
 
@@ -288,7 +292,38 @@ All gate runs hold the validate-profile lock and start at a 1-minute load under 
 - **Slice C.** Three gate runs, each with the totals of the `main` it merged (from the history) and no test lost; report its median gain against three runs on the `main` it merged (from the history where it has them). Playwright stays on four workers unless six workers shorten the gate in all three runs with no flake; record the choice.
 - **Slice D.** Each confirmed harness fix: the reproduction before, then three gate runs with no recurrence. The fixture flake's evidence belongs to slice B. Each handed-off flake: the diagnosis, recorded in the design and in a note to the orchestrator.
 - **Acceptance.** After slice D, three consecutive quiet-machine gate runs on `main`, each classified as normal load by Decision 2 (a run that starts above the line after the 4-minute cap does not count and is repeated), pass with the totals of the `main` they run on, zero failures, and no new skips. `pnpm validate:history` shows no regression in them. The design records slices B and C's measured gains and their sum as the estimated saving.
-- **CI.** CI is not run: nothing is pushed. Its jobs get the new collection order and the Playwright JSON report, and nothing else.
+- **Slice E.** Acceptance is simple: CI's wall time before and after on the slice's own base, no failures, and no lost tests. Before is the run of the unchanged workflow on the slice's merge base (an existing run on that commit, or one pushed first); a run stopped by the 30-minute timeout counts as at least 30 minutes. After is a green run of the slice on the same base, with every job inside its timeout and the shard check passing. Record both wall times, each job's `nproc`, memory, and duration, and the 503 diagnosis.
+- **CI for slices A to D.** Their jobs get the new collection order and the Playwright JSON report, and nothing else.
+
+### 13. CI sized for its runners (slice E)
+
+The first iteration tuned the harness for this 14-core machine and never ran CI: its design assumed 4-vCPU runners and accepted uncapped xUnit parallelism on CI as unverified. The last CI run, on `main` at 2026-12-02 14:06 UTC, shows the cost:
+- **Backend timed out at 30 minutes.** Build about 5½ minutes, server tests 33s, rules tests 7m48s against 2m24s locally, and the integration tests still running after 24 minutes.
+- **Two integration tests failed shortly before the timeout.** `SpaHostingTests.ShellIsServedWithRevalidationForDefaultFileAndFallback` returned 503 for `/INDEX.HTML` and `/Index.html`.
+- **The browser job failed in 19 seconds.** `ubuntu-latest` is now Ubuntu 26.04, where Playwright 1.58.2 cannot install Chromium.
+
+The integration collections sum to 3,800 to 6,500 CPU-heavy seconds, which no small runner finishes in 30 minutes however it is scheduled, and each extra collection's container and `migrate` cost more where few run at once.
+
+- **Measure the runner and set parallelism from it.** Every job's first step prints `nproc` and total memory. GitHub documents 2 vCPUs for a private repository's standard Linux runner; slice E's evidence records the real figure. Every `dotnet test` step passes `--max-threads $(nproc)`, so xUnit's parallelism comes from the measured cores on purpose rather than by inheriting a default tuned on this machine, and the log shows the value used.
+- **Pin the image.** Every job uses `runs-on: ubuntu-24.04`, which fixes the browser job and stops an unannounced image change from moving timings. Moving to a newer image is a later, deliberate change once Playwright supports it.
+- **One test assembly at a time.** `backend` keeps format, the Release build, the rules and server test assemblies, run as two `dotnet test --project` steps one after the other, and the EF checks. It no longer runs the integration tests. The `stack.test.mjs` tests that pin `ci.yml` (the EF check loop and the restart-gates order) keep passing.
+- **Shard the integration tests.** A new `integration` job runs a five-way matrix. Each shard checks out, restores with the NuGet cache, builds Release, and runs only `Grimoire.Server.IntegrationTests` with xUnit v3's namespace filters. In xUnit v3 3.2.2, `--filter-namespace` and `--filter-not-namespace` match the exact namespace only, so each root is passed twice, as `X` and `X.*`; for example shard 1 passes `--filter-namespace Grimoire.Server.IntegrationTests.Playtesting --filter-namespace 'Grimoire.Server.IntegrationTests.Playtesting.*'`, and shard 5 passes `--filter-not-namespace` with both forms of all seven roots. A local listing with these filters gives 622, 1,422, 573, 1,158, and 909 tests, which sum to the full 4,684:
+
+  | Shard | Namespaces under `Grimoire.Server.IntegrationTests` | Collection-seconds in the 13:17 gate |
+  | --- | --- | --- |
+  | 1 | `Playtesting` | 989 |
+  | 2 | `Catalog` | 885 |
+  | 3 | `Accounts`, `Operations` | 1,015 |
+  | 4 | `Decks`, `Persistence`, `Http` | 1,117 |
+  | 5 | everything not in shards 1 to 4, by `--filter-not-namespace` | 1,245 (`Analytics`, `Collection`, `Diagnostics`, and the rest) |
+
+  Shard 5 is the complement, so a new namespace lands there and is never lost. Each shard uploads its xUnit report under its own name with `if: always()`, the matrix sets `fail-fast: false`, and each keeps a 30-minute timeout. The collection-seconds above come from one run; the 14:25 report gives 1,160, 782, 1,668, 1,396, and 1,445 for the same split, and `deck-catalog-postgresql` spans shards 2 and 5, so it starts its fixture in both. If any shard's tests take more than 20 minutes in the evidence runs, move one root to the lightest shard and record it.
+- **Prove that no test is lost.** After the shards, a `integration-shards` job runs `scripts/ci/check-integration-shards.mjs`. It reads the five reports and a full listing from `dotnet test --project tests/Grimoire.Server.IntegrationTests --no-build --list-tests json`, taken in shard 1 before it runs. It keys each test by `Namespace.Class.Method` (the display name cut at the first `(`, after unescaping), because a display name can repeat or carry a fresh GUID per discovery. It fails when any key's count across the five reports differs from the listing's, or when a key appears in two shards. The script parses each `<test>` element itself (`summarizeXunitReports` reads only assemblies and collections), and has its own tests, including a repeated display name, a GUID display name, escaped quotes, a missing test, and a duplicated test, in `scripts/ci/check-integration-shards.test.mjs`, and runs in `test:scripts`.
+- **The 503s.** Diagnose from shard 4's log (the `Http` namespace) whether readiness or catalog state answers 503 under CI's load. Fix it if the cause is harness, such as a readiness wait or a fixture; otherwise hand it to the owning feature with the diagnosis, as Decision 8 does. If it does not recur, record that with the run links.
+- **Cost.** A shard skips `dotnet format` (3m04s in the last run) and needs about 3 minutes to set up and build (the Release build took 2m19s). The whole workflow then uses roughly 100 to 110 runner-minutes a run: five shards at about 13, backend about 12, browser 15 to 25, image 5, and frontend 4. Those minutes are metered for a private repository, which bears on how often to push. Building once and passing binaries between jobs as artifacts would cut that; it is deferred unless minutes matter.
+- **The browser job** has never passed on a small runner with today's 842 tests (two workers on CI; 4m34s locally on four). If it exceeds 25 minutes in the evidence runs, it splits with Playwright's `--shard` the same way, which this slice records rather than builds.
+- **Runs need a push.** CI runs on pushes to `main` and on pull requests. Slice E's evidence needs the owner's approval, through the orchestrator, to push `change/track-and-shorten-validation/e` and open a pull request, or to push `main`, and to re-run a workflow if needed (also a GitHub write). Nothing is pushed or re-run without it.
+- **The local gate is unchanged.** `pnpm validate` keeps its lanes and its local tuning; this slice changes only CI.
 
 ## Risks / Trade-offs
 
@@ -298,6 +333,8 @@ All gate runs hold the validate-profile lock and start at a 1-minute load under 
 - **[Load at start misclassifies a run]** → The report shows every run's load, `--json` exposes the record, and only regressions in normal-load runs warn.
 - **[`stack.test.mjs` is owned by another building change]** → Slices A and C wait for that change to narrow its claim (Decision 10).
 - **[The minute does not materialise]** → The estimate is about 45s from slice B (one trial against one run) and about 22s from slice C (EF checks 4s, format beside `frontend:check` 18s). If slice B's measured gain is under 30 seconds, the plan reports to the owner before slice C, with the history as evidence. The saving is reported, not gated; the history keeps the next creep visible either way.
+- **[A shard filter drops a test]** → Shard 5 is the complement of the others, and the `integration-shards` job fails unless every listed test ran exactly once.
+- **[CI minutes]** → About 100 to 110 runner-minutes a run for the whole workflow; the build-once alternative is recorded if that matters.
 - **[This change stops short of 7 minutes]** → By design: the trials show the remaining minutes are in per-test work. The history this change adds measures that follow-up change.
 - **[The fixture guard hides a real fault]** → It retries only a failed start, or a probe that does not answer as PostgreSQL within 5 seconds, at most three starts in all, logs each retry, and the evidence records them.
 
@@ -439,3 +476,15 @@ One independent general-purpose reviewer checked the round 8 formula. It found o
 The orchestrator then directed, on 2026-12-03, that the acceptance proof be simplified rather than tightened further, since rounds 5 to 8 had each fixed the same cross-slice arithmetic and opened a new gap. The plan now has each speed slice report its median gain against three runs on its own merge base, with no failures and no lost tests. It reports the sum of those gains as an estimated saving, not a gate. Acceptance on `main` is no failures, no lost tests, and no regression against the run history (Goals, Decision 12, Risks, tasks 3.6, 4.3, and 6.1, and the proposal). With the formula removed, all four round 9 findings no longer apply. The simplified rule cannot let a lost test or a regression through: per-slice and final runs check totals, failures, and skips, and `validate:history` checks regressions.
 
 **No material finding remains. Plan review is closed.**
+
+### Round 10 (2026-12-03): CI Slice
+
+The owner asked for a CI slice ("CI slice only", relayed by the orchestrator): sharded integration tests, one test assembly at a time, parallelism from the runner's measured cores, and simple acceptance (CI wall time before and after on its own base, no failures, no lost tests). One independent general-purpose reviewer checked it against `ci.yml`, the last CI run's logs, and a local test listing. Confirmed: the spec delta, AGENTS.md, and the no-push gate agree; no active change claims `ci.yml` or `scripts/ci/**`; pinning `ubuntu-24.04` fixes the logged Playwright install failure.
+
+| # | Severity | Finding | Incorporated change |
+| --- | --- | --- | --- |
+| 1 | Material | xUnit v3's namespace filters match the exact namespace only, so shard 5 would get 3,119 of 4,684 tests | Each root is passed as `X` and `X.*`; the local listing then gives 622, 1,422, 573, 1,158, and 909 tests, summing to 4,684 |
+| 2 | Material | Matching by display name fails on correct runs: repeated names, a GUID per discovery, escaped quotes | The check keys by `Namespace.Class.Method`, compares counts, and is tested on those cases |
+| 3–9 | Minor | `summarizeXunitReports` cannot be reused; `--list-tests` takes a value; build and run cost; one-run shard table; browser job fallback; workflow details (`fail-fast`, `if: always()`, per-assembly steps, `stack.test.mjs` pins); re-runs need approval and a no-recurrence record for the 503s | Each incorporated in Decision 13 and tasks 6.1 to 6.5 |
+
+**No material finding remains.**
