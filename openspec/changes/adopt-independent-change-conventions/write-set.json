@@ -1,5 +1,12 @@
 {
   "phase": "building",
-  "owned": [],
-  "shared": []
+  "owned": [
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/CatalogModule.cs",
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/Composition/**",
+    "tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/Composition/**"
+  ],
+  "shared": [
+    "docs/architecture.md"
+  ]
 }
