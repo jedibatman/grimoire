@@ -847,3 +847,121 @@ The check counts keywords under keyword equality, so the one case pair counts on
   - "Verify without DDL" is shown by its effects, as in the sibling shape tests. The tests bullet above now says so.
 - **Rereview.** None was needed, since no material finding was raised. The fixes add one test and correct the evidence, and the guard was confirmed restored after the fail-without-guard check.
 - **Validate.** `pnpm validate` passed after the fixes in 19 min 14 s, across all lanes. GameRules ran 1,716 tests (1,710 passed), integration ran 4,744 (4,738 passed) and server ran 442 (all passed), with 0 failures.
+
+### Slice C (Tasks 5.1 To 5.6)
+
+**Keyword filter (task 5.1).** Everything is in `src/backend/Grimoire.Server/Features/Catalog/Internal/`.
+- `Http/CatalogParameterBinder.cs` binds `keywords[]` and plain `keywords` like the other list keys. `CatalogSearchRequest` gains `Keywords`: each value trimmed, blanks dropped, lowered with `ToLowerInvariant`, and deduplicated keeping the first. `Http/CatalogEndpoints.cs` documents the parameter on both transports.
+- `Reading/CatalogKeywordSpellings.cs` holds the keyword-equality helpers (`CatalogKeywords`) and the spelling cache. The cache reads the latest completed import's identifier through `CatalogImportAuditReads.LatestSuccessful` on every keyword search, and reads the distinct stored spellings again only when that identifier changed. The spelling query (`CatalogSearchSql.KeywordSpellingsSql`) has the base filter's `game = 'mtg'` and `provider = 'scryfall'` scope.
+- `Persistence/CatalogSearchSql.cs`: `CatalogSearchCriteria` gains the exact stored spellings, and `Where()` adds Decision 10's `EXISTS … = ANY(@keyword_spellings)` predicate with one text-array parameter.
+- `Reading/CatalogReadService.cs` expands the keys to spellings before the count and page queries. When no spelling matches, it answers an empty page without running a search. `CatalogModule.cs` registers the cache and the read service as singletons.
+- Both OpenAPI documents and `src/frontend/src/api/generated/schema.ts` were regenerated with `pnpm contract:regenerate`; the only change is the `keywords[]` parameter.
+
+**Mechanic support contract (task 5.2).**
+- `Contracts/PlaytestCatalogMechanics.cs` adds `ICatalogMechanicSupport` and its result records. `Internal/PlaytestSupport/CatalogMechanicSupport.cs` implements it, and `AddCatalogPlaytestSupport` registers it.
+- `CapabilityPresence` lists every taxonomy capability in file order, with its `present` flag and rule anchors.
+- `KeywordCoverageAsync` checks catalog readiness first, then reads `IRulesSupportReads`. Per snapshot it indexes the Commander-legal cards by keyword-equality key once, then takes each set's union and counts its granted cards.
+- `KeywordCardsAsync` checks readiness, then runs the list's browse with only the keyword filter (page 1, the en-US presenter), and maps a `42501` read to `Unavailable`.
+- `Internal/RulesSupport/CapabilityTaxonomy.cs` keeps each capability's `present` flag and an `Ordered` list in file order; `Capabilities`, `Embedded`, and `Parse` keep their signatures.
+
+**Tests (task 5.3).** All pass. Keyword fixtures are synthetic.
+- `Catalog/Keywords/CatalogKeywordSpellingTests` (new): 9. Normalization, grouping spellings by key, and expansion, including a synthetic `Skjærstep` / `SKJÆRSTEP` pair.
+- `Catalog/Keywords/CatalogKeywordFilterPostgreSqlTests` (new): 17, in their own Testcontainers collection with four synthetic cards. They cover:
+  - any-match, whole-keyword match with no search run for a near miss, letter case on either side, and an uppercase non-ASCII letter;
+  - the filter combined with colors, types, text, and set, and blank values dropped;
+  - the spellings read once per import, with every statement a read;
+  - a newer completed mtg/scryfall import (`ANewerCompletedImportReadsTheSpellingsAgain`): the held import id changes, the spelling query runs again, and a keyword first stored with that import matches. The test removes its import and card afterwards.
+- `Catalog/PlaytestSupport/CatalogMechanicSupportTests` (new): 21. They cover:
+  - presence in file order, and the taxonomy keeping its members;
+  - a capability whose `present` is missing, a string, or null, rejected with the "no present flag" message (3 cases);
+  - an id listed twice with both `present` flags, rejected with the "lists cap.a twice" message, so the present check does not hide the duplicate-id guard;
+  - union coverage with differing letter case, the awaited shared build, and a cancelled wait;
+  - an unavailable manifest (3 cases), and a `42501` read;
+  - a remembered build failure that answers `unavailable` without a second read, then recovers once the clock reaches the end of the 30-second backoff;
+  - a catalog that is not `available` (3 states, no reads), blank keywords, the limit bounds, and the registration.
+- `Catalog/PlaytestSupport/CatalogMechanicSupportPostgreSqlTests` (new): 6. `KeywordCardsAsync` gives the same total and first concepts as the list operation's first page for the deck catalog fixture (limits 1, 12, 21, and 24), matches under keyword equality with only reads, and answers `Incompatible` on a `42501` read.
+- Updated: `CatalogParameterBinderTests` 59, `CatalogReadSqlShapeTests` 327 (a keyword dimension, the exact predicate and its one array parameter, and the scoped spelling query), `CatalogTransportContractTests` 66, `PublicOpenApiDocumentTests` 14 (the parameter pin), and `PersistencePostgreSqlTests` 12. Unchanged and passing: `PublicApiSurfaceTests` 11, `AppOpenApiDocumentTests` 10, `RulesSupportReferenceDataTests` 34, and the server unit tests 442, including `ArchitectureBoundaryTests`.
+- `tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/RulesSupportReferenceDataTests.cs` is outside the write set and unchanged. Its duplicate-id case in `ATaxonomyThatIsNotOneIsRejected` has no `present` flags, so it now fails on the missing flag before the duplicate check. It still passes, because it accepts any `InvalidDataException`; the duplicate-id guard is covered by the new `CatalogMechanicSupportTests` case above.
+- The Release build, `dotnet format --verify-no-changes`, and `pnpm check:naming` are clean.
+
+**Catalog list route (task 5.4).** `keywords` is a catalog filter key in `src/frontend/src/features/catalog/urlState.ts`, so it parses from `keywords[]` and plain `keywords`, serializes as `keywords[]`, counts as an active filter, and clears with the others. Its values keep their spelling, so the chip shows the name the link carried. `CatalogListView.vue` labels its chips "Keyword: …". Back-to-search and print-family links already carry every filter key, and the API adapter sends `keywords[]`. The filters dialog offers no keywords.
+- Unit tests: 1,352 pass. New keyword cases:
+  - `urlState.test.ts`: parsing, serializing, canonical form, and clearing, and the full round trip now includes `keywords[]`;
+  - `src/api/catalog.test.ts`: the adapter sends `keywords[]`;
+  - `src/app/catalog.test.ts`: chips, the Oracle detail URL, every print-family link carrying the keywords, a print page's back-to-search, removing one chip, and clearing.
+- `e2e/catalog-journeys.e2e.ts` adds the glossary-link journey: two `keywords[]` values, one in lower case, give two chips and only matching cards, survive a result and back-to-search, and clear. The file ran locally against the release build: 24 of 24 pass at both viewports.
+- Type check, lint, the boundary check, the generated-contract check, the build, and the bundle budgets pass (catalog chunk 29,277 of 153,600 bytes gzip).
+
+**Keyword browse p95 (task 5.5).** The keyword browse is not slower than the same browse without the filter: the worst keyword p95 is 0.89 times the worst unfiltered p95, under the 2× gate.
+
+| Workload | Query | Concurrency-1 p95 per repetition (ms) |
+| --- | --- | --- |
+| `browse-p1` | none | 3,196.8, 3,582.4, 3,812.5 |
+| `keyword-common` | `keywords[]=Flying` (3,529 cards) | 2,688.2, 2,425.2, 3,229.9 |
+| `keyword-rare` | `keywords[]=pavitr's sevā` (1 card, the non-ASCII seed keyword, lower case) | 3,108.1, 3,378.9 |
+
+- **Ratio.** Worst against worst: 3,378.9 / 3,812.5 = 0.89. Median p95 against median p95: 0.75 for `Flying`, and at most 0.94 for the rare keyword.
+- **Method.** Repeatable with the two files below. The `grimoire-validate` stack built from this branch, reset, and bootstrapped from the committed seed: 120,184 prints and 39,412 Oracle cards. `web` and `db` were each limited to 2 CPUs and 2 GiB with no extra swap, and `web` was restarted. The run used `scripts/perf/catalog/perf.mjs` with a one-off workloads file that named these entries, against `/api/v1/catalog/mtg/cards` with a bearer token: 10 sequential warm-ups per workload, then 3 repetitions of 50 requests at concurrency 1, nearest-rank p95 per repetition. The host was shared and loaded (load average about 8 to 9 on 14 cores), which is why the unfiltered p95 sits above its 2026-11-21 value of 2,585 ms.
+- **Interrupted.** Partway through `keyword-rare`'s third repetition another session recreated the `grimoire-validate` project, and every later request failed with a socket error. That repetition and the planned `keyword-multi` workload (`flying`, `Trample`, `WARD`) have no valid samples and are left out. The workloads ran in order, so `browse-p1` and `keyword-common` finished before the interruption.
+- **Files.** Save both in one directory, then run `node scripts/perf/catalog/perf.mjs --workloads <dir>/workloads.json --out .tmp/perf/keywords/perf.json --containers db,web` after the prerequisites in `scripts/perf/README.md`. The budgets are placeholders (the frozen `browse-p1` budget, and twice it for keywords); the gate is the ratio.
+
+  `workloads.json`:
+
+  ```json
+  {
+    "description": "Slice C keyword browse p95 against unfiltered browse; budgets are placeholders, the gate is the ratio.",
+    "corpus": "corpus.json",
+    "locale": "en-US",
+    "warmups": 10,
+    "repetitions": 3,
+    "requestsPerRepetition": 50,
+    "concurrency": [1],
+    "workloads": [
+      { "id": "browse-p1", "budgetMs": 2896, "entries": ["browse-p1"] },
+      { "id": "keyword-common", "budgetMs": 5792, "entries": ["keyword-common"] },
+      { "id": "keyword-rare", "budgetMs": 5792, "entries": ["keyword-rare"] },
+      { "id": "keyword-multi", "budgetMs": 5792, "entries": ["keyword-multi"] }
+    ]
+  }
+  ```
+
+  `corpus.json`:
+
+  ```json
+  {
+    "name": "catalog-keyword-perf",
+    "description": "Slice C keyword browse against the same browse without the filter, over the committed MTG seed.",
+    "locales": ["en-US"],
+    "entries": [
+      { "id": "browse-p1", "kind": "index", "params": [] },
+      { "id": "keyword-common", "kind": "index", "params": [["keywords[]", "Flying"]] },
+      { "id": "keyword-rare", "kind": "index", "params": [["keywords[]", "pavitr's sevā"]] },
+      { "id": "keyword-multi", "kind": "index", "params": [["keywords[]", "flying"], ["keywords[]", "Trample"], ["keywords[]", "WARD"]] }
+    ]
+  }
+  ```
+
+**Not anticipated by the design.**
+- **Spelling unit tests location.** They are in `tests/Grimoire.Server.IntegrationTests/Catalog/Keywords/`, not `tests/Grimoire.Server.Tests/Catalog/Keywords/`, because the server unit test project cannot see `internal` types. Both paths are in the write set.
+- **Concrete read service.** `ICatalogReadService` is unchanged, because a test double outside the write set implements it. `CatalogModule` registers the concrete `CatalogReadService`, maps the interface to it, and the mechanic support uses its new `KeywordBrowseAsync`. The three-argument constructor stays for `CatalogReadTestHost.cs`, a test host outside the write set, but it is now `internal`, so dependency injection, which picks only public constructors, cannot use it to create a second cache. The test hosts inside the write set pass an explicit cache.
+- **Presence required.** The taxonomy reader now requires every capability to have a boolean `present`, and rejects the file otherwise. The flag is checked as each capability is read, before the duplicate-id check.
+- **Coverage reasons.** Unavailable coverage carries a fixed reason token: the catalog's readiness reason, `catalog_privilege_denied`, a support manifest reason, or `snapshot_failed`.
+- **Card limit.** The `KeywordCardsAsync` limit is 1 to 24, published as `ICatalogMechanicSupport.MaximumKeywordCards`. Blank keywords answer no cards after the readiness check, and the browse uses the en-US presenter.
+- **Keyword case in the URL.** The browser keeps each keyword's spelling, and its duplicate check is case-sensitive. The server dedupes under keyword equality.
+- **Test host.** `PlaytestCatalogTestHost.cs` gains `CatalogReads()` and `MechanicSupport(...)` for the PostgreSQL contract tests.
+- **Documentation.** The `README.md`, `docs/architecture.md`, and `scripts/rules-coverage/README.md` lines from Decision 14 are left to slice F.
+
+**Review (task 5.6).** An independent reviewer checked the slice against Decisions 7 and 10, the spec deltas and every bullet of tasks 5.1 to 5.5. It found two material findings, both test gaps rather than code defects.
+- **Material (fixed).**
+  - The duplicate-id guard was no longer tested. The `present` check runs first, so a duplicate case without `present` flags failed for the wrong reason. `CatalogMechanicSupportTests` now checks exact messages: a theory for a missing, string or null `present`, and a duplicate case where both entries carry `present`. Removing either check fails its test.
+  - No test showed the spelling cache refreshing after a new import. `ANewerCompletedImportReadsTheSpellingsAgain` adds a newer completed mtg/scryfall import and a card with a new keyword, then asserts the held import changes, the spellings are read again, the new keyword matches, and every statement is a read. It removes its rows afterwards.
+- **Minor (fixed).**
+  - The three-argument `CatalogReadService` constructor is now `internal`, so dependency injection cannot build a second cache with it.
+  - `SearchPageAsync` has a comment saying an empty keyword list means no filter until the spellings are filled in.
+  - The remembered-failure test now moves the clock to the end of the backoff and asserts the next request succeeds.
+  - The app test checks that every print-family link and the print page's Back To Search carry `keywords[]`, and the `urlState` round trip includes keywords.
+  - The p95 workloads, corpus and run command are recorded above, and the `TaxonomyCapability` doc comment lists `present`.
+- **Accepted as is.** The six deviations listed above, the p95 evidence without a three-keyword row (the rare keyword already forces the full scan), and keeping each keyword's spelling in the URL.
+- **Outside the write set.** `RulesSupportReferenceDataTests.cs` keeps a duplicate-id case with no `present` flags, which now trips the `present` check first and still passes because it accepts any `InvalidDataException`. `CatalogReadTestHost.cs` still calls the internal constructor. Both are left for a later change.
+- **Rereview.** A second reviewer checked all eight fixes, the write set, the synthetic fixtures and the test counts, and found no material findings.
+- **Validate.** `pnpm validate` passed in 13 min 18 s across all lanes. GameRules ran 1,716 tests (1,710 passed), integration ran 4,962 (4,956 passed), server ran 442 (all passed), and the frontend ran 1,352 unit tests and the e2e suite, with 0 failures. Three earlier runs failed for reasons outside the slice: a host load of over 200 timed out vitest tests that pass alone, and one run crossed midnight UTC, which gave the empty analytics fixture user a second daily snapshot.

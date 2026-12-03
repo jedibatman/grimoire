@@ -4443,6 +4443,8 @@ export interface operations {
                 "colors[]"?: string[];
                 /** @description Type-line fragments, any of which may match, case-insensitively. Values are trimmed and blanks dropped. */
                 "types[]"?: string[];
+                /** @description Oracle keywords, any of which the card's keyword list must hold exactly, ignoring letter case. Values are trimmed and blanks dropped. */
+                "keywords[]"?: string[];
             };
             header?: never;
             path?: never;

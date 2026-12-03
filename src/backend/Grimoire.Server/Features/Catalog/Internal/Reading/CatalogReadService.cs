@@ -25,14 +25,33 @@ namespace Grimoire.Server.Features.Catalog.Internal.Reading;
 /// set, rarity, or type value is an alternative that matches nothing, so a filter made
 /// only of them matches nothing.
 /// </para>
+/// <para>
+/// Keyword filters match under keyword equality (add-mechanic-glossary design Decision 10): the
+/// request's keys are matched in .NET against the catalog's stored spellings, and the search
+/// compares the matching spellings exactly. A keyword filter no stored spelling matches matches
+/// nothing.
+/// </para>
 /// </remarks>
 internal sealed class CatalogReadService(
     IDbContextFactory<CatalogDbContext> contextFactory,
     ICatalogReadinessInvalidation readinessInvalidation,
-    TimeProvider timeProvider) : ICatalogReadService
+    TimeProvider timeProvider,
+    CatalogKeywordSpellings keywordSpellings) : ICatalogReadService
 {
     private const string Game = "mtg";
     private const string Provider = "scryfall";
+
+    /// <summary>
+    /// A read service with its own keyword spelling cache, for test hosts only. It is internal so
+    /// dependency injection, which picks public constructors, always shares the registered cache.
+    /// </summary>
+    internal CatalogReadService(
+        IDbContextFactory<CatalogDbContext> contextFactory,
+        ICatalogReadinessInvalidation readinessInvalidation,
+        TimeProvider timeProvider)
+        : this(contextFactory, readinessInvalidation, timeProvider, new CatalogKeywordSpellings())
+    {
+    }
 
     public async Task<CatalogSearchResponse> SearchAsync(
         CatalogSearchRequest request,
@@ -42,26 +61,73 @@ internal sealed class CatalogReadService(
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var presenter = Presenter(displayLocale);
+        var (totalEntries, summaries) = await SearchPageAsync(
+            request,
+            Presenter(displayLocale),
+            request.Offset,
+            CatalogSearchRequest.PageSize,
+            cancellationToken);
+        return Page(request, totalEntries, summaries);
+    }
+
+    /// <summary>
+    /// The browse filtered only by <paramref name="keywords"/> (keyword-equality keys from
+    /// <see cref="CatalogKeywords.Normalize"/>): its total and its first <paramref name="limit"/>
+    /// concepts in browse order, with the list's display-print rules. The caller checks
+    /// readiness first, as the transports do.
+    /// </summary>
+    public Task<(long Total, IReadOnlyList<CatalogOracleCardSummary> Cards)> KeywordBrowseAsync(
+        IReadOnlyList<string> keywords,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(keywords);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (keywords.Count == 0)
+        {
+            throw new ArgumentException("A keyword browse needs at least one keyword.", nameof(keywords));
+        }
+
+        var request = new CatalogSearchRequest(null, 1, [], [], [], [], keywords);
+        return SearchPageAsync(request, Presenter(DisplayLocales.EnglishUnitedStates), 0, limit, cancellationToken);
+    }
+
+    private async Task<(long Total, IReadOnlyList<CatalogOracleCardSummary> Cards)> SearchPageAsync(
+        CatalogSearchRequest request,
+        CatalogPresenter presenter,
+        long offset,
+        int limit,
+        CancellationToken cancellationToken)
+    {
         var criteria = Criteria(request);
         if (criteria is null)
         {
-            return Page(request, totalEntries: 0, []);
+            return (0, []);
         }
 
-        return await ReadAsync(
+        return await ReadAsync<(long, IReadOnlyList<CatalogOracleCardSummary>)>(
             async context =>
             {
+                // Criteria() leaves Keywords empty, which means no keyword filter. A keyword
+                // request gets its exact stored spellings here, read on this context.
+                if (request.Keywords.Count > 0)
+                {
+                    var spellings = await keywordSpellings.ExpandAsync(context, request.Keywords, cancellationToken);
+                    if (spellings.Length == 0)
+                    {
+                        return (0, []);
+                    }
+
+                    criteria = criteria with { Keywords = spellings };
+                }
+
                 var count = CatalogSearchSql.Count(criteria);
                 var totalEntries = (await context.Database
                     .SqlQueryRaw<long>(count.Sql, [.. count.Parameters])
                     .ToListAsync(cancellationToken))[0];
 
-                var page = CatalogSearchSql.Page(
-                    criteria,
-                    presenter.Today,
-                    request.Offset,
-                    CatalogSearchRequest.PageSize);
+                var page = CatalogSearchSql.Page(criteria, presenter.Today, offset, limit);
                 var ids = await context.Database
                     .SqlQueryRaw<Guid>(page.Sql, [.. page.Parameters])
                     .ToListAsync(cancellationToken);
@@ -87,7 +153,7 @@ internal sealed class CatalogReadService(
                     })
                     .ToList();
 
-                return Page(request, totalEntries, summaries);
+                return (totalEntries, summaries);
             },
             cancellationToken);
     }
@@ -223,7 +289,8 @@ internal sealed class CatalogReadService(
 
     /// <summary>
     /// The normalized search, or <c>null</c> when a value no stored text can hold makes it
-    /// match nothing (see the remarks on <see cref="CatalogReadService"/>).
+    /// match nothing (see the remarks on <see cref="CatalogReadService"/>). Its keyword spellings
+    /// are empty: the search fills them in from the stored spellings.
     /// </summary>
     internal static CatalogSearchCriteria? Criteria(CatalogSearchRequest request)
     {
@@ -256,7 +323,8 @@ internal sealed class CatalogReadService(
             sets,
             rarities,
             request.Colors,
-            types);
+            types,
+            []);
     }
 
     private static List<string> Storable(IReadOnlyList<string> values)

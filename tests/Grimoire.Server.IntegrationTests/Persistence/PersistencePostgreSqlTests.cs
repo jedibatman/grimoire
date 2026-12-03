@@ -508,7 +508,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         return services
             .GetRequiredService<ICatalogReadService>()
             .SearchAsync(
-                new CatalogSearchRequest(Query: null, Page: 1, Sets: [], Rarities: [], Colors: [], Types: []),
+                new CatalogSearchRequest(Query: null, Page: 1, Sets: [], Rarities: [], Colors: [], Types: [], Keywords: []),
                 DisplayLocales.EnglishUnitedStates,
                 cancellationToken);
     }

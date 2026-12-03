@@ -81,6 +81,7 @@ describe('catalog adapter', () => {
       rarities: ['rare'],
       colors: ['R', ' '],
       types: ['instant'],
+      keywords: ['Flying', ' '],
     })
 
     expect(params.get('q')).toBe('bolt')
@@ -89,6 +90,7 @@ describe('catalog adapter', () => {
     expect(params.getAll('rarities[]')).toEqual(['rare'])
     expect(params.getAll('colors[]')).toEqual(['R'])
     expect(params.getAll('types[]')).toEqual(['instant'])
+    expect(params.getAll('keywords[]')).toEqual(['Flying'])
     expect(params.has('sets')).toBe(false)
   })
 

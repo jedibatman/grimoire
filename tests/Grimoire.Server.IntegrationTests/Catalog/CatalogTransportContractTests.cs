@@ -498,6 +498,7 @@ public sealed class CatalogTransportContractTests
             "&rarities[]=Mythic&rarities=RARE&rarities[]=mythic" +
             "&colors=g&colors[]=W&colors=%20&colors[]=g" +
             "&types[]=Legendary%20Creature&types=Artifact&types[]=legendary%20creature" +
+            "&keywords[]=%20Swampwalk%20&keywords=Islandwalk&keywords[]=SWAMPWALK&keywords[]=" +
             "&limit=5&sets%5B%5D=khm&sets[0]=ignored";
 
         foreach (var send in new Func<Task<HttpResponseMessage>>[]
@@ -514,6 +515,7 @@ public sealed class CatalogTransportContractTests
             Assert.Equal(["mythic", "rare"], search.Rarities);
             Assert.Equal(["G", "W"], search.Colors);
             Assert.Equal(["legendary creature", "artifact"], search.Types);
+            Assert.Equal(["swampwalk", "islandwalk"], search.Keywords);
             Assert.Equal(1, search.Page);
             Assert.Null(search.Query);
         }

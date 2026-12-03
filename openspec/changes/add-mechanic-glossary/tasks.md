@@ -89,15 +89,15 @@ Run on 2026-12-02 before task 1.4, at the orchestrator's request, so the owner a
 
 ## 5. Slice C: Catalog Keyword Filter And Contract
 
-- [ ] 5.1 Bind `keywords[]` and plain `keywords` in `CatalogParameterBinder`. Add the per-import keyword spelling cache (scoped to `game = 'mtg'` and `provider = 'scryfall'`), the .NET keyword-equality expansion, and the exact keyword predicate to catalog search (design Decision 10), and carry keywords through both catalog transports
-- [ ] 5.2 Add `ICatalogMechanicSupport` in `Contracts/PlaytestCatalogMechanics.cs` (design Decision 7), implemented in `Internal/PlaytestSupport/CatalogMechanicSupport.cs` and registered in `AddCatalogPlaytestSupport`. Extend `CapabilityTaxonomy` to keep each capability's `present` flag and the file's order, leaving its existing members unchanged. Put the tests in `tests/Grimoire.Server.IntegrationTests/Catalog/PlaytestSupport/CatalogMechanicSupport*`. The contract has:
+- [x] 5.1 Bind `keywords[]` and plain `keywords` in `CatalogParameterBinder`. Add the per-import keyword spelling cache (scoped to `game = 'mtg'` and `provider = 'scryfall'`), the .NET keyword-equality expansion, and the exact keyword predicate to catalog search (design Decision 10), and carry keywords through both catalog transports
+- [x] 5.2 Add `ICatalogMechanicSupport` in `Contracts/PlaytestCatalogMechanics.cs` (design Decision 7), implemented in `Internal/PlaytestSupport/CatalogMechanicSupport.cs` and registered in `AddCatalogPlaytestSupport`. Extend `CapabilityTaxonomy` to keep each capability's `present` flag and the file's order, leaving its existing members unchanged. Put the tests in `tests/Grimoire.Server.IntegrationTests/Catalog/PlaytestSupport/CatalogMechanicSupport*`. The contract has:
   - `KeywordCardsAsync`, tested to give the same total and first concepts as the list's first page for the fixture catalog, plus the not-ready test;
   - `CapabilityPresence`, with rule anchors, in taxonomy order;
   - `KeywordCoverageAsync`, which checks catalog readiness before `IRulesSupportReads`, tested for union counting with differing letter case, awaiting the shared snapshot build, and `unavailable` for a missing manifest, a remembered build failure, a catalog that is not `available`, and a `42501` read.
-- [ ] 5.3 Add catalog tests for any-match, exact match, case differences, a synthetic keyword with an uppercase non-ASCII letter, and combination with other filters. Update the search-parameter pin in `PublicOpenApiDocumentTests.cs` and the positional search records in `CatalogReadSqlShapeTests.cs` and `PersistencePostgreSqlTests.cs`. Regenerate both OpenAPI documents and the browser schema
-- [ ] 5.4 Add "Keyword" chips to the catalog list route, carry keywords through back-to-search and print-family links, and extend the catalog browser journey
-- [ ] 5.5 On the validate stack, measure keyword browse p95 against the same browse without the filter, and record it. Stop for the owner if the keyword browse is more than twice as slow
-- [ ] 5.6 Independent implementation review of slice C, recorded in design Implementation Evidence. Fix and rereview until no material findings remain, then commit
+- [x] 5.3 Add catalog tests for any-match, exact match, case differences, a synthetic keyword with an uppercase non-ASCII letter, and combination with other filters. Update the search-parameter pin in `PublicOpenApiDocumentTests.cs` and the positional search records in `CatalogReadSqlShapeTests.cs` and `PersistencePostgreSqlTests.cs`. Regenerate both OpenAPI documents and the browser schema
+- [x] 5.4 Add "Keyword" chips to the catalog list route, carry keywords through back-to-search and print-family links, and extend the catalog browser journey
+- [x] 5.5 On the validate stack, measure keyword browse p95 against the same browse without the filter, and record it. Stop for the owner if the keyword browse is more than twice as slow
+- [x] 5.6 Independent implementation review of slice C, recorded in design Implementation Evidence. Fix and rereview until no material findings remain, then commit
 
 ## 6. Slice D: Glossary Service And Browser Routes
 

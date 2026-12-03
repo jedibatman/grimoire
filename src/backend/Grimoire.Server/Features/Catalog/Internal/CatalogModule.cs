@@ -48,8 +48,12 @@ internal sealed class CatalogModule : IFeatureModule
             serviceProvider.GetRequiredService<CatalogReadiness>());
         services.AddSingleton<ICatalogStateProbe, CatalogStateProbe>();
 
-        // The catalog read API: one read service behind both transports.
-        services.AddSingleton<ICatalogReadService, CatalogReadService>();
+        // The catalog read API: one read service behind both transports, with the keyword
+        // spelling cache its keyword filter reads. The mechanic support contract runs the same
+        // service's keyword browse.
+        services.AddSingleton<CatalogKeywordSpellings>();
+        services.AddSingleton<CatalogReadService>();
+        services.AddSingleton<ICatalogReadService>(static serviceProvider => serviceProvider.GetRequiredService<CatalogReadService>());
         services.AddSingleton<IDisplayLocaleResolver, DisplayLocaleResolver>();
 
         // The contracts the collection consumes.
