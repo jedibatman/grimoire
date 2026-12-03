@@ -38,23 +38,25 @@ public sealed class CatalogSupportRegistrationTests
     }
 
     [Fact]
-    public void CatalogModuleAppliesTheServerAssemblysRegistrations()
+    public void CatalogModuleAppliesTheServerRegistrationsLastWithoutShadowingItsOwn()
     {
-        // Every registration the server declares can be created and applied; CatalogModule runs
-        // the same discovery over the same assembly, so composing it applies them all.
-        var services = new ServiceCollection();
-        var expected = CatalogSupportRegistrations.Discover(typeof(CatalogModule).Assembly);
-        foreach (var registration in expected)
+        // The server's support registrations, applied alone.
+        var support = new ServiceCollection();
+        foreach (var registration in CatalogSupportRegistrations.Discover(typeof(CatalogModule).Assembly))
         {
-            registration.AddServices(services);
+            registration.AddServices(support);
         }
 
         var composed = new ServiceCollection();
         new CatalogModule().AddServices(composed);
 
-        Assert.All(services, descriptor => Assert.Contains(
-            composed,
-            candidate => candidate.ServiceType == descriptor.ServiceType &&
-                         candidate.ImplementationType == descriptor.ImplementationType));
+        // CatalogModule applies them last, all of them (a TryAdd skipped for an existing service
+        // would shorten the tail), and none registers a service the module itself registers, so
+        // a support area can neither replace nor hide another consumer's implementation.
+        Assert.True(composed.Count >= support.Count);
+        var tail = composed.Skip(composed.Count - support.Count).Select(static descriptor => descriptor.ServiceType);
+        Assert.Equal(support.Select(static descriptor => descriptor.ServiceType), tail);
+        var own = composed.Take(composed.Count - support.Count).Select(static descriptor => descriptor.ServiceType).ToHashSet();
+        Assert.Empty(support.Select(static descriptor => descriptor.ServiceType).Where(own.Contains).Select(static type => type.FullName));
     }
 }
