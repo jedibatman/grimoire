@@ -99,7 +99,7 @@ The first two snapshot rows came from a probe whose format list was wrong: it ha
 
 **Non-Goals:**
 - Speeding up the catalog's own `/cards` browse routes. They are 2.4–2.5 s today and are a follow-up (Decision 2).
-- A non-blocking coverage state for the first read after a start: an owner choice (Open Decisions).
+- A non-blocking coverage state for the first read after a start. The owner chose to keep coverage blocking (Open Decisions).
 - Any schema change, such as generated columns or a materialized browse order. Any new dependency or infrastructure, such as Redis or an on-disk snapshot.
 - Changing the rules-support semantics, the diagnostic events, the API contracts, or the frontend.
 
@@ -206,7 +206,7 @@ The startup-build tests in `RulesSupportStartupBuildTests.cs` cover both builds.
     - `web` and `db` containers not limited to 2 CPUs and 2 GiB, unless `--allow-unlimited` is given, which marks the run unlimited.
   - **Lock.** It holds the validate-profile lock for the whole run, through `acquireValidateLock`, because it restarts `web` and only one command at a time may act on the shared stack. It also accepts an inherited `GRIMOIRE_VALIDATE_LOCK_TOKEN`, so one wrapper can hold the lock across setup and measurement. It refuses, and never forces, a held lock. It is the first perf client that takes the lock, and the README says so.
   - **Load.** Before the run, and before each restart round, it waits up to 10 minutes for the 1-minute load to fall below `--max-load` (default 5, chosen for the 14-core development machine). It refuses if the load never falls, and records the load at each start.
-  - **Fixture check.** A read-only `psql` check requires a completed catalog import and a completed ruleset with text rows. It records the ruleset version, the rule count, and, from the list, the mechanic count. The client never ingests rules: the edition text is the owner's local, uncommitted file (decision record 0006), and the committed five-line synthetic edition cannot stand in for it. A missing fixture refuses, with the setup commands.
+  - **Fixture check.** A read-only check over HTTP requires `/health/ready` to report the catalog `available` and the glossary list to report rules `available`, which means a completed ruleset with text rows. It records the rules version, effective date, parser version, mechanic count and coverage state from the list. (As built in slice A: the plan named a `psql` check, but the two HTTP reads are the same facts the workloads depend on and need no database access.) The client never ingests rules: the edition text is the owner's local, uncommitted file (decision record 0006), and the committed five-line synthetic edition cannot stand in for it. A missing fixture refuses, with the setup commands.
   - **Mechanic ids.** The warm workloads read their ids from the list response.
   - **Output.** One JSON report with each workload's per-repetition p50, p95 and p99, its error count, and the loads, the rules facts, and the `1510` `elapsedMs` values read with `docker logs --since <run start>`. It exits 1 on any miss, error, or failed guard.
 - **`workloads.json`.** These are the workloads and budgets of Decision 10. The latency workloads use the house shape: one session, concurrency 1, 5 warm-ups, then 3 repetitions of 20 requests, with a p95 per repetition, never pooled.
@@ -322,12 +322,35 @@ Nothing to migrate: no schema, shape, or contract changes, and no new setting. T
 
 ## Open Decisions
 
-1. **Owner choice: is a 5-second first read after a restart acceptable, or should coverage stop blocking?** This change halves the wait by making the snapshot build cheaper. The alternative is a fourth coverage state, `pending`:
+1. **Answered 2026-12-03: coverage keeps blocking.** The Repository Owner answered "this is fine" to the 5-second first read, and approved the plan ("Approve both") through the orchestrator the same day. The question was: is a 5-second first read after a restart acceptable, or should coverage stop blocking? This change halves the wait by making the snapshot build cheaper. The alternative is a fourth coverage state, `pending`:
    - the list and detail would answer at once, in about 0.1 s, while the build runs;
    - the frontend would show "Coverage loading" and refetch.
 
    That changes the glossary contract, the OpenAPI document, the frontend and three specs. The recommendation is to keep blocking: the wait happens only right after a restart or an import, and the budget makes it about 5 s or less. The non-blocking state can follow as its own change if 5 seconds still feels slow.
 2. **Follow-up, not a choice for this change:** serving the catalog's keyword-only and unfiltered `/cards` browse from the same index. Those routes take 2.4–2.5 s today.
+
+## Evidence
+
+### Slice A Baseline (2026-12-03)
+
+The glossary perf client ran on unchanged code: `node scripts/perf/glossary/perf.mjs --out .tmp/perf/glossary/baseline.json`, after the slice's setup on `grimoire-validate`, with the full seed (33,383 snapshot cards), the owner's 2026-11-06 edition (266 mechanics), and `web` and `db` each limited to 2 CPUs and 2 GiB. The 1-minute load was 4.39 at the start (after a 150 s wait) and 4.26–4.54 at each restart round. As planned, the run missed: `detail-repeat`, `detail-spread`, `first-list` and `first-detail` missed, and everything else passed with zero errors.
+
+| Workload | Budget | Measured (p95 per repetition, or each round) | Verdict |
+| --- | --- | --- | --- |
+| `list` | 50 ms | 7.2 · 6.0 · 7.2 | Pass |
+| `search` | 50 ms | 4.8 · 4.5 · 7.0 | Pass |
+| `detail-repeat` | 150 ms | 2,242 · 2,278 · 2,273 | Miss |
+| `detail-spread` | 150 ms | 2,315 · 2,235 · 2,278 | Miss |
+| `detail-no-examples` | 150 ms, not gated | 2.9 · 2.8 · 2.5 | Recorded |
+| `first-list` | 5,000 ms | 7,023 · 7,466 · 6,986 | Miss |
+| `first-detail` | 5,000 ms | 9,938 · 9,821 · 9,974 | Miss |
+
+**What it shows:**
+- **The example-card tail is the whole cost.** A detail that skips the catalog browse (`absorb`, `activate`, `attach`, `cast`, `counter`, chosen by untimed probes of 3–6 ms) answers in about 3 ms. So the coverage lookup, the presenter and HTTP cost almost nothing, and the 130–220 ms that Decision 10 could not account for sits on the browse side: the two browse queries plus the 12-card load. Slice B removes the browse queries; the gate then judges what remains.
+- **First reads wait on the snapshot build.** `web` was ready 1.8–2.0 s after each restart and sign-in took about 0.2 s, so each first read paid the rest of a 7.2–7.9 s build, and `first-detail` the browse on top.
+- **Snapshot builds (`1510`):** 7,241–8,458 ms, each with `cardCount` 33,383. Slice C's stop rule compares its median of three against 4,000 ms.
+- **`web` memory (`docker stats`):** 356 MB after the first readiness, 374 MB after `first-list` and 376 MB after `first-detail`.
+- One probe (`abandon`, 514 ms, examples total 0) was left out by the 500 ms cut: it paid the keyword-spelling cache's first read, as the implementation review predicted.
 
 ## Plan Review Evidence
 
@@ -405,3 +428,22 @@ No further material feedback remains, and plan review is closed.
 **Not changed:**
 - the requirement's placement in `modern-dotnet-platform`, which the reviewer found acceptable;
 - the existing null-keyword defect in the spellings cache, recorded as a separate small fix.
+
+## Implementation Review Evidence
+
+### Slice A: Glossary Perf Client (2026-12-03)
+
+An independent reviewer read the client against Decisions 6 and 10, the sibling clients, the shared helpers, and the server's glossary and logging code, over three rounds.
+
+**Material findings, fixed:**
+- **A fast degraded answer passed.** The checks accepted a `200` whose coverage or example catalog was not `available`, which the server returns at once after a failed build. Every answer now needs rules and coverage `available`, and a detail needs its example catalog `available`; the fixture check refuses the same. Tests cover a degraded list, detail and restart round.
+- **`detail-no-examples` could time the wrong path.** The first baseline showed that every mechanic names catalog keywords, so the planned selection found none, and its error ended the run. The client now probes, untimed, up to ten mechanics with no Commander coverage and keeps those whose detail has no example cards and answered within 500 ms, because a total of 0 also comes back from a full browse that filters every card out, which costs seconds. Each probe is recorded in the report.
+
+**Minor findings, fixed:** the output directory is made before the lock is taken; readiness polls time out after 5 s and always read the body; each round records its sign-in time; memory is sampled after the first readiness too, and a failed sample no longer replaces a measured record; a workload that cannot run is recorded with its error and the run goes on, a miss when gated; the README says the catalog size is not checked and points to the `1510` `cardCount`.
+
+**Recorded, not changed:**
+- the rounds already measured are lost when a later round of the same workload throws; the workload still misses;
+- the first probe can pay the keyword-spelling cache's first read and be left out, which only drops a candidate;
+- `parseMemoryUsage` is imported from the playtest client; moving it to `scripts/perf/lib/` is outside slice A's write set.
+
+The final recheck found no further material feedback.
