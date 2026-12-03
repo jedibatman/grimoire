@@ -10,7 +10,9 @@
 -- the catalog fixture, and the collection fixture.
 --
 -- Dates are relative to the UTC day the fixture loads, so every user's latest snapshot is dated
--- today and a dashboard load reports it as present ("Already current") without capturing.
+-- today and a dashboard load reports it as present ("Already current") without capturing. A run
+-- that outlasts that UTC day re-dates these snapshots to the current day before each journey that
+-- reads them (`redateAnalyticsFixture` in src/frontend/e2e/support/stack.ts).
 -- Snapshots dated today are stamped with the load time; earlier ones at 12:00 on their date.
 -- Product access is the persisted `premium` tier, set here directly; every other user (the
 -- collection fixture users, the seeded administrator, fresh e2e users) is on the default `free`

@@ -10,6 +10,8 @@
 // Every validate-profile command except status and logs holds one validate-profile lock in the
 // repository's common Git directory, shared by all worktrees, so two cannot act on
 // grimoire-validate at once; validate's lanes proceed under their parent's lock.
+// verify runs the platform checks here and each feature's checks from scripts/stack/checks/<feature>.mjs,
+// which exports checks(context) answering [{ name, run }]; modules load in file-name order.
 //
 //   start [--no-build]   build the image (unless --no-build), migrate, serve web, and start
 //                        the worker; creates .tmp/catalog-imports if missing
@@ -98,7 +100,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { runRestartGates } from './restart-gates.mjs'
 
@@ -1359,123 +1361,12 @@ export async function reset({ noBuild, discardData = false, noBackup = false }) 
   await start({ noBuild })
 }
 
-/** A well-formed identifier for the anonymous catalog probes; no catalog is read for them. */
-const CATALOG_PROBE_ID = '00000000-0000-4000-8000-000000000001'
-
-/** A legality key for the anonymous rules support format probes; no snapshot is read for them. */
-const CATALOG_PROBE_FORMAT = 'commander'
-
-/**
- * The catalog routes verify probes anonymously: every browser and public catalog read,
- * rules support included, each refused with 401 before catalog readiness, so an anonymous
- * probe never reads the catalog or learns its state.
- */
-export const CATALOG_BROWSER_PROBES = [
-  '/app-api/catalog/mtg/cards',
-  `/app-api/catalog/mtg/cards/${CATALOG_PROBE_ID}`,
-  `/app-api/catalog/mtg/cards/${CATALOG_PROBE_ID}/prints`,
-  `/app-api/catalog/mtg/cards/${CATALOG_PROBE_ID}/rules-support`,
-  `/app-api/catalog/mtg/prints/${CATALOG_PROBE_ID}`,
-  '/app-api/catalog/mtg/filter-options',
-  '/app-api/catalog/mtg/rules-support/formats',
-  `/app-api/catalog/mtg/rules-support/formats/${CATALOG_PROBE_FORMAT}`,
-  `/app-api/catalog/mtg/rules-support/formats/${CATALOG_PROBE_FORMAT}/cards`,
-]
-
-export const CATALOG_PUBLIC_PROBES = [
-  '/api/v1/catalog/mtg/cards',
-  `/api/v1/catalog/mtg/cards/${CATALOG_PROBE_ID}`,
-  `/api/v1/catalog/mtg/cards/${CATALOG_PROBE_ID}/prints`,
-  `/api/v1/catalog/mtg/cards/${CATALOG_PROBE_ID}/rules-support`,
-  `/api/v1/catalog/mtg/prints/${CATALOG_PROBE_ID}`,
-  '/api/v1/catalog/mtg/rules-support/formats',
-  `/api/v1/catalog/mtg/rules-support/formats/${CATALOG_PROBE_FORMAT}`,
-  `/api/v1/catalog/mtg/rules-support/formats/${CATALOG_PROBE_FORMAT}/cards`,
-]
-
-/**
- * The collection routes verify probes anonymously:
- * every browser and public operation, each refused with 401 before the collection gate,
- * so an anonymous probe never reads a row or learns the collection state.
- */
-export const COLLECTION_BROWSER_PROBES = [
-  ['GET', '/app-api/collection/cards'],
-  ['POST', '/app-api/collection/cards'],
-  ['GET', `/app-api/collection/cards/${CATALOG_PROBE_ID}`],
-  ['PATCH', `/app-api/collection/cards/${CATALOG_PROBE_ID}`],
-  ['DELETE', `/app-api/collection/cards/${CATALOG_PROBE_ID}`],
-  ['POST', '/app-api/collection/import/preview'],
-  ['POST', '/app-api/collection/import/apply'],
-]
-
-export const COLLECTION_PUBLIC_PROBES = [
-  ['GET', '/api/v1/cards'],
-  ['POST', '/api/v1/cards'],
-  ['GET', `/api/v1/cards/${CATALOG_PROBE_ID}`],
-  ['PATCH', `/api/v1/cards/${CATALOG_PROBE_ID}`],
-  ['PUT', `/api/v1/cards/${CATALOG_PROBE_ID}`],
-  ['DELETE', `/api/v1/cards/${CATALOG_PROBE_ID}`],
-]
-
-/** A well-formed write body for the anonymous collection probes; none is ever read. */
-export const COLLECTION_PROBE_BODY = '{"card":{}}'
-
-/** The fetch options of one anonymous collection probe: a JSON body on POST, PATCH, and PUT only. */
-export function collectionProbeRequest(method) {
-  const hasBody = method === 'POST' || method === 'PATCH' || method === 'PUT'
-  return hasBody
-    ? { method, headers: { 'Content-Type': 'application/json' }, body: COLLECTION_PROBE_BODY }
-    : { method }
-}
-
-/**
- * The shape rows the collection gate needs: `collection` names the
- * collection manifest and `catalog` the catalog manifest this build expects. With the
- * marker verified, which /health/ready proves, the gate is open, so no collection route
- * answers 503 on a migrated stack.
- */
-export const EXPECTED_COLLECTION_GATE_SHAPES = { catalog: 'v1', collection: 'v1' }
-
-export const COLLECTION_GATE_SQL = [
-  "SELECT shape || '|' || manifest_version FROM grimoire_platform.shape_versions",
-  "WHERE shape IN ('catalog', 'collection')",
-  'ORDER BY shape',
-].join('\n')
-
-/** Compares `psql -tAX` output of COLLECTION_GATE_SQL with the expected shapes; answers the problems. */
-export function checkCollectionGateShapes(text, expected = EXPECTED_COLLECTION_GATE_SHAPES) {
-  return checkShapeRows(text, expected)
-}
-
-/**
- * The shape row the analytics gate needs: `analytics` names the analytics manifest this build
- * expects. With the marker verified, which /health/ready proves, the gate is open, so the
- * dashboard, events, and usage routes never answer 503 on a migrated stack.
- */
-export const EXPECTED_ANALYTICS_GATE_SHAPES = { analytics: 'v1' }
-
-export const ANALYTICS_GATE_SQL = [
-  "SELECT shape || '|' || manifest_version FROM grimoire_platform.shape_versions",
-  "WHERE shape = 'analytics'",
-].join('\n')
-
-/** Compares `psql -tAX` output of ANALYTICS_GATE_SQL with the expected shape; answers the problems. */
-export function checkAnalyticsGateShapes(text, expected = EXPECTED_ANALYTICS_GATE_SHAPES) {
-  return checkShapeRows(text, expected)
-}
-
-/**
- * The analytics dashboard route verify probes anonymously. Its capability policy refuses an
- * anonymous caller with 401 before the request protection and the analytics gate, so the probe
- * never captures a snapshot or learns the analytics state.
- */
-export const ANALYTICS_DASHBOARD_PROBE = ['POST', '/app-api/analytics/dashboard']
-
 /**
  * Compares `shape|version` lines with the expected shapes: each expected shape once with its
- * version, and no other row. Answers the problems.
+ * version, and no other row. Answers the problems. The feature check modules use it for their
+ * gate shape rows.
  */
-function checkShapeRows(text, expected) {
+export function checkShapeRows(text, expected) {
   const found = new Map()
   for (const line of String(text).split('\n').map((entry) => entry.trim()).filter(Boolean)) {
     const [shape, version, ...rest] = line.split('|')
@@ -1521,9 +1412,64 @@ export const WORKER_CHECKIN_SQL = [
 /** How long verify waits for the worker's first scheduler check-in. */
 export const WORKER_CHECKIN_WAIT_MS = 60_000
 
+/** Where the feature check modules live: `checks/<feature>.mjs`, each with its `.test.mjs`. */
+export const CHECKS_DIRECTORY = join(scriptDirectory, 'checks')
+
+/**
+ * Imports every non-test module in `directory`, in ordinal file-name order, and answers
+ * `[{ file, module }]`. A module without a `checks` function fails, naming it.
+ */
+export async function loadCheckModules(directory = CHECKS_DIRECTORY) {
+  const files = readdirSync(directory)
+    .filter((file) => file.endsWith('.mjs') && !file.endsWith('.test.mjs'))
+    .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))
+  const modules = []
+  for (const file of files) {
+    const module = await import(pathToFileURL(join(directory, file)).href)
+    if (typeof module.checks !== 'function') {
+      throw new Error(`stack check module scripts/stack/checks/${file} exports no checks function`)
+    }
+    modules.push({ file, module })
+  }
+  return modules
+}
+
+/**
+ * Calls each module's `checks(context)` and answers the checks in module order. A module that
+ * answers anything but `[{ name, run }]`, or a name another check already has, fails, naming it.
+ */
+export function collectFeatureChecks(modules, context) {
+  const owners = new Map()
+  const collected = []
+  for (const { file, module } of modules) {
+    const checks = module.checks(context)
+    if (!Array.isArray(checks)) {
+      throw new Error(`stack check module scripts/stack/checks/${file} answered no list of checks`)
+    }
+    for (const entry of checks) {
+      if (typeof entry?.name !== 'string' || entry.name === '' || typeof entry.run !== 'function') {
+        throw new Error(`stack check module scripts/stack/checks/${file} answered a check without a name and a run function`)
+      }
+      if (owners.has(entry.name)) {
+        throw new Error(
+          `stack check modules scripts/stack/checks/${owners.get(entry.name)} and scripts/stack/checks/${file} both name a check ${JSON.stringify(entry.name)}`,
+        )
+      }
+      owners.set(entry.name, file)
+      collected.push({ name: entry.name, run: entry.run })
+    }
+  }
+  return collected
+}
+
 export async function verify() {
   const results = []
   const check = async (name, assertion) => {
+    if (results.some((result) => result.name === name)) {
+      results.push({ name, ok: false })
+      console.log(`FAIL ${name} - another verify check already has this name`)
+      return
+    }
     try {
       const detail = await assertion()
       results.push({ name, ok: true })
@@ -1550,6 +1496,7 @@ export async function verify() {
   }
 
   const execWeb = (script) => docker(['exec', web, 'sh', '-c', script], { capture: true }).stdout.trim()
+  const featureChecks = collectFeatureChecks(await loadCheckModules(), { baseUrl, fetch, expect, psql })
 
   await check('image user is non-root uid 1654', () => {
     const configured = docker(['image', 'inspect', image, '--format', '{{.Config.User}}'], {
@@ -1664,89 +1611,10 @@ export async function verify() {
     expect(/no-store/.test(cacheControl), `Cache-Control is ${JSON.stringify(cacheControl)}`)
   })
 
-  await check('anonymous browser catalog routes are 401 unauthenticated problems', async () => {
-    const seen = []
-    for (const path of CATALOG_BROWSER_PROBES) {
-      const response = await fetch(`${baseUrl}${path}`)
-      const body = await response.json()
-      expect(response.status === 401, `${path} status ${response.status}`)
-      expect(response.headers.get('content-type')?.startsWith('application/problem+json'), `${path} is not a problem`)
-      expect(body.type === 'urn:grimoire:problem:unauthenticated', `${path} type ${JSON.stringify(body.type)}`)
-      expect(!JSON.stringify(body).includes('catalogState'), `${path} reveals catalog state to an anonymous caller`)
-      seen.push(path)
-    }
-    return seen.join(', ')
-  })
-
-  await check('tokenless public catalog routes are 401 errors envelopes', async () => {
-    const seen = []
-    for (const path of CATALOG_PUBLIC_PROBES) {
-      const response = await fetch(`${baseUrl}${path}`)
-      const body = await response.json()
-      expect(response.status === 401, `${path} status ${response.status}`)
-      expect(response.headers.get('content-type')?.startsWith('application/json'), `${path} is not JSON`)
-      expect(typeof body.errors?.detail === 'string', `${path} body ${JSON.stringify(body)}`)
-      seen.push(path)
-    }
-    return seen.join(', ')
-  })
-
-  await check('anonymous browser collection routes are 401 unauthenticated problems', async () => {
-    const seen = []
-    for (const [method, path] of COLLECTION_BROWSER_PROBES) {
-      const response = await fetch(`${baseUrl}${path}`, collectionProbeRequest(method))
-      const body = await response.json()
-      expect(response.status === 401, `${method} ${path} status ${response.status}`)
-      expect(response.headers.get('content-type')?.startsWith('application/problem+json'), `${method} ${path} is not a problem`)
-      expect(body.type === 'urn:grimoire:problem:unauthenticated', `${method} ${path} type ${JSON.stringify(body.type)}`)
-      expect(!JSON.stringify(body).includes('collectionState'), `${method} ${path} reveals collection state to an anonymous caller`)
-      seen.push(`${method} ${path}`)
-    }
-    return seen.join(', ')
-  })
-
-  await check('tokenless public collection routes are 401 errors envelopes with X-Trace-Id', async () => {
-    const seen = []
-    for (const [method, path] of COLLECTION_PUBLIC_PROBES) {
-      const response = await fetch(`${baseUrl}${path}`, collectionProbeRequest(method))
-      const body = await response.json()
-      expect(response.status === 401, `${method} ${path} status ${response.status}`)
-      expect(response.headers.get('content-type')?.startsWith('application/json'), `${method} ${path} is not JSON`)
-      expect(typeof body.errors?.detail === 'string', `${method} ${path} body ${JSON.stringify(body)}`)
-      expect((response.headers.get('x-trace-id') ?? '') !== '', `${method} ${path} has no X-Trace-Id header`)
-      seen.push(`${method} ${path}`)
-    }
-    return seen.join(', ')
-  })
-
-  await check('the migrated stack stamps the catalog and collection shape versions the collection gate requires (the marker is proven by the readiness check)', () => {
-    const rows = psql('grimoire', COLLECTION_GATE_SQL).stdout
-    const problems = checkCollectionGateShapes(rows)
-    expect(problems.length === 0, problems.join('; '))
-    return Object.entries(EXPECTED_COLLECTION_GATE_SHAPES)
-      .map(([shape, version]) => `${shape} ${version}`)
-      .join(', ')
-  })
-
-  await check('the anonymous analytics dashboard route is a 401 unauthenticated problem', async () => {
-    const [method, path] = ANALYTICS_DASHBOARD_PROBE
-    const response = await fetch(`${baseUrl}${path}`, { method })
-    const body = await response.json()
-    expect(response.status === 401, `${method} ${path} status ${response.status}`)
-    expect(response.headers.get('content-type')?.startsWith('application/problem+json'), `${method} ${path} is not a problem`)
-    expect(body.type === 'urn:grimoire:problem:unauthenticated', `${method} ${path} type ${JSON.stringify(body.type)}`)
-    expect(!JSON.stringify(body).includes('analyticsState'), `${method} ${path} reveals analytics state to an anonymous caller`)
-    return `${method} ${path}`
-  })
-
-  await check('the migrated stack stamps the analytics shape version the analytics gate requires (the marker is proven by the readiness check)', () => {
-    const rows = psql('grimoire', ANALYTICS_GATE_SQL).stdout
-    const problems = checkAnalyticsGateShapes(rows)
-    expect(problems.length === 0, problems.join('; '))
-    return Object.entries(EXPECTED_ANALYTICS_GATE_SHAPES)
-      .map(([shape, version]) => `${shape} ${version}`)
-      .join(', ')
-  })
+  // Feature checks: every module under scripts/stack/checks/, in file-name order.
+  for (const { name, run } of featureChecks) {
+    await check(name, run)
+  }
 
   await check('GET /api/health answers the fixed body', async () => {
     const response = await fetch(`${baseUrl}/api/health`)

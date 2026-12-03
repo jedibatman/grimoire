@@ -56,7 +56,7 @@ Repository checks that need no stack:
 
 | Command | What It Does |
 | --- | --- |
-| `pnpm test:scripts` | Runs the stack script, restart gate, performance tool, operations-evidence, and rules coverage tracking tests. They start no containers; when Docker is available, some cases render the Compose config with `docker compose config`, and `GRIMOIRE_SKIP_DOCKER_TESTS=1` skips them. |
+| `pnpm test:scripts` | Runs every `*.test.mjs` under a `scripts/` subfolder (`scripts/*/**/*.test.mjs`): the stack script and its feature checks, restart gate, performance tool, operations-evidence, rules coverage tracking, and contract merge tests. A new test file there joins the run with no list to edit. They start no containers; when Docker is available, some cases render the Compose config with `docker compose config`, and `GRIMOIRE_SKIP_DOCKER_TESTS=1` skips them. |
 | `pnpm check:naming` | Scans the repository for retired names and terms, using `scripts/naming/terms.json`. |
 | `pnpm test:naming` | Runs the naming checker's own tests. |
 | `pnpm check:docs` and `pnpm test:docs` | Run the documentation checker and its tests. |
@@ -77,6 +77,8 @@ Repository checks that need no stack:
 - a running, healthy worker whose scheduler has a current check-in in `qrtz_scheduler_state`;
 - read-only `/imports` mounts on web and worker, with the cache volume on the worker only;
 - one image digest for `migrate`, `web`, and `worker`, a `migrate` that exited `0`, and a rerun that changes nothing.
+
+Each feature's checks live in `scripts/stack/checks/<feature>.mjs`, which exports `checks(context)` answering `[{ name, run }]`; `verify` runs every module there in file-name order, so a feature adds its probes without editing `stack.mjs`. A module without a `checks` function, or two checks with one name, fails `verify`.
 
 ### Stack Guards
 

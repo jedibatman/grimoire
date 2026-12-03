@@ -1,12 +1,5 @@
 {
   "phase": "building",
-  "owned": [
-    "scripts/stack/checks/**",
-    "scripts/stack/stack.test.mjs"
-  ],
-  "shared": [
-    "scripts/stack/stack.mjs",
-    "package.json",
-    "docs/development/development.md"
-  ]
+  "owned": [],
+  "shared": []
 }
