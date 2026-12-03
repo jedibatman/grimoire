@@ -84,7 +84,7 @@ public sealed class PlaytestIngestModePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Empty(run.ErrorOutput);
         Assert.Empty(Events(host.Logs, DatabaseRefusedEvent));
         Assert.Equal(
-            mode == "rules" ? new long[] { 1, 5, 0, 0 } : new long[] { 0, 0, 1, 1 },
+            mode == "rules" ? new long[] { 1, 5, 5, 0, 0 } : new long[] { 0, 0, 0, 1, 1 },
             await CountsAsync(fixture));
         Assert.Single(Events(host.Logs, mode == "rules" ? 2180 : 2183));
     }

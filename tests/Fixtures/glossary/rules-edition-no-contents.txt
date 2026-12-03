@@ -1,0 +1,27 @@
+Synthetic Rules Edition Without Contents
+
+These placeholder lines stand in for an edition's front matter in Grimoire tests.
+
+1. Placeholder Concepts
+
+100. Placeholder General
+
+100.1. Placeholder text for a general rule.
+
+Example: Placeholder example text for the general rule.
+
+100.1a Placeholder text for a general subrule.
+
+702. Placeholder Keyword Abilities
+
+702.1. Placeholder text for the general keyword ability rule.
+
+702.2. Glimmerstride
+
+702.2a Placeholder text for the last subrule of this edition.
+
+Glossary
+
+Glimmerstride
+1. Placeholder first sense text.
+2. Placeholder second sense text.

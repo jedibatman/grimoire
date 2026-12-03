@@ -149,6 +149,12 @@ public static class MigrationStepOrder
     /// deck shape step, whose banlist tables it grants the web role <c>INSERT</c> on.
     /// </summary>
     public const int RulesShape = 900;
+
+    /// <summary>
+    /// Create or verify the rules text shape (<c>mtg_rule_texts</c>). It runs right after the
+    /// rules shape step, because its foreign key references <c>mtg_rulesets</c>.
+    /// </summary>
+    public const int RulesTextShape = 950;
 }
 
 /// <summary>

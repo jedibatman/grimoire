@@ -35,9 +35,10 @@ internal static class PlaytestingStateTokens
 }
 
 /// <summary>
-/// The states of the three shapes playtesting writes against. Ruleset reads and writes need
-/// <see cref="Rules"/>; banlist writes also need <see cref="Decks"/> (the banlist tables and
-/// their grants) and <see cref="Catalog"/> (entries reference Oracle cards).
+/// The states of the shapes playtesting writes against. Ruleset reads and writes need
+/// <see cref="Rules"/>; rule text reads and writes also need <see cref="RulesText"/>; banlist
+/// writes also need <see cref="Decks"/> (the banlist tables and their grants) and
+/// <see cref="Catalog"/> (entries reference Oracle cards).
 /// </summary>
 /// <param name="Rules">The <c>rules</c> shape row at version 1.</param>
 /// <param name="Decks">The <c>decks</c> shape row at the version the decks feature expects.</param>
@@ -47,8 +48,20 @@ internal sealed record PlaytestingAvailability(
     PlaytestingState Decks,
     PlaytestingState Catalog)
 {
+    /// <summary>
+    /// The <c>rules_text</c> shape row at version 1. It is init-only and defaults to
+    /// available so callers that build this record positionally are unchanged; the probe sets
+    /// it on every path, so it never fails open.
+    /// </summary>
+    public PlaytestingState RulesText { get; init; } = PlaytestingState.Available;
+
     /// <summary>Whether ruleset rows may be read and written.</summary>
     public bool RulesAvailable => Rules == PlaytestingState.Available;
+
+    /// <summary>Whether rule text rows may be read and written: both the rules and the rules text shapes.</summary>
+    public bool RulesTextAvailable =>
+        Rules == PlaytestingState.Available &&
+        RulesText == PlaytestingState.Available;
 
     /// <summary>Whether banlist rows may be written.</summary>
     public bool BanlistWritable =>
@@ -57,7 +70,7 @@ internal sealed record PlaytestingAvailability(
         Catalog == PlaytestingState.Available;
 }
 
-/// <summary>Reads the three shape states, without reading or writing any playtesting row.</summary>
+/// <summary>Reads the four shape states, without reading or writing any playtesting row.</summary>
 internal interface IPlaytestingAvailabilityProbe
 {
     Task<PlaytestingAvailability> ProbeAsync(CancellationToken cancellationToken);

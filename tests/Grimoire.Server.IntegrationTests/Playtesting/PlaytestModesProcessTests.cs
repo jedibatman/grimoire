@@ -107,7 +107,7 @@ public sealed class PlaytestModesProcessTests(PostgreSqlFixture fixture)
         Assert.DoesNotContain("\"EventId\"", result.StandardOutput, StringComparison.Ordinal);
         Assert.Contains("\"EventId\":2180", result.StandardError, StringComparison.Ordinal);
         AssertNoCrash(result);
-        Assert.Equal(new long[] { 1, 5, 0, 0 }, await CountsAsync(fixture));
+        Assert.Equal(new long[] { 1, 5, 5, 0, 0 }, await CountsAsync(fixture));
     }
 
     private static void AssertNoCrash(ProcessResult result)

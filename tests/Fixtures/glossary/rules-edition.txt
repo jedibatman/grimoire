@@ -1,0 +1,88 @@
+Synthetic Rules Edition
+
+These placeholder lines stand in for an edition's front matter in Grimoire tests.
+
+Contents
+
+1. Placeholder Concepts
+100. Placeholder General
+7. Placeholder Additional Rules
+701. Placeholder Keyword Actions
+702. Placeholder Keyword Abilities
+Glossary
+
+1. Placeholder Concepts
+
+100. Placeholder General
+
+100.1. Placeholder text for a general rule.
+
+100.1a Placeholder text for a general subrule.
+Placeholder continuation text for the general subrule.
+
+100.2. Placeholder text for a second general rule.
+
+Example: Placeholder example text for the second general rule.
+
+7. Placeholder Additional Rules
+
+701. Placeholder Keyword Actions
+
+701.1. Placeholder text for the general keyword action rule.
+
+701.2. Brindlecast
+
+701.2a Placeholder text for a Brindlecast subrule.
+
+Example: Placeholder example text for Brindlecast.
+
+701.3. Scatterhold
+
+701.3a Placeholder text for a Scatterhold subrule.
+
+702. Placeholder Keyword Abilities
+
+702.1. Placeholder text for the general keyword ability rule.
+
+702.2. Glimmerstride
+
+702.2a Placeholder text for a Glimmerstride subrule.
+
+Example: Placeholder first example text for Glimmerstride.
+
+Example: Placeholder second example text for Glimmerstride.
+
+702.2b Placeholder text for a second Glimmerstride subrule.
+
+702.3. Quillback Surge
+
+702.3a Placeholder text for a Quillback Surge subrule.
+
+702.4. Ember-Tide
+
+702.4a Placeholder text for an Ember-Tide subrule.
+
+702.5. Ember Tide
+
+702.5a Placeholder text for an Ember Tide subrule.
+
+Example: Placeholder example text for Ember Tide.
+
+702.6. Moonwake
+
+702.6a Placeholder text for a Moonwake subrule.
+
+702.6b Placeholder text for the last subrule of this edition.
+
+Glossary
+
+Brindlecast
+Placeholder glossary text for Brindlecast.
+
+Moonwake
+1. Placeholder first sense text.
+2. Placeholder second sense text.
+
+Credits
+
+Placeholder credits text.

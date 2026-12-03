@@ -376,6 +376,44 @@ test.describe('catalog journeys', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'MTG Catalog' })).toBeFocused()
   })
 
+  test('a glossary keyword link shows keyword chips, keeps them through a result, and clears them', async ({ page }) => {
+    // The mechanic glossary links here with the catalog's keyword names; letter case is ignored.
+    const list = '?keywords[]=Islandwalk&keywords[]=persist'
+    const searched = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return url.pathname === catalogListPath && url.searchParams.getAll('keywords[]').length === 2
+    })
+    await page.goto(listUrl(list))
+    const cards = ((await (await searched).json()) as { data: { id: string; name: string; keywords: string[] }[] }).data
+    expect(cards.length).toBeGreaterThan(0)
+    for (const found of cards) {
+      expect(found.keywords.map((keyword) => keyword.toLowerCase()), found.name).toEqual(
+        expect.arrayContaining([expect.stringMatching(/^(islandwalk|persist)$/u)]),
+      )
+    }
+
+    const chips = page.getByRole('group', { name: 'Active filters' })
+    await expect(chips.getByRole('link', { name: 'Remove filter: Keyword: Islandwalk' })).toBeVisible()
+    await expect(chips.getByRole('link', { name: 'Remove filter: Keyword: persist' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Filters, 2 active' })).toBeVisible()
+
+    const first = cards[0]
+    const result = page.getByRole('region', { name: 'Catalog results' }).getByRole('link', { name: first?.name ?? '', exact: true })
+    await expect(result).toHaveAttribute('href', `/catalog/mtg/cards/${first?.id ?? ''}${list}`)
+    await result.click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(first?.name ?? '')
+
+    await page.getByRole('link', { name: 'Back To Search' }).click()
+    await expect(page).toHaveURL(/\/catalog\/mtg\/cards\?keywords\[\]=Islandwalk&keywords\[\]=persist$/u)
+    await expect(chips.getByRole('link', { name: 'Remove filter: Keyword: Islandwalk' })).toBeVisible()
+    await expect(chips.getByRole('link', { name: 'Remove filter: Keyword: persist' })).toBeVisible()
+
+    await chips.getByRole('link', { name: 'Clear filters' }).click()
+    await expect(page).toHaveURL(/\/catalog\/mtg\/cards$/u)
+    await expect(page.getByRole('group', { name: 'Active filters' })).toHaveCount(0)
+    await expectNoClientSecrets(page, 'signed-in')
+  })
+
   test('a variation and a special print open from the Oracle detail as the featured print', async ({ page }) => {
     // Tamiyo's Journal: Shadows over Innistrad #265 with variations †a to †e nested under it.
     await page.goto(new URL(`/catalog/mtg/cards/${tamiyosJournalCardId}?q=journal`, server('available')).href)

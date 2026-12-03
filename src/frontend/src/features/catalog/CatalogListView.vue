@@ -185,6 +185,8 @@ function chipLabel(key: CatalogFilterKey, value: string): string {
       return colorLabel(value)
     case 'types':
       return typeLabel(value)
+    case 'keywords':
+      return `Keyword: ${value}`
   }
 }
 
@@ -256,7 +258,7 @@ function detailTo(id: string): RouteLocationRaw {
 
 /** A fresh search that keeps the provided URL context; with none, the bare list. */
 const startOverTo = computed<RouteLocationRaw>(() => {
-  const fresh: CatalogListState = { ...defaultCatalogListState, sets: [], rarities: [], colors: [], types: [] }
+  const fresh: CatalogListState = { ...defaultCatalogListState, sets: [], rarities: [], colors: [], types: [], keywords: [] }
   if (state.value.context) {
     fresh.context = state.value.context
   }

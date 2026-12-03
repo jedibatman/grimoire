@@ -19,13 +19,18 @@ namespace Grimoire.Server.Features.Catalog.Internal.Http;
 /// <param name="Rarities">Lower-cased rarities.</param>
 /// <param name="Colors">Upper-cased colors.</param>
 /// <param name="Types">Lower-cased type fragments.</param>
+/// <param name="Keywords">
+/// Keyword-equality keys: lowercased with <see cref="string.ToLowerInvariant"/>
+/// (<see cref="CatalogKeywords.Normalize"/>).
+/// </param>
 internal sealed record CatalogSearchRequest(
     string? Query,
     int Page,
     IReadOnlyList<string> Sets,
     IReadOnlyList<string> Rarities,
     IReadOnlyList<string> Colors,
-    IReadOnlyList<string> Types)
+    IReadOnlyList<string> Types,
+    IReadOnlyList<string> Keywords)
 {
     /// <summary>Results per page.</summary>
     public const int PageSize = 20;
@@ -76,11 +81,12 @@ internal static class CatalogParameterBinder
     public const string RaritiesKey = "rarities";
     public const string ColorsKey = "colors";
     public const string TypesKey = "types";
+    public const string KeywordsKey = "keywords";
     public const string StatusKey = "status";
     public const string BlockerKey = "blocker";
 
     /// <summary>The array keys in document order.</summary>
-    public static IReadOnlyList<string> ArrayKeys { get; } = [SetsKey, RaritiesKey, ColorsKey, TypesKey];
+    public static IReadOnlyList<string> ArrayKeys { get; } = [SetsKey, RaritiesKey, ColorsKey, TypesKey, KeywordsKey];
 
     private const int UuidLength = 36;
 
@@ -92,6 +98,7 @@ internal static class CatalogParameterBinder
         var rarities = new List<string>();
         var colors = new List<string>();
         var types = new List<string>();
+        var keywords = new List<string>();
 
         foreach (var pair in new QueryStringEnumerable(queryString.Value))
         {
@@ -112,6 +119,7 @@ internal static class CatalogParameterBinder
                 RaritiesKey => rarities,
                 ColorsKey => colors,
                 TypesKey => types,
+                KeywordsKey => keywords,
                 _ => null
             };
             list?.Add(pair.DecodeValue().ToString());
@@ -129,7 +137,8 @@ internal static class CatalogParameterBinder
             Normalize(sets, upperCase: true),
             Normalize(rarities, upperCase: false),
             Normalize(colors, upperCase: true),
-            Normalize(types, upperCase: false)));
+            Normalize(types, upperCase: false),
+            CatalogKeywords.Normalize(keywords)));
     }
 
     /// <summary>

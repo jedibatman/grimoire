@@ -83,7 +83,8 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
             CatalogShape.QualifiedTableNames.Contains(table) ||
             DeckShape.QualifiedTableNames.Contains(table) ||
             AnalyticsShape.QualifiedTableNames.Contains(table) ||
-            RulesShape.QualifiedTableNames.Contains(table),
+            RulesShape.QualifiedTableNames.Contains(table) ||
+            RulesTextShape.QualifiedTableNames.Contains(table),
             table));
         Assert.Contains("grimoire_platform.shape_versions", ownedTables);
         Assert.Contains("grimoire_platform.database_marker", ownedTables);
@@ -507,7 +508,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         return services
             .GetRequiredService<ICatalogReadService>()
             .SearchAsync(
-                new CatalogSearchRequest(Query: null, Page: 1, Sets: [], Rarities: [], Colors: [], Types: []),
+                new CatalogSearchRequest(Query: null, Page: 1, Sets: [], Rarities: [], Colors: [], Types: [], Keywords: []),
                 DisplayLocales.EnglishUnitedStates,
                 cancellationToken);
     }

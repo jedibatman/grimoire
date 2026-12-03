@@ -2,6 +2,8 @@ using System.Data.Common;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.PlaytestSupport;
+using Grimoire.Server.Features.Catalog.Internal.Reading;
+using Grimoire.Server.Features.Catalog.Internal.RulesSupport;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.IntegrationTests.Catalog.DeckSupport;
 using Grimoire.Server.IntegrationTests.Persistence;
@@ -53,6 +55,24 @@ internal sealed class PlaytestCatalogTestHost : IAsyncDisposable
     public CatalogCommanderLegalCards LegalCards(int batchSize = CatalogCommanderLegalCards.DefaultBatchSize)
     {
         return new CatalogCommanderLegalCards(Contexts, Deck.Readiness, Invalidations, batchSize);
+    }
+
+    /// <summary>
+    /// The catalog read service on the host's context, readiness invalidation, and clock, with its
+    /// own keyword spelling cache, as the list operation runs it.
+    /// </summary>
+    public CatalogReadService CatalogReads()
+    {
+        return new CatalogReadService(Contexts, Invalidations, Deck.Clock, new CatalogKeywordSpellings());
+    }
+
+    /// <summary>
+    /// The mechanic support contract on the host's readiness and <paramref name="catalogReads"/>,
+    /// with <paramref name="supportReads"/> as its rules support snapshot.
+    /// </summary>
+    public CatalogMechanicSupport MechanicSupport(CatalogReadService catalogReads, IRulesSupportReads supportReads)
+    {
+        return new CatalogMechanicSupport(Deck.Readiness, supportReads, catalogReads);
     }
 
     /// <summary>Streams every Commander-legal card and returns the visited facts in order.</summary>

@@ -14,13 +14,18 @@ namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 /// <param name="Rarities">Lower-cased rarities, any of which the same print must have.</param>
 /// <param name="Colors">Upper-cased colors, all of which the identity must hold.</param>
 /// <param name="Types">Lower-cased type fragments, any of which the type line must contain.</param>
+/// <param name="Keywords">
+/// Exact stored keyword spellings, any of which the Oracle keyword list must hold; empty means no
+/// keyword filter. Keyword equality is applied before, in .NET, so SQL compares exactly.
+/// </param>
 internal sealed record CatalogSearchCriteria(
     string? Query,
     IReadOnlyList<string> Tokens,
     IReadOnlyList<string> Sets,
     IReadOnlyList<string> Rarities,
     IReadOnlyList<string> Colors,
-    IReadOnlyList<string> Types)
+    IReadOnlyList<string> Types,
+    IReadOnlyList<string> Keywords)
 {
     /// <summary>Set or rarity filters make the matching print the displayed one.</summary>
     public bool PrintFiltersActive => Sets.Count > 0 || Rarities.Count > 0;
@@ -65,6 +70,17 @@ internal static class CatalogSearchSql
           AND c.search_text <> ''
           AND coalesce(c.payload ->> 'layout', '') <> 'art_series'
           AND coalesce(c.payload ->> 'set_type', '') NOT IN ('art_series', 'memorabilia')
+        """;
+
+    /// <summary>
+    /// The catalog's distinct stored keyword spellings, with the base filter's game and provider
+    /// scope (add-mechanic-glossary design Decision 10).
+    /// </summary>
+    internal const string KeywordSpellingsSql = """
+        SELECT DISTINCT jsonb_array_elements_text(c.payload -> 'keywords') AS "Value"
+        FROM public.catalog_oracle_cards AS c
+        WHERE c.game = 'mtg'
+          AND c.provider = 'scryfall'
         """;
 
     private const string EditDistance =
@@ -159,6 +175,13 @@ internal static class CatalogSearchSql
                 parameters.Add($"type{index}", NpgsqlDbType.Text, CatalogSearchProductRule.ContainsPattern(type)) +
                 " ESCAPE '\\'");
             where.Append("\n  AND (").Append(string.Join(" OR ", typePredicates)).Append(')');
+        }
+
+        if (criteria.Keywords.Count > 0)
+        {
+            var spellings = parameters.Add("keyword_spellings", NpgsqlDbType.Array | NpgsqlDbType.Text, criteria.Keywords.ToArray());
+            where.Append("\n  AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(c.payload -> 'keywords') AS k(value)")
+                .Append(" WHERE k.value = ANY(").Append(spellings).Append("))");
         }
 
         return where.ToString();

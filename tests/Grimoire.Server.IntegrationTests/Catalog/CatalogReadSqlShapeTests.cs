@@ -46,7 +46,10 @@ public sealed partial class CatalogReadSqlShapeTests
                     {
                         foreach (var types in new[] { Array.Empty<string>(), ["elf", "100%_\\"] })
                         {
-                            criteria.Add(new CatalogSearchCriteria(normalized, tokens, sets, rarities, colors, types));
+                            foreach (var keywords in new[] { Array.Empty<string>(), ["Flying", "Skjærstep"] })
+                            {
+                                criteria.Add(new CatalogSearchCriteria(normalized, tokens, sets, rarities, colors, types, keywords));
+                            }
                         }
                     }
                 }
@@ -87,7 +90,7 @@ public sealed partial class CatalogReadSqlShapeTests
     [Fact]
     public void ATextSearchCallsSchemaQualifiedExtensionsWithRealThresholds()
     {
-        var criteria = new CatalogSearchCriteria("lightning bolt", ["lightning", "bolt"], [], [], [], []);
+        var criteria = new CatalogSearchCriteria("lightning bolt", ["lightning", "bolt"], [], [], [], [], []);
 
         var page = CatalogSearchSql.Page(criteria, Today, 0, 20);
 
@@ -118,7 +121,7 @@ public sealed partial class CatalogReadSqlShapeTests
     public void ATokenlessSearchOrdersByNoConstantKey()
     {
         // Ordering by a literal 0 for the token counts would make PostgreSQL reject it (42P10).
-        var criteria = new CatalogSearchCriteria("%", [], [], [], [], []);
+        var criteria = new CatalogSearchCriteria("%", [], [], [], [], [], []);
 
         var sql = CatalogSearchSql.Page(criteria, Today, 0, 20).Sql;
 
@@ -128,12 +131,43 @@ public sealed partial class CatalogReadSqlShapeTests
     [Fact]
     public void WildcardsInSearchAndTypeValuesAreEscaped()
     {
-        var criteria = new CatalogSearchCriteria("100%_\\", ["100"], [], [], [], ["under_score"]);
+        var criteria = new CatalogSearchCriteria("100%_\\", ["100"], [], [], [], ["under_score"], []);
 
         var count = CatalogSearchSql.Count(criteria);
 
         Assert.Equal("%100\\%\\_\\\\%", count.Parameters.Single(static p => p.ParameterName == "pattern").Value);
         Assert.Equal("%under\\_score%", count.Parameters.Single(static p => p.ParameterName == "type0").Value);
+    }
+
+    /// <summary>
+    /// The keyword filter compares exact stored spellings bound as one text array; no SQL case
+    /// mapping decides a keyword match (add-mechanic-glossary design Decision 10).
+    /// </summary>
+    [Fact]
+    public void TheKeywordFilterComparesExactSpellingsInOneArrayParameter()
+    {
+        var criteria = new CatalogSearchCriteria(null, [], [], [], [], [], ["Flying", "flying"]);
+
+        var count = CatalogSearchSql.Count(criteria);
+
+        Assert.Contains(
+            "EXISTS (SELECT 1 FROM jsonb_array_elements_text(c.payload -> 'keywords') AS k(value) WHERE k.value = ANY(@keyword_spellings))",
+            count.Sql,
+            StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"(?i)lower\(k\.value\)", count.Sql);
+        var spellings = count.Parameters.Single(static p => p.ParameterName == "keyword_spellings");
+        Assert.Equal(NpgsqlDbType.Array | NpgsqlDbType.Text, spellings.NpgsqlDbType);
+        Assert.Equal(["Flying", "flying"], Assert.IsType<string[]>(spellings.Value));
+        Assert.DoesNotContain("keyword_spellings", CatalogSearchSql.Count(criteria with { Keywords = [] }).Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheKeywordSpellingQueryIsAScopedRead()
+    {
+        Assert.True(ReadOnlyCommandPolicy.IsRead(CatalogSearchSql.KeywordSpellingsSql));
+        Assert.StartsWith("SELECT DISTINCT jsonb_array_elements_text(c.payload -> 'keywords')", CatalogSearchSql.KeywordSpellingsSql, StringComparison.Ordinal);
+        Assert.Contains("c.game = 'mtg'", CatalogSearchSql.KeywordSpellingsSql, StringComparison.Ordinal);
+        Assert.Contains("c.provider = 'scryfall'", CatalogSearchSql.KeywordSpellingsSql, StringComparison.Ordinal);
     }
 
     [Fact]

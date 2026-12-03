@@ -143,11 +143,12 @@ type ListRequest = {
   rarities: string[]
   colors: string[]
   types: string[]
+  keywords: string[]
 }
 
 /** A recorded search request: no text, page, or filters unless given. */
 function listRequest(overrides: Partial<ListRequest> = {}): ListRequest {
-  return { q: null, page: null, sets: [], rarities: [], colors: [], types: [], ...overrides }
+  return { q: null, page: null, sets: [], rarities: [], colors: [], types: [], keywords: [], ...overrides }
 }
 
 const sessionUrl = '/app-api/account/session'
@@ -217,6 +218,7 @@ function serveList(respond: (request: ListRequest) => Response | Promise<Respons
         rarities: params.getAll('rarities[]'),
         colors: params.getAll('colors[]'),
         types: params.getAll('types[]'),
+        keywords: params.getAll('keywords[]'),
       }
       requests.push(entry)
       return respond(entry)
@@ -1125,6 +1127,54 @@ describe('catalog Oracle detail route', () => {
     const expected = listRequest({ q: 'bolt', page: '2', sets: ['M10'] })
     expect(requests.length).toBeGreaterThanOrEqual(2)
     expect(requests.every((request) => JSON.stringify(request) === JSON.stringify(expected))).toBe(true)
+  })
+})
+
+describe('catalog keyword filters', () => {
+  it('shows a chip per URL keyword, keeps them through a result, its print-family links, and back, and clears them', async () => {
+    const requests = serveList(() => HttpResponse.json(searchPage([bolt], { mode: 'search' })))
+    serveDetail()
+    const list = '/catalog/mtg/cards?keywords[]=Flying&keywords[]=Investigate'
+
+    await renderApp(list)
+    const chips = within(await screen.findByRole('group', { name: 'Active filters' }))
+    expect(
+      chips
+        .getAllByRole('link')
+        .map((chip) => chip.getAttribute('aria-label') ?? chip.textContent?.trim()),
+    ).toEqual(['Remove filter: Keyword: Flying', 'Remove filter: Keyword: Investigate', 'Clear filters'])
+    expect(screen.getByRole('button', { name: 'Filters, 2 active' })).toBeTruthy()
+
+    await fireEvent.click(await screen.findByRole('link', { name: 'Lightning Bolt' }))
+    await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
+    const context = '?keywords[]=Flying&keywords[]=Investigate'
+    expect(currentUrl()).toBe(`/catalog/mtg/cards/${boltId}${context}`)
+
+    // Every print-family link keeps the keywords, and the print page's Back To Search rebuilds the list.
+    const prints = screen.getByRole('region', { name: 'Prints' })
+    const printLinks = await within(prints).findAllByRole('link')
+    expect(printLinks.length).toBeGreaterThan(1)
+    for (const link of printLinks) {
+      expect(link.getAttribute('href')).toMatch(new RegExp(`^/catalog/mtg/prints/[^?]+${context.replace(/[?[\]]/gu, '\\$&')}$`, 'u'))
+    }
+    await fireEvent.click(within(prints).getByRole('link', { name: 'Magic 2010 #146★, M10, Variant' }))
+    await waitFor(() => expect(currentUrl()).toBe(`/catalog/mtg/prints/print-m10-variant${context}`))
+
+    const back = screen.getByRole('link', { name: 'Back To Search' })
+    expect(back.getAttribute('href')).toBe(list)
+    await fireEvent.click(back)
+    await waitFor(() => expect(currentUrl()).toBe(list))
+
+    const restored = within(await screen.findByRole('group', { name: 'Active filters' }))
+    await fireEvent.click(restored.getByRole('link', { name: 'Remove filter: Keyword: Flying' }))
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards?keywords[]=Investigate'))
+    await fireEvent.click(
+      within(screen.getByRole('group', { name: 'Active filters' })).getByRole('link', { name: 'Clear filters' }),
+    )
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards'))
+
+    expect(requests[0]).toEqual(listRequest({ keywords: ['Flying', 'Investigate'] }))
+    await waitFor(() => expect(requests.at(-1)).toEqual(listRequest()))
   })
 })
 

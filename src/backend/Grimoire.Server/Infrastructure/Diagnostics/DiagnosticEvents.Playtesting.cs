@@ -12,17 +12,18 @@ namespace Grimoire.Server.Infrastructure.Diagnostics;
 /// its steps and stop reason.</item>
 /// <item><c>2150</c>–<c>2169</c>, readiness and start: the evaluated outcome with blocker
 /// counts by scope, a refused table request by reason, and an unavailable dependency.</item>
-/// <item><c>2170</c>–<c>2179</c>, the rules shape step: created, verified, refused by object
-/// class, and ownership refused.</item>
+/// <item><c>2170</c>–<c>2179</c>, the rules and rules text shape steps: created, verified,
+/// refused by object class, and ownership refused, for each step.</item>
 /// <item><c>2180</c>–<c>2189</c>, the <c>rules-ingest</c> and <c>banlist-ingest</c>
-/// commands.</item>
+/// commands. A completed rules ingest carries its rule, heading, and text-row counts, with
+/// the outcome <c>text_added</c> when it filled in the text of a ruleset fetched by URL.</item>
 /// <item><c>2190</c>–<c>2199</c>, the <c>playtest-coverage</c> command.</item>
 /// </list>
 /// Every event carries the trace identifier and a fixed outcome. Every other value is a
 /// count, a flag, an elapsed time, a token from a closed set that the wrappers enforce, or the
 /// first 12 hexadecimal characters of a session fingerprint. Events never carry a session,
 /// deck, user, card, or action identifier, a deck or card name, a seed, a choice value, a
-/// state hash, a read model, rules text, a URL, or a file path.
+/// state hash, a read model, rules text or an example, a URL, or a file path.
 /// </summary>
 internal static partial class DiagnosticEvents
 {
@@ -400,12 +401,76 @@ internal static partial class DiagnosticEvents
             elapsedMs);
     }
 
-    /// <summary><c>rules-ingest</c> stored a completed ruleset (exit <c>0</c>).</summary>
+    public static void PlaytestRulesTextShapeCreated(ILogger logger, int manifestVersion, double elapsedMs)
+    {
+        LogPlaytestRulesTextShapeCreated(
+            logger,
+            LifecycleTraceId,
+            "migrate",
+            "created",
+            manifestVersion,
+            elapsedMs);
+    }
+
+    public static void PlaytestRulesTextShapeVerified(ILogger logger, int manifestVersion, double elapsedMs)
+    {
+        LogPlaytestRulesTextShapeVerified(
+            logger,
+            LifecycleTraceId,
+            "migrate",
+            "verified",
+            manifestVersion,
+            elapsedMs);
+    }
+
+    /// <summary>A mismatch or a name collision, by object class and the expected manifest version.</summary>
+    public static void PlaytestRulesTextShapeRefused(
+        ILogger logger,
+        string reason,
+        string objectClass,
+        int manifestVersion,
+        double elapsedMs)
+    {
+        var safeReason = SafeToken(reason, "database_refused");
+        var safeObjectClass = SafeToken(objectClass, PlaytestUnknown);
+        LogPlaytestRulesTextShapeRefused(
+            logger,
+            LifecycleTraceId,
+            "migrate",
+            "refused",
+            safeReason,
+            safeObjectClass,
+            manifestVersion,
+            elapsedMs);
+    }
+
+    /// <summary>The preflight found a rule text table the migration role does not own.</summary>
+    public static void PlaytestRulesTextShapeOwnershipRefused(ILogger logger, string reason, int manifestVersion, double elapsedMs)
+    {
+        var safeReason = SafeToken(reason, "database_refused");
+        LogPlaytestRulesTextShapeOwnershipRefused(
+            logger,
+            LifecycleTraceId,
+            "migrate",
+            "refused",
+            safeReason,
+            manifestVersion,
+            elapsedMs);
+    }
+
+    /// <summary>
+    /// <c>rules-ingest</c> exited <c>0</c>: it stored a completed ruleset (outcome
+    /// <c>completed</c>), or added the text rows of a completed ruleset that had none (outcome
+    /// <c>text_added</c>). The counts are the ruleset's rules and headings and the text rows
+    /// this run stored.
+    /// </summary>
     public static void RulesIngestCompleted(
         ILogger logger,
         string sourceKind,
         int ruleCount,
         int headingCount,
+        int textRowCount,
+        bool textAdded,
         double elapsedMs)
     {
         var safeSourceKind = OneOf(sourceKind, RulesIngestSourceKinds);
@@ -413,10 +478,11 @@ internal static partial class DiagnosticEvents
             logger,
             PlaytestTraceId,
             "rules_ingest",
-            "completed",
+            textAdded ? "text_added" : "completed",
             safeSourceKind,
             ruleCount,
             headingCount,
+            textRowCount,
             elapsedMs);
     }
 
@@ -636,11 +702,32 @@ internal static partial class DiagnosticEvents
     private static partial void LogPlaytestRulesShapeOwnershipRefused(
         ILogger logger, string traceId, string route, string outcome, string reason, int manifestVersion, double elapsedMs);
 
+    [LoggerMessage(EventId = 2174, EventName = "PlaytestRulesTextShapeCreated", Level = LogLevel.Information,
+        Message = "Playtest rules text shape created traceId={traceId} route={route} outcome={outcome} manifestVersion={manifestVersion} elapsedMs={elapsedMs}")]
+    private static partial void LogPlaytestRulesTextShapeCreated(
+        ILogger logger, string traceId, string route, string outcome, int manifestVersion, double elapsedMs);
+
+    [LoggerMessage(EventId = 2175, EventName = "PlaytestRulesTextShapeVerified", Level = LogLevel.Information,
+        Message = "Playtest rules text shape verified traceId={traceId} route={route} outcome={outcome} manifestVersion={manifestVersion} elapsedMs={elapsedMs}")]
+    private static partial void LogPlaytestRulesTextShapeVerified(
+        ILogger logger, string traceId, string route, string outcome, int manifestVersion, double elapsedMs);
+
+    [LoggerMessage(EventId = 2176, EventName = "PlaytestRulesTextShapeRefused", Level = LogLevel.Error,
+        Message = "Playtest rules text shape refused traceId={traceId} route={route} outcome={outcome} reason={reason} objectClass={objectClass} manifestVersion={manifestVersion} elapsedMs={elapsedMs}")]
+    private static partial void LogPlaytestRulesTextShapeRefused(
+        ILogger logger, string traceId, string route, string outcome, string reason, string objectClass, int manifestVersion,
+        double elapsedMs);
+
+    [LoggerMessage(EventId = 2177, EventName = "PlaytestRulesTextShapeOwnershipRefused", Level = LogLevel.Error,
+        Message = "Playtest rules text shape ownership refused traceId={traceId} route={route} outcome={outcome} reason={reason} manifestVersion={manifestVersion} elapsedMs={elapsedMs}")]
+    private static partial void LogPlaytestRulesTextShapeOwnershipRefused(
+        ILogger logger, string traceId, string route, string outcome, string reason, int manifestVersion, double elapsedMs);
+
     [LoggerMessage(EventId = 2180, EventName = "RulesIngestCompleted", Level = LogLevel.Information,
-        Message = "Rules ingest completed traceId={traceId} route={route} outcome={outcome} sourceKind={sourceKind} ruleCount={ruleCount} headingCount={headingCount} elapsedMs={elapsedMs}")]
+        Message = "Rules ingest completed traceId={traceId} route={route} outcome={outcome} sourceKind={sourceKind} ruleCount={ruleCount} headingCount={headingCount} textRowCount={textRowCount} elapsedMs={elapsedMs}")]
     private static partial void LogRulesIngestCompleted(
         ILogger logger, string traceId, string route, string outcome, string sourceKind, int ruleCount, int headingCount,
-        double elapsedMs);
+        int textRowCount, double elapsedMs);
 
     [LoggerMessage(EventId = 2181, EventName = "RulesIngestFailed", Level = LogLevel.Warning,
         Message = "Rules ingest failed traceId={traceId} route={route} outcome={outcome} sourceKind={sourceKind} reason={reason} elapsedMs={elapsedMs}")]

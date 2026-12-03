@@ -370,7 +370,7 @@ public sealed class PublicOpenApiDocumentTests
         var parameters = paths.GetProperty(Cards).GetProperty("get").GetProperty("parameters").EnumerateArray().ToArray();
 
         Assert.Equal(
-            ["q", "page", "sets[]", "rarities[]", "colors[]", "types[]"],
+            ["q", "page", "sets[]", "rarities[]", "colors[]", "types[]", "keywords[]"],
             parameters.Select(static parameter => parameter.GetProperty("name").GetString()));
         Assert.All(parameters, static parameter => Assert.Equal("query", parameter.GetProperty("in").GetString()));
         Assert.Equal(200, parameters[0].GetProperty("schema").GetProperty("maxLength").GetInt32());

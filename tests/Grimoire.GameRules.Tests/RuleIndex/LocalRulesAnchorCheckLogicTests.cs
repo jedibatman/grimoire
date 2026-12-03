@@ -10,7 +10,10 @@ namespace Grimoire.GameRules.Tests.RuleIndex;
 /// </summary>
 public sealed class LocalRulesAnchorCheckLogicTests : IDisposable
 {
-    /// <summary>A contents list repeats the top-level numbers, as a real edition's does.</summary>
+    /// <summary>
+    /// A contents list repeats the top-level numbers, as a real edition's does, and the parser
+    /// skips it. The edition ends on a subrule, so the cut after the last subrule keeps 706.
+    /// </summary>
     private const string Previous =
         "100. Zyzzyva Contents\n" +
         "704. Quokka Contents\n" +
@@ -25,7 +28,8 @@ public sealed class LocalRulesAnchorCheckLogicTests : IDisposable
         "704.6. Quokka body six.\n" +
         "705. Axolotl Heading\n" +
         "705.1. Axolotl body one.\n" +
-        "706. Okapi Heading\n";
+        "706. Okapi Heading\n" +
+        "707.1. Wombat body one.\n";
 
     private const string Current =
         "100. Zyzzyva Contents\n" +
@@ -44,14 +48,14 @@ public sealed class LocalRulesAnchorCheckLogicTests : IDisposable
         "706. Okapi Heading\n" +
         "706.1. Okapi body one.\n";
 
-    private static readonly string[] BodyWords = ["Zyzzyva", "Quokka", "Axolotl", "Okapi", "Contents", "Heading", "body", "revised"];
+    private static readonly string[] BodyWords = ["Zyzzyva", "Quokka", "Axolotl", "Okapi", "Wombat", "Contents", "Heading", "body", "revised"];
 
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("grimoire-rule-index-");
 
     public void Dispose() => root.Delete(recursive: true);
 
     [Fact]
-    public void ReadsAnEditionWithItsDigestDateAndEveryEntry()
+    public void ReadsAnEditionWithItsDigestDateAndOneEntryPerNumber()
     {
         var path = Write("current.txt", Current);
 
@@ -61,14 +65,14 @@ public sealed class LocalRulesAnchorCheckLogicTests : IDisposable
         var edition = result.Edition!;
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Current))), edition.Sha256);
         Assert.Equal("2026-11-14", edition.EditionDate);
-        Assert.Equal(15, edition.Entries.Length);
+        Assert.Equal(13, edition.Entries.Length);
         Assert.Equal(13, edition.Numbers.Count);
         Assert.Equal(
             [
                 "current sha256 " + edition.Sha256,
                 "current edition 2026-11-14",
-                "current parser structural-v1",
-                "current entries 15",
+                "current parser structural-v2",
+                "current entries 13",
                 "current distinct numbers 13",
             ],
             Summary("current", edition));
@@ -135,11 +139,25 @@ public sealed class LocalRulesAnchorCheckLogicTests : IDisposable
             statuses);
     }
 
+    /// <summary>The parser skips the contents list, so a changed contents line changes no status.</summary>
     [Fact]
-    public void AChangedContentsListLineChangesTheTopLevelLine()
+    public void AChangedContentsListLineChangesNothing()
     {
         var previous = Read(root.FullName, Write("previous.txt", Previous), "2026-08-01", PreviousEditionVariable).Edition!;
         var current = Read(root.FullName, Write("current.txt", Previous.Replace("704. Quokka Contents", "704. Quokka Index", StringComparison.Ordinal)), "2026-11-14", EditionVariable).Edition!;
+
+        Assert.Equal([("704", "same")], Diff(previous, current, ["704"]));
+    }
+
+    /// <summary>
+    /// A changed heading line in the rules body changes the top-level line, which the edition now
+    /// stores from the body rather than from the contents list.
+    /// </summary>
+    [Fact]
+    public void AChangedHeadingLineChangesTheTopLevelLine()
+    {
+        var previous = Read(root.FullName, Write("previous.txt", Previous), "2026-08-01", PreviousEditionVariable).Edition!;
+        var current = Read(root.FullName, Write("current.txt", Previous.Replace("704. Quokka Heading", "704. Quokka Title", StringComparison.Ordinal)), "2026-11-14", EditionVariable).Edition!;
 
         Assert.Equal([("704", "line-changed")], Diff(previous, current, ["704"]));
     }

@@ -2275,6 +2275,17 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "name": "keywords[]",
+            "in": "query",
+            "description": "Oracle keywords, any of which the card's keyword list must hold exactly, ignoring letter case. Values are trimmed and blanks dropped.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         ],
         "responses": {
@@ -5908,6 +5919,173 @@
               "urn:grimoire:problem:playtest-unavailable",
               "urn:grimoire:problem:identity-unavailable",
               "urn:grimoire:problem:decks-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/rules/mtg/mechanics": {
+      "get": {
+        "tags": [
+          "Playtests"
+        ],
+        "summary": "List the keyword abilities and keyword actions of the latest rules edition",
+        "operationId": "ListGlossaryMechanics",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Search text, trimmed, matched against mechanic names, catalog keywords, rule numbers, and rule text. Leave empty for none. More than 100 characters (Unicode code points) after trimming, or the key repeated, is a 400.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "keyword_ability or keyword_action. Leave empty for both. Any other value, or the key repeated, is a 400.",
+            "schema": {
+              "enum": [
+                "keyword_ability",
+                "keyword_action"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "engine_status",
+            "in": "query",
+            "description": "implemented, partial, no_capability_needed, or not_implemented. Leave empty for any. Any other value, or the key repeated, is a 400.",
+            "schema": {
+              "enum": [
+                "implemented",
+                "partial",
+                "no_capability_needed",
+                "not_implemented"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/rules/mtg/mechanics/{id}": {
+      "get": {
+        "tags": [
+          "Playtests"
+        ],
+        "summary": "Read one mechanic: its rules, engine support, coverage, and example cards",
+        "operationId": "GetGlossaryMechanic",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "A mechanic identifier of the edition read, such as flying. Any other value is mechanic-not-found.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:mechanic-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryNotFoundProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:mechanic-not-found"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:identity-unavailable"
             ]
           }
         }
@@ -12408,6 +12586,457 @@
             ]
           }
         }
+      },
+      "GlossaryCapabilityPresence": {
+        "required": [
+          "id",
+          "present"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "present": {
+            "type": "boolean"
+          }
+        }
+      },
+      "GlossaryCatalogStateToken": {
+        "enum": [
+          "available",
+          "absent",
+          "incompatible",
+          "not_ready"
+        ],
+        "type": "string"
+      },
+      "GlossaryCoverage": {
+        "required": [
+          "covered",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "covered": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GlossaryCoverageMeta": {
+        "required": [
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/GlossaryCoverageStateToken"
+          }
+        }
+      },
+      "GlossaryCoverageStateToken": {
+        "enum": [
+          "available",
+          "unavailable"
+        ],
+        "type": "string"
+      },
+      "GlossaryDetailMeta": {
+        "required": [
+          "rules",
+          "coverage"
+        ],
+        "type": "object",
+        "properties": {
+          "rules": {
+            "$ref": "#/components/schemas/GlossaryRulesMeta"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/GlossaryCoverageMeta"
+          }
+        }
+      },
+      "GlossaryDetailResponse": {
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GlossaryMechanicDetail"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/GlossaryDetailMeta"
+          }
+        }
+      },
+      "GlossaryEngineStatusToken": {
+        "enum": [
+          "implemented",
+          "partial",
+          "no_capability_needed",
+          "not_implemented"
+        ],
+        "type": "string"
+      },
+      "GlossaryExampleCard": {
+        "required": [
+          "id",
+          "name",
+          "type_line",
+          "mana_cost",
+          "thumbnail_uri"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type_line": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mana_cost": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "thumbnail_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "GlossaryExamples": {
+        "required": [
+          "catalog_state",
+          "total",
+          "cards"
+        ],
+        "type": "object",
+        "properties": {
+          "catalog_state": {
+            "$ref": "#/components/schemas/GlossaryCatalogStateToken"
+          },
+          "total": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GlossaryExampleCard"
+            }
+          }
+        }
+      },
+      "GlossaryKindToken": {
+        "enum": [
+          "keyword_ability",
+          "keyword_action"
+        ],
+        "type": "string"
+      },
+      "GlossaryListMeta": {
+        "required": [
+          "total_entries",
+          "rules",
+          "coverage"
+        ],
+        "type": "object",
+        "properties": {
+          "total_entries": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/GlossaryRulesMeta"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/GlossaryCoverageMeta"
+          }
+        }
+      },
+      "GlossaryListResponse": {
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GlossaryMechanicSummary"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/GlossaryListMeta"
+          }
+        }
+      },
+      "GlossaryMatchToken": {
+        "enum": [
+          "name",
+          "keyword",
+          "rule_number",
+          "rule_text",
+          null
+        ]
+      },
+      "GlossaryMechanicDetail": {
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "rule_number",
+          "engine_status",
+          "parser_recognition",
+          "catalog_keywords",
+          "coverage",
+          "rules",
+          "capabilities",
+          "examples"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/GlossaryKindToken"
+          },
+          "rule_number": {
+            "type": "string"
+          },
+          "engine_status": {
+            "$ref": "#/components/schemas/GlossaryEngineStatusToken"
+          },
+          "parser_recognition": {
+            "$ref": "#/components/schemas/GlossaryParserRecognitionToken"
+          },
+          "catalog_keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "coverage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GlossaryCoverage"
+              }
+            ]
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GlossaryRule"
+            }
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GlossaryCapabilityPresence"
+            }
+          },
+          "examples": {
+            "$ref": "#/components/schemas/GlossaryExamples"
+          }
+        }
+      },
+      "GlossaryMechanicSummary": {
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "rule_number",
+          "engine_status",
+          "parser_recognition",
+          "catalog_keywords",
+          "coverage",
+          "match"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/GlossaryKindToken"
+          },
+          "rule_number": {
+            "type": "string"
+          },
+          "engine_status": {
+            "$ref": "#/components/schemas/GlossaryEngineStatusToken"
+          },
+          "parser_recognition": {
+            "$ref": "#/components/schemas/GlossaryParserRecognitionToken"
+          },
+          "catalog_keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "coverage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GlossaryCoverage"
+              }
+            ]
+          },
+          "match": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GlossaryMatchToken"
+              }
+            ]
+          }
+        }
+      },
+      "GlossaryNotFoundProblem": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "instance",
+          "traceId",
+          "rulesState"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "rulesState": {
+            "$ref": "#/components/schemas/GlossaryRulesStateToken"
+          }
+        }
+      },
+      "GlossaryParserRecognitionToken": {
+        "enum": [
+          "lowerable",
+          "recognized",
+          "catalog_only"
+        ],
+        "type": "string"
+      },
+      "GlossaryRule": {
+        "required": [
+          "number",
+          "depth",
+          "text",
+          "examples"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "depth": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "text": {
+            "type": "string"
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "GlossaryRulesMeta": {
+        "required": [
+          "state",
+          "rules_version",
+          "effective_date",
+          "parser_version"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/GlossaryRulesStateToken"
+          },
+          "rules_version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "effective_date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "parser_version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "GlossaryRulesStateToken": {
+        "enum": [
+          "available",
+          "no_text",
+          "no_ruleset",
+          "unavailable"
+        ],
+        "type": "string"
       },
       "HttpValidationProblemDetails": {
         "required": [
