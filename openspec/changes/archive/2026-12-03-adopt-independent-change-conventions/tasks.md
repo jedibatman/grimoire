@@ -73,7 +73,7 @@ Built on `change/adopt-independent-change-conventions/a` in its own worktree, wi
 
 - [x] 7.1 Run `pnpm validate`, `pnpm check:naming`, and `pnpm run check:openspec` on the trunk with every slice merged
 - [x] 7.2 Independent implementation and evidence review of the whole change; fix and rereview until no material findings remain
-- [ ] 7.3 Archive with normal spec sync and commit the archive and spec mutations together
+- [x] 7.3 Archive with normal spec sync and commit the archive and spec mutations together
 
 ## 8. Owner Decisions (Not Taken By This Change)
 
