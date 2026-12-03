@@ -38,6 +38,9 @@
 //                        restart-gates/stop in grimoire-validate); prints step times and the
 //                        .NET test report; fails if any lane fails; refuses if the
 //                        grimoire-validate stack is up. It never touches grimoire-app.
+//                        Every run that starts its first step appends one record to the
+//                        run history (validate-history.mjs), and the summary warns when a
+//                        normal-load run is well above its baseline
 //   validate-lane <lane> internal: one validate lane (dotnet, frontend, or stack)
 //   catalog-bootstrap [--force] [--no-build]
 //                        build the image (unless --no-build), then import the image's copy
@@ -103,6 +106,19 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { runRestartGates } from './restart-gates.mjs'
+import {
+  collectionKey,
+  formatDuration,
+  historyFilePath,
+  installInterruptRecorder,
+  recordRun,
+  runRecord,
+  startRunTracking,
+  xmlAttributes,
+  yieldToSignals,
+} from './validate-history.mjs'
+
+export { formatDuration }
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url))
 export const repositoryRoot = resolve(scriptDirectory, '..', '..')
@@ -863,7 +879,12 @@ function run(command, args, { capture = false, allowFailure = false, env, binary
   }
   if (result.status !== 0 && !allowFailure) {
     const detail = capture ? `\n${String(result.stderr ?? '')}`.trimEnd() : ''
-    throw new Error(`${command} ${args.join(' ')} exited with ${result.status ?? result.signal}${detail}`)
+    const error = new Error(`${command} ${args.join(' ')} exited with ${result.status ?? result.signal}${detail}`)
+    // validate records a step ended by SIGINT or SIGTERM as an interrupted run.
+    if (result.signal) {
+      error.signal = result.signal
+    }
+    throw error
   }
   return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' }
 }
@@ -1814,6 +1835,8 @@ export const VALIDATE_STRIPPED_VARIABLES = ['GRIMOIRE_E2E_BASE_URL']
 export const VALIDATE_OUTPUT_DIRECTORY = join('.tmp', 'validate')
 const validateOutput = join(repositoryRoot, VALIDATE_OUTPUT_DIRECTORY)
 const testResultsDirectory = join(VALIDATE_OUTPUT_DIRECTORY, 'test-results')
+/** Playwright's JSON report (src/frontend/playwright.config.ts); validate deletes it before the lanes. */
+export const PLAYWRIGHT_REPORT_FILE = join(repositoryRoot, '.tmp', 'e2e', 'results.json')
 export const XUNIT_REPORT_FILE = 'xunit.xml'
 /** The test projects `dotnet test --solution` runs; each must leave one xUnit report. */
 export const TEST_PROJECTS = ['Grimoire.GameRules.Tests', 'Grimoire.Server.Tests', 'Grimoire.Server.IntegrationTests']
@@ -1821,24 +1844,6 @@ export const EF_CONTEXTS = ['PlatformDbContext', 'AccountsDbContext', 'Operation
 const SOLUTION = 'src/backend/Grimoire.slnx'
 /** Log lines a failed lane shows in the gate's own output. */
 const FAILED_LANE_TAIL_LINES = 60
-
-/** `42s` or `3m07s`. */
-export function formatDuration(milliseconds) {
-  const total = Math.round(milliseconds / 1000)
-  const minutes = Math.floor(total / 60)
-  const seconds = total % 60
-  return minutes > 0 ? `${minutes}m${String(seconds).padStart(2, '0')}s` : `${seconds}s`
-}
-
-const XML_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
-
-function xmlAttributes(text) {
-  const attributes = {}
-  for (const [, name, value] of text.matchAll(/([\w:-]+)="([^"]*)"/g)) {
-    attributes[name] = value.replace(/&(amp|lt|gt|quot|apos);/g, (_, entity) => XML_ENTITIES[entity])
-  }
-  return attributes
-}
 
 function counts(attributes) {
   return {
@@ -1854,7 +1859,8 @@ function counts(attributes) {
 /**
  * Per-assembly totals and every collection, slowest first, from xUnit v2 XML reports
  * (`--report-xunit`). Reads only the `assembly` and `collection` attributes; an implicit
- * per-class collection's name is shortened to its class.
+ * per-class collection's name is shortened to its class by collectionKey, the rule the run
+ * history shares.
  */
 export function summarizeXunitReports(texts) {
   const assemblies = []
@@ -1866,8 +1872,7 @@ export function summarizeXunitReports(texts) {
       assemblies.push({ name, ...counts(attributes) })
       for (const [, collectionAttributes] of body.matchAll(/<collection\b([^>]*?)\/?>/g)) {
         const collection = xmlAttributes(collectionAttributes)
-        const label = (collection.name ?? '').replace(/^Test collection for (\S+?)(?: \(id: [0-9a-f]+\))?$/, '$1')
-        collections.push({ assembly: name, name: label, ...counts(collection) })
+        collections.push({ assembly: name, name: collectionKey(collection.name), ...counts(collection) })
       }
     }
   }
@@ -1976,20 +1981,23 @@ function refuseRunningStack() {
   guardDestructive()
 }
 
-/** Runs one step, printing its start, outcome, and time, and records it. Rethrows a failure. */
+/**
+ * Runs one step, printing its start, outcome, and time, and records it, with the signal that
+ * ended its command when one did. Rethrows a failure.
+ */
 async function timedStep(results, lane, step, onRecord = () => {}) {
   console.log(`\n==> ${step.label}`)
   const started = Date.now()
-  const record = (outcome) => {
+  const record = (outcome, signal) => {
     const milliseconds = Date.now() - started
-    results.push({ lane, label: step.label, outcome, milliseconds })
+    results.push({ lane, label: step.label, outcome, milliseconds, ...(signal ? { signal } : {}) })
     console.log(`<== ${step.label} ${outcome} in ${formatDuration(milliseconds)}`)
     onRecord()
   }
   try {
     await step.action()
   } catch (error) {
-    record('failed')
+    record('failed', error?.signal)
     throw error
   }
   record('passed')
@@ -2052,8 +2060,9 @@ function logTail(path, lines) {
 }
 
 /**
- * Starts one lane process; resolves with its outcome, decided by exit code and signal only.
- * Never rejects. Tests pass `argv` (the child's Node arguments) and `directory`.
+ * Starts one lane process; resolves with its outcome, decided by exit code and signal only, and
+ * the signal that ended it when one did. Never rejects. Tests pass `argv` (the child's Node
+ * arguments) and `directory`.
  */
 export function runLane(lane, { argv = [fileURLToPath(import.meta.url), 'validate-lane', lane], directory = validateOutput } = {}) {
   mkdirSync(directory, { recursive: true })
@@ -2072,7 +2081,7 @@ export function runLane(lane, { argv = [fileURLToPath(import.meta.url), 'validat
   process.once('exit', stopChild)
   return new Promise((resolveLane) => {
     let settled = false
-    const finish = (passed, detail) => {
+    const finish = (passed, detail, signal = null) => {
       if (settled) {
         return
       }
@@ -2087,10 +2096,10 @@ export function runLane(lane, { argv = [fileURLToPath(import.meta.url), 'validat
             `--- last ${FAILED_LANE_TAIL_LINES} lines of the ${lane} log ---\n${logTail(log, FAILED_LANE_TAIL_LINES)}\n--- end of the ${lane} log ---`,
         )
       }
-      resolveLane({ lane, passed, milliseconds, log })
+      resolveLane({ lane, passed, milliseconds, log, ...(signal ? { signal } : {}) })
     }
     child.once('error', (error) => finish(false, error.message))
-    child.once('exit', (code, signal) => finish(code === 0 && signal === null, signal ? `signal ${signal}` : `exit ${code}`))
+    child.once('exit', (code, signal) => finish(code === 0 && signal === null, signal ? `signal ${signal}` : `exit ${code}`, signal))
   })
 }
 
@@ -2145,19 +2154,44 @@ function stripValidateVariables() {
 export async function validate() {
   stripValidateVariables()
 
-  // Fail fast, before the long steps.
+  // Fail fast, before the long steps. A refusal here leaves no history record.
   refuseRunningStack()
 
   rmSync(validateOutput, { recursive: true, force: true })
   mkdirSync(validateOutput, { recursive: true })
+  // An earlier run's Playwright report must never be read as this run's.
+  rmSync(PLAYWRIGHT_REPORT_FILE, { force: true })
 
+  const run = startRunTracking({ root: repositoryRoot })
+  const historyFile = historyFilePath({ root: repositoryRoot })
+  const history = { recorded: false }
   const started = Date.now()
   const results = []
   let lanes = []
+  let passed = false
+  const reports = {
+    root: repositoryRoot,
+    xunitDirectory: join(repositoryRoot, testResultsDirectory),
+    xunitReportName: XUNIT_REPORT_FILE,
+    playwrightFile: PLAYWRIGHT_REPORT_FILE,
+  }
+  // On SIGINT or SIGTERM: record what finished (the prefix, and the lanes' results files so far),
+  // then end by the signal, still holding the lock, which the stale-lock reclaim frees.
+  const removeInterruptRecorder = installInterruptRecorder({
+    historyFile,
+    guard: history,
+    buildRecord: () => {
+      const finished = lanes.length > 0 ? results : [...results, ...VALIDATE_LANES.flatMap((lane) => readLaneResults(lane) ?? [])]
+      return runRecord(run, { results: finished, lanes, passed: false, interrupted: true, reports, print: console.error })
+    },
+  })
   try {
+    // Each yield lets a SIGINT or SIGTERM that arrived during a blocking step reach the recorder.
     for (const step of validatePrefix()) {
+      await yieldToSignals()
       await timedStep(results, 'prefix', step)
     }
+    await yieldToSignals()
 
     console.log(`\n==> lanes ${VALIDATE_LANES.join(', ')} run concurrently; logs in ${VALIDATE_OUTPUT_DIRECTORY}`)
     lanes = await Promise.all(VALIDATE_LANES.map((lane) => runLane(lane)))
@@ -2165,7 +2199,9 @@ export async function validate() {
     if (failed.length > 0) {
       throw new Error(`validate failed in lane ${failed.join(', ')}; see ${VALIDATE_OUTPUT_DIRECTORY}/<lane>.log`)
     }
+    passed = true
   } finally {
+    run.stop()
     try {
       printTestReport()
     } catch (error) {
@@ -2173,6 +2209,12 @@ export async function validate() {
       console.log(`(the .NET test report could not be read: ${error instanceof Error ? error.message : error})`)
     }
     printSummary(results, lanes, Date.now() - started)
+    // A Ctrl-C that failed a blocking prefix step is still pending: let it reach the recorder, which
+    // records the run as interrupted and ends it by the signal, before this path records it as failed.
+    await yieldToSignals()
+    // Warns against the history as it stood, then appends this run; never changes the outcome.
+    recordRun({ historyFile, guard: history, buildRecord: () => runRecord(run, { results, lanes, passed, reports }) })
+    removeInterruptRecorder()
   }
 }
 

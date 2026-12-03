@@ -1,4 +1,4 @@
-Status: drafted 2026-12-03. Plan review closed after four rounds (design, Plan Review Evidence). The Repository Owner approves next. No task below has started.
+Status: approved 2026-12-03. Plan review closed after four rounds (design, Plan Review Evidence), and the Repository Owner approved the plan the same day. Slice A is built and awaits merge.
 
 Rules for every slice:
 - **Branches and claims.** Write sets are in design Decision 9; `write-set.json` holds their union in phase `planned`. One contributor builds the slices in the order A, C, B, D, each on `change/speed-up-mechanic-glossary/<a|c|b|d>` cut from `main`, merging `main` in, never rebasing. The orchestrator widens the claim to each slice's files with `pnpm change:claim` before the slice starts, merges it, and narrows the claim back to nothing.
@@ -10,24 +10,24 @@ Rules for every slice:
 
 - [x] 1.1 Run `pnpm exec openspec validate speed-up-mechanic-glossary --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming` and `git diff --check`
 - [x] 1.2 Complete independent plan review until no material feedback remains, recorded in the design's Plan Review Evidence
-- [ ] 1.3 The Repository Owner approves the plan through the orchestrator. Record the date and the answer to design Open Decision 1
-- [ ] 1.4 The orchestrator lands the plan on `main`, sets `write-set.json` to `building` with slice A's files, and claims it with `pnpm change:claim speed-up-mechanic-glossary`
+- [x] 1.3 The Repository Owner approves the plan through the orchestrator. Record the date and the answer to design Open Decision 1 (2026-12-03: approved; coverage keeps blocking)
+- [x] 1.4 The orchestrator lands the plan on `main`, sets `write-set.json` to `building` with slice A's files, and claims it with `pnpm change:claim speed-up-mechanic-glossary`
 
 ## 2. Slice A: Glossary Perf Client And Baseline
 
-- [ ] 2.1 Add `scripts/perf/glossary/perf.mjs`, `workloads.json` and `lib/` (plan and guards, workloads, verdicts) as design Decision 6 describes:
+- [x] 2.1 Add `scripts/perf/glossary/perf.mjs`, `workloads.json` and `lib/` (plan and guards, workloads, verdicts) as design Decision 6 describes:
   - the project, origin, output and limit guards;
   - the validate-profile lock, with an inherited token accepted;
   - the load ceiling;
-  - the read-only fixture check;
+  - the read-only fixture check (over HTTP, as built; design Decision 6);
   - mechanic ids from the list, and `flying` fixed for `first-detail`;
   - the house latency shape;
   - the restart rounds;
   - `docker logs --since` for the `1510` times
-- [ ] 2.2 Add `scripts/perf/glossary/glossary-perf.test.mjs`: option guards, the load rule, the workload file and verdicts, with no Docker. The `test:scripts` glob selects it; `package.json` does not change
-- [ ] 2.3 Add the Glossary section and the Files table rows to `scripts/perf/README.md`, including that this client takes the validate-profile lock
-- [ ] 2.4 Evidence: run the client on unchanged code under the limits and record the baseline in the design's Evidence section. The expected misses are `detail-repeat`, `detail-spread`, `first-list` and `first-detail`. Also time a detail for a mechanic with no catalog keywords against one with them, to size the 12-card tail (design Decision 10)
-- [ ] 2.5 Independent implementation review until no material findings remain, recorded in the design. Commit the slice; the orchestrator merges it and narrows the claim
+- [x] 2.2 Add `scripts/perf/glossary/glossary-perf.test.mjs`: option guards, the load rule, the workload file and verdicts, with no Docker. The `test:scripts` glob selects it; `package.json` does not change
+- [x] 2.3 Add the Glossary section and the Files table rows to `scripts/perf/README.md`, including that this client takes the validate-profile lock
+- [x] 2.4 Evidence: run the client on unchanged code under the limits and record the baseline in the design's Evidence section. The expected misses are `detail-repeat`, `detail-spread`, `first-list` and `first-detail`. Also time a detail for a mechanic with no catalog keywords against one with them, to size the 12-card tail (design Decision 10)
+- [x] 2.5 Independent implementation review until no material findings remain, recorded in the design. Commit the slice; the orchestrator merges it and narrows the claim
 
 ## 3. Slice C: One-Pass Snapshot Read
 

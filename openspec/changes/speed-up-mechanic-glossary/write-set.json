@@ -1,10 +1,10 @@
 {
   "phase": "building",
   "owned": [
-    "scripts/perf/glossary/**"
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/RulesSupport/CatalogRulesSupportCards.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/CatalogRulesSupportCardsPostgreSqlTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/RulesSupportRoutePostgreSqlTests.cs"
   ],
-  "shared": [
-    "scripts/perf/README.md"
-  ],
+  "shared": [],
   "exclude": []
 }

@@ -1,0 +1,18 @@
+{
+  "description": "Mechanic glossary workloads and budgets (design Decision 10 of the speed-up-mechanic-glossary change), run by perf.mjs against the grimoire-validate project with web and db each limited to 2 CPUs and 2 GiB, on the full catalog seed with a completed ruleset that has rules text. Latency workloads: one browser session, concurrency 1, 5 warm-ups, then 3 repetitions of 20 requests, each repetition's nearest-rank p95 within budgetMs, every answer expectStatus with a usable body. detail-repeat cycles the fixed mechanics; detail-spread asks for a different mechanic on every request, in list order; detail-no-examples (recorded, not gated) cycles up to five mechanics whose detail has no example cards and skips the catalog browse, found by probing up to ten mechanics with no Commander coverage and keeping those answered within 500 ms, to size the example-card tail; every mechanic names catalog keywords, so the list alone cannot find them. Restart workloads: rounds rounds, each restarting web, waiting for readiness with the catalog available, signing in, and timing one read; every round within budgetMs. Each run and each restart round starts only once the 1-minute load is under the client's --max-load.",
+  "warmups": 5,
+  "repetitions": 3,
+  "requestsPerRepetition": 20,
+  "concurrency": [1],
+  "readinessTimeoutMs": 120000,
+  "loadWaitMs": 600000,
+  "workloads": [
+    { "id": "list", "kind": "list", "expectStatus": 200, "budgetMs": 50 },
+    { "id": "search", "kind": "search", "queries": ["walk", "cycling", "702.9", "counter"], "expectStatus": 200, "budgetMs": 50 },
+    { "id": "detail-repeat", "kind": "detail-repeat", "mechanics": ["flying", "landwalk", "cycling", "partner", "scry"], "expectStatus": 200, "budgetMs": 150 },
+    { "id": "detail-spread", "kind": "detail-spread", "expectStatus": 200, "budgetMs": 150 },
+    { "id": "detail-no-examples", "kind": "detail-no-examples", "expectStatus": 200, "budgetMs": 150, "gated": false },
+    { "id": "first-list", "kind": "first-list", "rounds": 3, "expectStatus": 200, "budgetMs": 5000 },
+    { "id": "first-detail", "kind": "first-detail", "mechanic": "flying", "rounds": 3, "expectStatus": 200, "budgetMs": 5000 }
+  ]
+}

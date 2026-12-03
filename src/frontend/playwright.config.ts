@@ -14,7 +14,12 @@ export default defineConfig({
   ...(externalMode ? { grep: /@not_ready/ } : {}),
   globalSetup: './e2e/support/global-setup.ts',
   outputDir: join(outputRoot, 'test-results'),
-  reporter: [['list'], ['html', { outputFolder: join(outputRoot, 'report'), open: 'never' }]],
+  // results.json feeds the validate run history (scripts/stack/validate-history.mjs).
+  reporter: [
+    ['list'],
+    ['html', { outputFolder: join(outputRoot, 'report'), open: 'never' }],
+    ['json', { outputFile: join(outputRoot, 'results.json') }],
+  ],
   forbidOnly: Boolean(process.env['CI']),
   // Files run in parallel, each file's tests in order in one worker. Tests that share a known
   // account or a singleton job take a cross-worker lock (`withLock` in e2e/support/fixtures.ts).
