@@ -1,84 +1,16 @@
 using System.Text.Json;
+using Grimoire.Server.IntegrationTests.OpenApi.Areas;
 
 namespace Grimoire.Server.IntegrationTests.OpenApi;
 
 /// <summary>
 /// Asserts the checked-in target OpenAPI document. The server build regenerates the
 /// document and fails on any byte difference, so these assertions describe the
-/// document the running application produces.
+/// document the running application produces. Each area's paths, tag, problem types, and
+/// operation rules live in its own file under <c>Areas/</c>.
 /// </summary>
 public sealed class AppOpenApiDocumentTests
 {
-    private static readonly string[] RulesSupportUnavailableTypes =
-    [
-        "urn:grimoire:problem:catalog-unavailable",
-        "urn:grimoire:problem:rules-support-unavailable",
-        "urn:grimoire:problem:identity-unavailable",
-    ];
-
-    private static readonly string[] ExpectedPaths =
-    [
-        "/app-api/account/access-requests",
-        "/app-api/account/antiforgery",
-        "/app-api/account/email-changes",
-        "/app-api/account/email-changes/consume",
-        "/app-api/account/external-approvals/consume",
-        "/app-api/account/external-approvals/preview",
-        "/app-api/account/external-identities/{id}",
-        "/app-api/account/locale",
-        "/app-api/account/magic-links/consume",
-        "/app-api/account/password",
-        "/app-api/account/password-sessions",
-        "/app-api/account/session",
-        "/app-api/account/settings",
-        "/app-api/admin/analytics/usage",
-        "/app-api/admin/catalog/mtg/import",
-        "/app-api/admin/catalog/mtg/pricing-refresh",
-        "/app-api/admin/operations/console",
-        "/app-api/admin/operations/jobs/{id}",
-        "/app-api/admin/operations/jobs/{id}/cancel",
-        "/app-api/admin/operations/jobs/{id}/retry",
-        "/app-api/admin/product-access/lookup",
-        "/app-api/admin/product-access/users/{userId}",
-        "/app-api/analytics/dashboard",
-        "/app-api/analytics/events",
-        "/app-api/catalog/mtg/cards",
-        "/app-api/catalog/mtg/cards/{id}",
-        "/app-api/catalog/mtg/cards/{id}/prints",
-        "/app-api/catalog/mtg/cards/{id}/rules-support",
-        "/app-api/catalog/mtg/filter-options",
-        "/app-api/catalog/mtg/prints/{id}",
-        "/app-api/catalog/mtg/rules-support/formats",
-        "/app-api/catalog/mtg/rules-support/formats/{format}",
-        "/app-api/catalog/mtg/rules-support/formats/{format}/cards",
-        "/app-api/collection/cards",
-        "/app-api/collection/cards/{id}",
-        "/app-api/collection/import/apply",
-        "/app-api/collection/import/preview",
-        "/app-api/decks",
-        "/app-api/decks/{id}",
-        "/app-api/decks/{id}/commanders",
-        "/app-api/decks/{id}/commanders/{commanderId}",
-        "/app-api/decks/{id}/entries",
-        "/app-api/decks/{id}/entries/{entryId}",
-        "/app-api/decks/{id}/import/apply",
-        "/app-api/decks/{id}/import/preview",
-        "/app-api/decks/{id}/import/preview-file",
-        "/app-api/playtests/decks/{deckId}",
-        "/app-api/playtests/decks/{deckId}/readiness",
-        "/app-api/playtests/decks/{deckId}/sessions",
-        "/app-api/playtests/sessions/{sessionId}",
-        "/app-api/playtests/sessions/{sessionId}/actions",
-        "/app-api/playtests/sessions/{sessionId}/advance",
-        "/app-api/rules/mtg/mechanics",
-        "/app-api/rules/mtg/mechanics/{id}",
-        "/auth/{slug}",
-        "/auth/{slug}/complete",
-        "/auth/{slug}/link",
-        "/health/live",
-        "/health/ready"
-    ];
-
     [Fact]
     public void DocumentIsOpenApi31WithoutServersOrMachineValues()
     {
@@ -104,7 +36,8 @@ public sealed class AppOpenApiDocumentTests
             .Select(static path => path.Name)
             .ToArray();
 
-        Assert.Equal(ExpectedPaths, paths);
+        var failures = AppOpenApiAreaContract.PathFailures(AppOpenApiAreaContract.Discover(), paths);
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
         Assert.DoesNotContain(paths, static path => path.StartsWith("/api/", StringComparison.Ordinal));
         Assert.DoesNotContain(paths, static path => path.Contains("**", StringComparison.Ordinal));
 
@@ -120,79 +53,10 @@ public sealed class AppOpenApiDocumentTests
     {
         using var document = AppOpenApiDocument.Load();
 
-        foreach (var path in document.RootElement.GetProperty("paths").EnumerateObject())
-        {
-            foreach (var operation in path.Value.EnumerateObject())
-            {
-                var tags = operation.Value
-                    .GetProperty("tags")
-                    .EnumerateArray()
-                    .Select(static tag => tag.GetString()!)
-                    .ToArray();
-
-                if (path.Name.StartsWith("/app-api/catalog/", StringComparison.Ordinal))
-                {
-                    Assert.Equal(["Catalog"], tags);
-                    Assert.False(operation.Value.TryGetProperty("security", out _), $"{path.Name} is session-only.");
-                }
-                else if (path.Name.StartsWith("/app-api/collection/", StringComparison.Ordinal))
-                {
-                    Assert.Equal(["Collection"], tags);
-                    Assert.False(operation.Value.TryGetProperty("security", out _), $"{path.Name} is session-only.");
-                    Assert.Contains("503", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
-                }
-                else if (path.Name.StartsWith("/app-api/decks", StringComparison.Ordinal))
-                {
-                    Assert.Equal(["Decks"], tags);
-                    Assert.False(operation.Value.TryGetProperty("security", out _), $"{path.Name} is session-only.");
-                    Assert.Contains("503", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
-                }
-                else if (path.Name.StartsWith("/app-api/playtests/", StringComparison.Ordinal))
-                {
-                    Assert.Equal(["Playtests"], tags);
-                    Assert.False(operation.Value.TryGetProperty("security", out _), $"{path.Name} is session-only.");
-                    Assert.Contains("503", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
-                }
-                else if (path.Name.StartsWith("/app-api/rules/", StringComparison.Ordinal))
-                {
-                    // The mechanic glossary carries the Playtests tag.
-                    Assert.Equal(["Playtests"], tags);
-                    Assert.False(operation.Value.TryGetProperty("security", out _), $"{path.Name} is session-only.");
-                    Assert.Contains("503", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
-                }
-                else if (path.Name.StartsWith("/app-api/analytics/", StringComparison.Ordinal))
-                {
-                    Assert.Equal(["Analytics"], tags);
-                    Assert.False(operation.Value.TryGetProperty("security", out _), $"{path.Name} is session-only.");
-                    Assert.Contains("503", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
-                }
-                else if (path.Name.StartsWith("/app-api/admin/", StringComparison.Ordinal))
-                {
-                    Assert.Equal(["Admin"], tags);
-                    Assert.False(operation.Value.TryGetProperty("security", out _), $"{path.Name} is session-only.");
-                    Assert.Equal(
-                        ["401", "403", "503"],
-                        operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name)
-                            .Where(static status => status is "401" or "403" or "503"));
-                }
-                else if (path.Name.StartsWith("/app-api/account/", StringComparison.Ordinal))
-                {
-                    Assert.Equal(["Account"], tags);
-                    Assert.Contains("503", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
-                }
-                else if (path.Name.StartsWith("/auth/", StringComparison.Ordinal))
-                {
-                    Assert.Equal(["ExternalSignIn"], tags);
-                    Assert.Equal(
-                        ["302", "303"],
-                        operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
-                }
-                else
-                {
-                    Assert.Equal(["Health"], tags);
-                }
-            }
-        }
+        var failures = AppOpenApiAreaContract.OperationFailures(
+            AppOpenApiAreaContract.Discover(),
+            document.RootElement.GetProperty("paths"));
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
     /// <summary>
@@ -308,311 +172,6 @@ public sealed class AppOpenApiDocumentTests
     {
         using var document = AppOpenApiDocument.Load();
         var paths = document.RootElement.GetProperty("paths");
-        var expected = new Dictionary<string, string[]>(StringComparer.Ordinal)
-        {
-            ["get /app-api/account/session 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["delete /app-api/account/session 400"] = ["urn:grimoire:problem:antiforgery"],
-            ["delete /app-api/account/session 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["get /app-api/account/antiforgery 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/account/access-requests 400"] =
-                ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/account/access-requests 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/account/access-requests 429"] = ["urn:grimoire:problem:rate-limited"],
-            ["post /app-api/account/access-requests 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/account/magic-links/consume 400"] =
-                ["urn:grimoire:problem:invalid-link", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/account/magic-links/consume 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/account/magic-links/consume 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/account/password-sessions 400"] = ["urn:grimoire:problem:antiforgery"],
-            ["post /app-api/account/password-sessions 401"] = ["urn:grimoire:problem:invalid-credentials"],
-            ["post /app-api/account/password-sessions 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/account/password-sessions 429"] = ["urn:grimoire:problem:rate-limited"],
-            ["post /app-api/account/password-sessions 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["get /app-api/account/settings 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/account/settings 403"] = ["urn:grimoire:problem:reauthentication-required"],
-            ["get /app-api/account/settings 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/account/email-changes/consume 400"] =
-                ["urn:grimoire:problem:invalid-link", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/account/email-changes/consume 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/account/email-changes/consume 403"] = ["urn:grimoire:problem:reauthentication-required"],
-            ["post /app-api/account/email-changes/consume 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/account/email-changes/consume 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/account/password 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/account/password 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/account/password 403"] = ["urn:grimoire:problem:reauthentication-required"],
-            ["post /app-api/account/password 409"] = ["urn:grimoire:problem:principal-changed"],
-            ["post /app-api/account/password 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/account/password 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["put /app-api/account/locale 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["put /app-api/account/locale 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["put /app-api/account/locale 403"] = ["urn:grimoire:problem:reauthentication-required"],
-            ["put /app-api/account/locale 409"] = ["urn:grimoire:problem:principal-changed"],
-            ["put /app-api/account/locale 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["put /app-api/account/locale 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/account/email-changes 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/account/email-changes 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/account/email-changes 403"] = ["urn:grimoire:problem:reauthentication-required"],
-            ["post /app-api/account/email-changes 409"] = ["urn:grimoire:problem:principal-changed"],
-            ["post /app-api/account/email-changes 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/account/email-changes 429"] = ["urn:grimoire:problem:rate-limited"],
-            ["post /app-api/account/email-changes 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/account/external-approvals/preview 400"] =
-                ["urn:grimoire:problem:invalid-link", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/account/external-approvals/preview 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/account/external-approvals/preview 429"] = ["urn:grimoire:problem:rate-limited"],
-            ["post /app-api/account/external-approvals/preview 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/account/external-approvals/consume 400"] =
-                ["urn:grimoire:problem:invalid-link", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/account/external-approvals/consume 409"] = ["urn:grimoire:problem:external-identity-unavailable"],
-            ["post /app-api/account/external-approvals/consume 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/account/external-approvals/consume 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["delete /app-api/account/external-identities/{id} 400"] = ["urn:grimoire:problem:antiforgery"],
-            ["delete /app-api/account/external-identities/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["delete /app-api/account/external-identities/{id} 403"] = ["urn:grimoire:problem:reauthentication-required"],
-            ["delete /app-api/account/external-identities/{id} 404"] = ["urn:grimoire:problem:external-identity-not-found"],
-            ["delete /app-api/account/external-identities/{id} 409"] =
-                ["urn:grimoire:problem:principal-changed", "urn:grimoire:problem:last-sign-in-method"],
-            ["delete /app-api/account/external-identities/{id} 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["get /app-api/admin/analytics/usage 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/admin/analytics/usage 403"] = ["urn:grimoire:problem:forbidden"],
-            ["get /app-api/admin/analytics/usage 503"] = ["urn:grimoire:problem:analytics-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/admin/catalog/mtg/import 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/admin/catalog/mtg/import 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/admin/catalog/mtg/import 403"] = ["urn:grimoire:problem:forbidden"],
-            ["post /app-api/admin/catalog/mtg/import 409"] = ["urn:grimoire:problem:principal-changed"],
-            ["post /app-api/admin/catalog/mtg/import 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/admin/catalog/mtg/import 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/admin/catalog/mtg/pricing-refresh 400"] = ["urn:grimoire:problem:antiforgery"],
-            ["post /app-api/admin/catalog/mtg/pricing-refresh 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/admin/catalog/mtg/pricing-refresh 403"] = ["urn:grimoire:problem:forbidden"],
-            ["post /app-api/admin/catalog/mtg/pricing-refresh 409"] = ["urn:grimoire:problem:catalog-not-ready", "urn:grimoire:problem:principal-changed"],
-            ["post /app-api/admin/catalog/mtg/pricing-refresh 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/admin/operations/console 400"] = ["urn:grimoire:problem:antiforgery"],
-            ["post /app-api/admin/operations/console 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/admin/operations/console 403"] = ["urn:grimoire:problem:forbidden"],
-            ["post /app-api/admin/operations/console 409"] = ["urn:grimoire:problem:principal-changed"],
-            ["post /app-api/admin/operations/console 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["get /app-api/admin/operations/jobs/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/admin/operations/jobs/{id} 403"] = ["urn:grimoire:problem:forbidden"],
-            ["get /app-api/admin/operations/jobs/{id} 404"] = ["urn:grimoire:problem:job-not-found"],
-            ["get /app-api/admin/operations/jobs/{id} 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/admin/operations/jobs/{id}/cancel 400"] = ["urn:grimoire:problem:antiforgery"],
-            ["post /app-api/admin/operations/jobs/{id}/cancel 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/admin/operations/jobs/{id}/cancel 403"] = ["urn:grimoire:problem:forbidden"],
-            ["post /app-api/admin/operations/jobs/{id}/cancel 404"] = ["urn:grimoire:problem:job-not-found"],
-            ["post /app-api/admin/operations/jobs/{id}/cancel 409"] = ["urn:grimoire:problem:job-ineligible", "urn:grimoire:problem:principal-changed"],
-            ["post /app-api/admin/operations/jobs/{id}/cancel 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/admin/operations/jobs/{id}/retry 400"] = ["urn:grimoire:problem:antiforgery"],
-            ["post /app-api/admin/operations/jobs/{id}/retry 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/admin/operations/jobs/{id}/retry 403"] = ["urn:grimoire:problem:forbidden"],
-            ["post /app-api/admin/operations/jobs/{id}/retry 404"] = ["urn:grimoire:problem:job-not-found"],
-            ["post /app-api/admin/operations/jobs/{id}/retry 409"] = ["urn:grimoire:problem:job-ineligible", "urn:grimoire:problem:principal-changed"],
-            ["post /app-api/admin/operations/jobs/{id}/retry 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/admin/product-access/lookup 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/admin/product-access/lookup 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/admin/product-access/lookup 403"] = ["urn:grimoire:problem:forbidden"],
-            ["post /app-api/admin/product-access/lookup 404"] = ["urn:grimoire:problem:account-not-found"],
-            ["post /app-api/admin/product-access/lookup 409"] = ["urn:grimoire:problem:principal-changed"],
-            ["post /app-api/admin/product-access/lookup 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/admin/product-access/lookup 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["patch /app-api/admin/product-access/users/{userId} 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["patch /app-api/admin/product-access/users/{userId} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["patch /app-api/admin/product-access/users/{userId} 403"] = ["urn:grimoire:problem:forbidden"],
-            ["patch /app-api/admin/product-access/users/{userId} 404"] = ["urn:grimoire:problem:account-not-found"],
-            ["patch /app-api/admin/product-access/users/{userId} 409"] = ["urn:grimoire:problem:principal-changed"],
-            ["patch /app-api/admin/product-access/users/{userId} 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["patch /app-api/admin/product-access/users/{userId} 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/analytics/dashboard 400"] = ["urn:grimoire:problem:antiforgery"],
-            ["post /app-api/analytics/dashboard 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/analytics/dashboard 403"] = ["urn:grimoire:problem:forbidden"],
-            ["post /app-api/analytics/dashboard 409"] = ["urn:grimoire:problem:principal-changed"],
-            ["post /app-api/analytics/dashboard 503"] = ["urn:grimoire:problem:analytics-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/analytics/events 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/analytics/events 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/analytics/events 409"] = ["urn:grimoire:problem:principal-changed"],
-            ["post /app-api/analytics/events 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/analytics/events 503"] = ["urn:grimoire:problem:analytics-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["get /app-api/catalog/mtg/cards 400"] = ["urn:grimoire:problem:validation"],
-            ["get /app-api/catalog/mtg/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/catalog/mtg/cards 503"] =
-                ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["get /app-api/catalog/mtg/cards/{id} 400"] = ["urn:grimoire:problem:validation"],
-            ["get /app-api/catalog/mtg/cards/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/catalog/mtg/cards/{id} 404"] = ["urn:grimoire:problem:catalog-card-not-found"],
-            ["get /app-api/catalog/mtg/cards/{id} 503"] =
-                ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["get /app-api/catalog/mtg/cards/{id}/prints 400"] = ["urn:grimoire:problem:validation"],
-            ["get /app-api/catalog/mtg/cards/{id}/prints 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/catalog/mtg/cards/{id}/prints 404"] = ["urn:grimoire:problem:catalog-card-not-found"],
-            ["get /app-api/catalog/mtg/cards/{id}/prints 503"] =
-                ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["get /app-api/catalog/mtg/filter-options 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/catalog/mtg/filter-options 503"] =
-                ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["get /app-api/catalog/mtg/prints/{id} 400"] = ["urn:grimoire:problem:validation"],
-            ["get /app-api/catalog/mtg/prints/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/catalog/mtg/prints/{id} 404"] = ["urn:grimoire:problem:catalog-print-not-found"],
-            ["get /app-api/catalog/mtg/prints/{id} 503"] =
-                ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["get /app-api/catalog/mtg/cards/{id}/rules-support 400"] = ["urn:grimoire:problem:validation"],
-            ["get /app-api/catalog/mtg/cards/{id}/rules-support 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/catalog/mtg/cards/{id}/rules-support 404"] = ["urn:grimoire:problem:catalog-card-not-found"],
-            ["get /app-api/catalog/mtg/cards/{id}/rules-support 503"] = RulesSupportUnavailableTypes,
-            ["get /app-api/catalog/mtg/rules-support/formats 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/catalog/mtg/rules-support/formats 503"] = RulesSupportUnavailableTypes,
-            ["get /app-api/catalog/mtg/rules-support/formats/{format} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/catalog/mtg/rules-support/formats/{format} 404"] = ["urn:grimoire:problem:catalog-format-not-found"],
-            ["get /app-api/catalog/mtg/rules-support/formats/{format} 503"] = RulesSupportUnavailableTypes,
-            ["get /app-api/catalog/mtg/rules-support/formats/{format}/cards 400"] = ["urn:grimoire:problem:validation"],
-            ["get /app-api/catalog/mtg/rules-support/formats/{format}/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/catalog/mtg/rules-support/formats/{format}/cards 404"] = ["urn:grimoire:problem:catalog-format-not-found"],
-            ["get /app-api/catalog/mtg/rules-support/formats/{format}/cards 503"] = RulesSupportUnavailableTypes,
-            ["get /app-api/collection/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/collection/cards 503"] = ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/collection/cards 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/collection/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/collection/cards 404"] = ["urn:grimoire:problem:collection-card-not-found"],
-            ["post /app-api/collection/cards 409"] = ["urn:grimoire:problem:collection-conflict", "urn:grimoire:problem:principal-changed"],
-            ["post /app-api/collection/cards 503"] = ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["get /app-api/collection/cards/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/collection/cards/{id} 404"] = ["urn:grimoire:problem:collection-card-not-found"],
-            ["get /app-api/collection/cards/{id} 503"] = ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["patch /app-api/collection/cards/{id} 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["patch /app-api/collection/cards/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["patch /app-api/collection/cards/{id} 404"] = ["urn:grimoire:problem:collection-card-not-found"],
-            ["patch /app-api/collection/cards/{id} 409"] = ["urn:grimoire:problem:collection-conflict", "urn:grimoire:problem:principal-changed"],
-            ["patch /app-api/collection/cards/{id} 503"] = ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["delete /app-api/collection/cards/{id} 400"] = ["urn:grimoire:problem:antiforgery"],
-            ["delete /app-api/collection/cards/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["delete /app-api/collection/cards/{id} 404"] = ["urn:grimoire:problem:collection-card-not-found"],
-            ["delete /app-api/collection/cards/{id} 409"] = ["urn:grimoire:problem:collection-conflict", "urn:grimoire:problem:principal-changed"],
-            ["delete /app-api/collection/cards/{id} 503"] = ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/collection/import/preview 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/collection/import/preview 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/collection/import/preview 409"] = ["urn:grimoire:problem:principal-changed"],
-            ["post /app-api/collection/import/preview 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/collection/import/preview 503"] = ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/collection/import/apply 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/collection/import/apply 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/collection/import/apply 409"] = ["urn:grimoire:problem:collection-import-stale", "urn:grimoire:problem:collection-conflict", "urn:grimoire:problem:principal-changed"],
-            ["post /app-api/collection/import/apply 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/collection/import/apply 422"] = ["urn:grimoire:problem:collection-import-incomplete"],
-            ["post /app-api/collection/import/apply 503"] = ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["get /app-api/decks 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/decks 503"] = ["urn:grimoire:problem:decks-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/decks 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/decks 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/decks 409"] = ["urn:grimoire:problem:principal-changed", "urn:grimoire:problem:deck-conflict", "urn:grimoire:problem:deck-import-stale"],
-            ["post /app-api/decks 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/decks 422"] = ["urn:grimoire:problem:deck-import-incomplete"],
-            ["post /app-api/decks 503"] = ["urn:grimoire:problem:decks-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["get /app-api/decks/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/decks/{id} 404"] = ["urn:grimoire:problem:deck-not-found"],
-            ["get /app-api/decks/{id} 503"] = ["urn:grimoire:problem:decks-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["patch /app-api/decks/{id} 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["patch /app-api/decks/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["patch /app-api/decks/{id} 404"] = ["urn:grimoire:problem:deck-not-found"],
-            ["patch /app-api/decks/{id} 409"] = ["urn:grimoire:problem:principal-changed", "urn:grimoire:problem:deck-conflict"],
-            ["patch /app-api/decks/{id} 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["patch /app-api/decks/{id} 503"] = ["urn:grimoire:problem:decks-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["delete /app-api/decks/{id} 400"] = ["urn:grimoire:problem:antiforgery"],
-            ["delete /app-api/decks/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["delete /app-api/decks/{id} 404"] = ["urn:grimoire:problem:deck-not-found"],
-            ["delete /app-api/decks/{id} 409"] = ["urn:grimoire:problem:principal-changed", "urn:grimoire:problem:deck-conflict"],
-            ["delete /app-api/decks/{id} 503"] = ["urn:grimoire:problem:decks-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/decks/{id}/commanders 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/decks/{id}/commanders 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/decks/{id}/commanders 404"] = ["urn:grimoire:problem:deck-not-found"],
-            ["post /app-api/decks/{id}/commanders 409"] = ["urn:grimoire:problem:principal-changed", "urn:grimoire:problem:deck-conflict"],
-            ["post /app-api/decks/{id}/commanders 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/decks/{id}/commanders 503"] = ["urn:grimoire:problem:decks-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["delete /app-api/decks/{id}/commanders/{commanderId} 400"] = ["urn:grimoire:problem:antiforgery"],
-            ["delete /app-api/decks/{id}/commanders/{commanderId} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["delete /app-api/decks/{id}/commanders/{commanderId} 404"] = ["urn:grimoire:problem:deck-not-found", "urn:grimoire:problem:deck-item-not-found"],
-            ["delete /app-api/decks/{id}/commanders/{commanderId} 409"] = ["urn:grimoire:problem:principal-changed", "urn:grimoire:problem:deck-conflict"],
-            ["delete /app-api/decks/{id}/commanders/{commanderId} 503"] = ["urn:grimoire:problem:decks-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["put /app-api/decks/{id}/entries 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["put /app-api/decks/{id}/entries 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["put /app-api/decks/{id}/entries 404"] = ["urn:grimoire:problem:deck-not-found"],
-            ["put /app-api/decks/{id}/entries 409"] = ["urn:grimoire:problem:principal-changed", "urn:grimoire:problem:deck-conflict"],
-            ["put /app-api/decks/{id}/entries 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["put /app-api/decks/{id}/entries 503"] = ["urn:grimoire:problem:decks-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["patch /app-api/decks/{id}/entries/{entryId} 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["patch /app-api/decks/{id}/entries/{entryId} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["patch /app-api/decks/{id}/entries/{entryId} 404"] = ["urn:grimoire:problem:deck-not-found", "urn:grimoire:problem:deck-item-not-found"],
-            ["patch /app-api/decks/{id}/entries/{entryId} 409"] = ["urn:grimoire:problem:principal-changed", "urn:grimoire:problem:deck-conflict"],
-            ["patch /app-api/decks/{id}/entries/{entryId} 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["patch /app-api/decks/{id}/entries/{entryId} 503"] = ["urn:grimoire:problem:decks-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["delete /app-api/decks/{id}/entries/{entryId} 400"] = ["urn:grimoire:problem:antiforgery"],
-            ["delete /app-api/decks/{id}/entries/{entryId} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["delete /app-api/decks/{id}/entries/{entryId} 404"] = ["urn:grimoire:problem:deck-not-found", "urn:grimoire:problem:deck-item-not-found"],
-            ["delete /app-api/decks/{id}/entries/{entryId} 409"] = ["urn:grimoire:problem:principal-changed", "urn:grimoire:problem:deck-conflict"],
-            ["delete /app-api/decks/{id}/entries/{entryId} 503"] = ["urn:grimoire:problem:decks-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/decks/{id}/import/apply 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/decks/{id}/import/apply 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/decks/{id}/import/apply 404"] = ["urn:grimoire:problem:deck-not-found"],
-            ["post /app-api/decks/{id}/import/apply 409"] = ["urn:grimoire:problem:principal-changed", "urn:grimoire:problem:deck-import-stale"],
-            ["post /app-api/decks/{id}/import/apply 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/decks/{id}/import/apply 422"] = ["urn:grimoire:problem:deck-import-incomplete"],
-            ["post /app-api/decks/{id}/import/apply 503"] = ["urn:grimoire:problem:decks-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/decks/{id}/import/preview 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/decks/{id}/import/preview 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/decks/{id}/import/preview 404"] = ["urn:grimoire:problem:deck-not-found"],
-            ["post /app-api/decks/{id}/import/preview 409"] = ["urn:grimoire:problem:principal-changed"],
-            ["post /app-api/decks/{id}/import/preview 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/decks/{id}/import/preview 503"] = ["urn:grimoire:problem:decks-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/decks/{id}/import/preview-file 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/decks/{id}/import/preview-file 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/decks/{id}/import/preview-file 404"] = ["urn:grimoire:problem:deck-not-found"],
-            ["post /app-api/decks/{id}/import/preview-file 409"] = ["urn:grimoire:problem:principal-changed"],
-            ["post /app-api/decks/{id}/import/preview-file 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/decks/{id}/import/preview-file 503"] = ["urn:grimoire:problem:decks-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["get /app-api/playtests/decks/{deckId} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/playtests/decks/{deckId} 404"] = ["urn:grimoire:problem:deck-not-found"],
-            ["get /app-api/playtests/decks/{deckId} 503"] = ["urn:grimoire:problem:playtest-unavailable", "urn:grimoire:problem:identity-unavailable", "urn:grimoire:problem:decks-unavailable"],
-            ["post /app-api/playtests/decks/{deckId}/readiness 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/playtests/decks/{deckId}/readiness 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/playtests/decks/{deckId}/readiness 404"] = ["urn:grimoire:problem:deck-not-found"],
-            ["post /app-api/playtests/decks/{deckId}/readiness 409"] = ["urn:grimoire:problem:principal-changed"],
-            ["post /app-api/playtests/decks/{deckId}/readiness 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/playtests/decks/{deckId}/readiness 503"] = ["urn:grimoire:problem:playtest-unavailable", "urn:grimoire:problem:identity-unavailable", "urn:grimoire:problem:decks-unavailable", "urn:grimoire:problem:catalog-unavailable"],
-            ["post /app-api/playtests/decks/{deckId}/sessions 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/playtests/decks/{deckId}/sessions 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/playtests/decks/{deckId}/sessions 404"] = ["urn:grimoire:problem:deck-not-found"],
-            ["post /app-api/playtests/decks/{deckId}/sessions 409"] = ["urn:grimoire:problem:principal-changed"],
-            ["post /app-api/playtests/decks/{deckId}/sessions 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/playtests/decks/{deckId}/sessions 422"] = ["urn:grimoire:problem:playtest-not-ready"],
-            ["post /app-api/playtests/decks/{deckId}/sessions 503"] = ["urn:grimoire:problem:playtest-unavailable", "urn:grimoire:problem:identity-unavailable", "urn:grimoire:problem:decks-unavailable", "urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:playtest-capacity"],
-            ["get /app-api/playtests/sessions/{sessionId} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/playtests/sessions/{sessionId} 404"] = ["urn:grimoire:problem:playtest-session-not-found"],
-            ["get /app-api/playtests/sessions/{sessionId} 503"] = ["urn:grimoire:problem:playtest-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["delete /app-api/playtests/sessions/{sessionId} 400"] = ["urn:grimoire:problem:antiforgery"],
-            ["delete /app-api/playtests/sessions/{sessionId} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["delete /app-api/playtests/sessions/{sessionId} 404"] = ["urn:grimoire:problem:playtest-session-not-found"],
-            ["delete /app-api/playtests/sessions/{sessionId} 409"] = ["urn:grimoire:problem:principal-changed"],
-            ["delete /app-api/playtests/sessions/{sessionId} 503"] = ["urn:grimoire:problem:playtest-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["post /app-api/playtests/sessions/{sessionId}/actions 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/playtests/sessions/{sessionId}/actions 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/playtests/sessions/{sessionId}/actions 404"] = ["urn:grimoire:problem:playtest-session-not-found"],
-            ["post /app-api/playtests/sessions/{sessionId}/actions 409"] = ["urn:grimoire:problem:principal-changed", "urn:grimoire:problem:playtest-stale", "urn:grimoire:problem:playtest-state-conflict", "urn:grimoire:problem:playtest-command-reused"],
-            ["post /app-api/playtests/sessions/{sessionId}/actions 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/playtests/sessions/{sessionId}/actions 422"] = ["urn:grimoire:problem:playtest-action-rejected"],
-            ["post /app-api/playtests/sessions/{sessionId}/actions 503"] = ["urn:grimoire:problem:playtest-unavailable", "urn:grimoire:problem:identity-unavailable", "urn:grimoire:problem:decks-unavailable"],
-            ["post /app-api/playtests/sessions/{sessionId}/advance 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
-            ["post /app-api/playtests/sessions/{sessionId}/advance 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["post /app-api/playtests/sessions/{sessionId}/advance 404"] = ["urn:grimoire:problem:playtest-session-not-found"],
-            ["post /app-api/playtests/sessions/{sessionId}/advance 409"] = ["urn:grimoire:problem:principal-changed", "urn:grimoire:problem:playtest-stale", "urn:grimoire:problem:playtest-state-conflict", "urn:grimoire:problem:playtest-command-reused"],
-            ["post /app-api/playtests/sessions/{sessionId}/advance 413"] = ["urn:grimoire:problem:payload-too-large"],
-            ["post /app-api/playtests/sessions/{sessionId}/advance 422"] = ["urn:grimoire:problem:playtest-action-rejected"],
-            ["post /app-api/playtests/sessions/{sessionId}/advance 503"] = ["urn:grimoire:problem:playtest-unavailable", "urn:grimoire:problem:identity-unavailable", "urn:grimoire:problem:decks-unavailable"],
-            ["get /app-api/rules/mtg/mechanics 400"] = ["urn:grimoire:problem:validation"],
-            ["get /app-api/rules/mtg/mechanics 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/rules/mtg/mechanics 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["get /app-api/rules/mtg/mechanics/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/rules/mtg/mechanics/{id} 404"] = ["urn:grimoire:problem:mechanic-not-found"],
-            ["get /app-api/rules/mtg/mechanics/{id} 503"] = ["urn:grimoire:problem:identity-unavailable"]
-        };
-
         var actual = new Dictionary<string, string[]>(StringComparer.Ordinal);
         foreach (var path in paths.EnumerateObject().Where(static path => path.Name.StartsWith("/app-api/", StringComparison.Ordinal)))
         {
@@ -634,11 +193,8 @@ public sealed class AppOpenApiDocumentTests
             }
         }
 
-        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), actual.Keys.Order(StringComparer.Ordinal));
-        foreach (var (key, types) in expected)
-        {
-            Assert.Equal(types, actual[key]);
-        }
+        var failures = AppOpenApiAreaContract.ProblemTypeFailures(AppOpenApiAreaContract.Discover(), actual);
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
     /// <summary>
@@ -792,17 +348,7 @@ public sealed class AppOpenApiDocumentTests
         using var document = AppOpenApiDocument.Load();
         var paths = document.RootElement.GetProperty("paths");
         var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
-        var expected = new (string Path, string Method, string OperationId, string[] Statuses)[]
-        {
-            ("/app-api/admin/operations/console", "post", "LoadAdminConsole", ["200", "400", "401", "403", "409", "503"]),
-            ("/app-api/admin/operations/jobs/{id}", "get", "GetAdminJob", ["200", "401", "403", "404", "503"]),
-            ("/app-api/admin/catalog/mtg/import", "post", "ImportAdminCatalog", ["202", "400", "401", "403", "409", "413", "503"]),
-            ("/app-api/admin/catalog/mtg/pricing-refresh", "post", "RefreshAdminPricing", ["202", "400", "401", "403", "409", "503"]),
-            ("/app-api/admin/operations/jobs/{id}/retry", "post", "RetryAdminJob", ["200", "400", "401", "403", "404", "409", "503"]),
-            ("/app-api/admin/operations/jobs/{id}/cancel", "post", "CancelAdminJob", ["200", "400", "401", "403", "404", "409", "503"])
-        };
-
-        foreach (var (path, method, operationId, statuses) in expected)
+        foreach (var (path, method, operationId, statuses) in AdminOpenApiExpectations.BrowserOperations)
         {
             var operation = paths.GetProperty(path).GetProperty(method);
             Assert.Equal(operationId, operation.GetProperty("operationId").GetString());
