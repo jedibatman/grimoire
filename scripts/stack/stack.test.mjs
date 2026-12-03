@@ -846,11 +846,13 @@ describe('validate lane outcomes', () => {
     try {
       const passed = await runLane('ok', { argv: script("console.log('fine')"), directory: root })
       assert.equal(passed.passed, true)
+      assert.equal(passed.signal, undefined)
       const exited = await runLane('exit', { argv: script("console.log('boom'); process.exit(3)"), directory: root })
       assert.equal(exited.passed, false)
       assert.match(readFileSync(join(root, 'exit.log'), 'utf8'), /boom/)
       const killed = await runLane('signal', { argv: script("process.kill(process.pid, 'SIGTERM')"), directory: root })
       assert.equal(killed.passed, false)
+      assert.equal(killed.signal, 'SIGTERM', 'the history records a lane ended by SIGINT or SIGTERM as interrupted')
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
@@ -1358,12 +1360,60 @@ describe('restart gates wiring', () => {
     assert.match(validate, /collectLaneResults\(lanes, results\)/)
   })
 
+  test('validate records every run that starts its first step in the history, and nothing before', () => {
+    const validate = body('validate')
+    const refusal = validate.indexOf('refuseRunningStack()')
+    const report = validate.indexOf('rmSync(PLAYWRIGHT_REPORT_FILE')
+    const tracking = validate.indexOf('startRunTracking(')
+    const recorder = validate.indexOf('installInterruptRecorder(')
+    const tryBlock = validate.indexOf('  try {\n')
+    const prefix = validate.indexOf('validatePrefix()')
+    const lanes = validate.indexOf('runLane(lane)')
+    assert.ok(refusal > -1 && report > refusal && tracking > report && recorder > tracking && tryBlock > recorder && prefix > tryBlock)
+    assert.ok(report < lanes, 'the old Playwright report is gone before the lanes start')
+    const finallyBlock = validate.slice(validate.indexOf('} finally {'))
+    const tryBody = validate.slice(tryBlock, validate.indexOf('} finally {'))
+    assert.match(tryBody, /passed = true\n {2}$/, 'the outcome flag is the try block\'s last statement')
+    const summary = finallyBlock.indexOf('printSummary(')
+    const record = finallyBlock.indexOf('recordRun(')
+    const remove = finallyBlock.indexOf('removeInterruptRecorder()')
+    assert.ok(finallyBlock.indexOf('printTestReport()') < summary && summary < record && record < remove)
+    assert.match(validate, /guard: history/g)
+    assert.equal(validate.match(/guard: history/g).length, 2, 'the interrupt and finally paths share one once-flag')
+    assert.doesNotMatch(validate, /process\.exit\(|release\(/, 'an interrupt never exits or releases the lock itself')
+    const lane = body('validateLane')
+    assert.doesNotMatch(lane, /recordRun|installInterruptRecorder|startRunTracking/, 'a direct validate-lane writes no history')
+  })
+
+  test('validate lets a pending signal reach the recorder before each prefix step, the lanes, and recording', () => {
+    const validate = body('validate')
+    assert.match(validate, /for \(const step of validatePrefix\(\)\) \{\n {6}await yieldToSignals\(\)\n {6}await timedStep\(results, 'prefix', step\)/)
+    const lanesYield = validate.indexOf('await yieldToSignals()', validate.indexOf("await timedStep(results, 'prefix', step)"))
+    assert.ok(lanesYield > -1 && lanesYield < validate.indexOf('runLane(lane)'), 'a yield before the lanes start')
+    const finallyBlock = validate.slice(validate.indexOf('} finally {'))
+    const recordYield = finallyBlock.indexOf('await yieldToSignals()')
+    assert.ok(recordYield > finallyBlock.indexOf('printSummary(') && recordYield < finallyBlock.indexOf('recordRun('), 'a yield just before recording')
+  })
+
+  test('a step or lane ended by a signal carries it to the history', () => {
+    const bodyOf = (name) => {
+      const start = source.indexOf(`function ${name}(`)
+      assert.notEqual(start, -1, `${name} is not defined`)
+      return source.slice(start, source.indexOf('\n}\n', start))
+    }
+    assert.match(bodyOf('run'), /error\.signal = result\.signal/)
+    assert.match(bodyOf('timedStep'), /record\('failed', error\?\.signal\)/)
+    assert.match(bodyOf('timedStep'), /\.\.\.\(signal \? \{ signal \} : \{\}\)/)
+  })
+
   test('only validate and CI invoke restart-gates: no root script, and the test is registered', () => {
     const manifest = JSON.parse(readFileSync(join(repositoryRoot, 'package.json'), 'utf8'))
     assert.equal(Object.hasOwn(manifest.scripts, 'restart-gates'), false)
     assert.ok(Object.values(manifest.scripts).every((script) => !/restart-gates(?!\.test)/.test(script)))
     assert.equal(manifest.scripts['test:scripts'], 'node --test "scripts/*/**/*.test.mjs"')
     assert.ok(globSync('scripts/*/**/*.test.mjs', { cwd: repositoryRoot }).includes('scripts/stack/restart-gates.test.mjs'))
+    assert.ok(globSync('scripts/*/**/*.test.mjs', { cwd: repositoryRoot }).includes('scripts/stack/validate-history.test.mjs'))
+    assert.equal(manifest.scripts['validate:history'], 'node scripts/stack/validate-history.mjs')
   })
 
   test('validate and CI check pending model changes for the same contexts', () => {
