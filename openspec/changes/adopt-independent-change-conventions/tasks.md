@@ -71,11 +71,11 @@ Built on `change/adopt-independent-change-conventions/a` in its own worktree, wi
 
 ## 7. Closeout
 
-- [ ] 7.1 Run `pnpm validate`, `pnpm check:naming`, and `pnpm run check:openspec` on the trunk with every slice merged
-- [ ] 7.2 Independent implementation and evidence review of the whole change; fix and rereview until no material findings remain
+- [x] 7.1 Run `pnpm validate`, `pnpm check:naming`, and `pnpm run check:openspec` on the trunk with every slice merged
+- [x] 7.2 Independent implementation and evidence review of the whole change; fix and rereview until no material findings remain
 - [ ] 7.3 Archive with normal spec sync and commit the archive and spec mutations together
 
 ## 8. Owner Decisions (Not Taken By This Change)
 
-- [ ] 8.1 Ask the Repository Owner whether to push the trunk to `origin`; if approved, first scan the history for local machine paths and secrets, push only the approved branch, and read back the remote state
-- [ ] 8.2 Ask the Repository Owner before retiring any topic branch or worktree, after proving it is merged into the trunk
+- [x] 8.1 Ask the Repository Owner whether to push the trunk to `origin`; if approved, first scan the history for local machine paths and secrets, push only the approved branch, and read back the remote state (asked 2026-12-03: the owner approved pushing `main` to `origin` after the archive commit; the scan, push, and read-back follow it)
+- [x] 8.2 Ask the Repository Owner before retiring any topic branch or worktree, after proving it is merged into the trunk (asked 2026-12-03: the owner approved retiring the merged `change/adopt-independent-change-conventions/b`, `c`, `d`, `e`, and `closeout` branches and their worktrees once each is proven merged into `main`; `a` stays while its session's worktree uses it)

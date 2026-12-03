@@ -61,6 +61,7 @@ Repository checks that need no stack:
 | `pnpm test:naming` | Runs the naming checker's own tests. |
 | `pnpm check:docs` and `pnpm test:docs` | Run the documentation checker and its tests. |
 | `pnpm check:openspec` and `pnpm test:openspec-governance` | Run the OpenSpec governance checker and its tests. |
+| `pnpm change:claim <name>` and `pnpm check:write-set` | Commit a change's `write-set.json` on `main`, and prove a `change/<name>/<part>` branch stays inside it. See [Parallel Changes](parallel-changes.md). |
 | `pnpm check:rules-coverage` | Regenerates the rules coverage tracking outputs from the committed data and seed, and fails if they differ from the committed files. See [`scripts/rules-coverage/README.md`](../../scripts/rules-coverage/README.md). |
 | `pnpm rules-coverage <mode>` | Runs the rules coverage tracking tool: `rank`, `deck`, `pin`, and the refresh modes. See [`scripts/rules-coverage/README.md`](../../scripts/rules-coverage/README.md). |
 
