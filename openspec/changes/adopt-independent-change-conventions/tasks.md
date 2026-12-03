@@ -53,13 +53,13 @@ Built on `change/adopt-independent-change-conventions/a` in its own worktree, wi
 
 ## 5. Slice D: Stack Check Modules
 
-- [ ] 5.1 Widen `owned` to slice D's files with `pnpm change:claim`; stop if another `building` change owns them
-- [ ] 5.2 Record the check names and pass count of `pnpm verify --profile validate` on a clean `grimoire-validate` stack
-- [ ] 5.3 Add the check-module loader to `verify()` at the place of design Decision 4 (non-test modules, ordinal order, malformed-module and duplicate-name failures) and move the catalog, collection, and analytics probes, tables, and parsers into `scripts/stack/checks/<feature>.mjs` with tests in `scripts/stack/checks/<feature>.test.mjs`
-- [ ] 5.4 Change `test:scripts` to `node --test "scripts/*/**/*.test.mjs"` and record that it selects exactly the previous list plus the new files; update the `test:scripts` row in `docs/development/development.md`
-- [ ] 5.5 Rerun the clean-stack verification and record the same check names and pass count as task 5.2
+- [x] 5.1 Widen `owned` to slice D's files with `pnpm change:claim`; stop if another `building` change owns them
+- [x] 5.2 Record the check names and pass count of `pnpm verify --profile validate` on a clean `grimoire-validate` stack
+- [x] 5.3 Add the check-module loader to `verify()` at the place of design Decision 4 (non-test modules, ordinal order, malformed-module and duplicate-name failures) and move the catalog, collection, and analytics probes, tables, and parsers into `scripts/stack/checks/<feature>.mjs` with tests in `scripts/stack/checks/<feature>.test.mjs`
+- [x] 5.4 Change `test:scripts` to `node --test "scripts/*/**/*.test.mjs"` and record that it selects exactly the previous list plus the new files; update the `test:scripts` row in `docs/development/development.md`
+- [x] 5.5 Rerun the clean-stack verification and record the same check names and pass count as task 5.2
 - [ ] 5.6 Independent implementation review of slice D; fix and rereview until no material findings remain; commit, merge, and narrow `owned` back to empty through `pnpm change:claim`
-- [ ] 5.7 Hand the owner of `report-engine-coverage` a pointer naming its tasks that add probes to `stack.mjs`, to revise against `scripts/stack/checks/catalog.mjs`
+- [x] 5.7 Hand the owner of `report-engine-coverage` a pointer naming its tasks that add probes to `stack.mjs`, to revise against `scripts/stack/checks/catalog.mjs` (not applicable: `report-engine-coverage` archived before slice D started, so no owner holds tasks that add probes to `stack.mjs`)
 
 ## 6. Slice E: Catalog Support Registration
 

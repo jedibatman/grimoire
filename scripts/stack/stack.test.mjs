@@ -1,23 +1,14 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, globSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import {
-  ANALYTICS_DASHBOARD_PROBE,
-  ANALYTICS_GATE_SQL,
   CACHE_VOLUME_KEY,
-  CATALOG_BROWSER_PROBES,
-  CATALOG_PUBLIC_PROBES,
-  COLLECTION_BROWSER_PROBES,
-  COLLECTION_GATE_SQL,
-  COLLECTION_PUBLIC_PROBES,
-  EXPECTED_ANALYTICS_GATE_SHAPES,
-  EXPECTED_COLLECTION_GATE_SHAPES,
   EXPECTED_CONNECTIONS,
   FORBIDDEN_CONNECTIONS,
   IMPORT_DIRECTORY,
@@ -51,9 +42,6 @@ import {
   SEED_MANIFEST,
   WORKER_CHECKIN_SQL,
   catalogBootstrapComposeArgs,
-  checkAnalyticsGateShapes,
-  checkCollectionGateShapes,
-  collectionProbeRequest,
   oneShotComposeArgs,
   takeJsonPath,
   finishJsonReport,
@@ -83,7 +71,11 @@ import {
   validateLanes,
   validatePrefix,
   volumeIdentity,
+  CHECKS_DIRECTORY,
   VALIDATE_LOCK_DIRECTORY_VARIABLE,
+  checkShapeRows,
+  collectFeatureChecks,
+  loadCheckModules,
   VALIDATE_LOCK_VARIABLE,
   acquireValidateLock,
   validateLockDirectory,
@@ -1370,7 +1362,8 @@ describe('restart gates wiring', () => {
     const manifest = JSON.parse(readFileSync(join(repositoryRoot, 'package.json'), 'utf8'))
     assert.equal(Object.hasOwn(manifest.scripts, 'restart-gates'), false)
     assert.ok(Object.values(manifest.scripts).every((script) => !/restart-gates(?!\.test)/.test(script)))
-    assert.match(manifest.scripts['test:scripts'], /scripts\/stack\/restart-gates\.test\.mjs/)
+    assert.equal(manifest.scripts['test:scripts'], 'node --test "scripts/*/**/*.test.mjs"')
+    assert.ok(globSync('scripts/*/**/*.test.mjs', { cwd: repositoryRoot }).includes('scripts/stack/restart-gates.test.mjs'))
   })
 
   test('validate and CI check pending model changes for the same contexts', () => {
@@ -1446,6 +1439,26 @@ describe('verify public surface checks', () => {
     assert.match(WORKER_CHECKIN_SQL, /sched_name = 'grimoire'/)
     assert.match(WORKER_CHECKIN_SQL, /last_checkin_time \+ checkin_interval \* 10000 \+ 75000000/)
     assert.match(WORKER_CHECKIN_SQL, />= \(extract\(epoch FROM clock_timestamp\(\)\) \* 10000000\)::bigint \+ 621355968000000000/)
+  })
+
+  test('the public document check requires the catalog and collection operations', () => {
+    const openapi = checkBody('GET /api/openapi')
+    assert.match(openapi, /paths\.includes\('\/api\/v1\/catalog\/mtg\/cards'\)/)
+    assert.match(openapi, /paths\.includes\('\/api\/v1\/cards'\) && paths\.includes\('\/api\/v1\/cards\/\{id\}'\)/)
+  })
+
+  test('verify runs the feature checks between the response-header checks and the health check', () => {
+    const feature = verifyBody.indexOf('for (const { name, run } of featureChecks)')
+    assert.notEqual(feature, -1, 'verify does not run the feature checks')
+    assert.ok(verifyBody.indexOf("await check('account responses forbid framing and caching'") < feature)
+    assert.ok(feature < verifyBody.indexOf("await check('GET /api/health answers the fixed body'"))
+    assert.match(verifyBody, /collectFeatureChecks\(await loadCheckModules\(\), \{ baseUrl, fetch, expect, psql \}\)/)
+    assert.doesNotMatch(verifyBody, /PROBES|GATE_SQL/)
+  })
+
+  test('verify fails a check whose name an earlier check already took', () => {
+    const helper = verifyBody.slice(verifyBody.indexOf('const check = async'), verifyBody.indexOf('const expect ='))
+    assert.match(helper, /if \(results\.some\(\(result\) => result\.name === name\)\) \{\s+results\.push\(\{ name, ok: false \}\)/)
   })
 
   test('the documentation check requires no-cache, nosniff, and a 404 for the unguarded callback page', () => {
@@ -2148,218 +2161,69 @@ describe('generated contract drift', () => {
   })
 })
 
-describe('verify collection checks', () => {
-  const source = readFileSync(join(repositoryRoot, 'scripts', 'stack', 'stack.mjs'), 'utf8')
-  const verifyStart = source.indexOf('export async function verify(')
-  const verifyBody = source.slice(verifyStart, source.indexOf('\n}\n', verifyStart))
-  const checkBody = (name) => {
-    const start = verifyBody.indexOf(`await check('${name}`)
-    assert.notEqual(start, -1, `verify has no check named ${name}`)
-    return verifyBody.slice(start, verifyBody.indexOf('\n  })\n', start))
+describe('feature check modules', () => {
+  const writeModule = (directory, file, source) => writeFileSync(join(directory, file), source)
+  const scratch = (t) => {
+    const directory = mkdtempSync(join(tmpdir(), 'grimoire-stack-checks-'))
+    t.after(() => rmSync(directory, { recursive: true, force: true }))
+    return directory
   }
-  const openApi = (name) =>
-    JSON.parse(readFileSync(join(repositoryRoot, 'src', 'backend', 'Grimoire.Server', 'openapi', name), 'utf8'))
-  // Each probe as "METHOD /template", with the probe identifier as {id}.
-  const templates = (probes) =>
-    probes
-      .map(([method, path]) => `${method} ${path.replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, '/{id}')}`)
-      .sort()
-  const documented = (document, prefix) =>
-    Object.entries(document.paths)
-      .filter(([path]) => path === prefix || path.startsWith(`${prefix}/`))
-      .flatMap(([path, operations]) => Object.keys(operations).map((method) => `${method.toUpperCase()} ${path}`))
-      .sort()
+  const named = (...names) => `export function checks() { return ${JSON.stringify(names)}.map((name) => ({ name, run() {} })) }\n`
 
-  test('the probes cover every documented collection operation on both transports', () => {
-    assert.deepEqual(templates(COLLECTION_PUBLIC_PROBES), documented(openApi('grimoire-public.json'), '/api/v1/cards'))
-    assert.deepEqual(
-      templates(COLLECTION_BROWSER_PROBES),
-      documented(openApi('grimoire.json'), '/app-api/collection'),
+  test('the repository modules load in file-name order and name every check once', async () => {
+    const modules = await loadCheckModules()
+    assert.deepEqual(modules.map(({ file }) => file), ['analytics.mjs', 'catalog.mjs', 'collection.mjs'])
+    const checks = collectFeatureChecks(modules, { baseUrl: '', fetch, expect() {}, psql() {} })
+    assert.equal(checks.length, 7)
+    assert.equal(new Set(checks.map(({ name }) => name)).size, 7)
+    assert.ok(readdirSync(CHECKS_DIRECTORY).filter((file) => file.endsWith('.test.mjs')).length >= 3)
+  })
+
+  test('test files are skipped and modules load in ordinal order', async (t) => {
+    const directory = scratch(t)
+    // Ordinal order puts Z (0x5a) before _ (0x5f) before a (0x61); a locale order would not.
+    writeModule(directory, 'a.mjs', named('a'))
+    writeModule(directory, '_m.mjs', named('_m'))
+    writeModule(directory, 'Z.mjs', named('Z'))
+    writeModule(directory, 'a.test.mjs', 'throw new Error("a test file was loaded")\n')
+    writeModule(directory, 'notes.txt', 'not a module\n')
+    const modules = await loadCheckModules(directory)
+    assert.deepEqual(modules.map(({ file }) => file), ['Z.mjs', '_m.mjs', 'a.mjs'])
+    assert.deepEqual(collectFeatureChecks(modules, {}).map(({ name }) => name), ['Z', '_m', 'a'])
+  })
+
+  test('a module without a checks function fails and names the module', async (t) => {
+    const directory = scratch(t)
+    writeModule(directory, 'broken.mjs', 'export const checks = []\n')
+    await assert.rejects(loadCheckModules(directory), /scripts\/stack\/checks\/broken\.mjs exports no checks function/)
+  })
+
+  test('a malformed check list fails and names the module', () => {
+    const module = (checks) => [{ file: 'odd.mjs', module: { checks: () => checks } }]
+    assert.throws(() => collectFeatureChecks(module('nope'), {}), /odd\.mjs answered no list of checks/)
+    assert.throws(() => collectFeatureChecks(module([{ name: 'x' }]), {}), /odd\.mjs answered a check without a name and a run function/)
+    assert.throws(() => collectFeatureChecks(module([{ name: '', run() {} }]), {}), /odd\.mjs answered a check without/)
+  })
+
+  test('two checks with one name fail and name both modules', async (t) => {
+    const directory = scratch(t)
+    writeModule(directory, 'one.mjs', named('shared name'))
+    writeModule(directory, 'two.mjs', named('shared name'))
+    assert.throws(
+      () => collectFeatureChecks([{ file: 'one.mjs', module: { checks: () => [{ name: 'same', run() {} }, { name: 'same', run() {} }] } }], {}),
+      /checks\/one\.mjs and scripts\/stack\/checks\/one\.mjs both name a check "same"/,
     )
-    assert.equal(templates(COLLECTION_PUBLIC_PROBES).length, 6)
-    assert.equal(templates(COLLECTION_BROWSER_PROBES).length, 7)
-  })
-
-  test('a probe carries a JSON card body only on POST, PATCH, and PUT', () => {
-    for (const method of ['POST', 'PATCH', 'PUT']) {
-      const request = collectionProbeRequest(method)
-      assert.equal(request.method, method)
-      assert.equal(request.headers['Content-Type'], 'application/json')
-      assert.deepEqual(JSON.parse(request.body), { card: {} })
-    }
-
-    for (const method of ['GET', 'DELETE']) {
-      assert.deepEqual(collectionProbeRequest(method), { method })
-    }
-  })
-
-  test('the expected gate shapes are the manifests this build expects', () => {
-    const collection = JSON.parse(
-      readFileSync(
-        join(repositoryRoot, 'src', 'backend', 'Grimoire.Server', 'Features', 'Collection', 'Internal', 'Persistence', 'CollectionShape.v1.json'),
-        'utf8',
-      ),
+    const modules = await loadCheckModules(directory)
+    assert.throws(
+      () => collectFeatureChecks(modules, {}),
+      /checks\/one\.mjs and scripts\/stack\/checks\/two\.mjs both name a check "shared name"/,
     )
-    const catalog = readFileSync(
-      join(repositoryRoot, 'src', 'backend', 'Grimoire.Server', 'Features', 'Catalog', 'Contracts', 'CatalogShapeVersion.cs'),
-      'utf8',
-    )
-    assert.deepEqual(Object.keys(EXPECTED_COLLECTION_GATE_SHAPES).sort(), ['catalog', 'collection'])
-    assert.equal(EXPECTED_COLLECTION_GATE_SHAPES.collection, collection.version)
-    assert.equal(EXPECTED_COLLECTION_GATE_SHAPES.catalog, /public const string ManifestVersion = "([^"]+)";/.exec(catalog)?.[1])
-    assert.match(COLLECTION_GATE_SQL, /FROM grimoire_platform\.shape_versions/)
-    assert.match(COLLECTION_GATE_SQL, /WHERE shape IN \('catalog', 'collection'\)/)
   })
 
-  test('the gate shape check accepts exactly the expected rows', () => {
-    assert.deepEqual(checkCollectionGateShapes('catalog|v1\ncollection|v1\n'), [])
-    assert.deepEqual(checkCollectionGateShapes('collection|v1\r\ncatalog|v1'), [])
-    assert.deepEqual(checkCollectionGateShapes('catalog|v1\n'), ['no collection shape row'])
-    assert.deepEqual(checkCollectionGateShapes(''), ['no catalog shape row', 'no collection shape row'])
-    assert.deepEqual(checkCollectionGateShapes('catalog|v2\ncollection|v1'), ['catalog shape is "v2", expected "v1"'])
-    assert.deepEqual(checkCollectionGateShapes('catalog|v1\ncollection|v2'), ['collection shape is "v2", expected "v1"'])
-    assert.deepEqual(checkCollectionGateShapes('catalog|v1\ncollection|v1\ndecks|v1'), ['unexpected decks shape row'])
-    assert.deepEqual(checkCollectionGateShapes('catalog|v1\ncatalog|v1\ncollection|v1'), ['unexpected shape row "catalog|v1"'])
-    assert.deepEqual(checkCollectionGateShapes('catalog v3'), ['unexpected shape row "catalog v3"'])
-  })
-
-  test('verify probes both transports anonymously and proves the gate is open', () => {
-    const browser = checkBody('anonymous browser collection routes are 401 unauthenticated problems')
-    assert.match(browser, /COLLECTION_BROWSER_PROBES/)
-    assert.match(browser, /collectionProbeRequest\(method\)/)
-    assert.match(browser, /response\.status === 401/)
-    assert.match(browser, /urn:grimoire:problem:unauthenticated/)
-    assert.match(browser, /collectionState/)
-
-    const bearer = checkBody('tokenless public collection routes are 401 errors envelopes with X-Trace-Id')
-    assert.match(bearer, /COLLECTION_PUBLIC_PROBES/)
-    assert.match(bearer, /response\.status === 401/)
-    assert.match(bearer, /body\.errors\?\.detail/)
-    assert.match(bearer, /headers\.get\('x-trace-id'\)/)
-
-    const gate = checkBody('the migrated stack stamps the catalog and collection shape versions the collection gate requires')
-    assert.match(gate, /COLLECTION_GATE_SQL/)
-    assert.match(gate, /checkCollectionGateShapes\(rows\)/)
-    assert.match(gate, /psql\('grimoire', COLLECTION_GATE_SQL\)/)
-
-    assert.match(checkBody('GET /api/openapi'), /paths\.includes\('\/api\/v1\/cards'\) && paths\.includes\('\/api\/v1\/cards\/\{id\}'\)/)
-  })
-})
-
-describe('verify catalog checks', () => {
-  const source = readFileSync(join(repositoryRoot, 'scripts', 'stack', 'stack.mjs'), 'utf8')
-  const verifyStart = source.indexOf('export async function verify(')
-  const verifyBody = source.slice(verifyStart, source.indexOf('\n}\n', verifyStart))
-  const checkBody = (name) => {
-    const start = verifyBody.indexOf(`await check('${name}`)
-    assert.notEqual(start, -1, `verify has no check named ${name}`)
-    return verifyBody.slice(start, verifyBody.indexOf('\n  })\n', start))
-  }
-  const openApi = (name) =>
-    JSON.parse(readFileSync(join(repositoryRoot, 'src', 'backend', 'Grimoire.Server', 'openapi', name), 'utf8'))
-  // Each probe as "GET /template": the probe identifier as {id} and the probe format as {format}.
-  const templates = (probes) =>
-    probes
-      .map(
-        (path) =>
-          `GET ${path
-            .replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?=\/|$)/, '/{id}')
-            .replace(/\/rules-support\/formats\/[a-z]+(?=\/|$)/, '/rules-support/formats/{format}')}`,
-      )
-      .sort()
-  const documented = (document, prefix) =>
-    Object.entries(document.paths)
-      .filter(([path]) => path.startsWith(`${prefix}/`))
-      .flatMap(([path, operations]) => Object.keys(operations).map((method) => `${method.toUpperCase()} ${path}`))
-      .sort()
-
-  test('the probes cover every documented catalog read on both transports', () => {
-    assert.deepEqual(templates(CATALOG_PUBLIC_PROBES), documented(openApi('grimoire-public.json'), '/api/v1/catalog'))
-    assert.deepEqual(templates(CATALOG_BROWSER_PROBES), documented(openApi('grimoire.json'), '/app-api/catalog'))
-    assert.equal(new Set(CATALOG_PUBLIC_PROBES).size, 8)
-    assert.equal(new Set(CATALOG_BROWSER_PROBES).size, 9)
-  })
-
-  test('the probes include the four rules support reads of each transport', () => {
-    for (const [probes, prefix] of [
-      [CATALOG_PUBLIC_PROBES, '/api/v1/catalog/mtg'],
-      [CATALOG_BROWSER_PROBES, '/app-api/catalog/mtg'],
-    ]) {
-      const listed = templates(probes)
-      for (const suffix of [
-        '/cards/{id}/rules-support',
-        '/rules-support/formats',
-        '/rules-support/formats/{format}',
-        '/rules-support/formats/{format}/cards',
-      ]) {
-        assert.ok(listed.includes(`GET ${prefix}${suffix}`), `${prefix}${suffix} is not probed`)
-      }
-    }
-  })
-
-  test('verify probes both catalog transports anonymously from the exported lists', () => {
-    const browser = checkBody('anonymous browser catalog routes are 401 unauthenticated problems')
-    assert.match(browser, /for \(const path of CATALOG_BROWSER_PROBES\)/)
-    assert.match(browser, /response\.status === 401/)
-    assert.match(browser, /urn:grimoire:problem:unauthenticated/)
-    assert.match(browser, /catalogState/)
-
-    const bearer = checkBody('tokenless public catalog routes are 401 errors envelopes')
-    assert.match(bearer, /for \(const path of CATALOG_PUBLIC_PROBES\)/)
-    assert.match(bearer, /response\.status === 401/)
-    assert.match(bearer, /body\.errors\?\.detail/)
-  })
-})
-
-describe('verify analytics checks', () => {
-  const source = readFileSync(join(repositoryRoot, 'scripts', 'stack', 'stack.mjs'), 'utf8')
-  const verifyStart = source.indexOf('export async function verify(')
-  const verifyBody = source.slice(verifyStart, source.indexOf('\n}\n', verifyStart))
-  const checkBody = (name) => {
-    const start = verifyBody.indexOf(`await check('${name}`)
-    assert.notEqual(start, -1, `verify has no check named ${name}`)
-    return verifyBody.slice(start, verifyBody.indexOf('\n  })\n', start))
-  }
-  const backend = join(repositoryRoot, 'src', 'backend', 'Grimoire.Server')
-
-  test('the dashboard probe is the documented dashboard operation', () => {
-    const document = JSON.parse(readFileSync(join(backend, 'openapi', 'grimoire.json'), 'utf8'))
-    const [method, path] = ANALYTICS_DASHBOARD_PROBE
-    assert.equal(method, 'POST')
-    assert.deepEqual(Object.keys(document.paths[path] ?? {}), ['post'])
-    assert.ok(document.paths[path].post.responses['401'], 'the dashboard documents no 401')
-  })
-
-  test('the expected analytics shape is the manifest this build expects', () => {
-    const analytics = JSON.parse(
-      readFileSync(join(backend, 'Features', 'Analytics', 'Internal', 'Persistence', 'AnalyticsShape.v1.json'), 'utf8'),
-    )
-    assert.deepEqual(EXPECTED_ANALYTICS_GATE_SHAPES, { analytics: analytics.version })
-    assert.match(ANALYTICS_GATE_SQL, /FROM grimoire_platform\.shape_versions/)
-    assert.match(ANALYTICS_GATE_SQL, /WHERE shape = 'analytics'/)
-  })
-
-  test('the analytics shape check accepts exactly the analytics v1 row', () => {
-    assert.deepEqual(checkAnalyticsGateShapes('analytics|v1\n'), [])
-    assert.deepEqual(checkAnalyticsGateShapes('analytics|v1\r\n'), [])
-    assert.deepEqual(checkAnalyticsGateShapes(''), ['no analytics shape row'])
-    assert.deepEqual(checkAnalyticsGateShapes('analytics|v2'), ['analytics shape is "v2", expected "v1"'])
-    assert.deepEqual(checkAnalyticsGateShapes('analytics|v1\ncollection|v1'), ['unexpected collection shape row'])
-    assert.deepEqual(checkAnalyticsGateShapes('analytics|v1\nanalytics|v1'), ['unexpected shape row "analytics|v1"'])
-    assert.deepEqual(checkAnalyticsGateShapes('analytics v1'), ['unexpected shape row "analytics v1"'])
-  })
-
-  test('verify probes the dashboard anonymously and proves the analytics gate is open', () => {
-    const dashboard = checkBody('the anonymous analytics dashboard route is a 401 unauthenticated problem')
-    assert.match(dashboard, /ANALYTICS_DASHBOARD_PROBE/)
-    assert.match(dashboard, /fetch\(`\$\{baseUrl\}\$\{path\}`, \{ method \}\)/)
-    assert.match(dashboard, /response\.status === 401/)
-    assert.match(dashboard, /urn:grimoire:problem:unauthenticated/)
-    assert.match(dashboard, /analyticsState/)
-
-    const gate = checkBody('the migrated stack stamps the analytics shape version the analytics gate requires')
-    assert.match(gate, /psql\('grimoire', ANALYTICS_GATE_SQL\)/)
-    assert.match(gate, /checkAnalyticsGateShapes\(rows\)/)
+  test('the shape-row check accepts exactly the expected rows', () => {
+    assert.deepEqual(checkShapeRows('a|v1\nb|v2', { a: 'v1', b: 'v2' }), [])
+    assert.deepEqual(checkShapeRows('a|v1', { a: 'v1', b: 'v2' }), ['no b shape row'])
+    assert.deepEqual(checkShapeRows('a|v1|x', { a: 'v1' }), ['unexpected shape row "a|v1|x"'])
   })
 })
 
