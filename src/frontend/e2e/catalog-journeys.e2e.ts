@@ -288,15 +288,20 @@ test.describe('catalog journeys', () => {
     await expect(page).toHaveURL(/\/catalog\/mtg\/cards$/u)
     await expect(page.getByRole('group', { name: 'Active filters' })).toHaveCount(0)
 
-    // An offered type and a color together: the address, the chips, and one results request
-    // carry both, and every result is a red instant. Clearing returns the browse results.
+    // An offered type and a color together: the address, the chips, and the settled results
+    // request carry both, and every result is a red instant. Clearing returns the browse results.
+    // A slow gap between the two toggles can outlast the filter debounce and fetch the
+    // Instant-only results first, so wait for the response that carries both filters.
     await filters.click()
     await expect(dialog).toBeVisible()
     await dialog.getByRole('searchbox', { name: 'Search card types' }).fill('inst')
-    const beforeTypes = searches.length
     const typed = page.waitForResponse((response) => {
       const url = new URL(response.url())
-      return url.pathname === catalogListPath && url.searchParams.getAll('types[]').length > 0
+      return (
+        url.pathname === catalogListPath &&
+        url.searchParams.getAll('types[]').join() === 'instant' &&
+        url.searchParams.getAll('colors[]').join() === 'R'
+      )
     })
     await dialog.getByRole('checkbox', { name: 'Instant', exact: true }).check()
     await dialog.getByRole('button', { name: 'Red' }).click()
@@ -307,15 +312,24 @@ test.describe('catalog journeys', () => {
     await expect(chips.getByRole('link', { name: 'Remove filter: Instant' })).toBeVisible()
     await expect(chips.getByRole('link', { name: 'Remove filter: Red' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Filters, 2 active' })).toBeVisible()
-    const typedCards = ((await (await typed).json()) as { data: { name: string; type_line: string | null; color_identity: string[] }[] }).data
+    type TypedCard = {
+      name: string
+      type_line: string | null
+      color_identity: string[]
+      card_faces: { type_line: string | null }[]
+    }
+    const typedCards = ((await (await typed).json()) as { data: TypedCard[] }).data
     expect(typedCards.length).toBeGreaterThan(0)
     for (const found of typedCards) {
-      expect(found.type_line ?? '', found.name).toMatch(/\bInstant\b/u)
+      // The type filter matches the concept's full type line, which spans every face; the
+      // summary's own type_line is the front face's, so an adventure or split card can match
+      // through a later face (Bonecrusher Giant // Stomp).
+      const fullTypeLine = [found.type_line, ...found.card_faces.map((face) => face.type_line)].join(' // ')
+      expect(fullTypeLine, found.name).toMatch(/\bInstant\b/u)
       expect(found.color_identity, found.name).toContain('R')
     }
     await expect(results.getByRole('listitem').first().getByRole('link')).toHaveText(typedCards[0]?.name ?? '')
     await expect(catalogStatus(page)).toHaveText(new RegExp(`^Showing ${String(typedCards.length)} cards? on page 1\\.$`, 'u'))
-    await expect.poll(() => searches.length - beforeTypes).toBe(1)
     expect(searches.at(-1)?.searchParams.getAll('types[]')).toEqual(['instant'])
     expect(searches.at(-1)?.searchParams.getAll('colors[]')).toEqual(['R'])
 
