@@ -1,4 +1,4 @@
-Status: drafted 2026-12-03; plan review closed after four rounds (design, Plan Review Evidence). The Repository Owner approves next. No task below has started.
+Status: drafted 2026-12-03; plan review closed after nine rounds (design, Plan Review Evidence). The Repository Owner approves next. No task below has started.
 
 Rules for every slice:
 - Write sets are in design Decision 10 and `write-set.json` (phase `planned`).
@@ -25,19 +25,19 @@ Rules for every slice:
 
 ## 3. Slice B: The Fixture Guard, Longest-First Collections, And The External Sign-In Split
 
-- [ ] 3.1 Merge `main`, then run one gate to take the base's per-assembly totals and collection times (design Decision 10)
+- [ ] 3.1 After slice A has merged, merge `main`, then run three quiet-machine gates to take the base: per-assembly totals, collection times, and the median wall time (design Decision 10 and Goals)
 - [ ] 3.2 Run the bind loop for both orders of design Decision 8 and record the result. Add the start-and-probe guard to `PostgreSqlFixture` (up to three container starts, each retry written to standard error), and bind the published port to `127.0.0.1` through `WithCreateParameterModifier` only if the forward order reproduced
-- [ ] 3.3 Add `tests/Grimoire.Server.IntegrationTests/Harness/LongestFirstCollectionOrderer.cs`, its assembly attribute in `Harness/AssemblyAttributes.cs`, and `CollectionWeights.cs` seeded from task 3.1's report and this proposal's measured reports, with the split seeded at about 220 and 235 (Decision 6)
+- [ ] 3.3 Add `tests/Grimoire.Server.IntegrationTests/Harness/LongestFirstCollectionOrderer.cs`, its assembly attribute in `Harness/AssemblyAttributes.cs`, and `CollectionWeights.cs` covering every integration collection of 10 seconds or more, seeded from gate-shaped runs only (task 3.1's three and this proposal's 13:17 and 14:25 runs), with the split seeded at about 370 and 460 (Decision 6)
 - [ ] 3.4 Add `Accounts/AccountsExternalPostgreSqlTestGroup.cs` and change only the `[Collection]` attribute of `AccountExternalSignInPostgreSqlTests` (Decision 7)
 - [ ] 3.5 Add unit tests for the orderer in `Harness/LongestFirstCollectionOrdererTests.cs`: the key rule for fixture and per-class names; weighted collections first, largest first; unweighted ones after, in ordinal order; the same input order gives the same output
-- [ ] 3.6 Evidence: three quiet-machine gate runs (Decision 12, slice B), each with the base's per-assembly totals plus task 3.5's tests, zero failures, no new skips, and `retries: 0`; record the totals, the lanes, the last three collections to finish, the actual start order, where `operations-postgresql` ran, and any fixture retry. If the gain is under 2 minutes, stop for the owner (design Risks)
+- [ ] 3.6 Evidence: three quiet-machine gate runs (Decision 12, slice B), each with the base's per-assembly totals plus task 3.5's tests, zero failures, no new skips, and `retries: 0`; record the totals, the lanes, the last three collections to finish, the actual start order, where `operations-postgresql` ran, and any fixture retry. Report the median gain against task 3.1's base median; if it is under 30 seconds, stop for the owner (design Risks)
 - [ ] 3.7 Independent implementation review until no material findings remain; record it. Commit the slice
 
 ## 4. Slice C: Gate Scheduling Trims
 
 - [ ] 4.1 Move the four EF pending-model checks from the `dotnet` lane to the `stack` lane, after `test:scripts` and before the image build; update the source-shape tests that pin the lanes
-- [ ] 4.2 Run `dotnet format --verify-no-changes` and `frontend:check` concurrently in the prefix, each with its own log under `.tmp/validate/`, failing the prefix if either fails and naming which; the Release build and `release:prepare` stay after both
-- [ ] 4.3 Run three quiet-machine gate runs on four Playwright workers and three on six; keep six only if all three six-worker runs are shorter and none flakes (Decision 12, slice C). Record the choice
+- [ ] 4.2 Run `dotnet format --verify-no-changes` and `frontend:check` concurrently in the prefix, each with its own log under `.tmp/validate/`, each kept as its own step with its own time in the summary and the record, failing the prefix if either fails and naming which; the Release build and `release:prepare` stay after both
+- [ ] 4.3 Run three quiet-machine gate runs on four Playwright workers and three on six; keep six only if all three six-worker runs are shorter and none flakes (Decision 12, slice C). Record the choice, and report the slice's median gain on the chosen worker count against three runs on the `main` it merged
 - [ ] 4.4 Update the validation section of `docs/development/development.md` for the prefix and the lanes
 - [ ] 4.5 Independent implementation review until no material findings remain; record it. Commit the slice
 
@@ -49,7 +49,7 @@ Rules for every slice:
 
 ## 6. Closeout
 
-- [ ] 6.1 Acceptance: three consecutive quiet-machine gate runs on the merged branch, each classified as normal load, each at most 7m30s, median at or under 7m, with the base's totals plus the orderer's tests, zero failures, and no new skips; `pnpm validate:history` shows them as the baseline with no regression. Record the history lines in the design
+- [ ] 6.1 Acceptance: three consecutive quiet-machine gate runs on `main`, each classified as normal load, with that `main`'s totals, zero failures, and no new skips; `pnpm validate:history` shows no regression. Record the history lines, and slices B and C's measured gains and their sum as the estimated saving, in the design
 - [ ] 6.2 Record CI as not run (nothing is pushed) and list what CI inherits (the collection order and the Playwright JSON report)
 - [ ] 6.3 Independent implementation and evidence review of the whole change until no material findings remain; record it
 - [ ] 6.4 Archive with normal spec sync after strict validation; commit the archive move and the main-spec change together

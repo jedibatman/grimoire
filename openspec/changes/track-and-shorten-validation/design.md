@@ -1,4 +1,4 @@
-TL;DR: `pnpm validate` took 9m36s on a quiet machine on 2026-12-03. The .NET lane set that length at 8m51s, and for its last three and a half minutes the machine was mostly idle while one to three long xUnit collections finished, because xUnit v3 starts collections in random order. This change first makes the gate remember its timings (a local JSONL history, a `pnpm validate:history` report, and a one-line warning on regressions). It then starts the longest collections first, splits the longest one, and trims the gate's scheduling. Cloning a migrated template database and cheaper per-test web hosts are the next big levers; the measurements are recorded here and the work is deferred.
+TL;DR: `pnpm validate` took 9m36s on a quiet machine on 2026-12-03, and the .NET lane set that length at 8m51s. A trial of the fix that looked best on paper, starting the longest xUnit collections first and splitting the longest, saved only about 45 seconds in a gate: starting the heavy collections together made each one slower, so the integration tests are limited by their total work, not their order. This change makes the gate remember its timings (a local JSONL history, a `pnpm validate:history` report, and a one-line warning on regressions), fixes a fixture flake that failed a collection in 2 of 6 runs of the integration assembly, and takes the cheap scheduling gains: about a minute, from 9m36s to about 8m30s on today's base. Getting to about 7 minutes needs less work per test: cloning a migrated template database (`migrate` is about a quarter of integration-test time) and cheaper per-test web hosts (about another quarter). The measurements are recorded here; that work is a follow-up change.
 
 ## Context
 
@@ -61,6 +61,17 @@ The integration tests ran alone with measurement-only timers, never committed, a
 
 The run also hit a new flake: `PostgreSqlFixture.InitializeAsync` failed for the `DeckReportServiceTests` collection with `Received unknown response H for SSLRequest`, so that collection's 16 tests failed. The fixture's connection reached an HTTP server instead of PostgreSQL (Decision 8).
 
+### Orderer Trials
+
+A measurement-only orderer, never committed, started collections by a 57-entry weight table taken from the 13:27 run, with `AccountExternalSignInPostgreSqlTests` in its own collection. It ran twice, then was reverted.
+
+| Run (UTC) | Load at start | Result | Against random order |
+| --- | --- | --- | --- |
+| 14:16, integration only | 6.34 | 6m23s, 0 failures | 6m49s with default settings (7m04s and 7m06s with the thread settings below) |
+| 14:25, the three lanes together, as in the gate | 2.92 | `dotnet` lane 8m07s (integration 8m03s, rules 2m24s, server 10s), `frontend` 4m30s, `stack` 2m44s, 0 failures | `dotnet` lane 8m51s, integration 8m47s |
+
+In the gate the order saved about 45 seconds, not 150. Starting the heavy collections together made each slower: the collections' times summed to 6,512s against 5,252s, `accounts-postgresql` still took 462s after the split, `accounts-external-postgresql` took 371s against 222s inside the old collection, and `operations-postgresql` took 350s against 212s. With 14 slots the assembly cannot end before the sum over 14, 465s, and it ended at 482s. In the integration-only trial the tail was per-class collections the table had weighted from one run, such as `PlaytestWalkAzoriusTests`, weighted 8s, which took 87s and started at 295s. So the integration tests are throughput-bound: the order can win tens of seconds, and the minutes are in the work each test does (Decision 11).
+
 ### More Threads Do Not Help
 
 Two more integration-only runs, without the timers, tested whether the assembly is short of threads:
@@ -86,7 +97,7 @@ Replaying measured collection times on 14 slots. The in-gate column uses the who
 | Longest first | 458s, set by `accounts-postgresql` | 365s |
 | Longest first, with `AccountExternalSignInPostgreSqlTests` in its own collection | 375s; the sum divided by 14 is also 375s | 271s, set by `DeckTransportContractTests`; also the sum over 14 |
 
-In the gate, the split and the order together would take the assembly from 527s to about 375s, about 150 seconds. The simulation assumes each collection keeps its measured length when it moves; slice B's evidence measures the real effect.
+In the gate, the split and the order together would take the assembly from 527s to about 375s, about 150 seconds, if each collection kept its measured length when it moved. The trials below show that it does not.
 
 ### Playwright Alone (13:35 UTC)
 
@@ -113,7 +124,7 @@ From the lane results other worktrees left behind (`.tmp/validate/*.json`; prefi
 
 | Flake | Where | Seen | Diagnosis |
 | --- | --- | --- | --- |
-| Fixture connects to an HTTP server: `Received unknown response H for SSLRequest` | `PostgreSqlFixture.InitializeAsync` | both of this proposal's integration-only runs (13:27: `DeckReportServiceTests`, 16 tests; 13:53: the deck-import collection's three classes, 65 tests); not in the whole-gate run | Harness: a port collision between Docker Desktop's published port and a test HTTP server (Decision 8) |
+| Fixture connects to an HTTP server: `Received unknown response H for SSLRequest` | `PostgreSqlFixture.InitializeAsync` | 2 of this proposal's 6 runs of the integration assembly (13:27: `DeckReportServiceTests`, 16 tests; 13:53: the deck-import collection's three classes, 65 tests); not in the two gate-shaped runs | Harness: a port collision between Docker Desktop's published port and a test HTTP server (Decision 8) |
 | `accessibility-matrix.e2e.ts:904` teardown timeout | the administrator rows, some under the `admin-jobs` lock | recent gates, per the orchestrator | Harness until shown otherwise; needs the failing log (Decision 8) |
 | `JobRecoveryPostgreSqlTests.Case19…` and `Case20…` worker check-in timeout | `operations-postgresql` | recent gates; Case19 again in this proposal's `--max-threads 2x` run | Real-clock waits under load (Decision 8) |
 | `JobLifecyclePostgreSqlTests.Case17RetryReplacesThePendingBackoffTriggerAndRunsOnce` (`executing`, expected `available`) | `operations-postgresql` | once, `index-rules-tests-by-number` | Real-clock race; passed 3 of 3 alone |
@@ -127,7 +138,7 @@ From the lane results other worktrees left behind (`.tmp/validate/*.json`; prefi
 **Goals:**
 
 - Every run leaves a timing record. Anyone can see a slowdown from a command, without a measuring pass, and the gate itself says when a run was slow.
-- Cut the gate's quiet-machine wall time from 9m36s to about 7 minutes (acceptance gate: at most 7m30s), with no loss of coverage.
+- Cut the gate's quiet-machine wall time by about a minute, from 9m36s to about 8m30s on today's base, with no loss of coverage. Each speed slice reports its measured gain against its own merge base: the median of its three gate runs against the median of three on the `main` it merged, with no failures and no lost tests. The sum of those gains is reported as this change's estimated saving; it is not a gate, because `main` keeps adding tests between slices. Acceptance on `main` is simple: no failures, no lost tests, and no regression against the run history. Leave a measured path to about 7 minutes (Decision 11).
 - Remove the flakes whose cause is the harness.
 
 **Non-Goals:**
@@ -147,7 +158,7 @@ Every `pnpm validate` that starts its first step appends one JSON line to the hi
 - **When.** In `validate()`'s `finally` block, after the summary, while the run still holds the lock, so two runs never append at once. `outcome` is `passed` only when a flag set as the `try` block's last statement is set. Writing is one `appendFileSync` of one line. Any failure to read reports or write the line prints one note and never changes the gate's exit code.
 - **Interrupted runs.** While the gate runs, `validate()` handles SIGINT and SIGTERM: it synchronously appends a record with outcome `interrupted`, built from the prefix results so far and whatever lane JSON files exist, removes its handlers, and re-raises the signal with `process.kill(process.pid, signal)`. It does not release the lock and does not call `process.exit`, so the process ends as it does today: the `exit` hook that terminates lanes does not run, lanes that are still alive stay registered under the lock, and the existing stale-lock reclaim frees it once every registered process has ended. A `recorded` flag, checked by both this handler and the `finally` block, keeps a run to one record, and the `finally` block removes the handlers. A step or lane that ended by SIGINT or SIGTERM also makes the outcome `interrupted`, since Ctrl-C reaches the whole process group and a blocked `spawnSync` step can fail before the handler runs: `run()` puts the child's signal on the error it throws, `timedStep` and `runLane` store that `signal` in their result entries, and the `finally` block derives `interrupted` from them. A step or lane killed by SIGKILL stays `failed`.
 - **Testable without a gate.** The handler lives in `validate-history.mjs` as `installInterruptRecorder({ historyFile, buildRecord })`, returning a function that removes it. `validate()` only calls it. The script test runs a small child Node process, never `validate()`, that takes a validate lock in a scratch `GRIMOIRE_VALIDATE_LOCK_DIR`, installs the recorder with a scratch history file, keeps its event loop alive with a timer, and signals itself. It passes `env: {}` to `acquireValidateLock`, so the live gate's `GRIMOIRE_VALIDATE_LOCK_TOKEN` can never make it re-enter the real lock; the test then checks one `interrupted` record, a signal exit, and a lock directory that still exists. Nothing in the test touches `.tmp/validate`, `.tmp/e2e`, Docker, or the default history, because `test:scripts` runs inside a live gate's `stack` lane.
-- **Size.** When the file passes 1,000 lines, the writer writes the newest 500 to a temporary file in the same directory and renames it over the history, so a crash mid-trim never loses the file. A passing run's record is about 10 KB (60 collections at about 130 bytes, plus steps and Playwright's lists); a run with many failures can reach about 40 KB. The file stays near 10 MB, which the warning reads once per run.
+- **Size.** When the file passes 1,000 lines, the writer writes the newest 500 to a temporary file in the same directory and renames it over the history, so a crash mid-trim never loses the file. A passing run's record is about 10 KB (about 80 collections at about 130 bytes, plus steps and Playwright's lists); a run with many failures can reach about 40 KB. The file stays near 10 MB, which the warning reads once per run.
 - **Record, schema 1.**
 
   | Field | Content |
@@ -163,7 +174,7 @@ Every `pnpm validate` that starts its first step appends one JSON line to the hi
   | `totalSeconds` | the gate's wall time |
   | `steps` | every step: lane (`prefix`, `dotnet`, `frontend`, `stack`), label, outcome, seconds |
   | `lanes` | each lane's outcome and seconds |
-  | `dotnetTests` | each assembly's total, passed, failed, skipped, not-run, and seconds; the 40 slowest collections of the integration assembly and the 10 slowest of each other assembly, with name (Decision 6's key), test count, seconds, and start and end in seconds from the assembly's start (the earliest `start-rtf` and latest `finish-rtf` of its tests); the integration assembly's last three collections to finish; up to 20 failed tests per assembly, each with its name and the first line of its message, cut to 200 characters; `null` when no report was written |
+  | `dotnetTests` | each assembly's total, passed, failed, skipped, not-run, and seconds; every collection of the integration assembly that took 10 seconds or more (54 to 58 in the measured runs) and the 10 slowest of each other assembly, with name (Decision 6's key), test count, seconds, and start and end in seconds from the assembly's start (the earliest `start-rtf` and latest `finish-rtf` of its tests); the integration assembly's last three collections to finish; up to 20 failed tests per assembly, each with its name and the first line of its message, cut to 200 characters; `null` when no report was written |
   | `playwright` | expected, unexpected, flaky, and skipped counts; total retries; the 10 slowest spec files with summed seconds; the 10 slowest tests with project and seconds; up to 20 failed tests with file, line, title, and the first line of the error, cut to 200 characters; the titles of flaky and retried tests; `null` when no report was written |
 
   Step labels are those the summary already prints, so a record and a console log read alike. A record never holds a test's output beyond those first lines, an environment variable, or a path outside the repository: absolute paths in messages are cut to repository-relative form or removed.
@@ -209,7 +220,7 @@ It never changes the exit code.
 
 `tests/Grimoire.Server.IntegrationTests/Harness/LongestFirstCollectionOrderer.cs` implements `ITestCollectionOrderer`, and the assembly attribute in `Harness/AssemblyAttributes.cs` selects it. Its tests are in `Harness/LongestFirstCollectionOrdererTests.cs`. It orders by a weight in seconds from `CollectionWeights.cs` beside it, largest first. The key is the collection's display name with the per-class form `Test collection for <fully qualified class name> (id: <hash>)` cut to the fully qualified class name, the same rule `summarizeXunitReports` in `stack.mjs` applies, so a fixture collection's key is its name (`accounts-postgresql`) and a per-class collection's is, for example, `Grimoire.Server.IntegrationTests.Decks.DeckTransportContractTests`. The history records the same key, `--collection-weights` prints it, and both the script tests and the orderer's test cover the rule. A collection without a weight comes after every weighted one, in ordinal order of its display name, so the order is stable from run to run.
 
-- **The weights** are seconds, rounded to 5, for the integration assembly's 25 slowest collections. `pnpm validate:history --collection-weights` prints them as the median over the baseline runs (Decision 2); with fewer than 3 baseline runs it prints the latest passing record's times and says so in a header line. The first table cannot come from the history, since slice A leaves only two records: slice B seeds it from this proposal's measured reports (the whole-gate run and the integration-only runs), re-measured after merging `main`, and seeds the split as about 220 for `accounts-external-postgresql` and about 235 for what stays in `accounts-postgresql`. Without a seed the new collection would start last and become the tail. A stale weight only costs time; it never changes which tests run or what they assert. The validate summary's slowest-collection list shows when the table has drifted.
+- **The weights** are seconds, rounded to 5, for every integration collection whose time is 10 seconds or more. The orderer trial showed why all of them: a per-class collection left unweighted, or weighted from one run, starts late and becomes the tail, because collection times swing with what runs beside them (`PlaytestWalkAzoriusTests` took 8s and 11s in integration-only runs, and 90s and 87s in the gate and the gate-shaped trial). `pnpm validate:history --collection-weights` prints them as the median over the baseline runs (Decision 2); with fewer than 3 baseline runs it prints the latest passing record's times and says so in a header line. The first table cannot come from the history, since slice A leaves only two records: slice B seeds it from gate-shaped runs only, since integration-only runs understate gate times: the median of task 3.1's three base runs and this proposal's 13:17 and 14:25 runs. The split's two collections take their 14:25 times, about 370 for `accounts-external-postgresql` and 460 for `accounts-postgresql`, until the history has three runs of them. Without a seed the new collection would start last and become the tail. A stale weight only costs time; it never changes which tests run or what they assert. The validate summary's slowest-collection list shows when the table has drifted.
 - **What the orderer controls.** xUnit queues each collection in the orderer's order, and each waits for one of the `maxParallelThreads` slots, so the start order follows the table only roughly. Slice B's evidence records the actual start order from the record's start offsets. No collection in the repository sets `DisableParallelization`; one that did would run after every parallel collection whatever the order.
 - **Why a table, not a rule.** The orderer receives only collections, not their test counts, and a collection's length depends on its tests' setup, not on how many there are. `DeckTransportContractTests` has no fixture yet runs for three to four minutes.
 - **Real-clock collections.** Starting `operations-postgresql` first puts its real-clock tests in the most loaded minutes. The evidence runs in Decision 12 watch for its known flakes. If they fail more often, its weight drops so it starts after the CPU peak, and the evidence records that.
@@ -224,7 +235,7 @@ That leaves the two parts at 89s and about 130s alone, and 200s and 165s in the 
 
 ### 8. Flakes
 
-- **The fixture that reached an HTTP server.** This one comes first, in slice B, because it failed a collection in both integration-only runs and slices B and C each need three runs with zero failures. Docker Desktop publishes a container's port on the wildcard address, and it picks that port inside its VM without seeing the Mac's listeners. On macOS a socket with `SO_REUSEADDR`, which .NET sets on Unix, may bind `127.0.0.1:p` while a wildcard listener holds `p`, and loopback connections then reach the more specific socket. That can happen in either order: a test server bound to `127.0.0.1:0` is handed a port Docker already publishes, or Docker publishes a port that an HTTP listener on `127.0.0.1` already holds (another worktree's dev server, or this suite's child web processes, such as `Operations/WorkerProcessTests.cs`, which picks a port, frees it, and hands it to a child).
+- **The fixture that reached an HTTP server.** This one comes first, in slice B, because it failed a collection in 2 of 6 runs of the integration assembly and slices B and C each need three runs with zero failures. Docker Desktop publishes a container's port on the wildcard address, and it picks that port inside its VM without seeing the Mac's listeners. On macOS a socket with `SO_REUSEADDR`, which .NET sets on Unix, may bind `127.0.0.1:p` while a wildcard listener holds `p`, and loopback connections then reach the more specific socket. That can happen in either order: a test server bound to `127.0.0.1:0` is handed a port Docker already publishes, or Docker publishes a port that an HTTP listener on `127.0.0.1` already holds (another worktree's dev server, or this suite's child web processes, such as `Operations/WorkerProcessTests.cs`, which picks a port, frees it, and hands it to a child).
   - **Reproduce both orders** with a small bind loop, and record which reproduces.
   - **Guard the fixture, whatever the repro shows.** `PostgreSqlFixture` builds its container from a builder method into a replaceable field instead of the `readonly` inline one. After the container starts, it opens one Npgsql connection with a 5-second timeout. On any exception from the start or that probe, it disposes the container and builds and starts a new one, up to three attempts, then fails with the last error. Each retry writes one line to standard error, which lands in the `dotnet` lane's log, naming the collection, the attempt, and the error's first line. This changes only how the fixture reaches its disposable database. The probe catches a misroute present at start, which is the reverse order; a misroute that begins mid-collection is covered only by the loopback bind below.
   - **Bind to loopback only if the forward order reproduces.** Testcontainers 4.16.0's `WithPortBinding` overloads take no host address, so the fixture would set `HostConfig.PortBindings["5432/tcp"]` with `HostIP = "127.0.0.1"` through `WithCreateParameterModifier`. In the reverse order that would only turn a misroute into a "port not available" start failure, which the guard's retry handles.
@@ -241,12 +252,12 @@ Savings are on the quiet-machine gate of 9m36s. The `dotnet` lane sets the gate'
 | Rank | Option | Expected saving | Risk | In this change |
 | --- | --- | --- | --- | --- |
 | 1 | Timing history, report, and warning (Decisions 1–5) | None directly; it keeps the next creep visible and measures everything below | Low: a local file and a reader | Yes, slice A, first |
-| 2 | Longest-first order plus the external sign-in split (Decisions 6 and 7) | About 150s off the `dotnet` lane in the gate (527s to about 375s, Scheduling Simulation), taking the gate to about 7m05s; the evidence in Decision 12 replaces this estimate | Low: scheduling only; real-clock tests start in the busiest minutes | Yes, slice B |
+| 2 | Longest-first order plus the external sign-in split (Decisions 6 and 7) | About 45s off the `dotnet` lane, measured in one gate trial (Orderer Trials); a full weight table may add a little. The simulation's 150s does not hold, because the collections slow each other | Low: scheduling only; real-clock tests start in the busiest minutes | Yes, slice B |
 | 3 | Move the EF checks to the `stack` lane | 4s off the critical path | Low | Yes, slice C |
 | 4 | Run `dotnet format` beside `frontend:check` in the prefix | About 18s | Low: neither reads the other's output | Yes, slice C |
 | 5 | Playwright on 6 workers | 45s alone (194s to 149s); in the gate only if the `frontend` lane sets the length | Medium: more load during the CPU peak | Yes, slice C, only if Decision 12's runs show the gain and no flake |
 | 6 | Fix the harness flakes (Decision 8) | A rerun avoided is about 10 minutes | Low | Yes: the fixture flake in slice B, the rest in slice D |
-| 7 | Clone a migrated template database instead of `migrate` per test | `migrate` is 905 of 3,790 collection-seconds (24%); a clone would save up to about 0.6s of each 0.79s call, about 700 collection-seconds (18%) | High: needs proof that a clone equals a fresh `migrate` (schema, grants, marker, credentials) and stable roles across resets | No: deferred (Decision 11) |
+| 7 | Clone a migrated template database instead of `migrate` per test (the largest lever left: the work, not the order, sets the assembly's length) | `migrate` is 905 of 3,790 collection-seconds (24%); a clone would save up to about 0.6s of each 0.79s call, about 700 collection-seconds (18%) | High: needs proof that a clone equals a fresh `migrate` (schema, grants, marker, credentials) and stable roles across resets | No: deferred (Decision 11) |
 | 8 | Cheaper per-test web hosts | Host creation is 987 of 3,790 collection-seconds; 0.16s alone against 0.78s in the suite, so contention, not the host's own work, dominates | Medium: needs profiling first | No: deferred (Decision 11) |
 | 9 | Shorten `ReadinessAnswersWithinTheCapForAnUnroutableCatalogHost` (123s, mostly waiting for an unroutable connection's 60-second timeout) | Nothing until the assembly falls near 2 minutes | Low, but it edits a test's input | No: deferred |
 | 10 | Speed up `test:scripts` (70s, three `staple-coverage` tests at about 22s each) | Nothing: the `stack` lane is not on the critical path | Low | No |
@@ -274,9 +285,9 @@ All gate runs hold the validate-profile lock and start at a 1-minute load under 
 
 - **Slice A.** `pnpm run test:scripts` passes, including the new tests: record round trip; a failed write, through an injected writer that throws, that does not change the exit code; an interrupted record; a step or lane result with `signal: 'SIGINT'` that yields `interrupted` and one with `SIGKILL` that yields `failed`; collection keys and start and end offsets; failed-test entries with paths removed; flaky detection across two records of one clean commit; normal-load classification at the boundary; baseline with fewer than 3, exactly 3, and more than 10 records; a regression at 1.25× and +20s and none below either; a loaded run not compared; trimming at 1,000 lines; a malformed line skipped; Playwright report parsing with flaky and retried tests; and the `--collection-weights` output. Two gate runs append two records. The second prints no warning, and `pnpm validate:history` shows both.
 - **Slice B.** The bind-loop result for both orders. Then three gate runs. Each has the base's per-assembly totals plus the orderer's own new tests in the integration assembly (the only count change, named in the evidence), zero failures, no new skips, and `retries: 0`. Record each run's total, the `dotnet` lane, the integration assembly, its last three collections to finish, the actual start order of the ten heaviest collections, where `operations-postgresql` ran, and any fixture retry the guard logged.
-- **Slice C.** Three gate runs, with the same totals rule. Playwright stays on four workers unless six workers shorten the gate in all three runs with no flake; record the choice.
+- **Slice C.** Three gate runs, each with the totals of the `main` it merged (from the history) and no test lost; report its median gain against three runs on the `main` it merged (from the history where it has them). Playwright stays on four workers unless six workers shorten the gate in all three runs with no flake; record the choice.
 - **Slice D.** Each confirmed harness fix: the reproduction before, then three gate runs with no recurrence. The fixture flake's evidence belongs to slice B. Each handed-off flake: the diagnosis, recorded in the design and in a note to the orchestrator.
-- **Acceptance.** After slice D, three consecutive quiet-machine gate runs on the merged branch, each classified as normal load by Decision 2 (a run that starts above the line after the 4-minute cap does not count and is repeated), each take at most 7m30s, with a median at or under 7m, the base's totals plus the orderer's tests, zero failures, and no new skips. `pnpm validate:history` shows those runs as the baseline and no regression.
+- **Acceptance.** After slice D, three consecutive quiet-machine gate runs on `main`, each classified as normal load by Decision 2 (a run that starts above the line after the 4-minute cap does not count and is repeated), pass with the totals of the `main` they run on, zero failures, and no new skips. `pnpm validate:history` shows no regression in them. The design records slices B and C's measured gains and their sum as the estimated saving.
 - **CI.** CI is not run: nothing is pushed. Its jobs get the new collection order and the Playwright JSON report, and nothing else.
 
 ## Risks / Trade-offs
@@ -286,7 +297,8 @@ All gate runs hold the validate-profile lock and start at a 1-minute load under 
 - **[A shared history file grows or is corrupted]** → Trimmed at 1,000 lines, written only under the lock, and malformed lines are skipped and counted.
 - **[Load at start misclassifies a run]** → The report shows every run's load, `--json` exposes the record, and only regressions in normal-load runs warn.
 - **[`stack.test.mjs` is owned by another building change]** → Slices A and C wait for that change to narrow its claim (Decision 10).
-- **[The 7m30s target misses]** → The estimate leaves little room: about 7m05s after slice B and about 6m45s after slice C, against a 7m median. Slice B's evidence comes first. If it shows less than a 2-minute gain, the plan stops for the owner before slice C, with the history as evidence.
+- **[The minute does not materialise]** → The estimate is about 45s from slice B (one trial against one run) and about 22s from slice C (EF checks 4s, format beside `frontend:check` 18s). If slice B's measured gain is under 30 seconds, the plan reports to the owner before slice C, with the history as evidence. The saving is reported, not gated; the history keeps the next creep visible either way.
+- **[This change stops short of 7 minutes]** → By design: the trials show the remaining minutes are in per-test work. The history this change adds measures that follow-up change.
 - **[The fixture guard hides a real fault]** → It retries only a failed start, or a probe that does not answer as PostgreSQL within 5 seconds, at most three starts in all, logs each retry, and the evidence records them.
 
 ## Migration Plan
@@ -295,7 +307,7 @@ None. Developers run `pnpm validate` as before. The history file appears after t
 
 ## Open Decisions
 
-None that block the plan. Owner choices are in the proposal's message to the orchestrator: whether to run slice B before or beside slice A, and whether to schedule the deferred template-clone change next.
+None that block the plan. Owner choices are in the message to the orchestrator: whether to accept about a minute off (about 8m30s) as this change's target and schedule the template-clone change next (recommended), or widen this change to include it; and whether to run slice B before or beside slice A.
 
 ## Plan Review Evidence
 
@@ -373,3 +385,57 @@ One independent general-purpose reviewer checked the round 3 changes against `sc
 | 3 | Minor | The child inherits the live gate's lock token | The child passes `env: {}` to `acquireValidateLock` |
 | 4 | Minor | "At most three times" reads as four starts | "At most three starts in all" |
 | 5 | Minor | No test for a signalled step | Slice A tests SIGINT yielding `interrupted` and SIGKILL yielding `failed` |
+
+### Round 5 (2026-12-03): After The Orderer Trials
+
+The orderer trials (Measured Baseline) cut slice B's expected saving from about 150s to about 45s, so the targets, the stop rule, and the weight source were revised and reviewed again. One independent general-purpose reviewer checked the new numbers against the raw run data and confirmed all of them: the 45s, the summed 5,252s and 6,512s, the per-collection times, the 465s floor, and the flake frequency. It also confirmed that no old 7-minute or 150-second claim remains current.
+
+| # | Severity | Finding | Incorporated change |
+| --- | --- | --- | --- |
+| 1 | Material | The 8m30s median bar equals the point estimate, rests on one run against one run, and a 30-second stop rule lets slice B pass and the change then fail acceptance | Acceptance is relative to a base of three gates on the merged base (task 3.1): median at least 60s below the base median, no run slower than it. The stop rule is a slice B gain under 40s, since slice C adds at most about 20s. Goals, Decision 12, Risks, tasks 3.6 and 6.1, and the proposal agree |
+| 2 | Minor | The flake frequency was worded three ways | "2 of 6 runs of the integration assembly (2 of the 4 integration-only runs)" |
+| 3 | Minor | The trial table compared against runs with non-default thread settings | The default-settings comparison is 6m49s; the others are labelled |
+| 4 | Minor | The Azorius example was misworded; integration-only runs understate gate times | Corrected; weights are seeded from gate-shaped runs only |
+| 5 | Minor | The split's seed weights were stale | Seeded at about 370 and 460, from the 14:25 trial |
+| 6 | Minor | Status lines still said four rounds | Updated |
+
+### Round 6 (2026-12-03)
+
+One independent general-purpose reviewer checked the round 5 changes. Confirmed: the TL;DR, the Orderer Trials, Decision 6's seeds and task 3.3, Decision 9, the Risks stop rule and task 3.6, and Open Decisions agree, and the spec delta holds no figures.
+
+| # | Severity | Finding | Incorporated change |
+| --- | --- | --- | --- |
+| 1 | Material | Acceptance compares against task 3.1's base, but slices merge to `main` one by one, so tests that land meanwhile break the totals rule and skew the comparison | Acceptance runs on a closeout branch cut from task 3.1's base commit with slices A to D applied (Goals, Decision 12, task 6.1, proposal) |
+| 2 | Minor | A 40-second stop line leaves a 2-second margin, and a failed acceptance had no next step | Risks says a 40 to 45 second gain goes ahead knowing the margin; a failed acceptance stops for the owner (task 6.1) |
+| 3 | Minor | Slice C's saving was stated as 25 and 20 seconds | About 22 seconds in both places |
+| 4 | Minor | Status lines claimed review closed before round 6 was recorded | Set after the closing round |
+
+### Round 7 (2026-12-03)
+
+One independent general-purpose reviewer checked the round 6 changes. Confirmed: Goals, Decision 12, Risks, tasks 3.6 and 6.1, and the proposal agree on the arithmetic (40s plus 22s reaches 60s), and the spec delta holds no figures.
+
+| # | Severity | Finding | Incorporated change |
+| --- | --- | --- | --- |
+| 1 | Material | The closeout branch cannot be built as written: slice A is already in the base, later slices bring newer `main` with them, and their patches may not apply to an old base | The closeout branch is dropped. Acceptance adds slice B's gain against its own base and slice C's critical-path gain read from its step times; the final runs on `main` prove only no failures, no lost tests, and no regression |
+| 2 | Minor | A closeout branch had no defined status | Moot: there is no closeout branch |
+| 3 | Minor | Slice C's runs could not meet the base's totals once `main` moved | Slices C and D, and the final runs, use the totals of the `main` they merged |
+| 4 | Minor | Building slice B beside A changes what task 3.1's base holds | Task 3.1 runs after slice A has merged |
+
+### Round 8 (2026-12-03)
+
+One independent general-purpose reviewer checked the round 7 changes. Confirmed: no closeout-branch reference remains outside these tables, and the Risks stop rule and failed-acceptance sentence match tasks 3.6 and 6.1.
+
+| # | Severity | Finding | Incorporated change |
+| --- | --- | --- | --- |
+| 1 | Material | Slice C's gain had no formula; crediting all of `format`'s time overcounts, since running beside `frontend:check` saves only the overlap and both slow down together | Goals defines it: median of `format` plus `frontend:check` in task 3.6's runs, minus the median of the longer of the two in slice C's runs, plus the median EF-check time in task 3.6's `dotnet` lanes; Decision 12 and task 6.1 point to it |
+| 2 | Minor | Task 4.2 did not keep the two steps as separate entries | Task 4.2 keeps each as its own step and time |
+| 3 | Minor | "Its three runs" was ambiguous among task 4.3's six | Task 4.3 records the step times of the three runs on the chosen worker count |
+| 4 | Minor | The proposal said both gains are measured against a base; status lines were stale | Proposal reworded; status lines set at closeout |
+
+### Round 9 (2026-12-03): Closeout
+
+One independent general-purpose reviewer checked the round 8 formula. It found one material and three minor problems, all in the cross-slice formula: it compared runs on two different merged bases, the tasks recorded the wrong inputs, the EF median could be read two ways, and the step names did not match the recorded labels.
+
+The orchestrator then directed, on 2026-12-03, that the acceptance proof be simplified rather than tightened further, since rounds 5 to 8 had each fixed the same cross-slice arithmetic and opened a new gap. The plan now has each speed slice report its median gain against three runs on its own merge base, with no failures and no lost tests. It reports the sum of those gains as an estimated saving, not a gate. Acceptance on `main` is no failures, no lost tests, and no regression against the run history (Goals, Decision 12, Risks, tasks 3.6, 4.3, and 6.1, and the proposal). With the formula removed, all four round 9 findings no longer apply. The simplified rule cannot let a lost test or a regression through: per-slice and final runs check totals, failures, and skips, and `validate:history` checks regressions.
+
+**No material finding remains. Plan review is closed.**
