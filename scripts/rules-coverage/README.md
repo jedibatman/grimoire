@@ -20,7 +20,7 @@ All data lives in `data/`. Every file the tool writes is in sorted-key form with
 | `staple-coverage.json` | Output: the staple ranking (the greedy steps, two sensitivity runs, the curve, demand) | `rank` |
 | `deck-milestones.json` | Output: each deck's absent closure and points, the staple order, and the deck-first order | `deck` |
 
-The data holds Oracle IDs, card names, capability IDs and definitions, rule numbers, mapping notes, and digests. It holds no Oracle text and no Comprehensive Rules text (decision record 0002).
+The data holds Oracle IDs, card names, capability IDs and definitions, rule numbers, mapping notes, and digests. It holds no Oracle text and no Comprehensive Rules text: no rule bodies or examples ([decision record 0006](../../docs/decisions/0006-local-rule-text-in-the-app.md)).
 
 ## Modes
 

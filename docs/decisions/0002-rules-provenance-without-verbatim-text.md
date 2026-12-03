@@ -1,9 +1,11 @@
 # 0002. Rules Provenance Without Verbatim Text
 
-- Status: Accepted
-- Current state: Current
+- Status: Superseded
+- Current state: Superseded
 - Date: 2026-06-01
 - Current since: 2026-11-25
+- Superseded since: 2026-12-03
+- Superseded by: [0006. Local Rule Text In The App](0006-local-rule-text-in-the-app.md)
 - Related: [Versioned Rules And Banlist Provenance Without Verbatim Redistribution](../../openspec/specs/mtg-rules-capabilities/spec.md#requirement-versioned-rules-and-banlist-provenance-without-verbatim-redistribution), [migrate-commander-playtesting archive](../../openspec/changes/archive/2026-11-25-migrate-commander-playtesting/design.md)
 
 ## Context
@@ -26,4 +28,3 @@ Grimoire keeps provenance and structure, never the rules text itself:
 - Banlist provenance records the format, source, version, effective date when supplied, an opaque ingestion fingerprint, completion state, and entry and unresolved counts, and keeps each entry's resolution outcome separate.
 - The [versioned provenance requirement](../../openspec/specs/mtg-rules-capabilities/spec.md#requirement-versioned-rules-and-banlist-provenance-without-verbatim-redistribution) defines this behavior. Any rules implementation is bound by the same requirement.
 - The rules library parses ruleset structure (`src/backend/Grimoire.GameRules/Provenance`). The `rules-ingest` and `banlist-ingest` commands persist rules and banlist provenance as the linked requirement defines.
-- [Decision record 0006](0006-local-rule-text-in-the-app.md), accepted on 2026-12-01, will supersede this record when the `add-mechanic-glossary` change lands. Until then this record describes what the application does.

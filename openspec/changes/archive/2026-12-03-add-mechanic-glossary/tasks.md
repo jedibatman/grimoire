@@ -138,13 +138,13 @@ Run on 2026-12-02 before task 1.4, at the orchestrator's request, so the owner a
 
 ## 9. Archive
 
-- [ ] 9.1 Rebase on the current main specs. If any of the six touched main specs changed since approval, reconcile the delta, then rerun strict validation and `pnpm run check:openspec`
-- [ ] 9.2 Rehearse the archive in a throwaway worktree
-- [ ] 9.3 Archive with normal spec sync. In the same commit:
+- [x] 9.1 Rebase on the current main specs. If any of the six touched main specs changed since approval, reconcile the delta, then rerun strict validation and `pnpm run check:openspec`
+- [x] 9.2 Rehearse the archive in a throwaway worktree
+- [x] 9.3 Archive with normal spec sync. In the same commit:
   - update decision records 0002 and 0006 and the decision index as design Decision 1 states;
   - change `scripts/rules-coverage/README.md`'s citation of 0002 to 0006, saying the data holds no rule bodies or examples;
   - rerun the governance and documentation checks;
   - commit the archive move, the main-spec changes, and the record updates together.
-- [ ] 9.4 Tell the owner the two post-merge steps for the `grimoire-app` project:
+- [x] 9.4 Tell the owner the two post-merge steps for the `grimoire-app` project:
   - run `migrate`;
   - run `pnpm rules:ingest --file <name> --rules-version <version> --effective-date <date>` on the hand-downloaded rules file, repeating the version and date given at the first ingest. Playtest sessions started afterwards record a new snapshot digest.
