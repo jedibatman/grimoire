@@ -1257,8 +1257,9 @@ for (const scheme of schemes) {
 // | Analytics denial redirect           | available | stored (member)    | `/analytics` as a free member: `/cards`, announced       |
 //
 // The premium fixture users sign in once per project through their own stored sessions and never
-// change their collections: each one's latest snapshot is dated the day the stack started, so a
-// dashboard load captures nothing (a `/cards` visit still records a product event).
+// change their collections: each test re-dates the fixture to the current UTC day first, so each
+// one's latest snapshot is dated today and a dashboard load captures nothing (a `/cards` visit
+// still records a product event).
 
 const analyticsDashboardPath = '/app-api/analytics/dashboard'
 const analyticsWaitingMessage = 'Need at least two daily snapshots before movers and losers can stabilize.'

@@ -15,7 +15,7 @@ import {
   type Request,
 } from '@playwright/test'
 
-import { administratorEmail, locksRoot, serverEnvironment, type ServerName } from './stack'
+import { administratorEmail, locksRoot, redateAnalyticsFixture, serverEnvironment, type ServerName } from './stack'
 
 export { expect }
 
@@ -53,8 +53,9 @@ export const collectionFixture = {
 
 /**
  * The premium harness users of the analytics fixture (tests/Fixtures/analytics/analytics.data.sql),
- * loaded where the collection fixture is. Each user's latest snapshot is dated the day the stack
- * started, so a dashboard load reports it present without capturing. `history` has four snapshots
+ * loaded where the collection fixture is. Each user's latest snapshot is dated today (a test signed
+ * in as one of them first re-dates the fixture to the current UTC day; see `analyticsFixtureDay`),
+ * so a dashboard load reports it present without capturing. `history` has four snapshots
  * with one mover and one loser against yesterday; `single` has one snapshot, so no movers or
  * losers; `unpriced` has no priced position; `empty` has no cards and an empty snapshot. Every
  * other user is on the free tier. All four are read-only across the suite; journeys that change
@@ -201,6 +202,7 @@ export const test = base.extend<{
   catalogServer: ServerName | null
   /** Who the stored session belongs to (see `StoredAccount`). */
   catalogAccount: StoredAccount
+  analyticsFixtureDay: undefined
   requestGuard: undefined
   runtimeErrorGuard: undefined
   storageGuard: undefined
@@ -214,6 +216,17 @@ export const test = base.extend<{
     }
     await use(await storedSession(browser, testInfo.project.name, catalogServer, catalogAccount))
   },
+  // A test signed in as an analytics fixture user: the fixture is re-dated to the current UTC day
+  // first, so a run that crosses midnight UTC still finds each user's latest snapshot dated today.
+  analyticsFixtureDay: [
+    async ({ catalogServer, catalogAccount }, use) => {
+      if (catalogServer !== null && catalogAccount.startsWith('analytics-')) {
+        redateAnalyticsFixture(catalogServer)
+      }
+      await use(undefined)
+    },
+    { auto: true },
+  ],
   // Every test: a page may talk only to its own origin, and a test uses one server only (with
   // `catalogServer` set, that server). Fixture image hosts are answered locally; any other
   // request is aborted and fails the test.

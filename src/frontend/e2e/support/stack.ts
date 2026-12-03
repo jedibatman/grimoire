@@ -646,6 +646,51 @@ export function seedConfirmedUser(server: ServerName, email: string): string {
 }
 
 /**
+ * Re-dates the analytics fixture (tests/Fixtures/analytics/analytics.data.sql) on the named server
+ * to the current UTC day. The fixture dates its snapshots from the day it loads, and the
+ * dashboard captures a snapshot on the first load of a new UTC day, so a run that crosses
+ * midnight UTC would otherwise change every fixture user's history. This removes any snapshot a
+ * fixture user gained since the load (only such a capture adds one; fixture snapshot ids start
+ * `74000000-`) and moves the fixture's snapshots forward by the days since it loaded, keeping their
+ * spacing. Nothing changes on the day the fixture loaded. One worker re-dates at a time. Only for
+ * this suite's own disposable container.
+ */
+export function redateAnalyticsFixture(server: ServerName): void {
+  const { container, database } = suiteDatabase(server, 'redateAnalyticsFixture')
+  psql(
+    container,
+    database,
+    // The unique (user_id, snapshot_date) index is checked row by row, so the dates move out of
+    // the way first and then to their place.
+    `DO $redate$
+     DECLARE
+       days integer;
+     BEGIN
+       PERFORM pg_advisory_xact_lock(hashtext('grimoire-e2e-redate-analytics-fixture'));
+       SELECT timezone('utc', now())::date - snapshot_date INTO days
+         FROM public.collection_value_snapshots
+        WHERE id = '74000000-0000-4000-8000-000000000004';
+       IF days IS NULL THEN
+         RAISE EXCEPTION 'the analytics fixture is not loaded';
+       END IF;
+       DELETE FROM public.collection_value_snapshots
+        WHERE user_id::text LIKE '72000000-%' AND id::text NOT LIKE '74000000-%';
+       IF days <> 0 THEN
+         UPDATE public.collection_value_snapshots
+            SET snapshot_date = snapshot_date + 100000
+          WHERE id::text LIKE '74000000-%';
+         UPDATE public.collection_value_snapshots
+            SET snapshot_date = snapshot_date - 100000 + days,
+                inserted_at = inserted_at + make_interval(days => days),
+                updated_at = updated_at + make_interval(days => days)
+          WHERE id::text LIKE '74000000-%';
+       END IF;
+     END
+     $redate$;\n`,
+  )
+}
+
+/**
  * The application's own one-time-token constants (`OneTimeTokens` in the Accounts feature): 32
  * random bytes, mailed as unpadded base64url, stored only as the SHA-256 digest of those bytes,
  * under the external-approval purpose, for 15 minutes.
