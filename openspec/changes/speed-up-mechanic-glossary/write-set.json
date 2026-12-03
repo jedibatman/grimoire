@@ -1,17 +1,18 @@
 {
   "phase": "building",
   "owned": [
-    "src/backend/Grimoire.Server/Features/Catalog/Internal/Reading/CatalogKeywordBrowseIndex.cs",
-    "src/backend/Grimoire.Server/Features/Catalog/Internal/Reading/CatalogReadService.cs",
-    "src/backend/Grimoire.Server/Features/Catalog/Internal/Persistence/CatalogSearchSql.cs",
-    "src/backend/Grimoire.Server/Features/Catalog/Internal/Seed/CatalogSupportManifestWarmup.cs",
-    "src/backend/Grimoire.Server/Features/Playtesting/Internal/Glossary/GlossaryReadService.cs",
-    "tests/Grimoire.Server.IntegrationTests/Catalog/Keywords/**",
-    "tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/RulesSupportStartupBuildTests.cs",
-    "tests/Grimoire.Server.IntegrationTests/Playtesting/Glossary/**",
-    "tests/Grimoire.Server.IntegrationTests/Catalog/PlaytestSupport/PlaytestCatalogTestHost.cs",
-    "tests/Grimoire.Server.IntegrationTests/Catalog/PlaytestSupport/CatalogMechanicSupportTests.cs"
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/RulesSupport/**",
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/DeckSupport/CatalogDeckCards.cs",
+    "src/backend/Grimoire.GameRules/Compilation/**",
+    "src/backend/Grimoire.GameRules/Snapshots/**",
+    "src/backend/Grimoire.GameRules/Capabilities/**",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/**",
+    "tests/Grimoire.GameRules.Tests/Compilation/**",
+    "tests/Grimoire.GameRules.Tests/Snapshots/**",
+    "tests/Grimoire.GameRules.Tests/Capabilities/**"
   ],
-  "shared": [],
+  "shared": [
+    "Dockerfile"
+  ],
   "exclude": []
 }
