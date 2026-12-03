@@ -67,7 +67,7 @@ Built on `change/adopt-independent-change-conventions/a` in its own worktree, wi
 - [x] 6.2 Add `Features/Catalog/Internal/Composition/ICatalogSupportRegistration.cs`, discovered by `CatalogModule` in ordinal type-name order; move no existing registration
 - [x] 6.3 Add `Composition` to `CatalogInternalAreas` and let the layout test accept any area ending in `Support`; add architecture probes proving a `<Consumer>Support` registration is discovered, an unlisted area that does not end in `Support` is still refused, and a loose type in `Catalog.Internal` is still refused
 - [x] 6.4 Add the `Composition` area and the `<Consumer>Support` rule to the Catalog internal-areas line of `docs/architecture.md`
-- [ ] 6.5 Independent implementation review of slice E; fix and rereview until no material findings remain; commit, merge, and narrow `owned` back to empty through `pnpm change:claim`
+- [x] 6.5 Independent implementation review of slice E; fix and rereview until no material findings remain; commit, merge, and narrow `owned` back to empty through `pnpm change:claim`
 
 ## 7. Closeout
 

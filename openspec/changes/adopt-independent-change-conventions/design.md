@@ -371,3 +371,5 @@ Round 2 confirmed each fix, and the new-feature experiment then passed lint, bui
 - Nits, recorded: a `struct` implementation would be skipped silently (registrations are classes by convention); "ordinal type-name order" sorts by full name, namespace included, as the design says; a registration whose only constructor takes parameters throws at startup, loudly.
 
 **No material findings remain; the slice E implementation review is closed.**
+
+**After the slice E merge (2026-12-03, task 6.5).** With `main` merged in again (147dfd74; what had landed since the claim, `speed-up-mechanic-glossary` slice C, edits `Internal/RulesSupport`, not a slice E path), the build, the architecture and registration tests, `check:write-set --base main` (9 committed changed paths inside the declared set), and `check:openspec` passed; the branch merged into `main` as fc17b502, and `pnpm change:claim` narrowed `owned` and `shared` back to empty at 56dfc7c7, both unsigned.
