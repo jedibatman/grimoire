@@ -1,5 +1,8 @@
 {
   "phase": "building",
-  "owned": [],
+  "owned": [
+    "tests/Grimoire.Server.IntegrationTests/OpenApi/**",
+    "tests/Grimoire.Server.IntegrationTests/Diagnostics/DiagnosticEventRegistryTests*.cs"
+  ],
   "shared": []
 }
