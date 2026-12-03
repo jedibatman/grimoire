@@ -13,7 +13,7 @@ Measured on `grimoire-validate` with the full seed, 2 CPUs and 2 GiB per contain
 - **A keyword browse index per catalog import and day.** `Catalog` keeps an in-memory, ordered list of every browsable Oracle card with its stored keyword spellings. One SQL read builds it, using the existing browse filter and browse order so PostgreSQL still decides the order, in about 2 seconds. It is keyed by the latest completed import identifier and the UTC browse date, because the browse order depends on today's date. The glossary's example cards and their total then come from the index in memory, and only the 12 shown cards are loaded from the database. The catalog's own `/cards` routes keep their SQL path (design Decision 2).
 - **Detail reads coverage and examples at the same time.** Today they run one after the other.
 - **One-pass snapshot read.** The snapshot build stops running a separate legality query (2.2 s) and then re-reading payloads by identifier (3.3 s). It reads every card once, in identifier-ordered batches, and drops cards that are legal nowhere using the rule the snapshot already uses for its counts. Expected build time is about 3.5 s instead of 7.5 s.
-- **Startup warm-up.** `web` also builds the keyword browse index in the background at startup. The existing `Catalog:RulesSupport:BuildAtStartup` setting turns this off, as it does for the snapshot.
+- **Startup warm-up.** `web` also builds the keyword browse index in the background at startup. The existing `Catalog:RulesSupport:BuildAtStartup` setting turns this off, as it does for the snapshot, and stopping `web` cancels and awaits any index build.
 - **A repeatable glossary perf client.** `scripts/perf/glossary/` measures the glossary's latency workloads and its first read after a restart against fixed budgets, in the style of the existing playtest client.
 - **Budgets as acceptance gates:**
   - warm list and search p95 at most 50 ms each;
@@ -22,7 +22,7 @@ Measured on `grimoire-validate` with the full seed, 2 CPUs and 2 GiB per contain
 
 No route, response field, status code, or frontend behavior changes. No schema, shape, or migration changes. No new dependency and no new infrastructure.
 
-**Status: drafted 2026-12-03. Plan review is recorded in the design. The Repository Owner approves next. No implementation has started.**
+**Status: drafted 2026-12-03. Plan review round 1 found material issues, now incorporated (design, Plan Review Evidence). The Repository Owner approves next. No implementation has started.**
 
 ## Capabilities
 
@@ -33,7 +33,9 @@ No route, response field, status code, or frontend behavior changes. No schema, 
 ### Modified Capabilities
 
 - `catalog-management`: a new "Keyword Browse Index" requirement covers the in-memory index: its key, its build, how it must match the SQL browse exactly, its startup warm-up under the snapshot's existing switch, and its memory. "Card Rules Support Read Model" keeps its wording; the one-pass read already satisfies it (design Decision 4).
-- `modern-dotnet-platform`: a new "Mechanic Glossary Resource Budget" requirement sets the glossary's latency and first-read budgets and the perf client that measures them.
+- `modern-dotnet-platform`:
+  - a new "Mechanic Glossary Resource Budget" requirement sets the glossary's latency and first-read budgets and the perf client that measures them;
+  - "Catalog Read Feature" extends its cancellation exemption from the snapshot build to the index build.
 
 ## Impact
 
@@ -45,15 +47,15 @@ No route, response field, status code, or frontend behavior changes. No schema, 
   - `Catalog/Internal/CatalogModule.cs`: registration.
   - `Playtesting/Internal/Glossary/GlossaryReadService.cs`: concurrent detail reads.
 - **Tests:**
-  - integration tests that prove the index matches the SQL browse, plus its rebuild on a new import, a new day and failure, and single-flight;
+  - integration tests that prove the index matches the SQL browse, plus its rebuild on a new import, a new day and failure, single build, shutdown, and startup;
   - snapshot equivalence tests for the one-pass read;
   - the glossary route tests.
-- **Scripts:**
-  - new `scripts/perf/glossary/`;
-  - a Glossary section in `scripts/perf/README.md`;
-  - one `test:scripts` entry in the root `package.json`.
+- **Scripts:** new `scripts/perf/glossary/`, and a Glossary section in `scripts/perf/README.md`. The root `test:scripts` glob already selects the new test, so `package.json` does not change.
 - **Documentation:** `docs/architecture.md` (the format snapshot and glossary paragraphs), `docs/development/development.md` (the startup build note), and `docs/operations/operations.md` (the startup build and its switch).
-- **Coordination:** `track-and-shorten-validation` (planned) shares `package.json` and `docs/development/development.md`. It also adds a committed xUnit collection weight table, which may need a weight for any new integration test collection. This change creates no new collection (design Decision 9).
+- **Coordination** (design Decision 9):
+  - One contributor builds slices A, C, B and D in that order, and the claim is widened and narrowed for each slice.
+  - `adopt-independent-change-conventions` slice E will own `CatalogModule.cs`, which slice B shares for one registration line, so the two claims are serialized.
+  - `track-and-shorten-validation` (planned) shares `docs/development/development.md`, and its xUnit weight table needs at most an updated weight, because this change creates no new collection.
 - **Unchanged:**
   - the glossary and catalog HTTP contracts and the generated OpenAPI documents;
   - the frontend;

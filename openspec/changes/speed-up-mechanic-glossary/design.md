@@ -69,20 +69,25 @@ The snapshot build logged event `1510` with `elapsedMs` of 7,348–8,230 for 33,
 | Distinct stored keyword spellings: 941 spellings, the per-import read that is already cached | 422 ms |
 | Every (card, keyword) pair: 25,467 pairs over 18,159 cards | 541 ms |
 | Page of 12 restricted to Flying's 3,529 candidate ids | 188 ms |
-| Snapshot id read: cards legal in any of 13 formats, 33,390 cards | 2,168 ms |
+| Snapshot id read: cards legal in any of 13 formats | 2,168 ms |
 | Payload text of those cards, with the legality predicate | 3,273 ms |
 | The same cards with only the fields the facts read, built with `jsonb_build_object` | 7,532 ms |
 | Payload text of every MTG card, no predicate: 39,412 cards | 1,291 ms |
 | Browse index read: base filter, browse order, ids and keywords, every browsable card | 1,958 ms |
+| Payload text of every MTG card in id order | 1,446 ms |
+| The same read as 79 keyset batches of 500 (`id > @after ORDER BY id LIMIT 500`), twice | 1,347; 1,343 ms |
+| The 12-card tail: Oracle rows and prints for 12 ids (execution time) | 0.07 ms; 0.56 ms |
 
 The card table is 128 MB, and its payloads total 210 MB as text.
+
+The first two snapshot rows came from a probe whose format list was wrong: it had `future` and `gladiator` where the app's 13 formats have `alchemy` and `brawl`, and it counted 33,390 cards. With the app's formats, the same predicate counts 33,383 cards (1,891 ms), which matches event `1510`. The SQL predicate and the .NET rule agree.
 
 **Where the time goes:**
 
 - **Warm detail is the keyword browse.** The browse count and page each read and detoast every payload, because the keyword filter, the base filter, and the browse order all read `payload` JSON. Restricting the page to candidate ids cuts it to 188 ms, but the count still scans. Coverage is already in memory, and the rules model is cached.
 - **The first list is the snapshot build.** With the snapshot built, a cold list is about 97 ms.
 - **The first detail is the snapshot build plus the browse,** because detail runs them one after the other.
-- **Most of the snapshot build is two avoidable passes.** The legality predicate re-detoasts the payload for each of the 13 formats (2.2 s), and then the batch reads detoast every payload again (about 3.3 s). One pass over every card's payload text takes 1.3 s. The remaining roughly 2 s is .NET facts and assessment. Trimming the payload in SQL makes it slower, because building the JSON costs more than sending it.
+- **Most of the snapshot build is two avoidable passes.** The legality predicate re-detoasts the payload for each of the 13 formats (2.2 s), and then the batch reads detoast every payload again (about 3.3 s). One pass over every card's payload text takes 1.3–1.45 s, including in keyset batches by id. The remaining roughly 2 s is .NET facts and assessment. Trimming the payload in SQL makes it slower, because building the JSON costs more than sending it.
 
 ## Goals / Non-Goals
 
@@ -102,21 +107,21 @@ The card table is 128 MB, and its payloads total 210 MB as text.
 
 ### 1. A keyword browse index, keyed by import and browse date
 
-`CatalogKeywordBrowseIndex` is a singleton in `Catalog/Internal/Reading/`. It holds one immutable index entry per (latest completed import id, UTC browse date):
+`CatalogKeywordBrowseIndex` is a singleton in `Catalog/Internal/Reading/`. It holds one immutable index, tagged with the import it was read from (`RulesSupportImport`: id, finish time, insert time) and its UTC browse date:
 
 - `Guid[] ids`: every browsable Oracle card in browse order. "Browsable" means it passes the browse base filter (`CatalogSearchSql` `BaseWhere`).
 - `FrozenDictionary<string, int[]> positions`: for each keyword-equality key (`CatalogKeywords.Key` of each stored spelling), the ascending positions of the cards whose stored keywords include a spelling with that key.
 
-**The build** is one read-only `REPEATABLE READ` transaction. It reads the latest completed import id, then a new `CatalogSearchSql.KeywordBrowseIndexSql`:
+**The build** is one read-only `REPEATABLE READ` transaction. It reads the latest completed import (id, finish time and insert time, as `CatalogRulesSupportCards.ObserveAsync` reads them), then a new `CatalogSearchSql.KeywordBrowseIndexSql`:
 
 ```sql
-SELECT c.id, c.payload -> 'keywords'
+SELECT c.id, ARRAY(SELECT jsonb_array_elements_text(c.payload -> 'keywords')) AS keywords
 FROM public.catalog_oracle_cards AS c
 WHERE <BaseWhere>
 ORDER BY <BrowseOrder(today)>, c.id
 ```
 
-It reuses the same `BaseWhere` and `BrowseOrder` fragments the page query uses. PostgreSQL therefore still decides the order, collation included. The read takes about 2 s on the full seed. The build parses each keyword array as text and computes keys in .NET with `CatalogKeywords.Key`, the same function behind spelling expansion.
+It reuses the same `BaseWhere` and `BrowseOrder` fragments the page query uses. PostgreSQL therefore still decides the order, collation included. The read takes about 2 s on the full seed. PostgreSQL produces each element's text, exactly as the SQL filter's `jsonb_array_elements_text` does. The build never reuses `ProviderPayload.GetStrings`, which drops non-string elements. It computes keys in .NET with `CatalogKeywords.Key`, the same function behind spelling expansion. A null element, which the SQL filter never matches, is skipped, and a card's repeated keys, such as `Flying` and `flying`, give one position. A `keywords` value that is not an array makes both the SQL filter and the build fail, so it is outside the equivalence.
 
 **Why the browse date is in the key.** `BrowseOrder` sorts cards released on or before today ahead of future-dated cards, so the order can change at UTC midnight. The first keyword browse of a new UTC day builds a new index, which costs about 2 s once a day. Storing release dates and a collation rank so .NET could re-sort was rejected: it moves ordering logic out of SQL for a once-a-day saving.
 
@@ -126,20 +131,23 @@ It reuses the same `BaseWhere` and `BrowseOrder` fragments the page query uses. 
 - a spelling found only on non-browsable cards can match no browsable card, so neither side returns it.
 
 **A read.**
-1. `KeywordBrowseAsync(keys, limit)` reads the latest completed import id through the same indexed `CatalogImportAuditReads.LatestSuccessful` query the spellings cache uses. It takes today from the presenter's `TimeProvider`, the same date the SQL path uses.
+1. `KeywordBrowseAsync(keys, limit)` reads the latest completed import (id, finish time and insert time) through the same indexed `CatalogImportAuditReads.LatestSuccessful` query the spellings cache uses. It takes today from the presenter's `TimeProvider`, the same date the SQL path uses.
 2. It awaits the index for that key, building one if none exists.
 3. It unions the positions of the requested keys: a k-way merge of sorted arrays, a few thousand entries at most.
 4. The total is the union's size, and the page is its first `limit` positions mapped to ids.
-5. It then loads those cards and their display prints through the existing tail of `SearchPageAsync`. That tail moves into a shared `SummariesAsync(context, ids, criteria, presenter)`, so the presentation code stays the same for both paths.
+5. It then loads those cards and their display prints through the existing tail of `SearchPageAsync`. That tail moves into a shared `SummariesAsync(context, ids, criteria, presenter)`, called with the same presenter, and so the same `Today`, as the index key. The presentation code stays the same for both paths, and the `/cards` routes change only by that refactor. Keyword-only criteria leave `PrintFiltersActive` false, so the display print is chosen as today.
 
 **Single flight and lifetime.**
-- **One build per key.** At most one build runs per key, held as a `Task` the requests await with their own cancellation token (`WaitAsync`).
+- **One build at a time.** The design copies `RulesSupportSnapshots`: one build slot (`_build ??= Start(...)` under a lock), held as a `Task` that reads await with their own cancellation token (`WaitAsync`). A read loops: observe the import and date, use the held index if it fits, otherwise await the build in flight, or start one, and check again. Two keys never build at once, so at most two indexes are alive.
 - **Shutdown.** The build runs on the host's stopping token, so a request cancelling never cancels it, and a host shutdown does.
-- **Replacement.** A completed index for a newer key replaces the held one, and the old one is released. At most two indexes are alive: the held one and one building.
-- **Failure.** A failed build is not remembered. Its exception reaches the awaiting requests exactly as an exception from today's SQL path would, a revoked privilege included (Decision 7), and the next request starts a new build. Today's SQL path also has no backoff and also costs about 2 s per failing request, so a failure costs no more than it does today.
-- **Races.** If the build observes a newer import than the request did, the index carries the build's import id, and the request uses it, because it is newer. The next request observes that id and reuses the index. If a newer import lands after the index was built but before the 12 cards load, a deleted card is skipped (`ids.Where(cards.ContainsKey)` today). The next read observes the new import and rebuilds. This is the same heal-on-next-read rule the spellings cache documents.
+- **Replacement.** A completed index replaces the held one unless the held index's import is newer (`RulesSupportImport.Compare`). A date change with the same import always replaces it. The old index is then released.
+- **Failure.** A failed build is not remembered. Its exception reaches the awaiting requests exactly as an exception from today's SQL path would, and the next request starts a new build. The build's SQL runs inside the same failure classification `CatalogReadService.ReadAsync` applies: a permission failure invalidates readiness and becomes `CatalogReadUnavailableException` (Decision 7).
+- **Shutdown.** Like the snapshot, the index owns a stopping source linked to the host, and a `StopBuildsAsync()` that cancels and awaits the build in flight, whether the warm-up or a read started it. `CatalogSupportManifestWarmup.StopAsync` calls it, so the provider is never disposed under a running build. Today's SQL path also has no backoff and also costs about 2 s per failing request, so a failure costs no more than it does today.
+- **Races.** If the build observes a newer import than the request did, the index carries the build's import, and the request uses it, because it is newer. The next request observes that id and reuses the index. If a newer import lands after the index was built but before the 12 cards load, a deleted card is skipped (`ids.Where(cards.ContainsKey)` today). The next read observes the new import and rebuilds. This is the same heal-on-next-read rule the spellings cache documents. It rests on an assumption that holds today: catalog rows change only through an import, which writes its rows and marks itself complete in one transaction (`CatalogImportService`). Pricing refreshes update prints only.
 
 **Memory.** About 630 KB of ids (39,412 × 16 B) plus about 100 KB of positions (25,467 × 4 B) and 941 key strings: under 1 MiB per index, and under 2 MiB with two alive.
+
+**Existing defect, not fixed here.** A JSON `null` keyword element would make the spellings cache throw today, because `CatalogKeywords.Key(null)` is reached from `CatalogKeywordSpellings`. The seed holds no such element. Fixing it is a separate small change.
 
 ### 2. Only the glossary uses the index in this change
 
@@ -161,11 +169,13 @@ ORDER BY c.id
 LIMIT @batch_size
 ```
 
-Each batch is an index range scan on the primary key, so payloads are detoasted once, and only one batch is held at a time, as today. For each row, the reader builds the facts exactly as today and passes on only the cards that are legal or restricted in at least one of `LegalityProductRule.Formats`. That test is a new `CatalogRulesSupportCards.IsLegalAnywhere(facts)` helper. It applies the same per-format check that `RulesSupportSnapshot` applies to `facts.Legalities`: `CatalogRulesSupportCards.LegalStatuses` over `LegalityProductRule.Formats`. The equivalence test pins the two together, and `RulesSupportSnapshot.cs` is not edited. The sink sees the same cards in the same identifier order as today.
+Each batch is an index range scan on the primary key, so payloads are detoasted once, and only one batch is held at a time, as today. For each row, the reader builds the facts exactly as today and passes on only the cards that are legal or restricted in at least one of `LegalityProductRule.Formats`. That test is a new `CatalogRulesSupportCards.IsLegalAnywhere(facts)` helper. It applies the same per-format check that `RulesSupportSnapshot` applies to `facts.Legalities`: `CatalogRulesSupportCards.LegalStatuses` over `LegalityProductRule.Formats`. The equivalence test pins the two together, and `RulesSupportSnapshot.cs` is not edited. The sink sees the same cards in the same identifier order as today, and `Completed(visited)` still counts the cards passed to it, the legal ones (33,383 on the full seed). The builder already drops cards that are legal nowhere (`RulesSupportSnapshot.Add`), so the reader's filter only keeps `visited` and the sink's input as they are today.
 
 The requirement says the snapshot is built "from one consistent read of every stored Oracle card legal in at least one format". One transaction that reads every card and keeps the legal ones satisfies that, so "Card Rules Support Read Model" is not modified.
 
-**Expected build time:** about 1.3 s of reading, plus about 2 s of facts and assessment, plus parsing about 6,000 more payloads that are then dropped. That is roughly 3.5 s instead of 7.3–8.2 s. Slice C measures it through event `1510`.
+**Expected build time:** about 1.35 s of reading (keyset batches, measured), plus about 2 s of facts and assessment, plus parsing about 6,000 more payloads that are then dropped. That is roughly 3.5 s instead of 7.3–8.2 s. Slice C measures it through event `1510`, and stops for the owner if the median of three builds is above 4,000 ms.
+
+The snapshot does not depend on read order: `Build()` sorts its lists, and its cards are a frozen dictionary. An unordered streaming read is therefore a valid fallback if keyset batches miss, with the equivalence test comparing sets instead of order.
 
 **Rejected alternatives:**
 - trimming the payload in SQL (measured slower);
@@ -179,7 +189,9 @@ The requirement says the snapshot is built "from one consistent read of every st
 - it builds only when the catalog is `available`;
 - it never delays startup or readiness;
 - it swallows its own failure, so the first glossary detail retries;
-- `StopAsync` cancels it and awaits it.
+- `StopAsync` cancels it, then calls the index's `StopBuildsAsync()`, as it does for the snapshot.
+
+The startup-build tests in `RulesSupportStartupBuildTests.cs` cover both builds. With the switch on, that host now also starts an index warm-up against its unreachable database, and the warm-up must swallow that failure as the snapshot's does.
 
 **Why the existing switch.** One switch already means "build the catalog's in-memory read models at startup". The integration hosts already turn it off, so no test host changes. A second setting would add a configuration surface with no use. The operations guide names both builds under the switch.
 
@@ -189,27 +201,37 @@ The requirement says the snapshot is built "from one consistent read of every st
 
 `scripts/perf/glossary/` follows the playtest client's shape and shared helpers (`lib/docker.mjs`, `lib/limits.mjs`, `lib/stats.mjs`, `decks/lib/session.mjs`):
 
-- **`perf.mjs --out .tmp/perf/glossary/perf.json [--only id,id] [--allow-unlimited] [--project grimoire-validate] [--base-url <origin>]`.**
+- **`perf.mjs --out .tmp/perf/glossary/perf.json [--only id,id] [--allow-unlimited] [--max-load 5] [--project grimoire-validate] [--base-url <origin>]`.**
   - **Guards, before anything reaches Docker or the network.** It refuses:
-    - any project but `grimoire-validate`, any origin but its own, and an `--out` outside `.tmp/`;
+    - any project but `grimoire-validate`, any origin but `grimoire-validate`'s, and an `--out` outside `.tmp/`;
     - `web` and `db` containers not limited to 2 CPUs and 2 GiB, unless `--allow-unlimited` is given, which marks the run unlimited.
-  - **Lock.** It holds the validate-profile lock for the whole run: through `acquireValidateLock`, or under an inherited `GRIMOIRE_VALIDATE_LOCK_TOKEN`. It refuses, and never forces, a held lock.
-  - **Fixture check.** A read-only `psql` check requires a completed catalog import and a completed ruleset with text rows, and records the rules version. The client never ingests rules: the edition text is the owner's local, uncommitted file (decision record 0006). A missing fixture refuses, with the setup commands.
-  - **Mechanic ids.** Each run reads its mechanic ids from the list response.
-  - **Output.** One JSON report with each workload's per-repetition p50, p95 and p99, its error count, the load at start, the rules version, and the `1510` `elapsedMs` values read from `docker logs` during the run. It exits 1 on any miss, error, or failed guard.
+  - **Lock.** It holds the validate-profile lock for the whole run, through `acquireValidateLock`, because it restarts `web` and only one command at a time may act on the shared stack. It also accepts an inherited `GRIMOIRE_VALIDATE_LOCK_TOKEN`, so one wrapper can hold the lock across setup and measurement. It refuses, and never forces, a held lock. It is the first perf client that takes the lock, and the README says so.
+  - **Load.** Before the run, and before each restart round, it waits up to 10 minutes for the 1-minute load to fall below `--max-load` (default 5, chosen for the 14-core development machine). It refuses if the load never falls, and records the load at each start.
+  - **Fixture check.** A read-only `psql` check requires a completed catalog import and a completed ruleset with text rows. It records the ruleset version, the rule count, and, from the list, the mechanic count. The client never ingests rules: the edition text is the owner's local, uncommitted file (decision record 0006), and the committed five-line synthetic edition cannot stand in for it. A missing fixture refuses, with the setup commands.
+  - **Mechanic ids.** The warm workloads read their ids from the list response.
+  - **Output.** One JSON report with each workload's per-repetition p50, p95 and p99, its error count, and the loads, the rules facts, and the `1510` `elapsedMs` values read with `docker logs --since <run start>`. It exits 1 on any miss, error, or failed guard.
 - **`workloads.json`.** These are the workloads and budgets of Decision 10. The latency workloads use the house shape: one session, concurrency 1, 5 warm-ups, then 3 repetitions of 20 requests, with a p95 per repetition, never pooled.
   - **`detail-repeat`** cycles `flying`, `landwalk`, `cycling`, `partner` and `scry`. The client refuses if any of them is missing.
   - **`detail-spread`** requests the list's mechanics in list order, a different one each time, so a per-mechanic cache cannot pass it.
-  - **`first-list` and `first-detail`** run 3 rounds each:
-    1. `docker restart` of the guarded `web` container; `docker update` limits survive a restart;
-    2. poll `/health/ready` until it answers `200` with the catalog `available`;
-    3. sign in;
-    4. time one read.
+  - **`first-list` and `first-detail`** run 3 rounds each. `first-detail` reads `flying`, a fixed id, so no list read warms the snapshot first. Each round:
+    1. waits for the load ceiling;
+    2. runs `docker restart` on the guarded `web` container (`docker update` limits survive a restart, as the perf README already relies on);
+    3. polls `/health/ready` until it answers `200` with the catalog `available`;
+    4. signs in;
+    5. times one read.
 
     Each round is judged against the budget on its own.
 - **`lib/`.** It holds the pure plan, workload and verdict helpers.
-- **`glossary-perf.test.mjs`.** `node:test` coverage of the option guards, the workload file, and the verdicts. It never calls Docker, and it joins `test:scripts`.
+- **`glossary-perf.test.mjs`.** `node:test` coverage of the option guards, the load rule, the workload file, and the verdicts. It never calls Docker. The root `test:scripts` glob (`scripts/*/**/*.test.mjs`) already picks it up, so `package.json` does not change.
 - **Documentation.** A Glossary section in `scripts/perf/README.md` gives the run command, the setup, and the latest result. A row is added to the Files table.
+
+**Setup and validation order.** `pnpm validate` refuses a running validate stack and wipes its volumes. An evidence run therefore follows the slice's `pnpm validate` and redoes the setup first:
+1. `pnpm reset --profile validate`;
+2. `pnpm catalog:bootstrap --profile validate`;
+3. copy the owner's edition into the worktree's ignored `.tmp/catalog-imports/` (the import mount is per checkout; never stage it), then `pnpm rules:ingest --profile validate --file <edition> …`;
+4. apply the `docker update` limits.
+
+Another session can take the stack between the setup and the client. If it resets the stack, the client's fixture check catches it, and the setup is redone.
 
 ### 7. Failure and availability behavior stay the same
 
@@ -218,45 +240,48 @@ The glossary keeps its rules:
 - it reports `examples.catalog_state` from readiness before reading;
 - it answers `unavailable` from the snapshot as today.
 
-A revoked privilege during an index build reaches `KeywordCardsAsync` as `CatalogReadUnavailableException`, through the same `ReadAsync` wrapper that invalidates readiness today. So the detail still answers the catalog state instead of failing.
+A revoked privilege during an index build invalidates readiness and reaches `KeywordCardsAsync` as `CatalogReadUnavailableException`, because the build runs inside the same failure classification as `ReadAsync` (Decision 1). So the detail still answers the catalog state instead of failing. A failed startup warm-up invalidates nothing; the first read retries.
 
 ### 8. Tests
 
-- **Index equals SQL.** Most tests extend `tests/Grimoire.Server.IntegrationTests/Catalog/Keywords/` and its PostgreSQL fixtures. For a fixture catalog with varied keyword spellings, mixed case, multi-keyword cards, future-dated cards, `art_series` rows, and cards with no keywords, each keyword set must give the same total and the same first 12 ids through the index as through the SQL path. The keyword sets cover one key, several keys, a key whose spellings differ only by case, an unknown key, and a key found only on non-browsable cards.
+- **Index equals SQL.** Most tests extend `tests/Grimoire.Server.IntegrationTests/Catalog/Keywords/` and its PostgreSQL fixtures. For a fixture catalog with varied keyword spellings, mixed case, a card holding both `Flying` and `flying`, multi-keyword cards, a non-string keyword element, future-dated cards, `art_series` rows, and cards with no keywords, each keyword set must give the same total and the same first 12 ids through the index as through the SQL path. The keyword sets cover one key, several keys, a key whose spellings differ only by case, an unknown key, and a key found only on non-browsable cards.
+- **Test isolation.** `CatalogKeywordTestHost` inserts cards without completing a new import, so each test builds its index after its inserts. The new-import test removes its import row afterwards, so `CatalogKeywordSpellingTests` and the other tests in the collection never see it.
 - **Rebuild on a new import.** Completing a newer import makes the next read use a new index, built on the new rows.
 - **Rebuild on a new day.** With `ManualTimeProvider`, crossing UTC midnight gives a new index whose order puts a newly released card in its place.
-- **Single flight.** Concurrent reads of one key start one build, counted through a test seam on the SQL read.
-- **Cancellation.** Cancelling a waiting request leaves the build running for the others, and stopping the host cancels it.
-- **Failure.** A failing build is not kept, and the next read retries. A revoked privilege answers the catalog state.
-- **Snapshot equivalence.** `CatalogRulesSupportCardsPostgreSqlTests` gains a case that pins the one-pass read to the same cards, in the same order and with the same facts, as the id-query read it replaces. It covers cards legal nowhere, a `restricted`-only card, a `banned`-everywhere card, and a card whose legalities omit a format. The existing snapshot, route and startup-build tests must pass unchanged.
-- **Glossary routes.** The detail still returns the SQL path's total and cards. A test with a failing coverage read and a successful examples read, and the reverse, shows both are observed.
+- **One build at a time.** Concurrent reads start one build, counted through a test seam on the SQL read. A new import arriving during a build waits for it, then builds once more.
+- **Cancellation and shutdown.** Cancelling a waiting read leaves the build running for the others. Stopping the host cancels and awaits a build that a read started, mirroring `WithItOffStoppingTheHostCancelsAndAwaitsABuildARequestStarted`.
+- **Failure.** A failing build is not kept, and the next read retries. A revoked privilege invalidates readiness and answers the catalog state.
+- **Startup.** In `RulesSupportStartupBuildTests.cs`: with the switch on, the index warm-up starts, also when the support manifest is missing, and swallows a failure; with it off, no build starts until a read needs one.
+- **Snapshot equivalence.** `CatalogRulesSupportCardsPostgreSqlTests` gains a case that pins the one-pass read to the same cards, in the same order and with the same facts, as the id-query read it replaces. It covers cards legal nowhere, a `restricted`-only card, a `banned`-everywhere card, and a card whose legalities omit a format. The existing snapshot, route and startup-build tests must pass unchanged, including the `Completed` count.
+- **Glossary routes.** The detail still returns the SQL path's total and cards. A test with a failing coverage read and a successful examples read, and the reverse, shows both are observed. `CatalogMechanicSupportPostgreSqlTests` already pins equivalence with the catalog list, read-only statements and privilege loss, and must pass unchanged.
+- **Unchanged hosts.** `CatalogReadService` keeps its internal three-argument constructor, which builds its own index, so `tests/…/Catalog/CatalogReadTestHost.cs` does not change.
 - **Collections.** No new xUnit collection is defined. New tests join the classes and collections they extend, so `track-and-shorten-validation`'s weight table, if it lands first, needs at most an updated weight.
 
 ### 9. Write sets and coordination
 
-The `write-set.json` is in phase `planned`.
+The `write-set.json` is in phase `planned`. One contributor, this change's session, builds the slices one after another, in the order A, C, B, D, each on `change/speed-up-mechanic-glossary/<a|c|b|d>` cut from `main`. With one contributor, each slice branch ticks its own tasks and records its own evidence and review in this design, so there is no shared-ledger conflict. The orchestrator claims, merges and narrows.
+
+**Order.** C comes before B because C is small and settles the first-read estimate that the budget rests on.
 
 | Slice | Owned | Shared |
 | --- | --- | --- |
-| A: perf client | `scripts/perf/glossary/**` | `scripts/perf/README.md`, `package.json` |
-| B: index and concurrent detail | `CatalogKeywordBrowseIndex.cs` (new), `CatalogReadService.cs`, `CatalogSearchSql.cs`, `CatalogSupportManifestWarmup.cs`, `GlossaryReadService.cs`, `tests/…/Catalog/Keywords/**`, `tests/…/Playtesting/Glossary/**` | `CatalogModule.cs`, `tests/…/Catalog/PlaytestSupport/PlaytestCatalogTestHost.cs`, `tests/…/Catalog/PlaytestSupport/CatalogMechanicSupportTests.cs` |
+| A: perf client | `scripts/perf/glossary/**` | `scripts/perf/README.md` |
 | C: one-pass snapshot read | `CatalogRulesSupportCards.cs`, `tests/…/Catalog/RulesSupport/CatalogRulesSupportCardsPostgreSqlTests.cs` | none |
+| B: index and concurrent detail | `CatalogKeywordBrowseIndex.cs` (new), `CatalogReadService.cs`, `CatalogSearchSql.cs`, `CatalogSupportManifestWarmup.cs`, `GlossaryReadService.cs`, `tests/…/Catalog/Keywords/**`, `tests/…/Catalog/RulesSupport/RulesSupportStartupBuildTests.cs`, `tests/…/Playtesting/Glossary/**`, `tests/…/Catalog/PlaytestSupport/PlaytestCatalogTestHost.cs`, `tests/…/Catalog/PlaytestSupport/CatalogMechanicSupportTests.cs` | `CatalogModule.cs` |
 | D: evidence and docs | none | `docs/architecture.md`, `docs/development/development.md`, `docs/operations/operations.md`, `scripts/perf/README.md` |
 
-**Parallel slices.** Slices A, B and C touch disjoint files and may be built in parallel worktrees. D runs last, after all three have merged.
+**Claims.** `write-set.json` lists the union in phase `planned`. On approval, the orchestrator claims only slice A's files. Before each later slice it widens `owned` and `shared` to that slice's files with `pnpm change:claim`. After each slice merges, it narrows back to nothing. This follows the parallel-changes guide.
 
-**Shared files.**
-- `track-and-shorten-validation` (planned) also shares `package.json` and `docs/development/development.md`. Each change adds only its own lines: one `test:scripts` entry here, and the format-snapshot sentence of the development guide.
-- `CatalogModule.cs` gets one `AddSingleton` line.
-- The two `PlaytestSupport` test files construct `CatalogReadService` and change only in that constructor call.
+**Overlaps.**
+- **`adopt-independent-change-conventions`.** It is `building` with an empty claim. Its slice E (task 6.1) will widen to own `Features/Catalog/Internal/CatalogModule.cs`, which slice B shares for one `AddSingleton` line. The two claims are serialized: whichever change claims the file second waits until the other has merged and narrowed. Neither change's work depends on the other's.
+- **`track-and-shorten-validation`** (planned). It shares `docs/development/development.md`. This change adds only the format-snapshot sentence of that guide, so the two edits are own-line edits.
+- **`package.json`.** It is not touched: the `test:scripts` glob already selects the new test.
 
-**Claim.** The write set is claimed as a whole when the plan is approved, so the parallel slices are covered.
-
-**Not claimed:** no generated contract, no frontend file, no `eventIds`, because this change adds no diagnostic event.
+**Not claimed:** no generated contract, no frontend file, no `eventIds`, because this change adds no diagnostic event. `CatalogReadTestHost.cs` and `PostgreSqlFixture.cs` are not touched.
 
 ### 10. Budgets and evidence
 
-These are the gates. They apply with `web` and `db` each limited to 2 CPUs and 2 GiB, at a 1-minute load under 5 when the run starts, measured by `scripts/perf/glossary/perf.mjs` on the full seed with the owner's ingested edition.
+These are the gates. They apply with `web` and `db` each limited to 2 CPUs and 2 GiB, at a 1-minute load under the client's ceiling (5) when the run and each restart round start, measured by `scripts/perf/glossary/perf.mjs` on the full seed with the owner's ingested edition.
 
 | Workload | Budget | Baseline |
 | --- | --- | --- |
@@ -268,13 +293,15 @@ These are the gates. They apply with `web` and `db` each limited to 2 CPUs and 2
 | `first-detail` | ≤ 5,000 ms each round | 9,902–9,966 ms |
 
 **Margins.**
-- **Warm detail.** After this change it should cost one indexed import-id read, an in-memory union, and the existing load of 12 cards and their prints. That should land well under 50 ms, so 150 ms leaves room for load.
-- **First read after a start.** It should cost about the 3.5 s build, so 5,000 ms is the tightest gate. A miss is recorded, never tuned away, and stops for the owner.
+- **Warm detail.** After this change it should cost one indexed import read, an in-memory union, and the existing load of 12 cards and their prints. Those two queries execute in under 1 ms in SQL. But the baseline's detail, minus its two browse queries, leaves about 130–220 ms nobody has accounted for: transfer, materialization, the presenter, the coverage lookup and HTTP. Slice A times the tail on its own: a detail for a mechanic with no catalog keywords against one with them. If that remainder is real, slice B finds it before the gate. 150 ms is the budget either way.
+- **First read after a start.** It should cost about the 3.5 s build, so 5,000 ms is the tightest gate. In the baseline the build had started only about 0.3–0.7 s before the first read, so the read pays nearly the whole build. A miss is recorded, never tuned away, and stops for the owner.
 
 **Recorded, not gated:**
 - the `1510` build times;
 - the index build time, about 2 s: the cost of the first glossary detail of a new UTC day. The client sees it inside the `first-detail` rounds, where it overlaps the snapshot wait, and does not measure a day change;
-- `web` memory, from `docker stats` before and after the index build. Budgets in the spec and the client come from this table.
+- `web` memory, from `docker stats` after readiness and after both startup builds finish.
+
+The budgets in the spec and the client come from this table.
 
 **Evidence.**
 - Slice A runs the client on today's code and records a baseline, expected to miss the detail and first-read budgets.
@@ -287,12 +314,12 @@ These are the gates. They apply with `web` and `db` each limited to 2 CPUs and 2
 - **[The first browse of a new UTC day costs about 2 s]** → This happens once a day, only for the first glossary detail. Accepted for exact ordering (Decision 1).
 - **[The startup builds contend on 2 CPUs]** → Both builds are needed for the first detail. The budget measures the combined effect, and a miss stops for the owner.
 - **[The one-pass read parses about 6,000 payloads only to drop them]** → That costs well under a second, and the measured passes it replaces cost about 4 s.
-- **[A stale index between an import's completion and the next read]** → Every read checks the import id first. The rows of a deleted card are skipped, as today.
-- **[The 5,000 ms first-read budget rests on an estimate]** → Slice C measures the build early. If the one-pass read alone does not bring the build near 3.5 s, the slice stops for the owner before slice D.
+- **[A stale index between an import's completion and the next read]** → Every read checks the latest import first. The rows of a deleted card are skipped, as today.
+- **[The 5,000 ms first-read budget rests on an estimate]** → The keyset read is measured (1.35 s), but the .NET share (about 2 s) is inferred. Slice C runs second and measures the build. If the median of three builds is above 4,000 ms, it stops for the owner before slice B.
 
 ## Migration Plan
 
-Nothing to migrate: no schema, shape, configuration, or contract changes. The change ships with the next `web` image. Rolling back means reverting the merge, and nothing persists.
+Nothing to migrate: no schema, shape, or contract changes, and no new setting. The existing `Catalog:RulesSupport:BuildAtStartup` switch now also covers the index warm-up, and the operations guide says so. The change ships with the next `web` image. Rolling back means reverting the merge, and nothing persists.
 
 ## Open Decisions
 
@@ -305,4 +332,40 @@ Nothing to migrate: no schema, shape, configuration, or contract changes. The ch
 
 ## Plan Review Evidence
 
-Pending.
+### Round 1 (2026-12-03)
+
+Two independent reviewers read the committed plan (`29395d46`, `4e97eb45`): one checked technical correctness against the code, the other governance, the specs and the perf client plan. `openspec validate --strict` and `pnpm run check:openspec` passed.
+
+**Material findings, all incorporated:**
+1. **One build slot for the index.** One build per (import, date) key allowed two builds at once, which broke the spec's memory and build clauses. The index now copies `RulesSupportSnapshots`' single slot, read loop and replacement rule (Decision 1, spec "Builds").
+2. **Import ordering.** "This import or a newer one" cannot be decided from a Guid. The index is now tagged with `RulesSupportImport` and compared with `RulesSupportImport.Compare` (Decision 1, spec "Freshness").
+3. **Cancellation exemption.** The cancellation rule in "Catalog Read Feature" exempted only the snapshot build, so the index build conflicted with it. A MODIFIED delta extends the exemption, with a scenario.
+4. **Coordination.**
+   - The overlap with `adopt-independent-change-conventions` slice E on `CatalogModule.cs` is now named and serialized.
+   - `package.json` left the write set, because the `test:scripts` glob selects the new test.
+5. **Ledger rule.** Parallel slices would have had several branches ticking one ledger. One contributor now builds the slices in order, and the orchestrator claims and narrows per slice (Decision 9).
+6. **Write-set gaps.** `RulesSupportStartupBuildTests.cs` was added for the startup tests. The two `PlaytestSupport` test files are now owned. `CatalogReadTestHost.cs` stays untouched, because the three-argument constructor stays.
+7. **Load rule.** The client now waits a bounded time for a load ceiling before the run and before each restart round, refuses if the load never falls, and records each load. The ceiling is an option, and the spec says it fits this machine (Decision 6).
+
+**Minor findings incorporated:**
+- request-started builds are awaited at shutdown;
+- the keyword text comes from PostgreSQL, with null elements and repeated keys handled;
+- `first-detail` is pinned to `flying`;
+- `docker logs --since` the run start;
+- the setup and validate order is spelled out;
+- the edition copy is per worktree;
+- slice C's stop rule is set at 4,000 ms;
+- the "Read only" label and the origin wording are fixed;
+- scenarios were added for cancellation, shutdown, privilege loss and the switch turned off;
+- the operations guide's "Slow first read" bullet was added to task 5.2;
+- the Migration Plan's switch note;
+- the `/cards` refactor note.
+
+**Measured during review** (Measured Baseline):
+- the keyset read takes 1,343–1,347 ms;
+- the 12-card tail executes in under 1 ms;
+- the 33,390-card count came from a probe with a wrong format list, and the app's formats give 33,383, which matches event `1510`.
+
+**Not changed:**
+- the requirement's placement in `modern-dotnet-platform`, which the reviewer found acceptable;
+- the existing null-keyword defect in the spellings cache, recorded as a separate small fix.
