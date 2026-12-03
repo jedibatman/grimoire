@@ -138,8 +138,8 @@ It reuses the same `BaseWhere` and `BrowseOrder` fragments the page query uses. 
 5. It then loads those cards and their display prints through the existing tail of `SearchPageAsync`. That tail moves into a shared `SummariesAsync(context, ids, criteria, presenter)`, called with the same presenter, and so the same `Today`, as the index key. The presentation code stays the same for both paths, and the `/cards` routes change only by that refactor. Keyword-only criteria leave `PrintFiltersActive` false, so the display print is chosen as today.
 
 **Single flight and lifetime.**
-- **One build at a time.** The design copies `RulesSupportSnapshots`: one build slot (`_build ??= Start(...)` under a lock), held as a `Task` that reads await with their own cancellation token (`WaitAsync`). A read loops: observe the import and date, use the held index if it fits, otherwise await the build in flight, or start one. It uses the index that build produced when it fits, as `RulesSupportSnapshots` returns its awaited build's result, and checks again only when it does not. So a read near midnight that sees date D, after a D+1 index became the held one, still gets its own D index and never loops. Two keys never build at once, so at most two indexes are alive.
-- **Replacement.** A completed index replaces the held one unless the held index's import is newer (`RulesSupportImport.Compare`). A build carries the date of the read that started it, and with the same import a completed index replaces the held one only when its date is later, so the date never goes backwards near midnight. The old index is then released.
+- **One build at a time.** The design copies `RulesSupportSnapshots`: one build slot (`_build ??= Start(...)` under a lock), held as a `Task` that reads await with their own cancellation token (`WaitAsync`). A read loops: observe the import and date, use the held index if it fits, otherwise await the build in flight, or start one. It uses the index that build produced when it fits, as `RulesSupportSnapshots` returns its awaited build's result, and checks again only when it does not. So a read near midnight that sees date D, after a D+1 index became the held one, still gets its own D index and never loops. Two keys never build at once, so the index keeps at most the current index and one being built; a read in progress may still hold an index it was handed.
+- **Replacement.** A completed index replaces the held one unless the held index's import is newer (`RulesSupportImport.Compare`). A build carries the date of the read that started it, and with the same import a completed index replaces the held one only when its date is not earlier, so with the same import the held date never goes backwards near midnight. The old index is then released.
 - **Failure.** A failed build is not remembered. Its exception reaches the awaiting requests exactly as an exception from today's SQL path would, and the next request starts a new build. The build's SQL runs inside the same failure classification `CatalogReadService.ReadAsync` applies: a permission failure invalidates readiness and becomes `CatalogReadUnavailableException` (Decision 7).
 - **Shutdown.** A request cancelling never cancels the build; a host shutdown does. Like the snapshot, the index owns a stopping source linked to the host, and a `StopBuildsAsync()` that cancels and awaits the build in flight, whether the warm-up or a read started it. `CatalogSupportManifestWarmup.StopAsync` calls it, so the provider is never disposed under a running build. Today's SQL path also has no backoff and also costs about 2 s per failing request, so a failure costs no more than it does today.
 - **Races.** If the build observes a newer import than the request did, the index carries the build's import, and the request uses it, because it is newer. The next request observes that id and reuses the index. If a newer import lands after the index was built but before the 12 cards load, a deleted card is skipped (`ids.Where(cards.ContainsKey)` today). The next read observes the new import and rebuilds. This is the same heal-on-next-read rule the spellings cache documents. It rests on an assumption that holds today: catalog rows change only through an import, which writes its rows and marks itself complete in one transaction (`CatalogImportService`). Pricing refreshes update prints only.
@@ -373,7 +373,7 @@ One fresh reviewer rechecked the revision (`59ce66d4`) against the code. It conf
 - Slice C would have broken `RulesSupportRoutePostgreSqlTests.cs`, which matches the deleted id query's SQL text in four places. The file is now in slice C's write set. Its matches are retargeted to the keyset SQL, and the tests keep their intent (Decisions 8 and 9, task 3.2).
 
 **Minor findings, incorporated:**
-- the index date never goes backwards near midnight;
+- with the same import, the index date never goes backwards near midnight;
 - the whole `KeywordBrowseAsync`, the import observation included, runs inside the failure classification;
 - the equivalence test keeps test-local copies of the old SQL;
 - the build's `READ ONLY` transaction uses its own private raw-command helper, as the existing readers do;
@@ -390,6 +390,17 @@ A narrow recheck of `48367cce` confirmed the route-test retarget is safe. Those 
 **Minor findings, incorporated:**
 - a read uses the index its awaited build produced when it fits, so a read near midnight cannot loop;
 - the place count of the route-test matches is corrected.
+
+### Round 4 (2026-12-03): Closeout
+
+A narrow recheck of `e412f6fb` confirmed all three round-3 fixes. It checked a new import and a date change arriving together, and found that no index of an older import or another date can be served; the worst case is one extra build.
+
+**Minor findings, incorporated:**
+- the Memory clause allows an index a read in progress still holds;
+- "the date never goes backwards" is scoped to the same import;
+- an equal key now replaces the held index in both the spec and the design.
+
+No further material feedback remains, and plan review is closed.
 
 **Not changed:**
 - the requirement's placement in `modern-dotnet-platform`, which the reviewer found acceptable;
