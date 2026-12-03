@@ -1,7 +1,9 @@
 import type { RouteRecordRaw } from 'vue-router'
 
+import type { FeatureManifest } from '@/shared/featureManifest'
+
 /**
- * The lazy analytics route. The app router imports this module statically, so it is part of the
+ * The lazy analytics route. The app layer collects this module statically, so it is part of the
  * initial bundle: it holds only the route record with an `import()` component, never a static
  * value import or re-export, so every other analytics module stays in the lazy `analytics` group.
  * The route needs a session and the analytics capability: the app router sends an anonymous
@@ -16,3 +18,9 @@ export const analyticsRoutes: RouteRecordRaw[] = [
     meta: { title: 'Premium Analytics', requiresSession: true, requiresAnalytics: true },
   },
 ]
+
+/** This feature's routes and primary-navigation entries, collected by `src/app/features.ts`. */
+export const feature: FeatureManifest = {
+  routes: analyticsRoutes,
+  nav: [{ label: 'Analytics', to: { name: 'analytics' }, visibility: 'analytics', order: 50 }],
+}

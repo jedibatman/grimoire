@@ -18,8 +18,12 @@ const deckEntrypoint = 'src/features/decks/index.ts'
 const analyticsEntrypoint = 'src/features/analytics/index.ts'
 const playtestEntrypoint = 'src/features/playtest/index.ts'
 const glossaryEntrypoint = 'src/features/glossary/index.ts'
-const collectionEntrypointMessage =
-  'The collection, deck, analytics, playtest, and glossary entrypoints are initial JavaScript: use only `import type` and `import()` here, never a static value import or re-export.'
+const accountsEntrypoint = 'src/features/accounts/index.ts'
+const homeEntrypoint = 'src/features/home/index.ts'
+/** A feature that does not exist yet: the entrypoint rule selects files by pattern. */
+const newFeatureEntrypoint = 'src/features/boundary-validation/index.ts'
+const entrypointMessage =
+  'Feature entrypoints (src/features/*/index.ts) are initial JavaScript: use only `import type`, `import()` loaders, and static value imports from the allowlist in eslint.config.js, never another static value import or re-export.'
 
 async function lint(source, relativeFilePath) {
   const [result] = await eslint.lintText(source, {
@@ -67,11 +71,11 @@ async function expectDynamicImportSyntaxViolation(name, source, relativeFilePath
   )
 }
 
-async function expectCollectionEntrypointViolation(name, source, relativeFilePath = collectionEntrypoint) {
+async function expectEntrypointViolation(name, source, relativeFilePath = collectionEntrypoint) {
   const result = await lint(source, relativeFilePath)
   const violations = result.messages.filter(
     ({ ruleId, message }) =>
-      ruleId === 'no-restricted-syntax' && message === collectionEntrypointMessage,
+      ruleId === 'no-restricted-syntax' && message === entrypointMessage,
   )
 
   assert.equal(
@@ -143,8 +147,29 @@ try {
     "import '@/api/generated/__boundary_validation_fixture__'\n",
     'src/features/admin/boundary-validation.ts',
   )
+  // Any adapter module is public; the transport client is not.
   await expectBoundaryViolation(
-    'admin adapter bypass of the API entrypoint',
+    'feature import of the transport client',
+    "import { apiClient } from '@/api/client'\nexport const client = apiClient\n",
+    'src/features/admin/boundary-validation.ts',
+  )
+  await expectBoundaryViolation(
+    'app import of the transport client',
+    "void import('@/api/client')\n",
+    'src/app/boundary-validation.ts',
+  )
+  await expectBoundaryViolation(
+    'feature import of an adapter test',
+    "import '@/api/admin.test'\n",
+    'src/features/admin/boundary-validation.ts',
+  )
+  await expectAllowed(
+    'feature import of one adapter module',
+    "import { setProductEventsEnabled } from '@/api/productEvents'\nexport const toggle = setProductEventsEnabled\n",
+    'src/features/admin/boundary-validation.ts',
+  )
+  await expectAllowed(
+    'admin adapter module import',
     "import '@/api/admin'\n",
     'src/features/admin/boundary-validation.ts',
   )
@@ -164,16 +189,57 @@ try {
     'src/api/boundary-validation.ts',
   )
 
-  // The collection entrypoint is initial JavaScript: only type imports and import() pass.
-  await expectCollectionEntrypointViolation(
+  // Every feature entrypoint is initial JavaScript: only type imports, import() loaders, and the
+  // allowlisted value imports pass. The rule selects entrypoints by pattern, new ones included.
+  await expectAllowed(
+    'current accounts entrypoint, with its allowlisted value imports',
+    await readFile(join(frontendRoot, accountsEntrypoint), 'utf8'),
+    accountsEntrypoint,
+  )
+  await expectAllowed(
+    'current home entrypoint',
+    await readFile(join(frontendRoot, homeEntrypoint), 'utf8'),
+    homeEntrypoint,
+  )
+  await expectAllowed(
+    'new feature entrypoint importing an allowlisted module by value',
+    "import type { RouteRecordRaw } from 'vue-router'\nimport { isSafeReturnPath } from '@/api'\nexport const routes: RouteRecordRaw[] = []\nexport const safe = isSafeReturnPath\n",
+    newFeatureEntrypoint,
+  )
+  await expectEntrypointViolation(
+    'new feature entrypoint importing its own view by value',
+    "import ProbeView from './ProbeView.vue'\nexport const view = ProbeView\n",
+    newFeatureEntrypoint,
+  )
+  await expectEntrypointViolation(
+    'new feature entrypoint importing a lazy-only shared module by value',
+    "import { cardName } from '@/shared/cards/presentation'\nexport const name = cardName\n",
+    newFeatureEntrypoint,
+  )
+  await expectEntrypointViolation(
+    'accounts entrypoint importing its own module by value',
+    "import { accountQueries } from './queries'\nexport const queries = accountQueries\n",
+    accountsEntrypoint,
+  )
+  await expectEntrypointViolation(
+    'accounts entrypoint importing a shared card view by value',
+    "import ManaSymbols from '@/shared/cards/ManaSymbols.vue'\nexport const symbols = ManaSymbols\n",
+    accountsEntrypoint,
+  )
+  await expectEntrypointViolation(
+    'accounts entrypoint re-exporting an allowlisted module',
+    "export { isSafeReturnPath } from '@/api'\n",
+    accountsEntrypoint,
+  )
+  await expectEntrypointViolation(
     'collection entrypoint re-exporting a .vue component',
     "export { default as CollectionListView } from './CollectionListView.vue'\n",
   )
-  await expectCollectionEntrypointViolation(
+  await expectEntrypointViolation(
     'collection entrypoint importing a .vue component by value',
     "import CollectionListView from './CollectionListView.vue'\nexport const view = CollectionListView\n",
   )
-  await expectCollectionEntrypointViolation(
+  await expectEntrypointViolation(
     'collection entrypoint re-exporting a whole module',
     "export * from './queries'\n",
   )
@@ -189,7 +255,7 @@ try {
   )
 
   // The deck entrypoint is held to the same rule.
-  await expectCollectionEntrypointViolation(
+  await expectEntrypointViolation(
     'deck entrypoint importing a .vue component by value',
     "import DeckListView from './DeckListView.vue'\nexport const view = DeckListView\n",
     deckEntrypoint,
@@ -201,7 +267,7 @@ try {
   )
 
   // So is the analytics entrypoint.
-  await expectCollectionEntrypointViolation(
+  await expectEntrypointViolation(
     'analytics entrypoint re-exporting the dashboard queries',
     "export * from './queries'\n",
     analyticsEntrypoint,
@@ -213,7 +279,7 @@ try {
   )
 
   // And the playtest entrypoint.
-  await expectCollectionEntrypointViolation(
+  await expectEntrypointViolation(
     'playtest entrypoint importing a .vue component by value',
     "import PlaytestView from './PlaytestView.vue'\nexport const view = PlaytestView\n",
     playtestEntrypoint,
@@ -225,12 +291,12 @@ try {
   )
 
   // And the glossary entrypoint.
-  await expectCollectionEntrypointViolation(
+  await expectEntrypointViolation(
     'glossary entrypoint importing a .vue component by value',
     "import GlossaryListView from './GlossaryListView.vue'\nexport const view = GlossaryListView\n",
     glossaryEntrypoint,
   )
-  await expectCollectionEntrypointViolation(
+  await expectEntrypointViolation(
     'glossary entrypoint re-exporting the query hooks',
     "export * from './useGlossary'\n",
     glossaryEntrypoint,
@@ -270,7 +336,7 @@ try {
   )
 
   console.log(
-    'Frontend boundary validation passed: 12 path bypasses, 8 entrypoint imports, and 4 dynamic-source bypasses rejected; 10 seams allowed.',
+    'Frontend boundary validation passed: 14 path bypasses, 13 entrypoint imports, and 4 dynamic-source bypasses rejected; 15 seams allowed.',
   )
 } finally {
   await rm(generatedFixture, { force: true })

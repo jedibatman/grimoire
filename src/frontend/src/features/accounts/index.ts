@@ -1,6 +1,7 @@
 import type { NavigationGuardWithThis, RouteRecordRaw } from 'vue-router'
 
 import { isSafeReturnPath, type LinkTokenKind } from '@/api'
+import type { FeatureManifest } from '@/shared/featureManifest'
 import { holdLinkToken } from '@/shared/linkTokenHolder'
 
 /**
@@ -24,7 +25,7 @@ const confirmEmailChange = () => import('./EmailChangeConfirmView.vue')
 const confirmExternalApproval = () => import('./ExternalApprovalConfirmView.vue')
 
 /**
- * Lazy account routes. The app router composes these; the views and their code load only when an
+ * Lazy account routes. The app layer collects these; the views and their code load only when an
  * account route is visited. Token routes carry `meta.linkToken` so return-path checks can refuse
  * them by the route name the router resolves; they never render. Confirm routes name the token
  * kind they consume in `meta.heldLinkToken`, so leaving one drops a token its view never took.
@@ -109,3 +110,9 @@ export const accountRoutes: RouteRecordRaw[] = [
     meta: { linkToken: true },
   },
 ]
+
+/** This feature's routes and primary-navigation entries, collected by `src/app/features.ts`. */
+export const feature: FeatureManifest = {
+  routes: accountRoutes,
+  nav: [{ label: 'Settings', to: { name: 'settings' }, visibility: 'signedIn', order: 80 }],
+}

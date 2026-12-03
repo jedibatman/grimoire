@@ -7,7 +7,6 @@ import { createWebHistory, type RouterHistory } from 'vue-router'
 
 import type { CollectionCardSummary } from '@/api'
 // The switch is for tests only, so `src/api/index.ts` does not export it.
-// eslint-disable-next-line boundaries/dependencies
 import { setProductEventsEnabled } from '@/api/productEvents'
 import AppShell from '@/app/AppShell.vue'
 import { card, filterOptions, grouped, individualPrint, print, searchPage, summary } from '@/app/catalogFixtures'
