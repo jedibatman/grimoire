@@ -1,9 +1,10 @@
 # 0006. Local Rule Text In The App
 
 - Status: Accepted
-- Current state: Not current
+- Current state: Current
 - Date: 2026-12-01
-- Related: [Versioned Rules And Banlist Provenance Without Verbatim Redistribution](../../openspec/specs/mtg-rules-capabilities/spec.md#requirement-versioned-rules-and-banlist-provenance-without-verbatim-redistribution), [Ruleset Persistence And Rules Ingest Command](../../openspec/specs/mtg-rules-capabilities/spec.md#requirement-ruleset-persistence-and-rules-ingest-command), [Rule-Indexed Behavior Tests And Local Rules Anchor Check](../../openspec/specs/mtg-rules-capabilities/spec.md#requirement-rule-indexed-behavior-tests-and-local-rules-anchor-check), [decision record 0002](0002-rules-provenance-without-verbatim-text.md), [decision record 0005](0005-rules-engine-architecture-direction.md), [analyze-rules-engine-architecture area 13](../../openspec/changes/archive/2026-11-27-analyze-rules-engine-architecture/analysis/target-architecture.md#13-testing-at-scale-and-a-local-rules-reference)
+- Current since: 2026-12-03
+- Related: [Versioned Rules And Banlist Provenance Without Verbatim Redistribution](../../openspec/specs/mtg-rules-capabilities/spec.md#requirement-versioned-rules-and-banlist-provenance-without-verbatim-redistribution), [Ruleset Persistence And Rules Ingest Command](../../openspec/specs/mtg-rules-capabilities/spec.md#requirement-ruleset-persistence-and-rules-ingest-command), [Rule-Indexed Behavior Tests And Local Rules Anchor Check](../../openspec/specs/mtg-rules-capabilities/spec.md#requirement-rule-indexed-behavior-tests-and-local-rules-anchor-check), [decision record 0002](0002-rules-provenance-without-verbatim-text.md), [add-mechanic-glossary archive](../../openspec/changes/archive/2026-12-03-add-mechanic-glossary/design.md), [decision record 0005](0005-rules-engine-architecture-direction.md), [analyze-rules-engine-architecture area 13](../../openspec/changes/archive/2026-11-27-analyze-rules-engine-architecture/analysis/target-architecture.md#13-testing-at-scale-and-a-local-rules-reference)
 
 ## Context
 
@@ -35,12 +36,8 @@ Grimoire may store the Comprehensive Rules text in its own database and show it 
 - Stored rule text sits in a new table beside the existing ruleset tables, so `migrate` creates it without altering any existing table.
 - Rulesets ingested before the change, and rulesets fetched by URL, hold no text. The owner ingests the local file to fill it in.
 - Decision record 0005 says any local rules reference holds numbers, structure, and digests under 0002, and that rule text needs a new decision. This record is that decision. Whether the card rules overlay shows rule text is that overlay change's own choice.
-- 0002 stays the current record until this one becomes current. Then 0002 becomes superseded by this record.
+- This record supersedes 0002.
 
 ## Reassessment Trigger
 
 Revisit this decision before any of these happens: the repository becomes public, the app is opened to the public, or the app is monetized in any way.
-
-## Becomes Current When
-
-The `add-mechanic-glossary` change is archived with its main-spec sync. In the same commit, decision record 0002's `Status` and `Current state` become `Superseded` with a `Superseded by` link to this record, this record's `Current state` becomes `Current` with a dated line, and the index rows change to match.

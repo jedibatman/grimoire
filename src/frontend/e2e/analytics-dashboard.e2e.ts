@@ -5,8 +5,9 @@ import { expect, realProblem, server, test } from './support/fixtures'
 
 // Analytics dashboard journeys (design Decisions 14 and 18). The premium fixture users
 // (`analyticsFixture`) sign in once per project through their stored sessions and never change
-// their collections: each one's latest snapshot is dated the day the stack started, so a load
-// reports it present ("Already current") and captures nothing. Visits to `/cards` still record
+// their collections. Each test re-dates the fixture to the current UTC day first
+// (`analyticsFixtureDay`), so each one's latest snapshot is dated today, even in a run that crosses
+// midnight UTC, and a load reports it present ("Already current") and captures nothing. Visits to `/cards` still record
 // product events, so no journey asserts exact event counts for these users. The free member is the default stored session.
 // Failures and the mid-session `403` are answered by `page.route` from a real problem body, so no
 // fixture user's tier changes.
