@@ -32,8 +32,8 @@ Rules for every slice:
 ## 3. Slice C: One-Pass Snapshot Read
 
 - [ ] 3.1 Replace `OrderedIdsSql` and the id-list batches in `CatalogRulesSupportCards.ReadAsync` with keyset batches by id. Drop legal-nowhere cards with a `CatalogRulesSupportCards.IsLegalAnywhere(facts)` helper that applies the snapshot's per-format rule, so `Completed` still counts the legal cards (design Decision 4)
-- [ ] 3.2 Add the equivalence test: the same cards, order and facts as the replaced read, over cards legal nowhere, `restricted` only, `banned` everywhere, and with a format omitted. The existing snapshot, route and startup-build tests must pass unchanged
-- [ ] 3.3 Evidence: on `grimoire-validate` under the limits, record three `1510` `elapsedMs` values after restarts. If their median is above 4,000 ms, stop and report to the owner before slice B
+- [ ] 3.2 Add the equivalence test against test-local copies of the old SQL: the same cards, order and facts as the replaced read, over cards legal nowhere, `restricted` only, `banned` everywhere, and with a format omitted. Retarget the four `unnest(@formats)` matches in `RulesSupportRoutePostgreSqlTests.cs` to the keyset batch SQL, keeping each test's intent. The other snapshot and startup-build tests must pass unchanged
+- [ ] 3.3 Evidence: on `grimoire-validate` under the limits, record three `1510` `elapsedMs` values after restarts, each with `cardCount` 33,383. If their median is above 4,000 ms, stop and report to the owner before slice B
 - [ ] 3.4 Independent implementation review until no material findings remain, recorded in the design. Commit the slice; the orchestrator merges it and narrows the claim
 
 ## 4. Slice B: Keyword Browse Index And Concurrent Detail
@@ -41,11 +41,12 @@ Rules for every slice:
 - [ ] 4.1 Before the claim, check that `adopt-independent-change-conventions` does not own `CatalogModule.cs` right now. If it does, wait until its slice E has merged and narrowed (design Decision 9)
 - [ ] 4.2 Add `CatalogSearchSql.KeywordBrowseIndexSql(today)` from the existing `BaseWhere` and `BrowseOrder` fragments, with keyword text from `jsonb_array_elements_text` (design Decision 1)
 - [ ] 4.3 Add `Catalog/Internal/Reading/CatalogKeywordBrowseIndex.cs` and register it in `CatalogModule.cs`. It holds:
-  - the index tagged with `RulesSupportImport` and its date;
+  - the index tagged with `RulesSupportImport` and the date of the read that started its build;
   - the single build slot and read loop;
   - the replacement rule;
   - the positions union;
-  - the build's failure classification;
+  - the failure classification around the whole read, observation included;
+  - the `READ ONLY` transaction, set through its own private raw-command helper (design Decision 1);
   - `WarmAsync` and `StopBuildsAsync`
 - [ ] 4.4 Serve `CatalogReadService.KeywordBrowseAsync` from the index:
   - move the summary tail of `SearchPageAsync` into a shared `SummariesAsync`;

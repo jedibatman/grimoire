@@ -112,7 +112,7 @@ The first two snapshot rows came from a probe whose format list was wrong: it ha
 - `Guid[] ids`: every browsable Oracle card in browse order. "Browsable" means it passes the browse base filter (`CatalogSearchSql` `BaseWhere`).
 - `FrozenDictionary<string, int[]> positions`: for each keyword-equality key (`CatalogKeywords.Key` of each stored spelling), the ascending positions of the cards whose stored keywords include a spelling with that key.
 
-**The build** is one read-only `REPEATABLE READ` transaction. It reads the latest completed import (id, finish time and insert time, as `CatalogRulesSupportCards.ObserveAsync` reads them), then a new `CatalogSearchSql.KeywordBrowseIndexSql`:
+**The build** is one read-only `REPEATABLE READ` transaction, marked `READ ONLY` through a raw `NpgsqlCommand` on the context's connection, because the context's read-only interceptor admits only `SELECT` and `SHOW`. The index keeps its own private `SetReadOnlyAsync`, like the three Catalog readers that already each keep one (`CatalogRulesSupportCards`, `CatalogDeckCards`, `CatalogCommanderLegalCards`). Merging those copies is out of scope. It reads the latest completed import (id, finish time and insert time, as `CatalogRulesSupportCards.ObserveAsync` reads them), then a new `CatalogSearchSql.KeywordBrowseIndexSql`:
 
 ```sql
 SELECT c.id, ARRAY(SELECT jsonb_array_elements_text(c.payload -> 'keywords')) AS keywords
@@ -131,7 +131,7 @@ It reuses the same `BaseWhere` and `BrowseOrder` fragments the page query uses. 
 - a spelling found only on non-browsable cards can match no browsable card, so neither side returns it.
 
 **A read.**
-1. `KeywordBrowseAsync(keys, limit)` reads the latest completed import (id, finish time and insert time) through the same indexed `CatalogImportAuditReads.LatestSuccessful` query the spellings cache uses. It takes today from the presenter's `TimeProvider`, the same date the SQL path uses.
+1. `KeywordBrowseAsync(keys, limit)` runs wholly inside the failure classification of `ReadAsync`, observation included. It reads the latest completed import (id, finish time and insert time) through the same indexed `CatalogImportAuditReads.LatestSuccessful` query the spellings cache uses. It takes today from the presenter's `TimeProvider`, the same date the SQL path uses.
 2. It awaits the index for that key, building one if none exists.
 3. It unions the positions of the requested keys: a k-way merge of sorted arrays, a few thousand entries at most.
 4. The total is the union's size, and the page is its first `limit` positions mapped to ids.
@@ -139,10 +139,9 @@ It reuses the same `BaseWhere` and `BrowseOrder` fragments the page query uses. 
 
 **Single flight and lifetime.**
 - **One build at a time.** The design copies `RulesSupportSnapshots`: one build slot (`_build ??= Start(...)` under a lock), held as a `Task` that reads await with their own cancellation token (`WaitAsync`). A read loops: observe the import and date, use the held index if it fits, otherwise await the build in flight, or start one, and check again. Two keys never build at once, so at most two indexes are alive.
-- **Shutdown.** The build runs on the host's stopping token, so a request cancelling never cancels it, and a host shutdown does.
-- **Replacement.** A completed index replaces the held one unless the held index's import is newer (`RulesSupportImport.Compare`). A date change with the same import always replaces it. The old index is then released.
+- **Replacement.** A completed index replaces the held one unless the held index's import is newer (`RulesSupportImport.Compare`). A build carries the date of the read that started it, and with the same import a completed index replaces the held one only when its date is later, so the date never goes backwards near midnight. The old index is then released.
 - **Failure.** A failed build is not remembered. Its exception reaches the awaiting requests exactly as an exception from today's SQL path would, and the next request starts a new build. The build's SQL runs inside the same failure classification `CatalogReadService.ReadAsync` applies: a permission failure invalidates readiness and becomes `CatalogReadUnavailableException` (Decision 7).
-- **Shutdown.** Like the snapshot, the index owns a stopping source linked to the host, and a `StopBuildsAsync()` that cancels and awaits the build in flight, whether the warm-up or a read started it. `CatalogSupportManifestWarmup.StopAsync` calls it, so the provider is never disposed under a running build. Today's SQL path also has no backoff and also costs about 2 s per failing request, so a failure costs no more than it does today.
+- **Shutdown.** A request cancelling never cancels the build; a host shutdown does. Like the snapshot, the index owns a stopping source linked to the host, and a `StopBuildsAsync()` that cancels and awaits the build in flight, whether the warm-up or a read started it. `CatalogSupportManifestWarmup.StopAsync` calls it, so the provider is never disposed under a running build. Today's SQL path also has no backoff and also costs about 2 s per failing request, so a failure costs no more than it does today.
 - **Races.** If the build observes a newer import than the request did, the index carries the build's import, and the request uses it, because it is newer. The next request observes that id and reuses the index. If a newer import lands after the index was built but before the 12 cards load, a deleted card is skipped (`ids.Where(cards.ContainsKey)` today). The next read observes the new import and rebuilds. This is the same heal-on-next-read rule the spellings cache documents. It rests on an assumption that holds today: catalog rows change only through an import, which writes its rows and marks itself complete in one transaction (`CatalogImportService`). Pricing refreshes update prints only.
 
 **Memory.** About 630 KB of ids (39,412 × 16 B) plus about 100 KB of positions (25,467 × 4 B) and 941 key strings: under 1 MiB per index, and under 2 MiB with two alive.
@@ -252,7 +251,7 @@ A revoked privilege during an index build invalidates readiness and reaches `Key
 - **Cancellation and shutdown.** Cancelling a waiting read leaves the build running for the others. Stopping the host cancels and awaits a build that a read started, mirroring `WithItOffStoppingTheHostCancelsAndAwaitsABuildARequestStarted`.
 - **Failure.** A failing build is not kept, and the next read retries. A revoked privilege invalidates readiness and answers the catalog state.
 - **Startup.** In `RulesSupportStartupBuildTests.cs`: with the switch on, the index warm-up starts, also when the support manifest is missing, and swallows a failure; with it off, no build starts until a read needs one.
-- **Snapshot equivalence.** `CatalogRulesSupportCardsPostgreSqlTests` gains a case that pins the one-pass read to the same cards, in the same order and with the same facts, as the id-query read it replaces. It covers cards legal nowhere, a `restricted`-only card, a `banned`-everywhere card, and a card whose legalities omit a format. The existing snapshot, route and startup-build tests must pass unchanged, including the `Completed` count.
+- **Snapshot equivalence.** `CatalogRulesSupportCardsPostgreSqlTests` gains a case that pins the one-pass read to the same cards, in the same order and with the same facts, as the id-query read it replaces. The test keeps test-local copies of `OrderedIdsSql` and `BatchSql` as its reference. It covers cards legal nowhere, a `restricted`-only card, a `banned`-everywhere card, and a card whose legalities omit a format. The existing snapshot and startup-build tests must pass unchanged, including the `Completed` count. `RulesSupportRoutePostgreSqlTests.cs` matches the deleted id query's text `unnest(@formats)` in four places: one statement assertion and two fault injections, for a lost privilege (42501) and a failed build (`1511`). Those matches are retargeted to the keyset batch SQL (for example `c.id > @after`), and each test keeps its intent.
 - **Glossary routes.** The detail still returns the SQL path's total and cards. A test with a failing coverage read and a successful examples read, and the reverse, shows both are observed. `CatalogMechanicSupportPostgreSqlTests` already pins equivalence with the catalog list, read-only statements and privilege loss, and must pass unchanged.
 - **Unchanged hosts.** `CatalogReadService` keeps its internal three-argument constructor, which builds its own index, so `tests/…/Catalog/CatalogReadTestHost.cs` does not change.
 - **Collections.** No new xUnit collection is defined. New tests join the classes and collections they extend, so `track-and-shorten-validation`'s weight table, if it lands first, needs at most an updated weight.
@@ -266,7 +265,7 @@ The `write-set.json` is in phase `planned`. One contributor, this change's sessi
 | Slice | Owned | Shared |
 | --- | --- | --- |
 | A: perf client | `scripts/perf/glossary/**` | `scripts/perf/README.md` |
-| C: one-pass snapshot read | `CatalogRulesSupportCards.cs`, `tests/…/Catalog/RulesSupport/CatalogRulesSupportCardsPostgreSqlTests.cs` | none |
+| C: one-pass snapshot read | `CatalogRulesSupportCards.cs`, `tests/…/Catalog/RulesSupport/CatalogRulesSupportCardsPostgreSqlTests.cs`, `tests/…/Catalog/RulesSupport/RulesSupportRoutePostgreSqlTests.cs` | none |
 | B: index and concurrent detail | `CatalogKeywordBrowseIndex.cs` (new), `CatalogReadService.cs`, `CatalogSearchSql.cs`, `CatalogSupportManifestWarmup.cs`, `GlossaryReadService.cs`, `tests/…/Catalog/Keywords/**`, `tests/…/Catalog/RulesSupport/RulesSupportStartupBuildTests.cs`, `tests/…/Playtesting/Glossary/**`, `tests/…/Catalog/PlaytestSupport/PlaytestCatalogTestHost.cs`, `tests/…/Catalog/PlaytestSupport/CatalogMechanicSupportTests.cs` | `CatalogModule.cs` |
 | D: evidence and docs | none | `docs/architecture.md`, `docs/development/development.md`, `docs/operations/operations.md`, `scripts/perf/README.md` |
 
@@ -365,6 +364,21 @@ Two independent reviewers read the committed plan (`29395d46`, `4e97eb45`): one 
 - the keyset read takes 1,343–1,347 ms;
 - the 12-card tail executes in under 1 ms;
 - the 33,390-card count came from a probe with a wrong format list, and the app's formats give 33,383, which matches event `1510`.
+
+### Round 2 (2026-12-03)
+
+One fresh reviewer rechecked the revision (`59ce66d4`) against the code. It confirmed that round 1's seven material findings were resolved. It found that the MODIFIED "Catalog Read Feature" delta is a faithful copy, and that the per-slice claim flow fits `pnpm change:claim`. `openspec validate --strict` and `pnpm run check:openspec` passed.
+
+**Material finding, incorporated:**
+- Slice C would have broken `RulesSupportRoutePostgreSqlTests.cs`, which matches the deleted id query's SQL text in four places. The file is now in slice C's write set. Its matches are retargeted to the keyset SQL, and the tests keep their intent (Decisions 8 and 9, task 3.2).
+
+**Minor findings, incorporated:**
+- the index date never goes backwards near midnight;
+- the whole `KeywordBrowseAsync`, the import observation included, runs inside the failure classification;
+- the equivalence test keeps test-local copies of the old SQL;
+- the build's `READ ONLY` transaction uses its own private raw-command helper, as the existing readers do;
+- the two "Shutdown" bullets are merged, and the proposal's key wording and documentation list are corrected;
+- slice C's evidence also records `cardCount` 33,383.
 
 **Not changed:**
 - the requirement's placement in `modern-dotnet-platform`, which the reviewer found acceptable;

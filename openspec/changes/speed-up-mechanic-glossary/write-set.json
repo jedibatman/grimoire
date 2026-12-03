@@ -13,7 +13,8 @@
     "tests/Grimoire.Server.IntegrationTests/Playtesting/Glossary/**",
     "tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/RulesSupportStartupBuildTests.cs",
     "tests/Grimoire.Server.IntegrationTests/Catalog/PlaytestSupport/PlaytestCatalogTestHost.cs",
-    "tests/Grimoire.Server.IntegrationTests/Catalog/PlaytestSupport/CatalogMechanicSupportTests.cs"
+    "tests/Grimoire.Server.IntegrationTests/Catalog/PlaytestSupport/CatalogMechanicSupportTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/RulesSupportRoutePostgreSqlTests.cs"
   ],
   "shared": [
     "src/backend/Grimoire.Server/Features/Catalog/Internal/CatalogModule.cs",
