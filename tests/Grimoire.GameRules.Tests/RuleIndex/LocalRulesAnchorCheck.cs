@@ -161,8 +161,8 @@ internal static class LocalRulesAnchorCheck
     /// The status of each wanted number between two editions, ordinal by number: <c>same</c>,
     /// <c>line-changed</c>, <c>subtree-changed n</c>, <c>line-and-subtree-changed n</c>,
     /// <c>added</c>, or <c>removed</c>. A number in neither edition gets no status. <c>n</c> counts
-    /// the distinct numbers beneath it whose line was added, removed, or changed; only top-level
-    /// numbers repeat in an edition, and they are never beneath another number.
+    /// the distinct numbers beneath it whose line was added, removed, or changed; each number
+    /// occurs once in an edition.
     /// </summary>
     public static IReadOnlyList<(string Number, string Status)> Diff(
         LocalRulesEdition previous,
@@ -202,17 +202,13 @@ internal static class LocalRulesAnchorCheck
     }
 
     /// <summary>
-    /// Per number, its line digest (its entries' digests in order index order, joined), and the
-    /// numbers whose parent chain reaches it. The chain starts at each entry's own
+    /// Per number, its line digest (the parser keeps one entry per number), and the numbers whose
+    /// parent chain reaches it. The chain starts at each entry's own
     /// <see cref="RulesetRuleEntry.ParentNumber"/> and continues by the parser's parent rule.
     /// </summary>
     private static (Dictionary<string, string> Lines, Dictionary<string, HashSet<string>> Subtrees) Index(ImmutableArray<RulesetRuleEntry> entries)
     {
-        var lines = entries.GroupBy(static entry => entry.Number, StringComparer.Ordinal)
-            .ToDictionary(
-                static group => group.Key,
-                static group => string.Join(',', group.OrderBy(static entry => entry.OrderIndex).Select(static entry => entry.EntryDigest)),
-                StringComparer.Ordinal);
+        var lines = entries.ToDictionary(static entry => entry.Number, static entry => entry.EntryDigest, StringComparer.Ordinal);
         var subtrees = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (var entry in entries)
         {

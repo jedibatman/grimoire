@@ -33,6 +33,7 @@ public sealed class CatalogParameterBinderTests
         Assert.Empty(request.Rarities);
         Assert.Empty(request.Colors);
         Assert.Empty(request.Types);
+        Assert.Empty(request.Keywords);
     }
 
     [Theory]
@@ -116,6 +117,34 @@ public sealed class CatalogParameterBinderTests
         Assert.Equal(["NEO", "MOM"], Bind("?sets=neo&sets=mom").Sets);
         Assert.Equal(["NEO", "MOM", "DMU"], Bind("?sets[]=neo&sets=mom&sets%5B%5D=dmu").Sets);
         Assert.Equal(["W", "U"], Bind("?colors=w&q=x&colors[]=u").Colors);
+        Assert.Equal(["swampwalk", "islandwalk"], Bind("?keywords[]=Swampwalk&keywords[]=Islandwalk").Keywords);
+        Assert.Equal(["swampwalk", "islandwalk"], Bind("?keywords=Swampwalk&keywords=Islandwalk").Keywords);
+        Assert.Equal(["flying", "swampwalk", "islandwalk"], Bind("?keywords=Flying&keywords[]=Swampwalk&keywords%5B%5D=Islandwalk").Keywords);
+    }
+
+    /// <summary>
+    /// Keywords are trimmed, blanks dropped, lowered with <see cref="string.ToLowerInvariant"/> for
+    /// keyword equality, and deduplicated after lowering, keeping the first in request order
+    /// (add-mechanic-glossary design Decision 10).
+    /// </summary>
+    [Fact]
+    public void KeywordsAreTrimmedLoweredAndDeduplicated()
+    {
+        var request = Bind(
+            "?keywords[]=%20Cumulative%20upkeep%20&keywords[]=&keywords[]=%E3%80%80&keywords[]=FLYING" +
+            "&keywords[]=cumulative%20UPKEEP&keywords[]=Flying");
+
+        Assert.Equal(["cumulative upkeep", "flying"], request.Keywords);
+    }
+
+    /// <summary>A synthetic keyword with an uppercase non-ASCII letter lowers with the invariant culture.</summary>
+    [Fact]
+    public void KeywordsLowerANonAsciiLetterWithTheInvariantCulture()
+    {
+        var request = Bind("?keywords[]=SKJ%C3%86RSTEP&keywords[]=skj%C3%A6rstep&keywords[]=%C4%B0nkwell");
+
+        Assert.Equal(["skjærstep", "İnkwell".ToLowerInvariant()], request.Keywords);
+        Assert.Empty(request.Types);
     }
 
     [Fact]
@@ -174,6 +203,7 @@ public sealed class CatalogParameterBinderTests
     [Theory]
     [InlineData("?unknown=1&sets[x]=neo&set=neo&sets[][]=neo&SETS=neo&Q=bolt&utf8=%E2%9C%93")]
     [InlineData("?filter[sets]=neo&page[number]=2")]
+    [InlineData("?keyword=Flying&keywords[x]=Flying&KEYWORDS=Flying&keywords[][]=Flying")]
     public void UnknownAndMisspelledKeysAreIgnored(string query)
     {
         var request = Bind(query);
@@ -184,6 +214,7 @@ public sealed class CatalogParameterBinderTests
         Assert.Empty(request.Rarities);
         Assert.Empty(request.Colors);
         Assert.Empty(request.Types);
+        Assert.Empty(request.Keywords);
     }
 
     [Theory]

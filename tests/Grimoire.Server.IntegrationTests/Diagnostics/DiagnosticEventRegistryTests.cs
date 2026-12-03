@@ -892,6 +892,10 @@ public sealed class DiagnosticEventRegistryTests
                 (2171, "PlaytestRulesShapeVerified"),
                 (2172, "PlaytestRulesShapeRefused"),
                 (2173, "PlaytestRulesShapeOwnershipRefused"),
+                (2174, "PlaytestRulesTextShapeCreated"),
+                (2175, "PlaytestRulesTextShapeVerified"),
+                (2176, "PlaytestRulesTextShapeRefused"),
+                (2177, "PlaytestRulesTextShapeOwnershipRefused"),
                 (2180, "RulesIngestCompleted"),
                 (2181, "RulesIngestFailed"),
                 (2182, "RulesIngestRefused"),
@@ -922,7 +926,7 @@ public sealed class DiagnosticEventRegistryTests
             .GetMethods(BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly)
             .Where(static method => method.GetCustomAttribute<LoggerMessageAttribute>() is { EventId: >= 2100 and <= 2199 })
             .ToList();
-        Assert.Equal(25, methods.Count);
+        Assert.Equal(29, methods.Count);
 
         foreach (var method in methods)
         {
@@ -971,7 +975,12 @@ public sealed class DiagnosticEventRegistryTests
         DiagnosticEvents.PlaytestRulesShapeVerified(logger, 1, 1.5);
         DiagnosticEvents.PlaytestRulesShapeRefused(logger, Hostile, Hostile, 1, 1.5);
         DiagnosticEvents.PlaytestRulesShapeOwnershipRefused(logger, "ownership", 1, 1.5);
-        DiagnosticEvents.RulesIngestCompleted(logger, "url", 3000, 120, 1.5);
+        DiagnosticEvents.PlaytestRulesTextShapeCreated(logger, 1, 1.5);
+        DiagnosticEvents.PlaytestRulesTextShapeVerified(logger, 1, 1.5);
+        DiagnosticEvents.PlaytestRulesTextShapeRefused(logger, Hostile, Hostile, 1, 1.5);
+        DiagnosticEvents.PlaytestRulesTextShapeOwnershipRefused(logger, Hostile, 1, 1.5);
+        DiagnosticEvents.RulesIngestCompleted(logger, "url", 3000, 120, 0, false, 1.5);
+        DiagnosticEvents.RulesIngestCompleted(logger, Hostile, 3000, 120, 2900, true, 1.5);
         DiagnosticEvents.RulesIngestFailed(logger, Hostile, Hostile, 1.5);
         DiagnosticEvents.RulesIngestRefused(logger, "file", "path_refused", 1.5);
         DiagnosticEvents.BanlistIngestCompleted(logger, 80, 2, 1, 3, 1.5);
@@ -982,7 +991,7 @@ public sealed class DiagnosticEventRegistryTests
         Assert.Equal(
             [
                 2100, 2101, 2102, 2103, 2120, 2121, 2121, 2122, 2123, 2124, 2125, 2126, 2126, 2150, 2151, 2152, 2170, 2171,
-                2172, 2173, 2180, 2181, 2182, 2183, 2184, 2190, 2191
+                2172, 2173, 2174, 2175, 2176, 2177, 2180, 2180, 2181, 2182, 2183, 2184, 2190, 2191
             ],
             logs.Entries.Select(static entry => entry.EventId.Id));
         Assert.All(logs.Entries, static entry =>
@@ -1016,12 +1025,27 @@ public sealed class DiagnosticEventRegistryTests
         Assert.Contains("route=playtest_read outcome=unavailable dependency=rules state=unknown", logs.Entries[15].Message, StringComparison.Ordinal);
         Assert.Contains("outcome=created manifestVersion=1", logs.Entries[16].Message, StringComparison.Ordinal);
         Assert.Contains("reason=database_refused objectClass=unknown manifestVersion=1", logs.Entries[18].Message, StringComparison.Ordinal);
-        Assert.Contains("sourceKind=url ruleCount=3000 headingCount=120", logs.Entries[20].Message, StringComparison.Ordinal);
-        Assert.Contains("outcome=failed sourceKind=unknown reason=unknown", logs.Entries[21].Message, StringComparison.Ordinal);
-        Assert.Contains("outcome=refused sourceKind=file reason=path_refused", logs.Entries[22].Message, StringComparison.Ordinal);
-        Assert.Contains("entryCount=80 unresolvedCount=2 ambiguousCount=1 categoryCount=3", logs.Entries[23].Message, StringComparison.Ordinal);
-        Assert.Contains("outcome=refused reason=unknown", logs.Entries[24].Message, StringComparison.Ordinal);
-        Assert.Contains("mode=catalog cardCount=500 unsupportedCount=40 groupCount=7", logs.Entries[25].Message, StringComparison.Ordinal);
-        Assert.Contains("mode=unknown reason=unknown", logs.Entries[26].Message, StringComparison.Ordinal);
+        Assert.Contains("Playtest rules text shape created", logs.Entries[20].Message, StringComparison.Ordinal);
+        Assert.Contains("outcome=created manifestVersion=1", logs.Entries[20].Message, StringComparison.Ordinal);
+        Assert.Contains("outcome=verified manifestVersion=1", logs.Entries[21].Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "outcome=refused reason=database_refused objectClass=unknown manifestVersion=1",
+            logs.Entries[22].Message,
+            StringComparison.Ordinal);
+        Assert.Contains("outcome=refused reason=database_refused manifestVersion=1", logs.Entries[23].Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "outcome=completed sourceKind=url ruleCount=3000 headingCount=120 textRowCount=0",
+            logs.Entries[24].Message,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "outcome=text_added sourceKind=unknown ruleCount=3000 headingCount=120 textRowCount=2900",
+            logs.Entries[25].Message,
+            StringComparison.Ordinal);
+        Assert.Contains("outcome=failed sourceKind=unknown reason=unknown", logs.Entries[26].Message, StringComparison.Ordinal);
+        Assert.Contains("outcome=refused sourceKind=file reason=path_refused", logs.Entries[27].Message, StringComparison.Ordinal);
+        Assert.Contains("entryCount=80 unresolvedCount=2 ambiguousCount=1 categoryCount=3", logs.Entries[28].Message, StringComparison.Ordinal);
+        Assert.Contains("outcome=refused reason=unknown", logs.Entries[29].Message, StringComparison.Ordinal);
+        Assert.Contains("mode=catalog cardCount=500 unsupportedCount=40 groupCount=7", logs.Entries[30].Message, StringComparison.Ordinal);
+        Assert.Contains("mode=unknown reason=unknown", logs.Entries[31].Message, StringComparison.Ordinal);
     }
 }

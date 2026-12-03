@@ -395,3 +395,26 @@ describe('rules support problem classification', () => {
     expect(classifyProblem(404, { type: 'urn:grimoire:problem:catalog-card-not-found' }).kind).toBe('not-found')
   })
 })
+
+describe('glossary problem classification', () => {
+  const notFoundType = 'urn:grimoire:problem:mechanic-not-found'
+
+  it('classifies mechanic-not-found with each rules state', () => {
+    for (const rulesState of ['available', 'no_text', 'no_ruleset', 'unavailable'] as const) {
+      expect(classifyProblem(404, { type: notFoundType, title: 'Mechanic not found', traceId, rulesState })).toEqual({
+        kind: 'mechanic-not-found',
+        status: 404,
+        title: 'Mechanic not found',
+        traceId,
+        rulesState,
+      })
+    }
+  })
+
+  it('does not trust a missing or unknown rules state', () => {
+    expect(classifyProblem(404, { type: notFoundType }).kind).toBe('unexpected')
+    expect(classifyProblem(404, { type: notFoundType, rulesState: 'bogus' }).kind).toBe('unexpected')
+    // An untyped 404 with a rules state is a plain miss: only the type says it is the glossary's.
+    expect(classifyProblem(404, { rulesState: 'no_ruleset' }).kind).toBe('not-found')
+  })
+})

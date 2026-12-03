@@ -68,7 +68,8 @@ internal static class DecksPersistenceTestSupport
 
     /// <summary>
     /// Runs the full <c>migrate</c> with the production registrations minus the Commander
-    /// rules shape step and its two owned ruleset tables, the world the deck fact check's
+    /// rules shape step and its two owned ruleset tables, and the rules text shape step and its
+    /// owned table, which are registered only with it: the world the deck fact check's
     /// no-rules-step branch covers.
     /// </summary>
     public static async Task MigrateWithoutRulesStepAsync(PostgreSqlFixture fixture, CancellationToken cancellationToken)
@@ -81,9 +82,11 @@ internal static class DecksPersistenceTestSupport
                 var rules = services
                     .Where(static descriptor =>
                         descriptor.ImplementationType == typeof(RulesShapeStep) ||
-                        (descriptor.ImplementationInstance is OwnedTable table && RulesShape.OwnedTables.Contains(table)))
+                        descriptor.ImplementationType == typeof(RulesTextShapeStep) ||
+                        (descriptor.ImplementationInstance is OwnedTable table &&
+                         (RulesShape.OwnedTables.Contains(table) || RulesTextShape.OwnedTables.Contains(table))))
                     .ToArray();
-                Assert.Equal(1 + RulesShape.OwnedTables.Count, rules.Length);
+                Assert.Equal(2 + RulesShape.OwnedTables.Count + RulesTextShape.OwnedTables.Count, rules.Length);
                 foreach (var descriptor in rules)
                 {
                     services.Remove(descriptor);

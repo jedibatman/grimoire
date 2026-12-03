@@ -114,7 +114,9 @@ public sealed class PlaytestRulesetReaderPostgreSqlTests(PostgreSqlFixture fixtu
     {
         await fixture.ResetAsync(Cancellation);
         await MigrateAsync(fixture, Cancellation);
-        await fixture.ExecuteMigratorAsync("DROP TABLE public.mtg_rule_entries, public.mtg_rulesets;", Cancellation);
+        await fixture.ExecuteMigratorAsync(
+            "DROP TABLE public.mtg_rule_texts, public.mtg_rule_entries, public.mtg_rulesets;",
+            Cancellation);
         await SetShapeRowAsync(fixture, RulesShape.ShapeName, version, Cancellation);
         await using var guarded = await CreateGuardedAsync(fixture, Cancellation);
 

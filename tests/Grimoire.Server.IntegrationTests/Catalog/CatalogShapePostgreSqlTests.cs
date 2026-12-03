@@ -582,7 +582,7 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     /// <summary>Every platform and catalog fact the web role violates, in evaluation order.</summary>
     private async Task<IReadOnlyList<string>> ViolationsAsync(string role)
     {
-        var facts = PlatformMigrationRunner.PlatformFacts([.. CatalogShape.QualifiedTableNames, .. DeckShape.QualifiedTableNames, .. AnalyticsShape.QualifiedTableNames, .. RulesShape.QualifiedTableNames, "public.cards", "public.users", "public.external_identities"])
+        var facts = PlatformMigrationRunner.PlatformFacts([.. CatalogShape.QualifiedTableNames, .. DeckShape.QualifiedTableNames, .. AnalyticsShape.QualifiedTableNames, .. RulesShape.QualifiedTableNames, .. RulesTextShape.QualifiedTableNames, "public.cards", "public.users", "public.external_identities"])
             .Concat(new CatalogShapeStep(NullLogger<CatalogShapeStep>.Instance).PrivilegeFacts);
         await using var connection = new NpgsqlConnection(fixture.MigratorConnectionString);
         await connection.OpenAsync(Cancellation);

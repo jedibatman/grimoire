@@ -301,7 +301,10 @@ internal static class PlaytestCommandsTestSupport
 
         """;
 
-    /// <summary>Rule body text of <see cref="RulesFixture"/> that must never be stored.</summary>
+    /// <summary>
+    /// Rule body text of <see cref="RulesFixture"/>: stored only in the rule text table, and
+    /// never in a ruleset or entry row, a log, or command output.
+    /// </summary>
     public static readonly string[] RuleBodies =
     [
         "These synthetic rules exist only for tests",
@@ -340,11 +343,12 @@ internal static class PlaytestCommandsTestSupport
     public static Task<long> CountAsync(PostgreSqlFixture fixture, string table) =>
         fixture.ScalarAdminAsync<long>($"SELECT count(*) FROM public.{table}", Cancellation);
 
-    /// <summary>The row counts of the two ruleset and two banlist tables, in that order.</summary>
+    /// <summary>The row counts of the two ruleset tables, the rule text table, and the two banlist tables, in that order.</summary>
     public static async Task<long[]> CountsAsync(PostgreSqlFixture fixture) =>
     [
         await CountAsync(fixture, "mtg_rulesets"),
         await CountAsync(fixture, "mtg_rule_entries"),
+        await CountAsync(fixture, "mtg_rule_texts"),
         await CountAsync(fixture, "mtg_banlist_snapshots"),
         await CountAsync(fixture, "mtg_banlist_entries")
     ];

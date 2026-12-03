@@ -1,0 +1,23 @@
+{
+  "version": "v1",
+  "tables": [
+    {"schema":"public","name":"mtg_rule_texts","kind":"r","persistence":"p","rowSecurity":false,"forceRowSecurity":false}
+  ],
+  "columns": [
+    {"schema":"public","table":"mtg_rule_texts","name":"body","typeSchema":"pg_catalog","typeName":"text","typeModifier":-1,"notNull":true,"default":null,"collationSchema":"pg_catalog","collation":"default","identity":"","generated":""},
+    {"schema":"public","table":"mtg_rule_texts","name":"examples","typeSchema":"pg_catalog","typeName":"jsonb","typeModifier":-1,"notNull":true,"default":null,"collationSchema":null,"collation":null,"identity":"","generated":""},
+    {"schema":"public","table":"mtg_rule_texts","name":"id","typeSchema":"pg_catalog","typeName":"uuid","typeModifier":-1,"notNull":true,"default":null,"collationSchema":null,"collation":null,"identity":"","generated":""},
+    {"schema":"public","table":"mtg_rule_texts","name":"inserted_at","typeSchema":"pg_catalog","typeName":"timestamp","typeModifier":0,"notNull":true,"default":null,"collationSchema":null,"collation":null,"identity":"","generated":""},
+    {"schema":"public","table":"mtg_rule_texts","name":"number","typeSchema":"pg_catalog","typeName":"varchar","typeModifier":259,"notNull":true,"default":null,"collationSchema":"pg_catalog","collation":"default","identity":"","generated":""},
+    {"schema":"public","table":"mtg_rule_texts","name":"ruleset_id","typeSchema":"pg_catalog","typeName":"uuid","typeModifier":-1,"notNull":true,"default":null,"collationSchema":null,"collation":null,"identity":"","generated":""}
+  ],
+  "indexes": [
+    {"schema":"public","table":"mtg_rule_texts","name":"mtg_rule_texts_pkey","method":"btree","primary":true,"unique":true,"nullsNotDistinct":false,"exclusion":false,"immediate":true,"valid":true,"keys":["id"],"include":[],"operatorClasses":["pg_catalog.uuid_ops"],"collations":[""],"options":["0"],"predicate":null},
+    {"schema":"public","table":"mtg_rule_texts","name":"mtg_rule_texts_ruleset_id_number_index","method":"btree","primary":false,"unique":true,"nullsNotDistinct":false,"exclusion":false,"immediate":true,"valid":true,"keys":["ruleset_id","number"],"include":[],"operatorClasses":["pg_catalog.uuid_ops","pg_catalog.text_ops"],"collations":["","pg_catalog.default"],"options":["0","0"],"predicate":null}
+  ],
+  "constraints": [
+    {"schema":"public","table":"mtg_rule_texts","name":"mtg_rule_texts_examples_must_be_array","type":"c","definition":"CHECK (jsonb_typeof(examples) = 'array'::text)","columns":["examples"],"referencedSchema":null,"referencedTable":null,"referencedColumns":[],"onUpdate":null,"onDelete":null,"match":null,"deferrable":false,"deferred":false,"validated":true},
+    {"schema":"public","table":"mtg_rule_texts","name":"mtg_rule_texts_pkey","type":"p","definition":"PRIMARY KEY (id)","columns":["id"],"referencedSchema":null,"referencedTable":null,"referencedColumns":[],"onUpdate":null,"onDelete":null,"match":null,"deferrable":false,"deferred":false,"validated":true},
+    {"schema":"public","table":"mtg_rule_texts","name":"mtg_rule_texts_ruleset_id_fkey","type":"f","definition":null,"columns":["ruleset_id"],"referencedSchema":"public","referencedTable":"mtg_rulesets","referencedColumns":["id"],"onUpdate":"a","onDelete":"c","match":"s","deferrable":false,"deferred":false,"validated":true}
+  ]
+}

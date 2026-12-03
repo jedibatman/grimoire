@@ -4,14 +4,15 @@ using Microsoft.EntityFrameworkCore.Design;
 namespace Grimoire.Server.Features.Playtesting.Internal.Persistence;
 
 /// <summary>
-/// The Playtesting context. It maps exactly four tables on the platform connection of the
+/// The Playtesting context. It maps exactly five tables on the platform connection of the
 /// runtime mode (the migration role in <c>migrate</c>, the web role otherwise) and excludes
 /// them all from EF Core migrations: the two ruleset tables, which only
-/// <see cref="RulesShapeStep"/> creates or verifies, and the two banlist tables, which the
+/// <see cref="RulesShapeStep"/> creates or verifies, the rule text table, which only
+/// <see cref="RulesTextShapeStep"/> creates or verifies, and the two banlist tables, which the
 /// deck shape owns and Playtesting only inserts into. It has no migrations of its own and maps
 /// no deck or catalog table; every banlist read goes through the published Decks reader. The
-/// two in-shape foreign keys are mapped, without navigations, so one <c>SaveChanges</c>
-/// inserts a ruleset before its entries and a snapshot before its entries.
+/// three in-shape foreign keys are mapped, without navigations, so one <c>SaveChanges</c>
+/// inserts a ruleset before its entries and text rows and a snapshot before its entries.
 /// </summary>
 internal sealed class PlaytestingDbContext(DbContextOptions<PlaytestingDbContext> options) : DbContext(options)
 {
@@ -23,6 +24,9 @@ internal sealed class PlaytestingDbContext(DbContextOptions<PlaytestingDbContext
     public DbSet<RulesetRow> Rulesets => Set<RulesetRow>();
 
     public DbSet<RuleEntryRow> RuleEntries => Set<RuleEntryRow>();
+
+    /// <summary>Read and insert only: rows are never changed or removed.</summary>
+    public DbSet<RuleTextRow> RuleTexts => Set<RuleTextRow>();
 
     /// <summary>Insert only: rows are added and saved, never queried, changed, or removed.</summary>
     public DbSet<BanlistSnapshotRow> BanlistSnapshots => Set<BanlistSnapshotRow>();
@@ -72,6 +76,23 @@ internal sealed class PlaytestingDbContext(DbContextOptions<PlaytestingDbContext
                 .WithMany()
                 .HasForeignKey(entry => entry.RulesetId)
                 .HasConstraintName("mtg_rule_entries_ruleset_id_fkey")
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RuleTextRow>(entity =>
+        {
+            entity.ToTable("mtg_rule_texts", Schema, static table => table.ExcludeFromMigrations());
+            entity.HasKey(text => text.Id);
+            entity.Property(text => text.Id).HasColumnName("id").ValueGeneratedNever();
+            entity.Property(text => text.RulesetId).HasColumnName("ruleset_id");
+            entity.Property(text => text.Number).HasColumnName("number").HasColumnType(ShortText);
+            entity.Property(text => text.Body).HasColumnName("body").HasColumnType("text");
+            entity.Property(text => text.Examples).HasColumnName("examples").HasColumnType("jsonb");
+            entity.Property(text => text.InsertedAt).HasColumnName("inserted_at").HasColumnType(Timestamp);
+            entity.HasOne<RulesetRow>()
+                .WithMany()
+                .HasForeignKey(text => text.RulesetId)
+                .HasConstraintName("mtg_rule_texts_ruleset_id_fkey")
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

@@ -1,5 +1,11 @@
 100. General
 100.1. These synthetic rules exist only for tests.
 100.1a A synthetic subrule keeps hierarchy parseable.
+702. Placeholder Keyword Abilities
+702.9. Flying
+702.9a Placeholder text for a synthetic flying subrule.
+Placeholder continuation line for the synthetic flying subrule.
+Example: Placeholder example text for the synthetic flying subrule.
+702.9b Placeholder text for a second synthetic flying subrule.
 903. Commander
 903.1. A synthetic Commander rule keeps format coverage traceable.

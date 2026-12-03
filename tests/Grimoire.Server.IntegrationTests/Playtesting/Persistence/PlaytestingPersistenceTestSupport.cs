@@ -35,6 +35,12 @@ internal static class PlaytestingPersistenceTestSupport
 
     public const string SentinelSourceUri = "https://rules.example.test/sentinel-rules.txt";
 
+    /// <summary>Synthetic rule text only the seeded text rows carry, so a test can prove no event repeats it.</summary>
+    public const string SentinelRuleBody = "Sentinel placeholder rule body";
+
+    /// <summary>A synthetic example only the seeded text rows carry.</summary>
+    public const string SentinelExample = "Example: Sentinel placeholder example";
+
     /// <summary>The production provider for <paramref name="mode"/>.</summary>
     public static ServiceProvider CreateServices(
         PostgreSqlFixture fixture,
@@ -134,6 +140,28 @@ internal static class PlaytestingPersistenceTestSupport
             """,
             cancellationToken);
 
+    /// <summary>
+    /// Text rows for the latest ruleset's two entries, as the migration role, with synthetic
+    /// placeholder text only.
+    /// </summary>
+    public static Task InsertRuleTextRowsAsync(PostgreSqlFixture fixture, CancellationToken cancellationToken) =>
+        fixture.ExecuteMigratorAsync(
+            $"""
+            INSERT INTO public.mtg_rule_texts (id, ruleset_id, number, body, examples, inserted_at)
+            VALUES
+                ('c5000000-0000-4000-8000-000000000001', '{LatestRuleset}', '100', '{SentinelTitle}', '[]',
+                 '2026-11-20 10:00:01'),
+                ('c5000000-0000-4000-8000-000000000002', '{LatestRuleset}', '100.1', '{SentinelRuleBody}',
+                 '["{SentinelExample}"]', '2026-11-20 10:00:01');
+            """,
+            cancellationToken);
+
+    /// <summary>A digest of every row of the rule text table, read as the cluster administrator.</summary>
+    public static Task<string> RuleTextRowDigestAsync(PostgreSqlFixture fixture, CancellationToken cancellationToken) =>
+        fixture.ScalarAdminAsync<string>(
+            "SELECT md5(coalesce(string_agg(t::text, ',' ORDER BY t.id), '')) FROM public.mtg_rule_texts AS t",
+            cancellationToken);
+
     /// <summary>A digest of every row of the two ruleset tables, read as the cluster administrator.</summary>
     public static Task<string> RulesRowDigestAsync(PostgreSqlFixture fixture, CancellationToken cancellationToken) =>
         fixture.ScalarAdminAsync<string>(
@@ -189,13 +217,13 @@ internal static class PlaytestingPersistenceTestSupport
         }
     }
 
-    /// <summary>No playtesting event carries a ruleset, entry, title, or source value from the rows.</summary>
+    /// <summary>No playtesting event carries a ruleset, entry, title, source, rule text, or example value from the rows.</summary>
     public static void AssertNoRowData(TestLogCollectorProvider logs)
     {
         string[] values =
         [
             SentinelTitle, SentinelSourceUri, "rules.example.test", OlderRuleset.ToString(), LatestRuleset.ToString(),
-            FailedRuleset.ToString(), "rules-latest"
+            FailedRuleset.ToString(), "rules-latest", SentinelRuleBody, SentinelExample, "Sentinel placeholder"
         ];
         Assert.All(
             logs.Entries.Where(static entry => entry.EventId.Id is >= 2100 and <= 2199),

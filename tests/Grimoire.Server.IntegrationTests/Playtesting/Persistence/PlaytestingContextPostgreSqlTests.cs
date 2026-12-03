@@ -13,7 +13,7 @@ using DecksDbContext = Grimoire.Server.Features.Decks.Internal.Persistence.Decks
 namespace Grimoire.Server.IntegrationTests.Playtesting.Persistence;
 
 /// <summary>
-/// The Playtesting context: it maps exactly the two ruleset tables and the two banlist tables,
+/// The Playtesting context: it maps exactly the two ruleset tables, the rule text table, and the two banlist tables,
 /// the banlist columns exactly as the Decks context maps them, every table excluded from EF
 /// Core migrations; it binds to the runtime mode's connection; and, behind the verified marker,
 /// the web role inserts and reads ruleset rows and inserts banlist rows through it.
@@ -24,16 +24,16 @@ public sealed class PlaytestingContextPostgreSqlTests(PostgreSqlFixture fixture)
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     /// <summary>
-    /// The model maps exactly four tables in <c>public</c>, each excluded from migrations, with
-    /// only the two in-shape cascades as relationships and no navigation.
+    /// The model maps exactly five tables in <c>public</c>, each excluded from migrations, with
+    /// only the three in-shape cascades as relationships and no navigation.
     /// </summary>
     [Fact]
-    public void TheContextMapsExactlyTheFourTables()
+    public void TheContextMapsExactlyTheFiveTables()
     {
         var model = BuildModel<PlaytestingDbContext>();
 
         Assert.Equal(
-            ["mtg_banlist_entries", "mtg_banlist_snapshots", "mtg_rule_entries", "mtg_rulesets"],
+            ["mtg_banlist_entries", "mtg_banlist_snapshots", "mtg_rule_entries", "mtg_rule_texts", "mtg_rulesets"],
             model.GetEntityTypes().Select(static entity => entity.GetTableName()).Order(StringComparer.Ordinal));
         Assert.All(model.GetEntityTypes(), static entity =>
         {
@@ -46,7 +46,8 @@ public sealed class PlaytestingContextPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(
             [
                 "mtg_banlist_entries.banlist_snapshot_id->mtg_banlist_snapshots:Cascade:mtg_banlist_entries_banlist_snapshot_id_fkey",
-                "mtg_rule_entries.ruleset_id->mtg_rulesets:Cascade:mtg_rule_entries_ruleset_id_fkey"
+                "mtg_rule_entries.ruleset_id->mtg_rulesets:Cascade:mtg_rule_entries_ruleset_id_fkey",
+                "mtg_rule_texts.ruleset_id->mtg_rulesets:Cascade:mtg_rule_texts_ruleset_id_fkey"
             ],
             model.GetEntityTypes()
                 .SelectMany(static entity => entity.GetForeignKeys())
@@ -78,6 +79,25 @@ public sealed class PlaytestingContextPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal("timestamp(0) without time zone", Column(model, typeof(RuleEntryRow), "inserted_at").Type);
         Assert.Equal("date", Column(model, typeof(RulesetRow), "effective_date").Type);
         Assert.Equal("text", Column(model, typeof(RuleEntryRow), "title").Type);
+    }
+
+    /// <summary>Every rule text column of its manifest is mapped once, with its type and nullability, and nothing else.</summary>
+    [Fact]
+    public void TheRuleTextEntityMapsEveryManifestColumn()
+    {
+        var model = BuildModel<PlaytestingDbContext>();
+
+        Assert.Equal(
+            RulesTextShape.Manifest.Shape.Columns
+                .Select(static column => $"{column.Name}:{column.NotNull}")
+                .Order(StringComparer.Ordinal),
+            Columns(model, typeof(RuleTextRow))
+                .Select(static column => $"{column.Name}:{!column.Nullable}")
+                .Order(StringComparer.Ordinal));
+        Assert.Equal("jsonb", Column(model, typeof(RuleTextRow), "examples").Type);
+        Assert.Equal("text", Column(model, typeof(RuleTextRow), "body").Type);
+        Assert.Equal("character varying(255)", Column(model, typeof(RuleTextRow), "number").Type);
+        Assert.Equal("timestamp(0) without time zone", Column(model, typeof(RuleTextRow), "inserted_at").Type);
     }
 
     /// <summary>The two banlist entity types map the same columns, types, and nullability as the Decks context's.</summary>
@@ -116,9 +136,9 @@ public sealed class PlaytestingContextPostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
-    /// Behind the verified marker, the web role inserts a ruleset with its entries and a banlist
-    /// snapshot with its entry through the context, and every stored ruleset value comes back
-    /// unchanged.
+    /// Behind the verified marker, the web role inserts a ruleset with its entries and text and a
+    /// banlist snapshot with its entry through the context, and every stored ruleset value comes
+    /// back unchanged.
     /// </summary>
     [Fact]
     public async Task TheWebRoleInsertsThroughTheContext()
@@ -158,12 +178,22 @@ public sealed class PlaytestingContextPostgreSqlTests(PostgreSqlFixture fixture)
             InsertedAt = at,
             UpdatedAt = at
         };
+        var text = new RuleTextRow
+        {
+            Id = Guid.Parse("c4000000-0000-4000-8000-000000000001"),
+            RulesetId = LatestRuleset,
+            Number = "100.1a",
+            Body = "Synthetic placeholder text.\nA synthetic continuation line.",
+            Examples = """["Example: A synthetic example."]""",
+            InsertedAt = at
+        };
         var snapshotId = Guid.Parse("c3000000-0000-4000-8000-000000000001");
 
         await using (var context = await contexts.CreateDbContextAsync(Cancellation))
         {
             context.Rulesets.Add(ruleset);
             context.RuleEntries.Add(entry);
+            context.RuleTexts.Add(text);
             context.BanlistSnapshots.Add(new BanlistSnapshotRow
             {
                 Id = snapshotId,
@@ -201,6 +231,7 @@ public sealed class PlaytestingContextPostgreSqlTests(PostgreSqlFixture fixture)
             var storedEntry = await context.RuleEntries.SingleAsync(Cancellation);
             Assert.Equivalent(ruleset, storedRuleset, strict: true);
             Assert.Equivalent(entry, storedEntry, strict: true);
+            Assert.Equivalent(text, await context.RuleTexts.SingleAsync(Cancellation), strict: true);
         }
 
         Assert.Equal(

@@ -63,7 +63,7 @@ public sealed class ArchitectureBoundaryTests
 
     /// <summary>The Playtesting internal areas.</summary>
     private static readonly string[] PlaytestingInternalAreas =
-        ["Adapter", "Banlists", "Commands", "Coverage", "Game", "Http", "Persistence", "Readiness", "Sessions", "Start"];
+        ["Adapter", "Banlists", "Commands", "Coverage", "Game", "Glossary", "Http", "Persistence", "Readiness", "Sessions", "Start"];
 
     /// <summary>The two banlist tables: the one pair two feature contexts may both map.</summary>
     private static readonly string[] BanlistTables = ["mtg_banlist_entries", "mtg_banlist_snapshots"];
@@ -724,6 +724,62 @@ public sealed class ArchitectureBoundaryTests
     }
 
     /// <summary>
+    /// The mechanic glossary reaches the catalog only through the published mechanic support
+    /// contract (add-mechanic-glossary design Decision 7): its read service takes that contract,
+    /// and nothing in the glossary area depends on a Catalog internal.
+    /// </summary>
+    [Fact]
+    public void TheGlossaryReachesTheCatalogOnlyThroughTheMechanicSupportContract()
+    {
+        var glossary = Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern($"{PlaytestingInternal}.Glossary"));
+        Assert.NotEmpty(glossary.GetObjects(ServerArchitecture));
+
+        var rule = Types()
+            .That()
+            .Are(glossary)
+            .Should()
+            .NotDependOnAny(FeatureInternals("Catalog"))
+            .Because("the glossary reads catalog coverage and examples only through ICatalogMechanicSupport");
+        Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
+
+        var support = ServerAssembly.GetType($"{FeatureNamespace}.Catalog.Contracts.ICatalogMechanicSupport", throwOnError: true)!;
+        var reads = ServerAssembly.GetType($"{PlaytestingInternal}.Glossary.GlossaryReadService", throwOnError: true)!;
+        var parameters = Assert.Single(reads.GetConstructors()).GetParameters().Select(static parameter => parameter.ParameterType).ToArray();
+        Assert.Contains(support, parameters);
+        Assert.All(
+            parameters.Where(static type => IsNamespaceWithin(type.Namespace, $"{FeatureNamespace}.Catalog")),
+            static type => Assert.True(IsNamespaceWithin(type.Namespace, $"{FeatureNamespace}.Catalog.Contracts"), type.FullName));
+    }
+
+    /// <summary>
+    /// The catalog publishes the mechanic support contract and knows nothing of its consumer: no
+    /// Catalog type, contract or internal, references a Playtesting type.
+    /// </summary>
+    [Fact]
+    public void CatalogNeverDependsOnPlaytesting()
+    {
+        var catalog = Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern($"{FeatureNamespace}.Catalog"));
+        var playtesting = Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern(PlaytestingNamespace));
+        Assert.NotEmpty(catalog.GetObjects(ServerArchitecture));
+        Assert.NotEmpty(playtesting.GetObjects(ServerArchitecture));
+
+        var rule = Types()
+            .That()
+            .Are(catalog)
+            .Should()
+            .NotDependOnAny(playtesting)
+            .Because("the mechanic support contract is published for Playtesting, never shaped by it");
+
+        Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
+    }
+
+    /// <summary>
     /// Sessions live in the memory of the one <c>web</c> process: the worker, <c>migrate</c>,
     /// and every one-shot mode register neither the session store nor anything else of the
     /// sessions area, so none of them can host a session.
@@ -796,7 +852,7 @@ public sealed class ArchitectureBoundaryTests
         if (tablesByContext.TryGetValue(BanlistContexts[1], out var playtestingTables))
         {
             Assert.Equal(
-                ["mtg_banlist_entries", "mtg_banlist_snapshots", "mtg_rule_entries", "mtg_rulesets"],
+                ["mtg_banlist_entries", "mtg_banlist_snapshots", "mtg_rule_entries", "mtg_rule_texts", "mtg_rulesets"],
                 playtestingTables.Order(StringComparer.Ordinal));
         }
     }

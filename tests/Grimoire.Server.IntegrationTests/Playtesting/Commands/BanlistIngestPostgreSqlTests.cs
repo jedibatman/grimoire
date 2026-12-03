@@ -241,7 +241,7 @@ public sealed class BanlistIngestPostgreSqlTests(PostgreSqlFixture fixture)
         var run = await host.BanlistAsync("--file", "digest.json");
 
         Assert.Equal(PlaytestIngestExitCodes.Invalid, run.ExitCode);
-        Assert.Equal(new long[] { 0, 0, 0, 0 }, await CountsAsync(fixture));
+        Assert.Equal(new long[] { 0, 0, 0, 0, 0 }, await CountsAsync(fixture));
     }
 
     /// <summary>
@@ -436,7 +436,7 @@ public sealed class BanlistIngestPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.DoesNotContain("secret", run.ErrorOutput, StringComparison.Ordinal);
         Assert.DoesNotContain("Flash", run.ErrorOutput, StringComparison.Ordinal);
         Assert.Empty(host.Names.Calls);
-        Assert.Equal(new long[] { 0, 0, 0, 0 }, await CountsAsync(fixture));
+        Assert.Equal(new long[] { 0, 0, 0, 0, 0 }, await CountsAsync(fixture));
         Assert.True(invalid.Length > 0);
         Assert.Equal("invalid_input", Assert.Single(Events(host.Logs, 2184)).Properties["reason"]);
     }
@@ -458,7 +458,7 @@ public sealed class BanlistIngestPostgreSqlTests(PostgreSqlFixture fixture)
 
             Assert.Equal(PlaytestIngestExitCodes.Invalid, run.ExitCode);
             Assert.Empty(host.Names.Calls);
-            Assert.Equal(new long[] { 0, 0, 0, 0 }, await CountsAsync(fixture));
+            Assert.Equal(new long[] { 0, 0, 0, 0, 0 }, await CountsAsync(fixture));
             Assert.Equal("path_refused", Assert.Single(Events(host.Logs, 2184)).Properties["reason"]);
         }
         finally
@@ -484,7 +484,7 @@ public sealed class BanlistIngestPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Contains("could not be read", run.ErrorOutput, StringComparison.Ordinal);
         Assert.DoesNotContain("secret", run.AllText, StringComparison.Ordinal);
         Assert.Empty(host.Names.Calls);
-        Assert.Equal(new long[] { 0, 0, 0, 0 }, await CountsAsync(fixture));
+        Assert.Equal(new long[] { 0, 0, 0, 0, 0 }, await CountsAsync(fixture));
         Assert.Equal("path_refused", Assert.Single(Events(host.Logs, 2184)).Properties["reason"]);
     }
 
@@ -522,7 +522,7 @@ public sealed class BanlistIngestPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(PlaytestIngestExitCodes.Unavailable, run.ExitCode);
         Assert.Contains("no banlist row was written", run.ErrorOutput, StringComparison.Ordinal);
         Assert.Empty(host.Names.Calls);
-        Assert.Equal(new long[] { 0, 0, 0, 0 }, await CountsAsync(fixture));
+        Assert.Equal(new long[] { 0, 0, 0, 0, 0 }, await CountsAsync(fixture));
         Assert.Equal("unavailable", Assert.Single(Events(host.Logs, 2184)).Properties["reason"]);
     }
 

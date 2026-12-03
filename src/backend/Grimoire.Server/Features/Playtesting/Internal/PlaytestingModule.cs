@@ -3,6 +3,7 @@ using Grimoire.Server.Features.Playtesting.Internal.Adapter;
 using Grimoire.Server.Features.Playtesting.Internal.Commands;
 using Grimoire.Server.Features.Playtesting.Internal.Coverage;
 using Grimoire.Server.Features.Playtesting.Internal.Game;
+using Grimoire.Server.Features.Playtesting.Internal.Glossary;
 using Grimoire.Server.Features.Playtesting.Internal.Http;
 using Grimoire.Server.Features.Playtesting.Internal.Persistence;
 using Grimoire.Server.Features.Playtesting.Internal.Readiness;
@@ -13,7 +14,8 @@ namespace Grimoire.Server.Features.Playtesting.Internal;
 /// <summary>
 /// The playtesting feature: the Commander playtester's in-process sessions, readiness, the
 /// table adapter, the session port and AI, the ruleset tables, the ingest and coverage
-/// commands, and the <c>/app-api/playtests/**</c> routes. Playtesting publishes no contract
+/// commands, the <c>/app-api/playtests/**</c> routes, and the mechanic glossary's
+/// <c>/app-api/rules/mtg/mechanics</c> routes. Playtesting publishes no contract
 /// and no other feature depends on it; it consumes only the published Accounts, Catalog, and
 /// Decks contracts and the rules library. Each area registers itself; only the <c>web</c>
 /// mode registers the session store.
@@ -31,11 +33,13 @@ internal sealed class PlaytestingModule : IFeatureModule
         services.AddPlaytestCommands();
         services.AddPlaytestCoverage();
         services.AddPlaytestHttp();
+        services.AddPlaytestGlossary();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         PlaytestEndpoints.Map(endpoints);
+        GlossaryEndpoints.Map(endpoints);
     }
 }

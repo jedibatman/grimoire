@@ -1949,12 +1949,167 @@ enum Grimoire.GameRules.Engine.ZoneChangeReason : System.IComparable, System.ICo
   const Grimoire.GameRules.Engine.ZoneChangeReason Sacrificed = 6
   const Grimoire.GameRules.Engine.ZoneChangeReason Searched = 8
   const Grimoire.GameRules.Engine.ZoneChangeReason ZeroToughness = 10
+sealed class Grimoire.GameRules.Glossary.GlossaryCapability : System.IEquatable<Grimoire.GameRules.Glossary.GlossaryCapability>
+  .ctor(System.String Id, System.Boolean Present, System.Collections.Immutable.ImmutableArray<System.String> Rules)
+  Grimoire.GameRules.Glossary.GlossaryCapability <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Glossary.GlossaryCapability other)
+  System.Boolean Present { get; init; }
+  System.Collections.Immutable.ImmutableArray<System.String> Rules { get; init; }
+  System.String Id { get; init; }
+  System.Void Deconstruct(out System.String Id, out System.Boolean Present, out System.Collections.Immutable.ImmutableArray<System.String> Rules)
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Glossary.GlossaryCapability left, Grimoire.GameRules.Glossary.GlossaryCapability right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Glossary.GlossaryCapability left, Grimoire.GameRules.Glossary.GlossaryCapability right)
+sealed class Grimoire.GameRules.Glossary.GlossaryEdition : System.IEquatable<Grimoire.GameRules.Glossary.GlossaryEdition>
+  .ctor(Grimoire.GameRules.Snapshots.RulesetManifest Ruleset, System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Glossary.GlossaryEditionRule> Rules)
+  Grimoire.GameRules.Glossary.GlossaryEdition <Clone>$()
+  Grimoire.GameRules.Snapshots.RulesetManifest Ruleset { get; init; }
+  System.Boolean Equals(Grimoire.GameRules.Glossary.GlossaryEdition other)
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Glossary.GlossaryEditionRule> Rules { get; init; }
+  System.Void Deconstruct(out Grimoire.GameRules.Snapshots.RulesetManifest Ruleset, out System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Glossary.GlossaryEditionRule> Rules)
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Glossary.GlossaryEdition left, Grimoire.GameRules.Glossary.GlossaryEdition right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Glossary.GlossaryEdition left, Grimoire.GameRules.Glossary.GlossaryEdition right)
+sealed class Grimoire.GameRules.Glossary.GlossaryEditionRule : System.IEquatable<Grimoire.GameRules.Glossary.GlossaryEditionRule>
+  .ctor(System.String Number, System.Int64 OrderIndex, System.String Body, System.Collections.Immutable.ImmutableArray<System.String> Examples)
+  Grimoire.GameRules.Glossary.GlossaryEditionRule <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Glossary.GlossaryEditionRule other)
+  System.Collections.Immutable.ImmutableArray<System.String> Examples { get; init; }
+  System.Int64 OrderIndex { get; init; }
+  System.String Body { get; init; }
+  System.String Number { get; init; }
+  System.Void Deconstruct(out System.String Number, out System.Int64 OrderIndex, out System.String Body, out System.Collections.Immutable.ImmutableArray<System.String> Examples)
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Glossary.GlossaryEditionRule left, Grimoire.GameRules.Glossary.GlossaryEditionRule right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Glossary.GlossaryEditionRule left, Grimoire.GameRules.Glossary.GlossaryEditionRule right)
+static class Grimoire.GameRules.Glossary.GlossaryNames
+  static System.String NameOf(Grimoire.GameRules.Glossary.GlossaryRulesState value)
+  static System.String NameOf(Grimoire.GameRules.Glossary.MechanicEngineStatus value)
+  static System.String NameOf(Grimoire.GameRules.Glossary.MechanicKind value)
+  static System.String NameOf(Grimoire.GameRules.Glossary.MechanicMatchKind value)
+  static System.String NameOf(Grimoire.GameRules.Glossary.MechanicParserRecognition value)
+enum Grimoire.GameRules.Glossary.GlossaryRulesState : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  System.Int32 value__
+  const Grimoire.GameRules.Glossary.GlossaryRulesState Available = 0
+  const Grimoire.GameRules.Glossary.GlossaryRulesState NoRuleset = 2
+  const Grimoire.GameRules.Glossary.GlossaryRulesState NoText = 1
+  const Grimoire.GameRules.Glossary.GlossaryRulesState Unavailable = 3
+sealed class Grimoire.GameRules.Glossary.KeywordAlias : System.IEquatable<Grimoire.GameRules.Glossary.KeywordAlias>
+  .ctor(System.String Form, System.String Mechanic)
+  Grimoire.GameRules.Glossary.KeywordAlias <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Glossary.KeywordAlias other)
+  System.String Form { get; init; }
+  System.String Mechanic { get; init; }
+  System.Void Deconstruct(out System.String Form, out System.String Mechanic)
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Glossary.KeywordAlias left, Grimoire.GameRules.Glossary.KeywordAlias right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Glossary.KeywordAlias left, Grimoire.GameRules.Glossary.KeywordAlias right)
+static class Grimoire.GameRules.Glossary.KeywordAliases
+  System.Collections.Immutable.ImmutableSortedDictionary<System.String, Grimoire.GameRules.Glossary.KeywordAlias> All { static get; }
+sealed class Grimoire.GameRules.Glossary.Mechanic : System.IEquatable<Grimoire.GameRules.Glossary.Mechanic>
+  .ctor()
+  Grimoire.GameRules.Glossary.Mechanic <Clone>$()
+  Grimoire.GameRules.Glossary.MechanicEngineStatus EngineStatus { get; init; }
+  Grimoire.GameRules.Glossary.MechanicKind Kind { get; init; }
+  Grimoire.GameRules.Glossary.MechanicParserRecognition ParserRecognition { get; init; }
+  System.Boolean Equals(Grimoire.GameRules.Glossary.Mechanic other)
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Glossary.MechanicCapability> Capabilities { get; init; }
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Glossary.MechanicRule> Rules { get; init; }
+  System.Collections.Immutable.ImmutableArray<System.String> CatalogKeywords { get; init; }
+  System.String Id { get; init; }
+  System.String Name { get; init; }
+  System.String RuleNumber { get; init; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Glossary.Mechanic left, Grimoire.GameRules.Glossary.Mechanic right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Glossary.Mechanic left, Grimoire.GameRules.Glossary.Mechanic right)
+sealed class Grimoire.GameRules.Glossary.MechanicCapability : System.IEquatable<Grimoire.GameRules.Glossary.MechanicCapability>
+  .ctor(System.String Id, System.Boolean Present)
+  Grimoire.GameRules.Glossary.MechanicCapability <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Glossary.MechanicCapability other)
+  System.Boolean Present { get; init; }
+  System.String Id { get; init; }
+  System.Void Deconstruct(out System.String Id, out System.Boolean Present)
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Glossary.MechanicCapability left, Grimoire.GameRules.Glossary.MechanicCapability right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Glossary.MechanicCapability left, Grimoire.GameRules.Glossary.MechanicCapability right)
+enum Grimoire.GameRules.Glossary.MechanicEngineStatus : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  System.Int32 value__
+  const Grimoire.GameRules.Glossary.MechanicEngineStatus Implemented = 0
+  const Grimoire.GameRules.Glossary.MechanicEngineStatus NoCapabilityNeeded = 2
+  const Grimoire.GameRules.Glossary.MechanicEngineStatus NotImplemented = 3
+  const Grimoire.GameRules.Glossary.MechanicEngineStatus Partial = 1
+static class Grimoire.GameRules.Glossary.MechanicGlossary
+  const System.Int32 MaxQueryCodePoints = 100
+  static Grimoire.GameRules.Glossary.MechanicGlossaryModel Build(Grimoire.GameRules.Glossary.GlossaryEdition edition, System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Glossary.GlossaryCapability> capabilities)
+  static Grimoire.GameRules.Glossary.MechanicGlossaryModel Empty(Grimoire.GameRules.Glossary.GlossaryRulesState state, Grimoire.GameRules.Snapshots.RulesetManifest ruleset)
+  static System.Boolean IsQueryValid(System.String query)
+  static System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Glossary.MechanicMatch> Search(Grimoire.GameRules.Glossary.MechanicGlossaryModel model, System.String query, System.Nullable<Grimoire.GameRules.Glossary.MechanicKind> kind, System.Nullable<Grimoire.GameRules.Glossary.MechanicEngineStatus> status)
+sealed class Grimoire.GameRules.Glossary.MechanicGlossaryModel
+  Grimoire.GameRules.Glossary.GlossaryRulesState RulesState { get; }
+  Grimoire.GameRules.Glossary.Mechanic Find(System.String id)
+  Grimoire.GameRules.Snapshots.RulesetManifest Ruleset { get; }
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Glossary.Mechanic> Mechanics { get; }
+enum Grimoire.GameRules.Glossary.MechanicKind : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  System.Int32 value__
+  const Grimoire.GameRules.Glossary.MechanicKind KeywordAbility = 0
+  const Grimoire.GameRules.Glossary.MechanicKind KeywordAction = 1
+sealed class Grimoire.GameRules.Glossary.MechanicMatch : System.IEquatable<Grimoire.GameRules.Glossary.MechanicMatch>
+  .ctor(Grimoire.GameRules.Glossary.Mechanic Mechanic, System.Nullable<Grimoire.GameRules.Glossary.MechanicMatchKind> Match)
+  Grimoire.GameRules.Glossary.Mechanic Mechanic { get; init; }
+  Grimoire.GameRules.Glossary.MechanicMatch <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Glossary.MechanicMatch other)
+  System.Nullable<Grimoire.GameRules.Glossary.MechanicMatchKind> Match { get; init; }
+  System.Void Deconstruct(out Grimoire.GameRules.Glossary.Mechanic Mechanic, out System.Nullable<Grimoire.GameRules.Glossary.MechanicMatchKind> Match)
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Glossary.MechanicMatch left, Grimoire.GameRules.Glossary.MechanicMatch right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Glossary.MechanicMatch left, Grimoire.GameRules.Glossary.MechanicMatch right)
+enum Grimoire.GameRules.Glossary.MechanicMatchKind : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  System.Int32 value__
+  const Grimoire.GameRules.Glossary.MechanicMatchKind Keyword = 1
+  const Grimoire.GameRules.Glossary.MechanicMatchKind Name = 0
+  const Grimoire.GameRules.Glossary.MechanicMatchKind RuleNumber = 2
+  const Grimoire.GameRules.Glossary.MechanicMatchKind RuleText = 3
+enum Grimoire.GameRules.Glossary.MechanicParserRecognition : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  System.Int32 value__
+  const Grimoire.GameRules.Glossary.MechanicParserRecognition CatalogOnly = 2
+  const Grimoire.GameRules.Glossary.MechanicParserRecognition Lowerable = 0
+  const Grimoire.GameRules.Glossary.MechanicParserRecognition Recognized = 1
+sealed class Grimoire.GameRules.Glossary.MechanicRule : System.IEquatable<Grimoire.GameRules.Glossary.MechanicRule>
+  .ctor(System.String Number, System.Int32 Depth, System.String Text, System.Collections.Immutable.ImmutableArray<System.String> Examples)
+  Grimoire.GameRules.Glossary.MechanicRule <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Glossary.MechanicRule other)
+  System.Collections.Immutable.ImmutableArray<System.String> Examples { get; init; }
+  System.Int32 Depth { get; init; }
+  System.String Number { get; init; }
+  System.String Text { get; init; }
+  System.Void Deconstruct(out System.String Number, out System.Int32 Depth, out System.String Text, out System.Collections.Immutable.ImmutableArray<System.String> Examples)
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Glossary.MechanicRule left, Grimoire.GameRules.Glossary.MechanicRule right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Glossary.MechanicRule left, Grimoire.GameRules.Glossary.MechanicRule right)
 sealed class Grimoire.GameRules.Provenance.RulesetRuleEntry : System.IEquatable<Grimoire.GameRules.Provenance.RulesetRuleEntry>
   .ctor()
   Grimoire.GameRules.Provenance.RulesetRuleEntry <Clone>$()
   System.Boolean Equals(Grimoire.GameRules.Provenance.RulesetRuleEntry other)
+  System.Collections.Immutable.ImmutableArray<System.String> Examples { get; init; }
   System.Int64 Depth { get; init; }
   System.Int64 OrderIndex { get; init; }
+  System.String Body { get; init; }
   System.String EntryDigest { get; init; }
   System.String Number { get; init; }
   System.String ParentNumber { get; init; }
