@@ -20,6 +20,7 @@
     "reset": "node scripts/stack/stack.mjs reset",
     "verify": "node scripts/stack/stack.mjs verify",
     "validate": "node scripts/stack/stack.mjs validate",
+    "validate:history": "node scripts/stack/validate-history.mjs",
     "catalog:bootstrap": "node scripts/stack/stack.mjs catalog-bootstrap",
     "catalog:sync": "node scripts/stack/stack.mjs catalog-sync",
     "jobs": "node scripts/stack/stack.mjs jobs",

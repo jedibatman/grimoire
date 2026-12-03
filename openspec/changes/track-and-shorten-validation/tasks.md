@@ -1,4 +1,4 @@
-Status: drafted 2026-12-03; plan review closed after ten rounds, the tenth for the CI slice (design, Plan Review Evidence). The Repository Owner approves next. No task below has started.
+Status: plan approved 2026-12-03; slice A done (design, Implementation Review). Slice B is next.
 
 Rules for every slice:
 - Write sets are in design Decision 10 and `write-set.json` (phase `planned`).
@@ -8,20 +8,20 @@ Rules for every slice:
 
 ## 1. Plan Approval (Orchestrator)
 
-- [ ] 1.1 Run `pnpm exec openspec validate track-and-shorten-validation --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
+- [x] 1.1 Run `pnpm exec openspec validate track-and-shorten-validation --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
 - [x] 1.2 Complete independent plan review until no material feedback remains, recorded in the design's Plan Review Evidence
-- [ ] 1.3 The Repository Owner approves the plan through the orchestrator; record the date and any choice the owner made (slice order, the deferred template-clone change)
-- [ ] 1.4 The orchestrator claims slice A's files with `pnpm change:claim` after `adopt-independent-change-conventions` has narrowed its claim on `scripts/stack/stack.test.mjs` (design Decision 10). If the owner wants slice B beside slice A, the first claim covers slice B's files only (the `Harness/**` and `Accounts/` paths and `PostgreSqlFixture.cs`) and slice A's are claimed once that narrowing lands
+- [x] 1.3 The Repository Owner approves the plan through the orchestrator; record the date and any choice the owner made (slice order, the deferred template-clone change). Approved 2026-12-03 through the orchestrator (owner's words: "Approve both"): about a minute off (about 8m30s) as this change's target, with the template-clone change scheduled next; slice B after slice A; the history file in the Git common dir. Slice E added ("CI slice only"); each push, pull request, or CI re-run needs its own owner approval
+- [x] 1.4 The orchestrator claims slice A's files with `pnpm change:claim` after `adopt-independent-change-conventions` has narrowed its claim on `scripts/stack/stack.test.mjs` (design Decision 10). If the owner wants slice B beside slice A, the first claim covers slice B's files only (the `Harness/**` and `Accounts/` paths and `PostgreSqlFixture.cs`) and slice A's are claimed once that narrowing lands. Claimed on `main` at `b7201b6d`
 
 ## 2. Slice A: Timing History, Report, And Warning
 
-- [ ] 2.1 Add `scripts/stack/validate-history.mjs`: the record builder (design Decision 1), the normal-load rule, baseline, and regression functions (Decision 2), the summary warning lines (Decision 3), the report and its options including `--collection-weights` (Decision 4), and the Playwright report parser (Decision 5); and `scripts/stack/validate-history.test.mjs` with the cases design Decision 12 lists for slice A
-- [ ] 2.2 In `validate()`: read git facts and the load at start, sample the load every 15 seconds, delete `.tmp/e2e/results.json` before the lanes, set the outcome by a flag at the end of the `try`, and in the `finally` block print the warning lines and append the record under the lock, so that a failed read or write prints one note and keeps the exit code; install `installInterruptRecorder` so SIGINT and SIGTERM append an `interrupted` record, remove the handlers, and re-raise the signal without releasing the lock, with one record per run and the handlers removed in `finally`; carry a child's signal on `run()`'s error and store it in `timedStep`'s and `runLane`'s result entries, so the `finally` block records `interrupted` for a step or lane ended by SIGINT or SIGTERM (Decision 1). Update the source-shape tests in `scripts/stack/stack.test.mjs`
-- [ ] 2.3 Add the JSON reporter to `src/frontend/playwright.config.ts` (Decision 5)
-- [ ] 2.4 Add `validate:history` to the root `package.json`, and add `validate-history.test.mjs` to `test:scripts` unless the pattern from `adopt-independent-change-conventions` task 5.4 already selects it
-- [ ] 2.5 Document the history file, the report, the warning, and the normal-load rule in the validation section of `docs/development/development.md`
-- [ ] 2.6 Evidence: `pnpm run test:scripts` passes, including the injected-writer failure case; two gate runs append two records; the second prints no warning; `pnpm validate:history` shows both
-- [ ] 2.7 Independent implementation review until no material findings remain; record it in the design. Commit the slice
+- [x] 2.1 Add `scripts/stack/validate-history.mjs`: the record builder (design Decision 1), the normal-load rule, baseline, and regression functions (Decision 2), the summary warning lines (Decision 3), the report and its options including `--collection-weights` (Decision 4), and the Playwright report parser (Decision 5); and `scripts/stack/validate-history.test.mjs` with the cases design Decision 12 lists for slice A
+- [x] 2.2 In `validate()`: read git facts and the load at start, sample the load every 15 seconds, delete `.tmp/e2e/results.json` before the lanes, set the outcome by a flag at the end of the `try`, and in the `finally` block print the warning lines and append the record under the lock, so that a failed read or write prints one note and keeps the exit code; install `installInterruptRecorder` so SIGINT and SIGTERM append an `interrupted` record, remove the handlers, and re-raise the signal without releasing the lock, with one record per run and the handlers removed in `finally`; carry a child's signal on `run()`'s error and store it in `timedStep`'s and `runLane`'s result entries, so the `finally` block records `interrupted` for a step or lane ended by SIGINT or SIGTERM (Decision 1). Update the source-shape tests in `scripts/stack/stack.test.mjs`
+- [x] 2.3 Add the JSON reporter to `src/frontend/playwright.config.ts` (Decision 5)
+- [x] 2.4 Add `validate:history` to the root `package.json`, and add `validate-history.test.mjs` to `test:scripts` unless the pattern from `adopt-independent-change-conventions` task 5.4 already selects it
+- [x] 2.5 Document the history file, the report, the warning, and the normal-load rule in the validation section of `docs/development/development.md`
+- [x] 2.6 Evidence: `pnpm run test:scripts` passes, including the injected-writer failure case; two gate runs append two records; the second prints no warning; `pnpm validate:history` shows both
+- [x] 2.7 Independent implementation review until no material findings remain; record it in the design. Commit the slice
 
 ## 3. Slice B: The Fixture Guard, Longest-First Collections, And The External Sign-In Split
 

@@ -338,7 +338,7 @@ Each lane writes its output to `.tmp/validate/<lane>.log`, and the gate prints a
 - each assembly's test, failure, and skip counts, and the ten slowest xUnit collections, from the reports in `.tmp/validate/test-results/`;
 - a summary of every step's outcome and time.
 
-The gate empties `.tmp/validate/` when it starts.
+The gate empties `.tmp/validate/` when it starts, and deletes the Playwright JSON report `.tmp/e2e/results.json` before the lanes, so an earlier run's report is never read as this one's.
 
 The restart gates drive the running `grimoire-validate` stack with the documentation client, plain HTTP calls, and the `/dev/mailbox` JSON. They check that:
 
@@ -352,6 +352,25 @@ The restart gates drive the running `grimoire-validate` stack with the documenta
 The last phase resets the `grimoire-validate` volumes. No root script runs the restart gates on their own; `pnpm validate` and the CI `image` job run them, and a direct `node scripts/stack/stack.mjs restart-gates` run also deletes those volumes.
 
 `validate` refuses to run while any `grimoire-validate` container exists, because it wipes that project's volumes. Run `pnpm stop --profile validate` first.
+
+### Run History
+
+Every run that starts its first step appends one JSON line to `grimoire-validate-history.jsonl` in the clone's common Git directory (`git rev-parse --git-common-dir`). Every worktree of the clone appends to that one file, and it lies outside every working tree, so it is never committed. If Git cannot name that directory, the file goes in the worktree's `.tmp/` instead, as the validate-profile lock does. Set `GRIMOIRE_VALIDATE_HISTORY` to use another file. A run is recorded whether it passes, fails, or is stopped with Ctrl-C or SIGTERM (outcome `interrupted`). A refusal before the first step, a run killed outright, and a direct `validate-lane` run leave no record. A record holds the commit, branch, worktree name, the load at start, end, and peak, the outcome, each step's and lane's time, each test assembly's counts and slowest collections with when they started and ended, up to 20 failed tests per assembly with the first line of each message, and Playwright's counts, retries, slowest spec files and tests, and failed tests. Absolute paths in messages are made repository-relative or removed. The file is trimmed to its newest 500 lines once it passes 1,000. Deleting it only resets the baselines. If the history cannot be read, written, or trimmed, the gate prints one note and keeps its own outcome.
+
+A run counts as **normal load** when its 1-minute load average at start is at most 0.35 times the CPU count (4.9 on 14 CPUs). Only passing normal-load runs form a baseline: the median of the 10 most recent that have the value, and none until there are 3. The rule has two known gaps: a run started within a couple of minutes of the previous gate starts above the line and never joins a baseline, and a heavy job that starts after the run begins goes unseen (the median of 10 absorbs the odd such run).
+
+After the summary, the gate prints at most six warning lines, largest first: one for each lane, step, or the total that took at least 1.25 times its baseline and at least 20 seconds longer, and one for the slowest collection that took at least 1.25 times and 30 seconds longer than its baseline. Steps whose baseline is under 10 seconds are not compared. A run that started under heavy load prints one line saying it is not compared. With no baseline yet, the gate prints nothing.
+
+`pnpm validate:history` reads the history and prints the 15 most recent runs; each lane's, prefix step's, and the total's baseline and last 8 normal-load passing times; the latest normal-load run's slowest collections and spec files against their baselines; the latest run's regressions; passing runs whose test totals fell against the previous passing run on the same branch; tests that failed and then passed on the same commit with a clean tree (flaky); and tests that failed in 2 or more of the last 20 runs. Its options:
+
+| Option | Effect |
+| --- | --- |
+| `--limit <n>` | list `n` recent runs instead of 15 |
+| `--json` | print the computed report as JSON |
+| `--file <path>` | read another history file |
+| `--collection-weights` | print the integration collections of 10 seconds or more, rounded to 5 seconds: the median over the baseline runs, or the latest passing run's times, with a header saying so, when there are fewer than 3 |
+
+The history only reads what the gate already writes: the lane results, the xUnit reports, and Playwright's JSON report, which `src/frontend/playwright.config.ts` writes beside the list and HTML reports.
 
 ### Narrower Checks
 

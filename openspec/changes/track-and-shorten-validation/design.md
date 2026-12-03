@@ -344,7 +344,7 @@ None. Developers run `pnpm validate` as before. The history file appears after t
 
 ## Open Decisions
 
-None that block the plan. Owner choices are in the message to the orchestrator: whether to accept about a minute off (about 8m30s) as this change's target and schedule the template-clone change next (recommended), or widen this change to include it; and whether to run slice B before or beside slice A.
+None. The owner decided on 2026-12-03 through the orchestrator ("Approve both"): about a minute off (about 8m30s) is this change's target, with the template-clone change scheduled next; slice B runs after slice A; the history file lives in the Git common dir. Slice E is approved ("CI slice only"), and each push, pull request, or CI re-run needs its own owner approval.
 
 ## Plan Review Evidence
 
@@ -488,3 +488,28 @@ The owner asked for a CI slice ("CI slice only", relayed by the orchestrator): s
 | 3–9 | Minor | `summarizeXunitReports` cannot be reused; `--list-tests` takes a value; build and run cost; one-run shard table; browser job fallback; workflow details (`fail-fast`, `if: always()`, per-assembly steps, `stack.test.mjs` pins); re-runs need approval and a no-recurrence record for the 503s | Each incorporated in Decision 13 and tasks 6.1 to 6.5 |
 
 **No material finding remains.**
+
+## Implementation Review
+
+### Slice A (2026-12-03)
+
+One independent general-purpose reviewer read the slice against Decisions 1 to 5 and 12 and the spec delta, then a second confirmation pass checked the fixes. Each pass ran `validate-history.test.mjs` and `stack.test.mjs` twice; the confirmation pass ran the two signal-test groups 15 more times with no failure.
+
+| # | Severity | Finding | Change |
+| --- | --- | --- | --- |
+| 1 | Material | A signal that arrived during a blocking prefix step (`spawnSync`) waited until the lanes began, or was lost when the prefix failed, so the run could be recorded as `failed` instead of `interrupted` | `yieldToSignals()` runs before each prefix step, before the lanes, and in `finally` before the record is written; a child-process test proves the record is `interrupted`, with a negative control, and `stack.test.mjs` pins the three yields |
+| 2 | Minor | The path scrubber matched a sibling folder sharing the root's prefix and missed some roots | It needs a token boundary and covers more roots, including `/usr`, `/etc`, `/srv`, `/workspaces`, and file URLs |
+| 3 | Minor | A failed trim was silent | `appendRecord` prints that the history could not be trimmed; a failed append still prints that the record could not be written |
+| 4 | Minor | The interrupt tests did not rule out a timeout kill | They assert that no spawn error occurred |
+| 5 | Minor | The history-path test did not compare with Git | It compares with `git rev-parse --git-common-dir` |
+| 6 | Minor | The docs did not mention the `.tmp/` fallback | Added to `docs/development/development.md` |
+| 7–9 | Minor, not acted on | A `file://` URL inside the repository is shortened oddly (`file://src/a.ts`; nothing leaks); a throw in `printSummary` would skip the record (pre-existing code that does not throw); the blocked-step test copies `validate()`'s shape, so it stays paired with the `stack.test.mjs` pins | Left for a later change; the first is cosmetic |
+
+**No material finding remains.**
+
+Evidence, on `change/track-and-shorten-validation/a` from `main` at `f808829e`:
+- `pnpm run test:scripts`: 514 passed, 0 failed, including the injected-writer failure case.
+- Gate 1, 16:27Z: passed, 12m08s, load 9.34 on 14 CPUs at start, so it was recorded as heavy and not compared.
+- Gate 2, 17:00Z: passed, 9m55s, load 3.58, normal; it printed no warning (no baseline yet). Lanes: `dotnet` 9m09s, `frontend` 5m07s, `stack` 2m51s, prefix 46s. .NET: 7,142 tests, 0 failed, 0 skipped; Playwright: 874.
+- `pnpm validate:history` lists both runs, the trend per lane and step, the slowest collections and spec files, and "no regressions against the baseline".
+- `pnpm check:naming`, `pnpm check:write-set`, and `git diff --check`: clean.
