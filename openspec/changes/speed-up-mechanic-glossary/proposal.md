@@ -12,8 +12,9 @@ Measured on `grimoire-validate` with the full seed, 2 CPUs and 2 GiB per contain
 
 - **A keyword browse index per catalog import and day.** `Catalog` keeps an in-memory, ordered list of every browsable Oracle card with its stored keyword spellings. One SQL read builds it, using the existing browse filter and browse order so PostgreSQL still decides the order, in about 2 seconds. It is keyed by the latest completed import, ordered as the snapshot orders imports, and by the UTC browse date, because the browse order depends on today's date. The glossary's example cards and their total then come from the index in memory, and only the 12 shown cards are loaded from the database. The catalog's own `/cards` routes keep their SQL path (design Decision 2).
 - **Detail reads coverage and examples at the same time.** Today they run one after the other.
-- **One-pass snapshot read.** The snapshot build stops running a separate legality query (2.2 s) and then re-reading payloads by identifier (3.3 s). It reads every card once, in identifier-ordered batches, and drops cards that are legal nowhere using the rule the snapshot already uses for its counts. Expected build time is about 3.5 s instead of 7.5 s.
+- **One-pass snapshot read.** The snapshot build stops running a separate legality query (2.2 s) and then re-reading payloads by identifier (3.3 s). It reads every card once, in identifier-ordered batches, and drops cards that are legal nowhere using the rule the snapshot already uses for its counts. Expected build time was about 3.5 s instead of 7.5 s; slice C measured 7.3 s, because the build's .NET work dominates, which slice P now profiles and cuts (design Decision 11).
 - **Startup warm-up.** `web` also builds the keyword browse index in the background at startup. The existing `Catalog:RulesSupport:BuildAtStartup` setting turns this off, as it does for the snapshot, and stopping `web` cancels and awaits any index build.
+- **A profiled cut of the snapshot build's .NET share** (added 2026-12-03, design Decision 11). Slice C showed the build's .NET work, not its SQL, takes about 6 of its 7.3 seconds, so slice P profiles that work and cuts what the profile names, for example by caching each card's support-manifest check, without changing the snapshot's content.
 - **A repeatable glossary perf client.** `scripts/perf/glossary/` measures the glossary's latency workloads and its first read after a restart against fixed budgets, in the style of the existing playtest client.
 - **Budgets as acceptance gates:**
   - warm list and search p95 at most 50 ms each;
@@ -22,7 +23,7 @@ Measured on `grimoire-validate` with the full seed, 2 CPUs and 2 GiB per contain
 
 No route, response field, status code, or frontend behavior changes. No schema, shape, or migration changes. No new dependency and no new infrastructure.
 
-**Status: drafted 2026-12-03. Plan review closed after four rounds, with no material finding left (design, Plan Review Evidence). The Repository Owner approves next. No implementation has started.**
+**Status: approved 2026-12-03 (design, Open Decisions). Slices A and C are merged; slice B is built; slice P was added after slice C stopped (design Decision 11).**
 
 ## Capabilities
 
@@ -44,7 +45,7 @@ No route, response field, status code, or frontend behavior changes. No schema, 
   - `Catalog/Internal/Persistence/CatalogSearchSql.cs`: the index read.
   - `Catalog/Internal/RulesSupport/CatalogRulesSupportCards.cs`: the one-pass read.
   - `Catalog/Internal/Seed/CatalogSupportManifestWarmup.cs`: the index warm-up.
-  - `Catalog/Internal/CatalogModule.cs`: registration.
+  - the snapshot build's .NET work, in the files slice P's profile names: expected under `Catalog/Internal/RulesSupport/` and possibly `Grimoire.GameRules/Capabilities/` (design Decision 11).
   - `Playtesting/Internal/Glossary/GlossaryReadService.cs`: concurrent detail reads.
 - **Tests:**
   - integration tests that prove the index matches the SQL browse, plus its rebuild on a new import, a new day and failure, single build, shutdown, and startup;
@@ -56,8 +57,8 @@ No route, response field, status code, or frontend behavior changes. No schema, 
   - `docs/development/development.md`: the startup build note;
   - `docs/operations/operations.md`: the startup build and its switch, and the glossary's "Slow first read" bullet.
 - **Coordination** (design Decision 9):
-  - One contributor builds slices A, C, B and D in that order, and the claim is widened and narrowed for each slice.
-  - `adopt-independent-change-conventions` slice E will own `CatalogModule.cs`, which slice B shares for one registration line, so the two claims are serialized.
+  - One contributor builds slices A, C, B, P and D in that order, and the claim is widened and narrowed for each slice.
+  - `CatalogModule.cs` is not touched: the index is owned by the singleton `CatalogReadService`, so slice B needs no registration and no claim shared with `adopt-independent-change-conventions` (design Decision 1).
   - `track-and-shorten-validation` (planned) shares `docs/development/development.md`, and its xUnit weight table needs at most an updated weight, because this change creates no new collection.
 - **Unchanged:**
   - the glossary and catalog HTTP contracts and the generated OpenAPI documents;

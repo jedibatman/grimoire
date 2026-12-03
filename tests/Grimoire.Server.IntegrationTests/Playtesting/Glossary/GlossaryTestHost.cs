@@ -366,18 +366,32 @@ internal sealed class ScriptedMechanicSupport : ICatalogMechanicSupport
             new CatalogKeywordCard(Guid.Parse("00000000-0000-4000-8000-000000000002"), "Placeholder Card Two", null, null, "https://cards.example.test/two.jpg"),
         ]);
 
+    /// <summary>Awaited by each coverage call after it is recorded, before it answers; none by default.</summary>
+    public Func<Task>? BeforeCoverage { get; set; }
+
+    /// <summary>Thrown by each coverage call after it is recorded; none by default.</summary>
+    public Exception? CoverageFailure { get; set; }
+
+    /// <summary>Thrown by each example-cards call after it is recorded; none by default.</summary>
+    public Exception? CardsFailure { get; set; }
+
     public ConcurrentQueue<IReadOnlyList<IReadOnlyList<string>>> CoverageCalls { get; } = new();
 
     public ConcurrentQueue<(IReadOnlyList<string> Keywords, int Limit)> CardCalls { get; } = new();
 
     public IReadOnlyList<CatalogCapabilityPresence> CapabilityPresence() => Presence;
 
-    public Task<CatalogKeywordCoverageResult> KeywordCoverageAsync(
+    public async Task<CatalogKeywordCoverageResult> KeywordCoverageAsync(
         IReadOnlyList<IReadOnlyCollection<string>> keywordSets,
         CancellationToken cancellationToken)
     {
         CoverageCalls.Enqueue([.. keywordSets.Select(static set => (IReadOnlyList<string>)[.. set])]);
-        return Task.FromResult(Coverage(keywordSets));
+        if (BeforeCoverage is { } before)
+        {
+            await before();
+        }
+
+        return CoverageFailure is { } failure ? throw failure : Coverage(keywordSets);
     }
 
     public Task<CatalogKeywordCardsResult> KeywordCardsAsync(
@@ -386,6 +400,6 @@ internal sealed class ScriptedMechanicSupport : ICatalogMechanicSupport
         CancellationToken cancellationToken)
     {
         CardCalls.Enqueue(([.. keywords], limit));
-        return Task.FromResult(Cards);
+        return CardsFailure is { } failure ? Task.FromException<CatalogKeywordCardsResult>(failure) : Task.FromResult(Cards);
     }
 }

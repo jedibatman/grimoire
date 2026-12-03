@@ -1,4 +1,5 @@
 using Grimoire.Server.Features.Catalog.Contracts;
+using Grimoire.Server.Features.Catalog.Internal.Reading;
 using Grimoire.Server.Features.Catalog.Internal.RulesSupport;
 using Microsoft.Extensions.Options;
 
@@ -17,10 +18,19 @@ namespace Grimoire.Server.Features.Catalog.Internal.Seed;
 /// build in flight, whether the startup build or one a request started, and awaits both; a
 /// build cancelled at shutdown is not a failure.
 /// </para>
+/// <para>
+/// Under the same switch it also starts the keyword browse index's build in the background
+/// (speed-up-mechanic-glossary design Decision 5), whatever the manifest's availability, because
+/// the index never reads the manifest. It builds only once readiness reports the catalog
+/// available, swallows its own failure so the first glossary detail retries, and is cancelled and
+/// awaited on stop with any index build in flight.
+/// </para>
 /// </summary>
 internal sealed class CatalogSupportManifestWarmup(
     ICatalogSupportManifest manifest,
     RulesSupportSnapshots snapshots,
+    CatalogReadService reads,
+    ICatalogReadiness readiness,
     IOptions<RulesSupportOptions> options) : IHostedService, IDisposable
 {
     private CancellationTokenSource? _stopping;
@@ -30,14 +40,17 @@ internal sealed class CatalogSupportManifestWarmup(
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await manifest.EnsureLoadedAsync(cancellationToken);
-        if (manifest.Availability != CatalogSupportManifestAvailability.Available || !options.Value.BuildAtStartup)
+        if (!options.Value.BuildAtStartup)
         {
             return;
         }
 
         _stopping = new CancellationTokenSource();
         var token = _stopping.Token;
-        _warm = Task.Run(() => snapshots.WarmAsync(token), CancellationToken.None);
+        var index = Task.Run(() => WarmKeywordIndexAsync(token), CancellationToken.None);
+        _warm = manifest.Availability == CatalogSupportManifestAvailability.Available
+            ? Task.WhenAll(Task.Run(() => snapshots.WarmAsync(token), CancellationToken.None), index)
+            : index;
     }
 
     /// <remarks>A host may stop again after it has been disposed; that second stop finds nothing running.</remarks>
@@ -51,9 +64,27 @@ internal sealed class CatalogSupportManifestWarmup(
         }
 
         await snapshots.StopBuildsAsync().WaitAsync(cancellationToken);
+        await reads.KeywordIndex.StopBuildsAsync().WaitAsync(cancellationToken);
         if (_warm is not null)
         {
             await _warm.WaitAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>Builds the keyword browse index once the catalog is available; never throws.</summary>
+    private async Task WarmKeywordIndexAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            if ((await readiness.GetAsync(cancellationToken)).State == CatalogState.Available)
+            {
+                await reads.WarmKeywordIndexAsync(cancellationToken);
+            }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // Stopped with the host, or the read or build failed: nothing is remembered, and the
+            // first glossary detail builds the index.
         }
     }
 

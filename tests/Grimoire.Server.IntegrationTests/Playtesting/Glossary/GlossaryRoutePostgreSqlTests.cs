@@ -220,6 +220,61 @@ public sealed class GlossaryRoutePostgreSqlTests(PostgreSqlFixture fixture)
         }
     }
 
+    /// <summary>
+    /// A detail starts its coverage read and its example-cards read together
+    /// (speed-up-mechanic-glossary design Decision 3): coverage holds until the cards read has
+    /// started, which a detail that read them one after the other would never reach.
+    /// </summary>
+    [Fact]
+    public async Task ADetailReadsCoverageAndExampleCardsAtTheSameTime()
+    {
+        var support = new ScriptedMechanicSupport();
+        support.BeforeCoverage = async () =>
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (support.CardCalls.IsEmpty)
+            {
+                Assert.True(DateTime.UtcNow < deadline, "The example-cards read did not start while coverage was read.");
+                await Task.Delay(10, Cancellation);
+            }
+        };
+        await using var host = await GlossaryTestHost.CreateAsync(fixture, support);
+        await host.IngestFileAsync();
+
+        using var body = await host.GetOkAsync(List + "/glimmerstride");
+
+        Assert.Single(support.CoverageCalls);
+        Assert.Single(support.CardCalls);
+        Assert.Equal(2, body.RootElement.GetProperty("data").GetProperty("examples").GetProperty("cards").GetArrayLength());
+    }
+
+    /// <summary>When either of the detail's two catalog reads fails, both were made and observed, and the request fails as before.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADetailWhoseCoverageOrExampleReadFailsMakesBothReadsAndFails(bool coverageFails)
+    {
+        var support = new ScriptedMechanicSupport();
+        if (coverageFails)
+        {
+            support.CoverageFailure = new InvalidOperationException("injected coverage failure");
+        }
+        else
+        {
+            support.CardsFailure = new InvalidOperationException("injected example-cards failure");
+        }
+
+        await using var host = await GlossaryTestHost.CreateAsync(fixture, support);
+        await host.IngestFileAsync();
+
+        var (status, body) = await host.GetAsync(List + "/glimmerstride");
+        body.Dispose();
+
+        Assert.Equal(HttpStatusCode.InternalServerError, status);
+        Assert.Single(support.CoverageCalls);
+        Assert.Single(support.CardCalls);
+    }
+
     [Fact]
     public async Task KeepsEngineStatusFromCapabilityPresenceWhileCoverageIsUnavailable()
     {
