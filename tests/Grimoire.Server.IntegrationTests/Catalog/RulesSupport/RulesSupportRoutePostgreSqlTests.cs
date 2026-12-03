@@ -38,6 +38,13 @@ namespace Grimoire.Server.IntegrationTests.Catalog.RulesSupport;
 [Collection(DeckCatalogPostgreSqlTestGroup.Name)]
 public sealed class RulesSupportRoutePostgreSqlTests(PostgreSqlFixture fixture)
 {
+    /// <summary>
+    /// A fragment only the snapshot build's card read sends: its keyset batch
+    /// (<see cref="CatalogRulesSupportCards.BatchSql"/>), which runs after the build reads the
+    /// decisive import.
+    /// </summary>
+    private const string BuildRead = "c.id > @after";
+
     private static readonly Guid LightningBolt = Guid.Parse("4457ed35-7c10-48c8-9776-456485fdf070");
     private static readonly Guid LlanowarElves = Guid.Parse("68954295-54e3-4303-a6bc-fc4547a4e3a3");
     private static readonly Guid SolRing = Guid.Parse("6ad8011d-3471-4369-9d68-b264cc027487");
@@ -208,7 +215,7 @@ public sealed class RulesSupportRoutePostgreSqlTests(PostgreSqlFixture fixture)
             Assert.True(ReadOnlyCommandPolicy.IsRead(statement), statement);
             Assert.StartsWith("SELECT", statement.TrimStart(), StringComparison.Ordinal);
         });
-        Assert.Contains(routes.Statements.All, static statement => statement.Contains("unnest(@formats)", StringComparison.Ordinal));
+        Assert.Contains(routes.Statements.All, static statement => statement.Contains(BuildRead, StringComparison.Ordinal));
         Assert.Equal(before, await fixture.CaptureCatalogRowDigestAsync(Cancellation));
     }
 
@@ -245,12 +252,12 @@ public sealed class RulesSupportRoutePostgreSqlTests(PostgreSqlFixture fixture)
     {
         await using var deck = await DeckCatalogTestHost.CreateAsync(fixture);
         await using var routes = await RoutesAsync(deck, TestSupportManifests.WalkFixtureManifest);
-        routes.Fault.Arm(Denied(), static sql => sql.Contains("unnest(@formats)", StringComparison.Ordinal));
+        routes.Fault.Arm(Denied(), static sql => sql.Contains(BuildRead, StringComparison.Ordinal));
         using var client = routes.Host.CreateClient();
 
         // The build's failure is remembered for its backoff, so the second transport gets the same answer.
         await AssertCatalogUnavailableAsync(client, Format("commander"), static () => { });
-        Assert.Contains(routes.Statements.All, static statement => statement.Contains("unnest(@formats)", StringComparison.Ordinal));
+        Assert.Contains(routes.Statements.All, static statement => statement.Contains(BuildRead, StringComparison.Ordinal));
         Assert.True(routes.Host.Invalidations.Calls >= 1);
     }
 
@@ -273,7 +280,7 @@ public sealed class RulesSupportRoutePostgreSqlTests(PostgreSqlFixture fixture)
 
         await using (var failed = await RoutesAsync(deck, TestSupportManifests.WalkFixtureManifest, logs: logs))
         {
-            failed.Fault.Arm(new InvalidOperationException("injected build failure"), static sql => sql.Contains("unnest(@formats)", StringComparison.Ordinal));
+            failed.Fault.Arm(new InvalidOperationException("injected build failure"), static sql => sql.Contains(BuildRead, StringComparison.Ordinal));
             using var client = failed.Host.CreateClient();
             using var response = await client.GetAsync(Browser + FormatsTemplate, Cancellation);
             using var problem = await ReadProblemAsync(response);

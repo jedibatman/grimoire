@@ -1,4 +1,4 @@
-Status: approved 2026-12-03. Plan review closed after four rounds (design, Plan Review Evidence), and the Repository Owner approved the plan the same day. Slice A is built and awaits merge.
+Status: approved 2026-12-03. Plan review closed after four rounds (design, Plan Review Evidence), and the Repository Owner approved the plan the same day. Slice A is merged. Slice C is built and stopped at its 4,000 ms build-time check for the owner's decision.
 
 Rules for every slice:
 - **Branches and claims.** Write sets are in design Decision 9; `write-set.json` holds their union in phase `planned`. One contributor builds the slices in the order A, C, B, D, each on `change/speed-up-mechanic-glossary/<a|c|b|d>` cut from `main`, merging `main` in, never rebasing. The orchestrator widens the claim to each slice's files with `pnpm change:claim` before the slice starts, merges it, and narrows the claim back to nothing.
@@ -31,10 +31,10 @@ Rules for every slice:
 
 ## 3. Slice C: One-Pass Snapshot Read
 
-- [ ] 3.1 Replace `OrderedIdsSql` and the id-list batches in `CatalogRulesSupportCards.ReadAsync` with keyset batches by id. Drop legal-nowhere cards with a `CatalogRulesSupportCards.IsLegalAnywhere(facts)` helper that applies the snapshot's per-format rule, so `Completed` still counts the legal cards (design Decision 4)
-- [ ] 3.2 Add the equivalence test against test-local copies of the old SQL: the same cards, order and facts as the replaced read, over cards legal nowhere, `restricted` only, `banned` everywhere, and with a format omitted. Retarget the four `unnest(@formats)` matches in `RulesSupportRoutePostgreSqlTests.cs` to the keyset batch SQL, keeping each test's intent. The other snapshot and startup-build tests must pass unchanged
-- [ ] 3.3 Evidence: on `grimoire-validate` under the limits, record three `1510` `elapsedMs` values after restarts, each with `cardCount` 33,383. If their median is above 4,000 ms, stop and report to the owner before slice B
-- [ ] 3.4 Independent implementation review until no material findings remain, recorded in the design. Commit the slice; the orchestrator merges it and narrows the claim
+- [x] 3.1 Replace `OrderedIdsSql` and the id-list batches in `CatalogRulesSupportCards.ReadAsync` with keyset batches by id. Drop legal-nowhere cards with a `CatalogRulesSupportCards.IsLegalAnywhere(facts)` helper that applies the snapshot's per-format rule, so `Completed` still counts the legal cards (design Decision 4)
+- [x] 3.2 Add the equivalence test against test-local copies of the old SQL: the same cards, order and facts as the replaced read, over cards legal nowhere, `restricted` only, `banned` everywhere, and with a format omitted. Retarget the four `unnest(@formats)` matches in `RulesSupportRoutePostgreSqlTests.cs` to the keyset batch SQL, keeping each test's intent. The other snapshot and startup-build tests must pass unchanged
+- [x] 3.3 Evidence: on `grimoire-validate` under the limits, record three `1510` `elapsedMs` values after restarts, each with `cardCount` 33,383. If their median is above 4,000 ms, stop and report to the owner before slice B. **Stopped 2026-12-03:** the median was 7,349 ms (design, Evidence); slice B waits for the owner's decision
+- [x] 3.4 Independent implementation review until no material findings remain, recorded in the design. Commit the slice; the orchestrator merges it and narrows the claim
 
 ## 4. Slice B: Keyword Browse Index And Concurrent Detail
 
