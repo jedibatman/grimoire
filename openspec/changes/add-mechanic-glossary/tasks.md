@@ -114,15 +114,15 @@ Run on 2026-12-02 before task 1.4, at the orchestrator's request, so the owner a
 
 ## 7. Slice E: Frontend Glossary
 
-- [ ] 7.1 Add the adapter functions and query hooks, the `glossary` feature and its routes, and the header link (design Decision 12). Register the entrypoint in the lint rule's list in `src/frontend/eslint.config.js` and in `src/frontend/scripts/check-boundaries.mjs`, add "Glossary" to the Primary Navigation list `src/frontend/src/app/admin.test.ts` pins, add the `mechanic-not-found` kind with a case in `src/frontend/src/api/problem.test.ts`, and add the `glossary` group to `src/frontend/scripts/check-bundle-budgets.mjs` at 40 KiB gzip
-- [ ] 7.2 Build the list and detail views with every state of the "Mechanic Glossary Experience" requirement, URL state with debounce and replace (the URL's `status` sent as `engine_status`), the "No engine support needed" label, examples shown without their stored `Example:` prefix under one "Example" label, text-only rendering, and the phone-width layout
-- [ ] 7.3 Add browser tests:
+- [x] 7.1 Add the adapter functions and query hooks, the `glossary` feature and its routes, and the header link (design Decision 12). Register the entrypoint in the lint rule's list in `src/frontend/eslint.config.js` and in `src/frontend/scripts/check-boundaries.mjs`, add "Glossary" to the Primary Navigation list `src/frontend/src/app/admin.test.ts` pins, add the `mechanic-not-found` kind with a case in `src/frontend/src/api/problem.test.ts`, and add the `glossary` group to `src/frontend/scripts/check-bundle-budgets.mjs` at 40 KiB gzip
+- [x] 7.2 Build the list and detail views with every state of the "Mechanic Glossary Experience" requirement, URL state with debounce and replace (the URL's `status` sent as `engine_status`), the "No engine support needed" label, examples shown without their stored `Example:` prefix under one "Example" label, text-only rendering, and the phone-width layout
+- [x] 7.3 Add browser tests:
   - frontend unit tests;
   - a 702 keyword rule in the e2e rules fixture, named after a keyword in `tests/Fixtures/catalog/catalog.v1.data.sql` (such as `Flying`), with placeholder subrule and example text, inserted before `903.` so the cut after the last subrule keeps its example;
   - `glossary.e2e.ts` on the `playtest` e2e server, which ingests that fixture, with the `no_ruleset` state on the `available` e2e server, which has no ruleset;
   - both routes and their states in a new `glossary-accessibility.e2e.ts`, like `playtest-accessibility.e2e.ts`, served by the `playtest` e2e server, at 390 and 1440 pixels in the matrix's three color schemes: light, dark, and a stored choice that contradicts the operating system setting;
   - no catalog fixture row added, so the e2e fixture support manifest is unchanged (design Decision 13).
-- [ ] 7.4 Independent implementation review of slice E, recorded in design Implementation Evidence. Fix and rereview until no material findings remain, then commit
+- [x] 7.4 Independent implementation review of slice E, recorded in design Implementation Evidence. Fix and rereview until no material findings remain, then commit
 
 ## 8. Slice F: Documentation And Evidence (Orchestrator)
 

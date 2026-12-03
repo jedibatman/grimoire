@@ -21,6 +21,9 @@ export type AnalyticsState = components['schemas']['AnalyticsUnavailableStateTok
 /** Why playtesting is unavailable: its shape row is missing, or names another version. */
 export type PlaytestState = 'absent' | 'incompatible'
 
+/** The glossary's rules state: whether a rules edition with text is loaded, and why not. */
+export type GlossaryRulesState = components['schemas']['GlossaryRulesStateToken']
+
 /** `T` with every member and array read-only at every depth, so a `readonly()` session ref still fits. */
 type Immutable<T> = T extends readonly (infer U)[]
   ? readonly Immutable<U>[]
@@ -58,6 +61,11 @@ export type ApiProblem =
   | (ProblemBase & { kind: 'rules-support-unavailable'; reason: RulesSupportUnavailableReason })
   /** The rules support format key names none of the catalog's formats (`404`). */
   | (ProblemBase & { kind: 'catalog-format-not-found' })
+  /**
+   * The glossary has no mechanic with this identifier (`404`). `rulesState` says whether a rules
+   * edition with text is loaded; any state but `available` explains the miss.
+   */
+  | (ProblemBase & { kind: 'mechanic-not-found'; rulesState: GlossaryRulesState })
   /** The collection cannot be used (`503`); `collectionState` says why. */
   | (ProblemBase & { kind: 'collection-unavailable'; collectionState: CollectionState })
   /** A collection write met a concurrent change and was not applied (`409`); it can be retried. */
@@ -130,6 +138,7 @@ export const problemTypes = {
   printNotFound: 'urn:grimoire:problem:catalog-print-not-found',
   rulesSupportUnavailable: 'urn:grimoire:problem:rules-support-unavailable',
   formatNotFound: 'urn:grimoire:problem:catalog-format-not-found',
+  mechanicNotFound: 'urn:grimoire:problem:mechanic-not-found',
   collectionUnavailable: 'urn:grimoire:problem:collection-unavailable',
   collectionConflict: 'urn:grimoire:problem:collection-conflict',
   collectionCardNotFound: 'urn:grimoire:problem:collection-card-not-found',
@@ -224,6 +233,17 @@ function isAnalyticsState(value: string | null): value is AnalyticsState {
 const playtestStates: Readonly<Record<PlaytestState, true>> = {
   absent: true,
   incompatible: true,
+}
+
+const glossaryRulesStates: Readonly<Record<GlossaryRulesState, true>> = {
+  available: true,
+  no_text: true,
+  no_ruleset: true,
+  unavailable: true,
+}
+
+function isGlossaryRulesState(value: string | null): value is GlossaryRulesState {
+  return value !== null && Object.hasOwn(glossaryRulesStates, value)
 }
 
 function isPlaytestState(value: string | null): value is PlaytestState {
@@ -405,6 +425,11 @@ export function classifyProblem(status: number, payload: unknown, headers?: Head
   }
   if (type === problemTypes.formatNotFound) {
     return { ...base, kind: 'catalog-format-not-found' }
+  }
+  // A glossary miss by type only: its rules state explains it, so one without a known state cannot.
+  if (type === problemTypes.mechanicNotFound) {
+    const rulesState = stringMember(body, 'rulesState')
+    return isGlossaryRulesState(rulesState) ? { ...base, kind: 'mechanic-not-found', rulesState } : { ...base, kind: 'unexpected' }
   }
 
   if (
