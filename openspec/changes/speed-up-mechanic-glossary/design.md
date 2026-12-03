@@ -352,6 +352,23 @@ The glossary perf client ran on unchanged code: `node scripts/perf/glossary/perf
 - **`web` memory (`docker stats`):** 356 MB after the first readiness, 374 MB after `first-list` and 376 MB after `first-detail`.
 - One probe (`abandon`, 514 ms, examples total 0) was left out by the 500 ms cut: it paid the keyword-spelling cache's first read, as the implementation review predicted.
 
+### Slice C Snapshot Builds (2026-12-03): Stopped for the Owner
+
+The slice's setup rebuilt the `grimoire-validate` image from the slice's source, then the glossary perf client ran `--only first-list,first-detail` under the same limits, at a 1-minute load of 4.18–4.70 at each round (`.tmp/perf/glossary/slice-c.json`).
+
+| Measure | Baseline (slice A) | Slice C |
+| --- | --- | --- |
+| `1510` after each `first-list` restart | 7,423 · 7,855 · 7,381 ms | 7,349 · 7,196 · 7,617 ms |
+| Median of three | 7,423 ms | 7,349 ms |
+| All restart builds in the run | 7,241–7,855 ms | 6,858–7,697 ms |
+| `cardCount` | 33,383 | 33,383 |
+| `first-list` | 6,986–7,466 ms | 6,880–7,273 ms |
+| `first-detail` | 9,821–9,974 ms | 9,444–10,249 ms |
+
+The build that ran during setup, at a load above 30, took 41,212 ms and is left out.
+
+**The median, 7,349 ms, is above the 4,000 ms stop line, so the slice stops for the owner before slice B, as task 3.3 requires.** The one-pass read is correct and reviewed, but it saves well under a second. The Risks section named the cause: the keyset read was measured at about 1.35 s, but the .NET share, estimated at about 2 s, was inferred. It is in fact about 6 s: parsing every payload into facts and deciding each card against the manifest, on 2 CPUs. Reading less SQL cannot meet the 5,000 ms first-read budget, so slice B alone would still miss both first-read gates.
+
 ## Plan Review Evidence
 
 ### Round 1 (2026-12-03)
@@ -447,3 +464,17 @@ An independent reviewer read the client against Decisions 6 and 10, the sibling 
 - `parseMemoryUsage` is imported from the playtest client; moving it to `scripts/perf/lib/` is outside slice A's write set.
 
 The final recheck found no further material feedback.
+
+### Slice C: One-Pass Snapshot Read (2026-12-03)
+
+An independent reviewer read the change against Decision 4, the "Card Rules Support Read Model" requirement, the snapshot builder, the facts parser, the table definition, and every source and sink of the stream. It also built and ran the rules-support tests (201 passed, 6 opt-in skipped).
+
+It found no material issue. It confirmed:
+- the same cards, order, facts and `Completed` count, in one read-only `REPEATABLE READ` transaction with the import first;
+- that the keyset bound is the last raw row, so a batch of cards legal nowhere still moves on, and an exactly full batch ends on the next, empty one;
+- that `IsLegalAnywhere` agrees with the replaced SQL and the builder on every payload shape (non-object maps, non-string and null statuses, duplicate keys, case);
+- that the equivalence tests are not vacuous, and the four retargeted route-test matches (`c.id > @after`, sent only by the build's card read, right after the import read) keep each test's intent.
+
+**Minor findings:** a stale class-comment comparison and the placement of the test's `BuildRead` constant, both fixed. **Recorded, not changed:** the first batch starts after the nil identifier, so a card stored with the all-zero identifier would be skipped; Scryfall Oracle identifiers are random version-4 identifiers, and the code comment states the assumption.
+
+No further material feedback remains.

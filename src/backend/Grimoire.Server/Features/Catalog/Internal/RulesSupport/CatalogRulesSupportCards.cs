@@ -12,11 +12,12 @@ using NpgsqlTypes;
 namespace Grimoire.Server.Features.Catalog.Internal.RulesSupport;
 
 /// <summary>
-/// <see cref="IRulesSupportCardSource"/> over the catalog tables, modelled on the
-/// Commander-legal card stream. One read-only <c>REPEATABLE READ</c> transaction reads the latest
-/// completed import, the ordered identifiers of every card legal or restricted in at least one of
-/// <see cref="LegalityProductRule.Formats"/>, then their stored values a batch at a time, so only
-/// one batch of payloads is held at once. Cards legal nowhere are never read. Facts come from
+/// <see cref="IRulesSupportCardSource"/> over the catalog tables. One read-only
+/// <c>REPEATABLE READ</c> transaction reads the latest completed import, then every stored MTG
+/// Oracle card in identifier order, in keyset batches, so each payload is read once and only one
+/// batch of payloads is held at once. Only the cards
+/// legal or restricted in at least one of <see cref="LegalityProductRule.Formats"/>
+/// (<see cref="IsLegalAnywhere"/>) reach the sink. Facts come from
 /// <see cref="CatalogDeckCards.Facts"/> with nothing withheld.
 /// </summary>
 internal sealed class CatalogRulesSupportCards : IRulesSupportCardSource
@@ -28,28 +29,18 @@ internal sealed class CatalogRulesSupportCards : IRulesSupportCardSource
     internal static readonly string[] LegalStatuses = ["legal", "restricted"];
 
     /// <summary>
-    /// Every MTG Oracle card whose stored legality is a legal status in at least one of the
-    /// given formats, by identifier.
+    /// The stored values the facts read, for the next batch of MTG Oracle cards after
+    /// <c>@after</c> in identifier order: a range scan on the primary key. The first batch starts
+    /// after the nil identifier, which no stored card has.
     /// </summary>
-    internal const string OrderedIdsSql = """
-        SELECT c.id AS "Value"
-        FROM public.catalog_oracle_cards AS c
-        WHERE c.game = 'mtg'
-          AND c.provider = 'scryfall'
-          AND EXISTS (
-              SELECT 1
-              FROM unnest(@formats) AS f(format)
-              WHERE c.payload -> 'legalities' ->> f.format = ANY(@legal_statuses))
-        ORDER BY c.id
-        """;
-
-    /// <summary>The stored values the facts read, for one batch of cards.</summary>
     internal const string BatchSql = """
         SELECT c.id AS "Id", c.name AS "Name", c.face_names AS "FaceNames", c.payload::text AS "Payload"
         FROM public.catalog_oracle_cards AS c
-        WHERE c.id = ANY(@oracle_card_ids)
-          AND c.game = 'mtg'
+        WHERE c.game = 'mtg'
           AND c.provider = 'scryfall'
+          AND c.id > @after
+        ORDER BY c.id
+        LIMIT @batch_size
         """;
 
     private static readonly string[] FormatKeys = [.. LegalityProductRule.Formats.Select(static format => format.Key)];
@@ -137,30 +128,64 @@ internal sealed class CatalogRulesSupportCards : IRulesSupportCardSource
             import is null ? null : new RulesSupportImport(import.Id, import.FinishedAt, import.InsertedAt),
             CatalogFreshness.Utc(import?.SourceUpdatedAt));
 
-        var orderedIds = await context.Database
-            .SqlQueryRaw<Guid>(
-                OrderedIdsSql,
-                TextArray("formats", FormatKeys),
-                TextArray("legal_statuses", LegalStatuses))
-            .ToListAsync(cancellationToken);
-
         var visited = 0;
-        foreach (var batch in orderedIds.Chunk(_batchSize))
+        var after = Guid.Empty;
+        while (true)
         {
             var rows = await context.Database
-                .SqlQueryRaw<FactsRow>(BatchSql, UuidArray("oracle_card_ids", batch))
-                .ToDictionaryAsync(static row => row.Id, cancellationToken);
+                .SqlQueryRaw<FactsRow>(
+                    BatchSql,
+                    new NpgsqlParameter("after", NpgsqlDbType.Uuid) { Value = after },
+                    new NpgsqlParameter("batch_size", NpgsqlDbType.Integer) { Value = _batchSize })
+                .ToListAsync(cancellationToken);
 
-            // The snapshot that ordered the identifiers still holds every row they name.
-            foreach (var id in batch)
+            foreach (var row in rows)
             {
-                sink.Add(Facts(rows[id]));
-                visited++;
+                // Each payload is parsed once; a card legal nowhere is dropped here, as the
+                // snapshot would drop it, so the sink and the count see only the legal cards.
+                var facts = Facts(row);
+                if (IsLegalAnywhere(facts))
+                {
+                    sink.Add(facts);
+                    visited++;
+                }
             }
+
+            if (rows.Count < _batchSize)
+            {
+                break;
+            }
+
+            // The rows arrive in identifier order, so the last is the next batch's lower bound.
+            after = rows[^1].Id;
         }
 
         await transaction.RollbackAsync(cancellationToken);
         return new RulesSupportCardsRead.Completed(visited);
+    }
+
+    /// <summary>
+    /// True when the card's stored legality is <c>legal</c> or <c>restricted</c> in at least one of
+    /// <see cref="LegalityProductRule.Formats"/>: the per-format rule <see cref="RulesSupportSnapshot"/>
+    /// applies, so the cards this keeps are exactly the cards the snapshot keeps.
+    /// </summary>
+    internal static bool IsLegalAnywhere(DeckCatalogCardFacts facts)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        if (facts.Legalities is not { } legalities)
+        {
+            return false;
+        }
+
+        foreach (var key in FormatKeys)
+        {
+            if (legalities.GetValueOrDefault(key) is { } status && LegalStatuses.Contains(status, StringComparer.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>The facts as <see cref="ICatalogDeckCards"/> builds them, with the stored legalities.</summary>
@@ -202,16 +227,6 @@ internal sealed class CatalogRulesSupportCards : IRulesSupportCardSource
             (NpgsqlConnection)context.Database.GetDbConnection(),
             (NpgsqlTransaction)transaction.GetDbTransaction());
         await command.ExecuteNonQueryAsync(cancellationToken);
-    }
-
-    private static NpgsqlParameter UuidArray(string name, Guid[] values)
-    {
-        return new NpgsqlParameter(name, NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = values };
-    }
-
-    private static NpgsqlParameter TextArray(string name, string[] values)
-    {
-        return new NpgsqlParameter(name, NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = values };
     }
 
     internal sealed record FactsRow(Guid Id, string Name, string[] FaceNames, string Payload);
