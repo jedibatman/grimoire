@@ -1,0 +1,10 @@
+{
+  "phase": "building",
+  "owned": [
+    "scripts/perf/glossary/**"
+  ],
+  "shared": [
+    "scripts/perf/README.md"
+  ],
+  "exclude": []
+}
