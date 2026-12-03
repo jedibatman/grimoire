@@ -4,13 +4,21 @@ using System.Text.Json;
 
 namespace Grimoire.Server.Features.Catalog.Internal.RulesSupport;
 
-/// <summary>One capability of the embedded taxonomy: its id, display name, kind, and rule numbers.</summary>
-internal sealed record TaxonomyCapability(string Id, string Name, string Kind, ImmutableArray<string> Rules);
+/// <summary>
+/// One capability of the embedded taxonomy: its id, display name, kind, rule numbers, and
+/// <c>present</c> flag. <see cref="CapabilityTaxonomy.Ordered"/> keeps the file's order.
+/// </summary>
+internal sealed record TaxonomyCapability(string Id, string Name, string Kind, ImmutableArray<string> Rules)
+{
+    /// <summary>Whether the engine implements the capability: the file's <c>present</c> flag.</summary>
+    public bool Present { get; init; }
+}
 
 /// <summary>
 /// The committed capability taxonomy (<c>scripts/rules-coverage/data/capability-taxonomy.json</c>),
 /// embedded in the server assembly at build time. Catalog reads each capability's <c>id</c>,
-/// <c>name</c>, <c>kind</c>, and <c>rules</c> and nothing else; rules are rule numbers only.
+/// <c>name</c>, <c>kind</c>, <c>rules</c>, and <c>present</c> flag, and the file's order, and
+/// nothing else; rules are rule numbers only.
 /// </summary>
 internal sealed class CapabilityTaxonomy
 {
@@ -22,13 +30,20 @@ internal sealed class CapabilityTaxonomy
 
     private static readonly Lazy<CapabilityTaxonomy> EmbeddedTaxonomy = new(LoadEmbedded);
 
-    private CapabilityTaxonomy(FrozenDictionary<string, TaxonomyCapability> capabilities) => Capabilities = capabilities;
+    private CapabilityTaxonomy(ImmutableArray<TaxonomyCapability> ordered)
+    {
+        Ordered = ordered;
+        Capabilities = ordered.ToFrozenDictionary(static capability => capability.Id, StringComparer.Ordinal);
+    }
 
     /// <summary>The taxonomy embedded in this assembly, read once per process.</summary>
     public static CapabilityTaxonomy Embedded => EmbeddedTaxonomy.Value;
 
     /// <summary>Every capability by id.</summary>
     public FrozenDictionary<string, TaxonomyCapability> Capabilities { get; }
+
+    /// <summary>Every capability in the file's order.</summary>
+    public ImmutableArray<TaxonomyCapability> Ordered { get; }
 
     /// <summary>The capability with <paramref name="id"/>, or null when the taxonomy has none.</summary>
     public TaxonomyCapability? Find(string id) => Capabilities.GetValueOrDefault(id);
@@ -48,6 +63,7 @@ internal sealed class CapabilityTaxonomy
         }
 
         var byId = new Dictionary<string, TaxonomyCapability>(StringComparer.Ordinal);
+        var ordered = ImmutableArray.CreateBuilder<TaxonomyCapability>();
         foreach (var capability in capabilities.EnumerateArray())
         {
             var parsed = new TaxonomyCapability(
@@ -58,14 +74,21 @@ internal sealed class CapabilityTaxonomy
                     ? [.. rules.EnumerateArray().Select(static rule => rule.ValueKind == JsonValueKind.String
                         ? rule.GetString()!
                         : throw new InvalidDataException("A capability rule is not a string."))]
-                    : throw new InvalidDataException("A capability has no rules list."));
+                    : throw new InvalidDataException("A capability has no rules list."))
+            {
+                Present = capability.TryGetProperty("present", out var present) && present.ValueKind is JsonValueKind.True or JsonValueKind.False
+                    ? present.GetBoolean()
+                    : throw new InvalidDataException("A capability has no present flag."),
+            };
             if (!byId.TryAdd(parsed.Id, parsed))
             {
                 throw new InvalidDataException($"The capability taxonomy lists {parsed.Id} twice.");
             }
+
+            ordered.Add(parsed);
         }
 
-        return new CapabilityTaxonomy(byId.ToFrozenDictionary(StringComparer.Ordinal));
+        return new CapabilityTaxonomy(ordered.ToImmutable());
     }
 
     private static CapabilityTaxonomy LoadEmbedded()

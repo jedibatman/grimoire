@@ -1272,6 +1272,17 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "name": "keywords[]",
+            "in": "query",
+            "description": "Oracle keywords, any of which the card's keyword list must hold exactly, ignoring letter case. Values are trimmed and blanks dropped.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         ],
         "responses": {

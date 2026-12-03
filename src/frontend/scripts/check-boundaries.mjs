@@ -17,8 +17,9 @@ const collectionEntrypoint = 'src/features/collection/index.ts'
 const deckEntrypoint = 'src/features/decks/index.ts'
 const analyticsEntrypoint = 'src/features/analytics/index.ts'
 const playtestEntrypoint = 'src/features/playtest/index.ts'
+const glossaryEntrypoint = 'src/features/glossary/index.ts'
 const collectionEntrypointMessage =
-  'The collection, deck, analytics, and playtest entrypoints are initial JavaScript: use only `import type` and `import()` here, never a static value import or re-export.'
+  'The collection, deck, analytics, playtest, and glossary entrypoints are initial JavaScript: use only `import type` and `import()` here, never a static value import or re-export.'
 
 async function lint(source, relativeFilePath) {
   const [result] = await eslint.lintText(source, {
@@ -223,6 +224,23 @@ try {
     playtestEntrypoint,
   )
 
+  // And the glossary entrypoint.
+  await expectCollectionEntrypointViolation(
+    'glossary entrypoint importing a .vue component by value',
+    "import GlossaryListView from './GlossaryListView.vue'\nexport const view = GlossaryListView\n",
+    glossaryEntrypoint,
+  )
+  await expectCollectionEntrypointViolation(
+    'glossary entrypoint re-exporting the query hooks',
+    "export * from './useGlossary'\n",
+    glossaryEntrypoint,
+  )
+  await expectAllowed(
+    'current glossary entrypoint',
+    await readFile(join(frontendRoot, glossaryEntrypoint), 'utf8'),
+    glossaryEntrypoint,
+  )
+
   // The catalog slot seam: the catalog renders what src/shared/catalogExtensions.ts keys carry and
   // never reaches the collection; only the app composes the collection's slot loaders.
   await expectBoundaryViolation(
@@ -252,7 +270,7 @@ try {
   )
 
   console.log(
-    'Frontend boundary validation passed: 12 path bypasses, 4 entrypoint imports, and 4 dynamic-source bypasses rejected; 7 seams allowed.',
+    'Frontend boundary validation passed: 12 path bypasses, 8 entrypoint imports, and 4 dynamic-source bypasses rejected; 10 seams allowed.',
   )
 } finally {
   await rm(generatedFixture, { force: true })

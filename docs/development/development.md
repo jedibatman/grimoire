@@ -174,7 +174,7 @@ pnpm banlist:ingest --profile validate --file <name>
 ```
 
 - `--file` names a file relative to `/imports`, usually its base name; an absolute path must lie inside it. Files over 10 MiB are refused.
-- The rules source is the Comprehensive Rules text; only its structure (rule numbers, titles, and depth) is stored. Without `--rules-version`, the version is the source's SHA-256. The same source cannot be stored twice.
+- The rules source is the Comprehensive Rules text. A `--file` source stores its structure (rule numbers, titles, and depth) and each rule's text and examples, which the glossary shows ([Glossary In Development](#glossary-in-development)); a `--url` source stores the structure only. Without `--rules-version`, the version is the source's SHA-256. The same source cannot be stored twice, except that a `--file` of the same bytes fills in the text of a ruleset stored from `--url`.
 - The banlist file is `banlist-snapshot-v1` JSON. `tests/Fixtures/playtest/e2e-ingest/` holds the small synthetic rules and banlist files the browser suite loads through these commands; they show both formats.
 - The native loop sets no `Playtesting:ImportDirectory`, so it refuses every `--file`; `--url` still works there, as `dotnet run --project src/backend/Grimoire.Server --launch-profile http -- rules-ingest --url <https-url>`.
 
@@ -189,6 +189,37 @@ pnpm playtest:coverage --profile validate --commander-catalog [--json <path>]
 It prints a compact summary; with `--json <path>`, the wrapper also writes the full report JSON to that host path, and the container writes no file. In the native loop, pass a bare `--json` and the report goes to standard output.
 
 Sessions live in the backend's memory. A page reload resumes the game, but restarting the backend, a `dotnet watch` reload or a `web` container restart included, ends every session, and the page returns to setup with "This playtest has ended. Check readiness and start again." Each user holds at most 3 sessions and the process 16, so a fourth start ends your least recently used one.
+
+### Glossary In Development
+
+The glossary at `/glossary` lists the keyword abilities and keyword actions of the latest completed ruleset that has rules text. A clean database has none, so both glossary routes say how to load one. Rules text comes only from a file the owner downloads by hand: Wizards of the Coast's terms bar agents and scripts from its sites, so no agent, test, or CI job fetches it, and it is never committed.
+
+1. Download the Comprehensive Rules text file in a browser and save or copy it, never link it, into `.tmp/catalog-imports/` of the checkout that runs the stack.
+2. Load it with the edition's version and date:
+
+   ```bash
+   pnpm rules:ingest --file <name> --rules-version <version> --effective-date <yyyy-mm-dd>
+   ```
+
+   Add `--profile validate` to load it into the disposable stack instead.
+
+3. Sign in and choose **Glossary** in the header.
+
+When the latest ruleset came from `--url`, or from the previous parser version (`structural-v1`), the glossary shows "Rules Text Not Loaded". Ingest the same file with `--file`, repeating the version and date given the first time: that fills in the text of a ruleset fetched by URL, and stores a previous-parser ruleset again as a new, latest one ([Rules And Banlist Ingest](../operations/operations.md#rules-and-banlist-ingest)). Engine status and coverage counts need an `available` catalog (`pnpm catalog:bootstrap`); until then the glossary shows the rules text with coverage unknown. The first glossary read after a start or a catalog import waits for the rules support snapshot build, several seconds on the committed seed.
+
+**Tests use synthetic rules only.** Every glossary, parser, and ingest test reads invented text: `tests/Fixtures/glossary/rules-edition.txt`, its renumbered copy, and a file with no table of contents for the library tests, and `tests/Fixtures/playtest/e2e-ingest/rules.txt`, which the browser suite ingests and which holds one keyword rule, `702.9. Flying`, with placeholder subrules and example. Keyword-rule names and rule numbers may be committed; rule bodies and examples may not. Only two explicit checks read the owner's real file, and they print numbers, identifiers, digests, and seed keyword names, never rules text:
+
+- the local rules anchor check, and
+- the glossary drift check, which checks the committed alias table (`src/backend/Grimoire.GameRules/Glossary/KeywordAliases.cs`) and the engine's keyword table against the local edition and lists seed keywords that may be missing aliases.
+
+[`scripts/rules-coverage/README.md`](../../scripts/rules-coverage/README.md), "Local Rules Reference", has both commands and when to run them. To run the glossary's default tests while iterating:
+
+| Tests | Where | Command |
+| --- | --- | --- |
+| Library | `tests/Grimoire.GameRules.Tests/Glossary/**` | `dotnet test --project tests/Grimoire.GameRules.Tests -c Release --filter-namespace '*Glossary*'` |
+| Backend | `tests/Grimoire.Server.IntegrationTests/Playtesting/Glossary/**`; the rules text shape and ingest tests run with the Playtest Tests below | `dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --filter-namespace '*Glossary*'` |
+| Vitest | `src/frontend/src/features/glossary/**`, `src/frontend/src/api/glossary.test.ts`, and `src/frontend/src/app/glossary.test.ts` | `pnpm --filter @grimoire/frontend exec vitest run src/features/glossary src/api/glossary.test.ts src/app/glossary.test.ts` |
+| Browser | `src/frontend/e2e/glossary.e2e.ts` and `glossary-accessibility.e2e.ts` | `pnpm --filter @grimoire/frontend run release:prepare`, then `pnpm --filter @grimoire/frontend exec playwright test glossary` |
 
 ## Identity In Development
 

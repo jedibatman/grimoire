@@ -648,7 +648,10 @@ internal static class CatalogEndpoints
                 "Color identity letters W, U, B, R, G, or C. Every selected color must be present; C alone means colorless."),
             ArrayParameter(
                 CatalogParameterBinder.TypesKey,
-                "Type-line fragments, any of which may match, case-insensitively.")
+                "Type-line fragments, any of which may match, case-insensitively."),
+            ArrayParameter(
+                CatalogParameterBinder.KeywordsKey,
+                "Oracle keywords, any of which the card's keyword list must hold exactly, ignoring letter case.")
         ];
     }
 

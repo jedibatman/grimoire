@@ -16,6 +16,18 @@ internal sealed class PlaytestRulesetReader(
 {
     public const string CompletedStatus = "completed";
 
+    /// <summary>
+    /// The completed rulesets, latest first: the newest <c>ingested_at</c>, then the newest
+    /// <c>inserted_at</c>, then the identifier. Readiness and the mechanic glossary both take
+    /// their latest ruleset from this one ordering.
+    /// </summary>
+    public static IOrderedQueryable<RulesetRow> LatestCompletedFirst(IQueryable<RulesetRow> rulesets) =>
+        rulesets
+            .Where(static ruleset => ruleset.Status == CompletedStatus)
+            .OrderByDescending(static ruleset => ruleset.IngestedAt)
+            .ThenByDescending(static ruleset => ruleset.InsertedAt)
+            .ThenByDescending(static ruleset => ruleset.Id);
+
     public async Task<PlaytestRulesetRead> ReadLatestCompletedAsync(CancellationToken cancellationToken)
     {
         var availability = await probe.ProbeAsync(cancellationToken);
@@ -25,12 +37,7 @@ internal sealed class PlaytestRulesetReader(
         }
 
         await using var context = await contexts.CreateDbContextAsync(cancellationToken);
-        var latest = await context.Rulesets
-            .AsNoTracking()
-            .Where(static ruleset => ruleset.Status == CompletedStatus)
-            .OrderByDescending(static ruleset => ruleset.IngestedAt)
-            .ThenByDescending(static ruleset => ruleset.InsertedAt)
-            .ThenByDescending(static ruleset => ruleset.Id)
+        var latest = await LatestCompletedFirst(context.Rulesets.AsNoTracking())
             .Select(static ruleset => new RulesetManifest
             {
                 RulesVersion = ruleset.RulesVersion,

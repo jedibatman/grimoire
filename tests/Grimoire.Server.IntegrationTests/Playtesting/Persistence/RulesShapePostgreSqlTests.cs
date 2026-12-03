@@ -22,7 +22,8 @@ namespace Grimoire.Server.IntegrationTests.Playtesting.Persistence;
 [Collection(PlaytestingPersistencePostgreSqlTestGroup.Name)]
 public sealed class RulesShapePostgreSqlTests(PostgreSqlFixture fixture)
 {
-    private const string DropAllTables = "DROP TABLE public.mtg_rule_entries, public.mtg_rulesets;";
+    /// <summary>Both ruleset tables, after the rule text table whose foreign key needs <c>mtg_rulesets</c>.</summary>
+    private const string DropAllTables = "DROP TABLE public.mtg_rule_texts, public.mtg_rule_entries, public.mtg_rulesets;";
 
     private const string ReadAndInsert =
         "SELECT=True,INSERT=True,UPDATE=False,DELETE=False,TRUNCATE=False,REFERENCES=False,TRIGGER=False";
@@ -232,7 +233,8 @@ public sealed class RulesShapePostgreSqlTests(PostgreSqlFixture fixture)
 
     /// <summary>
     /// One table without the other is refused as <c>table</c> before grants, changes nothing,
-    /// and is diagnosed by one <c>2172</c> event.
+    /// and is diagnosed by one <c>2172</c> event. The cascade also drops the rule text foreign
+    /// key, but the rules step's preflight runs first and refuses first.
     /// </summary>
     [Theory]
     [MemberData(nameof(PartialSets))]
@@ -445,6 +447,9 @@ public sealed class RulesShapePostgreSqlTests(PostgreSqlFixture fixture)
 
         Assert.Equal(count, services.Count);
         Assert.Single(services, static descriptor => descriptor.ImplementationType == typeof(RulesShapeStep));
+        Assert.Single(services, static descriptor => descriptor.ImplementationType == typeof(RulesTextShapeStep));
+        Assert.Single(services, static descriptor => descriptor.ImplementationInstance is OwnedTable table &&
+                                                     RulesTextShape.QualifiedTableNames.Contains(table.QualifiedName));
         Assert.Single(services, static descriptor => descriptor.ServiceType == typeof(IPlaytestingAvailabilityProbe));
         Assert.Single(services, static descriptor => descriptor.ServiceType == typeof(IPlaytestRulesetReader));
         Assert.Equal(2, services.Count(static descriptor => descriptor.ImplementationInstance is OwnedTable table &&
@@ -642,13 +647,17 @@ public sealed class RulesShapePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.All(logs.Entries, entry => AssertNoCredentials(fixture, entry));
     }
 
-    /// <summary>A migrated database without the two ruleset tables or their shape row, so the next run creates them.</summary>
+    /// <summary>
+    /// A migrated database without the two ruleset tables, the rule text table, or their shape
+    /// rows, so the next run creates them.
+    /// </summary>
     private async Task MigrateWithoutRulesTablesAsync()
     {
         await fixture.ResetAsync(Cancellation);
         await MigrateAsync(fixture, Cancellation);
         await fixture.ExecuteMigratorAsync(DropAllTables, Cancellation);
         await SetShapeRowAsync(fixture, RulesShape.ShapeName, null, Cancellation);
+        await SetShapeRowAsync(fixture, RulesTextShape.ShapeName, null, Cancellation);
     }
 
     private Task<long> CountAsync(string table) =>

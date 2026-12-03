@@ -73,6 +73,8 @@ export interface CatalogSearchRequest {
   rarities?: readonly string[]
   colors?: readonly string[]
   types?: readonly string[]
+  /** Oracle keywords, any of which a card's keyword list must hold, ignoring letter case. */
+  keywords?: readonly string[]
 }
 
 type SearchQuery = NonNullable<paths['/app-api/catalog/mtg/cards']['get']['parameters']['query']>
@@ -103,6 +105,7 @@ export async function searchCatalogCards(
     ['rarities[]', request.rarities],
     ['colors[]', request.colors],
     ['types[]', request.types],
+    ['keywords[]', request.keywords],
   ] as const
   for (const [key, values] of lists) {
     const kept = nonBlank(values)

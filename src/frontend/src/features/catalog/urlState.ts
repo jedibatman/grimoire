@@ -13,6 +13,8 @@ export interface CatalogListState {
   rarities: string[]
   colors: string[]
   types: string[]
+  /** Oracle keywords, taken only from the URL; the server matches them ignoring letter case. */
+  keywords: string[]
   /**
    * The provided URL context's normalized values, present only when a `CatalogUrlContext` was
    * given to the parser. State helpers spread it along unchanged.
@@ -20,9 +22,9 @@ export interface CatalogListState {
   context?: CatalogContextValues
 }
 
-export type CatalogFilterKey = 'sets' | 'rarities' | 'colors' | 'types'
+export type CatalogFilterKey = 'sets' | 'rarities' | 'colors' | 'types' | 'keywords'
 
-export const catalogFilterKeys: readonly CatalogFilterKey[] = ['sets', 'rarities', 'colors', 'types']
+export const catalogFilterKeys: readonly CatalogFilterKey[] = ['sets', 'rarities', 'colors', 'types', 'keywords']
 
 export const defaultCatalogListState: Readonly<CatalogListState> = {
   q: '',
@@ -31,6 +33,7 @@ export const defaultCatalogListState: Readonly<CatalogListState> = {
   rarities: [],
   colors: [],
   types: [],
+  keywords: [],
 }
 
 /** Largest page the server accepts; anything else selects page 1, as the server does. */
@@ -39,12 +42,16 @@ export const maxCatalogPage = 2_147_483_647
 /** Longest search text the server accepts, in Unicode code points after trimming. */
 export const maxSearchCodePoints = 200
 
-/** Case rule per filter key: sets and colors upper, the rest lower. */
+/**
+ * Case rule per filter key: sets and colors upper, rarities and types lower. Keywords keep their
+ * spelling, so a chip shows the catalog's own keyword name; the server ignores their letter case.
+ */
 const filterCase: Readonly<Record<CatalogFilterKey, (value: string) => string>> = {
   sets: (value) => value.toUpperCase(),
   rarities: (value) => value.toLowerCase(),
   colors: (value) => value.toUpperCase(),
   types: (value) => value.toLowerCase(),
+  keywords: (value) => value,
 }
 
 function strings(value: LocationQuery[string] | undefined): string[] {
@@ -114,6 +121,7 @@ export function parseCatalogQuery(query: LocationQuery, urlContext?: CatalogUrlC
     rarities: [],
     colors: [],
     types: [],
+    keywords: [],
   }
   for (const key of catalogFilterKeys) {
     state[key] = normalizeFilterValues(key, [...strings(query[`${key}[]`]), ...strings(query[key])])
@@ -193,5 +201,5 @@ export function withoutFilterValue(state: CatalogListState, key: CatalogFilterKe
 
 /** The state with every filter cleared and the search text kept. */
 export function withoutFilters(state: CatalogListState): CatalogListState {
-  return { ...state, page: 1, sets: [], rarities: [], colors: [], types: [] }
+  return { ...state, page: 1, sets: [], rarities: [], colors: [], types: [], keywords: [] }
 }

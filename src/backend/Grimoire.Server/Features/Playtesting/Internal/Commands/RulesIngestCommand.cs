@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Grimoire.GameRules.Provenance;
 using Grimoire.Server.Features.Playtesting.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Diagnostics;
@@ -35,22 +36,27 @@ internal interface IRulesIngestCommand
 /// Ingests one comprehensive rules source, from a file in the import directory or an HTTPS URL,
 /// as the web role:
 /// <list type="number">
-/// <item>the <c>rules</c> shape must be available, else exit <c>3</c> with nothing read;</item>
+/// <item>the <c>rules</c> and <c>rules_text</c> shapes must be available, else exit <c>3</c>
+/// with nothing read;</item>
 /// <item>the source is read (confined, at most 10 MiB) or fetched (HTTPS only, 30 seconds,
 /// 10 MiB, no user information); a refusal or a fetch that stops exits <c>2</c>, logs the refused event, and
 /// writes nothing;</item>
 /// <item>the SHA-256 of the bytes received is the source digest, and the rules version falls
 /// back to it;</item>
-/// <item>a digest already stored with this parser version exits <c>2</c> and adds no row;</item>
-/// <item>the source is parsed by <see cref="RulesetStructureParser"/>, and the provenance and
-/// structural entries (never a rule body) are inserted with one <c>SaveChanges</c>, so in one
-/// transaction: completed exits <c>0</c>, and a source with no rule entry, or with a rule
-/// entry PostgreSQL cannot store, stores failed provenance without entries and exits
-/// <c>1</c>.</item>
+/// <item>a digest already stored with this parser version exits <c>2</c> and adds no row,
+/// except that a file whose digest and parser version match a completed ruleset with no text
+/// row (one fetched by URL) adds that ruleset's text rows in one transaction, changes nothing
+/// else, and exits <c>0</c>; a concurrent run that added them first makes this one a
+/// duplicate;</item>
+/// <item>the source is parsed by <see cref="RulesetStructureParser"/>, and the provenance,
+/// the structural entries, and, for a file only, one text row per entry are inserted with one
+/// <c>SaveChanges</c>, so in one transaction: completed exits <c>0</c>, and a source with no
+/// rule entry, or with a rule entry, text, or example PostgreSQL cannot store, stores failed
+/// provenance without entries or text and exits <c>1</c>.</item>
 /// </list>
-/// A rule number the source repeats (the comprehensive rules list their sections in a contents
-/// list before the rules themselves) keeps its first line, so each number is stored once.
-/// Events and output carry counts and tokens only, never the body, the URL, or the path.
+/// The parser skips a table of contents and keeps the first remaining line of each rule
+/// number, so each number is stored once. Events and output carry counts and tokens only,
+/// never the body, rule text, an example, the URL, or the path.
 /// </summary>
 internal sealed class RulesIngestCommand(
     IPlaytestingAvailabilityProbe probe,
@@ -70,7 +76,7 @@ internal sealed class RulesIngestCommand(
     /// <summary>
     /// The bounded error summary of a source with a rule entry PostgreSQL cannot store: a
     /// number or parent over <see cref="MaxShortText"/> characters, or a NUL character or
-    /// unpaired surrogate in a number, parent, or heading.
+    /// unpaired surrogate in a number, parent, heading, rule text, or example.
     /// </summary>
     public const string UnstorableRuleEntry = "unstorable_rule_entry";
 
@@ -79,6 +85,9 @@ internal sealed class RulesIngestCommand(
 
     /// <summary>The unique index that refuses a repeated source.</summary>
     public const string SourceIndex = "mtg_rulesets_source_sha256_parser_version_index";
+
+    /// <summary>The unique index that refuses a second set of text rows for one ruleset.</summary>
+    public const string TextIndex = "mtg_rule_texts_ruleset_id_number_index";
 
     public async Task<int> RunAsync(
         IReadOnlyList<string> arguments,
@@ -145,11 +154,14 @@ internal sealed class RulesIngestCommand(
         var sourceKind = arguments.SourceKind;
 
         var availability = await probe.ProbeAsync(cancellationToken);
-        if (!availability.RulesAvailable)
+        if (!availability.RulesTextAvailable)
         {
+            var (shape, state) = availability.RulesAvailable
+                ? ("rules text", availability.RulesText)
+                : ("rules", availability.Rules);
             DiagnosticEvents.RulesIngestRefused(logger, sourceKind, "unavailable", Elapsed(started));
             await errorOutput.WriteLineAsync(
-                $"{RulesIngestArguments.Command}: the rules shape is {PlaytestingStateTokens.ToToken(availability.Rules)}; nothing was read or written.",
+                $"{RulesIngestArguments.Command}: the {shape} shape is {PlaytestingStateTokens.ToToken(state)}; nothing was read or written.",
                 cancellationToken);
             return PlaytestIngestExitCodes.Unavailable;
         }
@@ -215,12 +227,34 @@ internal sealed class RulesIngestCommand(
         var sourceSha256 = Convert.ToHexStringLower(SHA256.HashData(body));
         var parserVersion = RulesetStructureParser.Version;
 
+        var storesText = arguments.File is not null;
         await using var context = await contexts.CreateDbContextAsync(cancellationToken);
-        if (await context.Rulesets
-                .AsNoTracking()
-                .AnyAsync(ruleset => ruleset.SourceSha256 == sourceSha256 && ruleset.ParserVersion == parserVersion, cancellationToken))
+        var stored = await context.Rulesets
+            .AsNoTracking()
+            .Where(ruleset => ruleset.SourceSha256 == sourceSha256 && ruleset.ParserVersion == parserVersion)
+            .Select(static ruleset => new { ruleset.Id, ruleset.Status, ruleset.RuleCount, ruleset.HeadingCount })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (stored is not null)
         {
-            return await DuplicateAsync(sourceKind, started, errorOutput, cancellationToken);
+            var fillsIn = storesText &&
+                stored.Status == CompletedStatus &&
+                !await context.RuleTexts.AsNoTracking().AnyAsync(text => text.RulesetId == stored.Id, cancellationToken);
+            if (!fillsIn)
+            {
+                return await DuplicateAsync(sourceKind, started, errorOutput, cancellationToken);
+            }
+
+            return await AddTextAsync(
+                context,
+                stored.Id,
+                stored.RuleCount,
+                stored.HeadingCount,
+                body,
+                sourceKind,
+                started,
+                output,
+                errorOutput,
+                cancellationToken);
         }
 
         var parsed = RulesetStructureParser.TryParse(Decode(body), out var parsedEntries);
@@ -228,7 +262,7 @@ internal sealed class RulesIngestCommand(
         var errorSummary = !parsed ? NoRuleEntries : entries.TrueForAll(IsStorable) ? null : UnstorableRuleEntry;
         if (errorSummary is not null)
         {
-            // Failed provenance records the received source, never its entries.
+            // Failed provenance records the received source, never its entries or text.
             entries = [];
         }
 
@@ -268,6 +302,12 @@ internal sealed class RulesIngestCommand(
             });
         }
 
+        var textRowCount = 0;
+        if (storesText)
+        {
+            textRowCount = AddTextRows(context, ruleset.Id, entries, now);
+        }
+
         try
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -293,11 +333,113 @@ internal sealed class RulesIngestCommand(
             return PlaytestIngestExitCodes.Failed;
         }
 
-        DiagnosticEvents.RulesIngestCompleted(logger, sourceKind, ruleset.RuleCount, ruleset.HeadingCount, Elapsed(started));
+        DiagnosticEvents.RulesIngestCompleted(
+            logger,
+            sourceKind,
+            ruleset.RuleCount,
+            ruleset.HeadingCount,
+            textRowCount,
+            textAdded: false,
+            Elapsed(started));
         await output.WriteLineAsync(
-            $"Stored completed ruleset {ruleset.Id}: {ruleset.RuleCount} rules, {ruleset.HeadingCount} headings, parser {parserVersion}.",
+            $"Stored completed ruleset {ruleset.Id}: {ruleset.RuleCount} rules, {ruleset.HeadingCount} headings, {textRowCount} text rows, parser {parserVersion}.",
             cancellationToken);
         return PlaytestIngestExitCodes.Completed;
+    }
+
+    /// <summary>
+    /// Adds the text rows of a completed ruleset that has none, from a file whose bytes and
+    /// parser version are the ruleset's, so the parse gives the entries already stored. It
+    /// inserts text rows only, in one transaction. A concurrent run that added them first
+    /// makes this one a duplicate through the unique <see cref="TextIndex"/>.
+    /// </summary>
+    private async Task<int> AddTextAsync(
+        PlaytestingDbContext context,
+        Guid rulesetId,
+        int ruleCount,
+        int headingCount,
+        byte[] body,
+        string sourceKind,
+        long started,
+        TextWriter output,
+        TextWriter errorOutput,
+        CancellationToken cancellationToken)
+    {
+        // A completed ruleset passed the same parse and storability checks under this parser
+        // version, so the same bytes give its entries again. A parse that does not is not that
+        // ruleset's source, and is refused like any other repeated source.
+        var entries = RulesetStructureParser.TryParse(Decode(body), out var parsedEntries)
+            ? FirstOfEachNumber(parsedEntries)
+            : [];
+        if (entries.Count == 0 || entries.Count != ruleCount || !entries.TrueForAll(IsStorable))
+        {
+            return await DuplicateAsync(sourceKind, started, errorOutput, cancellationToken);
+        }
+
+        var textRowCount = AddTextRows(context, rulesetId, entries, StorageNow());
+
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: TextIndex
+        })
+        {
+            return await DuplicateAsync(sourceKind, started, errorOutput, cancellationToken);
+        }
+
+        DiagnosticEvents.RulesIngestCompleted(
+            logger,
+            sourceKind,
+            ruleCount,
+            headingCount,
+            textRowCount,
+            textAdded: true,
+            Elapsed(started));
+        await output.WriteLineAsync(
+            $"Added rule text to completed ruleset {rulesetId}: {textRowCount} text rows, parser {RulesetStructureParser.Version}.",
+            cancellationToken);
+        return PlaytestIngestExitCodes.Completed;
+    }
+
+    /// <summary>
+    /// One text row per entry, with its examples as a JSON array; answers the count. The ids
+    /// rise with the entry order, because EF Core orders a save's inserts by key and version 7
+    /// ids made in the same millisecond are not ordered. Two concurrent fill-ins then insert
+    /// the same numbers in the same order, so the later one waits on the unique index and
+    /// fails as a duplicate instead of deadlocking.
+    /// </summary>
+    private static int AddTextRows(
+        PlaytestingDbContext context,
+        Guid rulesetId,
+        List<RulesetRuleEntry> entries,
+        DateTime now)
+    {
+        var ids = new Guid[entries.Count];
+        for (var index = 0; index < ids.Length; index++)
+        {
+            ids[index] = Guid.CreateVersion7();
+        }
+
+        Array.Sort(ids);
+        for (var index = 0; index < entries.Count; index++)
+        {
+            var entry = entries[index];
+            context.RuleTexts.Add(new RuleTextRow
+            {
+                Id = ids[index],
+                RulesetId = rulesetId,
+                Number = entry.Number,
+                Body = entry.Body,
+                Examples = JsonSerializer.Serialize(entry.Examples),
+                InsertedAt = now
+            });
+        }
+
+        return entries.Count;
     }
 
     /// <summary>The body as UTF-8 text, without a leading byte order mark.</summary>
@@ -312,11 +454,13 @@ internal sealed class RulesIngestCommand(
         return Encoding.UTF8.GetString(bytes);
     }
 
-    /// <summary>Whether PostgreSQL can store the entry's number, parent, and heading.</summary>
+    /// <summary>Whether PostgreSQL can store the entry's number, parent, heading, text, and every example.</summary>
     private static bool IsStorable(RulesetRuleEntry entry) =>
         IsStorableShortText(entry.Number) &&
         (entry.ParentNumber is null || IsStorableShortText(entry.ParentNumber)) &&
-        (entry.Title is null || PlaytestIngestText.IsStorable(entry.Title));
+        (entry.Title is null || PlaytestIngestText.IsStorable(entry.Title)) &&
+        PlaytestIngestText.IsStorable(entry.Body) &&
+        entry.Examples.All(PlaytestIngestText.IsStorable);
 
     private static bool IsStorableShortText(string value) =>
         value.Length <= MaxShortText && PlaytestIngestText.IsStorable(value);

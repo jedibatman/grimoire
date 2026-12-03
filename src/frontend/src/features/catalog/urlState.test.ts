@@ -29,7 +29,7 @@ interface ParameterShape {
 }
 
 function state(overrides: Partial<CatalogListState> = {}): CatalogListState {
-  return { ...defaultCatalogListState, sets: [], rarities: [], colors: [], types: [], ...overrides }
+  return { ...defaultCatalogListState, sets: [], rarities: [], colors: [], types: [], keywords: [], ...overrides }
 }
 
 describe('catalog URL state', () => {
@@ -45,7 +45,15 @@ describe('catalog URL state', () => {
   })
 
   it('round-trips state through the URL query with bracketed filter keys', () => {
-    const original = state({ q: 'bolt', page: 3, sets: ['M10', 'LEA'], rarities: ['rare'], colors: ['R', 'G'], types: ['instant'] })
+    const original = state({
+      q: 'bolt',
+      page: 3,
+      sets: ['M10', 'LEA'],
+      rarities: ['rare'],
+      colors: ['R', 'G'],
+      types: ['instant'],
+      keywords: ['Flying', 'Ward'],
+    })
     const query = toCatalogQuery(original)
 
     expect(query).toEqual({
@@ -55,6 +63,7 @@ describe('catalog URL state', () => {
       'rarities[]': ['rare'],
       'colors[]': ['R', 'G'],
       'types[]': ['instant'],
+      'keywords[]': ['Flying', 'Ward'],
     })
     expect(parseCatalogQuery(query as Parameters<typeof parseCatalogQuery>[0])).toEqual(original)
   })
@@ -81,6 +90,19 @@ describe('catalog URL state', () => {
       }),
     ).toEqual(state({ sets: ['LEA', 'M10'], rarities: ['rare', 'mythic'], colors: ['R', 'G'], types: ['instant'] }))
     expect(normalizeFilterValues('sets', ['a', ' A ', 'b'])).toEqual(['A', 'B'])
+  })
+
+  it('carries keywords as written, trimmed and deduplicated, and clears them with the other filters', () => {
+    const parsed = parseCatalogQuery({ 'keywords[]': [' Flying', 'Flying', '', 'Investigate'] })
+
+    expect(parsed).toEqual(state({ keywords: ['Flying', 'Investigate'] }))
+    expect(toCatalogQuery(parsed)).toEqual({ 'keywords[]': ['Flying', 'Investigate'] })
+    expect(isCanonicalCatalogQuery({ 'keywords[]': ['Flying', 'Investigate'] })).toBe(true)
+    expect(isCanonicalCatalogQuery({ 'keywords[]': [' Flying'] })).toBe(false)
+    expect(parseCatalogQuery({ keywords: 'Ward' }).keywords).toEqual(['Ward'])
+    expect(activeFilterCount(parsed)).toBe(2)
+    expect(withoutFilterValue(parsed, 'keywords', 'Flying')).toEqual(state({ keywords: ['Investigate'] }))
+    expect(withoutFilters(state({ q: 'bolt', keywords: ['Flying'] }))).toEqual(state({ q: 'bolt' }))
   })
 
   it('reads hand-written plain filter keys after the bracketed ones', () => {
@@ -142,7 +164,15 @@ describe('catalog URL state', () => {
 
     expect(pageParameter?.schema?.maximum).toBe(maxCatalogPage)
     expect(searchParameter?.schema?.maxLength).toBe(maxSearchCodePoints)
-    expect(parameters.map((parameter) => parameter.name)).toEqual(['q', 'page', 'sets[]', 'rarities[]', 'colors[]', 'types[]'])
+    expect(parameters.map((parameter) => parameter.name)).toEqual([
+      'q',
+      'page',
+      'sets[]',
+      'rarities[]',
+      'colors[]',
+      'types[]',
+      'keywords[]',
+    ])
   })
 })
 

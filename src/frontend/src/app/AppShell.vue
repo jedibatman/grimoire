@@ -217,6 +217,12 @@ async function recheck(): Promise<void> {
         </RouterLink>
         <RouterLink
           v-if="signedIn"
+          :to="{ name: 'glossary' }"
+        >
+          Glossary
+        </RouterLink>
+        <RouterLink
+          v-if="signedIn"
           :to="{ name: 'collection' }"
         >
           Collection

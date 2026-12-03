@@ -175,6 +175,29 @@ export {
   unlinkExternalIdentity,
   type ExternalApprovalPreview,
 } from './externalIdentities'
+export {
+  getMechanic,
+  isGlossaryEngineStatus,
+  isGlossaryKind,
+  listMechanics,
+  maxGlossarySearchCodePoints,
+  type GlossaryCapabilityPresence,
+  type GlossaryCatalogState,
+  type GlossaryCoverage,
+  type GlossaryDetailResponse,
+  type GlossaryEngineStatus,
+  type GlossaryExampleCard,
+  type GlossaryExamples,
+  type GlossaryKind,
+  type GlossaryListRequest,
+  type GlossaryListResponse,
+  type GlossaryMatch,
+  type GlossaryMechanicDetail,
+  type GlossaryMechanicSummary,
+  type GlossaryParserRecognition,
+  type GlossaryRule,
+  type GlossaryRulesMeta,
+} from './glossary'
 export { forgetAntiforgeryToken, onPrincipalChanged, onSessionExpired, setExpectedUser } from './client'
 export {
   classifyProblem,
@@ -186,6 +209,7 @@ export {
   type CollectionState,
   type DeckImportIncompletePreview,
   type DecksState,
+  type GlossaryRulesState,
   type PlaytestConflictSession,
   type PlaytestNotReadyReadiness,
   type PlaytestState,
