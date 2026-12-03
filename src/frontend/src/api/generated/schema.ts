@@ -895,6 +895,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/app-api/rules/mtg/mechanics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the keyword abilities and keyword actions of the latest rules edition */
+        get: operations["ListGlossaryMechanics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/rules/mtg/mechanics/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one mechanic: its rules, engine support, coverage, and example cards */
+        get: operations["GetGlossaryMechanic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/{slug}": {
         parameters: {
             query?: never;
@@ -2477,6 +2511,112 @@ export interface components {
             __RequestVerificationToken: string;
             returnUrl?: null | string;
         };
+        GlossaryCapabilityPresence: {
+            id: string;
+            present: boolean;
+        };
+        /** @enum {string} */
+        GlossaryCatalogStateToken: "available" | "absent" | "incompatible" | "not_ready";
+        GlossaryCoverage: {
+            /** Format: int32 */
+            covered: number;
+            /** Format: int32 */
+            total: number;
+        };
+        GlossaryCoverageMeta: {
+            state: components["schemas"]["GlossaryCoverageStateToken"];
+        };
+        /** @enum {string} */
+        GlossaryCoverageStateToken: "available" | "unavailable";
+        GlossaryDetailMeta: {
+            rules: components["schemas"]["GlossaryRulesMeta"];
+            coverage: components["schemas"]["GlossaryCoverageMeta"];
+        };
+        GlossaryDetailResponse: {
+            data: components["schemas"]["GlossaryMechanicDetail"];
+            meta: components["schemas"]["GlossaryDetailMeta"];
+        };
+        /** @enum {string} */
+        GlossaryEngineStatusToken: "implemented" | "partial" | "no_capability_needed" | "not_implemented";
+        GlossaryExampleCard: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            type_line: null | string;
+            mana_cost: null | string;
+            thumbnail_uri: null | string;
+        };
+        GlossaryExamples: {
+            catalog_state: components["schemas"]["GlossaryCatalogStateToken"];
+            /** Format: int32 */
+            total: null | number;
+            cards: components["schemas"]["GlossaryExampleCard"][];
+        };
+        /** @enum {string} */
+        GlossaryKindToken: "keyword_ability" | "keyword_action";
+        GlossaryListMeta: {
+            /** Format: int32 */
+            total_entries: number;
+            rules: components["schemas"]["GlossaryRulesMeta"];
+            coverage: components["schemas"]["GlossaryCoverageMeta"];
+        };
+        GlossaryListResponse: {
+            data: components["schemas"]["GlossaryMechanicSummary"][];
+            meta: components["schemas"]["GlossaryListMeta"];
+        };
+        /** @enum {unknown} */
+        GlossaryMatchToken: "name" | "keyword" | "rule_number" | "rule_text" | null;
+        GlossaryMechanicDetail: {
+            id: string;
+            name: string;
+            kind: components["schemas"]["GlossaryKindToken"];
+            rule_number: string;
+            engine_status: components["schemas"]["GlossaryEngineStatusToken"];
+            parser_recognition: components["schemas"]["GlossaryParserRecognitionToken"];
+            catalog_keywords: string[];
+            coverage: null | components["schemas"]["GlossaryCoverage"];
+            rules: components["schemas"]["GlossaryRule"][];
+            capabilities: components["schemas"]["GlossaryCapabilityPresence"][];
+            examples: components["schemas"]["GlossaryExamples"];
+        };
+        GlossaryMechanicSummary: {
+            id: string;
+            name: string;
+            kind: components["schemas"]["GlossaryKindToken"];
+            rule_number: string;
+            engine_status: components["schemas"]["GlossaryEngineStatusToken"];
+            parser_recognition: components["schemas"]["GlossaryParserRecognitionToken"];
+            catalog_keywords: string[];
+            coverage: null | components["schemas"]["GlossaryCoverage"];
+            match: null | components["schemas"]["GlossaryMatchToken"];
+        };
+        GlossaryNotFoundProblem: {
+            type: string;
+            title: string;
+            /** Format: int32 */
+            status: number;
+            instance: string;
+            traceId: string;
+            rulesState: components["schemas"]["GlossaryRulesStateToken"];
+        };
+        /** @enum {string} */
+        GlossaryParserRecognitionToken: "lowerable" | "recognized" | "catalog_only";
+        GlossaryRule: {
+            number: string;
+            /** Format: int32 */
+            depth: number;
+            text: string;
+            examples: string[];
+        };
+        GlossaryRulesMeta: {
+            state: components["schemas"]["GlossaryRulesStateToken"];
+            rules_version: null | string;
+            /** Format: date */
+            effective_date: null | string;
+            parser_version: null | string;
+        };
+        /** @enum {string} */
+        GlossaryRulesStateToken: "available" | "no_text" | "no_ruleset" | "unavailable";
         HttpValidationProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -6839,6 +6979,110 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["PlaytestUnavailableProblem"];
+                };
+            };
+        };
+    };
+    ListGlossaryMechanics: {
+        parameters: {
+            query?: {
+                /** @description Search text, trimmed, matched against mechanic names, catalog keywords, rule numbers, and rule text. Leave empty for none. More than 100 characters (Unicode code points) after trimming, or the key repeated, is a 400. */
+                q?: string;
+                /** @description keyword_ability or keyword_action. Leave empty for both. Any other value, or the key repeated, is a 400. */
+                kind?: "keyword_ability" | "keyword_action";
+                /** @description implemented, partial, no_capability_needed, or not_implemented. Leave empty for any. Any other value, or the key repeated, is a 400. */
+                engine_status?: "implemented" | "partial" | "no_capability_needed" | "not_implemented";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryListResponse"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetGlossaryMechanic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A mechanic identifier of the edition read, such as flying. Any other value is mechanic-not-found. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryDetailResponse"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: urn:grimoire:problem:mechanic-not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["GlossaryNotFoundProblem"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };

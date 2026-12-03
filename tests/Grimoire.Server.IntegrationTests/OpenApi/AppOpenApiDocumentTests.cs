@@ -70,6 +70,8 @@ public sealed class AppOpenApiDocumentTests
         "/app-api/playtests/sessions/{sessionId}",
         "/app-api/playtests/sessions/{sessionId}/actions",
         "/app-api/playtests/sessions/{sessionId}/advance",
+        "/app-api/rules/mtg/mechanics",
+        "/app-api/rules/mtg/mechanics/{id}",
         "/auth/{slug}",
         "/auth/{slug}/complete",
         "/auth/{slug}/link",
@@ -147,6 +149,13 @@ public sealed class AppOpenApiDocumentTests
                 }
                 else if (path.Name.StartsWith("/app-api/playtests/", StringComparison.Ordinal))
                 {
+                    Assert.Equal(["Playtests"], tags);
+                    Assert.False(operation.Value.TryGetProperty("security", out _), $"{path.Name} is session-only.");
+                    Assert.Contains("503", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
+                }
+                else if (path.Name.StartsWith("/app-api/rules/", StringComparison.Ordinal))
+                {
+                    // The mechanic glossary carries the Playtests tag.
                     Assert.Equal(["Playtests"], tags);
                     Assert.False(operation.Value.TryGetProperty("security", out _), $"{path.Name} is session-only.");
                     Assert.Contains("503", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
@@ -595,7 +604,13 @@ public sealed class AppOpenApiDocumentTests
             ["post /app-api/playtests/sessions/{sessionId}/advance 409"] = ["urn:grimoire:problem:principal-changed", "urn:grimoire:problem:playtest-stale", "urn:grimoire:problem:playtest-state-conflict", "urn:grimoire:problem:playtest-command-reused"],
             ["post /app-api/playtests/sessions/{sessionId}/advance 413"] = ["urn:grimoire:problem:payload-too-large"],
             ["post /app-api/playtests/sessions/{sessionId}/advance 422"] = ["urn:grimoire:problem:playtest-action-rejected"],
-            ["post /app-api/playtests/sessions/{sessionId}/advance 503"] = ["urn:grimoire:problem:playtest-unavailable", "urn:grimoire:problem:identity-unavailable", "urn:grimoire:problem:decks-unavailable"]
+            ["post /app-api/playtests/sessions/{sessionId}/advance 503"] = ["urn:grimoire:problem:playtest-unavailable", "urn:grimoire:problem:identity-unavailable", "urn:grimoire:problem:decks-unavailable"],
+            ["get /app-api/rules/mtg/mechanics 400"] = ["urn:grimoire:problem:validation"],
+            ["get /app-api/rules/mtg/mechanics 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/rules/mtg/mechanics 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["get /app-api/rules/mtg/mechanics/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/rules/mtg/mechanics/{id} 404"] = ["urn:grimoire:problem:mechanic-not-found"],
+            ["get /app-api/rules/mtg/mechanics/{id} 503"] = ["urn:grimoire:problem:identity-unavailable"]
         };
 
         var actual = new Dictionary<string, string[]>(StringComparer.Ordinal);

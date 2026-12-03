@@ -101,16 +101,16 @@ Run on 2026-12-02 before task 1.4, at the orchestrator's request, so the owner a
 
 ## 6. Slice D: Glossary Service And Browser Routes
 
-- [ ] 6.1 Add `Playtesting/Internal/Glossary/` with `GlossaryReadService` and its cache (design Decision 8), and `GlossaryRepresentations.cs` (design Decision 11)
-- [ ] 6.2 Add `GlossaryEndpoints` with the two session routes (design Decision 9), mapped in `Playtesting/Internal/PlaytestingModule.cs`, and the `mechanic-not-found` problem type in `Internal/Glossary/GlossaryProblems.cs`. Map nothing under `/api/v1`
-- [ ] 6.3 Add integration tests:
+- [x] 6.1 Add `Playtesting/Internal/Glossary/` with `GlossaryReadService` and its cache (design Decision 8), and `GlossaryRepresentations.cs` (design Decision 11)
+- [x] 6.2 Add `GlossaryEndpoints` with the two session routes (design Decision 9), mapped in `Playtesting/Internal/PlaytestingModule.cs`, and the `mechanic-not-found` problem type in `Internal/Glossary/GlossaryProblems.cs`. Map nothing under `/api/v1`
+- [x] 6.3 Add integration tests:
   - every rules state, including `no_text` after a URL ingest, coverage unavailable, and catalog not ready;
   - session refusal, and a bearer token without a session refused;
   - `400` for each invalid input, and `404` for unknown and malformed identifiers;
   - read-only statements, and no query against `mtg_rule_texts` while its shape is unavailable;
   - no glossary route under `/api/v1`, and no glossary operation in the public OpenAPI document.
-- [ ] 6.4 Regenerate the application OpenAPI document and the browser schema (`src/frontend/src/api/generated/schema.ts`). Extend the architecture tests: `Glossary` in `PlaytestingInternalAreas`, `Playtesting` uses only published `Catalog` contracts, and `Catalog` references nothing from `Playtesting`
-- [ ] 6.5 Independent implementation review of slice D, recorded in design Implementation Evidence. Fix and rereview until no material findings remain, then commit
+- [x] 6.4 Regenerate the application OpenAPI document and the browser schema (`src/frontend/src/api/generated/schema.ts`). Extend the architecture tests: `Glossary` in `PlaytestingInternalAreas`, `Playtesting` uses only published `Catalog` contracts, and `Catalog` references nothing from `Playtesting`
+- [x] 6.5 Independent implementation review of slice D, recorded in design Implementation Evidence. Fix and rereview until no material findings remain, then commit
 
 ## 7. Slice E: Frontend Glossary
 

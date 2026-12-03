@@ -965,3 +965,57 @@ The check counts keywords under keyword equality, so the one case pair counts on
 - **Outside the write set.** `RulesSupportReferenceDataTests.cs` keeps a duplicate-id case with no `present` flags, which now trips the `present` check first and still passes because it accepts any `InvalidDataException`. `CatalogReadTestHost.cs` still calls the internal constructor. Both are left for a later change.
 - **Rereview.** A second reviewer checked all eight fixes, the write set, the synthetic fixtures and the test counts, and found no material findings.
 - **Validate.** `pnpm validate` passed in 13 min 18 s across all lanes. GameRules ran 1,716 tests (1,710 passed), integration ran 4,962 (4,956 passed), server ran 442 (all passed), and the frontend ran 1,352 unit tests and the e2e suite, with 0 failures. Three earlier runs failed for reasons outside the slice: a host load of over 200 timed out vitest tests that pass alone, and one run crossed midnight UTC, which gave the empty analytics fixture user a second daily snapshot.
+
+### Slice D (Tasks 6.1 To 6.5)
+
+**Read model (task 6.1).** Everything is in `src/backend/Grimoire.Server/Features/Playtesting/Internal/Glossary/`.
+- `GlossaryReadService.cs` follows Decision 8. The probe runs first, and an unavailable `rules` or `rules_text` shape answers `unavailable` with no ruleset table read. Then one `REPEATABLE READ` transaction, set `READ ONLY`, reads the latest completed ruleset and one `EXISTS` for its text rows. Readiness and the glossary share one ordering, `PlaytestRulesetReader.LatestCompletedFirst`. Unless the cache holds that ruleset's model, the same transaction reads its 701 and 702 text rows joined to their entries for the order position.
+- `GlossaryModelCache` keeps one entry, keyed by ruleset identifier, and is filled only for a ruleset with text. It stores a model only when nothing is held or the held entry is for the same or an older ruleset (`GlossaryRulesetKey`: ingested, then inserted, then identifier), so a slow request never replaces a newer model. Capability presence comes from `ICatalogMechanicSupport.CapabilityPresence()` when the model is built.
+- Per request, coverage is one `KeywordCoverageAsync` call. A detail read also asks `KeywordCardsAsync` for 12 cards. Neither refuses the request: an unavailable answer is reported in the body.
+- `GlossaryRepresentations.cs` holds the list and detail bodies from Decision 11 and the wire enums, whose tokens are `GlossaryNames`'s.
+- `GlossaryRegistration.cs` registers the cache and the service as singletons, in the `web` mode only.
+
+**Routes (task 6.2).**
+- `GlossaryEndpoints.cs` maps `GET /app-api/rules/mtg/mechanics` and `GET /app-api/rules/mtg/mechanics/{id}` behind `AccountsPolicies.AuthenticatedUser` and the app-api request protection. `PlaytestingModule.cs` registers and maps them. Nothing is mapped under `/api/v1`.
+- The list binds `q`, `kind`, and `engine_status` from the raw query string. A too-long `q`, a value outside the tokens, or any of the three keys given twice is a `400` with the catalog list's validation shape, keyed by the refused key. An operation transformer documents the three parameters.
+- `GlossaryProblems.cs` adds `urn:grimoire:problem:mechanic-not-found` with the `rulesState` member and the fixed failure texts. Every unknown or malformed identifier gets that one `404`.
+- `pnpm contract:regenerate` updated `src/backend/Grimoire.Server/openapi/grimoire.json` and `src/frontend/src/api/generated/schema.ts`. The public document is unchanged.
+
+**Tests (tasks 6.3 and 6.4).** All pass. Every edition is synthetic placeholder text, stored by the production `rules-ingest` command.
+- `Playtesting/Glossary/GlossaryRoutePostgreSqlTests` (new): 13, in their own Testcontainers collection over the whole web host. They cover:
+  - the list's fields, order, metadata, and one coverage call over the whole model;
+  - name, rule number, and rule text search, kind and engine status filters, blank and empty values, ignored keys, and a 100 code point query;
+  - the detail's rules, depths, continuation line, examples, capabilities, coverage for its one keyword set, and 12 example cards;
+  - the production contract on a database with no catalog import (`not_ready`), with coverage `unavailable` and `not_ready` in `examples`;
+  - `no_ruleset`; `no_text` after a URL ingest, then `available` once a file fills the text in; `no_text` for a `structural-v1` ruleset;
+  - `unavailable` for a missing or mismatched `rules` or `rules_text` row, with no statement naming `mtg_rule_texts`, `mtg_rulesets`, or `mtg_rule_entries`;
+  - ten unknown or malformed identifiers, each the one `404` with the rules state, and nine refused inputs, each a `400` with no rules read;
+  - a bearer token with every advertised scope (`ApiScopes.All`) and no session, and no credentials, both `401` with no rules statement;
+  - read statements only, with the rules, rule text, and catalog row digests unchanged. This test uses the scripted contract; slice C's `CatalogMechanicSupportPostgreSqlTests` shows the production contract's reads are reads;
+  - the model built once per ruleset and rebuilt for a newer one.
+- `Playtesting/Glossary/GlossaryModelCacheTests` (new): 3. An older ruleset's model never replaces a newer one, a same or newer one does, and the key order.
+- `Playtesting/Glossary/GlossaryRouteTableTests` (new): 3. Exactly two session-only `GET` routes, nothing under `/api/`, no glossary path, schema, or problem type in the public document, and wire tokens equal to `GlossaryNames`.
+- Updated: `AppOpenApiDocumentTests` 10 (the two paths, their tag, and their problem types) and `ArchitectureBoundaryTests` 76 (`Glossary` in `PlaytestingInternalAreas`, `TheGlossaryReachesTheCatalogOnlyThroughTheMechanicSupportContract`, and `CatalogNeverDependsOnPlaytesting`). Unchanged and passing: `PlaytestRulesetReaderPostgreSqlTests` 14 (over the shared ordering), `PublicOpenApiDocumentTests` 14, `PlaytestHttpAuthorizationTests` 64, and `AccountHttpBoundaryTests` 80.
+- The Release build, `dotnet format --verify-no-changes`, `pnpm check:naming`, and the frontend type check are clean.
+
+**Not anticipated by the design.**
+- **Tag.** The glossary operations carry the existing `Playtests` OpenAPI tag. A tag of their own needs an edit to `src/backend/Grimoire.Server/Http/OpenApiDocuments.cs`, which is outside the write set.
+- **Identity `503`.** Decision 9 lists `400`, `401`, and `404`. The routes also declare the `503` `identity-unavailable` the session pipeline answers while the identity gate is closed, as every other `/app-api` operation does. No glossary data state answers `503`.
+- **Coverage with no mechanics.** When the rules state is not `available`, the model has no mechanics, so coverage is not read and `meta.coverage.state` is `unavailable`.
+- **Detail coverage.** The detail read asks coverage for its own mechanic's keyword set only, not every mechanic's.
+- **Query keys.** An empty `kind` or `engine_status` value means no filter, other keys are ignored, and a repeated `q`, `kind`, or `engine_status` is a `400`.
+- **One transaction.** The ruleset read, the `EXISTS`, and the text-row read share one read-only transaction.
+- **Request protection.** The routes carry the app-api request protection for consistency; a `GET` passes it.
+- **Logging.** No new diagnostic event, and no test captures the glossary's logs.
+- **Test location.** Query validation and the no-`/api/v1` check are tested in `tests/Grimoire.Server.IntegrationTests/Playtesting/Glossary/`, over the real host, not in `tests/Grimoire.Server.Tests/Glossary/` as Decision 13 names: the server unit test project cannot see `internal` types.
+- **Slashed identifiers.** An identifier with a slash, such as `/app-api/rules/mtg/mechanics/a/b`, matches no glossary route, so it gets the `/app-api` fallback `404`, not `mechanic-not-found`.
+
+**Review (task 6.5).** An independent reviewer checked the slice against Decisions 7, 8, 9, 11 and 13, the spec deltas and every bullet of tasks 6.1 to 6.4, and ran the glossary integration tests (16 of 16 passed). It found no material findings, and judged both the declared identity `503` and the reused `Playtests` tag acceptable, since the spec forbids `503` only for glossary data states and names no tag.
+- **Minor (fixed).**
+  - The glossary copied the latest-ruleset ordering. `PlaytestRulesetReader.LatestCompletedFirst` now holds it, and readiness and the glossary both use it.
+  - An older model could replace a newer one in the cache. The cache now stores a model only when it is empty or holds the same or an older ruleset, ordered the way readiness orders them. `GlossaryModelCacheTests` covers it.
+  - The bearer `401` test now asserts that no `mtg_` statement ran, and the catalog test asserts `not_ready` exactly.
+  - The bearer token carries every API scope, and the evidence above records the test location, slashed identifiers, and the scripted catalog contract.
+- **Accepted as is.** Log capture was skipped, since no small helper exists. If the database is swapped for one whose latest ruleset sorts earlier while the process runs, the cache refuses the new model and rebuilds on each request until restart; answers stay correct.
+- **Rereview.** The reviewer checked every fix, confirmed the shared ordering leaves readiness unchanged and the cache order matches it, and found no material findings.
+- **Validate.** `pnpm validate` passed in 10 min 37 s across all lanes. GameRules ran 1,716 tests (1,710 passed), integration ran 4,981 (4,975 passed), server ran 444 (all passed), and the frontend ran 1,352 unit tests and the e2e suite, with 0 failures.
