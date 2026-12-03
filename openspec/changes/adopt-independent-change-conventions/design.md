@@ -312,3 +312,5 @@ Round 2 confirmed every fix and raised two minor points (the override's visibili
 - Minor, recorded: the context is narrower than "the active profile"; the glob evidence above, with the 15-file count.
 
 Round 2 removed each of the 21 `expect` lines across the seven feature checks in a scratch copy, and every removal failed its module's test; removing the repeat guard failed its test. **No material findings remain; the slice D implementation review is closed.**
+
+**After the slice D merge (2026-12-03, task 5.6).** With `main` merged in again after the glossary archive (135a1542) and the analytics fixture fix (69686d2a), neither touching slice D's paths, `test:scripts` (465 tests, 0 fail), `check:write-set --base main`, `check:naming`, and `check:openspec` passed; the branch merged into `main` as cf9f1710, and `pnpm change:claim` narrowed `owned` and `shared` back to empty at e7dcf184, both unsigned.
