@@ -126,15 +126,15 @@ Run on 2026-12-02 before task 1.4, at the orchestrator's request, so the owner a
 
 ## 8. Slice F: Documentation And Evidence (Orchestrator)
 
-- [ ] 8.1 Update `README.md`, `docs/architecture.md`, `docs/development/development.md`, `docs/operations/operations.md`, and `scripts/rules-coverage/README.md` as design Decision 14 lists, and run `pnpm run check:docs`
-- [ ] 8.2 Record in design Implementation Evidence, using numbers, IDs, and digests only:
+- [x] 8.1 Update `README.md`, `docs/architecture.md`, `docs/development/development.md`, `docs/operations/operations.md`, and `scripts/rules-coverage/README.md` as design Decision 14 lists, and run `pnpm run check:docs`
+- [x] 8.2 Record in design Implementation Evidence, using numbers, IDs, and digests only:
   - the drift check and the local anchor check on the owner's local edition;
   - glossary list and detail p95, warm and on the first request after a start;
   - the keyword browse p95;
   - the area 15 per-change items of design Decision 17.
-- [ ] 8.3 Map every added and modified requirement and scenario to a passing test in design Implementation Evidence
-- [ ] 8.4 Run `pnpm validate` and `pnpm check:naming`
-- [ ] 8.5 Independent implementation and evidence review across all slices, recorded in design Implementation Evidence. Fix and rereview until no material findings remain, then commit
+- [x] 8.3 Map every added and modified requirement and scenario to a passing test in design Implementation Evidence
+- [x] 8.4 Run `pnpm validate` and `pnpm check:naming`
+- [x] 8.5 Independent implementation and evidence review across all slices, recorded in design Implementation Evidence. Fix and rereview until no material findings remain, then commit
 
 ## 9. Archive
 

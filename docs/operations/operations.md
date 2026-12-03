@@ -184,7 +184,32 @@ The playtester also depends on decks and the catalog. Every deck read goes throu
 | `2172` | `rules_name_collision` | `index` or `type` | Before a create, another relation in `public` holds the name of an index the create would add, or a standalone type holds a table's name. |
 | `2173` | `rules_ownership` | `ownership` | The migration role does not own an existing ruleset table. |
 
-The recovery matches [Collection Shape Refusals](#collection-shape-refusals): undo the hand change (`\d public.mtg_rulesets` and `\d public.mtg_rule_entries` in `psql`), transfer ownership to `grimoire_migrator`, or rename or drop the colliding relation or type, then rerun `migrate`. The two tables hold the owner's imported ruleset rows, so on the `app` profile take a backup before dropping anything; on the `validate` profile, `pnpm reset --profile validate` is quicker.
+The rules text shape step (order 950) runs right after it. It creates `mtg_rule_texts` where the table is missing, including on a database that already holds rulesets, or verifies it exactly against `RulesTextShape.v1.json`, then stamps the `rules_text` row. It logs `2174` when it created the table and `2175` when it verified it. It never alters a table it finds, its checks run in the same read-only preflight, and each refusal logs `2176` or `2177`, then `1205` and `1900`, and `migrate` exits `1`:
+
+| Event | Reason | Object Class | Cause |
+| --- | --- | --- | --- |
+| `2176` | `rules_text_shape_mismatch` | The differing object class | The existing `mtg_rule_texts` differs from v1. A text table left behind when the ruleset tables were dropped has lost its foreign key, so it is refused as `constraint`. |
+| `2176` | `rules_text_name_collision` | `index` or `type` | Before a create, another relation in `public` holds the name of an index the create would add, or a standalone type holds the table's name. |
+| `2177` | `rules_text_ownership` | `ownership` | The migration role does not own an existing `mtg_rule_texts`. |
+
+The recovery matches [Collection Shape Refusals](#collection-shape-refusals): undo the hand change (`\d public.mtg_rulesets`, `\d public.mtg_rule_entries`, and `\d public.mtg_rule_texts` in `psql`), transfer ownership to `grimoire_migrator`, or rename or drop the colliding relation or type, then rerun `migrate`. The three tables hold the owner's ruleset rows and rules text, so on the `app` profile take a backup before dropping anything; on the `validate` profile, `pnpm reset --profile validate` is quicker.
+
+## Glossary States
+
+The glossary at `/glossary` and `/glossary/:id` never answers `503` for its own data: every rules and coverage state is reported in the body, and both pages keep their heading and controls ([Glossary Routes](../architecture.md#glossary-routes)). Its rules state is `meta.rules.state` on the list, and `rulesState` on the detail's `404` `mechanic-not-found`.
+
+| Rules State | Cause | Remedy |
+| --- | --- | --- |
+| `available` | The latest completed ruleset has rules text. | None. |
+| `no_ruleset` | No completed ruleset exists. | Download the rules file by hand into `.tmp/catalog-imports/` and run `pnpm rules:ingest --file <name> --rules-version <version> --effective-date <yyyy-mm-dd>` ([Rules And Banlist Ingest](#rules-and-banlist-ingest)). |
+| `no_text` | The latest completed ruleset has no rules text: it came from `--url`, or it was stored by the previous parser (`structural-v1`) before this table existed. | Ingest the same hand-downloaded file with `--file`, repeating its version and date (below). |
+| `unavailable` | The `rules` or `rules_text` row is missing or names another version, so no rules table is read. | Run `migrate` (`pnpm start` runs it), then follow [Rules Shape Refusals](#rules-shape-refusals) if it refuses. |
+
+With rules `available`, the counts and example cards can still be missing:
+
+- **Coverage unknown** (`meta.coverage.state` `unavailable`). Coverage counts come from the rules support snapshot: they are unknown while the catalog is not `available` ([Catalog States](#catalog-states)), while the support manifest is unavailable ([Rules Support Manifest](#rules-support-manifest)), after a failed snapshot build until its backoff passes ([Rules Support Snapshot](#rules-support-snapshot)), or after a lost privilege. Engine status and the rules text are still shown.
+- **No example cards.** The detail's `examples.catalog_state` names the catalog state instead of cards while the catalog is not `available`; follow [Catalog States](#catalog-states).
+- **Slow first read.** The first glossary read after a start or a catalog import waits for the snapshot build, as the Rules Support format pages do, and the page says the counts are being prepared.
 
 ## Playtest Sessions
 
@@ -349,7 +374,8 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `2120`–`2126` | Playtest commands: applied, with the stop reason and AI step count (`2120`); rejected, with the reason code (`2121`); a state conflict or gate timeout, with the cause (`2122`); stale, with the stale deck count (`2123`); a reused command identifier (`2124`, warning); a replayed command (`2125`); and an AI advance, with its steps, stop reason, policy version, and any error code (`2126`) |
 | `2150`–`2152` | Playtest readiness and start: readiness evaluated, with the table and deck blocker counts (`2150`); a request rejected, with the reason, such as an opponent check (`2151`); and a dependency unavailable, with the route, the dependency (`rules`, `decks`, or `catalog`), and its state (`2152`, warning) ([Playtest States](#playtest-states)) |
 | `2170`–`2173` | Rules shape step, with the manifest version: created (`2170`), verified (`2171`), refused with a fixed `reason` (`rules_shape_mismatch` or `rules_name_collision`) and the differing `objectClass` (`2172`), and refused for `rules_ownership` (`2173`). A refusal precedes the `1205` for the same refusal ([Playtest States](#playtest-states)) |
-| `2180`–`2184` | Ingest commands: `rules-ingest` completed, with the source kind and rule and heading counts (`2180`), stored as failed provenance (`2181`, warning), or refused with a reason such as `unavailable` (`2182`, warning); `banlist-ingest` completed, with the entry, unresolved, ambiguous, and category counts (`2183`), or refused (`2184`, warning) ([Rules And Banlist Ingest](#rules-and-banlist-ingest)) |
+| `2174`–`2177` | Rules text shape step, with the manifest version: created (`2174`), verified (`2175`), refused with a fixed `reason` (`rules_text_shape_mismatch` or `rules_text_name_collision`) and the differing `objectClass` (`2176`), and refused for `rules_text_ownership` (`2177`). A refusal precedes the `1205` for the same refusal ([Rules Shape Refusals](#rules-shape-refusals)) |
+| `2180`–`2184` | Ingest commands: `rules-ingest` completed, with the source kind, the rule, heading, and text-row counts, and the outcome `completed` or, for text added to an existing ruleset, `text_added` (`2180`), stored as failed provenance (`2181`, warning), or refused with a reason such as `unavailable` (`2182`, warning); `banlist-ingest` completed, with the entry, unresolved, ambiguous, and category counts (`2183`), or refused (`2184`, warning) ([Rules And Banlist Ingest](#rules-and-banlist-ingest)) |
 | `2190`, `2191` | `playtest-coverage` completed, with the mode and card, unsupported, and group counts (`2190`), or refused, with the mode and reason (`2191`, warning) ([Playtest Coverage](#playtest-coverage)) |
 | `1900` | Process failure, written to standard error |
 
@@ -623,15 +649,16 @@ pnpm banlist:ingest --file <name>
 
 - **Files.** Put the file under `.tmp/catalog-imports` on the host and name it relative to `/imports`, usually by its base name; an absolute path must lie inside `/imports`. The file must be a regular file of at most 10 MiB, and a link or `..` that leaves the directory is refused. The native loop sets no `Playtesting:ImportDirectory`, so it refuses every `--file`.
 - **Rules from a URL.** `--url` must be HTTPS with no user info; the fetch has a 30-second timeout and a 10 MiB limit, and a fetch that fails stores nothing. Only the URL's host is ever logged.
-- **What is stored.** `rules-ingest` stores the source's provenance and SHA-256 and its structural entries (rule numbers, titles, and depth), never the rule text. Without `--rules-version`, the version is the SHA-256. A source that does not parse, or that holds an entry the table cannot store, is kept as `failed` provenance with no entries, which readiness ignores. `banlist-ingest` reads a `banlist-snapshot-v1` JSON file: the game `format` (readiness uses only `commander` snapshots), an optional `effectiveDate`, `entries` of `sourceName`, and optional source and restriction members (`tests/Fixtures/playtest/e2e-ingest/banlist.json` is a small example). It resolves each name against the catalog's Oracle cards, so ingest a banlist after the catalog is `available`.
-- **Duplicates.** The same rules source, or a banlist snapshot with the same format and fingerprint, is refused with exit `2`; nothing is written.
+- **What is stored.** `rules-ingest` stores the source's provenance and SHA-256 and its structural entries (rule numbers, titles, and depth). A `--file` source also stores each rule's text and examples, one `mtg_rule_texts` row per entry, for the glossary; a `--url` source stores the structure only, so the glossary reads it as `no_text`. The parser (`structural-v2`) skips the file's table of contents and drops the end-of-file glossary, so each rule is stored from its line in the rules body. Without `--rules-version`, the version is the SHA-256. A source that does not parse, or that holds an entry, text, or example the table cannot store, is kept as `failed` provenance with no entries, which readiness ignores. Output and events carry counts only, never rules text. `banlist-ingest` reads a `banlist-snapshot-v1` JSON file: the game `format` (readiness uses only `commander` snapshots), an optional `effectiveDate`, `entries` of `sourceName`, and optional source and restriction members (`tests/Fixtures/playtest/e2e-ingest/banlist.json` is a small example). It resolves each name against the catalog's Oracle cards, so ingest a banlist after the catalog is `available`.
+- **Duplicates.** The same rules source (the same SHA-256 and parser version), or a banlist snapshot with the same format and fingerprint, is refused with exit `2`; nothing is written. One exception: a `--file` of the same bytes as a completed ruleset that has no text, such as one fetched by `--url`, adds that ruleset's text rows and changes nothing else. It prints `Added rule text to completed ruleset …` and logs `2180` with the outcome `text_added`. When two such runs race, one adds the text and the other exits `2`.
+- **Re-ingest after an upgrade.** A ruleset stored before rules text existed reads as `no_text`. Ingest the same file again with `--file`, repeating the `--rules-version` and `--effective-date` given the first time, because without them the version falls back to the SHA-256. The new parser version makes it a new source, so it is stored as a new completed ruleset that becomes the latest; the old one is kept. Playtest sessions started afterwards record `structural-v2` in their ruleset manifest and so a different snapshot digest from earlier sessions, though the rules engine is unchanged; running sessions keep theirs.
 
 | Exit Code | `rules-ingest` | `banlist-ingest` |
 | --- | --- | --- |
 | `0` | Stored as `completed` (event `2180`). | Stored (`2183`). |
 | `1` | Stored as `failed` provenance, such as a source that does not parse (`2181`), or an unexpected failure (`1900`). | An unexpected failure (`1900`). |
 | `2` | Nothing written: a malformed argument, a file or URL refused, a failed fetch, or a duplicate (`2182`). | Nothing written: a malformed argument, a refused file, an invalid snapshot, or a duplicate (`2184`). |
-| `3` | Nothing read or written: the database guard refused the database, or the `rules` row is not `v1` ([Playtest States](#playtest-states)). | Nothing read or written: the guard refused the database, or the `rules`, `decks`, or `catalog` row is not current. |
+| `3` | Nothing read or written: the database guard refused the database, or the `rules` or `rules_text` row is not `v1`; the message names the shape ([Playtest States](#playtest-states)). | Nothing read or written: the guard refused the database, or the `rules`, `decks`, or `catalog` row is not current. |
 
 **Imported rows.** The owner's ruleset rows and banlists were imported into `grimoire-app` before any ingest ran there ([Owner Data Import](#owner-data-import)). Both commands add rows beside the imported ones.
 

@@ -1067,3 +1067,278 @@ The check counts keywords under keyword equality, so the one case pair counts on
 - **Accepted as is.** The `maxlength` code-unit limit and the repeated-count announcement, both noted above. `page.unrouteAll()` without `ignoreErrors`, the edition line hiding briefly during a reload, and Clear Search adding a history entry are cosmetic.
 - **Rereview.** The reviewer checked every fix, the response shapes behind each rewritten row, and the guard's run length, and approved the slice with no material findings.
 - **Validate.** `pnpm validate` passed in 9 min 19 s across all lanes. GameRules ran 1,716 tests (1,710 passed), integration ran 4,981 (4,975 passed), server ran 444 (all passed), and the frontend ran 1,407 unit tests and the e2e suite, with 0 failures. Two earlier runs on the same files each failed one test outside the slice, and each passed in the other run: a browser-context teardown timeout in the administrator accessibility matrix, and a worker check-in timeout in `JobRecoveryPostgreSqlTests`.
+
+### Slice F (Tasks 8.1 To 8.5)
+
+All runs at `1b59c412`, the slice E commit, on 2026-12-02 (local time; 2026-12-03 UTC). "Load" is the host's one-minute load average on 14 cores, from `uptime`.
+
+**Documentation (task 8.1).** Decision 14's lines, written from the code:
+- `README.md`: a Glossary row in the status table, the catalog `keywords[]` filter, and the glossary's rules states among the operations guide's topics. The row says the rules text comes only from the owner's hand-downloaded file and only signed-in users see it, in the browser.
+- `docs/architecture.md`: a new Glossary Routes section after Playtest Routes (routes, pipeline and auth boundary, order of checks, read model, cache, the `ICatalogMechanicSupport` edge, and the browser routes); `mtg_rule_texts`, the rules text shape step at order 950, and its grants under Persistence And Database Roles; `rules-ingest` with `structural-v2`, the table-of-contents skip, text from `--file` only, and the fill-in under Playtest Commands; a Keyword filter bullet under Catalog Routes; and, in Platform Shape, `Internal/PlaytestSupport` holding the mechanic support implementation, `ICatalogMechanicSupport` (`PlaytestCatalogMechanics.cs`) among the contracts Playtesting uses, and `Internal/Glossary`.
+- `docs/development/development.md`: a Glossary In Development section (loading the hand-downloaded file into `.tmp/catalog-imports/` with `pnpm rules:ingest --file`, the synthetic fixtures, the two explicit local checks, and the glossary test commands), and the rules ingest bullet under Playtest Data now says what `--file` and `--url` store.
+- `docs/operations/operations.md`: a Glossary States section (each rules state with its cause and fix, coverage unknown, missing example cards, and the slow first read); "What is stored", duplicates with the fill-in, re-ingest after an upgrade with the new snapshot digest, and exit `3` naming the `rules_text` shape under Rules And Banlist Ingest; the rules text shape step and its refusals (2176 and 2177) under Rules Shape Refusals; and rows for 2174 to 2177 and the widened 2180 in the diagnostics table.
+- `scripts/rules-coverage/README.md`: step 4 of Local Rules Reference runs the drift check, with what it fails on and what it only reports, and In The App says the server now reads each capability's `present` flag in file order and rejects a taxonomy without it. Its citation of decision record 0002 is unchanged; task 9.3 moves it to 0006.
+- Where the code and the design differ, the documents follow the code: the glossary operations carry the `Playtests` tag and declare the identity `503`, the detail asks coverage for its own keyword set only, and a slashed identifier gets the `/app-api` fallback `404` (slice D); `partial` reads "Partly implemented" (slice E).
+- `pnpm check:docs` passes.
+
+**Local checks on the owner's edition (task 8.2).** The file is the one slice A used: edition 2026-11-06, SHA-256 `d7cdcc11f2b7ab88b1164791dd0cafb6bf0c4e1f0863e0ee6abca2d3a7fb7674`. Both checks ran with `GRIMOIRE_RULES_FILE` and `GRIMOIRE_RULES_EDITION`, the anchor check with `--filter-namespace '*RuleIndex*'` and the drift check with `--filter-class '*GlossaryDriftCheck'`, both `--explicit only` in Release. Every figure equals slice A's.
+
+| Line | Slice A | Slice F |
+| --- | --- | --- |
+| Parser | `structural-v2` | `structural-v2` |
+| Entries, distinct numbers | 3,339, 3,339 | 3,339, 3,339 |
+| Checked numbers, missing | 291, none | 291, none |
+| Diff against itself | `same 291` | `same 291` |
+| Keyword rules (701, 702) | 266 (71, 195) | 266 (71, 195) |
+| Mechanics, alias entries | 266, 29 | 266, 29 |
+| Seed Oracle cards, keywords (under keyword equality) | 39,412, 941 (940) | 39,412, 941 (940) |
+| Seed keywords resolved, unresolved | 267, 673 | 267, 673 |
+| Drift failures | 0 | 0 |
+| Contains, shares-an-ending groups | 56, 118 | 56, 118 |
+
+**Glossary p95 (task 8.2).** No design or spec names a glossary budget, so these are recorded, not judged; the only budget they meet is `report-engine-coverage`'s 15-second snapshot build, which the first read awaits.
+- **Stack.** The disposable `grimoire-validate` project, under the validate-profile lock taken the way `pnpm validate` takes it: `pnpm reset --profile validate` (image built from this worktree), `pnpm catalog:bootstrap --profile validate` (120,184 prints, 39,412 Oracle cards), then `pnpm rules:ingest --profile validate --file <the edition above> --rules-version 2026-11-06 --effective-date 2026-11-06`, which stored 3,339 rules, 157 headings, and 3,339 text rows under `structural-v2`. `web` and `db` were each limited to 2 CPUs and 2 GiB with no extra swap, as `scripts/perf/README.md` describes. The stack was stopped and the lock released afterwards. `grimoire-app` was not touched.
+- **Client.** A one-off Node client, not committed, reused `scripts/perf/decks/lib/session.mjs` to sign in a fresh user through `/dev/mailbox` and `scripts/perf/lib/stats.mjs` for nearest-rank percentiles. It printed numbers and states only. Every answer was `200` with rules `available` and coverage `available`; the list held 266 mechanics.
+- **First request after a start.** Three rounds per route: `docker restart` of `web`, wait for `/health/ready` to report the catalog `available` (1.89 to 1.92 s after the restart), sign in (0.18 to 0.21 s), then one read. `web` starts the rules support snapshot build in the background at startup, and the read awaits it; `1510` logged builds of 7.35 to 7.70 s over 33,383 cards, against `report-engine-coverage`'s 5.74 s on an idle host.
+
+  | Route | Round 1 | Round 2 | Round 3 | Load |
+  | --- | --- | --- | --- | --- |
+  | List, unfiltered | 7,191.8 ms | 7,049.7 ms | 7,198.9 ms | 3.5 to 4.0 |
+  | Detail, `flying` | 9,600.4 ms | 10,101.4 ms | 9,851.9 ms | 3.6 to 4.4 |
+
+  The detail's extra 2.5 s is its example cards: `KeywordCardsAsync` runs the catalog's keyword browse, which is not cached.
+- **Warm.** One session, 10 warm-ups per workload, then 3 repetitions of 50 sequential requests. The list search cycles `q` over `walk`, `cycling`, `702.9`, and `counter`; the detail cycles `flying`, `landwalk`, `cycling`, `partner`, and `scry`.
+
+  | Workload | p95 per repetition | Max | Load |
+  | --- | --- | --- | --- |
+  | List, unfiltered | 9.36, 8.39, 6.96 ms | 16.0 ms | 4.4 |
+  | List, search | 5.19, 6.59, 7.44 ms | 8.2 ms | 4.4 |
+  | Detail | 2,373.0, 2,347.1, 2,340.3 ms | 2,450.4 ms | 4.3 to 5.8 |
+
+  A warm list is served from the cached model plus one coverage call over the shared snapshot. The warm detail is dominated by the keyword browse, as the first read is: it sits under the frozen catalog `browse-p1` budget of 2,896 ms and close to slice C's keyword browse figures.
+
+**Keyword browse p95 (task 8.2).** Slice C's measurement stands and was not repeated, because a repeat costs about 15 minutes of a shared host: worst keyword p95 3,378.9 ms against worst unfiltered 3,812.5 ms, a ratio of 0.89 under the 2× gate (Slice C, "Keyword browse p95", with its workloads, corpus, and command). The glossary detail above runs the same browse at 2.34 to 2.37 s p95 on a lighter host. Slice C's run was interrupted: `keyword-rare` has two repetitions and `keyword-multi` never ran, yet the ratio gate still passes on what was measured, and the warm glossary detail, whose `examples` browse carries every catalog keyword of its mechanic (nine for `landwalk`, twelve for `cycling`), stands as the multi-keyword figure.
+
+**Area 15 per-change items (Decision 17).**
+1. **Estimate.** 13 at 4a's Decision 13, rescaled to 21 at checkpoint 3.
+2. **Actual and commits.** Six non-merge, non-claim commits on the branch so far (`git log --oneline main..HEAD`): the owner approval record (`342b494f`) and slices A to E (`bdc5aa2d`, `cdb662c2`, `cf7617ab`, `ee97a3bf`, `1b59c412`). Slice F and the archive will make eight. Counted as checkpoint 3 counted `report-engine-coverage`, whose plan reconciliation was included, the reconciliation and checkpoint 3 commit `2d8b4452` on `main` makes nine. Actual points, an estimate in hindsight: **21**. The scope landed as planned, with no slice split, re-plan, or owner gate tripped. Each slice took one commit and one review round, with material findings only in A, C, and E, all test gaps rather than design changes. The unplanned work was small: two narrow write-set widenings in B, the fill-in deadlock fix in B, and the token-shaped e2e query in E. Against `report-engine-coverage`'s 13 (one snapshot, its routes, and pages), this change spans a parser version, a new shape and ingest path, a catalog filter and contract, a service with routes, and a frontend feature, about one and a half times the work, which is 21 on the scale.
+3. **Capabilities added, split, merged, or found unneeded.** None.
+4. **Staple map or deck map corrections.** None; `scripts/rules-coverage/data/**` is unchanged against `main`.
+5. **Staples and decks unlocked.** None predicted and none actual: no support manifest, taxonomy entry, or map changed.
+6. **Explicit performance command** (`docs/development/development.md`, "Rules Library Tests"), Release, single-threaded, load 4.7 before and 4.5 after. Every budget passed, as expected with the engine untouched; the figures sit within run-to-run noise of 4a's.
+
+   | Workload | Budget | p95 | Headroom | 4a |
+   | --- | --- | --- | --- | --- |
+   | New game, four 100-card seats (n=200) | 25 ms | 0.967 ms | 25.9x | 2.331 ms |
+   | Decision step in games with up to 2,000 events (n=11,808) | 5 ms | 4.157 ms | 1.2x | 4.304 ms |
+   | Replay of 1,000 actions (budget on the max, n=10) | 2,000 ms | max 17.034 ms | 117.4x | max 16.529 ms |
+
+7. **Productions, templates, and tier moves.** None. The compiler, the engine, and the three support manifests are unchanged against `main`.
+8. **Walk, AI policy, and fingerprint effects.** None. One expected effect outside the engine: playtest sessions started after a `structural-v2` ingest record that parser version in their ruleset manifest, so their snapshot digest differs from earlier sessions' (Decision 4); walk fixtures pin their own manifests and are unchanged.
+
+**Scenario map (task 8.3).** Every requirement and scenario in the six deltas, with the test that covers it. Paths are relative to `tests/Grimoire.Server.IntegrationTests/` (IT), `tests/Grimoire.Server.Tests/` (UT), `tests/Grimoire.GameRules.Tests/` (GR), or `src/frontend/` (FE). A C# test is named by its method, a frontend test by its title; (T) marks a theory or a looped title. Scenarios that the modified requirements carried over from the main specs map to their existing tests. Two lanes built the map from the code, and each name was checked by grep; the slice runs above and the slice E validate show them passing.
+
+*`mtg-rules-capabilities`: "Versioned Rules And Banlist Provenance Without Verbatim Redistribution".* `RIT` is IT `Playtesting/Commands/RulesIngestPostgreSqlTests`, `BIT` is IT `Playtesting/Commands/BanlistIngestPostgreSqlTests`.
+
+| Scenario | Tests |
+| --- | --- |
+| A rules source is ingested successfully | `RIT` `AFileStoresProvenanceStructuralEntriesAndOneTextRowPerEntry`, `AFileStoresTextContinuationLinesAndExamplesFromTheRulesBody` (no body or example in output or logs) |
+| A rules source is fetched by URL | `RIT` `AnHttpsUrlStoresUrlProvenanceThroughAnOfflineHandler` |
+| A source has no structural rules | `RIT` `ASourceWithoutRuleEntriesStoresFailedProvenanceAndExitsOne`; GR `Provenance/RulesetStructureParserTests` `RejectsTextWithNoRuleEntries` |
+| Banlist names have different resolution outcomes | `BIT` `ABanlistStoresResolvedUnresolvedCategoryAndConditionalEntries`, `ANameTwoCardsShareIsAmbiguous` |
+| Banlist source provenance changes while entries remain the same | `BIT` `IdenticalEntriesAreVersionedBySourceVersionAndDate`, `EachFingerprintInputChangesIt` (T) |
+| Completed undated banlists have different ingestion seconds | IT `Decks/Banlists/DeckCommanderBanlistReaderTests` `UndatedSnapshotsWithDistinctSecondsPreferTheLaterIngestion` |
+| Completed undated banlists share an ingestion second | same class, `UndatedSnapshotsSharingASecondAnswerOneOfThem` |
+
+*"Ruleset Persistence And Rules Ingest Command".* `RSP` is GR `Provenance/RulesetStructureParserTests`.
+
+| Scenario | Tests |
+| --- | --- |
+| Ingest a rules file | `RIT` `AFileStoresProvenanceStructuralEntriesAndOneTextRowPerEntry` |
+| Attach examples to their rule | `RSP` `CapturesTextContinuationLinesAndExamples`, `BlankLinesAreDropped` |
+| Keep a continuation line with its rule | `RSP` `CapturesTextContinuationLinesAndExamples`; `RIT` `AFileStoresTextContinuationLinesAndExamplesFromTheRulesBody` |
+| Drop lines after the last subrule | `RSP` `DropsLinesAndNumberedSensesAfterTheLastSubrule` |
+| Skip a table of contents | `RSP` `SkipsTheTableOfContents`; `RIT` `TableOfContentsLinesYieldToTheRulesBody` |
+| Ignore numbered senses after the rules | `RSP` `DropsLinesAndNumberedSensesAfterTheLastSubrule`; `RIT` `AFileStoresTextContinuationLinesAndExamplesFromTheRulesBody`. `tests/Fixtures/glossary/rules-edition.txt` ends with senses `1.` and `2.`, and the parser test checks that `2` is absent and `1` keeps its body line |
+| Read a source without a table of contents | `RSP` `AFileWithNoTableOfContentsSkipsNothing` |
+| Fetch rules by URL | `RIT` `AnHttpsUrlStoresUrlProvenanceThroughAnOfflineHandler` (an in-process handler, no network) |
+| Add text to a ruleset fetched by URL | `RIT` `AFileOfTheSameBytesFillsInTheTextOfAUrlRuleset` |
+| Read a source with no subrule | `RSP` `AFileWithNoSubruleSkipsAndCutsNothing` |
+| Two ingests fill in the same text | `RIT` `TwoConcurrentFillInsAddTheTextOnce` |
+| Re-ingest a source stored by the previous parser | `RIT` `ASourceStoredByThePreviousParserIsIngestedAgain` |
+| Ingest an unparseable source | `RIT` `ASourceWithoutRuleEntriesStoresFailedProvenanceAndExitsOne` |
+| Ingest without the rules text shape | `RIT` `RulesIngestIsUnavailableWithoutTheRulesOrRulesTextShape` (T) |
+| Name a file outside the import directory | `RIT` `AFileOutsideTheImportDirectoryIsRefused` (T) |
+| Fetch rules over plain HTTP or past the size limit | `RIT` `AnUnacceptableUrlIsRefusedWithoutAFetch` (T), `AFetchThatStopsWritesNothing` (T), `ASlowResponseIsAbandonedAtThirtySeconds` (T) |
+| Ingest the same rules source twice | `RIT` `TheSameSourceTwiceIsADuplicate`, `ASecondUrlFetchOfTheSameBytesIsADuplicateAndAddsNoText` |
+
+*"Keyword Alias Table And Local Glossary Drift Check" (added).*
+
+| Scenario | Tests |
+| --- | --- |
+| An alias points at another alias | GR `Glossary/KeywordAliasTests` `AnAliasThatPointsAtAnotherAliasNamesBothKeys` |
+| An alias key is not a catalog keyword | same class, `AKeyThatNoSeedCardListsIsNamed` |
+| The compiler recognizes a keyword the edition lacks | GR `Glossary/GlossaryDriftLogicTests` `AKeywordTableEntryTheEditionLacksFailsAndIsNamed`, `TheReportPrintsNoRuleText` |
+| A seed keyword looks like a missing alias | same class, `CandidatesFallIntoTheContainsAndSharesAnEndingGroupsWithoutFailing`, `ASharedEndingIsAtLeastFourCharactersAndShorterThanTheName` (T) |
+| No local edition is supplied | GR `Glossary/GlossaryDriftCheck` `TheLocalEditionAgreesWithTheAliasAndKeywordTables`, explicit: without `GRIMOIRE_RULES_FILE` it reports skipped, which is the scenario |
+
+*"Mechanic Glossary Read Model" (added).* `MGT` is GR `Glossary/MechanicGlossaryTests`, `GRT` is IT `Playtesting/Glossary/GlossaryRoutePostgreSqlTests`.
+
+| Scenario | Tests |
+| --- | --- |
+| No rules edition has been ingested | `GRT` `AnswersNoRulesetWithAnEmptyListAndTheNotFoundForAnyIdentifier`; `MGT` `EveryOtherRulesStateIsAnEmptyGlossaryThatNamesIt` (T) |
+| The latest edition was stored without text | `GRT` `AnswersNoTextAfterAUrlIngestUntilALocalFileStoresTheText`, `AnswersNoTextForAStructuralRulesetThatPredatesRuleText` |
+| Mechanics come from a synthetic edition | `MGT` `EveryKeywordRuleIsOneMechanicOfItsKindAndTheGeneralRulesAreNot`, `AMechanicListsItsKeywordRuleAndSubrulesInSourceOrderWithExamples` |
+| A form of a mechanic is an alias | `MGT` `CatalogKeywordsAreTheNameAndItsAliasFormsUnderKeywordEquality`; IT `Catalog/PlaytestSupport/CatalogMechanicSupportTests` `KeywordCoverageCountsEachCommanderCardOncePerSet` (partial: the once-per-card count is shown on a synthetic two-keyword set, not on landwalk forms through the routes) |
+| Capabilities come from the keyword table and the taxonomy | `MGT` `CapabilitiesComeFromTheKeywordTableAndTheTaxonomyAnchorsInTaxonomyOrder` |
+| Recognition comes from the grammar | `MGT` `ParserRecognitionComesFromTheGrammar`, `AProductionMakesAKeywordLowerableEvenBesideANotLowerableTableEntry` |
+| Keyword casing differs between sources | `MGT` `KeywordCasingThatDiffersAcrossSourcesStillMatches`; `CatalogMechanicSupportTests` `KeywordCoverageCountsEachCommanderCardOncePerSet` |
+| A mechanic is renumbered between editions | `MGT` `AMechanicKeepsItsIdentifierWhenItIsRenumbered` |
+| Coverage data is unavailable | `GRT` `KeepsEngineStatusFromCapabilityPresenceWhileCoverageIsUnavailable` (added in slice F: coverage scripted `unavailable`; absent coverage, `partial`, `implemented`, and `not_implemented` on the list and `partial` on the detail, the rest served); `GRT` `ReportsTheCatalogStateInTheBodyWhileTheCatalogIsNotReady` |
+| Search by rule number | `MGT` `ARuleNumberMatchesItsMechanicsByRuleNumber` (T); `GRT` `SearchesNamesRuleNumbersAndRuleTextAndFiltersByKindAndEngineStatus` |
+| Search by rule text | `MGT` `AWordOnlyInOneMechanicsRuleTextMatchesByRuleText`, `MatchesRankNameThenKeywordThenRuleNumberThenRuleText` |
+
+*`delivery-and-operability`: "Playtest Diagnostics".*
+
+| Scenario | Tests |
+| --- | --- |
+| Play a session with diagnostics captured | IT `Playtesting/Http/PlaytestHttpDiagnosticsTests` `EveryTransportEventFiresWithItsFieldsAndNoForbiddenValue`; IT `Playtesting/Sessions/PlaytestSessionStoreLifecycleTests` `StoreEventsCarryTheirFieldsAndNoIdentifiers` (carried over; over HTTP, not a browser journey) |
+| Migrate and ingest with rule text diagnostics captured | Split across four tests, none running both modes: IT `Playtesting/Persistence/RulesTextShapePostgreSqlTests` `CleanDatabaseGetsTheV1ShapeAndIsStamped` (2174 after 2170); `RIT` `AFileStoresProvenanceStructuralEntriesAndOneTextRowPerEntry` (2180 counts only) and `EventsCarryCountsAndTokensButNoBodyUrlOrPath`; IT `Diagnostics/DiagnosticEventRegistryTests` `PlaytestingEventsSitInTheirSubBlocks` |
+
+*`catalog-management`: "Print-Aware Catalog Filtering".* `CRP` is IT `Catalog/CatalogReadPostgreSqlTests`, `KFT` is IT `Catalog/Keywords/CatalogKeywordFilterPostgreSqlTests`.
+
+| Scenario | Tests |
+| --- | --- |
+| Set and rarity filters are combined | `CRP` `SetAndRarityMustBeSatisfiedByTheSamePrint` |
+| A print satisfies all print filters | `CRP` `AMatchingPrintRepresentsTheConceptOnce` |
+| Colorless is selected | `CRP` `ColorlessAloneMeansAnEmptyIdentityAndWithAColorMeansNothing` |
+| A submitted type fragment is not an offered top-level type | `CRP` `TypeFragmentsMatchAnySubstringOfTheFullTypeLine` |
+| Keywords are filtered | `KFT` `AnyKeywordMatchesAndANearMissDoesNot`, `OnlyAWholeKeywordMatchesAndANonMatchRunsNoSearch` (T) |
+| Keywords with a non-ASCII letter are filtered | `KFT` `ASyntheticKeywordWithAnUppercaseNonAsciiLetterMatchesItsLowercaseForm` (T); IT `Catalog/Keywords/CatalogKeywordSpellingTests` `AnUppercaseNonAsciiLetterLowersWithTheInvariantCulture` |
+| A special-product concept is searched | `CRP` `ArtSeriesConceptsAreLeftOutOfSearchButKeepTheirDetail`; IT `Catalog/Reading/CatalogImportPrintsPostgreSqlTests` `MemorabiliaPrintsStillResolveByIdentifier` |
+
+*`public-api`: "MTG Catalog Search Contract".* `CTC` is IT `Catalog/CatalogTransportContractTests`, `CPB` is IT `Catalog/CatalogParameterBinderTests`.
+
+| Scenario | Tests |
+| --- | --- |
+| Return a browse-mode response | `CTC` `SearchTextSelectsTheModeOnBothTransports` (T), `SerializedResponsesConformToTheirDocumentedSchemas` |
+| Return a search-mode response | the same two |
+| Keep two values for one filter | `CTC` `ArrayKeysBindInRequestOrderOnBothTransports`; `CPB` `BracketAndPlainKeysBindToOneOrderedArray` |
+| Filter by a mechanic's catalog keywords | `CTC` `ArrayKeysBindInRequestOrderOnBothTransports` (binding on `/api/v1`); `KFT` `AnyKeywordMatchesAndANearMissDoesNot` (matching, on the read service); IT `OpenApi/PublicOpenApiDocumentTests` `SearchDocumentsBracketArrayParametersAndBounds` |
+| Normalize a partly numeric page | `CTC` `PageNormalizationReachesTheReadOnBothTransports` (T); `CRP` `ThePageAfterTheLastIsEmptyAndTheLastPageHasNoNext` |
+| Bind plain repeated filter keys | `CRP` `PlainRepeatedSetKeysFilterRealDataToBothSets`; `CPB` `BracketAndPlainKeysBindToOneOrderedArray` |
+| Refuse overlong search text | `CTC` `OverlongSearchTextIsAValidationFailureAfterReadiness`; `CPB` `SearchTextBoundCountsCodePointsAfterTrimming` |
+
+*`modern-dotnet-platform`: "Catalog Read Feature".* `MST` is IT `Catalog/PlaytestSupport/CatalogMechanicSupportTests`.
+
+| Scenario | Tests |
+| --- | --- |
+| Serve the same result to both transports | IT `Catalog/CatalogTransportPostgreSqlTests` `BothTransportsServeTheSameRepresentationFromTheRealReadService`; IT `Catalog/RulesSupport/RulesSupportRoutePostgreSqlTests` `BothTransportsServeTheSameRepresentationWithTheSavedLocalesDate` |
+| Refuse a bearer token on the browser transport | `CTC` `BrowserTransportRefusesABearerToken` |
+| Prefer a literal catalog route over the fallback | `CTC` `LiteralRoutesOutrankTheFallbacks` |
+| Read through an outdated catalog shape version | IT `Persistence/PersistencePostgreSqlTests` `ShapeVersionRowGatesTheCatalogUntilMigrateStampsItAgain`; `CTC` `BrowserTransportAnswersUnavailableForEveryNonAvailableState`; FE `e2e/catalog-states.e2e.ts` "incompatible: a shape-version row naming another version is unavailable on the list and the detail" |
+| Leave no bootstrap catalog route | IT `Catalog/BootstrapRetirementTests` `NeitherDocumentNamesABootstrapRouteTagOperationOrExtension`, `RetiredBootstrapPathIsTheAppApiFallback404` |
+| Lose a catalog privilege at runtime | `PersistencePostgreSqlTests` `LostCatalogPrivilegeReportsTheCatalogUnavailable`; `CRP` `APrivilegeLostMidServiceInvalidatesReadinessAndReportsUnavailable`; `CTC` `RawPrivilegeDenialDuringAReadIsTheUnavailableAnswer` |
+| Read the catalog without writing | `CatalogTransportPostgreSqlTests` `EveryReadOperationOnBothTransportsSendsOnlyReadsAndChangesNoRow`; `RulesSupportRoutePostgreSqlTests` `EveryRulesSupportReadSendsOnlyReadsAndChangesNoRow` |
+| Cancel a request that waits for a snapshot build | IT `Catalog/RulesSupport/RulesSupportRouteContractTests` `ACancelledFormatRequestLeavesTheBuildRunningForTheNextRequest`; IT `Catalog/RulesSupport/RulesSupportSnapshotsTests` `ACancelledReadLeavesTheBuildRunning` |
+| Read rules support from a misconfigured seed directory | IT `Catalog/RulesSupport/RulesSupportSeedManifestRouteTests` `EveryRouteAnswersTheSeedManifestsReason` (T) |
+| Read keyword cards through the published contract | IT `Catalog/PlaytestSupport/CatalogMechanicSupportPostgreSqlTests` `KeywordCardsEqualTheListOperationsFirstConcepts` (T: limits 1, 12, 21, 24) |
+| Count a keyword set once per card | `MST` `KeywordCoverageCountsEachCommanderCardOncePerSet` |
+| Ask for keyword coverage while rules support is unavailable | `MST` `AnUnavailableSupportManifestAnswersUnavailableWithoutReading` (T), `ARememberedBuildFailureAnswersUnavailableUntilItsBackoffEnds`, `ACatalogThatIsNotAvailableIsAnsweredWithoutReading` (T) (partial: no test reads keyword cards while the manifest is missing or the build failed) |
+| Read keyword cards before the catalog is ready | `MST` `ACatalogThatIsNotAvailableIsAnsweredWithoutReading` (T: `absent`, `incompatible`, `not_ready`) |
+
+*"Explicit Persistence Ownership".* `CSP` is IT `Catalog/CatalogShapePostgreSqlTests`.
+
+| Scenario | Tests |
+| --- | --- |
+| Boot against a clean database | `PersistencePostgreSqlTests` `MigrationCreatesOnlyOwnedObjectsAndIsIdempotent` (includes `mtg_rule_texts`), `CleanMigratedDatabaseReportsNotReady` |
+| Create the catalog shape | `CSP` `CleanDatabaseGetsTheV1ShapeAndExtensionsAndIsStamped` |
+| Refuse catalog tables the migration role does not own | `CSP` `ACatalogTableTheMigrationRoleDoesNotOwnIsRefusedAsOwnership` |
+| Run Operations migrations before the catalog shape step | `CSP` `TheCatalogStepRunsAfterTheOperationsStep` |
+| Refuse a partial or mismatched catalog table set | `CSP` `AMismatchedShapeIsRefusedByObjectClassWithoutChanges` (T) |
+| Verify a current catalog shape without change | `CSP` `VerifyOfTheCurrentShapeWritesNothing` |
+| Refuse catalog access on a shape version mismatch | `PersistencePostgreSqlTests` `ShapeVersionRowGatesTheCatalogUntilMigrateStampsItAgain`; IT `Catalog/Ingestion/CatalogShapeVersionGatePostgreSqlTests` `SeedAndSnapshotImportsAreRefusedWithoutChangingTheSixTables` (T) |
+| Grant the web role an excess privilege | `CSP` `AForbiddenWebPrivilegeFailsTheFactCheck` (T); IT `Operations/OperationsSchemaPostgreSqlTests` `EachForbiddenOperationsPrivilegeTripsTheFactCheck` (T); IT `Persistence/PlatformWebRoleGrantTests` `EachForbiddenWebPrivilegeTripsTheFactCheck` (T) |
+| Prove the web role's catalog and job privileges | `CSP` `TheWebRoleHasCatalogDmlAndTemporaryButNoDdl`; `OperationsSchemaPostgreSqlTests` `WebRoleHoldsExactlyDmlOnTheJobRecordAndEveryQuartzTable`; IT `Operations/SchedulerRolesPostgreSqlTests` `UnstartedWebSchedulesButNeverExecutesAndOneStartedWorkerRunsEachTriggerOnce` |
+| Use only the application database | IT `Persistence/FeatureContextConnectionPostgreSqlTests` `EveryFeatureContextResolvesTheModesConnection` (T); UT `ConnectionSettingTests` `TheServerReadsOnlyThePlatformConnectionSettings`, `ShippedSettingsNameOnlyThePlatformConnection` |
+| Run migration steps as the migration role | `FeatureContextConnectionPostgreSqlTests` `EveryFeatureContextResolvesTheModesConnection` (T); UT `DatabaseGuardContractTests` `EveryModeHasAnExplicitGuardPolicy` (T) |
+
+*"Playtesting Feature Owns Sessions And Rules Persistence".* `RSH` is IT `Playtesting/Persistence/RulesShapePostgreSqlTests`, `RTS` is IT `Playtesting/Persistence/RulesTextShapePostgreSqlTests`.
+
+| Scenario | Tests |
+| --- | --- |
+| Create the rules shape on a clean database | `RSH` `CleanDatabaseGetsTheV1ShapeAndIsStamped`, `TheRulesStepRunsAfterTheDeckAndAnalyticsSteps` |
+| Verify an existing rules shape | `RSH` `ASecondRunVerifiesTheShapeAndKeepsEveryRow` |
+| Refuse a partial or mismatched ruleset table set | `RSH` `APartialTableSetIsRefusedWithoutChanges` (T), `AMismatchedShapeIsRefusedByObjectClassWithoutChanges` (T) |
+| Refuse ruleset tables the migration role does not own | `RSH` `ATableTheMigrationRoleDoesNotOwnIsRefusedAsOwnership` (T) |
+| Grant the web role an excess ruleset privilege | `RSH` `AForbiddenPrivilegeFailsTheFactCheck` (T) |
+| Reach into another feature | UT `ArchitectureBoundaryTests` `PlaytestingNeverDependsOnAnotherFeaturesInternals` (T), `TheGlossaryReachesTheCatalogOnlyThroughTheMechanicSupportContract` |
+| Query a banlist table from Playtesting | UT `ArchitectureBoundaryTests` `PlaytestingOnlyInsertsBanlistRows`, `FeatureContextsShareOnlyTheBanlistTablesBetweenDecksAndPlaytesting`, `BanlistUseProbesAreRejected` |
+| Ingest a banlist without the deck or catalog shape | `BIT` `BanlistIngestIsUnavailableWithoutEveryShape` (T) |
+| Add the rules text shape to an existing database | `RTS` `AnExistingRulesDatabaseWithRowsGetsTheTable` |
+| Refuse a mismatched rules text table | `RTS` `AMismatchedShapeIsRefusedByObjectClassWithoutChanges` (T) |
+| Grant the web role an excess rule text privilege | `RTS` `AnExcessPrivilegeFailsTheFactCheck` (T), `TheWebRoleMayOnlyReadAndInsertTextRows` |
+| Look for a bearer glossary route | IT `Playtesting/Glossary/GlossaryRouteTableTests` `MapsTwoSessionOnlyGetRoutesAndNothingUnderTheBearerApi`, `ThePublicDocumentHasNoGlossaryOperationOrSchema` |
+| Refuse a bearer token on the browser glossary route | `GRT` `RefusesARequestWithoutASessionEvenWithABearerToken` |
+| Read the glossary while the rules text shape is unavailable | `GRT` `AnswersUnavailableWithoutReadingRuleTextWhileEitherShapeIsUnavailable` |
+| Read the glossary without writing | `GRT` `SendsOnlyReadStatementsAndChangesNoRow` |
+
+*"Mechanic Glossary Browser Operations" (added).* All in `GRT` unless noted.
+
+| Scenario | Tests |
+| --- | --- |
+| List the glossary with an edition | `ListsEveryMechanicOfTheLatestEditionWithItsSupportAndCoverage` |
+| List the glossary before any rules ingest | `AnswersNoRulesetWithAnEmptyListAndTheNotFoundForAnyIdentifier` |
+| Search the glossary | `SearchesNamesRuleNumbersAndRuleTextAndFiltersByKindAndEngineStatus` |
+| Refuse an overlong glossary query | `RefusesEachInvalidListInputBeforeAnyRulesRead` |
+| Read one mechanic | `ReadsOneMechanicWithItsRulesCapabilitiesCoverageAndExampleCards`; IT `Catalog/PlaytestSupport/CatalogMechanicSupportPostgreSqlTests` `KeywordCardsEqualTheListOperationsFirstConcepts` (T) for the total |
+| Read a mechanic before the catalog is ready | `ReportsTheCatalogStateInTheBodyWhileTheCatalogIsNotReady` |
+| Request an unknown mechanic | `AnswersOneNotFoundForUnknownAndMalformedIdentifiers`, `AnswersNoRulesetWithAnEmptyListAndTheNotFoundForAnyIdentifier` |
+
+*`vue-frontend-application`: "Catalog Browse, Search, And Detail Experience".* `CAT` is FE `src/app/catalog.test.ts`.
+
+| Scenario | Tests |
+| --- | --- |
+| Render available catalog results | `CAT` "renders results with stable-id links, query state, and pagination"; FE `e2e/catalog-states.e2e.ts` "browse: renders the first page with results and pagination" |
+| Filter by an offered type | `CAT` "filters by an offered type and a color together, then clears back to browse results" |
+| Open the catalog from a glossary link | `CAT` "shows a chip per URL keyword, keeps them through a result, its print-family links, and back, and clears them"; FE `e2e/catalog-journeys.e2e.ts` "a glossary keyword link shows keyword chips, keeps them through a result, and clears them" |
+| Refresh an available catalog detail | FE `e2e/catalog-journeys.e2e.ts` "direct load and refresh of Oracle and print detail URLs"; `CAT` "loads a card, its prints, and its featured print on direct load" |
+| Flag legality the catalog has not caught up with | `CAT` "replaces legality with a notice when the catalog data may predate the card’s first release"; `catalog-states.e2e.ts` "legality pending refresh: catalog data older than the first release replaces the table with a notice" |
+| Date the legality list | `CAT` "dates the legality list when the catalog data postdates the first release"; `catalog-states.e2e.ts` "dated legality: catalog data after the first release shows the table with its date" |
+| Legality with an unknown catalog data date | `CAT` "shows the legality list without a date when the catalog data date is unknown"; `catalog-states.e2e.ts` "undated legality: the fixture records no source time, so the table shows without a date" |
+| Navigate print families | `CAT` "opens a variation and a special print from the Oracle detail as the featured print"; `catalog-journeys.e2e.ts` "a variation and a special print open from the Oracle detail as the featured print" |
+| Render a clean-database state | `CAT` "explains the not_ready catalog state with the bootstrap command"; `catalog-states.e2e.ts` "not_ready: a migrated catalog with no import names the bootstrap command" |
+| Render a catalog that needs migration | `CAT` "explains the %s catalog state (reason %s) with the migrate action" (T); `catalog-states.e2e.ts` "absent: a missing catalog shape row names migrate on the list and the detail" |
+| Recover from a request failure | `CAT` "replaces an unexpected error with results after a keyboard-operable retry"; `catalog-states.e2e.ts` "retryable error: keyboard retry replaces the error with results" |
+
+*"Bounded Frontend Payload And Browser Storage".*
+
+| Scenario | Tests |
+| --- | --- |
+| Check release bundle budgets | FE `scripts/check-bundle-budgets.mjs` (`glossary` at 40,960 bytes), run by the frontend lane's budget check: a validation script, not a test |
+| Inspect browser storage | FE `e2e/support/fixtures.ts` `storageGuard`, after every release e2e test; `CAT` "stores nothing in Web Storage, cookies, or the URL fragment across catalog flows" |
+
+*"Mechanic Glossary Experience" (added).* `GLT` is FE `src/app/glossary.test.ts`, `GLE` is FE `e2e/glossary.e2e.ts`.
+
+| Scenario | Tests |
+| --- | --- |
+| Open the glossary from the header | `GLT` "shows a Glossary link after Rules Support and opens the list"; `GLE` "the header link opens the glossary, which lists the edition with kind, rule, engine status, and coverage" |
+| Search and share | `GLE` "search, kind, and status live in the URL, survive a refresh, and open the same in a new tab"; `GLT` "restores the search, kind, and status from a shared URL" |
+| Study a mechanic | `GLE` "the detail shows the synthetic rules in order with a labelled example, engine support, coverage, and example cards"; `GLT` "lists the rules in order, keeps continuation lines, and labels each example once without its prefix" |
+| Browse the catalog by mechanic | `GLT` "links each example card to its catalog detail, and the browse link to the keyword-filtered catalog"; `GLE` "Browse all N cards opens the catalog with the keyword chip and the same total"; the two-chip test in `catalog-journeys.e2e.ts` above |
+| Glossary before any rules ingest | `GLE` "both routes keep their heading, show no results or rule text, and explain how the owner loads the rules"; `GLT` "replaces the results with the ${state} message and keeps the heading and controls" (T), "shows the ${state} message for a 404 that carries it" (T) |
+| Use the glossary with a keyboard at phone width | FE `e2e/glossary-accessibility.e2e.ts` "a keyboard-only user searches, changes the kind, opens a mechanic, and follows an example card" (T: three schemes at both viewports) |
+| Render markup-like rule text | `GLT` "renders markup-like rule text, examples, and names literally and adds no element" |
+
+No scenario is without a test. Four are covered only in part, as marked: the alias union count, the split diagnostics scenario, the keyword cards read while support is unavailable, and the bundle budget, which a script enforces. Slice F added `KeepsEngineStatusFromCapabilityPresenceWhileCoverageIsUnavailable` for coverage-unavailable engine status; `GlossaryRoutePostgreSqlTests` then ran 14 of 14 passing. "No local edition is supplied" is covered by an explicit test whose default-run skip is the scenario. Task 8.5's review decides whether any partial one needs a test before archive.
+
+**Validate (task 8.4).** After `main` was merged at `2483198a`, `pnpm validate` passed in 9 min 41 s across all lanes. GameRules ran 1,716 tests (1,710 passed), integration ran 4,982 (4,976 passed), server ran 444 (all passed), and the frontend ran 1,407 unit tests and the e2e suite, with 0 failures. `pnpm check:naming` and `pnpm check:write-set` pass.
+
+**Review (task 8.5).** An independent reviewer read all six slices against the specs, every decision and every slice's evidence. It checked each documentation claim against the code, matched the drift and anchor figures to slice A, read eight scenario-map tests in full and confirmed every named test exists, grepped the branch for rules text, compared the representations with the generated schema and the frontend adapter, checked the spec deltas against the main specs for archive, and checked every changed path against the write set. It found no material findings.
+- **Minor (fixed).**
+  - The numbered-senses scenario was marked partial, but the fixture has exactly `1.` and `2.` and the parser test checks both. It now counts as covered.
+  - No test asserted engine status while coverage is unavailable. `KeepsEngineStatusFromCapabilityPresenceWhileCoverageIsUnavailable` now does, on the list and the detail.
+  - The keyword browse figure now says slice C's run was interrupted and the warm glossary detail is the multi-keyword figure.
+  - The glossary browser-test row in `docs/development/development.md` now follows the other rows' commands.
+- **Accepted as is.** The four partial scenarios listed above; each THEN clause is asserted somewhere or holds by construction.
+- **Rereview.** None was needed, since no material finding was raised. The fixes add one test and correct the evidence and one documentation row, and the validate above ran after them.

@@ -221,6 +221,43 @@ public sealed class GlossaryRoutePostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     [Fact]
+    public async Task KeepsEngineStatusFromCapabilityPresenceWhileCoverageIsUnavailable()
+    {
+        var support = new ScriptedMechanicSupport
+        {
+            Coverage = static _ => new CatalogKeywordCoverageResult.Unavailable("snapshot_failed"),
+        };
+        await using var host = await GlossaryTestHost.CreateAsync(fixture, support);
+        await host.IngestFileAsync();
+
+        using (var body = await host.GetOkAsync(List))
+        {
+            AppOpenApiDocument.AssertConformsDeeply(List, 200, Json, body.RootElement);
+            var root = body.RootElement;
+            Assert.Equal(["brindlecast", "glimmerstride", "moonwake", "quillmark"], Ids(root));
+            Assert.Equal("available", root.GetProperty("meta").GetProperty("rules").GetProperty("state").GetString());
+            Assert.Equal("unavailable", root.GetProperty("meta").GetProperty("coverage").GetProperty("state").GetString());
+            Assert.All(Data(root), static mechanic => Assert.Equal(JsonValueKind.Null, mechanic.GetProperty("coverage").ValueKind));
+
+            // Engine status still comes from capability presence, as with coverage available.
+            Assert.Equal("partial", Mechanic(root, "glimmerstride").GetProperty("engine_status").GetString());
+            Assert.Equal("implemented", Mechanic(root, "quillmark").GetProperty("engine_status").GetString());
+            Assert.Equal("not_implemented", Mechanic(root, "brindlecast").GetProperty("engine_status").GetString());
+            Assert.Equal("not_implemented", Mechanic(root, "moonwake").GetProperty("engine_status").GetString());
+        }
+
+        using (var body = await host.GetOkAsync(List + "/glimmerstride"))
+        {
+            AppOpenApiDocument.AssertConformsDeeply(Detail, 200, Json, body.RootElement);
+            var data = body.RootElement.GetProperty("data");
+            Assert.Equal(JsonValueKind.Null, data.GetProperty("coverage").ValueKind);
+            Assert.Equal("partial", data.GetProperty("engine_status").GetString());
+            Assert.Equal("unavailable", body.RootElement.GetProperty("meta").GetProperty("coverage").GetProperty("state").GetString());
+            Assert.Equal(3, data.GetProperty("rules").GetArrayLength());
+        }
+    }
+
+    [Fact]
     public async Task AnswersNoRulesetWithAnEmptyListAndTheNotFoundForAnyIdentifier()
     {
         await using var host = await GlossaryTestHost.CreateAsync(fixture, new ScriptedMechanicSupport());
