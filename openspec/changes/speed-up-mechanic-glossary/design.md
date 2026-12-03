@@ -161,7 +161,7 @@ ORDER BY c.id
 LIMIT @batch_size
 ```
 
-Each batch is an index range scan on the primary key, so payloads are detoasted once, and only one batch is held at a time, as today. For each row, the reader builds the facts exactly as today and passes on only the cards that are legal or restricted in at least one of `LegalityProductRule.Formats`. That test is a new `IsLegalAnywhere(facts)` helper, built on the per-format check the snapshot already applies to `facts.Legalities` with `CatalogRulesSupportCards.LegalStatuses`, so the filter and the counts share one rule. The sink sees the same cards in the same identifier order as today.
+Each batch is an index range scan on the primary key, so payloads are detoasted once, and only one batch is held at a time, as today. For each row, the reader builds the facts exactly as today and passes on only the cards that are legal or restricted in at least one of `LegalityProductRule.Formats`. That test is a new `CatalogRulesSupportCards.IsLegalAnywhere(facts)` helper. It applies the same per-format check that `RulesSupportSnapshot` applies to `facts.Legalities`: `CatalogRulesSupportCards.LegalStatuses` over `LegalityProductRule.Formats`. The equivalence test pins the two together, and `RulesSupportSnapshot.cs` is not edited. The sink sees the same cards in the same identifier order as today.
 
 The requirement says the snapshot is built "from one consistent read of every stored Oracle card legal in at least one format". One transaction that reads every card and keeps the legal ones satisfies that, so "Card Rules Support Read Model" is not modified.
 

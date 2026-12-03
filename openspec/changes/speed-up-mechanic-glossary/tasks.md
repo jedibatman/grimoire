@@ -33,7 +33,7 @@ Rules for every slice:
 
 ## 4. Slice C: One-Pass Snapshot Read
 
-- [ ] 4.1 Replace `OrderedIdsSql` and the id-list batches in `CatalogRulesSupportCards.ReadAsync` with keyset batches by id. Keep the legality rule in an `IsLegalAnywhere(facts)` helper shared with the snapshot's per-format check (design Decision 4)
+- [ ] 4.1 Replace `OrderedIdsSql` and the id-list batches in `CatalogRulesSupportCards.ReadAsync` with keyset batches by id. Drop legal-nowhere cards with a `CatalogRulesSupportCards.IsLegalAnywhere(facts)` helper that applies the snapshot's per-format rule (design Decision 4)
 - [ ] 4.2 Add the equivalence test: the same cards, order and facts as the replaced read, over cards legal nowhere, `restricted` only, `banned` everywhere, and with a format omitted. The existing snapshot, route and startup-build tests must pass unchanged
 - [ ] 4.3 Evidence: on `grimoire-validate` under the limits, record three `1510` `elapsedMs` values after restarts. If they are not near 3.5 s, stop and report to the owner before slice D
 - [ ] 4.4 Independent implementation review until no material findings remain, recorded in the design. Commit the slice
