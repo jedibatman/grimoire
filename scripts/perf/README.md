@@ -1,12 +1,13 @@
 # Performance Tools
 
-TL;DR: five clients time the application's catalog reads, collection operations, deck operations, analytics, and playtesting against the `grimoire-validate` Compose project, on containers limited to 2 CPUs and 2 GiB, and judge each workload's concurrency-1 p95 against a fixed budget. Two more catalog tools capture query plans and decide whether a candidate index earns its place. The catalog, collection, analytics, and playtest runs passed every budget. The deck run missed two import budgets, which the owner accepted as a recorded limitation.
+TL;DR: six clients time the application's catalog reads, collection operations, deck operations, analytics, playtesting, and mechanic glossary against the `grimoire-validate` Compose project, on containers limited to 2 CPUs and 2 GiB, and judge each workload's concurrency-1 p95 against a fixed budget. Two more catalog tools capture query plans and decide whether a candidate index earns its place. The catalog, collection, analytics, and playtest runs passed every budget. The deck run missed two import budgets, which the owner accepted as a recorded limitation. The glossary baseline misses its detail and first-read budgets, which the `speed-up-mechanic-glossary` change is built to meet.
 
 - **Catalog reads, 2026-11-21:** every workload passed at every concurrency-1 repetition with zero errors. The tightest margin was filter-browse at 3,212 ms against 3,913 ms.
 - **Collection, 2026-11-23:** every workload passed at every concurrency-1 repetition with zero errors. The worst concurrency-1 p95 was 32.3 ms against a 500 ms list budget.
 - **Decks, 2026-11-24:** three of five workloads passed with zero errors. The 100-line import preview (1,471.8 ms against 500 ms) and the 100-line replace-all apply (1,479.1 ms against 750 ms) missed, and the miss is recorded, not tuned away.
 - **Analytics, 2026-11-25:** every workload passed at every concurrency-1 repetition with zero errors. The tightest margin was the dashboard load at 138.8 ms against 750 ms.
 - **Playtesting, 2026-11-25:** every workload passed with zero errors. The worst p95 was an action with AI at 29.7 ms against 400 ms, and 16 sessions at 500 log steps added no measurable memory (−8.2 MiB, within garbage-collector noise) against 512 MiB. A rerun after the AI gained attacks and blocks also passed: the worst action p95 was 26.9 ms, and memory grew 8.4 MiB.
+- **Mechanic glossary baseline, 2026-12-03:** the list and search passed at 7.2 ms p95 or less. Warm details missed at 2.2–2.3 s against 150 ms, and the first list and detail after a restart missed at 7.0–7.5 s and 9.8–10.0 s against 5,000 ms. A detail without example cards answered in about 3 ms.
 
 The tools never touch the day-to-day `grimoire-app` project. They find their containers by Compose labels in `grimoire-validate` and refuse a container of any other project. The collection client inserts and deletes rows, the deck client creates and deletes decks through `/app-api/decks`, the analytics client inserts and deletes collection, snapshot, and product-event rows and grants its own fresh user premium with `grant-analytics` in the `grimoire-validate` web container, and the plan capture changes the web role's settings, so they must only ever reach disposable data. All output goes under the ignored `.tmp/` directory; the deck and analytics clients refuse any project or origin but `grimoire-validate`'s, and an `--out` that resolves anywhere else, symbolic links followed, before they reach Docker (exit 64).
 
@@ -36,9 +37,12 @@ The tools never touch the day-to-day `grimoire-app` project. They find their con
 | `playtest/workloads.json` | The memory workload and the four latency workloads, their budgets, and the client shape. Memory runs first. |
 | `playtest/fixture.sql` | A read-only check of the catalog rows the decks need: one Island and the seed commander. |
 | `playtest/lib/` | `run.mjs` (fixture lifecycle, ordering, and cleanup), `workloads.mjs` (request sources, the measurement loop, and verdicts), `plan.mjs` (options and the project guard), and `fixture.mjs` (deck lists and readiness checks). |
+| `glossary/perf.mjs` | Mechanic glossary client. It refuses unlimited containers (unless `--allow-unlimited`, which marks the run unlimited) and any project or origin but `grimoire-validate`'s, holds the validate-profile lock for the whole run, waits for the 1-minute load to fall under `--max-load`, checks over HTTP that the catalog and the glossary's rules text are available, runs the warm latency workloads on one session, restarts `web` for the first-read rounds, and reads the rules support snapshot build times (event `1510`) from the web log. It ingests nothing and writes no row. |
+| `glossary/workloads.json` | The five warm workloads and the two first-read workloads, their budgets, the client shape, and the readiness and load waits. |
+| `glossary/lib/` | `plan.mjs` (options, the project guard, and the plan check) and `workloads.mjs` (request sources, the measurement loops, the load wait, and verdicts). |
 | `lib/limits.mjs` | The container limit policy every client shares: `containerLimits` reads each container's CPU, memory, and PID limits with `docker inspect`, and `limitProblems` requires 2 CPUs and 2 GiB without extra swap. The collection, deck, and analytics clients refuse on its problems; the catalog client records the limits. |
 | `lib/` | Other shared helpers: `docker` (the container guard, the label lookup, and the `docker exec … psql` runner), `http-client` (the bearer-token flow), `request`, `corpus`, `stats`, `cli` (origin, workload, and `--out` checks), `explain`, and `admission`. |
-| `lib/*.test.mjs`, `collection/collection-perf.test.mjs`, `decks/decks-perf.test.mjs`, `analytics/analytics-perf.test.mjs`, `playtest/playtest-perf.test.mjs` | `node:test` coverage of the pure helpers and the checked-in workloads, run by `pnpm test:scripts`. None of them calls Docker. |
+| `lib/*.test.mjs`, `collection/collection-perf.test.mjs`, `decks/decks-perf.test.mjs`, `analytics/analytics-perf.test.mjs`, `playtest/playtest-perf.test.mjs`, `glossary/glossary-perf.test.mjs` | `node:test` coverage of the pure helpers and the checked-in workloads, run by `pnpm test:scripts`. None of them calls Docker. |
 
 ## Prerequisites
 
@@ -242,3 +246,34 @@ The budgets are design Decision 17 of the `migrate-commander-playtesting` change
 | `action` (with AI) | 400 | 17.9/27.2/34.9 · 17.4/27.9/31.8 · 20.0/29.7/33.2 | Pass |
 | `read` | 50 | 3.2/3.9/4.2 · 2.7/4.0/5.7 · 2.4/3.4/5.4 | Pass |
 | `memory` | 512 MiB | 16 of 16 sessions at 500 steps; −8.2 MiB | Pass |
+
+## Mechanic Glossary
+
+Between prerequisite steps 1 and 2, ingest the owner's Comprehensive Rules edition. Copy it into the ignored `.tmp/catalog-imports/` first, and never stage it. After step 2, run the client:
+
+```sh
+pnpm rules:ingest --profile validate --file <edition> --rules-version <version> --effective-date <date>
+node scripts/perf/glossary/perf.mjs --out .tmp/perf/glossary/perf.json
+```
+
+The client checks the fixture over HTTP and names these steps when it is missing. The budgets are design Decision 10 of the `speed-up-mechanic-glossary` change. A miss exits 1 and stops for the owner.
+
+- **It takes the validate-profile lock.** This is the only perf client that does, because it restarts `web`. It refuses a held lock and never forces one. A wrapper that already holds the lock passes its token in `GRIMOIRE_VALIDATE_LOCK_TOKEN`, so setup and measurement can run under one hold.
+- **It waits for a quiet machine.** Before the run and before each restart round it waits up to 10 minutes for the 1-minute load to fall under `--max-load` (default 5), and records the load.
+- **Warm workloads** use the house shape: one session, five warm-ups, then three repetitions of 20 requests, each repetition's p95 at or below the budget. `detail-repeat` cycles five fixed mechanics; `detail-spread` asks for a different mechanic each time, in list order, so a per-mechanic cache cannot pass it. `detail-no-examples` reads mechanics whose detail has no example cards and skips the catalog browse, found by probing up to ten mechanics with no Commander coverage and keeping those answered within 500 ms (the report's `fixture.noExampleProbes`); it is recorded, not gated, and sizes the example-card tail against the others. A workload that cannot run is recorded with its error, and the run goes on.
+- **A fast degraded answer is a miss.** Every answer must report the rules and the keyword coverage `available`, and a detail must report its example catalog `available`. The fixture check requires the same, but it does not check the catalog's size: read `cardCount` in the report's `snapshotBuilds` (33,383 on the committed seed).
+- **First-read workloads** run three rounds each: restart `web`, wait for `/health/ready` with the catalog available, sign in, and time one read. `first-detail` reads `flying`, so no list read warms the snapshot first. Every round must be within budget.
+
+**Last result: the baseline (2026-12-03).** Unchanged code, release image, `web` and `db` each limited to 2 CPUs and 2 GiB, the full seed, and the owner's 2026-11-06 edition (266 mechanics). The load was 4.39 at the start and 4.26–4.54 at each round. Errors were 0 everywhere. The change's design records the analysis.
+
+| Workload | Budget (ms) | Concurrency-1 p95 per repetition, or each round | Verdict |
+| --- | --- | --- | --- |
+| `list` | 50 | 7.2 · 6.0 · 7.2 | Pass |
+| `search` | 50 | 4.8 · 4.5 · 7.0 | Pass |
+| `detail-repeat` | 150 | 2,242 · 2,278 · 2,273 | Miss |
+| `detail-spread` | 150 | 2,315 · 2,235 · 2,278 | Miss |
+| `detail-no-examples` | 150, not gated | 2.9 · 2.8 · 2.5 | Recorded |
+| `first-list` | 5,000 | 7,023 · 7,466 · 6,986 | Miss |
+| `first-detail` | 5,000 | 9,938 · 9,821 · 9,974 | Miss |
+
+Snapshot builds (`1510`) took 7,241–8,458 ms, each with 33,383 cards. `web` used 356 MB after readiness and 376 MB after the last round.
