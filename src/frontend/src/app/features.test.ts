@@ -101,6 +101,27 @@ describe('feature collection', () => {
     expect(problems[2]).toMatch(/^nav: a navigation entry is malformed/)
   })
 
+  it('refuses two navigation entries for one route', () => {
+    const entry = { label: 'One', to: { name: 'one' }, visibility: 'always', order: 10 }
+    expect(
+      featureProblems({
+        '../features/one/index.ts': manifest([{ path: '/one', name: 'one', component: loader }], [entry]),
+        '../features/two/index.ts': manifest([], [{ ...entry, label: 'Again' }]),
+      }),
+    ).toEqual(["two: navigation entry Again repeats another entry's route (one)"])
+  })
+
+  it('counts a trailing slash as the same route path, and lets an empty child share its parent path', () => {
+    expect(
+      featureProblems({
+        '../features/one/index.ts': manifest([
+          { path: '/one', name: 'one', component: loader, children: [{ path: '', name: 'one-index', component: loader }] },
+        ]),
+        '../features/two/index.ts': manifest([{ path: '/one/', name: 'two', component: loader }]),
+      }),
+    ).toEqual(['route path /one is declared more than once, by one and two'])
+  })
+
   it('refuses a route component that is not an import() loader', () => {
     expect(
       featureProblems({
@@ -136,7 +157,9 @@ function resolveModule(specifier: string, importer: string): string | undefined 
 
 /**
  * Source files reachable from `src/main.ts` by static value imports and re-exports, without
- * passing through a feature entrypoint, whose own allowlisted imports would prove nothing.
+ * passing through a feature entrypoint, whose own allowlisted imports would prove nothing. A
+ * line-start regex, not a parser: it follows single-quoted specifiers only (the lint style), so
+ * anything it misses can only fail this test, never pass it wrongly.
  */
 function initialModules(): Set<string> {
   const entrypoint = /\/src\/features\/[^/]+\/index\.ts$/

@@ -48,7 +48,7 @@ Built on `change/adopt-independent-change-conventions/a` in its own worktree, wi
 - [ ] 4.8 Run `pnpm frontend:check` and the release Playwright suite; record that the budget report and the rendered navigation match task 4.2
 - [x] 4.9 Update the frontend composition text in `docs/architecture.md`; add the test that every entrypoint-allowlisted module is statically reachable from `src/main.ts`
 - [ ] 4.10 Independent implementation review of slice C; fix and rereview until no material findings remain; commit, merge, and narrow `owned` back to empty through `pnpm change:claim`
-- [ ] 4.11 Hand the owners of `report-engine-coverage` and `add-mechanic-glossary` a pointer naming their tasks that edit `router.ts`, `AppShell.vue`, the boundaries script, or the budget script, to revise against the manifest, `budget.json`, and the allowlist
+- [x] 4.11 Hand the owners of `report-engine-coverage` and `add-mechanic-glossary` a pointer naming their tasks that edit `router.ts`, `AppShell.vue`, the boundaries script, or the budget script, to revise against the manifest, `budget.json`, and the allowlist (not applicable: both changes archived before slice C started, so no owner holds tasks that edit these files)
 - [x] 4.12 After `add-collection-import` has archived, add a MODIFIED delta for `vue-frontend-application` "Collection Experience" saying the collection entrypoint also holds its feature manifest; rerun strict validation and confirm the requirement checks pass
 
 ## 5. Slice D: Stack Check Modules

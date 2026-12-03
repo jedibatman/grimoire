@@ -54,16 +54,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-/** Each route record with its full path, children included. */
-function* walkRoutes(routes: readonly unknown[], parentPath = ''): Generator<{ record: unknown; path: unknown }> {
+/** A path without a trailing slash, so `/x` and `/x/` count as the same path. */
+function normalizePath(path: string): string {
+  return path.length > 1 ? path.replace(/\/+$/, '') : path
+}
+
+/**
+ * Each route record with its full, normalized path, children included. An empty child path
+ * renders at its parent's path, so it is marked `inherited` and claims no path of its own.
+ */
+function* walkRoutes(
+  routes: readonly unknown[],
+  parentPath = '',
+): Generator<{ record: unknown; path: unknown; inherited: boolean }> {
   for (const record of routes) {
+    const own = isRecord(record) ? record['path'] : undefined
     const path =
-      isRecord(record) && typeof record['path'] === 'string'
-        ? record['path'].startsWith('/') || parentPath === ''
-          ? record['path']
-          : `${parentPath.replace(/\/$/, '')}/${record['path']}`
-        : undefined
-    yield { record, path }
+      typeof own !== 'string'
+        ? undefined
+        : own.startsWith('/') || parentPath === ''
+          ? normalizePath(own)
+          : own === ''
+            ? parentPath
+            : normalizePath(`${parentPath.replace(/\/$/, '')}/${own}`)
+    yield { record, path, inherited: own === '' && parentPath !== '' }
     if (isRecord(record) && Array.isArray(record['children']) && typeof path === 'string') {
       yield* walkRoutes(record['children'], path)
     }
@@ -77,7 +91,8 @@ function claim(claims: Map<string, string[]>, key: string, feature: string): voi
 /**
  * Every problem with a set of glob results: a missing or malformed manifest, a route component
  * that is not an `import()` loader, a route name or path two features declare, or a navigation
- * entry that is malformed or names no declared route. Empty when the set is sound.
+ * entry that is malformed, names no declared route, or repeats another entry's route. Empty when
+ * the set is sound.
  */
 export function featureProblems(found: Record<string, unknown>): string[] {
   const problems: string[] = []
@@ -93,7 +108,7 @@ export function featureProblems(found: Record<string, unknown>): string[] {
       problems.push(`${feature}: index.ts exports no \`feature\` manifest with \`routes\` and \`nav\` arrays`)
       continue
     }
-    for (const { record, path } of walkRoutes(manifest['routes'])) {
+    for (const { record, path, inherited } of walkRoutes(manifest['routes'])) {
       if (!isRecord(record) || typeof path !== 'string') {
         problems.push(`${feature}: a route record has no path`)
         continue
@@ -104,7 +119,9 @@ export function featureProblems(found: Record<string, unknown>): string[] {
       if (typeof record['name'] === 'string') {
         claim(names, record['name'], feature)
       }
-      claim(paths, path, feature)
+      if (!inherited) {
+        claim(paths, path, feature)
+      }
     }
     for (const entry of manifest['nav']) {
       navEntries.push({ feature, entry })
@@ -122,6 +139,7 @@ export function featureProblems(found: Record<string, unknown>): string[] {
     }
   }
 
+  const navRoutes = new Set<string>()
   for (const { feature, entry } of navEntries) {
     const to = isRecord(entry) ? entry['to'] : undefined
     const routeName = isRecord(to) ? to['name'] : undefined
@@ -137,6 +155,11 @@ export function featureProblems(found: Record<string, unknown>): string[] {
       problems.push(`${feature}: a navigation entry is malformed: ${JSON.stringify(entry)}`)
     } else if (!names.has(routeName)) {
       problems.push(`${feature}: navigation entry ${entry['label']} names no declared route (${routeName})`)
+    } else if (navRoutes.has(routeName)) {
+      problems.push(`${feature}: navigation entry ${entry['label']} repeats another entry's route (${routeName})`)
+    }
+    if (typeof routeName === 'string') {
+      navRoutes.add(routeName)
     }
   }
   return problems
