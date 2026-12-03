@@ -1,5 +1,11 @@
 {
   "phase": "building",
-  "owned": [],
-  "shared": []
+  "owned": [
+    "src/frontend/src/shared/featureManifest.ts"
+  ],
+  "shared": [
+    "docs/architecture.md",
+    "docs/development/parallel-changes.md",
+    "docs/development/development.md"
+  ]
 }
