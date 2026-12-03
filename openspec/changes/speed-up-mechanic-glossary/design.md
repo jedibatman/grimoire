@@ -267,7 +267,7 @@ The `write-set.json` is in phase `planned`. One contributor, this change's sessi
 | A: perf client | `scripts/perf/glossary/**` | `scripts/perf/README.md` |
 | C: one-pass snapshot read | `CatalogRulesSupportCards.cs`, `tests/…/Catalog/RulesSupport/CatalogRulesSupportCardsPostgreSqlTests.cs`, `tests/…/Catalog/RulesSupport/RulesSupportRoutePostgreSqlTests.cs` | none |
 | B: index and concurrent detail | `CatalogKeywordBrowseIndex.cs` (new), `CatalogReadService.cs`, `CatalogSearchSql.cs`, `CatalogSupportManifestWarmup.cs`, `GlossaryReadService.cs`, `tests/…/Catalog/Keywords/**`, `tests/…/Catalog/RulesSupport/RulesSupportStartupBuildTests.cs`, `tests/…/Playtesting/Glossary/**`, `tests/…/Catalog/PlaytestSupport/PlaytestCatalogTestHost.cs`, `tests/…/Catalog/PlaytestSupport/CatalogMechanicSupportTests.cs` | none (as built; the plan shared `CatalogModule.cs`) |
-| P: snapshot build profiling | the files the profile names, recorded in Decision 11 before the claim | none expected |
+| P: snapshot build profiling | `Features/Catalog/Internal/RulesSupport/**`, `CatalogDeckCards.cs`, `Grimoire.GameRules/{Compilation,Snapshots,Capabilities}/**` and their tests (Decision 11) | `Dockerfile`; `PublicSurface.txt` only if needed |
 | D: evidence and docs | none | `docs/architecture.md`, `docs/development/development.md`, `docs/operations/operations.md`, `scripts/perf/README.md` |
 
 **Claims.** `write-set.json` lists the union in phase `planned`. On approval, the orchestrator claims only slice A's files. Before each later slice it widens `owned` and `shared` to that slice's files with `pnpm change:claim`. After each slice merges, it narrows back to nothing. This follows the parallel-changes guide.
@@ -318,31 +318,47 @@ Added 2026-12-03 with Open Decision 3. Slice C showed that the build's SQL is no
 - the support decision, `CapabilityBundle.Decide` in `Grimoire.GameRules`, which runs `CardSnapshotNormalizer.Normalize` (`Snapshots/`) and `SupportManifest.Assess`, which compiles the card with `OracleCompiler.Compile` and checks it with `Agrees` (`Compilation/`);
 - the snapshot's bookkeeping: `RulesSupportSnapshot.Add` less the decision it calls, and `Build`.
 
-No one has measured how the time splits across them, so the slice measures first and cuts second.
+**What the in-process profile found** (Evidence, Slice P In-Process Stage Profile). On one thread, with the host's other cores free, the warm build is about 3.3 s: facts about 1.25 s, the support decision about 1.8 s (mostly `Assess`), and `Build` about 0.15 s. The first pass after start adds about 2.3 s, mostly in the Oracle compiler, because its code still runs unoptimized until the JIT recompiles it. That is the state the startup build runs in. A build allocates about 2.6 GB. Only about 10% of legal cards share their Oracle text with another, so a per-card cache of the decision saves little. The owner's instruction named caching as an example, not a requirement, and the orchestrator confirmed "start warm" is in scope (2026-12-03).
 
-**Profile first.** This is scratch work, and nothing from it is committed:
+**Profile in the container too.** This is scratch work, and nothing from it is committed. It confirms the split under the real limits:
 - It runs on `grimoire-validate`, after the slice's setup, under the 2-CPU, 2 GiB limits and the load ceiling.
-- **Tracing.** The build starts within about 2 s of launch, so a tool that attaches to a running process misses it. Instead the runtime writes the trace itself: a scratch `web` container started with the EventPipe environment variables (`DOTNET_EnableEventPipe=1`, `DOTNET_EventPipeConfig` naming `Microsoft-DotNETCore-SampleProfiler` and the runtime's GC events, `DOTNET_EventPipeOutputPath` on a mounted directory under the ignored `.tmp/`), through a Compose override file kept in `.tmp/`. The override sets the 2-CPU, 2 GiB limits itself, the run holds the validate-profile lock, and the output directory is writable by the container's non-root `APP_UID` user. Afterwards `web` is recreated from the committed Compose file and the limits reapplied. The trace is read locally with `dotnet-trace convert` (the .NET global tool from nuget.org, installed outside the repository), so nothing new enters the image.
+- **Tracing.** The build starts within about 2 s of launch, so a tool that attaches to a running process misses it. Instead the runtime writes the trace itself: a scratch `web` container started with the EventPipe environment variables (`DOTNET_EnableEventPipe=1`, `DOTNET_EventPipeConfig` naming `Microsoft-DotNETCore-SampleProfiler` and the runtime's GC and JIT events, `DOTNET_EventPipeOutputPath` on a mounted directory under the ignored `.tmp/`), through a Compose override file kept in `.tmp/`. The override sets the 2-CPU, 2 GiB limits itself, the run holds the validate-profile lock, and the output directory is writable by the container's non-root `APP_UID` user. Afterwards `web` is recreated from the committed Compose file and the limits reapplied. The trace is read locally with `dotnet-trace convert` (the .NET global tool from nuget.org, installed outside the repository), so nothing new enters the image.
 - Three builds traced and three untraced, so the Evidence shows the tracing overhead next to each `1510` `elapsedMs`.
-- The Evidence records the inclusive share of: facts, `Normalize`, `Compile`, `Agrees` and the rest of `Assess`, the snapshot's bookkeeping, the SQL read, and garbage collection.
+- The Evidence records the inclusive share of: facts, `Normalize`, `Compile`, `Agrees` and the rest of `Assess`, the snapshot's bookkeeping, the SQL read, JIT, and garbage collection.
 
-**Cut what the profile names.** Candidates are applied one at a time, largest profiled share first, and each is kept only if it removes the cost the profile showed while the snapshot's content stays the same:
-1. **Cache the manifest check within one build.** Each Oracle card appears once per build, and the gate restarts `web`, which empties any in-process cache. So only hits inside one build count, and a cache across builds cannot help the gate. The cache memoizes a pure function, such as compiling one face's rules text, whose key is its complete input; the slice shows, in the code and a test, that the key covers everything the function reads. It applies only where the profile shows that input repeats across cards.
-2. **Parse less.** If facts dominate, read only the fields the facts use, with `Utf8JsonReader`, instead of building the whole document.
-3. **Use both CPUs.** Decide batches on two workers and hand the sink the cards in the same id order. The index warm-up of Decision 5 runs on the same 2 CPUs at the same time, so the gate run, not the build time alone, judges this one.
+**Cut what the profiles name.** Candidates are applied one at a time, in this order, and each is kept only if it removes the cost the profiles showed while the snapshot's content stays the same:
+1. **Start warm.** First a free pre-check: run the scratch container with the runtime's tiered-compilation environment variables (for example `DOTNET_TieredPGO=0`, `DOTNET_TC_QuickJitForLoops=0`, `DOTNET_ReadyToRun=0`) to see how much of the first-pass cost is unoptimized code rather than compiling. Then publish the hot assemblies precompiled with ReadyToRun.
+   - **Where.** ReadyToRun is decided by the project being published, `Grimoire.Server`, and needs a runtime identifier. So it is set only on the Dockerfile's `dotnet publish` line: `-p:PublishReadyToRun=true -r linux-musl-<arch>`, with the same `-r` on its `dotnet restore`. It is never set in a csproj file. A csproj setting would also reach the validate prefix's `release:prepare` publish, which has no runtime identifier. A `RuntimeIdentifier` in `Grimoire.Server.csproj` would also turn off its OpenAPI generation and so the drift check. Local builds, the Release build and tests do not change.
+   - **Architecture.** The Dockerfile names no platform: this development machine builds arm64 and CI's runner builds amd64. The publish stage takes `ARG TARGETARCH` and maps `amd64` to `x64` and `arm64` to `arm64`. A wrong identifier would be silent: the runtime rejects the precompiled code and compiles it anyway. This machine can measure only arm64 startup, so the evidence measures the gain there and records that amd64 is checked only by CI's image job building and serving.
+   - **Scope.** It starts with only `Grimoire.GameRules` and `Grimoire.Server` precompiled: their `Grimoire.*.dll`, with every other assembly excluded through `PublishReadyToRunExclude`. It widens to the NuGet package assemblies in the publish output (Npgsql, EF Core and the others) only if the container profile still shows their JIT on the build's path. The framework itself comes from the image's shared runtime, which already ships precompiled.
+   - **Costs.** ReadyToRun costs elsewhere, so the slice measures, before and after, on the same machine at the load ceiling, three runs each, and records the medians in Evidence:
+     - the `web` image size (`docker image inspect`);
+     - `docker build` of the `web` image, warm (layer and NuGet caches kept) and cold (`--no-cache`, with the `grimoire-nuget` cache mount cleared, because ReadyToRun makes restore download the crossgen2 and runtime packs, and CI's cache never keeps that mount);
+     - the validate prefix's `release:prepare` step, which should not change, and the stack lane of `pnpm validate`, which builds the image;
+     - after the slice merges, CI's image job time against its previous runs, recorded by slice D.
+
+   **Cost rule.** ReadyToRun is kept only if the medians show no more than 30 s more for either `docker build`, no more than 30 s more for the stack lane, and no more than 50 MB more image. `track-and-shorten-validation` is working to cut validate time, so a larger cost is not traded for startup. If widening to the package assemblies breaks the rule, the slice goes back to the two Grimoire assemblies. If they alone break it, it drops ReadyToRun and goes to candidate 2.
+2. **Parse less.** Read only the fields the facts use, with `Utf8JsonReader`, instead of building the whole document (about 1.25 s and 0.5 GB in the in-process profile, measured on raw Scryfall card JSON rather than the stored payload).
+3. **Allocate less in the decision.** Cut the allocation in `Compile` and `Assess` (about 1.8 GB per build today), which costs garbage collection on 2 CPUs. Examples: reusing buffers, and avoiding intermediate strings and lists.
+4. **Cache the manifest check within one build.** This applies only where the profile shows a repeated input: about 10% of legal cards repeat their whole Oracle text, but about 39% of Oracle lines repeat, so a cache below the card, such as per line, may hit more if the compiler's cost is per line. Each Oracle card appears once per build, and the gate restarts `web`, which empties any in-process cache. So only hits inside one build count, and a cache across builds cannot help the gate. The cache memoizes a pure function, such as compiling one face's rules text, whose key is its complete input. The slice shows, in the code and a test, that the key covers everything the function reads.
+5. **Use both CPUs.** Decide batches on two workers and hand the sink the cards in the same id order. The index warm-up of Decision 5 runs on the same 2 CPUs at the same time, so the gate run, not the build time alone, judges this one.
 
 **Stop rule.** After each candidate, three untraced builds are timed, as in slice C. The slice moves to the perf gate once their median is at most 4,000 ms. After slice B those startup builds already contend with the index warm-up, so the 1,000 ms margin covers the offset between restart and build start, and the detail's tail. Otherwise it tries the next candidate. When none remains, it records the profile and the best median, and stops for the owner (Risks).
 
-**Constraints.** The snapshot keeps every card, assessment, blocker key, list and count it has today. No change to the support manifest, the rules-support semantics, the diagnostic events, the API contracts, or the settings; no new dependency, schema or infrastructure.
+**Constraints.** The snapshot keeps every card, assessment, blocker key, list and count it has today. No change to the support manifest, the rules-support semantics, the diagnostic events, the API contracts, or the app's settings; no new dependency, schema or infrastructure. ReadyToRun adds no package reference: it is a publish property of the .NET SDK already in use, and the SDK downloads its crossgen2 and runtime packs at restore.
 
-**Write set.** Profiling writes nothing, so it needs no claim. Before each candidate's first edit, the slice records that candidate's files in this decision, and the orchestrator claims them with `pnpm change:claim`. They are expected under `Features/Catalog/Internal/RulesSupport/` and `tests/…/Catalog/RulesSupport/`, plus, for a cut inside the decision, `src/backend/Grimoire.GameRules/Capabilities/`, `Compilation/` or `Snapshots/` and their tests.
+**Write set.** Profiling writes nothing, so it needs no claim. The orchestrator claims slice P's files in one go:
+- owned: `Features/Catalog/Internal/RulesSupport/**`, `Features/Catalog/Internal/DeckSupport/CatalogDeckCards.cs`, `src/backend/Grimoire.GameRules/{Compilation,Snapshots,Capabilities}/**`, `tests/…/Catalog/RulesSupport/**`, and `tests/Grimoire.GameRules.Tests/{Compilation,Snapshots,Capabilities}/**`;
+- shared: `Dockerfile`, and `tests/Grimoire.GameRules.Tests/PublicSurface.txt` (only if a cut changes public `GameRules` API, which the slice avoids). The csproj files are not needed: ReadyToRun is set only on the Dockerfile's publish line.
+
+The slice narrows the set to the files it actually changed before its commit.
 
 **Tests and full-seed check.**
-- An equivalence test builds the snapshot with and without the cut over the rules-support PostgreSQL fixtures. It compares every card's assessment, blocker keys and list membership, and the counts.
-- Small fixtures cannot catch a cache key that collides on real data. So the slice also compares the full-seed snapshot on `grimoire-validate` before and after the cut, with a scratch script over the rules-support read routes. It compares every list's count, and a SHA-256 digest of every card's assessment and blocker keys in id order. The result goes into the Evidence section.
+- For a cut that changes code, an equivalence test builds the snapshot with and without the cut over the rules-support PostgreSQL fixtures. It compares every card's assessment, blocker keys and list membership, and the counts. ReadyToRun changes no code, so it needs no equivalence test, only the full-seed check.
+- Small fixtures cannot catch a cache key that collides on real data, or a precompiled image that behaves differently. So the slice also compares the full-seed snapshot on `grimoire-validate` before and after, with a scratch script over the rules-support read routes. It compares every list's count, and a SHA-256 digest of every card's assessment and blocker keys in id order. The result goes into the Evidence section.
 - The existing snapshot, route and startup-build tests pass unchanged.
 
-**Gates.** `first-list` and `first-detail` at most 5,000 ms in each round (Decision 10), with every warm budget still passing, and the `1510` times recorded. A miss is recorded, never tuned away, and stops for the owner.
+**Gates.** `first-list` and `first-detail` at most 5,000 ms in each round (Decision 10), with every warm budget still passing, and the `1510` times recorded, together with the cost rule's measurements. A miss is recorded, never tuned away, and stops for the owner.
 
 ## Risks / Trade-offs
 
@@ -352,6 +368,7 @@ No one has measured how the time splits across them, so the slice measures first
 - **[The one-pass read parses about 6,000 payloads only to drop them]** → That costs well under a second, and the measured passes it replaces cost about 4 s.
 - **[A stale index between an import's completion and the next read]** → Every read checks the latest import first. The rows of a deleted card are skipped, as today.
 - **[The 5,000 ms first-read budget rests on an estimate]** → The keyset read is measured (1.35 s), but the .NET share (about 2 s) is inferred. Slice C runs second and measures the build. If the median of three builds is above 4,000 ms, it stops for the owner before slice B. **Realized:** the median was 7,349 ms and the .NET share is about 6 s. Slice P profiles and cuts it (Decision 11).
+- **[ReadyToRun slows the image build and validation, or silently does nothing]** → The cost rule in Decision 11 caps it at 30 s of build or stack-lane time and 50 MB of image, keeps it to the two Grimoire assemblies, and drops it past that, in favor of the parsing and allocation cuts. The publish stage maps each build architecture to its own runtime identifier, and the evidence checks the gain on each architecture it can run, because a wrong identifier only falls back to compiling.
 - **[Profiling finds no cut that reaches 5,000 ms]** → Slice P records the profile and its best measured build, and stops for the owner. The non-blocking coverage state of Open Decision 1 remains the fallback, as its own change.
 
 ## Migration Plan
@@ -428,6 +445,28 @@ After the slice's `pnpm validate` passed, the setup was redone on a `grimoire-va
 - **Snapshot builds (`1510`):** 7,142–7,661 ms across the six restarts, each with `cardCount` 33,383, about the same as slice C. The build during setup, at a load above 25, took 43,036 ms and is left out.
 - **`web` memory (`docker stats`):** 369 MB after the first readiness, 371 MB after `first-list` and 377 MB after `first-detail`, within 20 MB of the baseline.
 - **Validation:** the slice's first `pnpm validate` failed one test outside this change, `DashboardSnapshotStatusAndFreshnessPostgreSqlTests.APricingRefreshAtOrBeforeTheCaptureIsNotReported(refreshHoursAgo: -3)`, at a host load near 9. It passed twice on its own, and the second full `pnpm validate` passed on every lane.
+
+### Slice P In-Process Stage Profile (2026-12-03)
+
+A scratch harness, not committed, timed the snapshot build's .NET stages in the test process, with no database. It used the committed seed, one print per Oracle id, which gives 39,412 cards, 33,383 of them legal. Each stage ran on one thread, with the host's other cores free for the runtime's background JIT and garbage collection, so the first-pass cost under 2 CPUs may be higher. Raw Scryfall card JSON stood in for the stored payload. In the first pass `Compile` and `Assess` ran before `Add`, so the first-pass cost of `Add` itself was not measured. It ran while no measurement needed a quiet machine. It ran each stage over every card twice; the first pass pays the JIT.
+
+| Stage | First pass (ms) | Second pass (ms) | Allocated |
+| --- | --- | --- | --- |
+| Facts from payload, with the legality filter | 1,214 | 1,274 | 0.52 GB |
+| `CardSnapshotNormalizer.Normalize` | 283 | 101 | 0.15 GB |
+| `OracleCompiler.Compile` (run first, so it pays the compiler's JIT) | 3,146 | 851 | 1.75 GB |
+| `SupportManifest.Assess` (compiles, then `Agrees`) | 1,708 | 1,791 | 1.85 GB |
+| `RulesSupportSnapshotBuilder.Add` over every card | 1,845 | 1,937 | 2.06 GB |
+| `RulesSupportSnapshotBuilder.Build` | 388 | 145 | 0.01 GB |
+
+**Repeats:** 30,164 distinct Oracle texts among 33,383 legal cards, 1,555 distinct face texts of 1,726, and 37,516 distinct lines of 61,825.
+
+**What it shows:**
+- On a fast core the warm build is about 3.3 s: facts and `Add`.
+- The first pass adds about 2.3 s, mostly while the compiler's code is still unoptimized.
+- A build allocates about 2.6 GB.
+
+Inside the 2-CPU container, with the 1.35 s keyset read, that is consistent with the measured 7.1–7.7 s. Decision 11 orders its candidates from this.
 
 ## Plan Review Evidence
 
@@ -519,6 +558,26 @@ One independent reviewer read the slice P addition (Decision 11, the gate split 
 **Minor findings, fixed:** the expected first-read miss in slice B's run, "Each run", the superseded 3.5 s estimates, the inferred 6 s, the CPU contention note, a renumbered task reference, the before digest's timing, the rebuilt image, and the scratch container's limits, lock and writable output.
 
 The second round found no further material feedback.
+
+### Slice P Start Warm (2026-12-03)
+
+The in-process profile put cold JIT and payload parsing ahead of a per-card cache, and the orchestrator confirmed that "start warm" is in scope, with its costs measured. One independent reviewer read the rewritten Decision 11, the new Evidence section, the Risks bullet, tasks 5.0–5.3 and the proposal against the repository's `Dockerfile`, the two csproj files, the validate steps in `scripts/stack/stack.mjs`, and the profile harness and its output. The review took two rounds.
+
+**Material findings, fixed:**
+- **ReadyToRun was to be set in a csproj file or the Dockerfile.** It needs a runtime identifier, so it is now set only on the Dockerfile's publish and restore lines. A csproj setting would reach validate's `release:prepare` publish, and a `RuntimeIdentifier` would turn off the OpenAPI drift check. The two csproj files left the write set.
+- **One Dockerfile builds arm64 here and amd64 in CI.** The publish stage now maps `TARGETARCH` to the runtime identifier, and the risk of a silent fallback to JIT is stated.
+- **The cost measurement named the wrong lane and hid the download.** It now measures `release:prepare` (unchanged) and the stack lane, takes the median of three runs, clears the NuGet cache mount for the cold build, and adds CI's image job in slice D.
+
+**Minor findings, fixed:**
+- the widening step names the NuGet package assemblies, not the framework;
+- the fallback order;
+- the profile's caveats (one thread with free cores, raw card JSON, the unmeasured first-pass `Add`);
+- the per-line cache note;
+- the tiered-compilation pre-check;
+- the Decision 9 row and the proposal's Impact and example;
+- the arm64-only startup measurement.
+
+The second round left no material finding.
 
 ## Implementation Review Evidence
 
