@@ -38,18 +38,18 @@ Built on `change/adopt-independent-change-conventions/a` in its own worktree, wi
 
 ## 4. Slice C: Frontend Registration
 
-- [ ] 4.1 Widen `owned` to slice C's files with `pnpm change:claim`; stop if another `building` change owns them
-- [ ] 4.2 Record the budget report and the rendered primary navigation before the change
-- [ ] 4.3 Add `src/shared/featureManifest.ts` and a `feature` export to every `src/features/*/index.ts` with `import()` route components, referencing each feature's existing named `<feature>Routes` export, which stays: home becomes a manifest with a lazy `HomeView.vue`, catalog carries its own `requiresSession`, and navigation orders follow design Decision 1
-- [ ] 4.4 Add `src/app/features.ts` (eager glob sorted by directory) and `src/app/features.test.ts` (manifest per directory; unique route names and paths; navigation entries name declared routes; the glob literal)
-- [ ] 4.5 Make `router.ts` and `AppShell.vue` read the collected routes and navigation; keep the not-found route, guards, focus handling, brand, account controls, and API Docs link; adjust the app tests that build the router or shell
-- [ ] 4.6 Add `budget.json` for the seven lazy groups with today's values (none for home) and make `check-bundle-budgets.mjs` read them by pattern, keeping the initial budget and the home default-route rule
-- [ ] 4.7 Change the entrypoint lint rule to `src/features/*/index.ts` with the allowlist rule of design Decision 1; allow `@/api/<module>` except `generated/**`, `client.ts`, and tests; reword the `openapi-fetch` message; update `scripts/check-boundaries.mjs` fixtures (the accounts entrypoint passes, a new feature's entrypoint is covered, an own-feature or `@/shared/cards` value import fails, `@/api/admin` is allowed, generated and client imports are refused)
+- [x] 4.1 Widen `owned` to slice C's files with `pnpm change:claim`; stop if another `building` change owns them
+- [x] 4.2 Record the budget report and the rendered primary navigation before the change
+- [x] 4.3 Add `src/shared/featureManifest.ts` and a `feature` export to every `src/features/*/index.ts` with `import()` route components, referencing each feature's existing named `<feature>Routes` export, which stays: home becomes a manifest with a lazy `HomeView.vue`, catalog carries its own `requiresSession`, and navigation orders follow design Decision 1
+- [x] 4.4 Add `src/app/features.ts` (eager glob sorted by directory) and `src/app/features.test.ts` (manifest per directory; unique route names and paths; navigation entries name declared routes; the glob literal)
+- [x] 4.5 Make `router.ts` and `AppShell.vue` read the collected routes and navigation; keep the not-found route, guards, focus handling, brand, account controls, and API Docs link; adjust the app tests that build the router or shell
+- [x] 4.6 Add `budget.json` for the seven lazy groups with today's values (none for home) and make `check-bundle-budgets.mjs` read them by pattern, keeping the initial budget and the home default-route rule
+- [x] 4.7 Change the entrypoint lint rule to `src/features/*/index.ts` with the allowlist rule of design Decision 1; allow `@/api/<module>` except `generated/**`, `client.ts`, and tests; reword the `openapi-fetch` message; update `scripts/check-boundaries.mjs` fixtures (the accounts entrypoint passes, a new feature's entrypoint is covered, an own-feature or `@/shared/cards` value import fails, `@/api/admin` is allowed, generated and client imports are refused)
 - [ ] 4.8 Run `pnpm frontend:check` and the release Playwright suite; record that the budget report and the rendered navigation match task 4.2
-- [ ] 4.9 Update the frontend composition text in `docs/architecture.md`; add the test that every entrypoint-allowlisted module is statically reachable from `src/main.ts`
+- [x] 4.9 Update the frontend composition text in `docs/architecture.md`; add the test that every entrypoint-allowlisted module is statically reachable from `src/main.ts`
 - [ ] 4.10 Independent implementation review of slice C; fix and rereview until no material findings remain; commit, merge, and narrow `owned` back to empty through `pnpm change:claim`
 - [ ] 4.11 Hand the owners of `report-engine-coverage` and `add-mechanic-glossary` a pointer naming their tasks that edit `router.ts`, `AppShell.vue`, the boundaries script, or the budget script, to revise against the manifest, `budget.json`, and the allowlist
-- [ ] 4.12 After `add-collection-import` has archived, add a MODIFIED delta for `vue-frontend-application` "Collection Experience" saying the collection entrypoint also holds its feature manifest; rerun strict validation and confirm the requirement checks pass
+- [x] 4.12 After `add-collection-import` has archived, add a MODIFIED delta for `vue-frontend-application` "Collection Experience" saying the collection entrypoint also holds its feature manifest; rerun strict validation and confirm the requirement checks pass
 
 ## 5. Slice D: Stack Check Modules
 

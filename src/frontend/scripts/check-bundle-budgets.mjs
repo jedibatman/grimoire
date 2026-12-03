@@ -3,41 +3,27 @@
 //   initial  the static-import closure of the index.html entry, the lazy
 //            src/features/home/ entry the default `/` route loads, and the
 //            theme-boot.js head script                                     <= 256000 bytes
-//   catalog  the static-import closure of the lazy src/features/catalog/
-//            entries, minus anything already in the initial closure      <= 153600 bytes
-//   accounts the static-import closure of the lazy src/features/accounts/
-//            entries, minus anything already in the initial closure      <=  61440 bytes
-//   admin    the static-import closure of the lazy src/features/admin/
-//            entries, minus anything already in the initial closure      <=  61440 bytes
-//   collection the static-import closure of the lazy src/features/collection/
-//            entries, minus anything already in the initial closure      <=  61440 bytes
-//   decks    the static-import closure of the lazy src/features/decks/
-//            entries, minus anything already in the initial closure      <= 122880 bytes
-//   analytics the static-import closure of the lazy src/features/analytics/
-//            entries, minus anything already in the initial closure      <=  61440 bytes
-//   playtest the static-import closure of the lazy src/features/playtest/
-//            entries, minus anything already in the initial closure      <=  81920 bytes
-//   glossary the static-import closure of the lazy src/features/glossary/
-//            entries, minus anything already in the initial closure      <=  40960 bytes
+//   <group>  for each src/features/<name>/budget.json, the static-import
+//            closure of the lazy src/features/<name>/ entries, minus
+//            anything already in the initial closure                     <= its gzipBytes
 //
-// The session guard and session-status query are statically imported by the router, so they
-// are part of the initial closure and count against the initial budget, not the accounts one.
-// The same holds for the admin route records and the administrator guard; only the admin views
-// and their copy are in the admin group (the session code imports the `@/api` barrel, so the
-// adapters it re-exports, admin and analytics ones included, are initial). The collection route records and
-// slot loaders in src/features/collection/index.ts are initial for the same reason; lint keeps
-// that module free of static value imports, so everything else of the collection is lazy. The deck
-// route records in src/features/decks/index.ts, the analytics ones in
-// src/features/analytics/index.ts, the playtest ones in src/features/playtest/index.ts, and the
-// glossary ones in src/features/glossary/index.ts, are initial in the same way.
-// A chunk shared by two lazy groups (but not initial) counts against both.
+// A budget.json reads `{ "group": "<name>", "gzipBytes": <limit> }`. A feature with its own lazy
+// route group declares one beside its index.ts; the default route's feature (home) has none,
+// because its lazy entry counts as initial.
+//
+// The app layer collects every feature entrypoint (src/features/*/index.ts) statically, and the
+// router statically imports the session guard and session-status query, so all of those are part
+// of the initial closure and count against the initial budget. Lint keeps each entrypoint to type
+// imports, import() loaders, and an allowlist of modules that are already initial, so everything
+// else of a feature is lazy. A chunk shared by two lazy groups (but not initial) counts against
+// both.
 //
 // Every emitted JavaScript file must belong to one of these groups, so a new lazy import
-// cannot escape both budgets unnoticed; add a group and budget when a new route needs one.
+// cannot escape every budget unnoticed; a new lazy feature adds its own budget.json.
 //
 // Sizes are gzip at zlib's default level (what Vite's build report uses) of each emitted
 // JavaScript file, summed. Images and CSS are excluded. Run after `vite build`.
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
@@ -46,32 +32,50 @@ const frontendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const dist = join(frontendRoot, 'dist')
 const manifestPath = join(dist, '.vite', 'manifest.json')
 
-const budgets = {
-  initial: 256_000,
-  catalog: 153_600,
-  accounts: 61_440,
-  admin: 61_440,
-  collection: 61_440,
-  decks: 122_880,
-  analytics: 61_440,
-  playtest: 81_920,
-  glossary: 40_960,
-}
+const featuresRoot = join(frontendRoot, 'src', 'features')
+const initialBudget = 256_000
 const htmlEntry = 'index.html'
-const defaultRouteSourcePrefix = 'src/features/home/'
+const defaultRouteFeature = 'home'
+const defaultRouteSourcePrefix = `src/features/${defaultRouteFeature}/`
 /** The theme head script the Vite theme plugin emits; every page loads it before the entry. */
 const themeBootKey = 'theme-boot.js'
-/** Lazy route groups: each budget name and the source prefix of its lazy entries. */
-const lazyGroups = [
-  ['catalog', 'src/features/catalog/'],
-  ['accounts', 'src/features/accounts/'],
-  ['admin', 'src/features/admin/'],
-  ['collection', 'src/features/collection/'],
-  ['decks', 'src/features/decks/'],
-  ['analytics', 'src/features/analytics/'],
-  ['playtest', 'src/features/playtest/'],
-  ['glossary', 'src/features/glossary/'],
-]
+
+/** Lazy route groups from each feature's budget.json, sorted by feature directory. */
+function readLazyGroups() {
+  const groups = readdirSync(featuresRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && existsSync(join(featuresRoot, entry.name, 'budget.json')))
+    .map((entry) => entry.name)
+    .sort()
+    .map((feature) => {
+      const path = `src/features/${feature}/budget.json`
+      if (feature === defaultRouteFeature) {
+        throw new Error(`${path}: the default route's feature counts as initial and has no group.`)
+      }
+      let budget
+      try {
+        budget = JSON.parse(readFileSync(join(frontendRoot, path), 'utf8'))
+      } catch (error) {
+        throw new Error(`${path} is not JSON: ${error instanceof Error ? error.message : String(error)}`, {
+          cause: error,
+        })
+      }
+      if (
+        typeof budget?.group !== 'string' ||
+        budget.group === '' ||
+        !Number.isSafeInteger(budget.gzipBytes) ||
+        budget.gzipBytes <= 0
+      ) {
+        throw new Error(`${path} must read { "group": "<name>", "gzipBytes": <positive integer> }.`)
+      }
+      return { name: budget.group, prefix: `src/features/${feature}/`, limit: budget.gzipBytes }
+    })
+  const names = groups.map(({ name }) => name)
+  const repeated = names.filter((name, index) => name === 'initial' || names.indexOf(name) !== index)
+  if (repeated.length > 0) {
+    throw new Error(`Budget group names must be unique and not "initial": ${[...new Set(repeated)].join(', ')}`)
+  }
+  return groups
+}
 
 function readManifest() {
   try {
@@ -125,10 +129,9 @@ function gzipBytes(file) {
   return gzipSync(readFileSync(join(dist, file))).length
 }
 
-function measure(name, files) {
+function measure(name, files, limit) {
   const sizes = files.map((file) => ({ file, bytes: gzipBytes(file) }))
   const total = sizes.reduce((sum, { bytes }) => sum + bytes, 0)
-  const limit = budgets[name]
   const verdict = total <= limit ? 'ok' : 'OVER BUDGET'
   console.log(`${name}: ${total} / ${limit} bytes gzip (${verdict})`)
   for (const { file, bytes } of sizes) {
@@ -155,19 +158,19 @@ function main() {
     throw new Error(`The ${htmlEntry} entry emitted no JavaScript.`)
   }
 
-  const groupFiles = lazyGroups.map(([name, prefix]) => {
+  const groupFiles = readLazyGroups().map(({ name, prefix, limit }) => {
     const keys = [...staticClosure(manifest, dynamicEntries(manifest, prefix))].filter(
       (key) => !initialKeys.has(key),
     )
-    return [name, javascriptFiles(manifest, keys)]
+    return { name, limit, files: javascriptFiles(manifest, keys) }
   })
 
   const verdicts = [
-    measure('initial', initialFiles),
-    ...groupFiles.map(([name, files]) => measure(name, files)),
+    measure('initial', initialFiles, initialBudget),
+    ...groupFiles.map(({ name, files, limit }) => measure(name, files, limit)),
   ]
 
-  const attributed = new Set([...initialFiles, ...groupFiles.flatMap(([, files]) => files)])
+  const attributed = new Set([...initialFiles, ...groupFiles.flatMap(({ files }) => files)])
   const unattributed = javascriptFiles(manifest, Object.keys(manifest)).filter(
     (file) => !attributed.has(file),
   )

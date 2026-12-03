@@ -2,15 +2,8 @@ import type { QueryClient } from '@tanstack/vue-query'
 import { nextTick } from 'vue'
 import { createRouter, type RouteLocation, type RouterHistory } from 'vue-router'
 
+import { featureRoutes } from '@/app/features'
 import NotFoundView from '@/app/NotFoundView.vue'
-import { accountRoutes } from '@/features/accounts'
-import { adminRoutes } from '@/features/admin'
-import { analyticsRoutes } from '@/features/analytics'
-import { catalogRoutes } from '@/features/catalog'
-import { collectionRoutes } from '@/features/collection'
-import { deckRoutes } from '@/features/decks'
-import { glossaryRoutes } from '@/features/glossary'
-import { playtestRoutes } from '@/features/playtest'
 import { dropHeldLinkToken, signInRedirect } from '@/shared/returnNavigation'
 import {
   administratorDeniedRedirect,
@@ -33,24 +26,9 @@ function isLinkTokenLocation(location: RouteLocation | undefined): boolean {
 export function createAppRouter(history: RouterHistory, queryClient: QueryClient) {
   const router = createRouter({
     history,
+    // Every feature's routes, from its manifest; the not-found route stays last.
     routes: [
-      {
-        path: '/',
-        name: 'home',
-        component: () => import('@/features/home').then(({ HomeView }) => HomeView),
-        meta: { title: 'Home' },
-      },
-      ...catalogRoutes.map((record) => ({
-        ...record,
-        meta: { ...record.meta, requiresSession: true },
-      })),
-      ...accountRoutes,
-      ...adminRoutes,
-      ...collectionRoutes,
-      ...deckRoutes,
-      ...analyticsRoutes,
-      ...playtestRoutes,
-      ...glossaryRoutes,
+      ...featureRoutes,
       {
         path: '/:pathMatch(.*)*',
         name: 'not-found',

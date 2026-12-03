@@ -10,8 +10,17 @@ const frontendRoot = fileURLToPath(new URL('.', import.meta.url))
 const appTypeScriptConfig = fileURLToPath(new URL('./tsconfig.app.json', import.meta.url))
 const dynamicImportSourceMessage =
   'Dynamic import sources must be ordinary string literals so architecture boundaries remain analyzable.'
-const collectionEntrypointMessage =
-  'The collection, deck, analytics, playtest, and glossary entrypoints are initial JavaScript: use only `import type` and `import()` here, never a static value import or re-export.'
+const entrypointMessage =
+  'Feature entrypoints (src/features/*/index.ts) are initial JavaScript: use only `import type`, `import()` loaders, and static value imports from the allowlist in eslint.config.js, never another static value import or re-export.'
+/**
+ * Modules a feature entrypoint may import by value, because the app already loads them initially.
+ * Widening this list is a reviewed edit: src/app/features.test.ts fails when a listed module is
+ * not statically reachable from src/main.ts.
+ */
+const entrypointValueImports = ['@/api', '@/shared/linkTokenHolder']
+const entrypointValueImportSelector = `ImportDeclaration[importKind!="type"]${entrypointValueImports
+  .map((module) => `:not([source.value="${module}"])`)
+  .join('')}`
 
 export default tseslint.config(
   {
@@ -82,7 +91,7 @@ export default tseslint.config(
           paths: [
             {
               name: 'openapi-fetch',
-              message: 'Call the API through src/api/index.ts, the app-owned adapter.',
+              message: 'Call the API through an app-owned adapter: `@/api` or `@/api/<module>`.',
             },
           ],
         },
@@ -112,16 +121,19 @@ export default tseslint.config(
               message:
                 'Feature modules cannot import another feature; compose features in the app layer.',
             },
+            // Any adapter module is public (`@/api` or `@/api/<module>`); the transport client and
+            // the adapter tests are not.
             {
-              to: { element: { type: 'api' } },
-              disallow: { to: { element: { type: 'api' } } },
-              message: 'Import API adapters through src/api/index.ts.',
+              to: { element: { type: 'api', fileInternalPath: ['client.ts', '**/*.test.ts'] } },
+              disallow: {
+                to: { element: { type: 'api', fileInternalPath: ['client.ts', '**/*.test.ts'] } },
+              },
+              message: 'Import API adapters as `@/api` or `@/api/<module>`; the transport client stays private.',
             },
             {
-              to: { element: { type: 'api', fileInternalPath: 'index.ts' } },
-              allow: {
-                to: { element: { type: 'api', fileInternalPath: 'index.ts' } },
-              },
+              from: { element: { type: 'api' } },
+              to: { element: { type: 'api' } },
+              allow: { to: { element: { type: 'api' } } },
             },
             {
               to: { element: { type: 'generated-api' } },
@@ -139,16 +151,10 @@ export default tseslint.config(
     },
   },
   {
-    // The app router imports this entrypoint statically, so whatever it imports by value would be
-    // initial. Flat config replaces the `src/**` options for this rule, so the dynamic-import
+    // The app layer collects every feature entrypoint statically, so whatever one imports by value
+    // is initial. Flat config replaces the `src/**` options for this rule, so the dynamic-import
     // selector is repeated.
-    files: [
-      'src/features/collection/index.ts',
-      'src/features/decks/index.ts',
-      'src/features/analytics/index.ts',
-      'src/features/playtest/index.ts',
-      'src/features/glossary/index.ts',
-    ],
+    files: ['src/features/*/index.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -157,16 +163,16 @@ export default tseslint.config(
           message: dynamicImportSourceMessage,
         },
         {
-          selector: 'ImportDeclaration[importKind!="type"]',
-          message: collectionEntrypointMessage,
+          selector: entrypointValueImportSelector,
+          message: entrypointMessage,
         },
         {
           selector: 'ExportNamedDeclaration[source]',
-          message: collectionEntrypointMessage,
+          message: entrypointMessage,
         },
         {
           selector: 'ExportAllDeclaration',
-          message: collectionEntrypointMessage,
+          message: entrypointMessage,
         },
       ],
     },
