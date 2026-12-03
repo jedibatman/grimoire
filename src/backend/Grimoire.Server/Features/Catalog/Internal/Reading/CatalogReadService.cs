@@ -31,15 +31,23 @@ namespace Grimoire.Server.Features.Catalog.Internal.Reading;
 /// compares the matching spellings exactly. A keyword filter no stored spelling matches matches
 /// nothing.
 /// </para>
+/// <para>
+/// The keyword-only browse the glossary reads (<see cref="KeywordBrowseAsync"/>) is served from
+/// the service's own <see cref="CatalogKeywordBrowseIndex"/> (speed-up-mechanic-glossary design
+/// Decision 1), which lives as long as the service, a singleton; the list routes stay on SQL.
+/// </para>
 /// </remarks>
 internal sealed class CatalogReadService(
     IDbContextFactory<CatalogDbContext> contextFactory,
     ICatalogReadinessInvalidation readinessInvalidation,
     TimeProvider timeProvider,
-    CatalogKeywordSpellings keywordSpellings) : ICatalogReadService
+    CatalogKeywordSpellings keywordSpellings) : ICatalogReadService, IDisposable
 {
     private const string Game = "mtg";
     private const string Provider = "scryfall";
+
+    /// <summary>The keyword browse index; the warm-up and the tests reach it here.</summary>
+    internal CatalogKeywordBrowseIndex KeywordIndex { get; } = new(contextFactory);
 
     /// <summary>
     /// A read service with its own keyword spelling cache, for test hosts only. It is internal so
@@ -74,7 +82,9 @@ internal sealed class CatalogReadService(
     /// The browse filtered only by <paramref name="keywords"/> (keyword-equality keys from
     /// <see cref="CatalogKeywords.Normalize"/>): its total and its first <paramref name="limit"/>
     /// concepts in browse order, with the list's display-print rules. The caller checks
-    /// readiness first, as the transports do.
+    /// readiness first, as the transports do. It is served from the keyword browse index, built
+    /// for the latest completed import and today's UTC date when none fits, and the whole read,
+    /// a build it waits on included, runs inside the read's failure classification.
     /// </summary>
     public Task<(long Total, IReadOnlyList<CatalogOracleCardSummary> Cards)> KeywordBrowseAsync(
         IReadOnlyList<string> keywords,
@@ -90,7 +100,42 @@ internal sealed class CatalogReadService(
         }
 
         var request = new CatalogSearchRequest(null, 1, [], [], [], [], keywords);
-        return SearchPageAsync(request, Presenter(DisplayLocales.EnglishUnitedStates), 0, limit, cancellationToken);
+        var criteria = Criteria(request);
+        if (criteria is null)
+        {
+            return Task.FromResult<(long, IReadOnlyList<CatalogOracleCardSummary>)>((0, []));
+        }
+
+        var presenter = Presenter(DisplayLocales.EnglishUnitedStates);
+        return ReadAsync<(long, IReadOnlyList<CatalogOracleCardSummary>)>(
+            async context =>
+            {
+                var observed = await CatalogKeywordBrowseIndex.ObserveAsync(context, cancellationToken);
+                var index = await KeywordIndex.GetAsync(observed, presenter.Today, cancellationToken);
+                var (total, ids) = index.Page(request.Keywords, limit);
+                return (total, await SummariesAsync(context, ids, criteria, presenter, cancellationToken));
+            },
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Builds the keyword browse index for the latest completed import and today, unless one
+    /// fits; for the startup warm-up, inside the read's failure classification.
+    /// </summary>
+    internal Task WarmKeywordIndexAsync(CancellationToken cancellationToken)
+    {
+        var today = Presenter(DisplayLocales.EnglishUnitedStates).Today;
+        return ReadAsync(
+            async context => await KeywordIndex.GetAsync(
+                await CatalogKeywordBrowseIndex.ObserveAsync(context, cancellationToken),
+                today,
+                cancellationToken),
+            cancellationToken);
+    }
+
+    public void Dispose()
+    {
+        KeywordIndex.Dispose();
     }
 
     private async Task<(long Total, IReadOnlyList<CatalogOracleCardSummary> Cards)> SearchPageAsync(
@@ -132,30 +177,47 @@ internal sealed class CatalogReadService(
                     .SqlQueryRaw<Guid>(page.Sql, [.. page.Parameters])
                     .ToListAsync(cancellationToken);
 
-                var cards = (await context.OracleCards
-                        .Where(card => ids.Contains(card.Id))
-                        .ToListAsync(cancellationToken))
-                    .ToDictionary(static card => card.Id);
-
-                var candidates = await DisplayCandidatesAsync(context, ids, criteria, cancellationToken);
-                var summaries = ids
-                    .Where(cards.ContainsKey)
-                    .Select(id =>
-                    {
-                        var card = new LoadedOracleCard(cards[id]);
-                        var displayPrint = DisplayPrintProductRule.ChooseDisplayPrint(
-                            candidates[id].ToList(),
-                            LoadedPrint.FactsOf,
-                            card.Row.FeaturedPrintId,
-                            criteria.PrintFiltersActive,
-                            presenter.Today);
-                        return presenter.Summary(card, displayPrint);
-                    })
-                    .ToList();
-
-                return (totalEntries, summaries);
+                return (totalEntries, await SummariesAsync(context, ids, criteria, presenter, cancellationToken));
             },
             cancellationToken);
+    }
+
+    /// <summary>
+    /// The list summaries of <paramref name="ids"/>, in their order, each with its display print;
+    /// an identifier whose card is gone is skipped.
+    /// </summary>
+    private static async Task<IReadOnlyList<CatalogOracleCardSummary>> SummariesAsync(
+        CatalogDbContext context,
+        List<Guid> ids,
+        CatalogSearchCriteria criteria,
+        CatalogPresenter presenter,
+        CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var cards = (await context.OracleCards
+                .Where(card => ids.Contains(card.Id))
+                .ToListAsync(cancellationToken))
+            .ToDictionary(static card => card.Id);
+
+        var candidates = await DisplayCandidatesAsync(context, ids, criteria, cancellationToken);
+        return ids
+            .Where(cards.ContainsKey)
+            .Select(id =>
+            {
+                var card = new LoadedOracleCard(cards[id]);
+                var displayPrint = DisplayPrintProductRule.ChooseDisplayPrint(
+                    candidates[id].ToList(),
+                    LoadedPrint.FactsOf,
+                    card.Row.FeaturedPrintId,
+                    criteria.PrintFiltersActive,
+                    presenter.Today);
+                return presenter.Summary(card, displayPrint);
+            })
+            .ToList();
     }
 
     public Task<CatalogOracleCardDetail?> GetCardAsync(
