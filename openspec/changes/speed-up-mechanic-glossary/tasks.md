@@ -1,4 +1,4 @@
-Status: drafted 2026-12-03. Plan review is recorded in the design's Plan Review Evidence. The Repository Owner approves next. No task below has started.
+Status: drafted 2026-12-03. Plan review closed after four rounds (design, Plan Review Evidence). The Repository Owner approves next. No task below has started.
 
 Rules for every slice:
 - **Branches and claims.** Write sets are in design Decision 9; `write-set.json` holds their union in phase `planned`. One contributor builds the slices in the order A, C, B, D, each on `change/speed-up-mechanic-glossary/<a|c|b|d>` cut from `main`, merging `main` in, never rebasing. The orchestrator widens the claim to each slice's files with `pnpm change:claim` before the slice starts, merges it, and narrows the claim back to nothing.
@@ -8,8 +8,8 @@ Rules for every slice:
 
 ## 1. Plan Approval
 
-- [ ] 1.1 Run `pnpm exec openspec validate speed-up-mechanic-glossary --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming` and `git diff --check`
-- [ ] 1.2 Complete independent plan review until no material feedback remains, recorded in the design's Plan Review Evidence
+- [x] 1.1 Run `pnpm exec openspec validate speed-up-mechanic-glossary --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming` and `git diff --check`
+- [x] 1.2 Complete independent plan review until no material feedback remains, recorded in the design's Plan Review Evidence
 - [ ] 1.3 The Repository Owner approves the plan through the orchestrator. Record the date and the answer to design Open Decision 1
 - [ ] 1.4 The orchestrator lands the plan on `main`, sets `write-set.json` to `building` with slice A's files, and claims it with `pnpm change:claim speed-up-mechanic-glossary`
 

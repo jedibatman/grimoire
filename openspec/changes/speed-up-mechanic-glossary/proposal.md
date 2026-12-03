@@ -22,7 +22,7 @@ Measured on `grimoire-validate` with the full seed, 2 CPUs and 2 GiB per contain
 
 No route, response field, status code, or frontend behavior changes. No schema, shape, or migration changes. No new dependency and no new infrastructure.
 
-**Status: drafted 2026-12-03. Plan review round 1 found material issues, now incorporated (design, Plan Review Evidence). The Repository Owner approves next. No implementation has started.**
+**Status: drafted 2026-12-03. Plan review closed after four rounds, with no material finding left (design, Plan Review Evidence). The Repository Owner approves next. No implementation has started.**
 
 ## Capabilities
 
