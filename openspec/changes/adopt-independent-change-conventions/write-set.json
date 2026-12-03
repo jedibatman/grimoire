@@ -27,7 +27,8 @@
     "src/frontend/src/shared/featureManifest.ts",
     "src/frontend/eslint.config.js",
     "src/frontend/scripts/check-boundaries.mjs",
-    "src/frontend/scripts/check-bundle-budgets.mjs"
+    "src/frontend/scripts/check-bundle-budgets.mjs",
+    "src/frontend/src/features/collection/productEvents.test.ts"
   ],
   "shared": [
     "docs/architecture.md"
