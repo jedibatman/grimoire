@@ -1,7 +1,9 @@
 import type { RouteRecordRaw } from 'vue-router'
 
+import type { FeatureManifest } from '@/shared/featureManifest'
+
 /**
- * Lazy deck routes. The app router imports this module statically, so it is part of the initial
+ * Lazy deck routes. The app layer collects this module statically, so it is part of the initial
  * bundle: it holds only route records with `import()` components, never a static value import or
  * re-export, so every other deck module stays in the lazy `decks` group.
  */
@@ -31,3 +33,9 @@ export const deckRoutes: RouteRecordRaw[] = [
     meta: { title: 'Edit Deck', requiresSession: true },
   },
 ]
+
+/** This feature's routes and primary-navigation entries, collected by `src/app/features.ts`. */
+export const feature: FeatureManifest = {
+  routes: deckRoutes,
+  nav: [{ label: 'Decks', to: { name: 'decks' }, visibility: 'signedIn', order: 40 }],
+}

@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, provide, re
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import type { ApiProblem } from '@/api'
+import { apiDocsNavOrder, featureNav } from '@/app/features'
 import SessionUnavailable from '@/app/SessionUnavailable.vue'
 import ThemeControl from '@/app/ThemeControl.vue'
 import emblem from '@/assets/brand/grimoire-emblem.png'
@@ -47,6 +48,25 @@ const analytics = computed(
 const administrator = computed(
   () => currentSession.value?.ok === true && currentSession.value.data.authenticated && currentSession.value.data.isAdministrator,
 )
+
+// The features' navigation entries this user sees, by order then route name, split around the
+// shell's API Docs link.
+const visibleNav = computed(() =>
+  featureNav.filter((entry) => {
+    switch (entry.visibility) {
+      case 'always':
+        return true
+      case 'signedIn':
+        return signedIn.value
+      case 'analytics':
+        return analytics.value
+      case 'administrator':
+        return administrator.value
+    }
+  }),
+)
+const navBeforeApiDocs = computed(() => visibleNav.value.filter((entry) => entry.order < apiDocsNavOrder))
+const navAfterApiDocs = computed(() => visibleNav.value.filter((entry) => entry.order >= apiDocsNavOrder))
 
 // A route that needs a session, while session status is a problem and no good status was ever
 // shown: the unavailable state replaces the view (the guard lets the navigation through rather
@@ -200,59 +220,21 @@ async function recheck(): Promise<void> {
       </RouterLink>
 
       <nav aria-label="Primary Navigation">
-        <RouterLink :to="{ name: 'home' }">
-          Home
-        </RouterLink>
         <RouterLink
-          v-if="signedIn"
-          :to="{ name: 'catalog' }"
+          v-for="entry in navBeforeApiDocs"
+          :key="entry.to.name"
+          :to="entry.to"
         >
-          Catalog
-        </RouterLink>
-        <RouterLink
-          v-if="signedIn"
-          :to="{ name: 'rules-support' }"
-        >
-          Rules Support
-        </RouterLink>
-        <RouterLink
-          v-if="signedIn"
-          :to="{ name: 'glossary' }"
-        >
-          Glossary
-        </RouterLink>
-        <RouterLink
-          v-if="signedIn"
-          :to="{ name: 'collection' }"
-        >
-          Collection
-        </RouterLink>
-        <RouterLink
-          v-if="signedIn"
-          :to="{ name: 'decks' }"
-        >
-          Decks
-        </RouterLink>
-        <RouterLink
-          v-if="analytics"
-          :to="{ name: 'analytics' }"
-        >
-          Analytics
-        </RouterLink>
-        <!-- Admin sits before API Docs and Settings. -->
-        <RouterLink
-          v-if="administrator"
-          :to="{ name: 'admin' }"
-        >
-          Admin
+          {{ entry.label }}
         </RouterLink>
         <!-- The server hosts the documentation page, so this link leaves the app. -->
         <a href="/api/docs">API Docs</a>
         <RouterLink
-          v-if="signedIn"
-          :to="{ name: 'settings' }"
+          v-for="entry in navAfterApiDocs"
+          :key="entry.to.name"
+          :to="entry.to"
         >
-          Settings
+          {{ entry.label }}
         </RouterLink>
       </nav>
 
