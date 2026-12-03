@@ -9,7 +9,7 @@ export const featureNavVisibilities: readonly FeatureNavVisibility[] = ['always'
 /**
  * One primary-navigation link. The shell renders entries by `order`, then by route name, around
  * its own API Docs link at order 70: lower orders before it, the rest after. Orders are spaced
- * by ten, with room between for a feature's second entry; each route has at most one entry.
+ * by ten, with room between for later entries; each route has at most one entry.
  */
 export interface FeatureNavEntry {
   readonly label: string

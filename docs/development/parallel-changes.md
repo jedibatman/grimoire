@@ -1,6 +1,6 @@
 # Parallel Changes
 
-TL;DR: several OpenSpec changes can be built at once, each on its own `change/<name>/<part>` branch in its own worktree. A change declares the files it will touch in `write-set.json`, claims them on the trunk with `pnpm change:claim`, and stays inside them, which `pnpm check:write-set` proves. `main` is the one trunk. Only one stack command at a time may act on the `grimoire-validate` stack, whichever worktree it runs in; the performance tools do not take that lock, so do not run them beside a validate run.
+TL;DR: several OpenSpec changes can be built at once, each on its own `change/<name>/<part>` branch in its own worktree. A change declares the files it will touch in `write-set.json`, claims them on the trunk with `pnpm change:claim`, and stays inside them, which `pnpm check:write-set` proves. `main` is the one trunk. Only one stack command at a time may act on the `grimoire-validate` stack, whichever worktree it runs in; the performance clients other than the glossary's do not take that lock, so do not run them beside a validate run.
 
 The rules are requirements of the [`openspec-change-governance`](../../openspec/specs/openspec-change-governance/spec.md) capability; this guide is how to follow them.
 
