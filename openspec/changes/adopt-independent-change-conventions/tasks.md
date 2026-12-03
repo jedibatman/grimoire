@@ -33,7 +33,7 @@ Built on `change/adopt-independent-change-conventions/a` in its own worktree, wi
 - [x] 3.3 Rewrite `AppOpenApiDocumentTests` to discover the areas and fail on a path union mismatch, a path matching no or two areas, a wrong tag or broken area rule, duplicate keys, and fewer than nine areas; prove each failure message with a temporary edit, then remove it
 - [x] 3.4 Split `DiagnosticEventRegistryTests` into a partial class: uniqueness in the main file; the catalog operations tests (sub-blocks, administrator actions, ingestion, shape refusal, tokens) in `.Catalog.cs`; the collection, analytics, decks, and playtesting tests in their own files, unchanged
 - [x] 3.5 Run the integration tests and record that the test names and count are unchanged except for the new failure-mode tests
-- [ ] 3.6 Independent implementation review of slice B; fix and rereview until no material findings remain; commit, merge, and narrow `owned` back to empty through `pnpm change:claim`
+- [x] 3.6 Independent implementation review of slice B; fix and rereview until no material findings remain; commit, merge, and narrow `owned` back to empty through `pnpm change:claim`
 - [x] 3.7 Hand the owners of `report-engine-coverage` and `add-mechanic-glossary` a pointer naming their tasks that edit `AppOpenApiDocumentTests.cs` or `DiagnosticEventRegistryTests.cs`, to revise against the area files (not applicable: both changes archived before slice B started, so no owner holds tasks that edit these files)
 
 ## 4. Slice C: Frontend Registration

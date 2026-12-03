@@ -332,3 +332,5 @@ Round 2 removed each of the 21 `expect` lines across the seven feature checks in
 
 Round 2 confirmed each fix and left one wording nit in a failure message. **No material findings remain; the slice B implementation review is closed.**
 
+**After the slice B merge (2026-12-03, task 3.6).** With `main` merged in again (3b004320; what had landed since the claim, the catalog filters e2e fix and two plans with their claims, touches no backend, test, or OpenAPI file), `check:write-set --base main` and `check:openspec` passed; the branch merged into `main` as 923f034d, and `pnpm change:claim` narrowed `owned` back to empty at 999f7952, both unsigned.
+
