@@ -1,4 +1,4 @@
-Status: plan approved 2026-12-03; slices A and B done (design, Implementation Review). Slice C is next.
+Status: plan approved 2026-12-03; slices A, B and C done (design, Implementation Review). Slice D is next.
 
 Rules for every slice:
 - Write sets are in design Decision 10 and `write-set.json` (phase `planned`).
@@ -35,11 +35,11 @@ Rules for every slice:
 
 ## 4. Slice C: Gate Scheduling Trims
 
-- [ ] 4.1 Move the four EF pending-model checks from the `dotnet` lane to the `stack` lane, after `test:scripts` and before the image build; update the source-shape tests that pin the lanes
-- [ ] 4.2 Run `dotnet format --verify-no-changes` and `frontend:check` concurrently in the prefix, each with its own log under `.tmp/validate/`, each kept as its own step with its own time in the summary and the record, failing the prefix if either fails and naming which; the Release build and `release:prepare` stay after both
-- [ ] 4.3 Run three quiet-machine gate runs on four Playwright workers and three on six; keep six only if all three six-worker runs are shorter and none flakes (Decision 12, slice C). Record the choice, and report the slice's median gain on the chosen worker count against three runs on the `main` it merged
-- [ ] 4.4 Update the validation section of `docs/development/development.md` for the prefix and the lanes
-- [ ] 4.5 Independent implementation review until no material findings remain; record it. Commit the slice
+- [x] 4.1 Move the four EF pending-model checks from the `dotnet` lane to the `stack` lane, after `test:scripts` and before the image build; update the source-shape tests that pin the lanes
+- [x] 4.2 Run `dotnet format --verify-no-changes` and `frontend:check` concurrently in the prefix, each with its own log under `.tmp/validate/`, each kept as its own step with its own time in the summary and the record, failing the prefix if either fails and naming which; the Release build and `release:prepare` stay after both
+- [x] 4.3 Run three quiet-machine gate runs on four Playwright workers and three on six; keep six only if all three six-worker runs are shorter and none flakes (Decision 12, slice C). Record the choice, and report the slice's median gain on the chosen worker count against three runs on the `main` it merged
+- [x] 4.4 Update the validation section of `docs/development/development.md` for the prefix and the lanes
+- [x] 4.5 Independent implementation review until no material findings remain; record it. Commit the slice
 
 ## 5. Slice D: Harness Flakes
 

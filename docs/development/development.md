@@ -320,23 +320,24 @@ pnpm stop --profile validate
 pnpm validate
 ```
 
-This is the single local gate, defined by the validation gate requirement in [`delivery-and-operability`](../../openspec/specs/delivery-and-operability/spec.md). It always runs in the `grimoire-validate` project and never touches `grimoire-app`, so your data and a running app stack are safe. It first runs a serial prefix that builds everything the later steps read:
+This is the single local gate, defined by the validation gate requirement in [`delivery-and-operability`](../../openspec/specs/delivery-and-operability/spec.md). It always runs in the `grimoire-validate` project and never touches `grimoire-app`, so your data and a running app stack are safe. It first runs a prefix that builds everything the later steps read:
 
-- `dotnet tool restore`, .NET format, and the Release build with the OpenAPI drift check
-- `pnpm frontend:check` (contract drift, lint, import boundaries, types, unit and component tests, build, and gzip budgets), before the lanes load the machine, because the unit tests wait on short timeouts
+- `dotnet tool restore`
+- .NET format and `pnpm frontend:check` (contract drift, lint, import boundaries, types, unit and component tests, build, and gzip budgets) at the same time, each with its own log, `.tmp/validate/format.log` and `.tmp/validate/frontend-check.log`, and its own time in the summary. Neither reads the other's output. `frontend:check` runs before the lanes load the machine, because its unit tests wait on short timeouts. If either fails, the prefix fails after both finish, naming the failed step and printing the last 60 lines of its log
+- the Release build with the OpenAPI drift check
 - `release:prepare`: the Vite build and `dotnet publish`, staged into `.tmp/release` for the browser tests
 
 Then three lanes run at the same time, each in its own process, each stopping at its first failure:
 
 | Lane | Steps |
 | --- | --- |
-| `dotnet` | unit, architecture, and PostgreSQL integration tests, then the EF Core pending-model check for each context |
+| `dotnet` | unit, architecture, and PostgreSQL integration tests |
 | `frontend` | release-mode Playwright and axe at 390 px and 1440 px against the staged release, on four workers (two when `CI` is set). Each run works in `.tmp/e2e` and starts its own disposable database containers, labelled `grimoire.e2e=true` in Compose projects named `grimoire-e2e-*`. Tests that share a known account or a singleton job take a cross-worker lock (`withLock` in `src/frontend/e2e/support/fixtures.ts`) |
-| `stack` | `pnpm test:scripts`, the image build, then a clean-volume start, `verify`, the restart gates (`stack.mjs restart-gates`), and stop, all in `grimoire-validate` |
+| `stack` | `pnpm test:scripts`, the EF Core pending-model check for each context, the image build, then a clean-volume start, `verify`, the restart gates (`stack.mjs restart-gates`), and stop, all in `grimoire-validate` |
 
 Each lane writes its output to `.tmp/validate/<lane>.log`, and the gate prints a line when each lane starts and finishes. The gate fails if any lane fails. It names the failed lane and prints the last 60 lines of its log, and the full log stays in that file. At the end, the gate prints:
 
-- each assembly's test, failure, and skip counts, and the ten slowest xUnit collections, from the reports in `.tmp/validate/test-results/`;
+- each assembly's test, failure, and skip counts, and how many explicit tests did not run, and the ten slowest xUnit collections, from the reports in `.tmp/validate/test-results/`;
 - a summary of every step's outcome and time.
 
 The gate empties `.tmp/validate/` when it starts, and deletes the Playwright JSON report `.tmp/e2e/results.json` before the lanes, so an earlier run's report is never read as this one's.

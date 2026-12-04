@@ -30,11 +30,11 @@
 //   restart-gates        restart, rate-limit, and reset gates against a started validate stack
 //                        (restart-gates.mjs); it ends with a reset, so it DELETES the
 //                        grimoire-validate volumes and runs the reset guards first
-//   validate             the full gate: a serial prefix (tool restore, format, Release build,
-//                        release publish), then three concurrent lanes, each a
+//   validate             the full gate: a prefix (tool restore, format beside frontend:check,
+//                        Release build, release publish), then three concurrent lanes, each a
 //                        `validate-lane` process logging to .tmp/validate/<lane>.log:
-//                        dotnet (tests, EF checks), frontend (checks, Playwright), and stack
-//                        (script tests, image, clean-volume Compose start/verify/
+//                        dotnet (tests), frontend (Playwright), and stack (script tests,
+//                        EF checks, image, clean-volume Compose start/verify/
 //                        restart-gates/stop in grimoire-validate); prints step times and the
 //                        .NET test report; fails if any lane fails; refuses if the
 //                        grimoire-validate stack is up. It never touches grimoire-app.
@@ -1852,6 +1852,7 @@ function counts(attributes) {
     failed: Number(attributes.failed ?? 0),
     skipped: Number(attributes.skipped ?? 0),
     errors: Number(attributes.errors ?? 0),
+    notRun: Number(attributes['not-run'] ?? 0),
     time: Number(attributes.time ?? 0),
   }
 }
@@ -1880,19 +1881,31 @@ export function summarizeXunitReports(texts) {
   return { assemblies, collections }
 }
 
-function commandStep(command, args) {
-  return { label: `${command} ${args.join(' ')}`, action: () => run(command, args) }
+function commandStep(command, args, { log } = {}) {
+  return { label: `${command} ${args.join(' ')}`, command, args, log, action: () => run(command, args) }
 }
 
-/** The serial prefix: everything the lanes read is built here, once. */
+/**
+ * Steps that share no build output, run at once by concurrentSteps, each in its own process
+ * with its own log, and each recorded as its own step.
+ */
+function concurrently(...steps) {
+  return { label: steps.map((step) => step.label).join(' + '), concurrent: steps }
+}
+
+/** The prefix: everything the lanes read is built here, once. */
 export function validatePrefix() {
   return [
     commandStep('dotnet', ['tool', 'restore']),
-    commandStep('dotnet', ['format', SOLUTION, '--verify-no-changes']),
+    // `dotnet format` reads the backend's sources and writes only its obj folders; frontend:check
+    // reads src/frontend and the committed OpenAPI document. The frontend's unit and component
+    // tests wait on short timeouts, so they run here, before the lanes load the machine; under
+    // the parallel .NET collections they timed out.
+    concurrently(
+      commandStep('dotnet', ['format', SOLUTION, '--verify-no-changes'], { log: 'format.log' }),
+      commandStep('pnpm', ['run', 'frontend:check'], { log: 'frontend-check.log' }),
+    ),
     commandStep('dotnet', ['build', SOLUTION, '-c', 'Release']),
-    // The frontend's unit and component tests wait on short timeouts, so they run here, before
-    // the lanes load the machine; under the parallel .NET collections they timed out.
-    commandStep('pnpm', ['run', 'frontend:check']),
     // Vite build, `dotnet publish`, and staging into .tmp/release. Publishing here, not
     // in the frontend lane, keeps it from rebuilding bin/Release while the dotnet lane reads it.
     commandStep('pnpm', ['--filter', '@grimoire/frontend', 'run', 'release:prepare']),
@@ -1918,6 +1931,15 @@ export function validateLanes() {
         '--results-directory-layout',
         'per-module',
       ]),
+    ],
+    frontend: [
+      // Playwright only: the prefix staged the release from this tree.
+      commandStep('pnpm', ['--filter', '@grimoire/frontend', 'run', 'e2e']),
+    ],
+    stack: [
+      commandStep('pnpm', ['run', 'test:scripts']),
+      // The EF checks read the prefix's Release build; here they stay off the dotnet lane, which
+      // sets the gate's length.
       ...EF_CONTEXTS.map((context) =>
         commandStep('dotnet', [
           'tool',
@@ -1934,13 +1956,6 @@ export function validateLanes() {
           '--no-build',
         ]),
       ),
-    ],
-    frontend: [
-      // Playwright only: the prefix staged the release from this tree.
-      commandStep('pnpm', ['--filter', '@grimoire/frontend', 'run', 'e2e']),
-    ],
-    stack: [
-      commandStep('pnpm', ['run', 'test:scripts']),
       commandStep('docker', ['build', '--file', 'Dockerfile', '--tag', VALIDATE_PROFILE.image, '.']),
       { label: 'compose stack: clean volume, start, verify, restart gates, stop', action: () => stackGate() },
     ],
@@ -2003,6 +2018,48 @@ async function timedStep(results, lane, step, onRecord = () => {}) {
   record('passed')
 }
 
+/**
+ * Runs a concurrently() group: every step at once, each with its output in its own log under the
+ * validate output directory, and records each step. Waits for all of them; rethrows when any
+ * failed, naming each failed step and showing its log's tail. Tests pass `directory`.
+ */
+export async function concurrentSteps(results, lane, group, { directory = validateOutput } = {}) {
+  console.log(`\n==> ${group.concurrent.map((step) => step.label).join(' and ')} run concurrently; logs in ${relative(repositoryRoot, directory)}`)
+  const first = results.length
+  const outcomes = await Promise.all(
+    group.concurrent.map(async (step) => {
+      const log = join(directory, step.log)
+      const outcome = await spawnLogged(step.command, step.args, log)
+      // `group` lets the history count the group's longest step, not their sum, in the prefix.
+      const result = { lane, label: step.label, group: group.label, outcome: outcome.passed ? 'passed' : 'failed', milliseconds: outcome.milliseconds }
+      if (outcome.signal) {
+        result.signal = outcome.signal
+      }
+      // Recorded as it finishes, so an interrupt that comes before the other step ends keeps it.
+      results.push(result)
+      console.log(`<== ${step.label} ${result.outcome} in ${formatDuration(outcome.milliseconds)}; log: ${relative(repositoryRoot, log)}`)
+      return { step, log, outcome, result }
+    }),
+  )
+  // Back in the group's declared order, whichever finished first.
+  results.splice(first, outcomes.length, ...outcomes.map(({ result }) => result))
+  const failed = outcomes.filter(({ outcome }) => !outcome.passed)
+  if (failed.length > 0) {
+    for (const { step, log, outcome } of failed) {
+      console.log(
+        `--- ${step.label} FAILED (${outcome.detail}); last ${FAILED_LANE_TAIL_LINES} lines of ${relative(repositoryRoot, log)} ---\n` +
+          `${logTail(log, FAILED_LANE_TAIL_LINES)}\n--- end of ${relative(repositoryRoot, log)} ---`,
+      )
+    }
+    const error = new Error(`validate failed in ${failed.map(({ step }) => step.label).join(' and ')}`)
+    const signal = failed.find(({ outcome }) => outcome.signal)?.outcome.signal
+    if (signal) {
+      error.signal = signal
+    }
+    throw error
+  }
+}
+
 /** One lane, run by `validate` as its own process with its output in the lane log. */
 export async function validateLane(lane) {
   const steps = validateLanes()[lane]
@@ -2059,48 +2116,71 @@ function logTail(path, lines) {
   }
 }
 
+// The commands spawnLogged has running, so an interrupted gate can stop them (stopLoggedChildren).
+const loggedChildren = new Set()
+
+/** Kills every command spawnLogged still has running. */
+export function stopLoggedChildren() {
+  for (const child of loggedChildren) {
+    child.kill()
+  }
+}
+
 /**
- * Starts one lane process; resolves with its outcome, decided by exit code and signal only, and
- * the signal that ended it when one did. Never rejects. Tests pass `argv` (the child's Node
- * arguments) and `directory`.
+ * Runs one command with its output in `log`, killing it if this process exits first. Resolves with
+ * whether it passed (exit 0, no signal), a detail for a failure, the signal that ended it when one
+ * did, and its time. Throws only if the log cannot be created.
  */
-export function runLane(lane, { argv = [fileURLToPath(import.meta.url), 'validate-lane', lane], directory = validateOutput } = {}) {
-  mkdirSync(directory, { recursive: true })
-  const log = join(directory, `${lane}.log`)
+function spawnLogged(command, args, log) {
+  mkdirSync(dirname(log), { recursive: true })
   const output = openSync(log, 'w')
   const started = Date.now()
-  console.log(`--> lane ${lane} started; log: ${relative(repositoryRoot, log)}`)
-  const child = spawn(process.execPath, argv, {
+  const child = spawn(command, args, {
     cwd: repositoryRoot,
     env: childEnvironment(),
     stdio: ['ignore', output, output],
   })
   closeSync(output)
-  // A lane must not outlive the gate that started it, or it would keep the validate lock held.
+  // A child must not outlive the gate that started it: a lane would keep the validate lock held,
+  // and a prefix step would go on writing build output. A death by signal skips 'exit', so the
+  // interrupt recorder calls stopLoggedChildren.
+  loggedChildren.add(child)
   const stopChild = () => child.kill()
   process.once('exit', stopChild)
-  return new Promise((resolveLane) => {
+  return new Promise((resolveChild) => {
     let settled = false
     const finish = (passed, detail, signal = null) => {
       if (settled) {
         return
       }
       settled = true
+      loggedChildren.delete(child)
       process.off('exit', stopChild)
-      const milliseconds = Date.now() - started
-      if (passed) {
-        console.log(`<-- lane ${lane} passed in ${formatDuration(milliseconds)}`)
-      } else {
-        console.log(
-          `<-- lane ${lane} FAILED (${detail}) in ${formatDuration(milliseconds)}; log: ${relative(repositoryRoot, log)}\n` +
-            `--- last ${FAILED_LANE_TAIL_LINES} lines of the ${lane} log ---\n${logTail(log, FAILED_LANE_TAIL_LINES)}\n--- end of the ${lane} log ---`,
-        )
-      }
-      resolveLane({ lane, passed, milliseconds, log, ...(signal ? { signal } : {}) })
+      resolveChild({ passed, detail, milliseconds: Date.now() - started, ...(signal ? { signal } : {}) })
     }
     child.once('error', (error) => finish(false, error.message))
     child.once('exit', (code, signal) => finish(code === 0 && signal === null, signal ? `signal ${signal}` : `exit ${code}`, signal))
   })
+}
+
+/**
+ * Starts one lane process; resolves with its outcome, decided by exit code and signal only, and
+ * the signal that ended it when one did. Rejects only if its log cannot be created. Tests pass `argv` (the child's Node
+ * arguments) and `directory`.
+ */
+export async function runLane(lane, { argv = [fileURLToPath(import.meta.url), 'validate-lane', lane], directory = validateOutput } = {}) {
+  const log = join(directory, `${lane}.log`)
+  console.log(`--> lane ${lane} started; log: ${relative(repositoryRoot, log)}`)
+  const { passed, detail, milliseconds, signal } = await spawnLogged(process.execPath, argv, log)
+  if (passed) {
+    console.log(`<-- lane ${lane} passed in ${formatDuration(milliseconds)}`)
+  } else {
+    console.log(
+      `<-- lane ${lane} FAILED (${detail}) in ${formatDuration(milliseconds)}; log: ${relative(repositoryRoot, log)}\n` +
+        `--- last ${FAILED_LANE_TAIL_LINES} lines of the ${lane} log ---\n${logTail(log, FAILED_LANE_TAIL_LINES)}\n--- end of the ${lane} log ---`,
+    )
+  }
+  return { lane, passed, milliseconds, log, ...(signal ? { signal } : {}) }
 }
 
 function printSummary(results, lanes, milliseconds) {
@@ -2116,6 +2196,15 @@ function printSummary(results, lanes, milliseconds) {
   console.log(`total wall-clock time: ${formatDuration(milliseconds)}`)
 }
 
+/** One assembly's line of the .NET test report. */
+export function assemblyReportLine(assembly) {
+  return (
+    `${assembly.name}: ${assembly.total} tests, ${assembly.passed} passed, ${assembly.failed} failed, ` +
+    `${assembly.skipped} skipped, ${assembly.errors} errors, ` +
+    `${assembly.notRun > 0 ? `${assembly.notRun} not run (explicit), ` : ''}${formatDuration(assembly.time * 1000)}`
+  )
+}
+
 function printTestReport() {
   const root = join(repositoryRoot, testResultsDirectory)
   if (!existsSync(root)) {
@@ -2128,10 +2217,7 @@ function printTestReport() {
   const { assemblies, collections } = summarizeXunitReports(reports.map((path) => readFileSync(join(root, path), 'utf8')))
   console.log('\n==> .NET test report')
   for (const assembly of assemblies) {
-    console.log(
-      `${assembly.name}: ${assembly.total} tests, ${assembly.passed} passed, ${assembly.failed} failed, ` +
-        `${assembly.skipped} skipped, ${assembly.errors} errors, ${formatDuration(assembly.time * 1000)}`,
-    )
+    console.log(assemblyReportLine(assembly))
   }
   for (const project of missing) {
     console.log(`${project}: no xUnit report (expected ${relative(repositoryRoot, join(root, project))}/**/${XUNIT_REPORT_FILE})`)
@@ -2184,12 +2270,13 @@ export async function validate() {
       const finished = lanes.length > 0 ? results : [...results, ...VALIDATE_LANES.flatMap((lane) => readLaneResults(lane) ?? [])]
       return runRecord(run, { results: finished, lanes, passed: false, interrupted: true, reports, print: console.error })
     },
+    beforeExit: stopLoggedChildren,
   })
   try {
     // Each yield lets a SIGINT or SIGTERM that arrived during a blocking step reach the recorder.
     for (const step of validatePrefix()) {
       await yieldToSignals()
-      await timedStep(results, 'prefix', step)
+      await (step.concurrent ? concurrentSteps(results, 'prefix', step) : timedStep(results, 'prefix', step))
     }
     await yieldToSignals()
 

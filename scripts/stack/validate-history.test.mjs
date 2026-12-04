@@ -40,6 +40,7 @@ import {
   parseHistory,
   parsePlaywrightReport,
   parseXunitReports,
+  prefixSeconds,
   readHistory,
   recordRun,
   regressions,
@@ -643,12 +644,14 @@ describe('an interrupted run', () => {
       const historyFile = join(directory, HISTORY_FILE_NAME)
       const env = { ...process.env, GRIMOIRE_VALIDATE_LOCK_DIR: lockDir, [HISTORY_FILE_VARIABLE]: historyFile }
       delete env.GRIMOIRE_VALIDATE_LOCK_TOKEN
-      const code = `import { acquireValidateLock } from ${JSON.stringify(pathToFileURL(stackScript).href)}
+      const code = `import { writeFileSync } from 'node:fs'
+import { acquireValidateLock } from ${JSON.stringify(pathToFileURL(stackScript).href)}
 import { historyFilePath, installInterruptRecorder, runRecord, startRunTracking } from ${JSON.stringify(pathToFileURL(historyScript).href)}
 // env: {} so a live gate's lock token can never make this re-enter the real lock.
 acquireValidateLock({ env: {}, command: 'validate' })
 const run = startRunTracking()
 installInterruptRecorder({
+  beforeExit: () => writeFileSync(${JSON.stringify(join(directory, 'stopped'))}, ''),
   historyFile: historyFilePath(),
   buildRecord: () => runRecord(run, {
     results: [{ lane: 'prefix', label: 'dotnet tool restore', outcome: 'passed', milliseconds: 5 }],
@@ -669,6 +672,7 @@ process.kill(process.pid, ${JSON.stringify(signal)})`
       assert.equal(records[0].outcome, 'interrupted')
       assert.deepEqual(records[0].steps, [{ lane: 'prefix', label: 'dotnet tool restore', outcome: 'passed', seconds: 0 }])
       assert.ok(existsSync(join(lockDir, 'holder.json')), 'the lock is not released')
+      assert.ok(existsSync(join(directory, 'stopped')), 'the recorder stopped the run\'s children before ending')
     })
   }
 })
@@ -743,6 +747,34 @@ describe('flaky and repeatedly failing tests', () => {
     const [entry] = repeatedFailures(records)
     assert.equal(entry.test, name)
     assert.deepEqual(entry.runs.map((reference) => reference.startedAt), [at(30), at(60)])
+  })
+})
+
+describe('the prefix time', () => {
+  test('adds serial steps and counts only the longest step of each concurrent group', () => {
+    const steps = [
+      { lane: 'prefix', label: 'dotnet tool restore', seconds: 1 },
+      { lane: 'prefix', label: 'dotnet format', group: 'format + check', seconds: 31 },
+      { lane: 'prefix', label: 'pnpm run frontend:check', group: 'format + check', seconds: 26 },
+      { lane: 'prefix', label: 'dotnet build', seconds: 2 },
+      { lane: 'dotnet', label: 'dotnet test', seconds: 500 },
+    ]
+    assert.equal(prefixSeconds(steps), 34)
+    assert.equal(prefixSeconds(steps.filter((step) => !step.group)), 3)
+    assert.equal(prefixSeconds([{ lane: 'dotnet', label: 'dotnet test', seconds: 500 }]), null)
+  })
+
+  test('the record keeps a step\'s group', () => {
+    const record = fixtureRecord({
+      results: [
+        { lane: 'prefix', label: 'dotnet format', group: 'format + check', outcome: 'passed', milliseconds: 31_000 },
+        { lane: 'prefix', label: 'dotnet tool restore', outcome: 'passed', milliseconds: 400 },
+      ],
+    })
+    assert.deepEqual(record.steps, [
+      { lane: 'prefix', label: 'dotnet format', group: 'format + check', outcome: 'passed', seconds: 31 },
+      { lane: 'prefix', label: 'dotnet tool restore', outcome: 'passed', seconds: 0.4 },
+    ])
   })
 })
 
