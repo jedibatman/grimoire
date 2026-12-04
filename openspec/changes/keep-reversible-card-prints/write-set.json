@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     "src/backend/Grimoire.Server/Features/Catalog/Internal/Ingestion/CatalogPrintNormalizer.cs",
     "src/backend/Grimoire.Server/Features/Catalog/Internal/Ingestion/CatalogFinalizePlanner.cs",
