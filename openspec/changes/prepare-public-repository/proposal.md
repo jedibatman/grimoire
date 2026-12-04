@@ -6,7 +6,7 @@ The owner plans to make the GitHub repository `jedibatman/grimoire` public, so i
 - **Decision record 0006.** [Decision record 0006](../../../docs/decisions/0006-local-rule-text-in-the-app.md) lets the app store Comprehensive Rules text in its own database. It says the repository is private and asks to be revisited before the repository becomes public. The owner reaffirmed it on 2026-12-04: going public changes nothing the app stores or shows, and rule text stays out of the repository.
 - **Small items.** No `SECURITY.md` tells a reader how to report a vulnerability privately. The agents' worktree folder `.claude/worktrees/` is ignored only through one machine's `.git/info/exclude`.
 
-**Status: plan review closed 2026-12-04 after two rounds. Next: claim and build.**
+**Status: plan review closed after two rounds and claimed 2026-12-04; built on `change/prepare-public-repository/1`. Next: implementation review, then merge and archive.**
 
 ## What Changes
 

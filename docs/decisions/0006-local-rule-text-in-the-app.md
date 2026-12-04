@@ -4,6 +4,7 @@
 - Current state: Current
 - Date: 2026-12-01
 - Current since: 2026-12-03
+- Reassessed: 2026-12-04, before the repository is made public; the owner reaffirmed the decision.
 - Related: [Versioned Rules And Banlist Provenance Without Verbatim Redistribution](../../openspec/specs/mtg-rules-capabilities/spec.md#requirement-versioned-rules-and-banlist-provenance-without-verbatim-redistribution), [Ruleset Persistence And Rules Ingest Command](../../openspec/specs/mtg-rules-capabilities/spec.md#requirement-ruleset-persistence-and-rules-ingest-command), [Rule-Indexed Behavior Tests And Local Rules Anchor Check](../../openspec/specs/mtg-rules-capabilities/spec.md#requirement-rule-indexed-behavior-tests-and-local-rules-anchor-check), [decision record 0002](0002-rules-provenance-without-verbatim-text.md), [add-mechanic-glossary archive](../../openspec/changes/archive/2026-12-03-add-mechanic-glossary/design.md), [decision record 0005](0005-rules-engine-architecture-direction.md), [analyze-rules-engine-architecture area 13](../../openspec/changes/archive/2026-11-27-analyze-rules-engine-architecture/analysis/target-architecture.md#13-testing-at-scale-and-a-local-rules-reference)
 
 ## Context
@@ -12,7 +13,7 @@ Decision record 0002 keeps the structure of the Magic: The Gathering Comprehensi
 
 The owner wants to study the game's mechanics inside Grimoire: each keyword ability and keyword action with its rule numbers, the official rule text, what the rules engine supports, and example cards from the catalog. Rule numbers alone do not serve that, and switching to another site for every rule breaks the flow.
 
-Grimoire is a personal app. It is not sold, has no advertising, and charges nobody. Its Git repository is private. The owner downloads the rules text by hand in a browser and keeps it in the Git-ignored import directory, as area 13 of the archived rules-engine analysis already describes for the local anchor check. Wizards of the Coast's General Terms bar agents and scripts from reading its sites, so that download stays a manual step.
+Grimoire is a personal app. It is not sold, has no advertising, and charges nobody. The owner is making its Git repository public, and the repository holds no rule text. The owner downloads the rules text by hand in a browser and keeps it in the Git-ignored import directory, as area 13 of the archived rules-engine analysis already describes for the local anchor check. Wizards of the Coast's General Terms bar agents and scripts from reading its sites, so that download stays a manual step.
 
 ## Decision
 
@@ -37,7 +38,8 @@ Grimoire may store the Comprehensive Rules text in its own database and show it 
 - Rulesets ingested before the change, and rulesets fetched by URL, hold no text. The owner ingests the local file to fill it in.
 - Decision record 0005 says any local rules reference holds numbers, structure, and digests under 0002, and that rule text needs a new decision. This record is that decision. Whether the card rules overlay shows rule text is that overlay change's own choice.
 - This record supersedes 0002.
+- Reassessed 2026-12-04, before the repository is made public. The owner reaffirmed the decision: rule text lives only in the app's database and the owner's Git-ignored files, so publishing the repository publishes none of it, and the app's audience and terms do not change.
 
 ## Reassessment Trigger
 
-Revisit this decision before any of these happens: the repository becomes public, the app is opened to the public, or the app is monetized in any way.
+Revisit this decision before either of these happens: the app is opened to the public, or the app is monetized in any way.
