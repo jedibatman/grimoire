@@ -138,7 +138,9 @@ internal static class CatalogFinalizePlanner
     /// The display-key facts of a staged print. These facts are read without
     /// <c>payload</c>, so the special-print rule sees an empty payload: a print is special
     /// when its set type is <c>memorabilia</c> or <c>art_series</c>, its layout is
-    /// <c>art_series</c> or <c>token</c>, or its set name contains "art series".
+    /// <c>art_series</c> or <c>token</c>, or its set name contains "art series". A
+    /// <c>reversible_card</c> print is also special in this pick only, because its payload has
+    /// no top-level Oracle text for the concept to take.
     /// </summary>
     public static PrintOrderFacts Facts(CompactCatalogPrint print, Guid variationRoot)
     {
@@ -146,7 +148,8 @@ internal static class CatalogFinalizePlanner
 
         return new PrintOrderFacts(
             print.Id,
-            SpecialPrintProductRule.IsSpecial(ProviderPayload.Empty, print.Layout, print.SetType, print.SetName),
+            SpecialPrintProductRule.IsSpecial(ProviderPayload.Empty, print.Layout, print.SetType, print.SetName) ||
+                string.Equals(print.Layout, CatalogPrintNormalizer.ReversibleCardLayout, StringComparison.Ordinal),
             print.IsStandardFamilyPrint,
             print.ReleasedAt,
             print.StandardReleaseRootCode,

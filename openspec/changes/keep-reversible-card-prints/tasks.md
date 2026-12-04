@@ -1,4 +1,4 @@
-Status: proposed 2026-12-04; plan review closed after two rounds 2026-12-04; claim pending.
+Status: plan review closed after two rounds and claimed 2026-12-04 (`b9e6a07c`); group 2 built, groups 3 and 4 in progress.
 
 Rules:
 - One contributor builds the change on its own branch after the orchestrator claims `write-set.json`.
@@ -9,17 +9,17 @@ Rules:
 
 - [x] 1.1 Run `pnpm exec openspec validate keep-reversible-card-prints --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
 - [x] 1.2 Independent plan review until no material feedback remains, recorded in the design's Review Record
-- [ ] 1.3 The orchestrator lands the plan on `main`, sets `write-set.json` to `building`, and claims it with `pnpm change:claim keep-reversible-card-prints`
+- [x] 1.3 The orchestrator lands the plan on `main`, sets `write-set.json` to `building`, and claims it with `pnpm change:claim keep-reversible-card-prints`. Landed as `d301dd79`, claimed as `b9e6a07c`
 
 ## 2. Code (Review Tier T1)
 
 - [x] 2.0 Before any code change, run `catalog-seed-refresh --from-file` on the cached `default-cards-20261127100622.jsonl.gz` into a scratch directory and confirm the card file is byte-identical to the committed one (if the gzip bytes differed for a non-content reason, compare the decompressed bytes). Recorded in design Decision 5: byte-identical
-- [ ] 2.1 Add `tests/Fixtures/catalog/reversible-cards/payloads.json`: Overgrown Tomb ECL 350, Estrid, the Masked SLD 1327, and Estrid, the Masked C18 40, unchanged from `default-cards-20261127100622.jsonl.gz`
-- [ ] 2.2 `CatalogPrintNormalizer.cs`: `OracleId(ProviderPayload)` per design Decision 1, used by `MissingRequiredFields` and `Normalize`. Tests in `CatalogPrintStreamingTests.cs`, written first: the fixture's ECL 350 streams into a row with Overgrown Tomb's Oracle ID, Scryfall's name, face names `["Overgrown Tomb"]`, the front face's image, and its search text; faces that disagree, a face without `oracle_id`, a non-object face, an empty `card_faces`, and a non-`reversible_card` layout with face Oracle IDs each count as `missing oracle_id`; a top-level `oracle_id` wins over face values; a reversible row whose top-level `oracle_id` is a number falls back to its faces; a malformed face `oracle_id` fails the stream
-- [ ] 2.3 `CatalogFinalizePlanner.cs`: a `reversible_card` print is special in the featured pick (design Decision 3). Test in `CatalogFinalizePlannerTests.cs`: the fixture's Estrid pair features C18 40 although SLD 1327 sorts first by the display key alone; a concept whose other base print is a Standard-family token features the token (the Mechtitan shape); a concept with only a reversible print features it
-- [ ] 2.4 `CatalogSeedRefreshCommand.cs`: count Oracle IDs through `OracleId`. Test in `CatalogSeedRefreshCommandTests.cs`: a local card file holding the fixture keeps all three rows in the seed, and the manifest counts 3 prints and 2 Oracle IDs
-- [ ] 2.5 PostgreSQL import test in `CatalogImportPostgreSqlTests.cs`: a local snapshot of the fixture stores the three prints with no skips, ECL 350 linked to Overgrown Tomb's Oracle concept, and Estrid's concept featuring C18 40 with its name and payload
-- [ ] 2.6 `staple-coverage.mjs`: `loadUniverse` and `loadDeckCards` skip `reversible_card` prints (design Decision 4), with a test in `staple-coverage.test.mjs`; correct the "as the import does" doc comment in `CatalogSeedReader.cs`
+- [x] 2.1 Add `tests/Fixtures/catalog/reversible-cards/payloads.json`: Overgrown Tomb ECL 350, Estrid, the Masked SLD 1327, and Estrid, the Masked C18 40, unchanged from `default-cards-20261127100622.jsonl.gz`
+- [x] 2.2 `CatalogPrintNormalizer.cs`: `OracleId(ProviderPayload)` per design Decision 1, used by `MissingRequiredFields` and `Normalize`. Tests in `CatalogPrintStreamingTests.cs`, written first: the fixture's ECL 350 streams into a row with Overgrown Tomb's Oracle ID, Scryfall's name, face names `["Overgrown Tomb"]`, the front face's image, and its search text; faces that disagree, a face without `oracle_id`, a non-object face, an empty `card_faces`, and a non-`reversible_card` layout with face Oracle IDs each count as `missing oracle_id`; a top-level `oracle_id` wins over face values; a reversible row whose top-level `oracle_id` is a number falls back to its faces; a malformed face `oracle_id` fails the stream
+- [x] 2.3 `CatalogFinalizePlanner.cs`: a `reversible_card` print is special in the featured pick (design Decision 3). Test in `CatalogFinalizePlannerTests.cs`: the fixture's Estrid pair features C18 40 although SLD 1327 sorts first by the display key alone; a concept whose other base print is a Standard-family token features the token (the Mechtitan shape); a concept with only a reversible print features it
+- [x] 2.4 `CatalogSeedRefreshCommand.cs`: count Oracle IDs through `OracleId`. Test in `CatalogSeedRefreshCommandTests.cs`: a local card file holding the fixture keeps all three rows in the seed, and the manifest counts 3 prints and 2 Oracle IDs
+- [x] 2.5 PostgreSQL import test in `CatalogImportPostgreSqlTests.cs`: a local snapshot of the fixture stores the three prints with no skips, ECL 350 linked to Overgrown Tomb's Oracle concept, and Estrid's concept featuring C18 40 with its name and payload
+- [x] 2.6 `staple-coverage.mjs`: `loadUniverse` and `loadDeckCards` skip `reversible_card` prints (design Decision 4), with a test in `staple-coverage.test.mjs`; correct the "as the import does" doc comment in `CatalogSeedReader.cs`
 - [ ] 2.7 Task-group review; `pnpm check:naming`
 
 ## 3. Seed (Review Tier T1)

@@ -355,6 +355,34 @@ test("deck-reseed re-resolves the decks against a new seed, or refuses a deck sw
   assert.equal(readFileSync(decksPath, "utf8"), before);
 });
 
+test("a reversible print never supplies a card's facts", (t) => {
+  const world = buildWorld(t);
+  const decksPath = join(world.data, "milestone-decks.json");
+  const supportPath = join(world.data, "staple-support.json");
+  const decks = readJson(decksPath);
+  const support = readJson(supportPath);
+
+  // Scryfall's reversible shape: no top-level Oracle ID, type line, or Oracle text, and the
+  // print's name doubled. It comes first in the seed, ahead of each card's ordinary print.
+  const reversible = (card) => ({
+    layout: "reversible_card",
+    name: `${card.name} // ${card.name}`,
+    edhrec_rank: card.edhrec_rank,
+    card_faces: [0, 1].map(() => ({ oracle_id: card.oracle_id, name: card.name, type_line: card.type_line })),
+  });
+  const cards = Object.values(CARD);
+  const next = writeSeed(world.dir, [...[CARD.widget, CARD.warden, CARD.relic].map(reversible), ...cards]);
+  const nextPaths = ["--seed", next.seed, "--manifest", next.manifest, "--data", world.data];
+
+  world.ok(["pin", ...nextPaths]);
+  world.ok(["deck-reseed", ...nextPaths]);
+  const reseeded = readJson(decksPath);
+  assert.deepEqual({ ...reseeded, seedSha256: null }, { ...decks, seedSha256: null });
+  const extract = join(world.dir, "staple-support.json");
+  world.ok(["extract", "--seed", next.seed, "--manifest", next.manifest, "--variant", "V1", "--coverage", world.report, "--out", extract]);
+  assert.deepEqual(readJson(extract).staples, support.staples);
+});
+
 test("the seed reader splits cards across chunk boundaries and inside tricky strings", (t) => {
   // 290 cards of about 2 KB each (260 nonland and 30 lands), so the gzip stream spans many chunks
   // and every card is a staple. Ranks are shuffled across the stream. Every card must come back.

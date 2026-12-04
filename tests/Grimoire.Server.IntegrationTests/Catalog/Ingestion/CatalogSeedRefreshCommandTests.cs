@@ -261,6 +261,20 @@ public sealed class CatalogSeedRefreshCommandTests : IDisposable
         Assert.Equal(6, result.PrintCount);
     }
 
+    [Fact]
+    public async Task ReversiblePrintsAreKeptAndCountedUnderTheirFacesOracleId()
+    {
+        var cards = _scratch.Write("reversible.json", JsonArray(ReversibleCards()));
+        var output = _scratch.Combine("out");
+
+        var result = await Command().RunAsync(new CatalogSeedRefreshArguments(output, cards, false), TestContext.Current.CancellationToken);
+
+        Assert.Equal((3, 2), (result.PrintCount, result.OracleCount));
+        Assert.Equal(
+            new[] { ReversibleIds.OvergrownTombEcl350, ReversibleIds.EstridSld1327, ReversibleIds.EstridC18 }.Order(StringComparer.Ordinal),
+            ReadCards(output).EnumerateArray().Select(static card => card.GetProperty("id").GetString()!).Order(StringComparer.Ordinal));
+    }
+
     [Theory]
     [InlineData("default-cards-20260601.json", "https://data.scryfall.io/default-cards/default-cards-20260601.json")]
     [InlineData("default-cards-x.y.json.gz", "https://data.scryfall.io/default-cards/default-cards-x.y.json")]

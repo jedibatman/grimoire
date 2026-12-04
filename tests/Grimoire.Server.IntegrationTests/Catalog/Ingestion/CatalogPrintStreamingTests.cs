@@ -43,6 +43,84 @@ public sealed class CatalogPrintStreamingTests
     }
 
     [Fact]
+    public async Task AReversiblePrintTakesItsOracleIdFromItsFaces()
+    {
+        var (result, rows) = await StreamAsync(JsonArray(ReversibleCards()), Sets(Set("ecl"), Set("sld", "box"), Set("c18", "commander")));
+
+        Assert.Equal((3, 0), (result.ValidCount, result.SkippedCount));
+        var tomb = Assert.Single(rows, static row => row.Id == Guid.Parse(ReversibleIds.OvergrownTombEcl350));
+        Assert.Equal(Guid.Parse(ReversibleIds.OvergrownTombOracle), tomb.OracleCardId);
+        // Stored as Scryfall gives it: the provider's name, face names without repeats, the
+        // front face's image.
+        Assert.Equal("Overgrown Tomb // Overgrown Tomb", tomb.Name);
+        Assert.Equal(["Overgrown Tomb"], tomb.FaceNames);
+        Assert.Equal(("ECL", "350", "reversible_card"), (tomb.SetCode, tomb.CollectorNumber, tomb.Layout));
+        Assert.Equal(
+            "https://cards.scryfall.io/normal/front/3/0/307fdde3-43f6-4d80-884a-4a85314ab8e4.jpg?1783904369",
+            tomb.ImageUri);
+        Assert.Equal("overgrown tomb // overgrown tomb overgrown tomb", tomb.SearchText);
+        Assert.Equal(
+            [Guid.Parse(ReversibleIds.EstridOracle), Guid.Parse(ReversibleIds.EstridOracle)],
+            rows.Where(row => row.Id != tomb.Id).Select(static row => row.OracleCardId));
+    }
+
+    [Fact]
+    public async Task AReversiblePrintWithoutOneSharedFaceOracleIdIsMissingItsOracleId()
+    {
+        static JsonObject Tomb(Action<JsonObject> change)
+        {
+            var card = ReversibleCards()[0];
+            change(card);
+            return card;
+        }
+
+        static JsonArray Faces(JsonObject card) => card["card_faces"]!.AsArray();
+
+        var cards = JsonArray(
+        [
+            Tomb(static card => Faces(card)[1]!["oracle_id"] = ReversibleIds.EstridOracle),
+            Tomb(static card => Faces(card)[1]!.AsObject().Remove("oracle_id")),
+            Tomb(static card => Faces(card)[1]!["oracle_id"] = ""),
+            Tomb(static card => Faces(card)[1] = "face"),
+            Tomb(static card => card["card_faces"] = new JsonArray()),
+            Tomb(static card => card["layout"] = "transform")
+        ]);
+
+        var (result, rows) = await StreamAsync(cards, Sets());
+
+        Assert.Empty(rows);
+        Assert.Equal("6 missing oracle_id", result.WarningSummary);
+    }
+
+    [Fact]
+    public async Task ATopLevelOracleIdWinsOverFaceValuesAndANonStringOneFallsBackToTheFaces()
+    {
+        var topLevel = ReversibleCards()[0];
+        topLevel["oracle_id"] = OracleX;
+        var numeric = ReversibleCards()[0];
+        numeric["id"] = PrintA;
+        numeric["oracle_id"] = 7;
+
+        var (_, rows) = await StreamAsync(JsonArray([topLevel, numeric]), Sets());
+
+        Assert.Equal([Guid.Parse(OracleX), Guid.Parse(ReversibleIds.OvergrownTombOracle)], rows.Select(static row => row.OracleCardId));
+    }
+
+    [Fact]
+    public async Task AReversiblePrintsMalformedFaceOracleIdFailsTheStream()
+    {
+        var card = ReversibleCards()[0];
+        foreach (var face in card["card_faces"]!.AsArray())
+        {
+            face!["oracle_id"] = "not-a-uuid";
+        }
+
+        var error = await Assert.ThrowsAsync<CatalogSourceFormatException>(() => StreamAsync(JsonArray([card]), Sets()));
+
+        Assert.Equal("Card source element 0 field oracle_id is not a UUID.", error.Message);
+    }
+
+    [Fact]
     public async Task NothingSkippedLeavesNoWarningSummary()
     {
         var (result, _) = await StreamAsync(JsonArray([Card(PrintA, OracleX)]), Sets());
