@@ -1,13 +1,12 @@
 {
   "phase": "building",
-  "owned": [
-    "tests/Grimoire.Server.IntegrationTests/Harness/**",
-    "tests/Grimoire.Server.IntegrationTests/Accounts/AccountsExternalPostgreSqlTestGroup.cs",
-    "tests/Grimoire.Server.IntegrationTests/Accounts/AccountExternalSignInPostgreSqlTests.cs"
-  ],
+  "owned": [],
   "shared": [
-    "tests/Grimoire.Server.IntegrationTests/Persistence/PostgreSqlFixture.cs",
-    "tests/Grimoire.Server.IntegrationTests/Persistence/PersistencePostgreSqlCollection.cs"
+    "scripts/stack/stack.mjs",
+    "scripts/stack/stack.test.mjs",
+    "package.json",
+    "src/frontend/playwright.config.ts",
+    "docs/development/development.md"
   ],
   "exclude": []
 }
