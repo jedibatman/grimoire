@@ -84,8 +84,14 @@ internal sealed class GlossaryReadService(
             return new GlossaryDetailRead.NotFound(model.RulesState);
         }
 
-        var (coverageState, coverage) = await CoverageAsync([mechanic], cancellationToken);
-        var examples = await support.KeywordCardsAsync([.. mechanic.CatalogKeywords], ExampleCardLimit, cancellationToken);
+        // Coverage and the example cards are independent catalog reads, each on its own context,
+        // so the first detail after a start waits for the longer of the two builds, not both
+        // (speed-up-mechanic-glossary design Decision 3). WhenAll observes both failures.
+        var coverageRead = CoverageAsync([mechanic], cancellationToken);
+        var examplesRead = support.KeywordCardsAsync([.. mechanic.CatalogKeywords], ExampleCardLimit, cancellationToken);
+        await Task.WhenAll(coverageRead, examplesRead);
+        var (coverageState, coverage) = await coverageRead;
+        var examples = await examplesRead;
         return new GlossaryDetailRead.Found(new GlossaryDetailResponse(
             GlossaryRepresentations.Detail(mechanic, coverage.GetValueOrDefault(mechanic.Id), GlossaryRepresentations.Examples(examples)),
             new GlossaryDetailMeta(GlossaryRepresentations.Rules(model.RulesState, model.Ruleset), new GlossaryCoverageMeta(coverageState))));

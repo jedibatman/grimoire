@@ -2,9 +2,10 @@ import type { Component } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 
 import type { CatalogListContextSlotProps, CatalogPrintActionSlotProps } from '@/shared/catalogExtensions'
+import type { FeatureManifest } from '@/shared/featureManifest'
 
 /**
- * Lazy collection routes and slot loaders. The app router imports this module statically, so it
+ * Lazy collection routes and slot loaders. The app layer collects this module statically, so it
  * is part of the initial bundle: it holds only route records with `import()` components and loader
  * functions for slot components. Lint rejects any static value import or re-export here, so no
  * other collection module can become initial.
@@ -41,6 +42,12 @@ export const collectionRoutes: RouteRecordRaw[] = [
     meta: { title: 'Edit Card', requiresSession: true },
   },
 ]
+
+/** This feature's routes and primary-navigation entries, collected by `src/app/features.ts`. */
+export const feature: FeatureManifest = {
+  routes: collectionRoutes,
+  nav: [{ label: 'Collection', to: { name: 'collection' }, visibility: 'signedIn', order: 30 }],
+}
 
 /** The list-context slot: add contexts, the opened-set selector, and the manual-entry fallback. */
 export function loadCatalogListContext(): Promise<Component<CatalogListContextSlotProps>> {

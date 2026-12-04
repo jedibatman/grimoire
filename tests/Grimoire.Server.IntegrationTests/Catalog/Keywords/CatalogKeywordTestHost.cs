@@ -49,10 +49,12 @@ internal sealed class CatalogKeywordTestHost : IAsyncDisposable
         DataSource = dataSource;
         Statements = new CatalogReadTestHost.StatementCapture();
         Spellings = new CatalogKeywordSpellings();
+        Clock = new ManualTimeProvider(FixedNow);
+        Contexts = new CapturingContextFactory(dataSource, Statements);
         Service = new CatalogReadService(
-            new CapturingContextFactory(dataSource, Statements),
+            Contexts,
             new CatalogReadTestHost.RecordingInvalidation(),
-            new ManualTimeProvider(FixedNow),
+            Clock,
             Spellings);
     }
 
@@ -61,6 +63,12 @@ internal sealed class CatalogKeywordTestHost : IAsyncDisposable
     public CatalogReadTestHost.StatementCapture Statements { get; }
 
     public CatalogKeywordSpellings Spellings { get; }
+
+    /// <summary>The read service's clock, which the browse-index tests move across UTC midnight.</summary>
+    public ManualTimeProvider Clock { get; }
+
+    /// <summary>The production context options over the web role, with the statement capture.</summary>
+    public IDbContextFactory<CatalogDbContext> Contexts { get; }
 
     public CatalogReadService Service { get; }
 
@@ -96,6 +104,7 @@ internal sealed class CatalogKeywordTestHost : IAsyncDisposable
 
     public ValueTask DisposeAsync()
     {
+        Service.Dispose();
         return DataSource.DisposeAsync();
     }
 

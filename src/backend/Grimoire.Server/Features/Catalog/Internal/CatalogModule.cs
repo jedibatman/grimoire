@@ -1,5 +1,6 @@
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Admin;
+using Grimoire.Server.Features.Catalog.Internal.Composition;
 using Grimoire.Server.Features.Catalog.Internal.DeckSupport;
 using Grimoire.Server.Features.Catalog.Internal.Http;
 using Grimoire.Server.Features.Catalog.Internal.Ingestion;
@@ -99,6 +100,11 @@ internal sealed class CatalogModule : IFeatureModule
 
         // The administrator transports and commands, composed the same way.
         services.AddCatalogAdmin();
+
+        // Each consumer-support area added since registers itself through its own
+        // ICatalogSupportRegistration, found here in ordinal type-name order; the registrations
+        // above stay until a change needs to edit them.
+        services.AddCatalogSupportRegistrations(typeof(CatalogModule).Assembly);
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

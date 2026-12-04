@@ -1,5 +1,7 @@
 import type { RouteRecordRaw } from 'vue-router'
 
+import type { FeatureManifest } from '@/shared/featureManifest'
+
 /**
  * Lazy administrator routes. Both need a session and an administrator: the app router sends an
  * anonymous visitor to sign-in and a signed-in non-administrator to `/` with the denial message,
@@ -19,3 +21,9 @@ export const adminRoutes: RouteRecordRaw[] = [
     meta: { title: 'Refresh Job', requiresSession: true, requiresAdministrator: true },
   },
 ]
+
+/** This feature's routes and primary-navigation entries, collected by `src/app/features.ts`. */
+export const feature: FeatureManifest = {
+  routes: adminRoutes,
+  nav: [{ label: 'Admin', to: { name: 'admin' }, visibility: 'administrator', order: 60 }],
+}

@@ -81,13 +81,18 @@ public sealed class ArchitectureBoundaryTests
     private static readonly string[] CollectionInternalAreas = ["Http", "Import", "Mutation", "Persistence", "Reading", "Rules"];
 
     /// <summary>
-    /// The Catalog internal areas, including the catalog operations areas.
+    /// The named Catalog internal areas, including the catalog operations areas and the
+    /// <c>Composition</c> area that holds the support registration interface. Any area whose name
+    /// ends in <see cref="CatalogSupportAreaSuffix"/> is accepted as well.
     /// </summary>
     private static readonly string[] CatalogInternalAreas =
         [
-            "Admin", "DeckSupport", "Http", "Ingestion", "Jobs", "Persistence", "Pricing", "PlaytestSupport", "Reading", "Rules", "RulesSupport",
-            "Scryfall", "Seed", "Signals", "Summaries", "Symbology"
+            "Admin", "Composition", "DeckSupport", "Http", "Ingestion", "Jobs", "Persistence", "Pricing", "PlaytestSupport", "Reading", "Rules",
+            "RulesSupport", "Scryfall", "Seed", "Signals", "Summaries", "Symbology"
         ];
+
+    /// <summary>The suffix of a Catalog consumer-support area, <c>&lt;Consumer&gt;Support</c>.</summary>
+    private const string CatalogSupportAreaSuffix = "Support";
 
     /// <summary>Ambient clock reads that bypass the injected <see cref="TimeProvider"/>.</summary>
     private static readonly (ReflectionType Type, string Getter)[] AmbientClockGetters =
@@ -406,6 +411,39 @@ public sealed class ArchitectureBoundaryTests
         Assert.False(IsCatalogLayoutPlacement(CatalogInternal, isFeatureModule: false));
         Assert.False(IsCatalogLayoutPlacement($"{CatalogInternal}.Search", isFeatureModule: false));
         Assert.False(IsCatalogLayoutPlacement($"{CatalogInternal}.RulesExtra", isFeatureModule: false));
+
+        // A consumer-support area needs no entry in the named list; only the suffix rule admits it.
+        Assert.True(IsCatalogLayoutPlacement($"{CatalogInternal}.Composition", isFeatureModule: false));
+        Assert.True(IsCatalogLayoutPlacement($"{CatalogInternal}.ImportsSupport", isFeatureModule: false));
+        Assert.True(IsCatalogLayoutPlacement($"{CatalogInternal}.ImportsSupport.Reading", isFeatureModule: false));
+        Assert.False(IsCatalogLayoutPlacement($"{CatalogInternal}.Support", isFeatureModule: false));
+        Assert.False(IsCatalogLayoutPlacement($"{CatalogInternal}.SupportImports", isFeatureModule: false));
+        Assert.False(IsCatalogLayoutPlacement($"{CatalogInternal}.ImportsSupporting", isFeatureModule: false));
+        Assert.False(IsCatalogLayoutPlacement($"{CatalogInternal}Support", isFeatureModule: false));
+    }
+
+    [Fact]
+    public void CatalogSupportRegistrationsLiveInSupportAreas()
+    {
+        var registrationInterface = ServerAssembly.GetType(
+            $"{CatalogInternal}.Composition.ICatalogSupportRegistration",
+            throwOnError: true)!;
+        var registrations = ServerAssembly
+            .GetTypes()
+            .Where(type => type is { IsClass: true, IsAbstract: false } && registrationInterface.IsAssignableFrom(type))
+            .ToArray();
+
+        // None exist yet: existing registrations stay in CatalogModule until a change edits them.
+        Assert.All(registrations, static registration => Assert.True(
+            IsCatalogSupportArea(registration.Namespace),
+            $"{registration.FullName} must live in a Catalog internal area named <Consumer>{CatalogSupportAreaSuffix}."));
+
+        Assert.True(IsCatalogSupportArea($"{CatalogInternal}.ImportsSupport"));
+        Assert.True(IsCatalogSupportArea($"{CatalogInternal}.ImportsSupport.Registration"));
+        Assert.False(IsCatalogSupportArea($"{CatalogInternal}.Composition"));
+        Assert.False(IsCatalogSupportArea($"{CatalogInternal}.Support"));
+        Assert.False(IsCatalogSupportArea(CatalogInternal));
+        Assert.False(IsCatalogSupportArea("Grimoire.Server.Features.Decks.Internal.ImportsSupport"));
     }
 
     [Fact]
@@ -1604,7 +1642,24 @@ public sealed class ArchitectureBoundaryTests
             return isFeatureModule;
         }
 
-        return CatalogInternalAreas.Any(area => IsNamespaceWithin(namespaceName, $"{CatalogInternal}.{area}"));
+        return CatalogInternalAreas.Any(area => IsNamespaceWithin(namespaceName, $"{CatalogInternal}.{area}")) ||
+               IsCatalogSupportArea(namespaceName);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="namespaceName"/> is within a Catalog internal area named
+    /// <c>&lt;Consumer&gt;Support</c>, with a non-empty consumer name.
+    /// </summary>
+    private static bool IsCatalogSupportArea(string? namespaceName)
+    {
+        if (namespaceName is null || !namespaceName.StartsWith($"{CatalogInternal}.", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var area = namespaceName[(CatalogInternal.Length + 1)..].Split('.')[0];
+        return area.Length > CatalogSupportAreaSuffix.Length &&
+               area.EndsWith(CatalogSupportAreaSuffix, StringComparison.Ordinal);
     }
 
     /// <summary>

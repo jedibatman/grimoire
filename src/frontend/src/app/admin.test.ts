@@ -10,6 +10,7 @@ import { forgetAntiforgeryToken } from '@/api'
 
 import { adminConsole, cardData, jobSummary, pricingJob, pricingSection } from './adminFixtures'
 import AppShell from './AppShell.vue'
+import { apiDocsNavOrder, featureNav } from './features'
 import { createAppRouter } from './router'
 
 const sessionUrl = '/app-api/account/session'
@@ -156,18 +157,19 @@ describe('administrator routing', () => {
     await renderApp('/')
     const link = await within(primaryNavigation()).findByRole('link', { name: 'Admin' })
     expect(link.getAttribute('href')).toBe('/admin')
-    // Before API Docs and Settings.
-    expect(within(primaryNavigation()).getAllByRole('link').map((item) => item.textContent?.trim())).toEqual([
-      'Home',
-      'Catalog',
-      'Rules Support',
-      'Glossary',
-      'Collection',
-      'Decks',
-      'Admin',
+    // Every entry an administrator without analytics sees, by order, around the shell's API Docs
+    // link; derived from the manifests so a new feature's entry needs no edit here.
+    const visible = featureNav.filter((entry) => entry.visibility !== 'analytics')
+    const rendered = within(primaryNavigation()).getAllByRole('link').map((item) => item.textContent?.trim())
+    expect(rendered).toEqual([
+      ...visible.filter((entry) => entry.order < apiDocsNavOrder).map((entry) => entry.label),
       'API Docs',
-      'Settings',
+      ...visible.filter((entry) => entry.order >= apiDocsNavOrder).map((entry) => entry.label),
     ])
+    // Home first; Admin before API Docs and Settings.
+    expect(rendered[0]).toBe('Home')
+    expect(rendered.indexOf('Admin')).toBeLessThan(rendered.indexOf('API Docs'))
+    expect(rendered.indexOf('API Docs')).toBeLessThan(rendered.indexOf('Settings'))
     cleanup()
 
     who = 'member'

@@ -1,7 +1,9 @@
 import type { RouteRecordRaw } from 'vue-router'
 
+import type { FeatureManifest } from '@/shared/featureManifest'
+
 /**
- * The lazy playtest route, a sibling of the deck workspace. The app router imports this module
+ * The lazy playtest route, a sibling of the deck workspace. The app layer collects this module
  * statically, so it is part of the initial bundle: it holds only the route record with an
  * `import()` component, never a static value import or re-export, so every other playtest module
  * stays in the lazy `playtest` group. The URL holds only the deck identifier; the session handle
@@ -15,3 +17,9 @@ export const playtestRoutes: RouteRecordRaw[] = [
     meta: { title: 'Playtest', requiresSession: true },
   },
 ]
+
+/** This feature's route, with no primary-navigation entry, collected by `src/app/features.ts`. */
+export const feature: FeatureManifest = {
+  routes: playtestRoutes,
+  nav: [],
+}

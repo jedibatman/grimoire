@@ -1,10 +1,18 @@
 {
   "phase": "building",
   "owned": [
-    "src/backend/Grimoire.Server/Features/Catalog/Internal/RulesSupport/CatalogRulesSupportCards.cs",
-    "tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/CatalogRulesSupportCardsPostgreSqlTests.cs",
-    "tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/RulesSupportRoutePostgreSqlTests.cs"
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/RulesSupport/**",
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/DeckSupport/CatalogDeckCards.cs",
+    "src/backend/Grimoire.GameRules/Compilation/**",
+    "src/backend/Grimoire.GameRules/Snapshots/**",
+    "src/backend/Grimoire.GameRules/Capabilities/**",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/**",
+    "tests/Grimoire.GameRules.Tests/Compilation/**",
+    "tests/Grimoire.GameRules.Tests/Snapshots/**",
+    "tests/Grimoire.GameRules.Tests/Capabilities/**"
   ],
-  "shared": [],
+  "shared": [
+    "Dockerfile"
+  ],
   "exclude": []
 }

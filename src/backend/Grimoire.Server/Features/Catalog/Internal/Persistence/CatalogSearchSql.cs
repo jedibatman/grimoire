@@ -134,6 +134,27 @@ internal static class CatalogSearchSql
         return new CatalogSqlCommand(sql, parameters.Values);
     }
 
+    /// <summary>
+    /// Every browsable concept in browse order with its stored keyword texts, for the keyword
+    /// browse index (speed-up-mechanic-glossary design Decision 1): the page query's base filter
+    /// and browse order, so PostgreSQL still decides the order, collation included. Each keyword
+    /// text is produced by <c>jsonb_array_elements_text</c>, as the keyword filter produces it; a
+    /// JSON <c>null</c> element is a SQL null.
+    /// </summary>
+    /// <param name="today">The current UTC date, as <see cref="Page"/> takes it.</param>
+    public static CatalogSqlCommand KeywordBrowseIndex(DateOnly today)
+    {
+        var parameters = new ParameterSet();
+        var order = new List<string>(BrowseOrder(today, parameters)) { "c.id ASC" };
+        var sql = $"""
+            SELECT c.id AS "Id", ARRAY(SELECT jsonb_array_elements_text(c.payload -> 'keywords')) AS "Keywords"
+            {From}
+            WHERE {BaseWhere}
+            ORDER BY {string.Join(",\n  ", order)}
+            """;
+        return new CatalogSqlCommand(sql, parameters.Values);
+    }
+
     private static string Where(CatalogSearchCriteria criteria, ParameterSet parameters)
     {
         var where = new StringBuilder(BaseWhere);
