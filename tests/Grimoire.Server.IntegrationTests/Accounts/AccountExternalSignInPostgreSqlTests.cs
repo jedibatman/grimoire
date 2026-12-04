@@ -19,7 +19,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts;
 /// composition root against PostgreSQL 16 and an in-process provider: the Upstream OIDC
 /// row of the security table.
 /// </summary>
-[Collection(AccountsPostgreSqlTestGroup.Name)]
+[Collection(AccountsExternalPostgreSqlTestGroup.Name)]
 public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixture) : IDisposable
 {
     private const string Slug = "test";

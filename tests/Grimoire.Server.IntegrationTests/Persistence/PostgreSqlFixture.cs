@@ -11,6 +11,7 @@ using Grimoire.Server.Features.Operations.Internal.Persistence;
 using Grimoire.Server.Features.Playtesting.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.Database;
+using Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -32,6 +33,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     private const string AdminPassword = "postgres-test-password";
     private const string MigratorPassword = "migrator-test-password";
     private const string WebPassword = "web-test-password";
+    private const int ContainerStartAttempts = 3;
 
     private readonly SemaphoreSlim _resetGate = new(1, 1);
 
@@ -44,20 +46,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     // built after a reset, or derived from one, never reuses a backend the reset killed.
     private int _poolGeneration;
     private bool _catalogDataLoaded;
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16.14-alpine")
-        .WithDatabase(AdminDatabase)
-        .WithUsername(AdminUsername)
-        .WithPassword(AdminPassword)
-        // autovacuum=off: an autovacuum worker on the fixture database can appear as a
-        // hidden session and trip the re-stamp's no-other-sessions check.
-        // pg_stat_statements: preloaded so statement capture sees raw Npgsql statements
-        // as well as EF ones. The extension itself lives in the postgres database.
-        .WithCommand(
-            "-c", "allow_system_table_mods=on",
-            "-c", "autovacuum=off",
-            "-c", "shared_preload_libraries=pg_stat_statements")
-        .WithCleanUp(true)
-        .Build();
+    private PostgreSqlContainer _container = BuildContainer();
 
     public string AdminConnectionString => BuildConnectionString(
         DatabaseName,
@@ -81,7 +70,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await _container.StartAsync();
+        await StartContainerAsync();
         await ResetAsync();
     }
 
@@ -89,6 +78,101 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     {
         _resetGate.Dispose();
         await _container.DisposeAsync();
+    }
+
+    private static PostgreSqlContainer BuildContainer() => new PostgreSqlBuilder("postgres:16.14-alpine")
+        .WithDatabase(AdminDatabase)
+        .WithUsername(AdminUsername)
+        .WithPassword(AdminPassword)
+        // autovacuum=off: an autovacuum worker on the fixture database can appear as a
+        // hidden session and trip the re-stamp's no-other-sessions check.
+        // pg_stat_statements: preloaded so statement capture sees raw Npgsql statements
+        // as well as EF ones. The extension itself lives in the postgres database.
+        .WithCommand(
+            "-c", "allow_system_table_mods=on",
+            "-c", "autovacuum=off",
+            "-c", "shared_preload_libraries=pg_stat_statements")
+        .WithCleanUp(true)
+        // Publish the port on 127.0.0.1 only. Docker Desktop publishes on the wildcard address by
+        // default, and a process may still bind 127.0.0.1 on that port and take the fixture's
+        // connections; on 127.0.0.1 that bind fails instead, and a port another process already
+        // holds fails the container's start, which StartContainerAsync retries.
+        .WithCreateParameterModifier(static parameters =>
+        {
+            var portBindings = parameters.HostConfig?.PortBindings
+                ?? throw new InvalidOperationException("The PostgreSQL container has no port bindings to publish on 127.0.0.1.");
+            foreach (var binding in portBindings.Values.SelectMany(static bindings => bindings))
+            {
+                binding.HostIP = "127.0.0.1";
+            }
+        })
+        .Build();
+
+    // Starts the container and checks that PostgreSQL answers on its published port: if another
+    // process answers there ("Received unknown response H for SSLRequest"), or the start fails,
+    // the fixture disposes the container and starts a new one, up to three in all.
+    private async Task StartContainerAsync()
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await _container.StartAsync();
+                await ProbeContainerAsync();
+                return;
+            }
+            catch (Exception exception) when (attempt < ContainerStartAttempts && exception is not OperationCanceledException)
+            {
+                var collection = TestContext.Current.TestCollection?.TestCollectionDisplayName ?? "an unknown collection";
+                var reason = exception.Message.Split('\n', 2)[0].Trim();
+                await ReportRetryAsync(
+                    $"PostgreSqlFixture ({collection}): container attempt {attempt} of {ContainerStartAttempts} failed, starting a new one: {exception.GetType().Name}: {reason}");
+                try
+                {
+                    await _container.DisposeAsync();
+                }
+                catch (Exception disposeException) when (disposeException is not OperationCanceledException)
+                {
+                    await Console.Error.WriteLineAsync($"PostgreSqlFixture: could not dispose the failed container: {disposeException.Message}");
+                }
+
+                _container = BuildContainer();
+            }
+        }
+    }
+
+    // Standard error reaches the console only when the test app runs on its own: `dotnet test`
+    // shows the app's output only when a test fails. So each retry is also appended to
+    // .tmp/validate/fixture-retries.log, which `pnpm validate` clears when it starts.
+    private static async Task ReportRetryAsync(string line)
+    {
+        await Console.Error.WriteLineAsync(line);
+        try
+        {
+            var directory = Path.Combine(IngestionTestSupport.RepositoryRoot(), ".tmp", "validate");
+            Directory.CreateDirectory(directory);
+            await File.AppendAllTextAsync(
+                Path.Combine(directory, "fixture-retries.log"),
+                $"{DateTimeOffset.UtcNow:O} {line}{Environment.NewLine}");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            await Console.Error.WriteLineAsync($"PostgreSqlFixture: could not write fixture-retries.log: {exception.Message}");
+        }
+    }
+
+    private async Task ProbeContainerAsync()
+    {
+        var probe = new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
+        {
+            Pooling = false,
+            Timeout = 5,
+            CommandTimeout = 5,
+        };
+        await using var connection = new NpgsqlConnection(probe.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand("SELECT 1", connection);
+        await command.ExecuteScalarAsync();
     }
 
     /// <summary>Recreates the two roles and an empty fixture database the migration role owns.</summary>

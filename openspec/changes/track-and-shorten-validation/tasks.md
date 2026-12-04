@@ -1,4 +1,4 @@
-Status: plan approved 2026-12-03; slice A done (design, Implementation Review). Slice B is next.
+Status: plan approved 2026-12-03; slices A and B done (design, Implementation Review). Slice C is next.
 
 Rules for every slice:
 - Write sets are in design Decision 10 and `write-set.json` (phase `planned`).
@@ -25,13 +25,13 @@ Rules for every slice:
 
 ## 3. Slice B: The Fixture Guard, Longest-First Collections, And The External Sign-In Split
 
-- [ ] 3.1 After slice A has merged, merge `main`, then run three quiet-machine gates to take the base: per-assembly totals, collection times, and the median wall time (design Decision 10 and Goals)
-- [ ] 3.2 Run the bind loop for both orders of design Decision 8 and record the result. Add the start-and-probe guard to `PostgreSqlFixture` (up to three container starts, each retry written to standard error), and bind the published port to `127.0.0.1` through `WithCreateParameterModifier` only if the forward order reproduced
-- [ ] 3.3 Add `tests/Grimoire.Server.IntegrationTests/Harness/LongestFirstCollectionOrderer.cs`, its assembly attribute in `Harness/AssemblyAttributes.cs`, and `CollectionWeights.cs` covering every integration collection of 10 seconds or more, seeded from gate-shaped runs only (task 3.1's three and this proposal's 13:17 and 14:25 runs), with the split seeded at about 370 and 460 (Decision 6)
-- [ ] 3.4 Add `Accounts/AccountsExternalPostgreSqlTestGroup.cs` and change only the `[Collection]` attribute of `AccountExternalSignInPostgreSqlTests` (Decision 7)
-- [ ] 3.5 Add unit tests for the orderer in `Harness/LongestFirstCollectionOrdererTests.cs`: the key rule for fixture and per-class names; weighted collections first, largest first; unweighted ones after, in ordinal order; the same input order gives the same output
-- [ ] 3.6 Evidence: three quiet-machine gate runs (Decision 12, slice B), each with the base's per-assembly totals plus task 3.5's tests, zero failures, no new skips, and `retries: 0`; record the totals, the lanes, the last three collections to finish, the actual start order, where `operations-postgresql` ran, and any fixture retry. Report the median gain against task 3.1's base median; if it is under 30 seconds, stop for the owner (design Risks)
-- [ ] 3.7 Independent implementation review until no material findings remain; record it. Commit the slice
+- [x] 3.1 After slice A has merged, merge `main`, then run three quiet-machine gates to take the base: per-assembly totals, collection times, and the median wall time (design Decision 10 and Goals)
+- [x] 3.2 Run the bind loop for both orders of design Decision 8 and record the result. Add the start-and-probe guard to `PostgreSqlFixture` (up to three container starts, each retry written to standard error), and bind the published port to `127.0.0.1` through `WithCreateParameterModifier` only if the forward order reproduced
+- [x] 3.3 Add `tests/Grimoire.Server.IntegrationTests/Harness/LongestFirstCollectionOrderer.cs`, its assembly attribute in `Harness/AssemblyAttributes.cs`, and `CollectionWeights.cs` covering every integration collection of 10 seconds or more, seeded from gate-shaped runs only (task 3.1's three and this proposal's 13:17 and 14:25 runs), with the split seeded at about 370 and 460 (Decision 6)
+- [x] 3.4 Add `Accounts/AccountsExternalPostgreSqlTestGroup.cs` and change only the `[Collection]` attribute of `AccountExternalSignInPostgreSqlTests` (Decision 7)
+- [x] 3.5 Add unit tests for the orderer in `Harness/LongestFirstCollectionOrdererTests.cs`: the key rule for fixture and per-class names; weighted collections first, largest first; unweighted ones after, in ordinal order; the same input order gives the same output
+- [x] 3.6 Evidence: three quiet-machine gate runs (Decision 12, slice B), each with the base's per-assembly totals plus task 3.5's tests, zero failures, no new skips, and `retries: 0`; record the totals, the lanes, the last three collections to finish, the actual start order, where `operations-postgresql` ran, and any fixture retry. Report the median gain against task 3.1's base median; if it is under 30 seconds, stop for the owner (design Risks)
+- [x] 3.7 Independent implementation review until no material findings remain; record it. Commit the slice
 
 ## 4. Slice C: Gate Scheduling Trims
 
