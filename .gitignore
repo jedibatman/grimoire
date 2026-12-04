@@ -9,6 +9,8 @@ pnpm-debug.log
 /src/catalog-seed/mtg/*.part
 /.catalog-cache/
 /.tmp/
+# Agent worktrees, one per change branch.
+/.claude/worktrees/
 
 .env
 
