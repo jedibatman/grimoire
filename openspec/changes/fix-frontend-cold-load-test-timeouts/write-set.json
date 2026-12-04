@@ -1,0 +1,32 @@
+{
+  "phase": "planned",
+  "owned": [
+    "src/frontend/src/app/routeViews.ts",
+    "src/frontend/src/app/routeViews.test.ts",
+    "src/frontend/src/app/admin.test.ts",
+    "src/frontend/src/app/analytics.test.ts",
+    "src/frontend/src/app/antiforgeryRotation.test.ts",
+    "src/frontend/src/app/authorizeContinue.test.ts",
+    "src/frontend/src/app/catalog.test.ts",
+    "src/frontend/src/app/collection.test.ts",
+    "src/frontend/src/app/collectionImport.test.ts",
+    "src/frontend/src/app/glossary.test.ts",
+    "src/frontend/src/app/home.test.ts",
+    "src/frontend/src/app/identities.test.ts",
+    "src/frontend/src/app/linkTokens.test.ts",
+    "src/frontend/src/app/rulesSupport.test.ts",
+    "src/frontend/src/app/session.test.ts",
+    "src/frontend/src/app/settings.test.ts",
+    "src/frontend/src/features/accounts/accounts.test.ts",
+    "src/frontend/src/features/admin/adminAnalytics.test.ts",
+    "src/frontend/src/features/analytics/AnalyticsDashboardView.test.ts",
+    "src/frontend/src/features/collection/productEvents.test.ts",
+    "src/frontend/src/features/decks/DeckFormView.test.ts",
+    "src/frontend/src/features/decks/DeckImportPanel.test.ts",
+    "src/frontend/src/features/decks/DeckListView.test.ts",
+    "src/frontend/src/features/decks/DeckWorkspaceView.test.ts",
+    "src/frontend/src/features/playtest/PlaytestView.test.ts"
+  ],
+  "shared": [],
+  "exclude": []
+}
