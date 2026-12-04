@@ -146,6 +146,8 @@ Across the six rounds `main` failed in four (C1 to C3 and D3), every time at Vit
 
 **Gate (task 3.2).** On the branch, with `main` at `5aa8fa34` merged in as `63a781c4` and the top-level loads in place: `pnpm validate` passed in 12 minutes 10 seconds, starting at load about 75. Every prefix step and lane passed: frontend check 24 s, .NET tests 10 minutes 57 seconds (GameRules 1710 passed, Server.IntegrationTests 5049 passed, Server.Tests 445 passed, none failed), browser lane 5 minutes 27 seconds, stack lane 3 minutes 7 seconds. After it, plan review round 3 moved one import in `AnalyticsDashboardView.test.ts`; eslint and that file's 26 tests passed again. `pnpm check:naming` reported no hits, and `pnpm check:write-set` passed.
 
+After the implementation review's fixes (`211d2f0b`) and a merge of `main` at `ea0c9c80` (`981c1f86`, CI and script files only), `pnpm validate` passed again in 22 minutes 57 seconds: frontend check 24 s, .NET tests 22 minutes 4 seconds under other sessions' load (GameRules 1710, Server.IntegrationTests 5049, Server.Tests 445 passed, none failed), browser lane 6 minutes 24 seconds, stack lane 3 minutes 45 seconds. `pnpm check:naming` reported no hits; `pnpm check:write-set` found 29 changed paths, all inside the declared set.
+
 The shell-slot failure did not recur on `main` in these rounds; it failed once in three rounds in `fix-frontend-navigation-test-flakes`'s Evidence. The probe is this change's proof for it: before the change the slots loaded inside tests in seven files, and after it, in none.
 
 ## Plan Review Evidence
