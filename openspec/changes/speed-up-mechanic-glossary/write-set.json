@@ -1,18 +1,11 @@
 {
   "phase": "building",
-  "owned": [
-    "src/backend/Grimoire.Server/Features/Catalog/Internal/RulesSupport/**",
-    "src/backend/Grimoire.Server/Features/Catalog/Internal/DeckSupport/CatalogDeckCards.cs",
-    "src/backend/Grimoire.GameRules/Compilation/**",
-    "src/backend/Grimoire.GameRules/Snapshots/**",
-    "src/backend/Grimoire.GameRules/Capabilities/**",
-    "tests/Grimoire.Server.IntegrationTests/Catalog/RulesSupport/**",
-    "tests/Grimoire.GameRules.Tests/Compilation/**",
-    "tests/Grimoire.GameRules.Tests/Snapshots/**",
-    "tests/Grimoire.GameRules.Tests/Capabilities/**"
-  ],
+  "owned": [],
   "shared": [
-    "Dockerfile"
+    "docs/architecture.md",
+    "docs/development/development.md",
+    "docs/operations/operations.md",
+    "scripts/perf/README.md"
   ],
   "exclude": []
 }
