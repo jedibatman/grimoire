@@ -48,8 +48,14 @@ RUN --mount=type=cache,id=grimoire-nuget,target=/root/.nuget/packages \
 # to the non-root app user ($APP_UID, 1654, provided by the base image).
 FROM mcr.microsoft.com/dotnet/aspnet:11.0.0-alpine3.24 AS runtime
 WORKDIR /app
+# DOTNET_TC_CallCountingDelayMs=0: the runtime normally holds back tiered recompilation while
+# new methods are still being compiled, which at startup is the whole rules support snapshot
+# build, so that build ran on unoptimized code. Without the delay it took 3.9 s instead of
+# 7.4 s (speed-up-mechanic-glossary design Decision 11). Results are unchanged; which methods
+# get optimized, and the profile their optimized code is built from, can differ.
 ENV ASPNETCORE_HTTP_PORTS=8080 \
-    DOTNET_CLI_TELEMETRY_OPTOUT=1
+    DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+    DOTNET_TC_CallCountingDelayMs=0
 COPY --from=publish /out/app ./
 COPY --from=frontend /out/wwwroot ./wwwroot
 # The committed seed bundle that catalog-bootstrap and the seed refresh job read
