@@ -38,7 +38,7 @@ The system SHALL preserve the normalized game, provider, external identifiers, p
 - **THEN** the system exposes its stored game, provider, external identity, and available raw provider metadata without implying that another catalog provider supplied the record
 
 ### Requirement: Full Default-Cards Dataset Selection
-The system SHALL use Scryfall `default_cards` bulk metadata together with Scryfall set metadata for the current live MTG catalog selection. A full selection MUST include every input row that contains a print identifier, Oracle identifier, name, set code, and collector number; `full_default_cards` MUST mean all such valid rows rather than a curated gameplay subset. The system MUST apply a selected replacement atomically, normalize variation roots and featured prints before making it current, and remove provider concepts, prints, and sets absent from the replacement selection.
+The system SHALL use Scryfall `default_cards` bulk metadata together with Scryfall set metadata for the current live MTG catalog selection. A full selection MUST include every input row that contains a print identifier, Oracle identifier, name, set code, and collector number; a row's Oracle identifier is its top-level `oracle_id` when that is a non-empty string, and otherwise, only for a row whose `layout` is `reversible_card`, the `oracle_id` shared by every entry of its `card_faces`, when that array holds at least one entry and every entry is an object whose `oracle_id` is the same non-empty string; `full_default_cards` MUST mean all such valid rows rather than a curated gameplay subset. The system MUST apply a selected replacement atomically, normalize variation roots and featured prints before making it current, and remove provider concepts, prints, and sets absent from the replacement selection.
 
 #### Scenario: A current live snapshot succeeds
 - **WHEN** Scryfall publishes valid `default_cards` and set metadata that differ from the latest completed snapshot import
@@ -67,6 +67,14 @@ The system SHALL use Scryfall `default_cards` bulk metadata together with Scryfa
 #### Scenario: A local card snapshot omits set metadata
 - **WHEN** an operator imports a card snapshot file without supplying a corresponding set snapshot
 - **THEN** the system pairs the supplied cards with the committed set seed and MUST NOT treat that hybrid as card and set metadata fetched together from the current live source
+
+#### Scenario: A reversible print carries its Oracle identifier on its faces
+- **WHEN** a row with layout `reversible_card` has no top-level `oracle_id` and every entry of its `card_faces` carries the same `oracle_id`
+- **THEN** the row is valid and is stored as a print of that Oracle concept, with the provider's name, its face names without repeats, its first face's image, and its whole payload, and seed regeneration keeps it
+
+#### Scenario: A reversible print's faces disagree on their Oracle identifier
+- **WHEN** a row with layout `reversible_card` has no top-level `oracle_id` and its `card_faces` entries carry different `oracle_id` values, or one carries none
+- **THEN** the row lacks its Oracle identifier and is excluded and counted as `missing oracle_id`, as any other row without one
 
 ### Requirement: Readiness-Gated Concept Search And Browse
 The system SHALL expose catalog search and browse only after general catalog readiness is satisfied. An empty query or `*` MUST browse the catalog, while a text query MUST search card names and face names with deterministic exact, contiguous-substring, token-prefix, and bounded typo-tolerant matching that suppresses weak shared-token matches. Results MUST contain at most one row per Oracle concept, use a deterministic representative print, and paginate in deterministic pages of twenty concepts. Search text MUST remain limited to card and face names; rules text and flavor text SHALL NOT be treated as searchable catalog text.
@@ -271,7 +279,7 @@ The system SHALL run every catalog import (a live snapshot, a local snapshot fil
   - re-evaluates the seed no-op and unchanged-source rules against the locked catalog and, when one now applies, replaces nothing: an unchanged-source skip converts the `started` audit to `skipped` with `finished_at` set and its set, Oracle, print, standard-family print, and card counts all 0, `skipped_count` 0, and `warning_summary` null, and a seed no-op deletes its own `started` audit in the same transaction, so no audit remains;
   - upserts the resolved sets;
   - normalizes variation roots, including parents outside this import and cycles, choosing the smallest print identifier, in UUID order, as the root of a cycle;
-  - chooses each Oracle concept's featured print: it builds the concept's variation families, takes each family's base print (its first non-variation print), orders the base prints by the display sort key built from the compact record's sort-key inputs, using the current UTC date from the application clock, and takes the first. A print counts as special in this pick exactly when its set type is `memorabilia` or `art_series`, its layout is `art_series` or `token`, or its set name contains "art series" in any letter case;
+  - chooses each Oracle concept's featured print: it builds the concept's variation families, takes each family's base print (its first non-variation print), orders the base prints by the display sort key built from the compact record's sort-key inputs, using the current UTC date from the application clock, and takes the first. A print counts as special in this pick exactly when its set type is `memorabilia` or `art_series`, its layout is `art_series`, `token`, or `reversible_card`, or its set name contains "art series" in any letter case;
   - takes each Oracle concept's name, face names, search text, and payload from its featured print's staged row;
   - upserts Oracle concepts and then prints as set-based statements;
   - deletes the provider prints, Oracle concepts, and sets absent from the replacement;
@@ -318,6 +326,10 @@ The import SHALL also have the unvalidated cache reuse, the unfinished `started`
 #### Scenario: A token print with Oracle text is special in the featured pick
 - **WHEN** an Oracle concept's base prints include a `token`-layout print with Oracle text that would otherwise sort first by the display sort key
 - **THEN** that print counts as special in the featured pick, and a non-special base print is featured instead
+
+#### Scenario: A reversible print is special in the featured pick
+- **WHEN** an Oracle concept's base prints include a `reversible_card`-layout print that would otherwise sort first by the display sort key, and a non-special print
+- **THEN** that reversible print counts as special in the featured pick, the non-special print is featured, and the Oracle row's name, face names, search text, and payload come from it
 
 #### Scenario: A featured print is chosen from variation families
 - **WHEN** an Oracle concept's prints include a variation whose base print sorts first by the display sort key, and a variation whose parent lies outside the import

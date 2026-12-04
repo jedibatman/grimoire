@@ -165,6 +165,10 @@ function isCommanderCandidate(card) {
   return /can be your commander/i.test(allOracleText(card));
 }
 
+// A reversible print's top-level name joins its face names (usually "X // X"), and it has no
+// top-level type line or Oracle ID; the card's facts come from its other prints.
+const REVERSIBLE_LAYOUT = "reversible_card";
+
 // Loads the Commander-legal, ranked, non-basic universe keyed by Oracle ID (design Decision 6).
 async function loadUniverse(seedPath) {
   const byOracle = new Map();
@@ -172,6 +176,7 @@ async function loadUniverse(seedPath) {
   let disagreements = 0;
   for await (const card of streamCards(seedPath)) {
     prints++;
+    if (card.layout === REVERSIBLE_LAYOUT) continue;
     if (card.legalities?.commander !== "legal") continue;
     if (typeof card.edhrec_rank !== "number") continue;
     if (isBasicLand(card.type_line)) continue;
@@ -762,7 +767,7 @@ const NON_DECK_LAYOUTS = new Set(["token", "double_faced_token", "art_series", "
 async function loadDeckCards(seedPath) {
   const byOracle = new Map();
   for await (const card of streamCards(seedPath)) {
-    if (NON_DECK_LAYOUTS.has(card.layout)) continue;
+    if (NON_DECK_LAYOUTS.has(card.layout) || card.layout === REVERSIBLE_LAYOUT) continue;
     const legality = card.legalities?.commander;
     if (legality !== "legal" && legality !== "banned") continue;
     const oracleId = card.oracle_id ?? card.card_faces?.[0]?.oracle_id;

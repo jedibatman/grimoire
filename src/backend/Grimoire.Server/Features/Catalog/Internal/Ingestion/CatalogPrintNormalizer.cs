@@ -60,24 +60,73 @@ internal sealed record NormalizedCatalogPrint(
 /// </remarks>
 internal static class CatalogPrintNormalizer
 {
-    private static readonly string[] RequiredFields = ["id", "oracle_id", "name", "set", "collector_number"];
+    /// <summary>The layout whose Oracle ID may sit on its faces instead of the card.</summary>
+    public const string ReversibleCardLayout = "reversible_card";
+
+    private const string OracleIdField = "oracle_id";
+
+    private static readonly string[] RequiredFields = ["id", OracleIdField, "name", "set", "collector_number"];
 
     /// <summary>
-    /// The required fields that are absent, not strings, or empty, in their fixed order.
-    /// An empty result means the payload is valid.
+    /// The required fields that are absent, not strings, or empty, in their fixed order; the
+    /// Oracle ID is read through <see cref="OracleId"/>. An empty result means the payload is
+    /// valid.
     /// </summary>
     public static IReadOnlyList<string> MissingRequiredFields(ProviderPayload payload)
     {
         List<string>? missing = null;
         foreach (var field in RequiredFields)
         {
-            if (payload.Get(field) is not { ValueKind: JsonValueKind.String } value || value.ValueEquals(string.Empty))
+            var value = field == OracleIdField ? OracleId(payload) : NonEmptyString(payload.Get(field));
+            if (value is null)
             {
                 (missing ??= []).Add(field);
             }
         }
 
         return missing ?? (IReadOnlyList<string>)[];
+    }
+
+    /// <summary>
+    /// The print's Oracle ID value: its top-level <c>oracle_id</c> when that is a non-empty
+    /// string. Otherwise, only for a <c>reversible_card</c> print, the <c>oracle_id</c> every
+    /// face shares, when <c>card_faces</c> holds at least one face and every face is an object
+    /// whose <c>oracle_id</c> is the same non-empty string. Otherwise <see langword="null"/>.
+    /// The element belongs to the payload's document and is valid only while that document is.
+    /// </summary>
+    public static JsonElement? OracleId(ProviderPayload payload)
+    {
+        if (NonEmptyString(payload.Get(OracleIdField)) is { } topLevel)
+        {
+            return topLevel;
+        }
+
+        if (payload.Get("layout") is not { ValueKind: JsonValueKind.String } layout ||
+            !layout.ValueEquals(ReversibleCardLayout) ||
+            payload.Get("card_faces") is not { ValueKind: JsonValueKind.Array } faces)
+        {
+            return null;
+        }
+
+        JsonElement? shared = null;
+        foreach (var face in faces.EnumerateArray())
+        {
+            if (face.ValueKind != JsonValueKind.Object ||
+                NonEmptyString(new ProviderPayload(face).Get(OracleIdField)) is not { } faceOracleId ||
+                (shared is { } first && !string.Equals(first.GetString(), faceOracleId.GetString(), StringComparison.Ordinal)))
+            {
+                return null;
+            }
+
+            shared ??= faceOracleId;
+        }
+
+        return shared;
+    }
+
+    private static JsonElement? NonEmptyString(JsonElement? value)
+    {
+        return value is { ValueKind: JsonValueKind.String } text && !text.ValueEquals(string.Empty) ? text : null;
     }
 
     /// <summary>The skip reason: <c>"missing "</c> followed by the fields joined by <c>", "</c>.</summary>
@@ -97,7 +146,7 @@ internal static class CatalogPrintNormalizer
 
         var context = new FieldContext(elementIndex);
         var id = context.Uuid(payload.Get("id"), "id")!.Value;
-        var oracleCardId = context.Uuid(payload.Get("oracle_id"), "oracle_id")!.Value;
+        var oracleCardId = context.Uuid(OracleId(payload), OracleIdField)!.Value;
         var name = payload.GetString("name")!;
         var faceNames = FaceNames(payload, context);
         var setCode = CatalogText.Upcase(payload.GetString("set")!);

@@ -117,6 +117,32 @@ public sealed class CatalogImportPostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     [Fact]
+    public async Task ReversiblePrintsImportUnderTheirFacesOracleIdAndAreNotFeaturedOverAnOrdinaryPrint()
+    {
+        await using var database = await CatalogImportDatabase.CreateAsync(fixture, Cancellation);
+        database.WriteSeedBundle(Cards(), SetsBody("ecl", "sld", "c18"));
+        var file = database.WriteImportFile("cards.json", Cards(ReversibleCards()));
+
+        await database.SnapshotAsync(Cancellation, fromFile: file);
+
+        var audit = Assert.Single(await database.AuditsAsync(Cancellation));
+        Assert.Equal(("completed", 3, 0), (audit.Status, audit.PrintCount!.Value, audit.SkippedCount));
+        Assert.Equal(2, await database.ScalarAsync<int>("SELECT count(*)::int FROM public.catalog_oracle_cards", Cancellation));
+        Assert.Null(audit.WarningSummary);
+        Assert.Equal(
+            $"{ReversibleIds.OvergrownTombOracle}|Overgrown Tomb // Overgrown Tomb|{{\"Overgrown Tomb\"}}|reversible_card",
+            await database.ScalarAsync<string>(
+                $"SELECT concat_ws('|', oracle_card_id, name, face_names, layout) FROM public.catalog_prints WHERE id = '{ReversibleIds.OvergrownTombEcl350}'",
+                Cancellation));
+        // Estrid's concept features the ordinary print and takes its name and payload.
+        Assert.Equal(
+            $"{ReversibleIds.EstridC18}|Estrid, the Masked|normal|2",
+            await database.ScalarAsync<string>(
+                $"SELECT concat_ws('|', featured_print_id, name, payload->>'layout', print_count) FROM public.catalog_oracle_cards WHERE id = '{ReversibleIds.EstridOracle}'",
+                Cancellation));
+    }
+
+    [Fact]
     public async Task DuplicatePrintIdsKeepTheLastOccurrenceAndCountOnce()
     {
         await using var database = await CatalogImportDatabase.CreateAsync(fixture, Cancellation);

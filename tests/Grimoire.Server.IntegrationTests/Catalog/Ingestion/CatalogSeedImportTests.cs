@@ -31,6 +31,17 @@ public sealed class CatalogSeedImportTests
         Assert.Equal(0, result.SkippedCount);
         Assert.Null(result.WarningSummary);
         Assert.Equal(sets.Count + plan.OracleCount + plan.PrintCount + 3, lines.Count);
+
+        // Reversible prints are kept under their faces' Oracle ID, and none is featured: each
+        // of their Oracle cards has an ordinary or Standard-family print to feature instead.
+        var prints = lines.Where(static line => line.StartsWith("P\t", StringComparison.Ordinal))
+            .Select(static line => line.Split('\t'))
+            .ToDictionary(static fields => fields[1], static fields => (Oracle: fields[2], Layout: fields[12]), StringComparer.Ordinal);
+        Assert.Equal(
+            (IngestionTestSupport.ReversibleIds.OvergrownTombOracle, "reversible_card"),
+            prints[IngestionTestSupport.ReversibleIds.OvergrownTombEcl350]);
+        Assert.Contains(prints.Values, static print => print.Layout == "reversible_card" && print.Oracle == IngestionTestSupport.ReversibleIds.EstridOracle);
+        Assert.DoesNotContain(plan.Oracles, oracle => prints[oracle.FeaturedPrintId.ToString()].Layout == "reversible_card");
     }
 
     /// <summary>
