@@ -29,10 +29,10 @@ Rules:
 - [x] 3.3 Update the set literals in `CatalogSourcePreparerTests.cs` and `CatalogSetResolverTests.cs`; add to `CatalogSeedImportTests.cs` a check that the committed seed holds ECL 350 under Overgrown Tomb's Oracle ID and that no featured print is `reversible_card`
 - [x] 3.4 Regenerate the rules support manifest (`GRIMOIRE_SUPPORT_MANIFEST_WRITE=1`, `SupportManifestTests`); confirm the summary shows no changed rows and the diff touches only the header
 - [x] 3.5 Rules coverage Seed Refresh (`scripts/rules-coverage/README.md`): `pin`, `deck-reseed`, `pin`, a fresh coverage report in `grimoire-validate`, `extract`, `deck-support`, `pin --coverage` with the descriptive fields, `rank`, `deck`, `check`. Confirm the staple ranking and deck milestones are unchanged apart from the input digests they record, and the capability version is unchanged
-- [ ] 3.6 Task-group review; `pnpm check:naming`
+- [x] 3.6 Task-group review; `pnpm check:naming`. No material findings; two minor taken (design Review Record)
 
 ## 4. Acceptance
 
-- [ ] 4.1 `pnpm validate`, `pnpm check:naming`, `pnpm check:write-set --change keep-reversible-card-prints`, and `pnpm exec openspec validate keep-reversible-card-prints --strict` pass; record them in the design
-- [ ] 4.2 Independent implementation review until no material findings remain, recorded in the design
+- [x] 4.1 `pnpm validate`, `pnpm check:naming`, `pnpm check:write-set --change keep-reversible-card-prints`, and `pnpm exec openspec validate keep-reversible-card-prints --strict` pass; record them in the design
+- [x] 4.2 Independent implementation review until no material findings remain, recorded in the design. One round, no material findings
 - [ ] 4.3 After the orchestrator merges into `main`, archive with spec sync
