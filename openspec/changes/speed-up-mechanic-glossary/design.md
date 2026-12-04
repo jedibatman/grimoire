@@ -526,6 +526,25 @@ After the slice's `pnpm validate` passed on every lane, the setup was redone on 
 - **`web` memory (`docker stats`):** 359 MB after the first readiness, 382 MB after `first-list` and 389 MB after `first-detail`, against slice B's 369, 371 and 377 MB: 9 MB lower at readiness and 11–12 MB higher after the first reads, possibly from more methods getting optimized code; the cause was not isolated.
 - **Validation:** `pnpm validate` passed on every lane in 11m58s, 25% over its 7-run baseline. The host's 5- and 15-minute load averages were 46 and 38 right after it. The compose stack step, which runs the image, was 54% slower, but the .NET test collections, which never run it, were slower too (18 of them, accounts-postgresql +35% by the most time), the browser tests were 35% slower, and validate's history records a peak load of 158 during the run, so the slowdown is load, not the setting.
 
+### Slice D Final Run (2026-12-04)
+
+After slices A, C, B and P merged, slice D was cut from `main` (`0c4b26aa`, whose tree holds every slice), the setup was redone on a `grimoire-validate` image built from it, and the glossary perf client ran every workload under the limits (`.tmp/perf/glossary/slice-d.json`). The 1-minute load was 4.97 at the start, after a 240 s wait, and 4.78–5.00 at each restart round. The 2026-11-06 edition gave 266 mechanics. Errors were 0 everywhere.
+
+| Workload | Budget | Baseline (slice A) | Final (p95 per repetition, or each round) | Verdict |
+| --- | --- | --- | --- | --- |
+| `list` | 50 ms | 7.2 · 6.0 · 7.2 | 6.7 · 6.0 · 6.5 | Pass |
+| `search` | 50 ms | 4.8 · 4.5 · 7.0 | 4.9 · 4.4 · 4.6 | Pass |
+| `detail-repeat` | 150 ms | 2,242 · 2,278 · 2,273 | 17.2 · 16.7 · 15.7 | Pass |
+| `detail-spread` | 150 ms | 2,315 · 2,235 · 2,278 | 8.1 · 9.7 · 10.8 | Pass |
+| `detail-no-examples` | not gated | 2.9 · 2.8 · 2.5 | 4.4 · 3.5 · 3.5 | Recorded |
+| `first-list` | 5,000 ms | 7,023 · 7,466 · 6,986 | 3,558 · 3,536 · 3,632 | Pass |
+| `first-detail` | 5,000 ms | 9,938 · 9,821 · 9,974 | 3,661 · 3,644 · 3,634 | Pass |
+
+- **Every budget is met.** Warm detail went from about 2.3 s to 8–17 ms, and the first list and detail after a restart from 7.0–7.5 s and 9.8–10.0 s to about 3.6 s.
+- **Snapshot builds (`1510`):** 4,250–4,320 ms across the six restarts, each with `cardCount` 33,383. The build during setup, at a load near 40, took 42,386 ms and is left out.
+- **`web` memory (`docker stats`):** 365 MB after the first readiness, 382 MB after `first-list` and 377 MB after `first-detail`, against the baseline's 356 MB after readiness and 376 MB after the last round.
+- **Validation:** this slice changes only documents, so it ran the docs checks (`check:openspec`, `check:docs`, `check:naming`, `git diff --check`), as the orchestrator directed; the code it measures passed `pnpm validate` in slice P.
+
 ## Plan Review Evidence
 
 ### Round 1 (2026-12-03)
@@ -719,3 +738,21 @@ It confirmed:
 **Minor findings, fixed:** the gate run's build overhead is no longer put down to the index warm-up; the precompiled-image rows and the tracing comparison name every measured run; which runs discard the warm-up build; the combined digest's formula; the trace table lists frames as measured, says why rows overlap and why the SQL read cannot be separated, and the analyzer output is kept beside the traces; the validate load figures and which steps slowed; the source of the `docker inspect` claim; who narrows the claim; the tasks status line.
 
 A recheck confirmed all ten fixes and found four wording points, fixed: `detail-no-examples` had two higher repetitions, not one; which .NET test collections slowed, and the peak load of 158 in validate's history; readiness memory 9 MB lower, not 10; and this record's own wording. The final `check:openspec`, `check:docs`, `check:naming` and `git diff --check` passed on the committed text, and `check:write-set` ran after the commit. No further material feedback remains.
+
+### Slice D: Final Run And Documentation (2026-12-04)
+
+An independent reviewer read slice D's changes to `docs/architecture.md`, `docs/development/development.md`, `docs/operations/operations.md` and `scripts/perf/README.md` against the merged code (the keyword browse index, the read service, the browse SQL, the startup warm-up, the snapshot reader, the glossary read service, the `Dockerfile` and the perf client), checked the Final Run section and the README's last result against the raw report and the baseline, and checked the whole change for archive: every task, the spec deltas against the main specs, the tests behind each new scenario, and the review record of each slice.
+
+It found no material issue. It confirmed that every documented behavior matches the code, that task 6.2's list is covered, that every number matches the raw report, and that the spec deltas sync without overwriting other changes.
+
+**Minor findings, fixed:**
+- the operations guide says the index warm-up starts even when the manifest is unavailable;
+- the README compares the restart builds with the baseline's restart builds only (7,241–7,855 ms);
+- the rerun note says which `snapshotBuilds` entries count;
+- warm detail is 8–17 ms;
+- the development guide's 4 seconds is the image's;
+- the architecture guide's read order;
+- the status lines of `tasks.md` and `proposal.md`;
+- the "Catalog Read Feature" delta says a shared build continues until the host stops, not on the host's stopping token, because the index's stop comes through the warm-up's `StopAsync`.
+
+No further material feedback remains. Slice D changes only documents, so it ran `check:openspec`, `check:docs`, `check:naming` and `git diff --check`, as the orchestrator directed.

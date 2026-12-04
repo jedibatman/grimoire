@@ -1,4 +1,4 @@
-Status: approved 2026-12-03. Plan review closed after four rounds (design, Plan Review Evidence), and the Repository Owner approved the plan the same day. Slices A and C are merged; slice C stopped at its 4,000 ms build-time check, and the owner chose "Slice B, then profile" (design Open Decision 3). Slice B is built, with its warm detail budgets met (design, Evidence). Slice P, which profiles and cuts the snapshot build, is built with one runtime setting in the image, has passed its gate run and implementation review, and awaits the orchestrator's merge (task 5.6, design Decision 11).
+Status: approved 2026-12-03. Plan review closed after four rounds (design, Plan Review Evidence), and the Repository Owner approved the plan the same day. Slices A and C are merged; slice C stopped at its 4,000 ms build-time check, and the owner chose "Slice B, then profile" (design Open Decision 3). Slices B and P are merged: B met its warm detail budgets, and P cut the snapshot build with one runtime setting in the image (design, Evidence and Decision 11). Slice D's final run met every budget, and slice D is reviewed and awaits its merge and the archive (task 6.4).
 
 Rules for every slice:
 - **Branches and claims.** Write sets are in design Decision 9; `write-set.json` holds their union in phase `planned`. One contributor builds the slices in the order A, C, B, P, D, each on `change/speed-up-mechanic-glossary/<a|c|b|p|d>` cut from `main`, merging `main` in, never rebasing. The orchestrator widens the claim to each slice's files with `pnpm change:claim` before the slice starts, merges it, and narrows the claim back to nothing.
@@ -79,10 +79,10 @@ Rules for every slice:
 
 ## 6. Slice D: Evidence And Documentation
 
-- [ ] 6.1 After slices A, C, B and P have merged, merge `main`, redo the setup, and run the glossary perf client under the limits. Record every workload, the `1510` times, and `web` memory in the design's Evidence section and the perf README. A miss stops for the owner
-- [ ] 6.2 Update the documentation:
+- [x] 6.1 After slices A, C, B and P have merged, merge `main`, redo the setup, and run the glossary perf client under the limits. Record every workload, the `1510` times, and `web` memory in the design's Evidence section and the perf README. A miss stops for the owner. Every budget passed (2026-12-04)
+- [x] 6.2 Update the documentation:
   - `docs/architecture.md`: the format snapshot paragraph (one-pass read), the Glossary Routes' Catalog edge (the index, concurrent detail), and one clause in the `Dockerfile` bullet on the runtime image's `DOTNET_TC_CallCountingDelayMs=0`;
   - `docs/development/development.md`: the format snapshot startup note and its build time;
   - `docs/operations/operations.md`: the startup build, now covering the index, and its switch; the image's `DOTNET_TC_CallCountingDelayMs=0` and why, and to rerun the glossary perf client's `first-list` workload after any bump of the `aspnet` runtime image or the SDK, expecting a `1510` build of about 4 s; and the glossary's "Slow first read" bullet, including the first detail of each new UTC day
-- [ ] 6.3 Independent implementation and evidence review of the whole change until no material findings remain, recorded in the design. Commit the slice
+- [x] 6.3 Independent implementation and evidence review of the whole change until no material findings remain, recorded in the design. Commit the slice
 - [ ] 6.4 Report ready to merge, with archive steps. The orchestrator merges and archives on `main`, with spec sync
