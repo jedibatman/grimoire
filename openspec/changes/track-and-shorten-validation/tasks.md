@@ -1,4 +1,4 @@
-Status: plan approved 2026-12-03; slices A, B and C done (design, Implementation Review). Slice D is next.
+Status: plan approved 2026-12-03; slices A to D done (design, Implementation Review). Slice E is built and waits on its CI runs (tasks 6.5 to 6.7).
 
 Rules for every slice:
 - Write sets are in design Decision 10 and `write-set.json` (phase `planned`).
@@ -43,9 +43,9 @@ Rules for every slice:
 
 ## 5. Slice D: Harness Flakes
 
-- [ ] 5.1 Diagnose the `accessibility-matrix.e2e.ts:904` teardown timeout from its failing log or the history. Fix it if the cause is the lock helper or teardown; otherwise record the diagnosis and hand it off
-- [ ] 5.2 For `JobRecoveryPostgreSqlTests` cases 19 and 20, `JobLifecyclePostgreSqlTests` case 17, and `decks-journeys.e2e.ts:228`: record each failure's message and load from the history's failed-test entries and the orchestrator's logs. Lower `operations-postgresql`'s weight if its flakes rose in slice B's runs, and hand each test-body fix to its feature's next change with the diagnosis
-- [ ] 5.3 Independent implementation review until no material findings remain; record it. Commit the slice
+- [x] 5.1 Diagnose the `accessibility-matrix.e2e.ts:904` teardown timeout from its failing log or the history. Fix it if the cause is the lock helper or teardown; otherwise record the diagnosis and hand it off
+- [x] 5.2 For `JobRecoveryPostgreSqlTests` cases 19 and 20, `JobLifecyclePostgreSqlTests` case 17, and `decks-journeys.e2e.ts:228`: record each failure's message and load from the history's failed-test entries and the orchestrator's logs. Lower `operations-postgresql`'s weight if its flakes rose in slice B's runs, and hand each test-body fix to its feature's next change with the diagnosis
+- [x] 5.3 Independent implementation review until no material findings remain; record it. Commit the slice
 
 ## 6. Slice E: CI Sized For Its Runners
 
