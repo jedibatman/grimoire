@@ -19,5 +19,5 @@ Rules:
 ## 3. Evidence And Review
 
 - [ ] 3.1 `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass; record them in the design
-- [ ] 3.2 Independent implementation review until no material findings remain, recorded in the design. Commit, and hand the branch to the orchestrator to merge
+- [x] 3.2 Independent implementation review until no material findings remain, recorded in the design. Commit, and hand the branch to the orchestrator to merge
 - [ ] 3.3 After the merge and the owner-approved upload, Dependabot's open list on `main` shows only the Decision 5 alerts: 51 and 54 (`minimatch`) and a new `glob` alert for GHSA-qxr8-q827-836c, which replaces 52 and is expected, not a regression; then archive with spec sync

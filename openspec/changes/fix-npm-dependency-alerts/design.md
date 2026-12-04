@@ -81,6 +81,9 @@ Build on `change/fix-npm-dependency-alerts/1`, cut from `main` at `46a66c0e`, 20
 Gate runs on the build, 2026-12-04, with other repositories' jobs loading the machine:
 - Run 1 (load 56): stopped in the frontend unit tests on `rulesSupport.test.ts` "shows a Rules Support link after Catalog", the flake that also fails on unmodified `main` (Risks).
 - Run 2 (load 21): every lane passed but one test. Frontend check (lint, types, 1,419 unit tests, build, bundle budgets), release Playwright, script tests, EF model checks, image build, and the clean-volume stack start, verify, and restart gates passed; `Grimoire.Server.Tests` 445 and `Grimoire.GameRules.Tests` 1,710 passed. `Grimoire.Server.IntegrationTests` passed 5,040 and failed `JobLifecyclePostgreSqlTests.Case15StuckSignalRowIsRescuedSoTheNextDailySignalRuns`, a known minute-boundary flake this change cannot reach (no .NET input changed); it passed when rerun alone.
+- Run 3 (load 24, on the merge of `main` at `03784d77`, which added only OpenSpec archive files): stopped again in the frontend unit tests on the same `rulesSupport.test.ts` flake.
+
+Every lane has passed on this code, but no single run has passed end to end: two pre-existing, load-sensitive flakes (one frontend, one .NET) have each stopped a run. Task 3.1 stays open until one run passes, on a quieter machine or after those flakes are fixed.
 
 ## Review Record
 
