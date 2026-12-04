@@ -14,7 +14,7 @@ Measured on `grimoire-validate` with the full seed, 2 CPUs and 2 GiB per contain
 - **Detail reads coverage and examples at the same time.** Today they run one after the other.
 - **One-pass snapshot read.** The snapshot build stops running a separate legality query (2.2 s) and then re-reading payloads by identifier (3.3 s). It reads every card once, in identifier-ordered batches, and drops cards that are legal nowhere using the rule the snapshot already uses for its counts. Expected build time was about 3.5 s instead of 7.5 s; slice C measured 7.3 s, because the build's .NET work dominates, which slice P now profiles and cuts (design Decision 11).
 - **Startup warm-up.** `web` also builds the keyword browse index in the background at startup. The existing `Catalog:RulesSupport:BuildAtStartup` setting turns this off, as it does for the snapshot, and stopping `web` cancels and awaits any index build.
-- **A profiled cut of the snapshot build's .NET share** (added 2026-12-03, design Decision 11). Slice C showed the build's .NET work, not its SQL, takes about 6 of its 7.3 seconds, so slice P profiles that work and cuts what the profile names, for example by caching each card's support-manifest check, without changing the snapshot's content.
+- **A profiled cut of the snapshot build's .NET share** (added 2026-12-03, design Decision 11). Slice C showed the build's .NET work, not its SQL, takes about 6 of its 7.3 seconds, so slice P profiles that work and cuts what the profile names, without changing the snapshot's content. As built, one runtime setting in the image was enough: the runtime now starts counting calls, and so recompiling hot code with optimization, at once instead of waiting for startup to go quiet.
 - **A repeatable glossary perf client.** `scripts/perf/glossary/` measures the glossary's latency workloads and its first read after a restart against fixed budgets, in the style of the existing playtest client.
 - **Budgets as acceptance gates:**
   - warm list and search p95 at most 50 ms each;
@@ -45,7 +45,7 @@ No route, response field, status code, or frontend behavior changes. No schema, 
   - `Catalog/Internal/Persistence/CatalogSearchSql.cs`: the index read.
   - `Catalog/Internal/RulesSupport/CatalogRulesSupportCards.cs`: the one-pass read.
   - `Catalog/Internal/Seed/CatalogSupportManifestWarmup.cs`: the index warm-up.
-  - the snapshot build's .NET work, in the files slice P's profile names: expected under `Catalog/Internal/RulesSupport/` and possibly `Grimoire.GameRules/Capabilities/` (design Decision 11).
+  - the snapshot build's .NET work: `Catalog/Internal/RulesSupport/`, `CatalogDeckCards.cs` and `Grimoire.GameRules`' `Compilation/`, `Snapshots/` and `Capabilities/` folders, and the `Dockerfile`; as built, only the `Dockerfile`'s runtime stage changed (design Decision 11).
   - `Playtesting/Internal/Glossary/GlossaryReadService.cs`: concurrent detail reads.
 - **Tests:**
   - integration tests that prove the index matches the SQL browse, plus its rebuild on a new import, a new day and failure, single build, shutdown, and startup;
