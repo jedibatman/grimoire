@@ -1,4 +1,4 @@
-Status: plan review closed after three rounds, built and reviewed on `change/fix-frontend-navigation-test-flakes/1`, 2026-12-04; waiting for the merge into `main` and the archive.
+Status: plan review closed after three rounds, built and reviewed on `change/fix-frontend-navigation-test-flakes/1`, 2026-12-04; merged into `main` as 29cdccbd after a full `pnpm validate` pass on the merge (13m54s, 0 failures); archived the same day.
 
 Rules:
 - One contributor builds the change on `change/fix-frontend-navigation-test-flakes/1`, cut from `main` after the claim. Nothing is pushed.
@@ -23,4 +23,4 @@ Rules:
 - [x] 3.1 Red and green under load: with 28 busy-loop processes and two concurrent full `pnpm --filter @grimoire/frontend exec vitest run`s, the Rules Support test fails on `main` (name the commit), and with the fix no test fails in a navigation wait, in at least three rounds; record loads and results in the design's Evidence, with any other failure set against the same rounds on `main`
 - [x] 3.2 Merge the current `main` into the branch; then `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass; record them in the design (`main` at `2c2223e6` is the branch's base; nothing to merge)
 - [x] 3.3 Independent implementation review until no material findings remain, recorded in the design (one round, closed 2026-12-04). Commit
-- [ ] 3.4 After the orchestrator merges the branch into `main`, archive with spec sync on `main`
+- [x] 3.4 After the orchestrator merges the branch into `main`, archive with spec sync on `main`. Merged as 29cdccbd
