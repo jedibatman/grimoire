@@ -32,6 +32,26 @@ internal static class IngestionTestSupport
     public static string CommittedSeedDirectory() =>
         Path.Combine(RepositoryRoot(), "src", "catalog-seed", "mtg");
 
+    /// <summary>
+    /// Three real Scryfall payloads, unchanged from <c>default-cards-20261127100622.jsonl.gz</c>:
+    /// the reversible Overgrown Tomb ECL 350 and Estrid, the Masked SLD 1327, and the ordinary
+    /// Estrid, the Masked C18 40. Reversible prints carry <c>oracle_id</c> only on their faces.
+    /// </summary>
+    public static JsonObject[] ReversibleCards() =>
+        [.. JsonNode.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "tests", "Fixtures", "catalog", "reversible-cards", "payloads.json")))!
+            .AsArray()
+            .Select(static card => card!.AsObject())];
+
+    /// <summary>The ids of <see cref="ReversibleCards"/>, in fixture order, and their Oracle IDs.</summary>
+    public static class ReversibleIds
+    {
+        public const string OvergrownTombEcl350 = "307fdde3-43f6-4d80-884a-4a85314ab8e4";
+        public const string OvergrownTombOracle = "975ec9a3-6f20-4177-8211-82526e092538";
+        public const string EstridSld1327 = "a724ebbc-0f77-42e9-95e0-b3e7cb130148";
+        public const string EstridC18 = "3340b83e-72dc-42e2-9f93-92f732c047df";
+        public const string EstridOracle = "7cf1fa2e-1572-4d9d-8e93-e49016b34458";
+    }
+
     /// <summary>A minimal valid card; <paramref name="extra"/> adds or replaces fields (a null value removes one).</summary>
     public static JsonObject Card(
         string id,

@@ -80,8 +80,8 @@ public sealed class CatalogSourcePreparerTests : IDisposable
                 new DateTimeOffset(2026, 3, 4, 5, 6, 7, TimeSpan.Zero),
                 2,
                 "https://api.scryfall.com/sets",
-                new DateTimeOffset(2026, 11, 27, 15, 48, 46, TimeSpan.Zero),
-                "694e4fe492a77ab30b7fab78c38b6b98e571a12795f473d325df3a6a1a2083cf"),
+                new DateTimeOffset(2026, 12, 4, 17, 54, 40, TimeSpan.Zero),
+                "483a1e24854b127d0edccaff5bea627383df35a3df819b754a1bcc9799f9d7da"),
             prepared.Provenance);
         Assert.Equal(Path.Combine(CommittedSeedDirectory(), "sets_seed.json"), prepared.Sets.FilePath);
         Assert.Equal(cards, prepared.Cards.FilePath);
@@ -171,11 +171,11 @@ public sealed class CatalogSourcePreparerTests : IDisposable
                 new DateTimeOffset(2026, 11, 27, 10, 6, 22, TimeSpan.Zero),
                 new FileInfo(Path.Combine(CommittedSeedDirectory(), "default_cards_seed.json.gz")).Length,
                 "https://api.scryfall.com/sets",
-                new DateTimeOffset(2026, 11, 27, 15, 48, 46, TimeSpan.Zero),
-                "694e4fe492a77ab30b7fab78c38b6b98e571a12795f473d325df3a6a1a2083cf"),
+                new DateTimeOffset(2026, 12, 4, 17, 54, 40, TimeSpan.Zero),
+                "483a1e24854b127d0edccaff5bea627383df35a3df819b754a1bcc9799f9d7da"),
             prepared.Provenance);
         Assert.Equal(0, _scryfall.Calls);
-        Assert.Equal(1069, (await CatalogSourcePreparer.LoadSetsAsync(prepared, TestContext.Current.CancellationToken)).Count);
+        Assert.Equal(1070, (await CatalogSourcePreparer.LoadSetsAsync(prepared, TestContext.Current.CancellationToken)).Count);
     }
 
     [Fact]

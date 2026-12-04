@@ -280,7 +280,7 @@ internal sealed partial class CatalogSeedRefreshCommand(
                     }
 
                     key = CatalogSeedSortKey.From(payload);
-                    selection.OracleIds.Add(payload.GetString("oracle_id")!);
+                    selection.OracleIds.Add(CatalogPrintNormalizer.OracleId(payload)!.Value.GetString()!);
                     if (sets.Find(CatalogSetResolver.NormalizeCode(payload.Get("set")))?.IsStandardReleaseMember == true)
                     {
                         selection.StandardFamilyPrintCount++;

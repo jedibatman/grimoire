@@ -6,7 +6,7 @@ Scryfall's 2026-11-27 `default_cards` bulk holds 92 of them (87 English and 5 Kl
 
 The archived `compile-cards-from-oracle-text` design dropped a reversible-card Oracle ID fallback from its seed reader "to match the import" and noted that the seed holds no reversible card. That was true only because the seed refresh skipped them too.
 
-**Status: proposed 2026-12-04; plan review closed after two rounds 2026-12-04; claim pending.**
+**Status: plan review closed after two rounds and claimed 2026-12-04; building.**
 
 ## What Changes
 
