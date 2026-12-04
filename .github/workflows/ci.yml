@@ -38,10 +38,25 @@ jobs:
           node-version: "24"
           package-manager-cache: false
 
+      # setup-node's own package-manager cache needs pnpm on PATH before setup-node runs, and pnpm
+      # comes from Corepack after it, so that cache stays off and the pnpm store is cached here.
       - name: Install pinned pnpm
+        id: pnpm
         run: |
           corepack enable
           corepack install --global pnpm@10.17.1
+          store="$(pnpm store path --silent)"
+          test -n "$store"
+          echo "store=$store" >> "$GITHUB_OUTPUT"
+
+      - name: Restore pnpm store cache
+        id: pnpm-cache
+        uses: actions/cache/restore@v5.0.4
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-store-${{ runner.os }}-
 
       - name: Assert pnpm version
         run: test "$(pnpm --version)" = "10.17.1"
@@ -99,7 +114,8 @@ jobs:
           global-json-file: global.json
 
       - name: Restore NuGet cache
-        uses: actions/cache@v5.0.4
+        id: nuget-cache
+        uses: actions/cache/restore@v5.0.4
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', '.config/dotnet-tools.json', 'src/backend/**/Directory.*.props', 'src/backend/**/*.csproj', 'tests/**/Directory.*.props', 'tests/**/*.csproj') }}
@@ -112,11 +128,26 @@ jobs:
       - name: Restore solution
         run: dotnet restore src/backend/Grimoire.slnx
 
+      # Saved once the solution's packages are restored, so a job that later fails or times out
+      # still saves them (actions/cache saves only after a successful job). Only this job restores
+      # the whole solution, so only it saves.
+      - name: Save NuGet cache
+        if: steps.nuget-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v5.0.4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ steps.nuget-cache.outputs.cache-primary-key }}
+
       - name: Verify formatting
         run: dotnet format src/backend/Grimoire.slnx --verify-no-changes --no-restore
 
+      # Only what this job runs: the two test assemblies and, through them, both libraries (the
+      # server's build is the OpenAPI drift gate). The integration shards build the rest.
       - name: Build Release (includes the OpenAPI drift gate)
-        run: dotnet build src/backend/Grimoire.slnx -c Release --no-restore
+        run: |
+          dotnet build tests/Grimoire.GameRules.Tests -c Release --no-restore
+          dotnet build tests/Grimoire.Server.Tests -c Release --no-restore
 
       # One assembly at a time, with xUnit's parallelism set from the runner's measured cores.
       # The integration tests run in the sharded `integration` job.
@@ -180,21 +211,21 @@ jobs:
           global-json-file: global.json
 
       - name: Restore NuGet cache
-        uses: actions/cache@v5.0.4
+        id: nuget-cache
+        uses: actions/cache/restore@v5.0.4
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', '.config/dotnet-tools.json', 'src/backend/**/Directory.*.props', 'src/backend/**/*.csproj', 'tests/**/Directory.*.props', 'tests/**/*.csproj') }}
           restore-keys: |
             nuget-${{ runner.os }}-
 
-      - name: Restore .NET tools
-        run: dotnet tool restore
-
-      - name: Restore solution
-        run: dotnet restore src/backend/Grimoire.slnx
+      # Only the integration tests and what they reference (the server, the rules library, and
+      # the operations spike host), not the whole solution.
+      - name: Restore integration tests
+        run: dotnet restore tests/Grimoire.Server.IntegrationTests
 
       - name: Build Release
-        run: dotnet build src/backend/Grimoire.slnx -c Release --no-restore
+        run: dotnet build tests/Grimoire.Server.IntegrationTests -c Release --no-restore
 
       - name: List every integration test
         if: matrix.shard == 1
@@ -279,13 +310,51 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Restore NuGet cache
+        uses: actions/cache/restore@v5.0.4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', '.config/dotnet-tools.json', 'src/backend/**/Directory.*.props', 'src/backend/**/*.csproj', 'tests/**/Directory.*.props', 'tests/**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      # setup-node's own package-manager cache needs pnpm on PATH before setup-node runs, and pnpm
+      # comes from Corepack after it, so that cache stays off and the pnpm store is cached here.
       - name: Install pinned pnpm
+        id: pnpm
         run: |
           corepack enable
           corepack install --global pnpm@10.17.1
+          store="$(pnpm store path --silent)"
+          test -n "$store"
+          echo "store=$store" >> "$GITHUB_OUTPUT"
+
+      - name: Restore pnpm store cache
+        id: pnpm-cache
+        uses: actions/cache/restore@v5.0.4
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-store-${{ runner.os }}-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # Saved once the full install has filled the store, whatever the later steps do, after a
+      # prune so packages an older lockfile left behind are not carried forward. Only this job
+      # saves; the others install from the same lockfile.
+      - name: Prune the pnpm store
+        if: steps.pnpm-cache.outputs.cache-hit != 'true'
+        run: pnpm store prune
+
+      - name: Save pnpm store cache
+        if: steps.pnpm-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v5.0.4
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
 
       - name: Contract drift, lint, boundaries, types, tests, and build
         run: pnpm run frontend:check
@@ -293,10 +362,17 @@ jobs:
       - name: Test stack scripts
         run: pnpm run test:scripts
 
+  # Four shards, each on its own runner with its own release stack. Playwright splits the 50
+  # test groups (one per file and project; a file runs in order on one worker) by test count, so
+  # the accessibility matrix's two groups, about 7 minutes each, fill a shard each.
   browser:
-    name: Release browser tests
+    name: Release browser tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       DOTNET_NOLOGO: "1"
@@ -314,7 +390,8 @@ jobs:
           global-json-file: global.json
 
       - name: Restore NuGet cache
-        uses: actions/cache@v5.0.4
+        id: nuget-cache
+        uses: actions/cache/restore@v5.0.4
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', '.config/dotnet-tools.json', 'src/backend/**/Directory.*.props', 'src/backend/**/*.csproj', 'tests/**/Directory.*.props', 'tests/**/*.csproj') }}
@@ -327,25 +404,70 @@ jobs:
           node-version: "24"
           package-manager-cache: false
 
+      # setup-node's own package-manager cache needs pnpm on PATH before setup-node runs, and pnpm
+      # comes from Corepack after it, so that cache stays off and the pnpm store is cached here.
       - name: Install pinned pnpm
+        id: pnpm
         run: |
           corepack enable
           corepack install --global pnpm@10.17.1
+          store="$(pnpm store path --silent)"
+          test -n "$store"
+          echo "store=$store" >> "$GITHUB_OUTPUT"
+
+      - name: Restore pnpm store cache
+        id: pnpm-cache
+        uses: actions/cache/restore@v5.0.4
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-store-${{ runner.os }}-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Install Playwright Chromium
-        run: pnpm --filter @grimoire/frontend exec playwright install --with-deps chromium
+      # The browser binaries are cached per Playwright version and runner image; the OS packages
+      # they need are installed every time.
+      - name: Read the Playwright version
+        id: playwright
+        run: |
+          version="$(pnpm --filter @grimoire/frontend exec playwright --version | awk '{print $2}')"
+          test -n "$version" && test -n "$ImageOS"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "image=$ImageOS" >> "$GITHUB_OUTPUT"
 
-      - name: Run release-mode Playwright and axe checks
-        run: pnpm run frontend:e2e
+      - name: Restore Playwright browser cache
+        id: playwright-cache
+        uses: actions/cache/restore@v5.0.4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.image }}-${{ steps.playwright.outputs.version }}
+
+      - name: Install Playwright Chromium
+        run: |
+          pnpm --filter @grimoire/frontend exec playwright install chromium
+          pnpm --filter @grimoire/frontend exec playwright install-deps chromium
+
+      - name: Save Playwright browser cache
+        if: matrix.shard == 1 && steps.playwright-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v5.0.4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
+
+      # `pnpm run frontend:e2e` stages the release and runs every test; a shard runs its part.
+      - name: Run release-mode Playwright and axe checks, one shard
+        run: |
+          pnpm --filter @grimoire/frontend run release:prepare
+          pnpm --filter @grimoire/frontend exec playwright test --shard=${{ matrix.shard }}/4
 
       - name: Upload browser artifacts
         if: failure()
         uses: actions/upload-artifact@v7.0.0
         with:
-          name: browser-e2e
+          name: browser-e2e-${{ matrix.shard }}
           if-no-files-found: ignore
           include-hidden-files: true
           path: .tmp/e2e
