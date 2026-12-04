@@ -652,3 +652,48 @@ The five failures are product or test defects on Linux that the old workflow nev
 - **`playtest-accessibility.e2e.ts:222`, light, dark, and stored light on a dark system, at 390 px: "document wider than the viewport", 413 against 390,** in the step "an action with each choice kind". The likely cause, not proven: the `Target permanent` select, whose longest option is "Grizzly Bears, controlled by Seat 1 (p1)", takes its width from that option, and Linux's fonts set it wider than macOS's, where the test passes. Hand-off to Playtesting's next change: keep the choice controls within their container (for example `max-width: 100%` on the select), and confirm on Linux.
 
 Task 6.5's "no failures" waits on those hand-offs; its other evidence is above. The next run on the pull request measures the narrowed builds, the cache saves (task 6.8), and the browser shards (task 6.9).
+
+### Slice E (2026-12-04): Implementation Review
+
+One independent general-purpose reviewer read the slice's workflow, shard check, and docs, on the branch with `main` merged at `ae2e033b`, against Decision 13 and tasks 6.1 to 6.4, 6.8, and 6.9, and cross-checked run 47351137613. It ran the shard check's 12 tests and `stack.test.mjs`'s 206, which pin `ci.yml`; all passed.
+
+| # | Severity | Finding | Change |
+| --- | --- | --- | --- |
+| 1 | Minor | The Playwright version guard `test -n "$version" && test -n "$ImageOS"` does not stop the step under `bash -e`, and without `pipefail` a failing `playwright --version` gives an empty version, so the cache key could lose its version and later go stale without an error | `set -o pipefail` and one `test` per line |
+| 2 | Minor | The Delivery Gates text said every step that runs tests sets `--max-threads`, but only the `dotnet test` steps do | "every `dotnet test` step" |
+
+Verified with no defect: every job on `ubuntu-24.04` with the `nproc` step first; `backend` builds only the two test projects it runs and keeps the OpenAPI drift gate; every project still compiles in some job; shard 5 is the complement, so a new namespace is never dropped; each shard uploads its report with `if: always()` and the check job runs on `!cancelled()`; each cache saves from one job only and only after a complete restore or install; the timeouts cover the observed jobs.
+
+Gate: `pnpm validate` passed on `ae2e033b`, the slice with current `main` merged, in 19m29s with 0 failures; the run started at load 15.6 on 14 CPUs, so it is not compared with the baseline. After the two fixes, `pnpm run test:scripts` passed 556 of 556, and `check:openspec`, `check:docs`, `check:naming`, and `check:write-set` passed.
+
+**No material finding remains.**
+
+### Slice E (2026-12-04): CI Evidence
+
+The repository went public on 2026-12-04, and its standard Linux runners grew from 2 vCPUs and 7.6 GiB to 4 vCPUs and 15 GiB. Each comparison below therefore pairs runs on the same runner size.
+
+| Run | Workflow | Runner | Wall | Outcome |
+| --- | --- | --- | --- | --- |
+| 47332698564 (`main` at `f21d5a80`) | Unchanged | `ubuntu-latest` (26.04), 2 vCPU | 30m15s | `backend` cancelled at its 30-minute timeout with the tests unfinished; `browser` failed in 19 seconds installing Chromium |
+| 47337617461 (pull request 3, `602c92c0`) | Slice E | `ubuntu-24.04`, `nproc=2`, 7.6 to 7.7 GiB | 13m50s | Every job inside its timeout; 5 Linux-only failures, since fixed by `fix-linux-ci-test-failures` (task 6.6) |
+| 47417689509 (`main` at `2c2223e6`) | Unchanged | `ubuntu-latest` (26.04), 4 vCPU | 30m18s | `backend` cancelled at its 30-minute timeout after 26 minutes of tests (format 2m15s, build 1m33s); `browser` failed in 19 seconds: Playwright 1.58.2 does not support Ubuntu 26.04 |
+| 47351137613 (pull request 3, `524a7dfe`) | Slice E | `ubuntu-24.04`, `nproc=4`, 15 GiB in every job | 8m44s | Green: every job passed, about 66.6 runner-minutes |
+
+On 2-vCPU runners the slice took CI from at least 30 minutes to 13m50s; on 4-vCPU runners, from at least 30 minutes to 8m44s. Run 47417689509 is on a later `main` than the slice's base, but it is the unchanged workflow on the same runner size, and both of its failures are ones the slice removes.
+
+Run 47351137613's jobs (task 6.5): every job printed `nproc=4 memory=15Gi`.
+- `backend` 5m40s: build 56s, rules 1,710 tests in 2m15s, server 445 in 10s.
+- Integration shards: 8m22s, 5m33s, 6m10s, 6m06s, and 7m22s, with 705, 1,673, 573, 1,158, and 932 tests passed, and their test steps 6m39s, 4m01s, 4m41s, 4m30s, and 5m52s. No shard's tests come near the 20-minute line, so the split stands.
+- `integration-shards` 17s: "5 shards ran 5047 tests under 2340 names, matching the listing", so no test is lost or run twice.
+- Frontend 2m11s (1,419 unit tests); image 1m52s; governance 33s.
+
+Builds and caches (task 6.8): each job builds only what it runs.
+- **Build Release:** 58s to 1m15s per shard, and 56s in `backend` with the OpenAPI drift gate, on 4 vCPUs. On 2 vCPUs the shards took 1m32s to 2m15s and `backend` 1m08s (run 47337617461), against 2m01s for `backend`'s whole-solution build in run 47332719571.
+- **NuGet:** saved by `backend` in run 47332719571, then restored by every job in runs 47337617461 and 47351137613.
+- **pnpm store:** saved by `frontend` in run 47337617461 ("Cache saved with key: pnpm-store-Linux-ed47e557…") and restored by every job using it in run 47351137613.
+- **Playwright browsers:** saved by browser shard 1 in run 47337617461 ("Cache saved with key: playwright-Linux-ubuntu24-1.58.2") and restored by all four shards in run 47351137613, where installing Chromium's OS packages took 11 to 16 seconds.
+- With every key unchanged, run 47351137613's save steps skipped as designed.
+
+Browser shards (task 6.9): 5m24s, 4m53s, 5m59s, and 6m12s, with 219, 218 plus 1 skipped, 218, and 218 tests: 874 in all, the whole listing. Their Playwright steps took 4m41s to 5m33s. The accessibility-matrix shards no longer set the run's length, which is now set by integration shard 1.
+
+What CI inherits from slices A to D (task 7.2): the longest-first collection order, through the integration assembly's attribute, and the Playwright JSON report, written by `playwright.config.ts`. Nothing else changes: the history file, the warning, and the gate's lanes are local only.

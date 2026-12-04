@@ -1,4 +1,4 @@
-Status: plan approved 2026-12-03; slices A to D done (design, Implementation Review). Slice E is built; its first CI runs are recorded (design, Slice E CI Runs), task 6.6 is closed by `fix-linux-ci-test-failures` (merged to `main` as d2c64cfd), and tasks 6.5, 6.8, and 6.9 wait on the next CI run.
+Status: plan approved 2026-12-03; slices A to E done (design, Implementation Review and Slice E CI Evidence). Next: the acceptance gate runs on `main` (task 7.1), the whole-change review (7.3), and the archive (7.4).
 
 Rules for every slice:
 - Write sets are in design Decision 10 and `write-set.json` (phase `planned`).
@@ -53,15 +53,15 @@ Rules for every slice:
 - [x] 6.2 Add the five-shard `integration` matrix job (`fail-fast: false`) with Decision 13's namespace filters, each root passed as `X` and `X.*`; each shard uploads its own xUnit report with `if: always()`, and shard 1 also writes the `dotnet test --list-tests json` listing
 - [x] 6.3 Add `scripts/ci/check-integration-shards.mjs` and its tests (counts per `Namespace.Class.Method` match the listing and no key appears in two shards; cases for a repeated display name, a GUID display name, escaped quotes, a missing test, and a duplicated test), add the tests to `test:scripts`, and add the `integration-shards` job that runs the script
 - [x] 6.4 Update the Delivery Gates table in `docs/architecture.md`
-- [ ] 6.5 With the owner's approval through the orchestrator, push `change/track-and-shorten-validation/e` and open a pull request, or push `main`, and re-run a workflow if needed. Evidence (Decision 12, slice E): CI wall time before (the unchanged workflow on the slice's merge base; a timed-out run counts as at least 30 minutes) and after (the slice on the same base), no failures, no lost tests (the shard check), and each job's `nproc`, memory, and duration
+- [x] 6.5 With the owner's approval through the orchestrator, push `change/track-and-shorten-validation/e` and open a pull request, or push `main`, and re-run a workflow if needed. Evidence (Decision 12, slice E): CI wall time before (the unchanged workflow on the slice's merge base; a timed-out run counts as at least 30 minutes) and after (the slice on the same base), no failures, no lost tests (the shard check), and each job's `nproc`, memory, and duration
 - [x] 6.6 Diagnose the `SpaHostingTests` 503s from the shard log; fix them if the cause is harness, otherwise hand them off with the diagnosis. Handed off and fixed by `fix-linux-ci-test-failures` (merged to `main` 2026-12-04 as d2c64cfd), together with the other four Linux-only failures
-- [ ] 6.7 Independent implementation review until no material findings remain; record it. Commit the slice
-- [ ] 6.8 Owner addition (2026-12-04): each integration shard and `backend` build only the projects they run; the NuGet cache saves right after the restore, and the pnpm store and Playwright browsers are cached the same way (design Decision 13); "build the integration tests once" is recorded in Decision 11. Evidence: the next run's per-job build time and each cache's save, and a later run on the same pull request or on `main` for each cache's restore
-- [ ] 6.9 Owner addition (2026-12-04, "Yes, shard it"): the browser job runs in four Playwright shards (design Decision 13). Evidence: the next run's per-shard duration and test counts, together the whole listing (874 tests at the slice's base)
+- [x] 6.7 Independent implementation review until no material findings remain; record it. Commit the slice
+- [x] 6.8 Owner addition (2026-12-04): each integration shard and `backend` build only the projects they run; the NuGet cache saves right after the restore, and the pnpm store and Playwright browsers are cached the same way (design Decision 13); "build the integration tests once" is recorded in Decision 11. Evidence: the next run's per-job build time and each cache's save, and a later run on the same pull request or on `main` for each cache's restore
+- [x] 6.9 Owner addition (2026-12-04, "Yes, shard it"): the browser job runs in four Playwright shards (design Decision 13). Evidence: the next run's per-shard duration and test counts, together the whole listing (874 tests at the slice's base)
 
 ## 7. Closeout
 
 - [ ] 7.1 Acceptance: three consecutive quiet-machine gate runs on `main`, each classified as normal load, with that `main`'s totals, zero failures, and no new skips; `pnpm validate:history` shows no regression. Record the history lines, and slices B and C's measured gains and their sum as the estimated saving, in the design
-- [ ] 7.2 Record the CI evidence from task 6.5, and list what CI inherits from slices A to D (the collection order and the Playwright JSON report)
+- [x] 7.2 Record the CI evidence from task 6.5, and list what CI inherits from slices A to D (the collection order and the Playwright JSON report)
 - [ ] 7.3 Independent implementation and evidence review of the whole change until no material findings remain; record it
 - [ ] 7.4 Archive with normal spec sync after strict validation; commit the archive move and the main-spec change together

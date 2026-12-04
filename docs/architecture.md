@@ -51,7 +51,7 @@ flowchart LR
 
 ## Delivery Gates
 
-GitHub Actions runs `.github/workflows/ci.yml` on pushes to `main` and on pull requests. No job deploys anything. Every job runs on `ubuntu-24.04`, and its first step prints the runner's cores and memory; every step that runs tests sets xUnit's parallelism from those cores (`--max-threads $(nproc)`). The NuGet packages, the pnpm store, and Playwright's browsers are cached, each saved by one job as soon as it is complete.
+GitHub Actions runs `.github/workflows/ci.yml` on pushes to `main` and on pull requests. No job deploys anything. Every job runs on `ubuntu-24.04`, and its first step prints the runner's cores and memory; every `dotnet test` step sets xUnit's parallelism from those cores (`--max-threads $(nproc)`). The NuGet packages, the pnpm store, and Playwright's browsers are cached, each saved by one job as soon as it is complete.
 
 | Job | Checks |
 | --- | --- |

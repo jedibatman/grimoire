@@ -432,8 +432,10 @@ jobs:
       - name: Read the Playwright version
         id: playwright
         run: |
+          set -o pipefail
           version="$(pnpm --filter @grimoire/frontend exec playwright --version | awk '{print $2}')"
-          test -n "$version" && test -n "$ImageOS"
+          test -n "$version"
+          test -n "$ImageOS"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "image=$ImageOS" >> "$GITHUB_OUTPUT"
 
