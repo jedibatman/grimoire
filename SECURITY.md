@@ -8,6 +8,6 @@ Grimoire has no releases. Only the latest commit on `main` gets fixes.
 
 ## Reporting A Vulnerability
 
-Open the repository's **Security** tab on GitHub and choose **Report a vulnerability**. GitHub keeps the report private between you and the maintainer. Please include what you found, how to reproduce it, and what it affects.
+Open the repository's **Security** tab on GitHub and choose **Report a vulnerability**. GitHub keeps the report private between you and the owner. Please include what you found, how to reproduce it, and what it affects.
 
-Grimoire is a personal project, so reports are read when the maintainer can get to them, with no promised response time.
+Grimoire is a personal project, so reports are read when the owner can get to them, with no promised response time.

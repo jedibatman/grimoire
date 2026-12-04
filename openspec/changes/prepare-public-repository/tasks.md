@@ -1,4 +1,4 @@
-Status: claimed 2026-12-04 and built on `change/prepare-public-repository/1`. Next: implementation review, then merge and archive.
+Status: claimed 2026-12-04 and built on `change/prepare-public-repository/1`. Implementation review closed. Next: merge and archive.
 
 Rules:
 - One contributor builds the change on `change/prepare-public-repository/1`, cut from `main` after `write-set.json` is claimed.
@@ -21,5 +21,5 @@ Rules:
 ## 3. Evidence And Review
 
 - [x] 3.1 `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, `pnpm check:write-set`, and `git diff --check` pass; `git check-ignore -v .claude/worktrees/x` reports the new rule; `git grep -nE '@|/U[s]ers/|/h[o]me/' SECURITY.md` finds nothing; record them in the design
-- [ ] 3.2 Independent implementation review until no material findings remain, recorded in the design
+- [x] 3.2 Independent implementation review until no material findings remain, recorded in the design
 - [ ] 3.3 Merge into `main` with `git merge --no-ff`, then archive with spec sync
