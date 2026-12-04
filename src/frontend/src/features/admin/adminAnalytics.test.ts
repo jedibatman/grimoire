@@ -9,6 +9,7 @@ import { forgetAntiforgeryToken, type AdminUsage } from '@/api'
 import { adminConsole } from '@/app/adminFixtures'
 import AppShell from '@/app/AppShell.vue'
 import { createAppRouter } from '@/app/router'
+import { loadRouteViews } from '@/app/routeViews'
 
 import { accessSubject, adminUsage, failedEvents, failedSnapshots, subjectId } from './analyticsFixtures'
 
@@ -53,6 +54,8 @@ const server = setupServer(
 )
 const histories: RouterHistory[] = []
 
+// Views these tests reach through a navigation they do not await (see loadRouteViews).
+beforeAll(() => loadRouteViews(['home']))
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

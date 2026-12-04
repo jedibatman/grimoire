@@ -4,7 +4,7 @@ Two Vitest component tests fail when the machine is busy and pass alone: `src/ap
 
 Each test is the first in its file. It renders the home page, waits for the router, then clicks a navigation link into a lazy route whose view that file has not loaded yet. The router's `import()` then makes Vite transform the view and its components inside the 1000 millisecond window of the `findByRole` that waits for the heading. Measured in this change's design: the cold import takes 91 milliseconds alone and 384 milliseconds in a full run at load 7, while everything else between the click and the heading takes 51 milliseconds. Under heavier load the import alone passes a second.
 
-**Status: plan review closed after three rounds, 2026-12-04.**
+**Status: plan review closed after three rounds; built, validated, and reviewed on `change/fix-frontend-navigation-test-flakes/1`, 2026-12-04.**
 
 ## What Changes
 

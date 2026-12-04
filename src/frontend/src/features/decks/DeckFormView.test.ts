@@ -2,12 +2,15 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/vu
 import { http, HttpResponse } from 'msw'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
+import { loadRouteViews } from '@/app/routeViews'
 import { announcement } from '@/shared/announcer'
 import { hasUnsavedWork } from '@/shared/unsavedWork'
 
 import { atraxaDeckId, workspace } from './testing/fixtures'
 import { currentUrl, destroyHistories, problem, renderDeckRoute, resetStore, server, store, writes } from './testing/harness'
 
+// Views these tests reach through a navigation they do not await (see loadRouteViews).
+beforeAll(() => loadRouteViews(['deck']))
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

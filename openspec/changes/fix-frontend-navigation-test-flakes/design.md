@@ -69,14 +69,37 @@ Raising the wait's timeout was rejected: it hides any future slowdown of the vie
 ## Risks / Trade-offs
 
 - **The tests no longer see a cold route load.** Nothing asserted on it before, and the bundle budgets and release browser checks cover real chunk loading.
-- **The waits still cover the first render and the shell's small async components.** About 51 ms at load 7 for the Rules Support overview, well inside 1000 ms. `AppShell.vue` also loads its catalog slot components with `defineAsyncComponent`, which can load cold inside a wait; they are a few lines each. The change removes the view load from the wait, not every cost.
+- **The waits still cover the first render and the shell's small async components.** About 51 ms at load 7 for the Rules Support overview, well inside 1000 ms. `AppShell.vue` also loads its catalog slot components with `defineAsyncComponent`, which can load cold inside a wait: under load near 85 it failed `productEvents` "records an add-print create…" once in three rounds (Evidence). The change removes the route view load from the wait, not every cost; the shell's async components are a follow-up.
 - **The exemption follows test order.** A file run with `-t` or `.only` may skip the step that loaded a view; such runs are usually on an idle machine, and the file's own `beforeAll` list covers every view the full file needs.
-- **Other load-sensitive tests remain.** The round 2 reviewer saw first-render tests at load near 110 reach Vitest's 5 second test limit on awaited loads (`adminAnalytics`, `DeckWorkspaceView`, `DeckImportPanel`, `productEvents`). Those are awaited navigations, outside this change; the gate in task 3.1 counts only navigation-wait failures and records any other failure against the same run on `main`.
+- **Other load-sensitive tests remain.** The round 2 reviewer saw first-render tests at load near 110 reach Vitest's 5 second test limit on awaited loads (`adminAnalytics`, `DeckWorkspaceView`, `DeckImportPanel`, `productEvents`). The Evidence runs saw the same on `main` and the fix alike. Those are awaited navigations, outside this change; the gate in task 3.1 counts only navigation-wait failures and records any other failure against the same run on `main`. They are a follow-up.
 - **A new navigation test can still be written the old way.** The requirement, the helper's comment, and the probe recipe name the rule; the review of that change checks it.
 
 ## Evidence
 
-<!-- Filled in during implementation. -->
+**Probe after the fix (task 2.4).** The `createRouter` probe, extended to time each first load, over the full suite on the branch: 61 files and 1423 tests passed. It logged 81 first router loads, 22 of them after a finished navigation. All 20 rows of the table now resolve in 0 to 0.2 ms, because each file loaded the view in `beforeAll`. The only cold loads after a navigation are the two awaited ones: `log-in` in `glossary.test.ts` (25.8 ms) and `home` in `settings.test.ts` (11.7 ms).
+
+**Red and green under synthetic load (task 3.1).** 28 busy-loop processes and two concurrent full `vitest run`s per round, three rounds each:
+
+| Code | Load averages at round start | Navigation-wait failures | Other failures |
+| --- | --- | --- | --- |
+| `main` at `b9e6a07c` | 11, 53, 82 | Rules Support in 6 of 6 suites; Glossary in 2 of 6; `productEvents` "records each add tile with its context" in 1 of 6 | None |
+| The fix | 31, 130, 122 | None | First-render tests at Vitest's 5 second limit, in every round: `adminAnalytics` "starts empty, looks a user up…", `DeckImportPanel`, `DeckWorkspaceView`, and once each `PlaytestView`, `collection.test.ts` "adds a print through the dialog…", and `productEvents` "records an add-print create…" |
+
+The fix's rounds ran under far higher load, because another session's `pnpm validate` started partway through, so a fair comparison needed `main` and the fix side by side.
+
+**Gate (task 3.2).** On the branch, with `main` at `2c2223e6` already its base, after the implementation review's fixes: `pnpm validate` passed in 10 minutes 4 seconds, starting at load 9 to 38. Every prefix step and lane passed: frontend check 26 s, .NET tests 9 minutes 9 seconds (GameRules 1710 passed, Server.IntegrationTests 5041 passed, Server.Tests 445 passed, none failed), browser lane 5 minutes 27 seconds, stack lane 3 minutes 47 seconds. `pnpm check:naming` reported no hits, and `pnpm check:write-set` passed on the commit.
+
+**Side by side under real load.** With no busy loops, while another worktree's `pnpm validate` held the load at 85 to 104, each round ran `main` (`2c2223e6`, in a scratch worktree) and the fix concurrently, three rounds, with Vitest's JSON reporter:
+
+| Round | Load | `main` | The fix |
+| --- | --- | --- | --- |
+| 1 | 104 | 5 failed: Rules Support, Glossary, glossary detail ("Unable to find role=heading"), and two deck tests at 5 s | 2 failed: the same two deck tests at 5 s |
+| 2 | 94 | 8 failed: Rules Support, Glossary, `productEvents` add tile (route still `collection`), and five tests at 5 s | 2 failed: the two deck tests at 5 s |
+| 3 | 85 | 4 failed: Rules Support, Glossary, and the two deck tests at 5 s | 5 failed: four tests at 5 s, and `productEvents` "records an add-print create…" at its first `findByRole('button', { name: 'Add this pack card' })` |
+
+Every navigation-wait failure on `main` is gone with the fix. The failures left on both sides are of two other kinds, outside this change:
+- **Awaited first renders past the 5 second test limit** (`DeckImportPanel`, `DeckWorkspaceView`, `adminAnalytics`, `collection` list, catalog list, `productEvents` index events). The route load is awaited there, so the whole test, not one wait, runs out of time.
+- **A shell async component loaded cold inside a wait.** "Add this pack card" comes from `AppShell.vue`'s `defineAsyncComponent(loadCatalogPrintAction)`, which loads after the awaited render, inside the 1000 ms `findBy`. It is the same kind of defect as this change's, through a different loader; Risks names it as a follow-up.
 
 ## Plan Review Evidence
 
@@ -90,3 +113,4 @@ Raising the wait's timeout was rejected: it hides any future slowdown of the vie
 
 | Round | Reviewer | Material findings | Changes |
 | --- | --- | --- | --- |
+| 1 | Independent general-purpose agent, 2026-12-04 | None. It checked fidelity to Decisions 1 and 2 and the write set, that `loadRouteViews(['deck'])` calls the decks harness's own loader, that a rejecting `beforeAll` fails its file loudly while `server.listen` and `close` stay paired, the evidence commits and counts, eslint, `vue-tsc`, and the 12 changed test files (310 tests). Minor: two imports out of their neighbors' order; the first helper test did not prove the loader is awaited; task 2.4 was reworded to "every cold first load" when ticked, because the probe still logs the 20 warmed loads at 0 to 0.2 ms | Imports moved beside `router`. The test now holds the loader on a promise and fails against a helper that calls without awaiting (checked by mutation). The rewording is recorded here. No further material findings |
