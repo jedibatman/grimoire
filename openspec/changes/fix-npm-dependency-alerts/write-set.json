@@ -1,0 +1,10 @@
+{
+  "phase": "planned",
+  "owned": [
+    "src/frontend/package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml"
+  ],
+  "shared": [],
+  "exclude": []
+}
