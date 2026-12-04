@@ -1,6 +1,9 @@
 {
   "phase": "building",
-  "owned": [],
+  "owned": [
+    "scripts/stack/validate-history.mjs",
+    "scripts/stack/validate-history.test.mjs"
+  ],
   "shared": [
     "scripts/stack/stack.mjs",
     "scripts/stack/stack.test.mjs",
