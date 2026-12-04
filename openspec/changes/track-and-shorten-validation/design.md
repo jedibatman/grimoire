@@ -579,3 +579,24 @@ Evidence, on `change/track-and-shorten-validation/c` from `main` at `2753a0c8`. 
   Six workers shortened the `frontend` lane by about 55 seconds, but the `dotnet` lane sets the gate's length, and the six-worker gate was shorter in only one pair of three (medians 9m17s against 9m08s). Playwright stays on four workers. Every run passed: integration 5,047 tests with 5,041 passed and 6 not run (explicit), rules 1,716 with 1,710 passed and 6 not run, no Playwright retry, and no fixture retry.
 - **Gain (Goals).** `format` plus `frontend:check` took a median 43.6 seconds in slice B's quiet runs and the merge run; the longer of the two took a median 31.2 seconds in these six runs; the EF checks took a median 3.0 seconds in slice B's `dotnet` lanes. The slice saves about 15 seconds (43.6 − 31.2 + 3.0 = 15.4) on the critical path. In these runs `format` took 30 to 34 seconds and `frontend:check` 24 to 28 beside it; the four EF checks took 7 to 10 seconds in the `stack` lane, which finished 5 to 6 minutes before the `dotnet` lane.
 - The report now prints "6 not run (explicit)" for each assembly with explicit tests.
+
+### Slice E (2026-12-04): Build
+
+One independent general-purpose reviewer read the workflow, the shard check, and the docs against Decision 13 and tasks 6.1 to 6.4, including the two artifact actions' source at their pinned tags.
+
+| # | Severity | Finding | Change |
+| --- | --- | --- | --- |
+| 1 | Minor | `download-artifact@v8.0.2` puts a lone matching artifact straight into `path`, so with only one shard uploaded the report glob matched nothing and the check failed with a bare `ENOENT` | The check step names all five reports, and the script reports which file it cannot read |
+| 2 | Minor | The Delivery Gates text said every `dotnet test` step sets `--max-threads`, but the listing step runs no tests | "every step that runs tests" |
+| 3 | Minor | Only a local run shows that `--list-tests json` prints pure JSON | Watched for in task 6.5's first run |
+| 4 | Minor | The `name` attribute is read from the first ` name="` in the element | Not changed: xUnit writes `name` second, after `id` |
+| 5 | Minor | Decision 13's per-shard counts predate today's tree | Today's counts below; task 6.5 records CI's |
+| 6 | Minor | Six jobs share one NuGet cache key, so a miss logs "cache already being saved" warnings | Not changed: harmless |
+
+**No material finding remains.**
+
+Local evidence, on `change/track-and-shorten-validation/e` from `main` at `62141ed2`:
+- With the workflow's filters, `--list-tests json` lists 705, 1,679, 573, 1,158, and 932 tests in shards 1 to 5: 5,047 in all, the unfiltered listing's count. Keyed by display name cut at the first `(`, the five listings equal the unfiltered one and no key is in two shards; uncut, they differ, because GUID theory rows get fresh arguments per discovery.
+- `--max-threads 2` is accepted (the report reads "parallel (2 threads)"), and `--results-directory D --report-xunit --report-xunit-filename xunit.xml` with `--project` writes `D/xunit.xml`. Explicit tests appear in both the listing and the report (as `NotRun`).
+- The check passes on the unfiltered listing against slice C's full gate report, and fails when that report is passed twice. `pnpm run test:scripts` passes, with the check's 12 tests.
+- Tasks 6.5 to 6.7 need CI runs, which need the owner's approval through the orchestrator. The last run of the unchanged workflow, on `main` at `c129e128` (run 47191818197), took 30m16s: `backend` was cancelled at its 30-minute timeout during the tests, and `browser` failed in 21 seconds installing Chromium.

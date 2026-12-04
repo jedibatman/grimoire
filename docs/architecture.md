@@ -51,12 +51,14 @@ flowchart LR
 
 ## Delivery Gates
 
-GitHub Actions runs `.github/workflows/ci.yml` on pushes to `main` and on pull requests. No job deploys anything.
+GitHub Actions runs `.github/workflows/ci.yml` on pushes to `main` and on pull requests. No job deploys anything. Every job runs on `ubuntu-24.04`, and its first step prints the runner's cores and memory; every step that runs tests sets xUnit's parallelism from those cores (`--max-threads $(nproc)`).
 
 | Job | Checks |
 | --- | --- |
-| `backend` | .NET format, Release build with the OpenAPI drift gate, unit, architecture, and PostgreSQL integration tests, and the EF Core pending-model check |
-| `frontend` | `pnpm frontend:check` (contract drift, lint, import boundaries, strict types, unit and component tests, build, and gzip budgets of 250 KiB for the initial load, 150 KiB for the lazy catalog routes, 120 KiB for the lazy deck routes, 80 KiB for the lazy playtest route, 60 KiB each for the lazy account, admin, collection, and analytics routes, and 40 KiB for the lazy glossary routes) and `pnpm test:scripts` (the stack script, performance tool, and operations-evidence tests) |
+| `backend` | .NET format, Release build with the OpenAPI drift gate, the rules and server test assemblies one after the other (unit and architecture tests), and the EF Core pending-model check |
+| `integration` | The PostgreSQL integration tests in five shards by namespace root: `Playtesting`; `Catalog`; `Accounts` and `Operations`; `Decks`, `Persistence`, and `Http`; and everything else, so a new namespace lands in the last. Each shard builds Release and uploads its xUnit report; shard 1 also lists every test |
+| `integration-shards` | `scripts/ci/check-integration-shards.mjs`: fails unless the five reports together ran every listed integration test exactly once |
+| `frontend` | `pnpm frontend:check` (contract drift, lint, import boundaries, strict types, unit and component tests, build, and gzip budgets of 250 KiB for the initial load, 150 KiB for the lazy catalog routes, 120 KiB for the lazy deck routes, 80 KiB for the lazy playtest route, 60 KiB each for the lazy account, admin, collection, and analytics routes, and 40 KiB for the lazy glossary routes) and `pnpm test:scripts` (the stack script, performance tool, operations-evidence, and integration shard check tests) |
 | `browser` | Release-mode Playwright at 390 px and 1440 px with keyboard and axe checks, against absent, incompatible, not-ready, and available catalogs, each set up in its own database |
 | `image` | Builds `Dockerfile`, starts the `grimoire-validate` stack, and runs `verify` and the restart gates |
 | `openspec-governance` | OpenSpec governance tests and checks, the documentation checker's tests and checks, and the naming checker's tests and check |
