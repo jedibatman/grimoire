@@ -3,10 +3,10 @@
 The owner plans to make the GitHub repository `jedibatman/grimoire` public, so its Actions minutes stop being metered. A read-only public-readiness sweep on 2026-12-04, checked by two independent reviewers, found no secrets, no personal data, and no Comprehensive Rules text. It left two items to settle first, and a few small ones:
 
 - **Card data notice.** The committed catalog seed bundle under `src/catalog-seed/mtg` and several catalog test fixtures hold Scryfall card data, including Wizards of the Coast card text. The repository's MIT `LICENSE` reads as if it covered them, and nothing credits Scryfall or carries Wizards' Fan Content Policy notice. The owner chose on 2026-12-04 to keep the seed and add a notice.
-- **Decision record 0006.** [Decision record 0006](../../../docs/decisions/0006-local-rule-text-in-the-app.md) lets the app store Comprehensive Rules text in its own database. It says the repository is private and asks to be revisited before the repository becomes public. The owner reaffirmed it on 2026-12-04: going public changes nothing the app stores or shows, and rule text stays out of the repository.
+- **Decision record 0006.** [Decision record 0006](../../../../docs/decisions/0006-local-rule-text-in-the-app.md) lets the app store Comprehensive Rules text in its own database. It says the repository is private and asks to be revisited before the repository becomes public. The owner reaffirmed it on 2026-12-04: going public changes nothing the app stores or shows, and rule text stays out of the repository.
 - **Small items.** No `SECURITY.md` tells a reader how to report a vulnerability privately. The agents' worktree folder `.claude/worktrees/` is ignored only through one machine's `.git/info/exclude`.
 
-**Status: plan review closed after two rounds and claimed 2026-12-04; built on `change/prepare-public-repository/1`. Implementation review closed. Next: merge and archive.**
+**Status: plan review closed after two rounds and claimed 2026-12-04; built on `change/prepare-public-repository/1`. Merged into `main` and archived with spec sync 2026-12-04.**
 
 ## What Changes
 
