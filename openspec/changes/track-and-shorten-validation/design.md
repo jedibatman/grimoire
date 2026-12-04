@@ -262,7 +262,7 @@ Savings are on the quiet-machine gate of 9m36s. The `dotnet` lane sets the gate'
 | 8 | Cheaper per-test web hosts | Host creation is 987 of 3,790 collection-seconds; 0.16s alone against 0.78s in the suite, so contention, not the host's own work, dominates | Medium: needs profiling first | No: deferred (Decision 11) |
 | 9 | Shorten `ReadinessAnswersWithinTheCapForAnUnroutableCatalogHost` (123s, mostly waiting for an unroutable connection's 60-second timeout) | Nothing until the assembly falls near 2 minutes | Low, but it edits a test's input | No: deferred |
 | 10 | Speed up `test:scripts` (70s, three `staple-coverage` tests at about 22s each) | Nothing: the `stack` lane is not on the critical path | Low | No |
-| 11 | Size CI for its runners: pinned image, one assembly at a time, five integration shards, and a shard-coverage check (Decision 13) | Takes CI from a 30-minute timeout to an expected 15 to 20 minutes per run; no local saving | Low: CI only; needs a push the owner approves | Yes, slice E |
+| 11 | Size CI for its runners: pinned image, one assembly at a time, five integration shards, a shard-coverage check, and four browser shards (Decision 13) | Takes CI from a 30-minute timeout to an expected 15 to 20 minutes per run; no local saving | Low: CI only; needs a push the owner approves | Yes, slice E |
 
 ### 10. Write sets and coordination
 
@@ -282,6 +282,8 @@ Savings are on the quiet-machine gate of 9m36s. The `dotnet` lane sets the gate'
 - **One PostgreSQL server per test run.** Each of the 30 fixture collections starts its own PostgreSQL container, and locally all of them run inside Docker Desktop's VM, capped at 10 CPUs and 16 GB; the VM used 250 to 500% CPU during the gate's peak. One server, or a small pool, with a database per collection would start a few containers instead of 30, take load off that cap, and is the natural home for the template clone above (`CREATE DATABASE … TEMPLATE`). Container start time per collection was not measured; the follow-up change measures it first, and keeps each collection's database, roles, and marker as isolated as today's per-container setup.
 - **Web hosts.** 1,264 hosts at 0.78s each in the suite, 0.16s alone. Profiling should come before any change, for example an EventPipe trace of one collection. Sharing one host across a class's tests would change isolation in many files that other changes own.
 - **The rules tests.** `OracleGoldenTests` (154s) and `SupportManifestTests` (about 110s, one full seed regeneration) are CPU-heavy during the CPU peak, but the assembly ends long before the integration assembly.
+- **Split the accessibility matrix.** In the browser shards (Decision 13), each `accessibility-matrix.e2e.ts` group runs on one worker while the shard's other worker idles, so those two groups set the browser job's length. Running the file's per-theme `describe` blocks in parallel, or splitting the file, would let both workers share it, once its tests are shown not to depend on order or share a locked account.
+- **Build the integration tests once in CI** (owner, 2026-12-04: "tee up the second one for later"). One job builds `tests/Grimoire.Server.IntegrationTests` in Release and uploads its output as an artifact, and the five shards download it instead of each building it. That saves about 7 to 8 runner-minutes a run, against about 30 to 60 seconds of wall time before the shards can start, and adds an artifact hand-off that must carry the exact build.
 
 ### 12. Evidence and acceptance
 
@@ -320,8 +322,10 @@ The integration collections sum to 3,800 to 6,500 CPU-heavy seconds, which no sm
   Shard 5 is the complement, so a new namespace lands there and is never lost. Each shard uploads its xUnit report under its own name with `if: always()`, the matrix sets `fail-fast: false`, and each keeps a 30-minute timeout. The collection-seconds above come from one run; the 14:25 report gives 1,160, 782, 1,668, 1,396, and 1,445 for the same split, and `deck-catalog-postgresql` spans shards 2 and 5, so it starts its fixture in both. If any shard's tests take more than 20 minutes in the evidence runs, move one root to the lightest shard and record it.
 - **Prove that no test is lost.** After the shards, a `integration-shards` job runs `scripts/ci/check-integration-shards.mjs`. It reads the five reports and a full listing from `dotnet test --project tests/Grimoire.Server.IntegrationTests --no-build --list-tests json`, taken in shard 1 before it runs. It keys each test by `Namespace.Class.Method` (the display name cut at the first `(`, after unescaping), because a display name can repeat or carry a fresh GUID per discovery. It fails when any key's count across the five reports differs from the listing's, or when a key appears in two shards. The script parses each `<test>` element itself (`summarizeXunitReports` reads only assemblies and collections), and has its own tests, including a repeated display name, a GUID display name, escaped quotes, a missing test, and a duplicated test, in `scripts/ci/check-integration-shards.test.mjs`, and runs in `test:scripts`.
 - **The 503s.** Diagnose from shard 4's log (the `Http` namespace) whether readiness or catalog state answers 503 under CI's load. Fix it if the cause is harness, such as a readiness wait or a fixture; otherwise hand it to the owning feature with the diagnosis, as Decision 8 does. If it does not recur, record that with the run links.
-- **Cost.** A shard skips `dotnet format` (3m04s in the last run) and needs about 3 minutes to set up and build (the Release build took 2m19s). The whole workflow then uses roughly 100 to 110 runner-minutes a run: five shards at about 13, backend about 12, browser 15 to 25, image 5, and frontend 4. Those minutes are metered for a private repository, which bears on how often to push. Building once and passing binaries between jobs as artifacts would cut that; it is deferred unless minutes matter.
-- **The browser job** has never passed on a small runner with today's 842 tests (two workers on CI; 4m34s locally on four). If it exceeds 25 minutes in the evidence runs, it splits with Playwright's `--shard` the same way, which this slice records rather than builds.
+- **Cost.** A shard skips `dotnet format` (3m04s in the last run) and needs about 3 minutes to set up and build (the Release build took 2m19s). The whole workflow then uses roughly 125 runner-minutes a run: five shards at about 13, backend about 12, four browser shards at about 10 (one browser job took 19), image 5, and frontend 4. Those minutes are metered for a private repository, which bears on how often to push. Building once and passing binaries between jobs as artifacts would cut that; it is deferred (Decision 11, "Build the integration tests once in CI", whose saving is an estimate).
+- **The browser job runs in four shards** (owner, 2026-12-04: "Yes, shard it"). On a 2-core runner the whole suite set the workflow's length: run 47332719571 spent 2m10s staging the release and starting the stack, then 16m10s on 874 tests over two workers, 31.3 worker-minutes in all, and the job took 19 minutes against about 12.5 for the integration shards. Each shard is its own runner, staging the release and running `playwright test --shard=N/4`, so each starts its own disposable stack and `withLock` stays within one machine as before. Playwright splits the 50 test groups (one per file and project, because `fullyParallel` is off) by test count: 219, 219, 218, and 218 tests, together the whole listing. The accessibility matrix is one file but two groups, one per project (219 and 218 tests, about 7 minutes each on one worker), and each fills a shard of its own; the other 24 files fill the other two. So the job should take about 10 minutes, set by the two matrix shards. The delta spec's "exactly one shard" rule is about splitting a .NET test assembly and its runtime check; `--shard` divides the same deterministic list on every runner by construction, so the browser shards have no runtime check, and task 6.9 records the one-time proof. The shards cost about three runner-minutes each in setup. Only shard 1 saves the Playwright cache; each shard uploads its own failure artifacts.
+- **Build only what a job runs** (owner, 2026-12-04). Each shard restores and builds only `tests/Grimoire.Server.IntegrationTests`, which brings the server, the rules library, and the operations spike host it references; `backend` builds only `tests/Grimoire.GameRules.Tests` and `tests/Grimoire.Server.Tests`, which bring both libraries and keep the server's OpenAPI drift gate. Between them every project still compiles. The shards also skip `dotnet tool restore`, which nothing they run needs. The browser job already publishes only the server, and the image job builds only the Dockerfile.
+- **Caches that save** (owner, 2026-12-04). The NuGet cache never hit before this slice: `actions/cache` saves only after a successful job, and every job holding it had failed or timed out, so those runs logged `Cache not found` and no `nuget-` entry existed. (Run 47332719571's `backend` passed and so saved one under the old step; the next run with the same key restores it exactly and skips the save, so the save evidence needs a run whose key changes, or the first run on `main`.) After a partial restore the NuGet cache keeps the old packages under the new key, so it grows until its key's prefix changes; the pnpm store is pruned before its save. Each cache now restores with `actions/cache/restore` and saves with `actions/cache/save` as soon as what it holds is complete, whatever the job does later, from one job only: NuGet from `backend` after the whole solution's restore, the pnpm store from `frontend` after its install, keyed on `pnpm-lock.yaml`, and Playwright's browsers from browser shard 1, keyed on the runner image and the Playwright version, with `install-deps` still run every time for the OS packages. The other jobs restore only, so no job saves a partial store under the full key. setup-node's own package-manager cache stays off for a stated reason: it needs pnpm on the path before setup-node runs, and pnpm comes from Corepack after it.
 - **Runs need a push.** CI runs on pushes to `main` and on pull requests. Slice E's evidence needs the owner's approval, through the orchestrator, to push `change/track-and-shorten-validation/e` and open a pull request, or to push `main`, and to re-run a workflow if needed (also a GitHub write). Nothing is pushed or re-run without it.
 - **The local gate is unchanged.** `pnpm validate` keeps its lanes and its local tuning; this slice changes only CI.
 
@@ -334,7 +338,7 @@ The integration collections sum to 3,800 to 6,500 CPU-heavy seconds, which no sm
 - **[`stack.test.mjs` is owned by another building change]** → Slices A and C wait for that change to narrow its claim (Decision 10).
 - **[The minute does not materialise]** → The estimate is about 45s from slice B (one trial against one run) and about 22s from slice C (EF checks 4s, format beside `frontend:check` 18s). If slice B's measured gain is under 30 seconds, the plan reports to the owner before slice C, with the history as evidence. The saving is reported, not gated; the history keeps the next creep visible either way.
 - **[A shard filter drops a test]** → Shard 5 is the complement of the others, and the `integration-shards` job fails unless every listed test ran exactly once.
-- **[CI minutes]** → About 100 to 110 runner-minutes a run for the whole workflow; the build-once alternative is recorded if that matters.
+- **[CI minutes]** → About 125 runner-minutes a run for the whole workflow, in up to 13 jobs at once; the build-once alternative is recorded if that matters.
 - **[This change stops short of 7 minutes]** → By design: the trials show the remaining minutes are in per-test work. The history this change adds measures that follow-up change.
 - **[The fixture guard hides a real fault]** → It retries only a failed start, or a probe that does not answer as PostgreSQL within 5 seconds, at most three starts in all, logs each retry, and the evidence records them.
 
@@ -609,3 +613,87 @@ One independent general-purpose reviewer checked every claim against the history
 | 6 | Minor | Task 5.3 was ticked before this record existed | This record; committed with it |
 
 **No material finding remains.**
+
+### Slice E (2026-12-04): Build
+
+One independent general-purpose reviewer read the workflow, the shard check, and the docs against Decision 13 and tasks 6.1 to 6.4, including the two artifact actions' source at their pinned tags.
+
+| # | Severity | Finding | Change |
+| --- | --- | --- | --- |
+| 1 | Minor | `download-artifact@v8.0.2` puts a lone matching artifact straight into `path`, so with only one shard uploaded the report glob matched nothing and the check failed with a bare `ENOENT` | The check step names all five reports, and the script reports which file it cannot read |
+| 2 | Minor | The Delivery Gates text said every `dotnet test` step sets `--max-threads`, but the listing step runs no tests | "every step that runs tests" |
+| 3 | Minor | Only a local run shows that `--list-tests json` prints pure JSON | Watched for in task 6.5's first run |
+| 4 | Minor | The `name` attribute is read from the first ` name="` in the element | Not changed: xUnit writes `name` second, after `id` |
+| 5 | Minor | Decision 13's per-shard counts predate today's tree | Today's counts below; task 6.5 records CI's |
+| 6 | Minor | Six jobs share one NuGet cache key, so a miss logs "cache already being saved" warnings | Not changed: harmless (since superseded: only `backend` saves it, per "Caches that save") |
+
+**No material finding remains.**
+
+Local evidence, on `change/track-and-shorten-validation/e` from `main` at `62141ed2`:
+- With the workflow's filters, `--list-tests json` lists 705, 1,679, 573, 1,158, and 932 tests in shards 1 to 5: 5,047 in all, the unfiltered listing's count. Keyed by display name cut at the first `(`, the five listings equal the unfiltered one and no key is in two shards; uncut, they differ, because GUID theory rows get fresh arguments per discovery.
+- `--max-threads 2` is accepted (the report reads "parallel (2 threads)"), and `--results-directory D --report-xunit --report-xunit-filename xunit.xml` with `--project` writes `D/xunit.xml`. Explicit tests appear in both the listing and the report (as `NotRun`).
+- The check passes on the unfiltered listing against slice C's full gate report, and fails when that report is passed twice. `pnpm run test:scripts` passes, with the check's 12 tests.
+- Tasks 6.5 to 6.7 need CI runs, which need the owner's approval through the orchestrator. The last run of the unchanged workflow, on `main` at `c129e128` (run 47191818197), took 30m16s: `backend` was cancelled at its 30-minute timeout during the tests, and `browser` failed in 21 seconds installing Chromium.
+
+### Slice E (2026-12-04): CI Runs
+
+The owner approved pushing `main` and the slice ("Yes, push both", relayed by the orchestrator); pull request 3 runs the slice. Both runs started at 12:16 UTC on the same base, `f21d5a80`.
+
+| Run | Workflow | Image | Wall | Runner-Minutes | Outcome |
+| --- | --- | --- | --- | --- | --- |
+| 47332698564 (push, `main` at `f21d5a80`) | Unchanged | `ubuntu-latest`, now 26.04 | 30m15s | 39.6, with the tests unfinished | `backend` cancelled at its 30-minute timeout after 23 minutes of `dotnet test --solution` (format 3m58s, build 2m45s); `browser` failed in 19 seconds installing Chromium; image, frontend, and governance passed |
+| 47332719571 (pull request, `c9d94498` = `f21d5a80` plus the slice) | Slice E | `ubuntu-24.04`, `nproc=2`, 7.6 to 7.7 GiB in every job | 19m03s | 89.5 | Every job inside its timeout; 5 test failures, below |
+
+Slice E's jobs: `backend` 8m37s (build 2m01s; rules 1,716 and server 445 tests passed); integration shards 8m56s, 12m23s, 12m10s, 10m49s, and 9m58s (705, 1,679, 573, 1,158, and 932 tests; each build 1m30s to 2m33s); `integration-shards` 9s, "5 shards ran 5047 tests under 2339 names, matching the listing"; frontend 2m27s; image 4m20s; governance 39s; `browser` 19m03s (2m10s to stage the release and start the stack, then 874 tests in 16m10s on two workers; 871 passed). The browser job set the run's length, which is why it now runs in four shards (Decision 13, task 6.9).
+
+The five failures are product or test defects on Linux that the old workflow never reached, not slice faults; each is handed off with its diagnosis:
+
+- **`SpaHostingTests`, 2 rows (shard 4): `/Index.html` and `/INDEX.HTML` answer `503`.** Linux's static files are case-sensitive, so neither name matches `index.html`; the `{*path:nonfile}` fallback skips a path with an extension; the request falls to authorization, and with the database unreachable (`GrimoireWebApplicationFactory.Unreachable`) the closed identity gate answers `503`. macOS passes because its filesystem is case-insensitive. The production container is Linux and behaves like CI, and no spec requires case-insensitive shell names. Hand-off to the owner of SPA hosting: make `src/backend/Grimoire.Server/Http/SpaHosting.cs` serve those names, or drop the two rows.
+- **`playtest-accessibility.e2e.ts:222`, light, dark, and stored light on a dark system, at 390 px: "document wider than the viewport", 413 against 390,** in the step "an action with each choice kind". The likely cause, not proven: the `Target permanent` select, whose longest option is "Grizzly Bears, controlled by Seat 1 (p1)", takes its width from that option, and Linux's fonts set it wider than macOS's, where the test passes. Hand-off to Playtesting's next change: keep the choice controls within their container (for example `max-width: 100%` on the select), and confirm on Linux.
+
+Task 6.5's "no failures" waits on those hand-offs; its other evidence is above. The next run on the pull request measures the narrowed builds, the cache saves (task 6.8), and the browser shards (task 6.9).
+
+### Slice E (2026-12-04): Implementation Review
+
+One independent general-purpose reviewer read the slice's workflow, shard check, and docs, on the branch with `main` merged at `ae2e033b`, against Decision 13 and tasks 6.1 to 6.4, 6.8, and 6.9, and cross-checked run 47351137613. It ran the shard check's 12 tests and `stack.test.mjs`'s 206, which pin `ci.yml`; all passed.
+
+| # | Severity | Finding | Change |
+| --- | --- | --- | --- |
+| 1 | Minor | The Playwright version guard `test -n "$version" && test -n "$ImageOS"` does not stop the step under `bash -e`, and without `pipefail` a failing `playwright --version` gives an empty version, so the cache key could lose its version and later go stale without an error | `set -o pipefail` and one `test` per line |
+| 2 | Minor | The Delivery Gates text said every step that runs tests sets `--max-threads`, but only the `dotnet test` steps do | "every `dotnet test` step" |
+
+Verified with no defect: every job on `ubuntu-24.04` with the `nproc` step first; `backend` builds only the two test projects it runs and keeps the OpenAPI drift gate; every project still compiles in some job; shard 5 is the complement, so a new namespace is never dropped; each shard uploads its report with `if: always()` and the check job runs on `!cancelled()`; each cache saves from one job only and only after a complete restore or install; the timeouts cover the observed jobs.
+
+Gate: `pnpm validate` passed on `ae2e033b`, the slice with current `main` merged, in 19m29s with 0 failures; the run started at load 15.6 on 14 CPUs, so it is not compared with the baseline. After the two fixes, `pnpm run test:scripts` passed 556 of 556, and `check:openspec`, `check:docs`, `check:naming`, and `check:write-set` passed.
+
+**No material finding remains.**
+
+### Slice E (2026-12-04): CI Evidence
+
+The repository went public on 2026-12-04, and its standard Linux runners grew from 2 vCPUs and 7.6 GiB to 4 vCPUs and 15 GiB. Each comparison below therefore pairs runs on the same runner size.
+
+| Run | Workflow | Runner | Wall | Outcome |
+| --- | --- | --- | --- | --- |
+| 47332698564 (`main` at `f21d5a80`) | Unchanged | `ubuntu-latest` (26.04), 2 vCPU | 30m15s | `backend` cancelled at its 30-minute timeout with the tests unfinished; `browser` failed in 19 seconds installing Chromium |
+| 47337617461 (pull request 3, `602c92c0`) | Slice E | `ubuntu-24.04`, `nproc=2`, 7.6 to 7.7 GiB | 13m50s | Every job inside its timeout; 5 Linux-only failures, since fixed by `fix-linux-ci-test-failures` (task 6.6) |
+| 47417689509 (`main` at `2c2223e6`) | Unchanged | `ubuntu-latest` (26.04), 4 vCPU | 30m18s | `backend` cancelled at its 30-minute timeout after 26 minutes of tests (format 2m15s, build 1m33s); `browser` failed in 19 seconds: Playwright 1.58.2 does not support Ubuntu 26.04 |
+| 47351137613 (pull request 3, `524a7dfe`) | Slice E | `ubuntu-24.04`, `nproc=4`, 15 GiB in every job | 8m44s | Green: every job passed, about 66.6 runner-minutes |
+
+On 2-vCPU runners the slice took CI from at least 30 minutes to 13m50s; on 4-vCPU runners, from at least 30 minutes to 8m44s. Run 47417689509 is on a later `main` than the slice's base, but it is the unchanged workflow on the same runner size, and both of its failures are ones the slice removes.
+
+Run 47351137613's jobs (task 6.5): every job printed `nproc=4 memory=15Gi`.
+- `backend` 5m40s: build 56s, rules 1,710 tests in 2m15s, server 445 in 10s.
+- Integration shards: 8m22s, 5m33s, 6m10s, 6m06s, and 7m22s, with 705, 1,673, 573, 1,158, and 932 tests passed, and their test steps 6m39s, 4m01s, 4m41s, 4m30s, and 5m52s. No shard's tests come near the 20-minute line, so the split stands.
+- `integration-shards` 17s: "5 shards ran 5047 tests under 2340 names, matching the listing", so no test is lost or run twice.
+- Frontend 2m11s (1,419 unit tests); image 1m52s; governance 33s.
+
+Builds and caches (task 6.8): each job builds only what it runs.
+- **Build Release:** 58s to 1m15s per shard, and 56s in `backend` with the OpenAPI drift gate, on 4 vCPUs. On 2 vCPUs the shards took 1m32s to 2m15s and `backend` 1m08s (run 47337617461), against 2m01s for `backend`'s whole-solution build in run 47332719571.
+- **NuGet:** saved by `backend` in run 47332719571, then restored by every job in runs 47337617461 and 47351137613.
+- **pnpm store:** saved by `frontend` in run 47337617461 ("Cache saved with key: pnpm-store-Linux-ed47e557…") and restored by every job using it in run 47351137613.
+- **Playwright browsers:** saved by browser shard 1 in run 47337617461 ("Cache saved with key: playwright-Linux-ubuntu24-1.58.2") and restored by all four shards in run 47351137613, where installing Chromium's OS packages took 11 to 16 seconds.
+- With every key unchanged, run 47351137613's save steps skipped as designed.
+
+Browser shards (task 6.9): 5m24s, 4m53s, 5m59s, and 6m12s, with 219, 218 plus 1 skipped, 218, and 218 tests: 874 in all, the whole listing. Their Playwright steps took 4m41s to 5m33s. The accessibility-matrix shards no longer set the run's length, which is now set by integration shard 1.
+
+What CI inherits from slices A to D (task 7.2): the longest-first collection order, through the integration assembly's attribute, and the Playwright JSON report, written by `playwright.config.ts`. Nothing else changes: the history file, the warning, and the gate's lanes are local only.
