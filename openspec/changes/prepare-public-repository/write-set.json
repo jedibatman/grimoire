@@ -1,0 +1,12 @@
+{
+  "phase": "planned",
+  "owned": [
+    "SECURITY.md",
+    "docs/decisions/0006-local-rule-text-in-the-app.md"
+  ],
+  "shared": [
+    "README.md",
+    ".gitignore"
+  ],
+  "exclude": []
+}
