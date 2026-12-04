@@ -6,7 +6,7 @@
 - **Three playtest accessibility rows at 390 pixels** fail because the "Target permanent" select is 361.6 pixels wide in DejaVu Sans, the runner's sans-serif fallback, and pushes the document to 413 pixels. A user on Linux would scroll sideways. This is a real layout bug.
 - **`APricingRefreshAtOrBeforeTheCaptureIsNotReported(refreshHoursAgo: -3)`** reads the clock twice; a second boundary between the reads puts the "same second" refresh one second after the capture.
 
-**Status: plan review closed after two rounds and claimed 2026-12-04; built, validated, and reviewed (design, Evidence and Implementation Review). Next: merge, then the CI run that proves it on Linux.**
+**Status: plan review closed after two rounds and claimed 2026-12-04; built, validated, and reviewed (design, Evidence and Implementation Review). Merged into `main` as `d2c64cfd`, proven on Linux by CI run 47351137613, and archived with spec sync 2026-12-04.**
 
 ## What Changes
 

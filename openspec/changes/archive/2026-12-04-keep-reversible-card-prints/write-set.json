@@ -1,0 +1,25 @@
+{
+  "phase": "building",
+  "owned": [
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/Ingestion/CatalogPrintNormalizer.cs",
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/Ingestion/CatalogFinalizePlanner.cs",
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/Seed/CatalogSeedRefreshCommand.cs",
+    "src/backend/Grimoire.Server/Features/Catalog/Internal/Symbology/symbology.v1.json",
+    "src/catalog-seed/mtg/**",
+    "tests/Fixtures/catalog/reversible-cards/**",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/Ingestion/IngestionTestSupport.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/Ingestion/CatalogPrintStreamingTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/Ingestion/CatalogFinalizePlannerTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/Ingestion/CatalogSeedRefreshCommandTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/Ingestion/CatalogSeedImportTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/Ingestion/CatalogImportPostgreSqlTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/Ingestion/CatalogSourcePreparerTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/Ingestion/CatalogSetResolverTests.cs",
+    "tests/Grimoire.GameRules.Tests/Compilation/Seed/CatalogSeedReader.cs",
+    "scripts/rules-coverage/staple-coverage.mjs",
+    "scripts/rules-coverage/staple-coverage.test.mjs",
+    "scripts/rules-coverage/data/**"
+  ],
+  "shared": [],
+  "exclude": []
+}

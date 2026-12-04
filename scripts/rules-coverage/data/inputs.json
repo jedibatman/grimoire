@@ -2,10 +2,10 @@
   "acceptedVariant": "V2",
   "coverageReport": {
     "capabilityVersion": "capabilities-e5fe46b9da47bcb865edc8129f13f366199b8a15db1660415bcd5825017d97dc",
-    "generatedAt": "2026-12-01",
-    "headCommit": "993096f8752962b1d2a5e20d7ed12b20fbc34479",
-    "imagePlatformManifestAfterBuild": "sha256:a4bd613ebde3b4abc6f05021eb843e6a2f191a81c007dd80054b2013b7891a9c",
-    "imagePlatformManifestAfterReport": "sha256:a4bd613ebde3b4abc6f05021eb843e6a2f191a81c007dd80054b2013b7891a9c",
+    "generatedAt": "2026-12-04",
+    "headCommit": "714bf5c8f300e435edcff123373102f3efc9296e",
+    "imagePlatformManifestAfterBuild": "sha256:72077118f14eefea9593642af298f0346ad98d0a48511a378dffa6cce385cc24",
+    "imagePlatformManifestAfterReport": "sha256:72077118f14eefea9593642af298f0346ad98d0a48511a378dffa6cce385cc24",
     "path": ".tmp/rules-coverage/commander-catalog-coverage.json (ignored, not committed)",
     "sha256": "92d86826abbdffa0c47e920425f709adababe481a199ea3d6fafa9ccb5a7431d",
     "supportedOfCommanderLegal": "1180 of 32643"
@@ -14,7 +14,7 @@
     "capabilityTaxonomy": "3dd6a52051e0183da378d04ce4d5c738ba709906723bb8bc9b44e7df5754cf99",
     "deckCapabilityMap": "cdee3546040df1a22cfd173362450a856a67acc3713c7e6f5526ea3e2c0320fa",
     "deckSupport": "8e1907644e1437a790526fb76ccec9d60a41d5bdb69fff884d2cb815e3ee9cf0",
-    "milestoneDecks": "ff5aae91e48a4c2baacb9b123059579ef8106e76e15670259e363a32a7b5f75e",
+    "milestoneDecks": "48e5f5ab8abb0043b38b86b725d0d49c0db78d89fb5e7113d2e85dc06a948e65",
     "stapleCapabilityMap": "f160be295106d67fe7a3939e15fab5d998c5ac95eb4f0009341ab6779561cd0c",
     "stapleSupport": "929551b594c960d16ab7f04b5c1411b89423c1f14b9985932a9cb8c72a154fa0"
   },
@@ -58,13 +58,13 @@
     "shuffleAlgorithm": "sha256-rank-v1"
   },
   "seed": {
-    "generatedAt": "2026-11-27T15:48:53Z",
+    "generatedAt": "2026-12-04T17:54:50Z",
     "manifestPath": "src/catalog-seed/mtg/default_cards_seed_manifest.json",
-    "manifestSha256": "7f7ddb5fd3a59c14a3c8b0b00fb9edb3922fd0345126bbfe5a31e74cd7279020",
+    "manifestSha256": "51cdda4422a008513547c40741e4031656fda9795fda6444e8746b9b019e95ac",
     "oracleCount": 39412,
     "path": "src/catalog-seed/mtg/default_cards_seed.json.gz",
-    "printCount": 120184,
-    "sha256": "9fa16e97b944e6382cb892856acb55ed3a63e1255f356501cae1485b5fb3d555",
-    "sourceUpdatedAt": "2026-11-27T10:06:22.105+00:00"
+    "printCount": 120276,
+    "sha256": "d998fe95b552a9440679c299ade0971dab73b4421bade6c5e9dcffbb838d2ab3",
+    "sourceUpdatedAt": "2026-11-27T10:06:22Z"
   }
 }

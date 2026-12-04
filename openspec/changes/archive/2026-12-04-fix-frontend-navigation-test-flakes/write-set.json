@@ -1,0 +1,20 @@
+{
+  "phase": "building",
+  "owned": [
+    "src/frontend/src/app/routeViews.ts",
+    "src/frontend/src/app/routeViews.test.ts",
+    "src/frontend/src/app/rulesSupport.test.ts",
+    "src/frontend/src/app/glossary.test.ts",
+    "src/frontend/src/app/antiforgeryRotation.test.ts",
+    "src/frontend/src/app/authorizeContinue.test.ts",
+    "src/frontend/src/app/collection.test.ts",
+    "src/frontend/src/app/collectionImport.test.ts",
+    "src/frontend/src/app/identities.test.ts",
+    "src/frontend/src/app/session.test.ts",
+    "src/frontend/src/features/decks/DeckFormView.test.ts",
+    "src/frontend/src/features/admin/adminAnalytics.test.ts",
+    "src/frontend/src/features/collection/productEvents.test.ts"
+  ],
+  "shared": [],
+  "exclude": []
+}

@@ -10,7 +10,8 @@ namespace Grimoire.GameRules.Tests.Compilation.Seed;
 
 /// <summary>
 /// Reads the committed catalog seed without a stack: it streams the gzip print array one print at
-/// a time, skips a print with no top-level or an empty <c>oracle_id</c> as the import does, keeps the first
+/// a time, skips a print with no top-level or an empty <c>oracle_id</c>, which is every reversible print (the
+/// import takes its Oracle ID from its faces, but the card's facts come from its other prints), keeps the first
 /// print of each Oracle card, and requires every later print to agree with it on the fact fields
 /// and on Commander legality. Facts map field for field as the server maps a stored payload
 /// (<c>CatalogDeckCards.Facts</c>), and face names as the import derives them; the card-facts

@@ -9,6 +9,7 @@ import type { GlossaryDetailResponse, GlossaryListResponse, GlossaryMechanicDeta
 
 import AppShell from './AppShell.vue'
 import { createAppRouter } from './router'
+import { loadRouteViews } from './routeViews'
 
 // Every rule text and example below is a synthetic placeholder; names and rule numbers only.
 const listUrl = '/app-api/rules/mtg/mechanics'
@@ -123,6 +124,8 @@ const server = setupServer(
 )
 const histories: RouterHistory[] = []
 
+// Views these tests reach through a navigation they do not await (see loadRouteViews).
+beforeAll(() => loadRouteViews(['glossary', 'glossary-mechanic']))
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

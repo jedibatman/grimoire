@@ -10,6 +10,7 @@ import type { CatalogCardRulesSupport, CatalogGroupedPrints, CatalogIndividualPr
 import AppShell from './AppShell.vue'
 import { card, face, grouped, individualPrint, print } from './catalogFixtures'
 import { createAppRouter } from './router'
+import { loadRouteViews } from './routeViews'
 import {
   cardList,
   cardSupport,
@@ -86,6 +87,8 @@ const server = setupServer(
 )
 const histories: RouterHistory[] = []
 
+// Views these tests reach through a navigation they do not await (see loadRouteViews).
+beforeAll(() => loadRouteViews(['rules-support']))
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

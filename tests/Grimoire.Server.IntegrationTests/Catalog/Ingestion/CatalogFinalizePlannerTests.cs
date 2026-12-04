@@ -122,6 +122,35 @@ public sealed class CatalogFinalizePlannerTests
         Assert.Equal(Id(2), Assert.Single(plan.Oracles).FeaturedPrintId);
     }
 
+    [Fact]
+    public async Task AReversiblePrintIsSpecialInTheFeaturedPick()
+    {
+        // Estrid, the Masked: the Secret Lair reversible print is newer, so the display key alone
+        // would feature it over the ordinary Commander 2018 print.
+        var (result, _) = await StreamAsync(JsonArray(ReversibleCards()), Sets(Set("ecl"), Set("sld", "box"), Set("c18", "commander")));
+        var plan = CatalogFinalizePlanner.Plan(result.Prints, Today);
+
+        var estrid = Assert.Single(plan.Oracles, static oracle => oracle.OracleCardId == Guid.Parse(ReversibleIds.EstridOracle));
+        Assert.Equal(Guid.Parse(ReversibleIds.EstridC18), estrid.FeaturedPrintId);
+        Assert.Equal(2, estrid.PrintCount);
+        // A concept with only a reversible print still features it.
+        var tomb = Assert.Single(plan.Oracles, static oracle => oracle.OracleCardId == Guid.Parse(ReversibleIds.OvergrownTombOracle));
+        Assert.Equal(Guid.Parse(ReversibleIds.OvergrownTombEcl350), tomb.FeaturedPrintId);
+    }
+
+    [Fact]
+    public void BetweenAReversiblePrintAndAStandardFamilyTokenTheTokenIsFeatured()
+    {
+        // Mechtitan's shape: a newer non-Standard reversible print and an older Standard-family
+        // token. Both are special in the pick, so Standard-family membership decides.
+        var reversible = Print(1, releasedAt: new DateOnly(2025, 1, 1), standard: false, setCode: "SLD", layout: "reversible_card", setType: "box", setName: "Secret Lair Drop");
+        var token = Print(2, releasedAt: new DateOnly(2022, 2, 18), setCode: "TNEO", root: "NEO", layout: "token", setType: "token", setName: "Neon Dynasty Tokens");
+
+        var plan = CatalogFinalizePlanner.Plan([reversible, token], Today);
+
+        Assert.Equal(Id(2), Assert.Single(plan.Oracles).FeaturedPrintId);
+    }
+
     [Theory]
     [InlineData("art_series", null, null)]
     [InlineData(null, "memorabilia", null)]

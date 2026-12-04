@@ -63,6 +63,10 @@ Every application route, meaning every Vue Router route including the shell, hom
 - **WHEN** Playwright renders each application route's available and unavailable states at 390 pixels and 1440 pixels in light and dark schemes
 - **THEN** primary content and actions remain visible without unintended horizontal scrolling and axe reports no serious or critical finding
 
+#### Scenario: Offer a select option wider than the playtest action form
+- **WHEN** the playtest table at 390 pixels offers a select whose longest option label is wider than its action form
+- **THEN** the select narrows to the form and the document is no wider than the viewport, whatever font the browser renders it in
+
 ### Requirement: Catalog Browse, Search, And Detail Experience
 The Vue application SHALL provide signed-in catalog routes at `/catalog/mtg/cards`, `/catalog/mtg/cards/:id`, and `/catalog/mtg/prints/:id`, and `/catalog` SHALL redirect to the list.
 
@@ -533,3 +537,14 @@ Feature code SHALL reach the server through app-owned API adapter modules under 
 #### Scenario: A feature imports the generated schema
 - **WHEN** a feature module imports `@/api/generated/schema` or the transport client module
 - **THEN** lint fails with the API boundary message
+
+### Requirement: Navigation Test Waits Exclude Cold View Loads
+A frontend component test that reaches a lazy route through a navigation it does not await, meaning a user event or a redirect the page makes on its own, followed by a Testing Library wait, SHALL NOT need the cold load of that route's view to fit inside the wait. Its file SHALL load the view before its tests run, through the route's own `import()` loader, unless an earlier step of the same file already loads it. A navigation the test awaits, such as `await router.push(...)` or the first render's `router.isReady()`, needs no such load. The exemption follows the file's declared test order. Such a test SHALL NOT raise a wait's timeout to absorb module loading. Loading SHALL fail the test file when a named route does not exist or has no function component.
+
+#### Scenario: Open a lazy route from the navigation on a loaded machine
+- **WHEN** the full frontend Vitest suite runs while other processes keep every CPU busy, and the first test of a file clicks a navigation link into a lazy route
+- **THEN** the routed view's heading appears within the default wait, because the file loaded the view before its tests ran
+
+#### Scenario: Name a route that does not exist
+- **WHEN** a test file asks to load the view of a route name that no feature declares
+- **THEN** its setup fails and names the route

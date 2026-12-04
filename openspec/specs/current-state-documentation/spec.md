@@ -134,4 +134,3 @@ Accepted costly rationale SHALL live in numbered decision records under `docs/de
 #### Scenario: A reporter finds a vulnerability
 - **WHEN** a reporter opens `SECURITY.md`
 - **THEN** it directs them to report privately through the repository's GitHub Security tab, names `main` as the only supported branch, and contains no personal email address
-

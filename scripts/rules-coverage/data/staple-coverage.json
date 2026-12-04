@@ -576,8 +576,8 @@
   "inputs": {
     "acceptedVariant": "V2",
     "capabilityTaxonomySha256": "3dd6a52051e0183da378d04ce4d5c738ba709906723bb8bc9b44e7df5754cf99",
-    "seedManifestSha256": "7f7ddb5fd3a59c14a3c8b0b00fb9edb3922fd0345126bbfe5a31e74cd7279020",
-    "seedSha256": "9fa16e97b944e6382cb892856acb55ed3a63e1255f356501cae1485b5fb3d555",
+    "seedManifestSha256": "51cdda4422a008513547c40741e4031656fda9795fda6444e8746b9b019e95ac",
+    "seedSha256": "d998fe95b552a9440679c299ade0971dab73b4421bade6c5e9dcffbb838d2ab3",
     "stapleCapabilityMapSha256": "f160be295106d67fe7a3939e15fab5d998c5ac95eb4f0009341ab6779561cd0c",
     "stapleSupportSha256": "929551b594c960d16ab7f04b5c1411b89423c1f14b9985932a9cb8c72a154fa0"
   },

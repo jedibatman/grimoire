@@ -1,0 +1,28 @@
+{
+  "phase": "planned",
+  "owned": [
+    "tests/Grimoire.Server.IntegrationTests/Persistence/PostgreSqlFixture.cs",
+    "tests/Grimoire.Server.IntegrationTests/Persistence/TemplateClonePostgreSqlTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/Ingestion/CatalogImportDatabase.cs",
+    "tests/Grimoire.Server.IntegrationTests/Accounts/AccountExternalSignInPostgreSqlTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/Summaries/RecurringWorkTestHost.cs",
+    "tests/Grimoire.Server.IntegrationTests/Operations/OperationsHarness.cs",
+    "tests/Grimoire.Server.IntegrationTests/Analytics/ProductEvents/AnalyticsRoutesTestSupport.cs",
+    "tests/Grimoire.Server.IntegrationTests/Accounts/AccountSessionPostgreSqlTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Accounts/Provider/ProviderTestHost.cs",
+    "tests/Grimoire.Server.IntegrationTests/Analytics/Dashboard/DashboardTestSupport.cs",
+    "tests/Grimoire.Server.IntegrationTests/Accounts/Provider/AuthorizationEndpointTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Accounts/AccountPasswordSettingsPostgreSqlTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Collection/CollectionTransportPostgreSqlWorld.cs",
+    "tests/Grimoire.Server.IntegrationTests/Operations/OperationsSpikeDatabase.cs",
+    "tests/Grimoire.Server.IntegrationTests/Decks/Banlists/DeckCommanderBanlistReaderTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Analytics/Entitlement/EntitlementTestSupport.cs",
+    "tests/Grimoire.Server.IntegrationTests/Catalog/Admin/CatalogAdminCommandPostgreSqlTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Accounts/BearerPolicyTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Accounts/Provider/ProviderSpikeTests.cs"
+  ],
+  "shared": [
+    "docs/development/development.md"
+  ],
+  "exclude": []
+}
