@@ -11,7 +11,7 @@ public sealed class PersistencePostgreSqlTestGroup : ICollectionFixture<PostgreS
     public const string Name = "persistence-postgresql";
 }
 
-/// <summary>The Accounts feature's PostgreSQL tests, except the OIDC provider's.</summary>
+/// <summary>The Accounts feature's PostgreSQL tests, except the OIDC provider's and the upstream sign-in tests.</summary>
 [CollectionDefinition(Name)]
 public sealed class AccountsPostgreSqlTestGroup : ICollectionFixture<PostgreSqlFixture>
 {
