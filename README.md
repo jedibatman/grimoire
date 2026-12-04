@@ -63,9 +63,19 @@ Each kind of information has one owner:
 | Health, diagnostics, operator tasks, reset, recovery | [Operations](docs/operations/operations.md) |
 | Accepted costly rationale | [Decision records](docs/decisions/decision-index.md) |
 | Contributor and agent working rules | [AGENTS.md](AGENTS.md) |
+| Third-party data sources and trademarks | [Data And Trademarks](#data-and-trademarks) |
+| Vulnerability reporting | [SECURITY.md](SECURITY.md) |
 | History | Git and [`openspec/changes/archive/`](openspec/changes/archive/) |
 
 When a current document conflicts with a synced main spec or a generated OpenAPI document, the spec or generated contract governs and the document is a defect. A mechanical correction with no requirement or task effect is a trivial fix; any other correction goes through an OpenSpec change. A current document never introduces, widens, or relaxes a requirement. Documents summarize a capability and link its spec rather than restating it.
+
+## Data And Trademarks
+
+The MIT license in [`LICENSE`](LICENSE) covers Grimoire's own code and documentation only.
+
+- **Scryfall data.** The card, set, and symbol files of the catalog seed bundle in `src/catalog-seed/mtg` (not Grimoire's own `rules_support_manifest.jsonl`), the bundled symbology file `src/backend/Grimoire.Server/Features/Catalog/Internal/Symbology/symbology.v1.json`, and the Scryfall-derived test fixtures under `tests/Fixtures/catalog` and `tests/Fixtures/decks` come from [Scryfall](https://scryfall.com). The MIT license does not cover them. Grimoire is not produced by or endorsed by Scryfall.
+- **Wizards of the Coast content.** Magic: The Gathering card names, card text, mana symbols, and other game content belong to Wizards of the Coast.
+- **Fan Content Policy.** Grimoire is unofficial Fan Content permitted under the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy). Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
 
 ## Known Gaps
 

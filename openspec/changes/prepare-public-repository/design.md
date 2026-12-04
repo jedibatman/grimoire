@@ -91,7 +91,17 @@ None. This is a documentation and configuration change.
 
 ## Evidence
 
-<!-- Filled in during the build. -->
+Run on `change/prepare-public-repository/1` on 2026-12-04, with `SECURITY.md` staged:
+
+- `pnpm run check:docs`: passed. The new README paths resolve, and decision record 0006 keeps valid metadata and link targets.
+- `pnpm run check:openspec` and `pnpm exec openspec validate prepare-public-repository --strict`: passed.
+- `pnpm check:naming`: no hits.
+- `pnpm check:write-set`: every changed path is inside the declared set.
+- `git diff --check`: clean.
+- `git check-ignore -v .claude/worktrees/x`: matched by `.gitignore:13:/.claude/worktrees/`.
+- `git grep -nE '@|/U[s]ers/|/h[o]me/' SECURITY.md`: no match, so no email address or home path.
+
+No stack ran: the change touches documentation and `.gitignore` only, so `pnpm validate` has nothing to exercise.
 
 ## Plan Review Evidence
 
@@ -102,4 +112,6 @@ None. This is a documentation and configuration change.
 
 ## Implementation Review
 
-<!-- Filled in by the implementation review. -->
+| Round | Reviewer | Material findings | Changes |
+| --- | --- | --- | --- |
+| 1 (2026-12-04) | Independent general-purpose agent, tier T1 single layered pass over `d9769ffe` | None. It re-ran every evidence check, confirmed every named path is tracked and holds Scryfall data, that no other Scryfall fixture was missed, that 0006's Decision section is byte-identical to `main`, and that the commit is unsigned | Minors: `SECURITY.md` says "owner" as Decision 3 does. Accepted as they are: the seed manifest file counts among the "card, set, and symbol files", which errs toward caution, and `SECURITY.md`'s route needs private vulnerability reporting turned on at the switch, which the merge handoff names. No further material findings |
