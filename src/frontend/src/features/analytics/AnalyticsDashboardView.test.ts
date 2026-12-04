@@ -7,6 +7,7 @@ import { defineComponent, h } from 'vue'
 import { createRouter, createWebHistory, RouterView, type RouterHistory } from 'vue-router'
 
 import { forgetAntiforgeryToken, type AnalyticsDashboard } from '@/api'
+import { loadRouteViews } from '@/app/routeViews'
 import { announce, announcement } from '@/shared/announcer'
 import { analyticsDeniedMessage, ensureSession, installSession } from '@/shared/session'
 
@@ -79,6 +80,9 @@ const Placeholder = defineComponent({
   setup: () => () => h('h1', { tabindex: -1 }, 'Collection Stand-In'),
 })
 
+// Every lazy module these tests render, loaded while Vitest collects this file, outside every test
+// and hook time budget (see loadRouteViews).
+await loadRouteViews(['analytics'])
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

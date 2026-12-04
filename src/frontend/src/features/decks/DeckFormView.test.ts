@@ -9,8 +9,9 @@ import { hasUnsavedWork } from '@/shared/unsavedWork'
 import { atraxaDeckId, workspace } from './testing/fixtures'
 import { currentUrl, destroyHistories, problem, renderDeckRoute, resetStore, server, store, writes } from './testing/harness'
 
-// Views these tests reach through a navigation they do not await (see loadRouteViews).
-beforeAll(() => loadRouteViews(['deck']))
+// Every lazy module these tests render, loaded while Vitest collects this file, outside every test
+// and hook time budget (see loadRouteViews).
+await loadRouteViews(['deck', 'deck-new'])
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

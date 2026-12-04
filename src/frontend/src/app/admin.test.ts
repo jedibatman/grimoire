@@ -12,6 +12,7 @@ import { adminConsole, cardData, jobSummary, pricingJob, pricingSection } from '
 import AppShell from './AppShell.vue'
 import { apiDocsNavOrder, featureNav } from './features'
 import { createAppRouter } from './router'
+import { loadRouteViews } from './routeViews'
 
 const sessionUrl = '/app-api/account/session'
 const consoleUrl = '/app-api/admin/operations/console'
@@ -63,6 +64,9 @@ const server = setupServer(
 )
 const histories: RouterHistory[] = []
 
+// Every lazy module these tests render, loaded while Vitest collects this file, outside every test
+// and hook time budget (see loadRouteViews).
+await loadRouteViews(['admin', 'admin-job', 'home', 'log-in'])
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

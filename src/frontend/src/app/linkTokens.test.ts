@@ -14,6 +14,7 @@ import { returnUrlQuery } from '@/shared/returnNavigation'
 import AppShell from './AppShell.vue'
 import { stripColdLoadLinkToken } from './linkTokens'
 import { createAppRouter } from './router'
+import { loadRouteViews } from './routeViews'
 
 const vectorsSource = readFileSync(resolve(import.meta.dirname, '../../../../tests/Fixtures/return-path-vectors.json'), 'utf8')
 const sharedVectors = JSON.parse(vectorsSource) as {
@@ -22,6 +23,9 @@ const sharedVectors = JSON.parse(vectorsSource) as {
 
 const histories: RouterHistory[] = []
 
+// Every lazy module these tests render, loaded while Vitest collects this file, outside every test
+// and hook time budget (see loadRouteViews).
+await loadRouteViews(['collection', 'email-change-confirm', 'external-approval-confirm', 'home', 'log-in', 'magic-link-confirm', 'settings'])
 afterEach(() => {
   cleanup()
   histories.splice(0).forEach((history) => history.destroy())

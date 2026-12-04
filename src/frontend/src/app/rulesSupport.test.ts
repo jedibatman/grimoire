@@ -10,7 +10,7 @@ import type { CatalogCardRulesSupport, CatalogGroupedPrints, CatalogIndividualPr
 import AppShell from './AppShell.vue'
 import { card, face, grouped, individualPrint, print } from './catalogFixtures'
 import { createAppRouter } from './router'
-import { loadRouteViews } from './routeViews'
+import { loadRouteViews, loadShellSlots } from './routeViews'
 import {
   cardList,
   cardSupport,
@@ -87,8 +87,10 @@ const server = setupServer(
 )
 const histories: RouterHistory[] = []
 
-// Views these tests reach through a navigation they do not await (see loadRouteViews).
-beforeAll(() => loadRouteViews(['rules-support']))
+// Every lazy module these tests render, loaded while Vitest collects this file, outside every test
+// and hook time budget (see loadRouteViews).
+await loadRouteViews(['catalog-card', 'home', 'rules-support', 'rules-support-format'])
+await loadShellSlots()
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

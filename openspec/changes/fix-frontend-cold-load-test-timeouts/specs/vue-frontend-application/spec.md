@@ -6,7 +6,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Frontend Tests Load Lazy Modules Before Their Tests
-A frontend component test file SHALL load, before its tests run, every lazy module its tests render: each lazy route view, through the route's own `import()` loader, and each async slot component the app shell provides, through the loader the shell passes to `defineAsyncComponent`. This applies whether a test awaits the navigation that renders the module, such as `renderApp(...)`, `await router.push(...)`, or the first render's `router.isReady()`, or does not, such as a user event or a redirect the page makes on its own. No test that renders a lazy module SHALL need the module's cold load to fit inside a Testing Library wait or inside Vitest's per-test time budget, and no such test SHALL raise a wait's timeout or its test timeout to absorb module loading. Tests of the loading helpers themselves are exempt. Loading SHALL fail the test file when a named route does not exist or has no function component.
+A frontend component test file SHALL load, before its tests run, every lazy module its tests render: each lazy route view, through the route's own `import()` loader, and each async slot component the app shell provides, through the loader the shell passes to `defineAsyncComponent`. This applies whether a test awaits the navigation that renders the module, such as `renderApp(...)`, `await router.push(...)`, or the first render's `router.isReady()`, or does not, such as a user event or a redirect the page makes on its own. No test that renders a lazy module SHALL need the module's cold load to fit inside a Testing Library wait or inside a Vitest test or hook time budget, and no such test SHALL raise a wait's timeout, its test timeout, or a hook timeout to absorb module loading. Tests of the loading helpers themselves are exempt. Loading SHALL fail the test file when a named route does not exist or has no function component.
 
 #### Scenario: Open a lazy route from the navigation on a loaded machine
 - **WHEN** the full frontend Vitest suite runs while other processes keep every CPU busy, and the first test of a file clicks a navigation link into a lazy route
@@ -22,4 +22,4 @@ A frontend component test file SHALL load, before its tests run, every lazy modu
 
 #### Scenario: Name a route that does not exist
 - **WHEN** a test file asks to load the view of a route name that no feature declares
-- **THEN** its setup fails and names the route
+- **THEN** the file fails while Vitest collects it, and the error names the route

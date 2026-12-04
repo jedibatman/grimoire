@@ -57,8 +57,9 @@ const server = setupServer(
 
 const histories: RouterHistory[] = []
 
-// Views these tests reach through a navigation they do not await (see loadRouteViews).
-beforeAll(() => loadRouteViews(['check-email', 'home']))
+// Every lazy module these tests render, loaded while Vitest collects this file, outside every test
+// and hook time budget (see loadRouteViews).
+await loadRouteViews(['check-email', 'external-approval-confirm', 'home', 'log-in', 'magic-link-confirm'])
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

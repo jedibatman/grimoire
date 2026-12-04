@@ -13,7 +13,7 @@ import { withoutReason } from '@/shared/returnNavigation'
 import AppShell from './AppShell.vue'
 import { stripColdLoadLinkToken } from './linkTokens'
 import { createAppRouter } from './router'
-import { loadRouteViews } from './routeViews'
+import { loadRouteViews, loadShellSlots } from './routeViews'
 
 const userA = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
 const identityId = '5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e'
@@ -107,8 +107,10 @@ function serveUnsafe(method: 'post' | 'delete', path: string, respond: () => Res
 
 const histories: RouterHistory[] = []
 
-// Views these tests reach through a navigation they do not await (see loadRouteViews).
-beforeAll(() => loadRouteViews(['catalog', 'check-email', 'log-in']))
+// Every lazy module these tests render, loaded while Vitest collects this file, outside every test
+// and hook time budget (see loadRouteViews).
+await loadRouteViews(['catalog', 'check-email', 'external-approval-confirm', 'log-in', 'settings'])
+await loadShellSlots()
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

@@ -3,12 +3,16 @@ import { cleanup, render, screen } from '@testing-library/vue'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createMemoryHistory, createRouter, RouterView, type RouteRecordRaw } from 'vue-router'
 
+import { loadRouteViews } from '@/app/routeViews'
 import { holdLinkToken, takeLinkToken } from '@/shared/linkTokenHolder'
 import { installSession, sessionQueryKey } from '@/shared/session'
 
 import { accountRoutes } from './index'
 import { leaveSettingsNotice, takeSettingsNotice } from './settingsState'
 
+// Every lazy module these tests render, loaded while Vitest collects this file, outside every test
+// and hook time budget (see loadRouteViews).
+await loadRouteViews(['check-email', 'external-approval-confirm', 'log-in', 'magic-link-confirm'])
 afterEach(() => {
   cleanup()
   takeLinkToken('magic-link')

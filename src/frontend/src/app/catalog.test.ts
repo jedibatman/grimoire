@@ -19,6 +19,7 @@ import {
   summary,
 } from './catalogFixtures'
 import { createAppRouter } from './router'
+import { loadRouteViews, loadShellSlots } from './routeViews'
 import { cardSupport } from './rulesSupportFixtures'
 
 const listUrl = '/app-api/catalog/mtg/cards'
@@ -174,6 +175,10 @@ const server = setupServer(
 )
 const histories: RouterHistory[] = []
 
+// Every lazy module these tests render, loaded while Vitest collects this file, outside every test
+// and hook time budget (see loadRouteViews).
+await loadRouteViews(['catalog', 'catalog-card', 'home', 'log-in'])
+await loadShellSlots()
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   // jsdom does not implement scrolling; the router's scrollBehavior calls it on navigation.

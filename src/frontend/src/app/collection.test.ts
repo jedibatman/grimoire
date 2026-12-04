@@ -27,7 +27,7 @@ import {
   wastesGroupId,
 } from './collectionFixtures'
 import { createAppRouter } from './router'
-import { loadRouteViews } from './routeViews'
+import { loadRouteViews, loadShellSlots } from './routeViews'
 
 const sessionUrl = '/app-api/account/session'
 const antiforgeryUrl = '/app-api/account/antiforgery'
@@ -141,8 +141,10 @@ const server = setupServer(
 )
 const histories: RouterHistory[] = []
 
-// Views these tests reach through a navigation they do not await (see loadRouteViews).
-beforeAll(() => loadRouteViews(['catalog']))
+// Every lazy module these tests render, loaded while Vitest collects this file, outside every test
+// and hook time budget (see loadRouteViews).
+await loadRouteViews(['catalog', 'catalog-card', 'collection', 'collection-card', 'collection-new', 'log-in'])
+await loadShellSlots()
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   // jsdom does not implement scrolling; the router's scrollBehavior calls it on navigation.
