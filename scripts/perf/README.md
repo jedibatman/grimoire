@@ -1,13 +1,13 @@
 # Performance Tools
 
-TL;DR: six clients time the application's catalog reads, collection operations, deck operations, analytics, playtesting, and mechanic glossary against the `grimoire-validate` Compose project, on containers limited to 2 CPUs and 2 GiB, and judge each workload's concurrency-1 p95 against a fixed budget. Two more catalog tools capture query plans and decide whether a candidate index earns its place. The catalog, collection, analytics, and playtest runs passed every budget. The deck run missed two import budgets, which the owner accepted as a recorded limitation. The glossary baseline misses its detail and first-read budgets, which the `speed-up-mechanic-glossary` change is built to meet.
+TL;DR: six clients time the application's catalog reads, collection operations, deck operations, analytics, playtesting, and mechanic glossary against the `grimoire-validate` Compose project, on containers limited to 2 CPUs and 2 GiB, and judge each workload's concurrency-1 p95 against a fixed budget. Two more catalog tools capture query plans and decide whether a candidate index earns its place. The catalog, collection, analytics, and playtest runs passed every budget. The deck run missed two import budgets, which the owner accepted as a recorded limitation. The glossary run passed every budget after the `speed-up-mechanic-glossary` change.
 
 - **Catalog reads, 2026-11-21:** every workload passed at every concurrency-1 repetition with zero errors. The tightest margin was filter-browse at 3,212 ms against 3,913 ms.
 - **Collection, 2026-11-23:** every workload passed at every concurrency-1 repetition with zero errors. The worst concurrency-1 p95 was 32.3 ms against a 500 ms list budget.
 - **Decks, 2026-11-24:** three of five workloads passed with zero errors. The 100-line import preview (1,471.8 ms against 500 ms) and the 100-line replace-all apply (1,479.1 ms against 750 ms) missed, and the miss is recorded, not tuned away.
 - **Analytics, 2026-11-25:** every workload passed at every concurrency-1 repetition with zero errors. The tightest margin was the dashboard load at 138.8 ms against 750 ms.
 - **Playtesting, 2026-11-25:** every workload passed with zero errors. The worst p95 was an action with AI at 29.7 ms against 400 ms, and 16 sessions at 500 log steps added no measurable memory (−8.2 MiB, within garbage-collector noise) against 512 MiB. A rerun after the AI gained attacks and blocks also passed: the worst action p95 was 26.9 ms, and memory grew 8.4 MiB.
-- **Mechanic glossary baseline, 2026-12-03:** the list and search passed at 7.2 ms p95 or less. Warm details missed at 2.2–2.3 s against 150 ms, and the first list and detail after a restart missed at 7.0–7.5 s and 9.8–10.0 s against 5,000 ms. A detail without example cards answered in about 3 ms.
+- **Mechanic glossary, 2026-12-04:** every workload passed with zero errors. Warm details answered at 17.2 ms p95 or less against 150 ms, down from 2.2–2.3 s in the 2026-12-03 baseline, and the first list and detail after a restart at 3.5–3.7 s against 5,000 ms, down from 7.0–7.5 s and 9.8–10.0 s.
 
 The tools never touch the day-to-day `grimoire-app` project. They find their containers by Compose labels in `grimoire-validate` and refuse a container of any other project. The collection client inserts and deletes rows, the deck client creates and deletes decks through `/app-api/decks`, the analytics client inserts and deletes collection, snapshot, and product-event rows and grants its own fresh user premium with `grant-analytics` in the `grimoire-validate` web container, and the plan capture changes the web role's settings, so they must only ever reach disposable data. All output goes under the ignored `.tmp/` directory; the deck and analytics clients refuse any project or origin but `grimoire-validate`'s, and an `--out` that resolves anywhere else, symbolic links followed, before they reach Docker (exit 64).
 
@@ -264,16 +264,16 @@ The client checks the fixture over HTTP and names these steps when it is missing
 - **A fast degraded answer is a miss.** Every answer must report the rules and the keyword coverage `available`, and a detail must report its example catalog `available`. The fixture check requires the same, but it does not check the catalog's size: read `cardCount` in the report's `snapshotBuilds` (33,383 on the committed seed).
 - **First-read workloads** run three rounds each: restart `web`, wait for `/health/ready` with the catalog available, sign in, and time one read. `first-detail` reads `flying`, so no list read warms the snapshot first. Every round must be within budget.
 
-**Last result: the baseline (2026-12-03).** Unchanged code, release image, `web` and `db` each limited to 2 CPUs and 2 GiB, the full seed, and the owner's 2026-11-06 edition (266 mechanics). The load was 4.39 at the start and 4.26–4.54 at each round. Errors were 0 everywhere. The change's design records the analysis.
+**Last result (2026-12-04).** The finished `speed-up-mechanic-glossary` change, release image, `web` and `db` each limited to 2 CPUs and 2 GiB, the full seed, and the owner's 2026-11-06 edition (266 mechanics). The load was 4.97 at the start and 4.78–5.00 at each round. Errors were 0 everywhere. The change's design records the analysis. The baseline column is the 2026-12-03 run on the code before the change.
 
-| Workload | Budget (ms) | Concurrency-1 p95 per repetition, or each round | Verdict |
-| --- | --- | --- | --- |
-| `list` | 50 | 7.2 · 6.0 · 7.2 | Pass |
-| `search` | 50 | 4.8 · 4.5 · 7.0 | Pass |
-| `detail-repeat` | 150 | 2,242 · 2,278 · 2,273 | Miss |
-| `detail-spread` | 150 | 2,315 · 2,235 · 2,278 | Miss |
-| `detail-no-examples` | 150, not gated | 2.9 · 2.8 · 2.5 | Recorded |
-| `first-list` | 5,000 | 7,023 · 7,466 · 6,986 | Miss |
-| `first-detail` | 5,000 | 9,938 · 9,821 · 9,974 | Miss |
+| Workload | Budget (ms) | Baseline | Concurrency-1 p95 per repetition, or each round | Verdict |
+| --- | --- | --- | --- | --- |
+| `list` | 50 | 7.2 · 6.0 · 7.2 | 6.7 · 6.0 · 6.5 | Pass |
+| `search` | 50 | 4.8 · 4.5 · 7.0 | 4.9 · 4.4 · 4.6 | Pass |
+| `detail-repeat` | 150 | 2,242 · 2,278 · 2,273 | 17.2 · 16.7 · 15.7 | Pass |
+| `detail-spread` | 150 | 2,315 · 2,235 · 2,278 | 8.1 · 9.7 · 10.8 | Pass |
+| `detail-no-examples` | 150, not gated | 2.9 · 2.8 · 2.5 | 4.4 · 3.5 · 3.5 | Recorded |
+| `first-list` | 5,000 | 7,023 · 7,466 · 6,986 | 3,558 · 3,536 · 3,632 | Pass |
+| `first-detail` | 5,000 | 9,938 · 9,821 · 9,974 | 3,661 · 3,644 · 3,634 | Pass |
 
-Snapshot builds (`1510`) took 7,241–8,458 ms, each with 33,383 cards. `web` used 356 MB after readiness and 376 MB after the last round.
+Snapshot builds (`1510`) took 4,250–4,320 ms after each restart, each with 33,383 cards, against 7,241–7,855 ms after the baseline's restarts. The image's `DOTNET_TC_CallCountingDelayMs=0` accounts for most of that ([Rules Support Snapshot](../../docs/operations/operations.md#rules-support-snapshot)). `web` used 365 MB after readiness and 382 MB at most after the restart rounds, against 356 and 376 MB.

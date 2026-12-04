@@ -23,7 +23,7 @@ Measured on `grimoire-validate` with the full seed, 2 CPUs and 2 GiB per contain
 
 No route, response field, status code, or frontend behavior changes. No schema, shape, or migration changes. No new dependency and no new infrastructure.
 
-**Status: approved 2026-12-03 (design, Open Decisions). Slices A and C are merged; slice B is built; slice P was added after slice C stopped (design Decision 11).**
+**Status: approved 2026-12-03 (design, Open Decisions). Slices A, C, B and P are merged, slice P having been added after slice C stopped (design Decision 11). Slice D, the final run and documentation, is reviewed and awaits its merge and the archive.**
 
 ## Capabilities
 
