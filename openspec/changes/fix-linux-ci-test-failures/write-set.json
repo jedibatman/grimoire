@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     "src/frontend/e2e/playtest-accessibility.e2e.ts",
     "src/frontend/src/features/playtest/PlaytestActions.vue",
