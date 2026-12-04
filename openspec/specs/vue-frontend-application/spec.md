@@ -533,4 +533,3 @@ Feature code SHALL reach the server through app-owned API adapter modules under 
 #### Scenario: A feature imports the generated schema
 - **WHEN** a feature module imports `@/api/generated/schema` or the transport client module
 - **THEN** lint fails with the API boundary message
-

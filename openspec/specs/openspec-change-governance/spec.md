@@ -219,4 +219,3 @@ The checked-in application OpenAPI document, public OpenAPI document, and genera
 #### Scenario: Only one side changed the contract
 - **WHEN** only the topic branch changed the generated files since the merge base
 - **THEN** the merge takes the branch's files without a conflict
-

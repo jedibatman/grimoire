@@ -343,4 +343,3 @@ The stack script's verification SHALL keep its platform checks (image, shell, re
 #### Scenario: A check module is malformed
 - **WHEN** a module under `scripts/stack/checks/` that is not a test file exports no `checks` function or repeats a check name
 - **THEN** verification fails and names the module
-

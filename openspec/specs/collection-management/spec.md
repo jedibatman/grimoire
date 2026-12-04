@@ -515,4 +515,3 @@ The import SHALL be served only through `POST /app-api/collection/import/preview
 
 - **WHEN** the owner uploads a 2,100,000-byte file for preview
 - **THEN** the application answers `200` with a preview that reports `file_too_large` instead of `413`
-

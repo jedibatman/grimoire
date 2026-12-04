@@ -85,4 +85,4 @@ Rules for every slice:
   - `docs/development/development.md`: the format snapshot startup note and its build time;
   - `docs/operations/operations.md`: the startup build, now covering the index, and its switch; the image's `DOTNET_TC_CallCountingDelayMs=0` and why, and to rerun the glossary perf client's `first-list` workload after any bump of the `aspnet` runtime image or the SDK, expecting a `1510` build of about 4 s; and the glossary's "Slow first read" bullet, including the first detail of each new UTC day
 - [x] 6.3 Independent implementation and evidence review of the whole change until no material findings remain, recorded in the design. Commit the slice
-- [ ] 6.4 Report ready to merge, with archive steps. The orchestrator merges and archives on `main`, with spec sync
+- [x] 6.4 Report ready to merge, with archive steps. The orchestrator merges and archives on `main`, with spec sync

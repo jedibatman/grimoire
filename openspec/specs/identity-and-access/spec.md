@@ -727,4 +727,3 @@ The application SHALL provide a one-shot local command that grants internal-admi
 #### Scenario: Promote an unknown or unconfirmed user
 - **WHEN** the command names an email with no confirmed user
 - **THEN** it changes nothing and exits with a failure code
-
