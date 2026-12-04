@@ -1,0 +1,13 @@
+{
+  "phase": "building",
+  "owned": [
+    "src/frontend/e2e/playtest-accessibility.e2e.ts",
+    "src/frontend/src/features/playtest/PlaytestActions.vue",
+    "tests/Grimoire.Server.IntegrationTests/Analytics/Dashboard/DashboardSnapshotStatusAndFreshnessPostgreSqlTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Http/SpaHostingTests.cs"
+  ],
+  "shared": [
+    "docs/architecture.md"
+  ],
+  "exclude": []
+}

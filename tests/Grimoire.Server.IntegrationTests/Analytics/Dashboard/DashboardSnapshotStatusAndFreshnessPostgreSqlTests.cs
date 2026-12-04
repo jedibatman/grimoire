@@ -133,8 +133,11 @@ public sealed class DashboardSnapshotStatusAndFreshnessPostgreSqlTests(PostgreSq
     {
         await using var host = await DashboardHost.StartAsync(fixture);
         var (browser, owner) = await host.SignInAsync("dashboard-unchanged@example.test");
-        await host.SeedAsync(owner, host.Today, [Priced("Card", "2.00")], host.Clock.NowSeconds.AddHours(-3));
-        await DashboardSeed.PricingRefreshAsync(fixture, host.Clock.NowSeconds.AddHours(refreshHoursAgo), Cancellation);
+        // One clock read: a second boundary between two reads would put the "same second"
+        // refresh one second after the capture.
+        var now = host.Clock.NowSeconds;
+        await host.SeedAsync(owner, host.Today, [Priced("Card", "2.00")], now.AddHours(-3));
+        await DashboardSeed.PricingRefreshAsync(fixture, now.AddHours(refreshHoursAgo), Cancellation);
 
         using var body = await DashboardHost.LoadJsonAsync(browser);
         var valuation = body.RootElement.GetProperty("valuation");

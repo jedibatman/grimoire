@@ -57,6 +57,7 @@ import {
 // | Unexpected error              | the setup read answered 500 from a real Problem body                    |
 // | Started table                 | a live start                                                            |
 // | Each choice kind              | the real session read with its legal actions replaced, then a reload    |
+// | Wide select option            | an option appended to the target select after the choice-kind rows; an overflow check, not an axe row |
 // | Budget exhausted, Continue    | the real session read with stop reason `budget_exhausted`, then a reload |
 // | Rejected action               | an action answered 422 from a real Problem body                         |
 // | State conflict                | an action answered 409 from a real Problem body carrying the real session |
@@ -242,6 +243,26 @@ for (const scheme of schemes) {
         await expect(legalActions(page).getByRole('group', { name: 'Blockers for Declare blockers (optional)' })).toBeVisible()
         await expectRow(page, scheme)
         await stop()
+      })
+
+      await test.step('a select option wider than the form, whatever the font', async () => {
+        // CI's Linux fonts made the real option label overflow 390 pixels where macOS fonts did
+        // not; an option far wider than any form makes the check independent of the font.
+        const select = legalActions(page).getByRole('combobox', { name: 'Target permanent' })
+        await select.evaluate((element) => {
+          const option = document.createElement('option')
+          option.textContent = 'A target permanent whose name and controller are far wider than any phone-sized action form'
+          element.append(option)
+        })
+        const overhang = await select.evaluate((element) => {
+          const form = (element as HTMLSelectElement).form
+          if (form === null) {
+            throw new Error('The target select is outside its action form.')
+          }
+          return element.getBoundingClientRect().right - form.getBoundingClientRect().right
+        })
+        expect(overhang, 'select wider than its action form').toBeLessThanOrEqual(0.5)
+        await expectNoHorizontalOverflow(page)
       })
 
       await test.step('budget exhausted with Continue', async () => {

@@ -40,8 +40,6 @@ public sealed class SpaHostingTests : IDisposable
     [Theory]
     [InlineData("/")]
     [InlineData("/index.html")]
-    [InlineData("/Index.html")]
-    [InlineData("/INDEX.HTML")]
     [InlineData("/catalog")]
     [InlineData("/catalog/mtg/cards")]
     [InlineData("/catalog/mtg/cards?q=alpha&page=2")]
@@ -54,6 +52,39 @@ public sealed class SpaHostingTests : IDisposable
 
         using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+        Assert.Contains(ShellMarker, body, StringComparison.Ordinal);
+        Assert.Equal(Revalidate, response.Headers.CacheControl?.ToString());
+        Assert.NotNull(response.Headers.ETag);
+        AssertShellFraming(response);
+    }
+
+    /// <summary>
+    /// The shell file named in another letter case is a static-file lookup: the SPA fallback
+    /// skips paths with a file extension. Only a file system that ignores case finds it, so
+    /// the test asks the web root's file system which answer to expect. Where it is found, it
+    /// is the shell with the shell's headers; elsewhere, as in the Linux release image, it is
+    /// never the shell.
+    /// </summary>
+    [Theory]
+    [InlineData("/Index.html")]
+    [InlineData("/INDEX.HTML")]
+    public async Task ShellFileInAnotherCaseIsServedOnlyWhereTheFileSystemIgnoresCase(string path)
+    {
+        var fileSystemIgnoresCase = File.Exists(Path.Combine(root.WebRoot, path.TrimStart('/')));
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        if (!fileSystemIgnoresCase)
+        {
+            Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+            Assert.DoesNotContain(ShellMarker, body, StringComparison.Ordinal);
+            return;
+        }
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
