@@ -15,3 +15,9 @@ peerDependencyRules:
     # openapi-typescript 7.13.0 declares typescript ^5.x; the frontend pins TypeScript 6 and
     # contract:check proves generation output is stable with it.
     openapi-typescript>typescript: '6'
+
+overrides:
+  # OpenSpec 1.4.1, pinned by governance, pins cross-spawn 7.0.6 exactly, which
+  # GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh affect. Remove this entry once the
+  # pinned OpenSpec depends on cross-spawn 7.1.0 or later.
+  '@fission-ai/openspec>cross-spawn': 7.1.2
