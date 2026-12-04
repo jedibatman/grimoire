@@ -63,6 +63,10 @@ Every application route, meaning every Vue Router route including the shell, hom
 - **WHEN** Playwright renders each application route's available and unavailable states at 390 pixels and 1440 pixels in light and dark schemes
 - **THEN** primary content and actions remain visible without unintended horizontal scrolling and axe reports no serious or critical finding
 
+#### Scenario: Offer a select option wider than the playtest action form
+- **WHEN** the playtest table at 390 pixels offers a select whose longest option label is wider than its action form
+- **THEN** the select narrows to the form and the document is no wider than the viewport, whatever font the browser renders it in
+
 ### Requirement: Catalog Browse, Search, And Detail Experience
 The Vue application SHALL provide signed-in catalog routes at `/catalog/mtg/cards`, `/catalog/mtg/cards/:id`, and `/catalog/mtg/prints/:id`, and `/catalog` SHALL redirect to the list.
 
