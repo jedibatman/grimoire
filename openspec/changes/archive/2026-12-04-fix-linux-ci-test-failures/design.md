@@ -60,6 +60,14 @@ Measured 2026-12-04 on the implementation over `main` at `f21d5a80`.
 | `e2e/playtest-accessibility.e2e.ts` on macOS, with the injected-option step | the three 390-pixel table rows fail: document 782 pixels | 12 of 12 passed |
 | `DashboardSnapshotStatusAndFreshnessPostgreSqlTests` on macOS | flaked twice in 32 local gates | 11 of 11 passed in each of 3 runs |
 
+**CI on Linux.** Run 47351137613 (2026-12-04, pull request jedibatman/grimoire#3 at `524a7dfe`, slice E with `main` at `d2c64cfd` merged in, `ubuntu-24.04`) passed 14 of 14 jobs. Its shard reports and logs show the five tests that failed in run 47332719571 passing, and the flaky dashboard row too:
+
+| Test | Job | Result |
+| --- | --- | --- |
+| `SpaHostingTests.ShellFileInAnotherCaseIsServedOnlyWhereTheFileSystemIgnoresCase` (`/Index.html`, `/INDEX.HTML`) | Integration tests, shard 4 (`xunit.xml`) | Pass, both rows |
+| `playtest-accessibility.e2e.ts` table rows at `mobile-390` (light, dark, stored light on a dark system) | Release browser tests 2/4 | Pass, all three |
+| `DashboardSnapshotStatusAndFreshnessPostgreSqlTests.APricingRefreshAtOrBeforeTheCaptureIsNotReported(refreshHoursAgo: -3)` | Integration tests, shard 5 (`xunit.xml`) | Pass |
+
 The dashboard flake needs a second boundary inside a few milliseconds, so repeated runs cannot prove its absence; the proof is that the test now has one clock read (Decision 3).
 
 ## Plan Review Evidence

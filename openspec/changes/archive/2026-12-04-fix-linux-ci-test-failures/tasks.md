@@ -1,4 +1,4 @@
-Status: plan review closed and claimed 2026-12-04; built and reviewed on `change/fix-linux-ci-test-failures/1`. Next: the orchestrator merges, and the next approved CI run proves it (task 3.4).
+Status: plan review closed and claimed 2026-12-04; built and reviewed on `change/fix-linux-ci-test-failures/1`, merged into `main` as `d2c64cfd`, proven on Linux by CI run 47351137613, and archived with spec sync 2026-12-04.
 
 Rules:
 - One contributor builds the change on `change/fix-linux-ci-test-failures/1`, cut from `main` after the orchestrator claims `write-set.json`.
@@ -22,4 +22,4 @@ Rules:
 - [x] 3.1 Red and green: run `SpaHostingTests` in the `mcr.microsoft.com/dotnet/sdk:11.0` image and on macOS, and `e2e/playtest-accessibility.e2e.ts` against Linux Chromium with DejaVu Sans as the sans-serif fallback and on macOS, each before and after the fix. Record the results in the design
 - [x] 3.2 Local: `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass; record them in the design
 - [x] 3.3 Independent implementation review until no material findings remain, recorded in the design. Commit, and ask the orchestrator to merge
-- [ ] 3.4 After the merge, pull request jedibatman/grimoire#3's branch merges `main` (CI on `main` still uses `ubuntu-latest` until slice E lands), and the next CI run the owner approves shows the five tests passing on Linux. The dashboard flake's proof is design Decision 3, not a run. Then archive with spec sync
+- [x] 3.4 After the merge, pull request jedibatman/grimoire#3's branch merges `main` (CI on `main` still uses `ubuntu-latest` until slice E lands), and the next CI run the owner approves shows the five tests passing on Linux. The dashboard flake's proof is design Decision 3, not a run. Then archive with spec sync. Run 47351137613 on `524a7dfe` (slice E with `main` at `d2c64cfd` merged in) passed 14 of 14 jobs; design Evidence lists the five tests
