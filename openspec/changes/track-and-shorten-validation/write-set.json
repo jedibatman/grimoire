@@ -1,15 +1,13 @@
 {
   "phase": "building",
   "owned": [
-    "scripts/stack/validate-history.mjs",
-    "scripts/stack/validate-history.test.mjs"
+    ".github/workflows/ci.yml",
+    "scripts/ci/check-integration-shards.mjs",
+    "scripts/ci/check-integration-shards.test.mjs"
   ],
   "shared": [
-    "scripts/stack/stack.mjs",
-    "scripts/stack/stack.test.mjs",
-    "package.json",
-    "src/frontend/playwright.config.ts",
-    "docs/development/development.md"
+    "docs/architecture.md",
+    "package.json"
   ],
   "exclude": []
 }
