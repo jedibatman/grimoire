@@ -85,6 +85,10 @@ Gate runs on the build, 2026-12-04, with other repositories' jobs loading the ma
 
 Every lane has passed on this code, but no single run has passed end to end: two pre-existing, load-sensitive flakes (one frontend, one .NET) have each stopped a run. Task 3.1 stays open until one run passes, on a quieter machine or after those flakes are fixed.
 
+End-to-end gate, 2026-12-04: after the orchestrator merged the branch into `main` (`1d516a1c`, index equal to the branch tree) and `fix-frontend-navigation-test-flakes` fixed the frontend flake, `pnpm validate` passed in one run on the merge of that fix with `main` at `a39dfe79`, which contains this change: every step and lane passed with 0 failures in 13m54s at a starting load of 8.09 on 14 CPUs. `pnpm check:naming` and `pnpm check:write-set` (5 paths, all claimed) pass.
+
+After the owner-approved upload of `main` (`24bda332..2c2223e6`, 2026-12-04), Dependabot's open list shows exactly the Decision 5 alerts: 51 and 54 (`minimatch`) and 62 (`glob`, GHSA-qxr8-q827-836c), which replaces 52 as expected. The other 58 are closed.
+
 ## Review Record
 
 | Round | Reviewer | Material findings | Changes |
