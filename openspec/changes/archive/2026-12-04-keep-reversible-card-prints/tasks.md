@@ -1,4 +1,4 @@
-Status: plan review closed after two rounds and claimed 2026-12-04 (`b9e6a07c`); group 2 built, groups 3 and 4 in progress.
+Status: plan review closed after two rounds and claimed 2026-12-04 (`b9e6a07c`); built, merged into `main` (`a39dfe79`), and archived with spec sync 2026-12-04.
 
 Rules:
 - One contributor builds the change on its own branch after the orchestrator claims `write-set.json`.
@@ -35,4 +35,4 @@ Rules:
 
 - [x] 4.1 `pnpm validate`, `pnpm check:naming`, `pnpm check:write-set --change keep-reversible-card-prints`, and `pnpm exec openspec validate keep-reversible-card-prints --strict` pass; record them in the design
 - [x] 4.2 Independent implementation review until no material findings remain, recorded in the design. One round, no material findings
-- [ ] 4.3 After the orchestrator merges into `main`, archive with spec sync
+- [x] 4.3 After the orchestrator merges into `main`, archive with spec sync
