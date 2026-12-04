@@ -66,6 +66,8 @@ import {
   parseSha256Listing,
   repositoryRoot,
   runLane,
+  concurrentSteps,
+  assemblyReportLine,
   summarizeXunitReports,
   usage,
   validateLanes,
@@ -783,39 +785,37 @@ describe('validate environment', () => {
 })
 
 describe('validate prefix and lanes', () => {
-  const labels = (steps) => steps.map((step) => step.label)
+  const labels = (steps) => steps.flatMap((step) => (step.concurrent ? labels(step.concurrent) : [step.label]))
 
-  test('the prefix restores, checks format, builds, checks the frontend, and publishes the release before any lane', () => {
+  test('the prefix restores, checks format beside the frontend, builds, and publishes the release before any lane', () => {
     assert.deepEqual(labels(validatePrefix()), [
       'dotnet tool restore',
       'dotnet format src/backend/Grimoire.slnx --verify-no-changes',
-      'dotnet build src/backend/Grimoire.slnx -c Release',
       'pnpm run frontend:check',
+      'dotnet build src/backend/Grimoire.slnx -c Release',
       'pnpm --filter @grimoire/frontend run release:prepare',
     ])
+    const group = validatePrefix()[1]
+    assert.deepEqual(labels(group.concurrent), ['dotnet format src/backend/Grimoire.slnx --verify-no-changes', 'pnpm run frontend:check'])
+    assert.deepEqual(group.concurrent.map((step) => step.log), ['format.log', 'frontend-check.log'])
+    assert.ok(validatePrefix().every((step, index) => index === 1 || !step.concurrent), 'only format and frontend:check run together')
   })
 
-  test('three lanes, every step of the serial gate exactly once', () => {
+  test('three lanes, every step of the gate exactly once', () => {
     assert.deepEqual(VALIDATE_LANES, ['dotnet', 'frontend', 'stack'])
     const lanes = validateLanes()
     const all = [...labels(validatePrefix()), ...VALIDATE_LANES.flatMap((lane) => labels(lanes[lane]))]
     assert.equal(new Set(all).size, all.length)
-    assert.equal(all.length, 5 + 5 + 1 + 3)
+    assert.equal(all.length, 5 + 1 + 1 + 7)
   })
 
-  test('the dotnet lane tests without building, with one fixed-name xUnit report per module, then checks every EF context', () => {
-    const [testStep, ...efSteps] = labels(validateLanes().dotnet)
+  test('the dotnet lane only tests, without building, with one fixed-name xUnit report per module', () => {
+    const steps = labels(validateLanes().dotnet)
+    assert.equal(steps.length, 1)
+    const [testStep] = steps
     assert.match(testStep, /^dotnet test --solution src\/backend\/Grimoire\.slnx -c Release --no-build /)
     assert.match(testStep, new RegExp(`--report-xunit --report-xunit-filename ${XUNIT_REPORT_FILE} `))
     assert.match(testStep, /--results-directory \S*validate\S*test-results --results-directory-layout per-module$/)
-    assert.deepEqual(EF_CONTEXTS, ['PlatformDbContext', 'AccountsDbContext', 'OperationsDbContext', 'CatalogDbContext'])
-    assert.deepEqual(
-      efSteps.map((label) => / --context (\w+) /.exec(label)?.[1]),
-      EF_CONTEXTS,
-    )
-    for (const label of efSteps) {
-      assert.match(label, /has-pending-model-changes .* --configuration Release --no-build$/)
-    }
     assert.deepEqual(TEST_PROJECTS, ['Grimoire.GameRules.Tests', 'Grimoire.Server.Tests', 'Grimoire.Server.IntegrationTests'])
   })
 
@@ -825,11 +825,21 @@ describe('validate prefix and lanes', () => {
     ])
   })
 
-  test('the stack lane runs the script tests and the image build before the Compose phase', () => {
+  test('the stack lane runs the script tests, checks every EF context, then builds the image before the Compose phase', () => {
     const steps = labels(validateLanes().stack)
+    assert.equal(steps.length, 7)
     assert.equal(steps[0], 'pnpm run test:scripts')
-    assert.equal(steps[1], 'docker build --file Dockerfile --tag grimoire-validate:local .')
-    assert.match(steps[2], /^compose stack: /)
+    const efSteps = steps.slice(1, 5)
+    assert.deepEqual(EF_CONTEXTS, ['PlatformDbContext', 'AccountsDbContext', 'OperationsDbContext', 'CatalogDbContext'])
+    assert.deepEqual(
+      efSteps.map((label) => / --context (\w+) /.exec(label)?.[1]),
+      EF_CONTEXTS,
+    )
+    for (const label of efSteps) {
+      assert.match(label, /has-pending-model-changes .* --configuration Release --no-build$/)
+    }
+    assert.equal(steps[5], 'docker build --file Dockerfile --tag grimoire-validate:local .')
+    assert.match(steps[6], /^compose stack: /)
   })
 
   test('the output directory is under the ignored .tmp', () => {
@@ -840,6 +850,104 @@ describe('validate prefix and lanes', () => {
 describe('validate lane outcomes', () => {
   const directory = () => mkdtempSync(join(tmpdir(), 'validate-lanes-'))
   const script = (code) => ['--input-type=module', '--eval', code]
+
+  const node = (label, code, log) => ({ label, command: process.execPath, args: ['--input-type=module', '--eval', code], log })
+
+  // Each child marks that it started, then waits (up to 30s) for the other's mark: both can pass
+  // only if they ran at the same time.
+  const rendezvous = (root, mine, theirs, line) =>
+    `import { existsSync, writeFileSync } from 'node:fs'
+writeFileSync(${JSON.stringify(join(root, mine))}, '')
+const by = Date.now() + 30000
+while (!existsSync(${JSON.stringify(join(root, theirs))})) {
+  if (Date.now() > by) process.exit(9)
+  await new Promise((r) => setTimeout(r, 20))
+}
+console.log(${JSON.stringify(line)})`
+
+  test('concurrent steps run at once, each logged and recorded as its own step of the group', async () => {
+    const root = directory()
+    try {
+      const results = []
+      await concurrentSteps(results, 'prefix', {
+        label: 'first + second',
+        concurrent: [
+          node('first', rendezvous(root, 'first.mark', 'second.mark', 'one'), 'first.log'),
+          node('second', rendezvous(root, 'second.mark', 'first.mark', 'two'), 'second.log'),
+        ],
+      }, { directory: root })
+      assert.deepEqual(results.map((result) => [result.lane, result.label, result.group, result.outcome]), [
+        ['prefix', 'first', 'first + second', 'passed'],
+        ['prefix', 'second', 'first + second', 'passed'],
+      ])
+      assert.match(readFileSync(join(root, 'first.log'), 'utf8'), /one/)
+      assert.match(readFileSync(join(root, 'second.log'), 'utf8'), /two/)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test('a concurrent step is recorded as soon as it finishes, and the group ends in declared order', async () => {
+    const root = directory()
+    try {
+      const results = []
+      const release = join(root, 'release')
+      const running = concurrentSteps(results, 'prefix', {
+        label: 'slow + fast',
+        concurrent: [
+          node('slow', rendezvous(root, 'slow.mark', 'release', 'slow'), 'slow.log'),
+          node('fast', "console.log('fast')", 'fast.log'),
+        ],
+      }, { directory: root })
+      const by = Date.now() + 30000
+      while (results.length === 0 && Date.now() < by) {
+        await new Promise((resolveWait) => setTimeout(resolveWait, 20))
+      }
+      assert.deepEqual(results.map((result) => result.label), ['fast'], 'an interrupt now would still record the finished step')
+      writeFileSync(release, '')
+      await running
+      assert.deepEqual(results.map((result) => result.label), ['slow', 'fast'])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test('a failed concurrent step fails the group by name after both finish, and a signal carries to the history', async () => {
+    const root = directory()
+    try {
+      const results = []
+      await assert.rejects(
+        concurrentSteps(results, 'prefix', {
+          concurrent: [
+            node('format', "console.log('bad format'); process.exit(2)", 'format.log'),
+            node('check', "await new Promise((r) => setTimeout(r, 500)); console.log('fine')", 'check.log'),
+          ],
+        }, { directory: root }),
+        (error) => error.message === 'validate failed in format' && error.signal === undefined,
+      )
+      assert.deepEqual(results.map((result) => [result.label, result.outcome]), [['format', 'failed'], ['check', 'passed']])
+      await assert.rejects(
+        concurrentSteps([], 'prefix', {
+          concurrent: [node('one', 'process.exit(1)', 'one.log'), node('two', 'process.exit(1)', 'two.log')],
+        }, { directory: root }),
+        { message: 'validate failed in one and two' },
+      )
+      const interrupted = []
+      await assert.rejects(
+        concurrentSteps(interrupted, 'prefix', {
+          concurrent: [
+            node('a', "process.kill(process.pid, 'SIGINT')", 'a.log'),
+            node('b', "console.log('fine')", 'b.log'),
+          ],
+        }, { directory: root }),
+        (error) => error.message === 'validate failed in a' && error.signal === 'SIGINT',
+      )
+      assert.equal(interrupted[0].signal, 'SIGINT')
+      assert.equal(interrupted[1].signal, undefined)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 
   test('a lane passes only on exit 0 with no signal, and a failure shows its log tail', async () => {
     const root = directory()
@@ -901,13 +1009,13 @@ describe('validate reporting', () => {
     <collection total="2" passed="1" failed="0" skipped="1" name="Test collection for Grimoire.Tests.HealthTests (id: 0a1b2c)" time="2.25" />
   </assembly>
 </assemblies>`
-    const other = `<assemblies><assembly name="C:\\build\\Grimoire.Server.Tests.dll" total="1" passed="1" failed="0" skipped="0" time="0.5">
+    const other = `<assemblies><assembly name="C:\\build\\Grimoire.Server.Tests.dll" total="2" passed="1" failed="0" skipped="0" not-run="1" time="0.5">
   <collection total="1" passed="1" failed="0" skipped="0" name="Test collection for &quot;quoted&quot; &amp; more" time="20"></collection>
 </assembly></assemblies>`
     const { assemblies, collections } = summarizeXunitReports([report, other])
     assert.deepEqual(assemblies, [
-      { name: 'Grimoire.Server.IntegrationTests.dll', total: 5, passed: 3, failed: 1, skipped: 1, errors: 0, time: 12.5 },
-      { name: 'Grimoire.Server.Tests.dll', total: 1, passed: 1, failed: 0, skipped: 0, errors: 0, time: 0.5 },
+      { name: 'Grimoire.Server.IntegrationTests.dll', total: 5, passed: 3, failed: 1, skipped: 1, errors: 0, notRun: 0, time: 12.5 },
+      { name: 'Grimoire.Server.Tests.dll', total: 2, passed: 1, failed: 0, skipped: 0, errors: 0, notRun: 1, time: 0.5 },
     ])
     assert.deepEqual(
       collections.map((collection) => [collection.assembly, collection.name, collection.total, collection.skipped, collection.time]),
@@ -916,6 +1024,18 @@ describe('validate reporting', () => {
         ['Grimoire.Server.IntegrationTests.dll', 'persistence-postgresql', 3, 0, 10.25],
         ['Grimoire.Server.IntegrationTests.dll', 'Grimoire.Tests.HealthTests', 2, 1, 2.25],
       ],
+    )
+  })
+
+  test('the .NET test report names explicit tests that did not run, only when there are some', () => {
+    const assembly = { name: 'Grimoire.Server.Tests.dll', total: 8, passed: 6, failed: 0, skipped: 0, errors: 0, time: 72 }
+    assert.equal(
+      assemblyReportLine({ ...assembly, notRun: 2 }),
+      'Grimoire.Server.Tests.dll: 8 tests, 6 passed, 0 failed, 0 skipped, 0 errors, 2 not run (explicit), 1m12s',
+    )
+    assert.equal(
+      assemblyReportLine({ ...assembly, total: 6, notRun: 0 }),
+      'Grimoire.Server.Tests.dll: 6 tests, 6 passed, 0 failed, 0 skipped, 0 errors, 1m12s',
     )
   })
 
@@ -1387,8 +1507,11 @@ describe('restart gates wiring', () => {
 
   test('validate lets a pending signal reach the recorder before each prefix step, the lanes, and recording', () => {
     const validate = body('validate')
-    assert.match(validate, /for \(const step of validatePrefix\(\)\) \{\n {6}await yieldToSignals\(\)\n {6}await timedStep\(results, 'prefix', step\)/)
-    const lanesYield = validate.indexOf('await yieldToSignals()', validate.indexOf("await timedStep(results, 'prefix', step)"))
+    assert.match(
+      validate,
+      /for \(const step of validatePrefix\(\)\) \{\n {6}await yieldToSignals\(\)\n {6}await \(step\.concurrent \? concurrentSteps\(results, 'prefix', step\) : timedStep\(results, 'prefix', step\)\)/,
+    )
+    const lanesYield = validate.indexOf('await yieldToSignals()', validate.indexOf("timedStep(results, 'prefix', step)"))
     assert.ok(lanesYield > -1 && lanesYield < validate.indexOf('runLane(lane)'), 'a yield before the lanes start')
     const finallyBlock = validate.slice(validate.indexOf('} finally {'))
     const recordYield = finallyBlock.indexOf('await yieldToSignals()')

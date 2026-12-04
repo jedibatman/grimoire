@@ -518,7 +518,13 @@ export function buildRecord({
     outcome: runOutcome({ passed, interrupted, results, lanes }),
     failedLanes: [...(prefixFailed ? ['prefix'] : []), ...lanes.filter((lane) => !lane.passed).map((lane) => lane.lane)],
     totalSeconds: toSeconds(finishedAt - startedAt),
-    steps: results.map((result) => ({ lane: result.lane, label: result.label, outcome: result.outcome, seconds: toSeconds(result.milliseconds) })),
+    steps: results.map((result) => ({
+      lane: result.lane,
+      label: result.label,
+      ...(result.group ? { group: result.group } : {}),
+      outcome: result.outcome,
+      seconds: toSeconds(result.milliseconds),
+    })),
     lanes: lanes.map((lane) => ({ lane: lane.lane, outcome: lane.passed ? 'passed' : 'failed', seconds: toSeconds(lane.milliseconds) })),
     dotnetTests,
     playwright,
@@ -592,7 +598,14 @@ export function recordRun({ historyFile, buildRecord: build, guard, print = cons
  * process ends by it as it would have. It never releases the validate lock or calls process.exit.
  * Returns the function that removes the handlers.
  */
-export function installInterruptRecorder({ historyFile, buildRecord: build, guard = { recorded: false }, print = console.error, append = appendRecord }) {
+export function installInterruptRecorder({
+  historyFile,
+  buildRecord: build,
+  guard = { recorded: false },
+  print = console.error,
+  append = appendRecord,
+  beforeExit = () => {},
+}) {
   const remove = () => {
     for (const signal of INTERRUPT_SIGNALS) {
       process.off(signal, handler)
@@ -608,6 +621,12 @@ export function installInterruptRecorder({ historyFile, buildRecord: build, guar
       }
     }
     remove()
+    // Stops what the run started in the background, which a death by signal would leave running.
+    try {
+      beforeExit()
+    } catch (error) {
+      print(`(the interrupted run could not stop its child processes: ${errorMessage(error)})`)
+    }
     process.kill(process.pid, signal)
   }
   for (const signal of INTERRUPT_SIGNALS) {
@@ -812,8 +831,28 @@ function testTotals(record) {
   return { dotnet, playwright }
 }
 
+/**
+ * The prefix's time: its steps' times added up, except that steps run together (one `group`)
+ * count only their longest.
+ */
+export function prefixSeconds(steps) {
+  const prefix = steps.filter((step) => step.lane === 'prefix')
+  if (prefix.length === 0) {
+    return null
+  }
+  const groups = new Map()
+  let serial = 0
+  for (const step of prefix) {
+    if (step.group) {
+      groups.set(step.group, Math.max(groups.get(step.group) ?? 0, step.seconds))
+    } else {
+      serial += step.seconds
+    }
+  }
+  return round1(serial + [...groups.values()].reduce((sum, seconds) => sum + seconds, 0))
+}
+
 function runSummary(record) {
-  const prefix = (record.steps ?? []).filter((step) => step.lane === 'prefix')
   return {
     ...runReference(record),
     branch: record.branch,
@@ -821,7 +860,7 @@ function runSummary(record) {
     cpus: record.cpus,
     normalLoad: record.normalLoad,
     totalSeconds: record.totalSeconds,
-    prefixSeconds: prefix.length > 0 ? round1(prefix.reduce((sum, step) => sum + step.seconds, 0)) : null,
+    prefixSeconds: prefixSeconds(record.steps ?? []),
     lanes: Object.fromEntries((record.lanes ?? []).map((lane) => [lane.lane, { outcome: lane.outcome, seconds: lane.seconds }])),
     tests: testTotals(record),
   }

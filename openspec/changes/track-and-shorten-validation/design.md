@@ -547,3 +547,35 @@ Evidence, on `change/track-and-shorten-validation/b` from `main` at `730a7903`:
   Each run had 5,005 integration tests (the base's 4,999 plus the orderer's 6), 0 failures, no skips, the base's 6 explicit not-run tests per assembly, and no fixture retry. The median gain is 24 seconds (9m10s against 9m34s), with the orderer faster in two of the three pairs. By the owner's decision ("Land now, skip main runs"), the off runs stand in for the base: their 9m34s median matches the last quiet `main` measurement, 9m36s at `2483198a`. The gain is under Risks' 30 seconds, and the owner chose to land the slice.
 - In the three quiet orderer runs, `operations-postgresql` started within the first 10 seconds, between the 2nd and 11th of about 52 collections; no `JobRecovery` or `JobLifecycle` flake occurred.
 - `pnpm check:naming`, `pnpm check:write-set`, `pnpm run check:openspec`, `pnpm run check:docs`, strict OpenSpec validation, and `git diff --check`: clean.
+
+### Slice C (2026-12-04)
+
+One independent general-purpose reviewer read the slice and ran the script tests (205 and 46, all passing) against Decisions 1, 9, 11 and 12; a second reviewer confirmed the fixes.
+
+| # | Severity | Finding | Change |
+| --- | --- | --- | --- |
+| 1 | Material | `validate:history` summed the prefix's step times, so the overlapping `format` and `frontend:check` were counted twice | `concurrentSteps` tags both results with a `group`, the record keeps it, and `prefixSeconds` counts only each group's longest step |
+| 2 | Minor | An interrupt during the concurrent group recorded neither step, even one that had finished | Each result is recorded as its step settles, then the group is put back in declared order |
+| 3 | Minor | A SIGTERM to the gate left `dotnet format` and `frontend:check` running | `spawnLogged` tracks its children; the interrupt recorder stops them (`beforeExit`) after recording and before re-raising the signal |
+| 4 | Minor | A stale copy of `runLane`'s doc comment sat on `spawnLogged`, and "never rejects" overstated it | Removed; the comment says it rejects only if the log cannot be created |
+| 5 | Minor | The step-count arithmetic in a lane test still read `5 + 5 + 1 + 3` | `5 + 1 + 1 + 7` |
+| 6 | Minor | The overlap test relied on a wall-clock bound, which a busy gate could break | Each child marks its start and waits for the other's mark; a both-fail case pins the "A and B" error |
+| 7 | Minor | The not-run report test matched source text | `assemblyReportLine` is exported and tested for 0 and 2 not-run tests |
+
+**No material finding remains.**
+
+Evidence, on `change/track-and-shorten-validation/c` from `main` at `2753a0c8`. By the orchestrator's direction, the worker runs were taken as back-to-back pairs, and the prefix and EF gain is read from step times in the same runs, with no separate `main` runs:
+- **Workers (task 4.3).** Six full gates under one held validate lock, each waiting up to 10 minutes for a 1-minute load under 3.
+
+  | Run | Workers | Load At Start | Total | `dotnet` Lane | `frontend` Lane | `stack` Lane |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 1 | 4 | 14.52 (10-minute cap) | 9m41s | 8m48s | 5m30s | 3m12s |
+  | 2 | 6 | 2.93 | 9m54s | 9m06s | 4m08s | 3m51s |
+  | 3 | 6 | 2.92 | 9m17s | 8m45s | 3m51s | 3m35s |
+  | 4 | 4 | 2.89 | 8m55s | 8m19s | 4m44s | 2m54s |
+  | 5 | 4 | 2.89 | 9m08s | 8m34s | 4m48s | 3m07s |
+  | 6 | 6 | 2.94 | 9m01s | 8m29s | 3m50s | 3m30s |
+
+  Six workers shortened the `frontend` lane by about 55 seconds, but the `dotnet` lane sets the gate's length, and the six-worker gate was shorter in only one pair of three (medians 9m17s against 9m08s). Playwright stays on four workers. Every run passed: integration 5,047 tests with 5,041 passed and 6 not run (explicit), rules 1,716 with 1,710 passed and 6 not run, no Playwright retry, and no fixture retry.
+- **Gain (Goals).** `format` plus `frontend:check` took a median 43.6 seconds in slice B's quiet runs and the merge run; the longer of the two took a median 31.2 seconds in these six runs; the EF checks took a median 3.0 seconds in slice B's `dotnet` lanes. The slice saves about 15 seconds (43.6 − 31.2 + 3.0 = 15.4) on the critical path. In these runs `format` took 30 to 34 seconds and `frontend:check` 24 to 28 beside it; the four EF checks took 7 to 10 seconds in the `stack` lane, which finished 5 to 6 minutes before the `dotnet` lane.
+- The report now prints "6 not run (explicit)" for each assembly with explicit tests.
