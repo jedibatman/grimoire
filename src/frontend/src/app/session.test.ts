@@ -12,6 +12,7 @@ import { reportPrincipalChanged } from '@/shared/session'
 
 import AppShell from './AppShell.vue'
 import { createAppRouter } from './router'
+import { loadRouteViews } from './routeViews'
 
 const userA = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
 const userB = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
@@ -72,6 +73,8 @@ function serveUnsafe(method: 'post' | 'delete', path: string, respond: () => Res
 
 const histories: RouterHistory[] = []
 
+// Views these tests reach through a navigation they do not await (see loadRouteViews).
+beforeAll(() => loadRouteViews(['catalog', 'check-email', 'home']))
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

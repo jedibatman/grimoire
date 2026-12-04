@@ -27,6 +27,7 @@ import {
   wastesGroupId,
 } from './collectionFixtures'
 import { createAppRouter } from './router'
+import { loadRouteViews } from './routeViews'
 
 const sessionUrl = '/app-api/account/session'
 const antiforgeryUrl = '/app-api/account/antiforgery'
@@ -140,6 +141,8 @@ const server = setupServer(
 )
 const histories: RouterHistory[] = []
 
+// Views these tests reach through a navigation they do not await (see loadRouteViews).
+beforeAll(() => loadRouteViews(['catalog']))
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   // jsdom does not implement scrolling; the router's scrollBehavior calls it on navigation.

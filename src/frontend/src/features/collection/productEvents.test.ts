@@ -22,6 +22,7 @@ import {
   manualCard,
 } from '@/app/collectionFixtures'
 import { createAppRouter } from '@/app/router'
+import { loadRouteViews } from '@/app/routeViews'
 import { announce } from '@/shared/announcer'
 
 const eventsUrl = '/app-api/analytics/events'
@@ -96,6 +97,8 @@ const server = setupServer(
   http.get('/app-api/catalog/mtg/cards/:id/rules-support', () => HttpResponse.json({ data: cardSupport() })),
 )
 
+// Views these tests reach through a navigation they do not await (see loadRouteViews).
+beforeAll(() => loadRouteViews(['catalog', 'collection-new']))
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

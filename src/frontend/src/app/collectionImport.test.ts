@@ -12,6 +12,7 @@ import { hasUnsavedWork } from '@/shared/unsavedWork'
 import AppShell from './AppShell.vue'
 import { collectionCard, listResponse } from './collectionFixtures'
 import { createAppRouter } from './router'
+import { loadRouteViews } from './routeViews'
 
 const previewUrl = '/app-api/collection/import/preview'
 const applyUrl = '/app-api/collection/import/apply'
@@ -121,6 +122,8 @@ const server = setupServer(
 )
 const histories: RouterHistory[] = []
 
+// Views these tests reach through a navigation they do not await (see loadRouteViews).
+beforeAll(() => loadRouteViews(['collection']))
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

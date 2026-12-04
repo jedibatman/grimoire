@@ -11,6 +11,7 @@ import { holdLinkToken, takeLinkToken } from '@/shared/linkTokenHolder'
 
 import AppShell from './AppShell.vue'
 import { createAppRouter } from './router'
+import { loadRouteViews } from './routeViews'
 
 /**
  * The browser fetches a new antiforgery token after every sign-in, sign-out, or user switch.
@@ -83,6 +84,8 @@ function tokenFetches() {
 
 const histories: RouterHistory[] = []
 
+// Views these tests reach through a navigation they do not await (see loadRouteViews).
+beforeAll(() => loadRouteViews(['catalog', 'check-email', 'log-in']))
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

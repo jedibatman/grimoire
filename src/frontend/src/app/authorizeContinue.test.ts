@@ -12,6 +12,7 @@ import { fullPageNavigation } from '@/shared/returnNavigation'
 
 import AppShell from './AppShell.vue'
 import { createAppRouter } from './router'
+import { loadRouteViews } from './routeViews'
 
 // The "Continue authorization" mode of `/users/log-in` (`continue=authorize`): the authorization
 // endpoint sent the browser here after keeping the client's request in its own cookie, so every
@@ -56,6 +57,8 @@ const server = setupServer(
 
 const histories: RouterHistory[] = []
 
+// Views these tests reach through a navigation they do not await (see loadRouteViews).
+beforeAll(() => loadRouteViews(['check-email', 'home']))
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}
