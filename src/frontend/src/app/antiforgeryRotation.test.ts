@@ -11,7 +11,7 @@ import { holdLinkToken, takeLinkToken } from '@/shared/linkTokenHolder'
 
 import AppShell from './AppShell.vue'
 import { createAppRouter } from './router'
-import { loadRouteViews } from './routeViews'
+import { loadRouteViews, loadShellSlots } from './routeViews'
 
 /**
  * The browser fetches a new antiforgery token after every sign-in, sign-out, or user switch.
@@ -84,8 +84,10 @@ function tokenFetches() {
 
 const histories: RouterHistory[] = []
 
-// Views these tests reach through a navigation they do not await (see loadRouteViews).
-beforeAll(() => loadRouteViews(['catalog', 'check-email', 'log-in']))
+// Every lazy module these tests render, loaded while Vitest collects this file, outside every test
+// and hook time budget (see loadRouteViews).
+await loadRouteViews(['catalog', 'check-email', 'log-in', 'magic-link-confirm'])
+await loadShellSlots()
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

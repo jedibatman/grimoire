@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import './testing/matchers'
 
+import { loadRouteViews } from '@/app/routeViews'
 import { announcement } from '@/shared/announcer'
 import { reportPrincipalChanged, resetSession, signOut } from '@/shared/session'
 
@@ -55,6 +56,9 @@ const sessionPath = `/app-api/playtests/sessions/${sessionId}`
 const actionsPath = `${sessionPath}/actions`
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
 
+// Every lazy module these tests render, loaded while Vitest collects this file, outside every test
+// and hook time budget (see loadRouteViews).
+await loadRouteViews(['playtest'])
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

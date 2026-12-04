@@ -13,6 +13,7 @@ import { analyticsDeniedMessage, reportAnalyticsDenied } from '@/shared/session'
 import AppShell from './AppShell.vue'
 import { listResponse } from './collectionFixtures'
 import { createAppRouter } from './router'
+import { loadRouteViews } from './routeViews'
 
 // The analytics route guard and denial handling. Each test replaces the analytics route with a
 // stand-in that has the same route meta, so no dashboard view loads.
@@ -59,6 +60,9 @@ const server = setupServer(
 )
 const histories: RouterHistory[] = []
 
+// Every lazy module these tests render, loaded while Vitest collects this file, outside every test
+// and hook time budget (see loadRouteViews).
+await loadRouteViews(['collection', 'log-in'])
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

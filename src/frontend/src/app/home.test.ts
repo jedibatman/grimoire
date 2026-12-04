@@ -9,6 +9,7 @@ import { installTheme, themeStorageKey } from '@/shared/theme'
 
 import AppShell from './AppShell.vue'
 import { createAppRouter } from './router'
+import { loadRouteViews } from './routeViews'
 
 const sessionUrl = '/app-api/account/session'
 const userId = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
@@ -35,6 +36,9 @@ server.events.on('request:start', ({ request }) => {
 const histories: RouterHistory[] = []
 let uninstallTheme: (() => void) | null = null
 
+// Every lazy module these tests render, loaded while Vitest collects this file, outside every test
+// and hook time budget (see loadRouteViews).
+await loadRouteViews(['home'])
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

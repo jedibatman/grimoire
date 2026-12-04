@@ -2,11 +2,15 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/vu
 import { http, HttpResponse } from 'msw'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
+import { loadRouteViews } from '@/app/routeViews'
 import { announcement } from '@/shared/announcer'
 
 import { atraxaDeckId, burnDeckId, elvesDeckId, workspace } from './testing/fixtures'
 import { destroyHistories, problem, renderDeckRoute, resetStore, server, store, writes } from './testing/harness'
 
+// Every lazy module these tests render, loaded while Vitest collects this file, outside every test
+// and hook time budget (see loadRouteViews).
+await loadRouteViews(['decks'])
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

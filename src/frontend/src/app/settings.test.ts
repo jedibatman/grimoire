@@ -12,6 +12,7 @@ import { holdLinkToken, holdsLinkToken, takeLinkToken } from '@/shared/linkToken
 import AppShell from './AppShell.vue'
 import { stripColdLoadLinkToken } from './linkTokens'
 import { createAppRouter } from './router'
+import { loadRouteViews } from './routeViews'
 
 const userA = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
 const userB = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
@@ -103,6 +104,9 @@ function serveUnsafe(method: 'post' | 'put', path: string, respond: () => Respon
 
 const histories: RouterHistory[] = []
 
+// Every lazy module these tests render, loaded while Vitest collects this file, outside every test
+// and hook time budget (see loadRouteViews).
+await loadRouteViews(['email-change-confirm', 'home', 'log-in', 'magic-link-confirm', 'settings'])
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}

@@ -7,12 +7,12 @@ Two kinds of Vitest failure remain when the machine is busy, on `main` and with 
 
 The design's measurements show the cold load dominates the deck and admin first tests: with the views already loaded, they ran at 0.4 to 1.4 seconds where they took 1.3 to 2.6 seconds cold at the same load. For the catalog, collection, and `productEvents` first tests it is a fifth to about two thirds of the time, and the side-by-side rounds show that removing it is enough to keep every named test inside its budget.
 
-**Status: proposed 2026-12-04; plan review closed after two rounds.**
+**Status: claimed 2026-12-04 after two plan review rounds; built on `change/fix-frontend-cold-load-test-timeouts/1`; Decision 2's fallback, taken during task 3.1, passed a third plan review round.**
 
 ## What Changes
 
 - **A shell-slot helper** in `src/frontend/src/app/routeViews.ts`: `loadShellSlots(loaders = shellSlotLoaders)` awaits the three loaders the shell passes to `defineAsyncComponent` (design Decision 3).
-- **Every test file that renders a lazy module loads it in `beforeAll`**, whether or not its tests await the navigation: 23 files, from a loader probe over every router and the shell's slot loaders in the full suite (design, Every File With An In-Test Load). Eleven already load some views for un-awaited navigations; their lists grow.
+- **Every test file that renders a lazy module loads it with a top-level `await`**, while Vitest collects the file and outside every test and hook budget, whether or not its tests await the navigation: 23 files, from a loader probe over every router and the shell's slot loaders in the full suite (design, Every File With An In-Test Load). Eleven already load some views for un-awaited navigations; their lists grow.
 - **The requirement widens.** "Navigation Test Waits Exclude Cold View Loads" becomes "Frontend Tests Load Lazy Modules Before Their Tests": the rule covers awaited renders and the shell's slots, and drops the test-order exemption.
 
 No timeout is raised. No route, view, component, bundle, or dependency changes.
