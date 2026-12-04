@@ -74,11 +74,22 @@ describe('loadShellSlots', () => {
     expect(settled).toBe(true)
   })
 
+  it('rejects when a loader rejects', async () => {
+    await expect(
+      loadShellSlots([
+        async () => {
+          throw new Error('Slot failed.')
+        },
+      ]),
+    ).rejects.toThrow('Slot failed.')
+  })
+
   it('lists, by default, exactly the loaders the shell passes to defineAsyncComponent', () => {
     expect(shellSlotLoaders).toEqual([loadCatalogListContext, loadCatalogListBanner, loadCatalogPrintAction])
     const shellLoaders = [...appShellSource.matchAll(/defineAsyncComponent\((\w+)\)/gu)].map((match) => match[1])
     expect(shellLoaders).toEqual(shellSlotLoaders.map((load) => load.name))
     // A slot written with an inline loader or an options object would slip past the match above.
+    // A comment in the shell that names `defineAsyncComponent(` also fails this, which is safe.
     expect(appShellSource.split('defineAsyncComponent(').length - 1).toBe(shellLoaders.length)
   })
 })
