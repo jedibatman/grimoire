@@ -1,4 +1,4 @@
-Status: plan approved 2026-12-03; slices A to D done (design, Implementation Review). Slice E is built and waits on its CI runs (tasks 6.5 to 6.9).
+Status: plan approved 2026-12-03; slices A to D done (design, Implementation Review). Slice E is built; its first CI runs are recorded (design, Slice E CI Runs), task 6.6 is handed off, and tasks 6.5, 6.8, and 6.9 wait on the next run and the two hand-offs.
 
 Rules for every slice:
 - Write sets are in design Decision 10 and `write-set.json` (phase `planned`).
@@ -54,7 +54,7 @@ Rules for every slice:
 - [x] 6.3 Add `scripts/ci/check-integration-shards.mjs` and its tests (counts per `Namespace.Class.Method` match the listing and no key appears in two shards; cases for a repeated display name, a GUID display name, escaped quotes, a missing test, and a duplicated test), add the tests to `test:scripts`, and add the `integration-shards` job that runs the script
 - [x] 6.4 Update the Delivery Gates table in `docs/architecture.md`
 - [ ] 6.5 With the owner's approval through the orchestrator, push `change/track-and-shorten-validation/e` and open a pull request, or push `main`, and re-run a workflow if needed. Evidence (Decision 12, slice E): CI wall time before (the unchanged workflow on the slice's merge base; a timed-out run counts as at least 30 minutes) and after (the slice on the same base), no failures, no lost tests (the shard check), and each job's `nproc`, memory, and duration
-- [ ] 6.6 Diagnose the `SpaHostingTests` 503s from the shard log; fix them if the cause is harness, otherwise hand them off with the diagnosis
+- [x] 6.6 Diagnose the `SpaHostingTests` 503s from the shard log; fix them if the cause is harness, otherwise hand them off with the diagnosis
 - [ ] 6.7 Independent implementation review until no material findings remain; record it. Commit the slice
 - [ ] 6.8 Owner addition (2026-12-04): each integration shard and `backend` build only the projects they run; the NuGet cache saves right after the restore, and the pnpm store and Playwright browsers are cached the same way (design Decision 13); "build the integration tests once" is recorded in Decision 11. Evidence: the next run's per-job build time and each cache's save, and a later run on the same pull request or on `main` for each cache's restore
 - [ ] 6.9 Owner addition (2026-12-04, "Yes, shard it"): the browser job runs in four Playwright shards (design Decision 13). Evidence: the next run's per-shard duration and test counts, together the whole listing (874 tests at the slice's base)

@@ -634,3 +634,21 @@ Local evidence, on `change/track-and-shorten-validation/e` from `main` at `62141
 - `--max-threads 2` is accepted (the report reads "parallel (2 threads)"), and `--results-directory D --report-xunit --report-xunit-filename xunit.xml` with `--project` writes `D/xunit.xml`. Explicit tests appear in both the listing and the report (as `NotRun`).
 - The check passes on the unfiltered listing against slice C's full gate report, and fails when that report is passed twice. `pnpm run test:scripts` passes, with the check's 12 tests.
 - Tasks 6.5 to 6.7 need CI runs, which need the owner's approval through the orchestrator. The last run of the unchanged workflow, on `main` at `c129e128` (run 47191818197), took 30m16s: `backend` was cancelled at its 30-minute timeout during the tests, and `browser` failed in 21 seconds installing Chromium.
+
+### Slice E (2026-12-04): CI Runs
+
+The owner approved pushing `main` and the slice ("Yes, push both", relayed by the orchestrator); pull request 3 runs the slice. Both runs started at 12:16 UTC on the same base, `f21d5a80`.
+
+| Run | Workflow | Image | Wall | Runner-Minutes | Outcome |
+| --- | --- | --- | --- | --- | --- |
+| 47332698564 (push, `main` at `f21d5a80`) | Unchanged | `ubuntu-latest`, now 26.04 | 30m15s | 39.6, with the tests unfinished | `backend` cancelled at its 30-minute timeout after 23 minutes of `dotnet test --solution` (format 3m58s, build 2m45s); `browser` failed in 19 seconds installing Chromium; image, frontend, and governance passed |
+| 47332719571 (pull request, `c9d94498` = `f21d5a80` plus the slice) | Slice E | `ubuntu-24.04`, `nproc=2`, 7.6 to 7.7 GiB in every job | 19m03s | 89.5 | Every job inside its timeout; 5 test failures, below |
+
+Slice E's jobs: `backend` 8m37s (build 2m01s; rules 1,716 and server 445 tests passed); integration shards 8m56s, 12m23s, 12m10s, 10m49s, and 9m58s (705, 1,679, 573, 1,158, and 932 tests; each build 1m30s to 2m33s); `integration-shards` 9s, "5 shards ran 5047 tests under 2339 names, matching the listing"; frontend 2m27s; image 4m20s; governance 39s; `browser` 19m03s (2m10s to stage the release and start the stack, then 874 tests in 16m10s on two workers; 871 passed). The browser job set the run's length, which is why it now runs in four shards (Decision 13, task 6.9).
+
+The five failures are product or test defects on Linux that the old workflow never reached, not slice faults; each is handed off with its diagnosis:
+
+- **`SpaHostingTests`, 2 rows (shard 4): `/Index.html` and `/INDEX.HTML` answer `503`.** Linux's static files are case-sensitive, so neither name matches `index.html`; the `{*path:nonfile}` fallback skips a path with an extension; the request falls to authorization, and with the database unreachable (`GrimoireWebApplicationFactory.Unreachable`) the closed identity gate answers `503`. macOS passes because its filesystem is case-insensitive. The production container is Linux and behaves like CI, and no spec requires case-insensitive shell names. Hand-off to the owner of SPA hosting: make `src/backend/Grimoire.Server/Http/SpaHosting.cs` serve those names, or drop the two rows.
+- **`playtest-accessibility.e2e.ts:222`, light, dark, and stored light on a dark system, at 390 px: "document wider than the viewport", 413 against 390,** in the step "an action with each choice kind". The likely cause, not proven: the `Target permanent` select, whose longest option is "Grizzly Bears, controlled by Seat 1 (p1)", takes its width from that option, and Linux's fonts set it wider than macOS's, where the test passes. Hand-off to Playtesting's next change: keep the choice controls within their container (for example `max-width: 100%` on the select), and confirm on Linux.
+
+Task 6.5's "no failures" waits on those hand-offs; its other evidence is above. The next run on the pull request measures the narrowed builds, the cache saves (task 6.8), and the browser shards (task 6.9).
