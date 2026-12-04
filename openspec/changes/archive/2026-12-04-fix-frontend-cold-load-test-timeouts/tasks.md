@@ -1,4 +1,4 @@
-Status: plan review closed after two rounds and claimed 2026-12-04; built on `change/fix-frontend-cold-load-test-timeouts/1`; Decision 2's fallback taken during task 3.1 plan review round 3 and implementation review closed; ready to merge into `main`.
+Status: plan review closed after two rounds and claimed 2026-12-04; built on `change/fix-frontend-cold-load-test-timeouts/1`; Decision 2's fallback taken during task 3.1 plan review round 3 and implementation review closed; merged into `main` and archived 2026-12-04.
 
 Rules:
 - One contributor builds the change on `change/fix-frontend-cold-load-test-timeouts/1`. The branch was cut before the claim, from `617af7c0` with `main` merged, to measure the prototype; after the claim it merges `main` before its first commit, and its `write-set.json` matches `main`'s. Nothing is pushed.
@@ -23,4 +23,4 @@ Rules:
 - [x] 3.1 Side by side under load: at least three rounds of `main` (name the commit, with `fix-frontend-navigation-test-flakes` merged) and the branch, concurrent full `pnpm --filter @grimoire/frontend exec vitest run`s with the JSON reporter, at load near 100 or above, with each up-front load on the branch timed (a temporary timing wrapper, removed after). On the branch, none of the design's named tests fails, no test fails at the 5 second budget or in a wait, and no `beforeAll` load passes 7 seconds (otherwise take Decision 2's fallback; taken 2026-12-04); record loads, results, hook times, and any failure on `main` in the design's Evidence, replacing the prototype table
 - [x] 3.2 Merge the current `main` into the branch; then `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass; record them in the design
 - [x] 3.3 Independent implementation review until no material findings remain, recorded in the design; `git diff main -- src/frontend` adds or changes no `timeout`, `testTimeout`, or `hookTimeout`. Commit
-- [ ] 3.4 After the merge into `main`, archive with spec sync on `main`
+- [x] 3.4 After the merge into `main`, archive with spec sync on `main`. Merged into `main` 2026-12-04
