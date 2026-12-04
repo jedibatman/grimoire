@@ -270,6 +270,8 @@ public sealed class CatalogSeedRefreshCommandTests : IDisposable
         var result = await Command().RunAsync(new CatalogSeedRefreshArguments(output, cards, false), TestContext.Current.CancellationToken);
 
         Assert.Equal((3, 2), (result.PrintCount, result.OracleCount));
+        using var manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(output, CatalogSeedBundle.ManifestFileName)));
+        Assert.Equal((3, 2), (manifest.RootElement.GetProperty("print_count").GetInt32(), manifest.RootElement.GetProperty("oracle_count").GetInt32()));
         Assert.Equal(
             new[] { ReversibleIds.OvergrownTombEcl350, ReversibleIds.EstridSld1327, ReversibleIds.EstridC18 }.Order(StringComparer.Ordinal),
             ReadCards(output).EnumerateArray().Select(static card => card.GetProperty("id").GetString()!).Order(StringComparer.Ordinal));

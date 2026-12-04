@@ -165,8 +165,8 @@ function isCommanderCandidate(card) {
   return /can be your commander/i.test(allOracleText(card));
 }
 
-// A reversible print has no top-level name, type line, or Oracle ID of its own card; the card's
-// facts come from its other prints.
+// A reversible print's top-level name doubles its face name ("X // X"), and it has no top-level
+// type line or Oracle ID; the card's facts come from its other prints.
 const REVERSIBLE_LAYOUT = "reversible_card";
 
 // Loads the Commander-legal, ranked, non-basic universe keyed by Oracle ID (design Decision 6).

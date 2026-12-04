@@ -92,6 +92,7 @@ internal static class CatalogPrintNormalizer
     /// string. Otherwise, only for a <c>reversible_card</c> print, the <c>oracle_id</c> every
     /// face shares, when <c>card_faces</c> holds at least one face and every face is an object
     /// whose <c>oracle_id</c> is the same non-empty string. Otherwise <see langword="null"/>.
+    /// The element belongs to the payload's document and is valid only while that document is.
     /// </summary>
     public static JsonElement? OracleId(ProviderPayload payload)
     {

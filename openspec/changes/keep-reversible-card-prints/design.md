@@ -33,7 +33,7 @@ The archived `compile-cards-from-oracle-text` design (Decision 11 and its review
 
 The Oracle ID of a print is its top-level `oracle_id` when that is a non-empty string, as today. When it is anything else (absent, null, empty, or not a string) and the print's `layout` is the string `reversible_card`, the Oracle ID is taken from `card_faces` when that is an array of at least one element, every element is an object whose `oracle_id` is a non-empty string, and all of those strings are equal (ordinal comparison). Otherwise the print has no Oracle ID and is skipped as "missing oracle_id", exactly as today, so the skip summary keeps its wording.
 
-- One helper, `CatalogPrintNormalizer.OracleId(ProviderPayload)`, returns the Oracle ID text or `null`. `MissingRequiredFields` uses it for the `oracle_id` field, `Normalize` parses it as the Oracle UUID, and the seed refresh counts distinct Oracle IDs through it. A face `oracle_id` that is not a UUID fails the import the way a malformed top-level one does (`CatalogSourceFormatException`, field `oracle_id`).
+- One helper, `CatalogPrintNormalizer.OracleId(ProviderPayload)`, returns the Oracle ID's JSON string element (valid while the payload's document is) or `null`. `MissingRequiredFields` uses it for the `oracle_id` field, `Normalize` parses it as the Oracle UUID, and the seed refresh counts distinct Oracle IDs through it. A face `oracle_id` that is not a UUID fails the import the way a malformed top-level one does (`CatalogSourceFormatException`, field `oracle_id`).
 - A top-level `oracle_id` wins even when faces carry a different one. Scryfall does not publish that shape; keeping the top-level rule first leaves every existing print's identity untouched.
 
 Alternatives rejected:
@@ -124,6 +124,36 @@ Rejected: a live `default_cards` refresh, which would add a week of new cards an
 - **Mixed-date bundle.** Cards from 2026-11-27, sets and symbology from the run date. Sets only add rows; cards reference none of the new ones.
 - **Rules-coverage refresh needs a stack.** Step 5 bootstraps `grimoire-validate` and builds the image; it waits for any other session's validate run (the validate-profile lock).
 
+## Evidence
+
+Measured 2026-12-04 on this branch (`714bf5c8`, then the group 3 working tree).
+
+**Group 2.** The six new streaming, planner, seed refresh, and PostgreSQL tests failed before the code change and pass after it; `dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --filter-namespace 'Grimoire.Server.IntegrationTests.Catalog.Ingestion*'` gave 238 passed, 0 failed. The coverage tool's new test fails against the tool without the skip and passes with it; `node --test scripts/rules-coverage/staple-coverage.test.mjs` gave 15 of 15.
+
+**Seed (tasks 3.1 and 3.2).** `catalog-seed-refresh --from-file` on a scratch copy of `default-cards-20261127100622.jsonl.gz` whose modification time was set to `2026-11-27T10:06:22Z` UTC logged prints=120276, oracles=39412, sets=1070, symbols=84.
+
+| Field | Before | After |
+| --- | --- | --- |
+| Card file SHA-256 | `9fa16e97…d555` | `d998fe95b552a9440679c299ade0971dab73b4421bade6c5e9dcffbb838d2ab3` |
+| Card file bytes | 61,963,046 | 62,025,167 |
+| `print_count` | 120,184 | 120,276 |
+| `oracle_count` | 39,412 | 39,412 |
+| `standard_family_print_count` | 65,643 | 65,660 |
+| `set_count` | 1,069 | 1,070 |
+| `sets_digest` | `694e4fe4…83cf` | `483a1e24854b127d0edccaff5bea627383df35a3df819b754a1bcc9799f9d7da` |
+| `sets_updated_at` | `2026-11-27T15:48:46Z` | `2026-12-04T17:54:40Z` |
+| `source_download_uri` | `…default-cards-20261127100622.jsonl.gz` | unchanged |
+| `source_updated_at` | `2026-11-27T10:06:22.105+00:00` | `2026-11-27T10:06:22Z` |
+
+- Decoded, the new card array is the old one in the same order with exactly 92 rows added, every one `reversible_card`; no row was removed and every common row decodes equal. ECL 350 is present.
+- `symbology_seed.json` is byte-identical, so `symbology.v1.json` is untouched. `sets_seed.json` differs as task 2.0 measured.
+- Featured prints: a temporary, uncommitted test streamed both bundles through `CatalogCardStreamProcessor` with their own set seeds and ran `CatalogFinalizePlanner.Plan` at 2026-12-04. All 39,412 concepts kept the same featured print.
+- `dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --filter-namespace 'Grimoire.Server.IntegrationTests.Catalog*'` on the new bundle: 1,681 passed, 0 failed (6 skipped), including the committed-seed import against the manifest counts and the new reversible assertions.
+
+**Rules support manifest (task 3.4).** The regeneration wrote all three manifests; the committed seed's changed only in its header line (the source digests). Every row is byte-identical; the counts stay 32,643 cards and 33,489 rows.
+
+**Rules coverage (task 3.5).** `pin`, `deck-reseed` (only `seedSha256` changed in `milestone-decks.json`), `pin`. Then, in `grimoire-validate` (idle beforehand, stopped afterwards), `pnpm catalog:bootstrap --profile validate` imported 120,276 prints, 39,412 Oracle cards, and 1,070 sets with 0 skipped; a read-only query there found ECL 350 under the concept "Overgrown Tomb", 92 `reversible_card` prints, and no concept featuring one. `pnpm playtest:coverage --profile validate --commander-catalog` wrote a report whose SHA-256 (`92d86826…431d`) and capability version (`capabilities-e5fe46b9…97dc`) equal the pinned ones: 1,180 of 32,643 supported, and no card unsupported for `support_manifest_unavailable`, `support_manifest_stale`, or `capability_not_assessed`. The image's platform manifest was `sha256:72077118f14eefea9593642af298f0346ad98d0a48511a378dffa6cce385cc24` after the bootstrap and after the report. `extract` and `deck-support` left both extracts byte-identical, `pin --coverage` left the report pin unchanged, and the report's descriptive fields now name this run. `rank` and `deck` changed only the seed, seed-manifest, and milestone-deck digests their outputs record, and `pnpm check:rules-coverage` passes.
+
 ## Review Record
 
 | Round | Reviewer | Material Findings | Changes |
@@ -131,5 +161,6 @@ Rejected: a live `default_cards` refresh, which would add a week of new cards an
 | 1 (2026-12-04) | Independent general-purpose subagent, read-only. It re-measured the data facts, re-ran the featured-pick simulation (9 concepts without the guard, 0 with it), checked the fixture against the bulk rows, and diffed the MODIFIED blocks against the main spec | M1: `--from-file` sets `source_updated_at` from the cache file's modification time, so the manifest would misstate the publication time. M2: the featured-pick scenario and Decision 3 assumed the other print is non-special; Mechtitan's only other print is a token | M1: Decision 5 regenerates from a copy whose modification time is the publication second; task 3.2 checks the field. M2: the scenario says "a non-special print"; Decision 3 explains special-versus-special ordering with Mechtitan; Risks widened; task 2.3 tests the shape |
 
 | 2 (2026-12-04) | The same reviewer, against the revised artifacts | None. "No further material findings" | Two wording points taken: task 3.1 sets the time in UTC; the proposal's owner note says when a plain bootstrap reimports and that `--force` over a live snapshot rolls the card data back |
+| Group 2 (2026-12-04) | Independent general-purpose subagent, read-only, on `714bf5c8` | None | Three minor taken: the coverage tool comment now says the reversible name doubles the face name; `OracleId`'s doc and Decision 1 say it returns a JSON element valid while its document is; the seed refresh test also reads the written manifest's counts |
 
 Round 1 minor findings, all taken: the expected standard-family count is +17 (`rex` is Standard family through `lci`); the baseline run is task 2.0, before the code; a featured-ID comparison between the bundles backs the "no featured print changes" constraint; `SeedKeywords.cs` needs no comment fix and left the write set; a non-string top-level `oracle_id` on a reversible row falls back to the faces (Decision 1, task 2.2); the deck-import name limitation is stated (Decision 4); the proposal says how an existing catalog gets the prints.
