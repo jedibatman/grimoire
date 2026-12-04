@@ -486,6 +486,9 @@ function numberBounds(input: PlaytestActionInput): { min: number | undefined; ma
 }
 
 .choice-field {
+  /* The column holds the select to the form's width; without it the track grows to the
+     widest option label, which in a wide fallback font overflows a 390-pixel viewport. */
+  grid-template-columns: minmax(0, 1fr);
   margin-top: 0.5rem;
 }
 

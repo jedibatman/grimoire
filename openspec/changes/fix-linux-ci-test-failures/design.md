@@ -34,7 +34,7 @@ Reproduced with the CI test file run from this Mac against Chromium in `mcr.micr
 
 Cause: `.field` is `display: grid` with an implicit `auto` column. A select's automatic minimum width is its widest option, and that minimum pins the column while it is sized; the global `select { max-width: 100% }` is a percentage, so it does not cap the select's contribution then. The fix gives `.choice-field` `grid-template-columns: minmax(0, 1fr)`: the column's floor is 0, so it takes the form's width, and the select's `max-width` holds it there. The closed select may clip a long label; the native picker shows it whole. Plan review found no other overflow source in the form: the legend wraps anywhere, radio labels wrap, the number input is capped at 10rem, buttons wrap, and `.choice` and the list items have `min-width: 0`.
 
-A regression check that does not depend on fonts: after the "each choice kind" step, the table test appends an option of about 90 characters to the target select and checks the document is no wider than the viewport. Without the fix it fails on macOS too (document 782 pixels), so `pnpm validate` catches it.
+A regression check that does not depend on fonts: after the "each choice kind" step, the table test appends an option of about 90 characters to the target select, then checks that the select ends inside its action form and that the document is no wider than the viewport. Without the fix it fails on macOS too (document 782 pixels), so `pnpm validate` catches it.
 
 Scope: only the playtest action form, the one place that failed (the "small fix" rule). The other `.field` selects are a named follow-up (Non-Goals). The spec delta adds a scenario for this form only and leaves the requirement's text alone, because "without unintended horizontal scrolling" at 390 pixels already covers the bug.
 
@@ -78,6 +78,18 @@ The dashboard flake needs a second boundary inside a few milliseconds, so repeat
 
 **Round 2** (same reviewer, 2026-12-04). All seven round-1 findings verified fixed. One new Minor finding: the other `.field` selects number nine, not eight; corrected here and in the proposal. No material feedback remains; plan review closed.
 
+Local gate on the implementation before the implementation review's minor fixes: `pnpm validate` passed in 10m37s with no failures (GameRules 1,710 passed, integration 5,041 passed, server 445 passed, every browser test, the stack lane). After those fixes, which touch only the e2e file's comment, row table, and one added assertion, and one word in `docs/architecture.md`: `e2e/playtest-accessibility.e2e.ts` passed 12 of 12 on macOS and 12 of 12 against Linux Chromium with DejaVu Sans; `pnpm run frontend:check`, `pnpm check:naming`, `pnpm run check:docs`, and `pnpm check:write-set` passed.
+
 ## Implementation Review
 
-(Filled in after the independent implementation review.)
+**Round 1** (independent general-purpose reviewer, 2026-12-04). No material findings. It confirmed that the diff matches Decisions 1-3 and stays inside the write set; that `Path` in the SPA test is `System.IO.Path` and the probe asks the same file system `PhysicalFileProvider` reads, so it agrees with the server on default APFS, case-sensitive APFS, Windows, and Linux; that the e2e locator is unique, the page cannot refetch before the measurement, and the next step's reload discards the injected option; that the CSS leaves the 1440 layout unchanged; and that the evidence matches the code.
+
+| # | Severity | Finding | Change |
+| --- | --- | --- | --- |
+| 1 | Minor | The e2e comment named "this Mac" and said label where the option overflows | Reworded |
+| 2 | Minor | The new step was missing from the file's row table | Row added, marked as an overflow check |
+| 3 | Minor | The scenario says the select narrows to the form, but the step checked only the document | The step also checks that the select ends inside its form |
+| 4 | Minor | "the Linux release image's does not" was awkward | "the Linux release image's file system does not" |
+| 5 | Minor | Task and review state must ride in the same commit as the code | Ticked and recorded in this commit |
+
+No material findings remain; implementation review closed.
