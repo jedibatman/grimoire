@@ -131,7 +131,9 @@ watch(
     const successor = byKeyboard ? (now[ahead] ?? now[ahead - 1]) : undefined
     const target =
       successor !== undefined ? firstControl(successor.id) : focusOrigin?.isConnected === true ? focusOrigin : viewHeading()
-    target?.focus()
+    // After a pointer press the reader is looking at the stack, not at where focus returns, so
+    // the page must not scroll there.
+    target?.focus({ preventScroll: !byKeyboard })
     // A control removed from the document sends no focusout.
     focusInside.value = stack.value?.contains(document.activeElement) === true
   },
@@ -235,8 +237,10 @@ function onFocusIn(event: FocusEvent): void {
 
 function onFocusOut(event: FocusEvent): void {
   focusInside.value = inStack(event.relatedTarget)
-  // Focus moved on to another element: the place it came from is no longer the place to return.
-  if (event.relatedTarget instanceof HTMLElement && !focusInside.value) {
+  // Focus moved on, to another element or to the page body: the place it came from is no longer
+  // the place to return. When the window itself loses focus the control stays the active
+  // element and takes focus again on return, so the place it came from is kept.
+  if (!focusInside.value && !inStack(document.activeElement)) {
     focusOrigin = null
   }
 }

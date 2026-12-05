@@ -475,6 +475,47 @@ describe('focus', () => {
     expect(shown()).toEqual(['three'])
   })
 
+  it('does not scroll the page to where focus returns after a dismissal by pointer', async () => {
+    await mountStack()
+    notify({ tone: 'failure', text: 'one' })
+    notify({ tone: 'failure', text: 'two' })
+    await settle()
+    const origin = outside()
+    origin.focus()
+    const focus = vi.spyOn(origin, 'focus')
+
+    const first = dismissButton('one')
+    focusBy('pointer', first)
+    await fireEvent.click(first)
+    await settle()
+    // A reader who scrolled down and pressed Dismiss stays where they are.
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true })
+
+    const second = dismissButton('two')
+    focusBy('keyboard', second)
+    await fireEvent.click(second)
+    await settle()
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: false })
+    expect(focus).toHaveBeenCalledTimes(2)
+  })
+
+  it('forgets where focus came from once focus has left the stack for the page body', async () => {
+    await mountStack()
+    notify({ tone: 'failure', text: 'one' })
+    await settle()
+    outside().focus()
+    const button = dismissButton('one')
+    button.focus()
+    // Focus leaves to the body, as after a press on the page background.
+    button.blur()
+    expect(document.activeElement).toBe(document.body)
+
+    focusBy('pointer', button)
+    await fireEvent.click(button)
+    await settle()
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Deck' }))
+  })
+
   it('moves focus to the next notice when the cap removes the timed notice that holds focus', async () => {
     await mountStack()
     notify({ tone: 'success', text: 'one' })
@@ -591,6 +632,17 @@ describe('actions', () => {
     )
     expect(filled).toEqual([])
     expect(stack()?.querySelectorAll('.button.button-secondary')).toHaveLength(4)
+  })
+})
+
+describe('arrival', () => {
+  it('runs the enter transition for the notice that makes the stack appear', async () => {
+    await mountStack()
+    notify({ tone: 'success', text: 'one' })
+    await settle()
+
+    // The transition is stubbed in tests; the stub carries the props the stack passes.
+    expect(stack()?.querySelector('transition-group-stub')?.getAttribute('appear')).toBe('true')
   })
 })
 

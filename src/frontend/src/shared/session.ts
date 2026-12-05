@@ -216,8 +216,8 @@ export function requiresAdministrator(route: Pick<RouteLocationNormalizedGeneric
 
 /**
  * Where the guard sends a signed-in non-administrator who opens an administrator route: home,
- * with the denial announced. The app announcer outlives the view, so the message survives the
- * redirect.
+ * with the denial raised as a notice. The notice stack sits outside the routed view, so the
+ * message survives the redirect.
  */
 export function administratorDeniedRedirect(): RouteLocationRaw {
   notify({ tone: 'failure', text: administratorDeniedMessage })
@@ -227,7 +227,7 @@ export function administratorDeniedRedirect(): RouteLocationRaw {
 let leavingAdministratorRoute: Promise<void> | null = null
 
 /**
- * On an administrator route without administrator status: go home and announce the denial. Calls
+ * On an administrator route without administrator status: go home and raise the denial notice. Calls
  * that overlap (a status refetch and the `403` that caused it) share one redirect.
  */
 function leaveAdministratorRoute(controller: SessionController): Promise<void> {
@@ -254,7 +254,7 @@ export function requiresAnalytics(route: Pick<RouteLocationNormalizedGeneric, 'm
 
 /**
  * Where the guard sends a signed-in user without the analytics capability who opens an analytics
- * route: the collection, with the denial announced. No analytics request is made for them.
+ * route: the collection, with the denial raised as a notice. No analytics request is made for them.
  */
 export function analyticsDeniedRedirect(): RouteLocationRaw {
   notify({ tone: 'failure', text: analyticsDeniedMessage })
@@ -264,8 +264,8 @@ export function analyticsDeniedRedirect(): RouteLocationRaw {
 let leavingAnalyticsRoute: Promise<void> | null = null
 
 /**
- * On an analytics route without the analytics capability: go to the collection and announce the
- * denial. Calls that overlap (a status refetch and the `403` that caused it) share one redirect.
+ * On an analytics route without the analytics capability: go to the collection and raise the
+ * denial notice. Calls that overlap (a status refetch and the `403` that caused it) share one redirect.
  */
 function leaveAnalyticsRoute(controller: SessionController): Promise<void> {
   leavingAnalyticsRoute ??= (async () => {
@@ -486,7 +486,7 @@ let administratorCheck: Promise<void> | null = null
 /**
  * A `403` from an admin call: the server no longer counts this user as an administrator. Refetch
  * session status, so the header drops its Admin link once the status says so, then leave the
- * administrator route for home with the denial announced, even when the recheck still reports
+ * administrator route for home with the denial raised as a notice, even when the recheck still reports
  * administrator status or fails, because the server refused. A changed or signed-out user is
  * left to the usual user-change handling. Overlapping `403`s share one check.
  */
@@ -502,7 +502,7 @@ let analyticsCheck: Promise<void> | null = null
 /**
  * A `403` from an analytics call: the server no longer grants this user the analytics capability.
  * Refetch session status, so views that read the flag update once the status says so, then leave
- * the analytics route for the collection with the denial announced, even when the recheck still
+ * the analytics route for the collection with the denial raised as a notice, even when the recheck still
  * reports the capability or fails, because the server refused. A changed or signed-out user is
  * left to the usual user-change handling. Overlapping `403`s share one check.
  */
