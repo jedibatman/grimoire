@@ -313,7 +313,7 @@ The app has no shared component library. The global classes below live in `src/f
 
 ## Voice And Copy
 
-The owner chose the first four conventions on 2026-12-05 ([decision record 0008](../decisions/0008-interface-copy-conventions.md)). The last three are working conventions that follow from them. The app follows some of these only in part; [Known Gaps](#known-gaps) says where.
+The owner chose the first four on 2026-12-05, as three decisions (casing, audience, and one filled action per view) ([decision record 0008](../decisions/0008-interface-copy-conventions.md)). The last three are working conventions that follow from them. The app follows some of these only in part; [Known Gaps](#known-gaps) says where.
 
 - **Title Case for every label.** Headings, buttons, links, navigation, field labels, table headers, and stat labels are in Title Case, with every word capitalised: Save Card, Return To Catalog, Skip To Main Content.
 - **Sentence case for sentences.** Ledes, hints, status lines, messages, and body copy are sentences.
