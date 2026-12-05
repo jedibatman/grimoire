@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import { loadRouteViews } from '@/app/routeViews'
 import { announcement } from '@/shared/announcer'
+import { notices } from '@/shared/notices'
 
 import { atraxaDeckId, burnDeckId, elvesDeckId, workspace } from './testing/fixtures'
 import { destroyHistories, problem, renderDeckRoute, resetStore, server, store, writes } from './testing/harness'
@@ -28,6 +29,11 @@ afterEach(() => {
   server.resetHandlers()
 })
 afterAll(() => server.close())
+
+/** Waits for a notice with `text` and checks its tone. These tests mount no shell, so they read the store. */
+async function expectNotice(text: string, tone: 'success' | 'failure'): Promise<void> {
+  await waitFor(() => expect(notices.value.find((shown) => shown.text === text)).toMatchObject({ tone }))
+}
 
 function status(): string {
   return document.querySelector('[role="status"]')?.textContent?.trim() ?? ''
@@ -81,6 +87,7 @@ describe('deck list', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Elves' })))
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(announcement.value).toBe('Mono Red Burn was deleted.'))
+    await expectNotice('Mono Red Burn was deleted.', 'success')
     expect(writes()).toEqual([{ method: 'DELETE', path: `/app-api/decks/${burnDeckId}`, body: null }])
 
     await fireEvent.click(screen.getByRole('button', { name: 'Delete Elves' }))
@@ -101,6 +108,7 @@ describe('deck list', () => {
     await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm Delete' }))
 
     await waitFor(() => expect(announcement.value).toBe('Elves was already deleted.'))
+    await expectNotice('Elves was already deleted.', 'success')
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Elves' })).toBeNull())
   })
 
@@ -113,6 +121,8 @@ describe('deck list', () => {
 
     expect((await within(dialog).findByRole('alert')).textContent).toContain('The deck changed while saving. Try again.')
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Confirm Delete' }))
+    // The dialog shows this failure itself, so no notice repeats it.
+    expect(notices.value).toEqual([])
   })
 
   it('keeps the dialog open with a message when decks become unavailable during a delete', async () => {
@@ -149,6 +159,7 @@ describe('deck list', () => {
     release()
 
     await waitFor(() => expect(announcement.value).toBe('The deck changed while saving. Try again.'))
+    await expectNotice('The deck changed while saving. Try again.', 'failure')
     expect(screen.getByRole('link', { name: 'Elves' })).toBeTruthy()
   })
 
@@ -171,8 +182,10 @@ describe('deck list', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Delete Mono Red Burn' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(announcement.value).toBe('Another change is still saving. Try again in a moment.')
+    await expectNotice('Another change is still saving. Try again in a moment.', 'failure')
     release()
     await waitFor(() => expect(announcement.value).toBe('The deck could not be deleted. Try again.'))
+    await expectNotice('The deck could not be deleted. Try again.', 'failure')
   })
 
   it('shows not-found when the list read answers a deck-not-found Problem', async () => {

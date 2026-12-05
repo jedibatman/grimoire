@@ -345,6 +345,32 @@ describe('deck card menu', () => {
 
     expect((await within(dialog).findByRole('alert')).textContent).toContain('The deck changed while saving. Try again.')
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Confirm Remove' }))
+    // The dialog shows this failure itself, so no notice repeats it.
+    expect(notices.value).toEqual([])
+  })
+
+  it('raises the server’s own message when it refuses a copies change', async () => {
+    server.use(
+      http.patch('/app-api/decks/:id/entries/:entryId', () =>
+        problem(400, { type: 'urn:grimoire:problem:validation', errors: { quantity: ['must be at most 1 in Commander'] } }),
+      ),
+    )
+    await openWorkspace()
+    await chooseFromMenu('Sol Ring', 'Add one copy')
+
+    await expectNotice('must be at most 1 in Commander', 'failure')
+  })
+
+  it('raises the server’s own message when it refuses a commander', async () => {
+    server.use(
+      http.post('/app-api/decks/:id/commanders', () =>
+        problem(400, { type: 'urn:grimoire:problem:validation', errors: { oracleCardId: ['is not a legal commander'] } }),
+      ),
+    )
+    await openWorkspace()
+    await chooseFromMenu('Sol Ring', 'Set as commander')
+
+    await expectNotice('is not a legal commander', 'failure')
   })
 
   it('refreshes and announces a card already gone', async () => {
@@ -443,6 +469,7 @@ describe('deck workspace busy and late answers', () => {
     await chooseFromMenu('Forest', 'Add one copy')
 
     await waitFor(() => expect(announcement.value).toBe('Another change is still saving. Try again in a moment.'))
+    await expectNotice('Another change is still saving. Try again in a moment.', 'failure')
     expect(patches).toBe(1)
     release()
     await waitFor(() => expect(announcement.value).toBe('The deck changed while saving. Try again.'))
@@ -460,6 +487,7 @@ describe('deck workspace busy and late answers', () => {
     release()
 
     await waitFor(() => expect(announcement.value).toBe('The card could not be removed. Try again.'))
+    await expectNotice('The card could not be removed. Try again.', 'failure')
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
@@ -474,6 +502,7 @@ describe('deck workspace busy and late answers', () => {
     release()
 
     await waitFor(() => expect(announcement.value).toBe('The commander could not be removed. Try again.'))
+    await expectNotice('The commander could not be removed. Try again.', 'failure')
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
@@ -497,6 +526,7 @@ describe('deck workspace busy and late answers', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Remove Thrasios, Triton Hero as commander' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(announcement.value).toBe('Another change is still saving. Try again in a moment.')
+    await expectNotice('Another change is still saving. Try again in a moment.', 'failure')
     release()
     await waitFor(() => expect(announcement.value).toBe('The commander could not be removed. Try again.'))
   })

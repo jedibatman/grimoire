@@ -2,7 +2,7 @@
 import { computed, ref, shallowRef, useTemplateRef } from 'vue'
 
 import { removeDeckCommander, type DeckCommander } from '@/api'
-import { announce } from '@/shared/announcer'
+import { notify } from '@/shared/notices'
 import ManaSymbols from '@/shared/cards/ManaSymbols.vue'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
@@ -33,7 +33,7 @@ let focusFallback: string | null = null
 function askRemove(commander: DeckCommander, event: MouseEvent): void {
   // An answer still in flight would close or relabel a dialog opened for another commander.
   if (busy.value) {
-    void announce(busyMessage)
+    notify({ tone: 'failure', text: busyMessage })
     return
   }
   removing.value = commander
@@ -72,7 +72,7 @@ async function confirmRemove(): Promise<void> {
     removeDialog.value.focusConfirm()
   } else {
     // Cancel or Escape closed the dialog while the request was in flight.
-    void announce(removeMessage.value)
+    notify({ tone: 'failure', text: removeMessage.value })
   }
 }
 

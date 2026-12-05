@@ -5,6 +5,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { createDeck, updateDeck, type ApiProblem, type DeckImportIncompletePreview } from '@/api'
 import { announce } from '@/shared/announcer'
+import { notify } from '@/shared/notices'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 import { useUnsavedWork } from '@/shared/unsavedWork'
 
@@ -173,7 +174,7 @@ async function save(): Promise<void> {
     saved.value = true
     cache.store(outcome.data)
     await cache.invalidateList()
-    void announce(editing.value ? 'Deck updated.' : 'Deck created.')
+    notify({ tone: 'success', text: editing.value ? 'Deck updated.' : 'Deck created.' })
     await router.push({ name: 'deck', params: { id: outcome.data.deck.id } })
     return
   }

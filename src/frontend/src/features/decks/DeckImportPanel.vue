@@ -10,6 +10,7 @@ import {
   type DeckImportMode,
 } from '@/api'
 import { announce } from '@/shared/announcer'
+import { notify } from '@/shared/notices'
 import { useUnsavedWork } from '@/shared/unsavedWork'
 
 import DeckImportPreview from './DeckImportPreview.vue'
@@ -165,7 +166,7 @@ async function preview(): Promise<void> {
   }
   if (sent.source !== source.value || sent.text !== text.value || sent.file !== file.value) {
     // The list changed after the request; its answer describes a list no longer on screen.
-    void announce(listChangedMessage)
+    notify({ tone: 'failure', text: listChangedMessage })
     return
   }
   if (!outcome.ok) {
@@ -231,7 +232,7 @@ async function save(): Promise<void> {
     case 'deck-import-incomplete':
       if (text.value !== typed.text || file.value !== typed.file) {
         // The list changed during the save; the rebuilt preview describes one no longer on screen.
-        void announce(listChangedMessage)
+        notify({ tone: 'failure', text: listChangedMessage })
         return
       }
       held.value = { preview: problem.preview, text: current.text }

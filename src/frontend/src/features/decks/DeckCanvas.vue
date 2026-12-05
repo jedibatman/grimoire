@@ -5,7 +5,7 @@ import { designateDeckCommander, removeDeckEntry, updateDeckEntry, type ApiProbl
 import ManaSymbols from '@/shared/cards/ManaSymbols.vue'
 import { safeHttpsUrl } from '@/shared/cards/presentation'
 import SetBadge from '@/shared/cards/SetBadge.vue'
-import { announce } from '@/shared/announcer'
+import { notify } from '@/shared/notices'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
 import DeckCardMenu, { type CardMenuItem } from './DeckCardMenu.vue'
@@ -92,7 +92,7 @@ async function changeQuantity(card: CanvasCard, quantity: number): Promise<void>
   const failure = 'The card could not be changed. Try again.'
   const problem = await context.settle(outcome, `${card.name}: ${plural(quantity, 'copy', 'copies')}.`, failure)
   if (problem) {
-    void announce(firstMessage(problem, failure))
+    notify({ tone: 'failure', text: firstMessage(problem, failure) })
   }
 }
 
@@ -107,7 +107,7 @@ async function setCommander(card: CanvasCard): Promise<void> {
   const failure = `${card.name} could not be set as commander. Try again.`
   const problem = await context.settle(outcome, `${card.name} is now a commander.`, failure)
   if (problem) {
-    void announce(firstMessage(problem, failure))
+    notify({ tone: 'failure', text: firstMessage(problem, failure) })
   }
 }
 
@@ -118,7 +118,7 @@ const removeMessage = ref<string | null>(null)
 
 function onSelect(card: CanvasCard, key: string, opener: HTMLElement | null): void {
   if (busy.value) {
-    void announce(busyMessage)
+    notify({ tone: 'failure', text: busyMessage })
     return
   }
   switch (key) {
@@ -168,7 +168,7 @@ async function confirmRemove(): Promise<void> {
     removeDialog.value.focusConfirm()
   } else {
     // Cancel or Escape closed the dialog while the request was in flight.
-    void announce(removeMessage.value)
+    notify({ tone: 'failure', text: removeMessage.value })
   }
 }
 
