@@ -508,7 +508,17 @@ Each group records its runs here as it closes.
 
 ### Group 2
 
-Pending.
+Run on the build branch `change/show-action-notices/a` on 2026-12-05:
+
+- `pnpm --filter @grimoire/frontend exec vitest run src/shared src/app`: passed, 28 files and 1,272 tests. That includes `notices.test.ts` (15), `NoticeStack.test.ts` (25), and three new cases in `app/session.test.ts`.
+- `pnpm run frontend:check`: passed (contract, lint, boundaries, type check, 66 test files and 1,961 tests, dev proxy, build, bundle budgets). Initial JavaScript: 69,518 of 256,000 gzip bytes.
+- `pnpm check:naming`: no hits. `pnpm check:write-set`: every committed path is inside the declared set. `pnpm run check:docs` and `pnpm run check:openspec`: passed.
+- Each test was seen to fail first: the two new modules did not resolve; the ordered setup cases failed with no setup file; `palette.test.ts` and `foundations.test.ts` rejected `var(--layer-notice)` before the token existed, and `designSystemGuide.test.ts` rejected the token before its guide row; the user-change case fails without `clearNotices()` in `dropUserMemory()`. `designSystemGuide.test.ts`, `foundations.test.ts`, and `palette.test.ts` pass with no edit.
+- `notices.test.ts` reads the real live region text instead of a mock of `announce()`, because the setup file loads `shared/notices.ts` before a test file's mock applies.
+- The stack sets `scroll-padding-bottom` on the root element from script (the distance from its top edge to the bottom of the viewport), so `styles.css` gains only the token.
+- A keyless repeat replaces any showing notice with the same tone and text, keyed or not.
+- Task 2.5 is open for one assertion. Its user-change case proves that a notice raised for the user before is gone and that the change's message is spoken after the clear. The change's own notice cannot show until row 10 is converted, which is task 3.1.
+- `noticeStack(page)` and `dismissNotices(page)` in `src/frontend/e2e/support/fixtures.ts` are listed under Group 2 Produces and are task 5.1. Group 2 did not add them.
 
 ### Group 3
 
