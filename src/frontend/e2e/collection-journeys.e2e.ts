@@ -7,6 +7,7 @@ import {
   catalogStatus,
   collectionFixture,
   expect,
+  noticeStack,
   server,
   signIn,
   storedSession,
@@ -180,7 +181,8 @@ test.describe('collection, fresh users (data-changing)', () => {
     await page.getByRole('combobox', { name: 'Finish' }).selectOption('nonfoil')
     await page.getByRole('button', { name: 'Save Card' }).click()
     await expect(page).toHaveURL(/\/cards$/u)
-    await expect(appAnnouncer(page)).toHaveText('Card created successfully')
+    await expect(appAnnouncer(page)).toHaveText('Card created successfully. View Card is available in Notices.')
+    await expect(noticeStack(page)).toContainText('Card created successfully.')
     await createManualCard(page, server('accounts'), 'Zubat Proxy')
 
     // Edit from the detail page returns there.
@@ -192,7 +194,8 @@ test.describe('collection, fresh users (data-changing)', () => {
     await page.getByRole('textbox', { name: 'Notes' }).fill('Sleeved')
     await page.getByRole('button', { name: 'Save Card' }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pikachu Proxy')
-    await expect(appAnnouncer(page)).toHaveText('Card updated successfully')
+    await expect(appAnnouncer(page)).toHaveText('Card updated successfully.')
+    await expect(noticeStack(page)).toContainText('Card updated successfully.')
     await expect(page.getByText('Sleeved')).toBeVisible()
 
     // A confirmed delete closes the dialog, refetches, and moves focus to the next row.
@@ -207,6 +210,7 @@ test.describe('collection, fresh users (data-changing)', () => {
     await expect(rowLink(page, 'Pikachu Proxy')).toHaveCount(0)
     await expect(rowLink(page, 'Zubat Proxy')).toBeFocused()
     await expect(appAnnouncer(page)).toHaveText('Deleted 2 copies of Pikachu Proxy.')
+    await expect(noticeStack(page)).toContainText('Deleted 2 copies of Pikachu Proxy.')
   })
 
   test('import: upload a ManaBox export, preview it, save, and see the groups', async ({ page }) => {
@@ -235,6 +239,7 @@ test.describe('collection, fresh users (data-changing)', () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page).toHaveURL(/\/cards$/u)
     await expect(appAnnouncer(page)).toHaveText('Imported 5 copies into 2 groups and skipped 1 row.')
+    await expect(noticeStack(page)).toContainText('Imported 5 copies into 2 groups and skipped 1 row.')
     await expect(rowLink(page, 'Lightning Bolt')).toBeVisible()
     await expect(rowLink(page, 'Fire // Ice')).toBeVisible()
     await expect(page.getByText('2 copies')).toBeVisible()
@@ -267,9 +272,16 @@ test.describe('collection, fresh users (data-changing)', () => {
     await dialog.getByRole('spinbutton', { name: 'Quantity' }).fill('2')
     await dialog.getByRole('button', { name: 'Save Card' }).click()
     await expect(dialog).toBeHidden()
-    await expect(appAnnouncer(page)).toHaveText('Card created successfully')
+    await expect(appAnnouncer(page)).toHaveText('Card created successfully. View In Collection is available in Notices.')
+    await expect(noticeStack(page)).toContainText('Card created successfully.')
     await expect(page).toHaveURL(new RegExp(`/catalog/mtg/cards/${boltCardId}$`, 'u'))
     expect(await page.locator('a[href*="add_print"], a[href*="catalog_print_id"]').count()).toBe(0)
+
+    // The notice's link opens the new entry, with focus on its heading.
+    await noticeStack(page).getByRole('link', { name: 'View In Collection' }).click()
+    await expect(page).toHaveURL(/\/cards\/[0-9a-f-]{36}$/u)
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+    await expect(noticeStack(page)).toHaveCount(0)
 
     await page.goto(freshAt('/cards'))
     await expect(rowLink(page, 'Lightning Bolt')).toBeVisible()
@@ -299,7 +311,8 @@ test.describe('collection, fresh users (data-changing)', () => {
     await page.getByRole('button', { name: 'Add this pack card' }).click()
     const dialog = page.getByRole('dialog', { name: 'Lightning Bolt' })
     await dialog.getByRole('button', { name: 'Save and add another' }).click()
-    await expect(appAnnouncer(page)).toHaveText('Card created successfully')
+    await expect(appAnnouncer(page)).toHaveText('Card created successfully. View In Collection is available in Notices.')
+    await expect(noticeStack(page)).toContainText('Card created successfully.')
     // Back on the list: the opened set kept, the typed query cleared.
     await expect(page).toHaveURL(/\/catalog\/mtg\/cards\?/u)
     const url = new URL(page.url())
@@ -341,7 +354,8 @@ test.describe('collection, fresh users (data-changing)', () => {
 
     await page.getByRole('button', { name: 'Save Card' }).click()
     await expect(page).toHaveURL(/\/cards$/u)
-    await expect(appAnnouncer(page)).toHaveText('Card updated successfully')
+    await expect(appAnnouncer(page)).toHaveText('Card updated successfully.')
+    await expect(noticeStack(page)).toContainText('Card updated successfully.')
     await expect(page.getByText('3 copies')).toBeVisible()
     await expect(page.getByText('Binder page 4')).toBeVisible()
   })

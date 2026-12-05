@@ -10,6 +10,7 @@ import {
   expectNoTokenInUrl,
   expectSessionCookies,
   expectStorageAllowlist,
+  noticeStack,
   server,
   tabTo,
   test,
@@ -116,6 +117,7 @@ test.describe('external approval journey', () => {
     // The route change moves focus to the new page's heading, and the sign-in is announced.
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
     await expect(page.getByTestId('app-announcer')).toHaveText('The external identity was linked and you are now signed in.')
+    await expect(noticeStack(page)).toContainText('The external identity was linked and you are now signed in.')
     const region = page.getByTestId('identities-region')
     await expect(region.getByRole('heading', { level: 2 })).toHaveText('Linked Identities')
     await expect(region.getByText(email, { exact: true })).toBeVisible()

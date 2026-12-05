@@ -372,6 +372,9 @@ const requiredRules = new Set([
  * form controls to the shared baseline (`expectControlBaseline`).
  */
 export async function expectAxeClean(page: Page): Promise<void> {
+  // An action notice fades in and out. Measured part-way through the fade, its text and buttons
+  // read as lower contrast than they settle at, so the check waits for the fade to end.
+  await expect(page.locator('.notice-enter-active, .notice-leave-active')).toHaveCount(0)
   const results = await new AxeBuilder({ page }).analyze()
   const findings = results.violations
     .filter(
@@ -993,4 +996,29 @@ export async function expectVisibleFocus(locator: Locator): Promise<void> {
 /** The polite live region on the catalog list and detail routes. */
 export function catalogStatus(page: Page) {
   return page.locator('.catalog-status')
+}
+
+/** The region the shell shows action notices in. It is absent while no notice shows. */
+export function noticeStack(page: Page) {
+  return page.getByRole('region', { name: 'Notices', exact: true })
+}
+
+/** Presses each Dismiss button until no notice shows, for a test whose next press a notice would cover. */
+export async function dismissNotices(page: Page): Promise<void> {
+  const dismiss = noticeStack(page).getByRole('button', { name: 'Dismiss' })
+  await expect(async () => {
+    if ((await dismiss.count()) > 0) {
+      await dismiss.first().click({ timeout: 1_000 })
+    }
+    await expect(noticeStack(page)).toHaveCount(0, { timeout: 250 })
+  }).toPass()
+}
+
+/** A notice that stays: still shown after ten seconds, twice a timed notice's lifetime, and removed by Dismiss. */
+export async function expectStayingNotice(page: Page, text: string): Promise<void> {
+  const notice = noticeStack(page).getByText(text, { exact: true })
+  await expect(notice).toBeVisible()
+  await page.waitForTimeout(10_000)
+  await expect(notice).toBeVisible()
+  await dismissNotices(page)
 }

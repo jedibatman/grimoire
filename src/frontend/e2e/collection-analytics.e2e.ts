@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { appAnnouncer, collectionStatus } from './support/collection'
-import { boltCardId, expect, realProblem, server, signIn, test, uniqueEmail } from './support/fixtures'
+import { boltCardId, expect, noticeStack, realProblem, server, signIn, test, uniqueEmail } from './support/fixtures'
 
 // Product events and the premium analytics panel on the collection and catalog pages. Journeys
 // that save cards sign in a fresh `uniqueEmail` user on the `accounts` server; the panel's
@@ -47,7 +47,8 @@ async function sortThenCreate(page: Page, name: string): Promise<void> {
   await page.getByRole('combobox', { name: 'Finish' }).selectOption('nonfoil')
   await page.getByRole('button', { name: 'Save Card' }).click()
   await expect(page).toHaveURL(/\/cards$/u)
-  await expect(appAnnouncer(page)).toHaveText('Card created successfully')
+  await expect(appAnnouncer(page)).toHaveText('Card created successfully. View Card is available in Notices.')
+  await expect(noticeStack(page)).toContainText('Card created successfully.')
   await expect(page.getByRole('link', { name, exact: true })).toBeVisible()
 }
 
@@ -100,7 +101,8 @@ test.describe('product events', () => {
     await expect.poll(() => refused).toBe(5)
     await expect(collectionStatus(page)).toHaveText('Showing 1 group, by name.')
     await expect(page.getByRole('alert')).toHaveCount(0)
-    await expect(appAnnouncer(page)).toHaveText('Card created successfully')
+    await expect(appAnnouncer(page)).toHaveText('Card created successfully. View Card is available in Notices.')
+    await expect(noticeStack(page)).toContainText('Card created successfully.')
   })
 
   test('the card detail page, the catalog add context, the opened set, and an add-print save', async ({ page }) => {
@@ -117,7 +119,8 @@ test.describe('product events', () => {
     await page.goto(freshAt(`/catalog/mtg/cards/${boltCardId}?acquisition_context=pack&sets[]=TLE`))
     await page.getByRole('button', { name: 'Add this pack card' }).click()
     await page.getByRole('dialog', { name: 'Lightning Bolt' }).getByRole('button', { name: 'Save and add another' }).click()
-    await expect(appAnnouncer(page)).toHaveText('Card created successfully')
+    await expect(appAnnouncer(page)).toHaveText('Card created successfully. View In Collection is available in Notices.')
+    await expect(noticeStack(page)).toContainText('Card created successfully.')
 
     await page.goto(freshAt('/cards'))
     await page.getByRole('link', { name: 'Lightning Bolt', exact: true }).click()

@@ -9,6 +9,7 @@ import {
   expectNoHorizontalOverflow,
   expectNoTokenInUrl,
   expectSessionCookies,
+  noticeStack,
   readSignInLink,
   realProblem,
   requestSignInLink,
@@ -63,6 +64,7 @@ test.describe('unified access', () => {
     await page.getByRole('button', { name: 'Keep me signed in on this device' }).click()
 
     await expect(page).toHaveURL(/\/catalog\/mtg\/cards\?q=alpha$/u)
+    await expect(noticeStack(page)).toContainText('You are signed in.')
     await expect(catalogStatus(page)).toHaveText('Showing 2 cards for “alpha” on page 1.')
     await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
     await expectNoClientSecrets(page, 'signed-in')
@@ -105,6 +107,7 @@ test.describe('unified access', () => {
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign In Or Create Your Account')
     await expect(page.getByTestId('app-announcer')).toHaveText('You are signed out.')
+    await expect(noticeStack(page)).toContainText('You are signed out.')
     await expectAxeClean(page)
     await expectNoHorizontalOverflow(page)
     await expectSessionCookies(page.context(), accounts(), 'signed-out')
@@ -242,6 +245,7 @@ test.describe('keyboard and recovery', () => {
     await confirm.click()
 
     await expect(page).toHaveURL(/\/catalog\/mtg\/cards\?q=alpha$/u)
+    await expect(noticeStack(page)).toContainText('You are signed in.')
     await expect(catalogStatus(page)).toHaveText('Showing 2 cards for “alpha” on page 1.')
     await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
     await expectSessionCookies(page.context(), accounts(), 'signed-in')

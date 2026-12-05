@@ -22,6 +22,7 @@ import {
   expect,
   expectNoClientSecrets,
   expectVisibleFocus,
+  noticeStack,
   signIn,
   tabTo,
   test,
@@ -117,6 +118,7 @@ test.describe('deck list and create', () => {
     await expect(page).toHaveURL(uuidPath)
     await expect(page.getByRole('heading', { level: 1, name: 'Commander Brew' })).toBeFocused()
     await expect(appAnnouncer(page)).toHaveText('Deck created.')
+    await expect(noticeStack(page)).toContainText('Deck created.')
     await expect(page.locator('.deck-header .lede')).toHaveText('Commander deck · 0 copies')
     await expect(page.getByText('Created in the browser.')).toBeVisible()
     await expect(commandZone(page)).toContainText('No commander yet.')
@@ -140,6 +142,7 @@ test.describe('deck list and create', () => {
     await expect(page).toHaveURL(uuidPath)
     await expect(page.getByRole('heading', { level: 1, name: 'Imported Tempo' })).toBeFocused()
     await expect(appAnnouncer(page)).toHaveText('Deck created.')
+    await expect(noticeStack(page)).toContainText('Deck created.')
     await expect(page.locator('.deck-header .lede')).toHaveText('Modern deck · 6 copies')
     await expect(canvasCounts(page)).toHaveText('2 cards · 6 copies')
     await expect(canvas(page).getByText('Lightning Bolt', { exact: true })).toBeVisible()
@@ -189,6 +192,7 @@ test.describe('deck list and create', () => {
     await expect(page.getByRole('link', { name: 'Alpha Brew', exact: true })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Beta Brew', exact: true })).toBeFocused()
     await expect(appAnnouncer(page)).toHaveText('Alpha Brew was deleted.')
+    await expect(noticeStack(page)).toContainText('Alpha Brew was deleted.')
     expect((await sendDeckRequest(page, 'GET', `/app-api/decks/${alpha}`, null)).status).toBe(404)
   })
 })
@@ -235,10 +239,12 @@ test.describe('deck workspace', () => {
     await panel.getByLabel('Quantity').fill('2')
     await panel.getByRole('button', { name: 'Add to Mainboard: Lightning Bolt', exact: true }).click()
     await expect(appAnnouncer(page)).toHaveText('Added 2 copies of Lightning Bolt to Mainboard.')
+    await expect(noticeStack(page)).toContainText('Added 2 copies of Lightning Bolt to Mainboard.')
     await expect(canvasCounts(page)).toHaveText('1 card · 2 copies')
 
     await chooseCardAction(page, 'Lightning Bolt', 'Add one copy')
-    await expect(appAnnouncer(page)).toHaveText('Lightning Bolt: 3 copies.')
+    await expect(appAnnouncer(page)).toHaveText('Lightning Bolt: 3 copies. Undo is available in Notices.')
+    await expect(noticeStack(page)).toContainText('Lightning Bolt: 3 copies.')
     await expect(canvasCounts(page)).toHaveText('1 card · 3 copies')
 
     await panel.getByLabel('Quantity').fill('4')
@@ -262,7 +268,8 @@ test.describe('deck workspace', () => {
     const dialog = page.getByRole('dialog', { name: 'Remove Lightning Bolt from the deck?' })
     await expect(dialog).toContainText('Every copy in Sideboard is removed.')
     await dialog.getByRole('button', { name: 'Confirm Remove' }).click()
-    await expect(appAnnouncer(page)).toHaveText('Removed Lightning Bolt from the deck.')
+    await expect(appAnnouncer(page)).toHaveText('Removed Lightning Bolt from the deck. Undo is available in Notices.')
+    await expect(noticeStack(page)).toContainText('Removed Lightning Bolt from the deck.')
     await expect(sideboard).toHaveCount(0)
     await expect(canvasCounts(page)).toHaveText('1 card · 4 copies')
   })
@@ -298,12 +305,14 @@ test.describe('deck workspace', () => {
     await expect(menu.getByRole('menuitem')).toHaveText(['Add one copy', 'Remove one copy', 'Set as commander', 'Remove from deck'])
     await expect(menu.getByRole('menuitem', { name: 'Remove one copy' })).toHaveAttribute('aria-disabled', 'true')
     await menu.getByRole('menuitem', { name: 'Add one copy' }).click()
-    await expect(appAnnouncer(page)).toHaveText('Counterspell: 2 copies.')
+    await expect(appAnnouncer(page)).toHaveText('Counterspell: 2 copies. Undo is available in Notices.')
+    await expect(noticeStack(page)).toContainText('Counterspell: 2 copies.')
     await expect(menuButton).toBeFocused()
     expect((await readDeck(page, id)).entries).toMatchObject([{ oracleCardId: deckCards.counterspell, quantity: 2 }])
 
     await chooseCardAction(page, 'Counterspell', 'Remove one copy')
-    await expect(appAnnouncer(page)).toHaveText('Counterspell: 1 copy.')
+    await expect(appAnnouncer(page)).toHaveText('Counterspell: 1 copy. Undo is available in Notices.')
+    await expect(noticeStack(page)).toContainText('Counterspell: 1 copy.')
   })
 
   // Old: Show "suppresses derived Commander color errors until a commander is selected". This
@@ -653,6 +662,7 @@ test('keyboard only: create, add a card, use the card menu, import, and delete',
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: 'Keyboard Deck' })).toBeFocused()
   await expect(appAnnouncer(page)).toHaveText('Deck created.')
+  await expect(noticeStack(page)).toContainText('Deck created.')
 
   // Add a card.
   const panel = addCards(page)
@@ -675,7 +685,8 @@ test('keyboard only: create, add a card, use the card menu, import, and delete',
   const menu = page.getByRole('menu', { name: 'Actions for Sol Ring' })
   await expect(menu.getByRole('menuitem', { name: 'Add one copy' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(appAnnouncer(page)).toHaveText('Sol Ring: 2 copies.')
+  await expect(appAnnouncer(page)).toHaveText('Sol Ring: 2 copies. Undo is available in Notices.')
+  await expect(noticeStack(page)).toContainText('Sol Ring: 2 copies.')
   await expect(menuButton).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await expect(menu.getByRole('menuitem', { name: 'Add one copy' })).toBeFocused()
@@ -711,4 +722,121 @@ test('keyboard only: create, add a card, use the card menu, import, and delete',
   await expect(dialog).toBeHidden()
   await expect(page.getByRole('heading', { level: 2, name: 'No Decks Yet' })).toBeFocused()
   await expect(appAnnouncer(page)).toHaveText('Keyboard Deck was deleted.')
+})
+
+// Undo after the two deck changes that offer it, pressed on the real button in the notice stack.
+test.describe('deck undo', () => {
+  /** A deck with Counterspell in the sideboard (three copies) and Sol Ring in the mainboard. */
+  async function openUndoDeck(page: Page, label: string): Promise<string> {
+    await signInDeckUser(page, `undo-${label}`)
+    const id = await createDeck(page, { name: 'Undo Deck', importText: '1 Sol Ring\n' })
+    const added = await sendDeckRequest(page, 'PUT', `/app-api/decks/${id}/entries`, {
+      section: 'sideboard',
+      oracleCardId: deckCards.counterspell,
+      catalogPrintId: null,
+      quantity: 3,
+    })
+    expect(added.status).toBe(200)
+    await openDeck(page, id, '?group=section')
+    return id
+  }
+
+  function undoButton(page: Page) {
+    return noticeStack(page).getByRole('button', { name: 'Undo' })
+  }
+
+  test('Undo puts a removed card back in its section with its copies, fifteen seconds later', async ({ page }) => {
+    test.slow()
+    const id = await openUndoDeck(page, 'removal')
+    const sideboard = canvas(page).getByRole('region', { name: /^Sideboard/u })
+
+    await chooseCardAction(page, 'Counterspell', 'Remove from deck', sideboard)
+    await page.getByRole('dialog', { name: 'Remove Counterspell from the deck?' }).getByRole('button', { name: 'Confirm Remove' }).click()
+    await expect(appAnnouncer(page)).toHaveText('Removed Counterspell from the deck. Undo is available in Notices.')
+    await expect(sideboard).toHaveCount(0)
+    await expect(canvasCounts(page)).toHaveText('1 card · 1 copy')
+
+    // A notice with Undo is not timed: it is still there long after a timed one has left.
+    await page.waitForTimeout(15_000)
+    await expect(noticeStack(page)).toContainText('Removed Counterspell from the deck.')
+    await undoButton(page).click()
+
+    await expect(appAnnouncer(page)).toHaveText('Restored Counterspell to the deck.')
+    await expect(noticeStack(page)).toContainText('Restored Counterspell to the deck.')
+    await expect(undoButton(page)).toHaveCount(0)
+    await expect(sideboard.getByRole('button', { name: 'Actions for Counterspell' })).toBeVisible()
+    await expect(canvasCounts(page)).toHaveText('2 cards · 4 copies')
+
+    await page.reload()
+    await expect(canvas(page).getByRole('region', { name: /^Sideboard/u }).getByRole('button', { name: 'Actions for Counterspell' })).toBeVisible()
+    const deck = await readDeck(page, id)
+    expect(deck.entries.map((entry) => [entry.section, entry.oracleCardId, entry.quantity]).sort()).toEqual(
+      [
+        ['mainboard', deckCards.solRing, 1],
+        ['sideboard', deckCards.counterspell, 3],
+      ].sort(),
+    )
+  })
+
+  test('Undo is reached and pressed by keyboard alone, from the card menu', async ({ page }) => {
+    test.slow()
+    await openUndoDeck(page, 'keyboard')
+    const menuButton = canvas(page).getByRole('button', { name: 'Actions for Counterspell' })
+    await menuButton.focus()
+    await page.keyboard.press('Enter')
+    const menu = page.getByRole('menu', { name: 'Actions for Counterspell' })
+    await expect(menu.getByRole('menuitem', { name: 'Add one copy' })).toBeFocused()
+    // Up from the first item wraps to the last, Remove from deck.
+    await page.keyboard.press('ArrowUp')
+    await expect(menu.getByRole('menuitem', { name: 'Remove from deck' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    const dialog = page.getByRole('dialog', { name: 'Remove Counterspell from the deck?' })
+    await tabTo(page, dialog.getByRole('button', { name: 'Confirm Remove' }))
+    await page.keyboard.press('Enter')
+    await expect(dialog).toBeHidden()
+    await expect(appAnnouncer(page)).toHaveText('Removed Counterspell from the deck. Undo is available in Notices.')
+
+    // Tab reaches the Notices region after the page content, with a visible focus ring on the way.
+    await tabTo(page, undoButton(page), 80)
+    await expectVisibleFocus(undoButton(page))
+    await page.keyboard.press('Enter')
+
+    await expect(appAnnouncer(page)).toHaveText('Restored Counterspell to the deck.')
+    await expect(canvas(page).getByRole('button', { name: 'Actions for Counterspell' })).toBeVisible()
+    // Focus stays in the stack, on the notice that replaced the one it was in.
+    const dismiss = noticeStack(page).locator('[data-tone]').filter({ hasText: 'Restored Counterspell' }).getByRole('button', { name: 'Dismiss' })
+    await expect(dismiss).toBeFocused()
+    await expectVisibleFocus(dismiss)
+  })
+
+  test('Undo after two copies changes returns the count before the second', async ({ page }) => {
+    const id = await openUndoDeck(page, 'copies')
+
+    await chooseCardAction(page, 'Sol Ring', 'Add one copy')
+    await expect(appAnnouncer(page)).toHaveText('Sol Ring: 2 copies. Undo is available in Notices.')
+    await chooseCardAction(page, 'Sol Ring', 'Add one copy')
+    await expect(appAnnouncer(page)).toHaveText('Sol Ring: 3 copies. Undo is available in Notices.')
+    // One Undo at a time: the second change replaced the first one's notice.
+    await expect(undoButton(page)).toHaveCount(1)
+    await expect(noticeStack(page)).toContainText('Sol Ring: 3 copies.')
+
+    await undoButton(page).click()
+    await expect(appAnnouncer(page)).toHaveText('Sol Ring: back to 2 copies.')
+    await expect(noticeStack(page)).toContainText('Sol Ring: back to 2 copies.')
+    await expect(undoButton(page)).toHaveCount(0)
+    await expect(canvasCounts(page)).toHaveText('2 cards · 5 copies')
+    const deck = await readDeck(page, id)
+    expect(deck.entries.find((entry) => entry.oracleCardId === deckCards.solRing)?.quantity).toBe(2)
+  })
+
+  test('no Undo notice shows once the deck is left', async ({ page }) => {
+    await openUndoDeck(page, 'leave')
+    await chooseCardAction(page, 'Sol Ring', 'Remove from deck')
+    await page.getByRole('dialog', { name: 'Remove Sol Ring from the deck?' }).getByRole('button', { name: 'Confirm Remove' }).click()
+    await expect(undoButton(page)).toBeVisible()
+
+    await page.getByRole('link', { name: 'All decks' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Decks' })).toBeVisible()
+    await expect(noticeStack(page)).toHaveCount(0)
+  })
 })

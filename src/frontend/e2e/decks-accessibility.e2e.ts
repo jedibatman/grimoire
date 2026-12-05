@@ -23,6 +23,7 @@ import {
   expectNoHorizontalOverflow,
   expectStorageAllowlist,
   expectVisibleFocus,
+  noticeStack,
   realProblem,
   test,
   themeStorageKey,
@@ -54,6 +55,8 @@ import {
 // | Stale announcement                        | Save Changes after the deck changed through the API        |
 // | Conflict announcement                     | a card menu change answered 409 `deck-conflict`            |
 // | Delete confirmation and focused fallback  | Delete on the list, Escape, then Confirm Delete            |
+// | Success notice with Undo                  | Remove from deck, confirmed; Undo and Dismiss focused      |
+// | Four notices                              | four commanders refused with 500 from a real problem body  |
 
 type ColorScheme = 'light' | 'dark'
 
@@ -403,6 +406,75 @@ for (const scheme of schemes) {
       await expectVisibleFocus(fallback)
       await expect(appAnnouncer(page)).toHaveText('Matrix Alpha was deleted.')
       await expectRow(page, 'Decks', scheme)
+    })
+
+    test('notice rows: a success notice with Undo, and four notices', async ({ page }) => {
+      await signInDeckUser(page, 'a11y-notices')
+      const names = ['Counterspell', 'Island', 'Lightning Bolt', 'Sol Ring'] as const
+      const id = await createDeck(page, { name: 'Matrix Notices', importText: names.map((name) => `1 ${name}`).join('\n') })
+      await openDeck(page, id)
+
+      await test.step('a success notice with Undo: focus rings, and the last control clear of the stack', async () => {
+        const menuButton = canvas(page).getByRole('button', { name: 'Actions for Sol Ring' })
+        await menuButton.focus()
+        await page.keyboard.press('Enter')
+        await page.getByRole('menuitem', { name: 'Remove from deck' }).click()
+        const dialog = page.getByRole('dialog', { name: 'Remove Sol Ring from the deck?' })
+        await dialog.getByRole('button', { name: 'Confirm Remove' }).focus()
+        await page.keyboard.press('Enter')
+        await expect(dialog).toBeHidden()
+
+        const notice = noticeStack(page).locator('[data-tone="success"]')
+        await expect(notice).toHaveText(/Removed Sol Ring from the deck\./u)
+        await expectRow(page, 'Matrix Notices', scheme)
+
+        const undo = notice.getByRole('button', { name: 'Undo' })
+        const dismiss = notice.getByRole('button', { name: 'Dismiss' })
+        await undo.focus()
+        await expectVisibleFocus(undo)
+        await page.keyboard.press('Tab')
+        await expect(dismiss).toBeFocused()
+        await expectVisibleFocus(dismiss)
+
+        // Shift+Tab out of the stack reaches the last control of the page. The page's scroll
+        // padding keeps it clear of the notice.
+        await page.keyboard.press('Shift+Tab')
+        await page.keyboard.press('Shift+Tab')
+        const last = page.locator(':focus')
+        expect(await last.evaluate((element) => element.closest('[data-testid="notice-stack"]') === null)).toBe(true)
+        await expectVisibleFocus(last)
+        const covered = await last.evaluate((element) => {
+          const control = element.getBoundingClientRect()
+          return [...document.querySelectorAll('[data-testid="notice-stack"] [data-tone]')].some((card) => {
+            const box = card.getBoundingClientRect()
+            return control.left < box.right && box.left < control.right && control.top < box.bottom && box.top < control.bottom
+          })
+        })
+        expect(covered).toBe(false)
+      })
+
+      await test.step('four notices', async () => {
+        await page.reload()
+        await expect(noticeStack(page)).toHaveCount(0)
+        await fulfillPath(
+          page,
+          `/app-api/decks/${id}/commanders`,
+          500,
+          await problemFrom(page, { status: 500, title: 'An error occurred while processing your request.', type: 'about:blank' }),
+        )
+        for (const name of ['Counterspell', 'Island', 'Lightning Bolt'] as const) {
+          await canvas(page).getByRole('button', { name: `Actions for ${name}` }).click()
+          await page.getByRole('menuitem', { name: 'Set as commander' }).click()
+          await expect(noticeStack(page)).toContainText(`${name} could not be set as commander. Try again.`)
+        }
+        // The fourth is a success with Undo, so both tones and an action show together.
+        await canvas(page).getByRole('button', { name: 'Actions for Island' }).click()
+        await page.getByRole('menuitem', { name: 'Add one copy' }).click()
+        await expect(noticeStack(page)).toContainText('Island: 2 copies.')
+        await expect(noticeStack(page).locator('[data-tone]')).toHaveCount(4)
+        await expectRow(page, 'Matrix Notices', scheme)
+        await page.unrouteAll()
+      })
     })
   })
 }
