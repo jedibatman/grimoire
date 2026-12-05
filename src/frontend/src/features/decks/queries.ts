@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/vue-query'
 import { computed, inject, provide, type InjectionKey, type Ref } from 'vue'
 
 import { getDeck, listDecks, type ApiOutcome, type ApiProblem, type DeckList, type DeckWorkspace } from '@/api'
-import { announce } from '@/shared/announcer'
+import { notify } from '@/shared/notices'
 import { currentSession } from '@/shared/session'
 
 import { conflictMessage, itemGoneMessage } from './presentation'
@@ -60,6 +60,15 @@ export function useStoreWorkspace() {
   }
 }
 
+/** What a successful deck change says, and how to reverse it when that takes one exact call. */
+export interface DeckSuccess {
+  text: string
+  undo?: () => Promise<void>
+}
+
+/** The key every Undo notice and Undo result shares, so one shows at a time. */
+export const undoNoticeKey = 'deck-undo'
+
 /** What a workspace's panels share: the deck, and how a mutation's outcome reaches the screen. */
 export interface DeckWorkspaceContext {
   deckId: Readonly<Ref<string>>
@@ -71,12 +80,12 @@ export interface DeckWorkspaceContext {
   /** Replaces the workspace with a not-found or deck-unavailable state. */
   replace: (problem: ApiProblem) => void
   /**
-   * Settles a construction mutation: stores the answered workspace and announces `success`; on
-   * a conflict or a vanished card, refetches and says so; on a deck that is gone or unavailable,
-   * replaces the workspace. A validation or payload problem is returned for the caller to show
-   * in place; any other problem announces `failure`.
+   * Settles a construction mutation: stores the answered workspace and raises `success` as a
+   * notice, with Undo when it carries one; on a conflict or a vanished card, refetches and says
+   * so; on a deck that is gone or unavailable, replaces the workspace. A validation or payload
+   * problem is returned for the caller to show in place; any other problem raises `failure`.
    */
-  settle: (outcome: ApiOutcome<DeckWorkspace>, success: string, failure: string) => Promise<ApiProblem | null>
+  settle: (outcome: ApiOutcome<DeckWorkspace>, success: string | DeckSuccess, failure: string) => Promise<ApiProblem | null>
 }
 
 const contextKey: InjectionKey<DeckWorkspaceContext> = Symbol('deck-workspace')
@@ -104,18 +113,23 @@ export function provideDeckWorkspace(deckId: Readonly<Ref<string>>, workspace: R
     async settle(outcome, success, failure) {
       if (outcome.ok) {
         context.store(outcome.data)
-        void announce(success)
+        const { text, undo }: DeckSuccess = typeof success === 'string' ? { text: success } : success
+        if (undo) {
+          notify({ tone: 'success', text, key: undoNoticeKey, action: { kind: 'undo', run: undo } })
+        } else {
+          notify({ tone: 'success', text })
+        }
         return null
       }
       const problem = outcome.problem
       switch (problem.kind) {
         case 'deck-conflict':
           await context.refetch()
-          void announce(conflictMessage)
+          notify({ tone: 'failure', text: conflictMessage })
           return null
         case 'deck-item-not-found':
           await context.refetch()
-          void announce(itemGoneMessage)
+          notify({ tone: 'failure', text: itemGoneMessage })
           return null
         case 'not-found':
         case 'decks-unavailable':
@@ -125,7 +139,7 @@ export function provideDeckWorkspace(deckId: Readonly<Ref<string>>, workspace: R
         case 'payload-too-large':
           return problem
         default:
-          void announce(failure)
+          notify({ tone: 'failure', text: failure })
           return null
       }
     },

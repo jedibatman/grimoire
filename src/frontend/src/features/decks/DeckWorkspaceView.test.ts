@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTes
 
 import { loadRouteViews } from '@/app/routeViews'
 import { announcement } from '@/shared/announcer'
+import { notices } from '@/shared/notices'
 
 import {
   atraxaDeckId,
@@ -50,6 +51,21 @@ async function openWorkspace(path = deckPath, options: { playtest?: boolean } = 
   const rendered = await renderDeckRoute(path, options)
   await screen.findByRole('heading', { level: 2, name: 'Cards' })
   return rendered
+}
+
+type ShownNotice = (typeof notices.value)[number]
+
+function noticeWith(text: string): ShownNotice | undefined {
+  return notices.value.find((notice) => notice.text === text)
+}
+
+/** Waits for a notice with `text` and checks its tone. These tests mount no shell, so they read the store. */
+async function expectNotice(text: string, tone: 'success' | 'failure'): Promise<ShownNotice> {
+  return waitFor(() => {
+    const shown = noticeWith(text)
+    expect(shown).toMatchObject({ tone })
+    return shown as ShownNotice
+  })
 }
 
 function canvas(): HTMLElement {
@@ -261,6 +277,7 @@ describe('deck card menu', () => {
     expect(document.activeElement).toBe(button)
 
     await waitFor(() => expect(announcement.value).toBe('Sol Ring: 2 copies.'))
+    await expectNotice('Sol Ring: 2 copies.', 'success')
     expect(writes()).toEqual([{ method: 'PATCH', path: `/app-api/decks/${atraxaDeckId}/entries/${entryIds.solRing}`, body: { quantity: 2 } }])
     await waitFor(() => expect(screen.getByText('Commander deck · 36 copies')).toBeTruthy())
 
@@ -273,6 +290,7 @@ describe('deck card menu', () => {
     await chooseFromMenu('Sol Ring', 'Set as commander')
 
     await waitFor(() => expect(announcement.value).toBe('Sol Ring is now a commander.'))
+    await expectNotice('Sol Ring is now a commander.', 'success')
     expect(writes()).toEqual([
       { method: 'POST', path: `/app-api/decks/${atraxaDeckId}/commanders`, body: { oracleCardId: oracle.solRing, catalogPrintId: null, role: null } },
     ])
@@ -297,6 +315,7 @@ describe('deck card menu', () => {
     // Focus goes from the card's menu button to its neighbor without a detour through a heading.
     expect(visited.filter((element) => /^H[1-6]$/u.test(element.tagName))).toEqual([])
     await waitFor(() => expect(announcement.value).toBe('Removed Sol Ring from the deck.'))
+    await expectNotice('Removed Sol Ring from the deck.', 'success')
 
     await chooseFromMenu('Forest', 'Remove from deck')
     await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm Remove' }))
@@ -338,6 +357,7 @@ describe('deck card menu', () => {
     await chooseFromMenu('Sol Ring', 'Add one copy')
 
     await waitFor(() => expect(announcement.value).toBe('That card is no longer in the deck. The deck was refreshed.'))
+    await expectNotice('That card is no longer in the deck. The deck was refreshed.', 'failure')
     expect(reads(`/app-api/decks/${atraxaDeckId}`)).toBe(before + 1)
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Actions for Sol Ring' })).toBeNull())
   })
@@ -351,7 +371,17 @@ describe('deck card menu', () => {
     await chooseFromMenu('Sol Ring', 'Add one copy')
 
     await waitFor(() => expect(announcement.value).toBe('The deck changed while saving. Try again.'))
+    await expectNotice('The deck changed while saving. Try again.', 'failure')
     expect(reads(`/app-api/decks/${atraxaDeckId}`)).toBe(before + 1)
+  })
+
+  it('raises the caller’s failure text when the server answers something unexpected', async () => {
+    server.use(http.patch('/app-api/decks/:id/entries/:entryId', () => HttpResponse.json({ title: 'Boom' }, { status: 500 })))
+    await openWorkspace()
+    await chooseFromMenu('Sol Ring', 'Add one copy')
+
+    await expectNotice('The card could not be changed. Try again.', 'failure')
+    expect(announcement.value).toBe('The card could not be changed. Try again.')
   })
 
   it('replaces the workspace when the deck is gone', async () => {
@@ -522,6 +552,7 @@ describe('deck command zone', () => {
     )
     expect(visited.filter((element) => /^H[1-6]$/u.test(element.tagName))).toEqual([])
     await waitFor(() => expect(announcement.value).toBe("Atraxa, Praetors' Voice is no longer a commander."))
+    await expectNotice("Atraxa, Praetors' Voice is no longer a commander.", 'success')
 
     await fireEvent.click(screen.getByRole('button', { name: 'Remove Thrasios, Triton Hero as commander' }))
     await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm Remove' }))
@@ -546,6 +577,7 @@ describe('deck catalog search', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Add to Sideboard: Lightning Bolt' }))
 
     await waitFor(() => expect(announcement.value).toBe('Added 3 copies of Lightning Bolt to Sideboard.'))
+    await expectNotice('Added 3 copies of Lightning Bolt to Sideboard.', 'success')
     expect(writes()).toEqual([
       {
         method: 'PUT',
@@ -613,6 +645,7 @@ describe('deck catalog search', () => {
     await searchFor('bolt')
     await fireEvent.click(await screen.findByRole('button', { name: 'Set as commander: Lightning Bolt' }))
     await waitFor(() => expect(announcement.value).toBe('Lightning Bolt is now a commander.'))
+    await expectNotice('Lightning Bolt is now a commander.', 'success')
 
     await fireEvent.click(screen.getByRole('button', { name: 'Set as commander: Lightning Bolt' }))
     expect(await screen.findByText('is already a commander')).toBeTruthy()
