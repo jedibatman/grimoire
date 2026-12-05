@@ -388,6 +388,15 @@ Run on branch `change/formalize-ui-design/e` on 2026-12-05, cut from the build b
 - Each convention the guide says the app follows was read in the code on this branch. Statements about tokens in feature components (panel padding, measure, the one entry-control look) describe the build branch once groups 3 to 5 merge; on this branch those components still hold the literals the snap table maps to those tokens.
 - Three of the design's audit findings did not hold in the code and were written as the code has them: four detail views already put the loaded item's name in the document title; the admin titles share the smaller title size; and the app already has a favicon and touch icon, so the guide lists no gap for them.
 
+### Group 8: Screenshot Comparison
+
+Captured on 2026-12-05 from the build branch in the disposable test stack with the temporary capture script (never committed): 27 screens at 390 and 1440 pixels in both colour schemes, 108 images, each compared with its baseline from `main` at `d1a01b2b` by size, by pixel difference, and by eye on side-by-side pairs.
+
+- Every page keeps its structure, colours, and type. Page heights move by 0 to 15 pixels on most screens. The largest is the signed-in rules support overview at 1440 pixels, 35 pixels taller over a 5,114 pixel page: its panels take `--pad-panel` (a Listed Larger Move), so some blocker links wrap one line earlier.
+- At 390 pixels the header is about 8 pixels taller, from the navigation gap snaps.
+- One difference the snap table explains but that reads worse: at 390 pixels the analytics tables break one more word. The header "Snapshot" now breaks before its last letter, and one price breaks before its last digit; another price already broke that way on `main`. The cells set `overflow-wrap: anywhere`, so the table was already at its limit, and the table-head size moving from 0.85rem to `--type-sm` (0.4 pixels) tipped it. It is left as is: the cause is the table's wrapping rule, which belongs with the one data table the Shared Components change builds.
+- The defect fixes show as planned: the deck list boxes use the body size, and untinted choice controls take the accent.
+
 ## Plan Review Evidence
 
 | Round | Reviewer | Material Findings | Changes |

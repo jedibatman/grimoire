@@ -70,7 +70,7 @@ Branch `change/formalize-ui-design/e`, cut from the build branch after group 2; 
 
 ## 8. Evidence, Review, And Integration
 
-- [ ] 8.1 Capture the 23 audited screens at 390 and 1440 pixels in both colour schemes from the build branch in the disposable stack, as the baseline was (design Decision 5), and compare each pair by eye with a pixel difference as an aid; record in the design every screen with a difference that the snap table, Listed Larger Moves, and defect fixes do not explain. The capture script is temporary and is never committed
+- [x] 8.1 Capture the 23 audited screens at 390 and 1440 pixels in both colour schemes from the build branch in the disposable stack, as the baseline was (design Decision 5), and compare each pair by eye with a pixel difference as an aid; record in the design every screen with a difference that the snap table, Listed Larger Moves, and defect fixes do not explain. The capture script is temporary and is never committed
 - [ ] 8.2 Merge `main` into the build branch, then run `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set`; record the results
 - [ ] 8.3 Independent whole-change review (tier T1, one fresh reviewer, the design's Review Focus) until no material findings remain; record it under Implementation Review
 - [ ] 8.4 Merge the build branch into `main` with `--no-ff`. Archive the change on `main` with its spec; write the main spec's Purpose and add the `Related` spec link to records 0007 and 0008; then run `pnpm exec openspec validate --all --strict`, `pnpm run check:openspec`, and `pnpm run check:docs`; link the main spec from the guide's opening
