@@ -525,7 +525,19 @@ Run on the build branch `change/show-action-notices/a` on 2026-12-05:
 
 ### Group 3
 
-Pending.
+Run on 2026-12-05 on the build branch `change/show-action-notices/a`, not on a part branch `b`: the implementer was held to the build branch's worktree, and group 4 had not started, so nothing ran beside it.
+
+- `pnpm --filter @grimoire/frontend exec vitest run src/app src/shared src/features/accounts src/features/admin src/features/analytics src/features/collection`: passed, 36 files and 1,398 tests.
+- `pnpm run frontend:check`: passed (contract, lint, boundaries, type check, 66 test files and 1,977 tests, dev proxy, build, bundle budgets). Initial JavaScript: 69,826 of 256,000 gzip bytes.
+- `pnpm check:naming`: no hits. `pnpm check:write-set`: every committed path is inside the declared set. `pnpm run check:docs` and `pnpm run check:openspec`: passed.
+- Each test change was seen to fail before its conversion: 26 cases for the session rows, 4 for accounts, 7 for admin and analytics, and 10 for collection.
+- Converted to `notify()`: rows 5 to 10, 12, 13, 15, and 16 in `shared/session.ts`; row 19; row 28 (`success`, `stays`); row 29; rows 31, 36, 41, and 42. The magic-link view gained its one call, after `await resetSession()`. `changeMessage()` became `changeNotice()`, which returns the tone and whether the notice stays with each of the five texts.
+- `grep -rn "announce(" src/frontend/src/shared/session.ts src/frontend/src/features/accounts src/frontend/src/features/admin src/frontend/src/features/analytics src/frontend/src/features/collection | grep -v "\.test\."` returns 21 lines, each a Stays row: `shared/session.ts` rows 11 and 14; `SettingsView.vue` rows 21 to 24; `ExternalApprovalConfirmView.vue` rows 17 and 18; `MagicLinkConfirmView.vue` row 20; `LogInView.vue` rows 25 and 26; `EmailChangeConfirmView.vue` row 27; `CollectionFormView.vue` row 30; `CollectionImportView.vue` rows 32 to 35 and 37 to 40. The admin and analytics features hold no `announce(` call any more.
+- The spoken text changed at the three sites the Spoken Text That Changes table lists for this group (manual create, edit, add-print dialog) and nowhere else.
+- Task 2.5 closed with task 3.1: after a user change the earlier notices are gone and the change's own notice shows alone.
+- Task 3.2 named the magic-link cases of `features/accounts/accounts.test.ts`. The sign-in flow is tested through the shell in the magic-link confirmation cases of `app/session.test.ts`, so the notice cases went there and the task text was corrected. `accounts.test.ts` gained a source check: only the two sign-in confirmation views call `notify(`, once each, and the magic-link call sits between the reset and `followNext()`. That check is how rows 21 to 24 and 27 are held to no notice, because `app/settings.test.ts` is outside the write set; rows 17, 18, 20, 25, and 26 are also asserted by behaviour.
+- `AnalyticsDashboardView.test.ts` renders the routed view without the shell, so it asserts the notice in the store, not in the document.
+- No browser test was changed. The browser assertions on the three changed spoken texts are group 5's (task 5.2) and fail until then.
 
 ### Group 4
 
