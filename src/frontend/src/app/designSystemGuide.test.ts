@@ -58,7 +58,9 @@ const tokenRow = /^\| `--([a-z0-9-]+)` \| `([^`]+)` \| \S.* \|$/u
 
 describe('the Foundations section of the design system guide', () => {
   const declared = declaredTokens(markedBlock('foundations'))
-  const tableLines = section('Foundations').filter((line) => line.startsWith('| `--'))
+  // A loose match, so a token row with stray spacing or a missing backtick is collected and fails.
+  // The character after the two hyphens keeps divider rows out.
+  const tableLines = section('Foundations').filter((line) => /^\|\s*`?--[^-\s|]/u.test(line))
   const documented = new Map<string, string[]>()
   for (const line of tableLines) {
     const match = tokenRow.exec(line)
@@ -83,21 +85,29 @@ describe('the Foundations section of the design system guide', () => {
     expect(values?.[0], `--${name} has a different value in ${guidePath}`).toBe(value)
   })
 
+  it('lists the tokens in the order the styles define them', () => {
+    expect([...documented.keys()], `token rows in ${guidePath}, in the order of the foundations block`).toEqual(
+      Object.keys(declared),
+    )
+  })
+
   it('lists no token the styles do not define', () => {
     const unknown = [...documented.keys()].filter((name) => !(name in declared)).map((name) => `--${name}`)
     expect(unknown, `tokens in ${guidePath} that the foundations block does not define`).toEqual([])
   })
 })
 
+/** A cell that holds code spans and nothing else but the commas or spaces between them. */
+const literalList = /^`[^`]+`(?:[\s,]+`[^`]+`)*$/u
+
 describe('the Allowed Literals table of the design system guide', () => {
   it('repeats the allowed literals of every group of governed properties', () => {
     const documented = tableRows('Allowed Literals').map((cells): [string, string[]] => {
       const [group = '', literals = ''] = cells
-      const spans = codeSpans(literals)
-      if (spans.length === 0 && literals !== 'None') {
-        throw new Error(`The ${group} row lists no literal; write None for an empty list`)
+      if (literals !== 'None' && !literalList.test(literals)) {
+        throw new Error(`The ${group} row must hold only code spans, or None for an empty list: ${literals}`)
       }
-      return [group.replaceAll('`', '').toLowerCase(), spans]
+      return [group.replaceAll('`', '').toLowerCase(), codeSpans(literals)]
     })
     expect(
       documented.map(([group]) => group),

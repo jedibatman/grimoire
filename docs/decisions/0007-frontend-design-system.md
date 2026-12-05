@@ -34,7 +34,7 @@ Grimoire keeps hand-written CSS on native HTML elements and enforces its design 
 ## Consequences
 
 - A governed style value is a token or one of a short list of allowed literals. A contributor who needs a new value adds a token to the foundations block and the guide together.
-- The interface looked the same after the conversion: existing literals moved to the nearest token, within two pixels apart from three panel paddings.
+- The conversion kept the look: existing literals moved to the nearest token, within two pixels apart from three panel paddings. The entry-control fixes are the visible exceptions.
 - Layout sizes (widths, heights, grid templates) stay free. The check does not cover them, or styles set from script.
 - The check is text-based. It fails on CSS it cannot parse instead of passing over it.
 - Tokens alone do not merge the patterns that features copied from one another. Shared components are separate work, and the guide lists the copies as gaps until then.
@@ -42,4 +42,4 @@ Grimoire keeps hand-written CSS on native HTML elements and enforces its design 
 
 ## Reassessment Trigger
 
-Revisit this decision when a workflow needs an interaction native elements do not provide accessibly, such as a combobox with typeahead or a drag-and-drop list, or when the count of copied patterns keeps growing after shared components exist.
+Revisit this decision when a workflow needs an interaction native elements do not provide accessibly, such as a combobox with typeahead or a drag-and-drop list.

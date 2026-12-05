@@ -20,7 +20,7 @@ This guide is guidance. Where a rule is enforced, the `frontend-design-system` s
 - **Type.** `h1` and `h2` are set in the serif family (`--font-serif`) at the display weight. Everything else, including `h3`, body text, and controls, uses the reader's system interface font (`--font-sans`). Pasted lists use `--font-mono`. The app loads no font file.
 - **Surfaces.** Panels are flat: a one-pixel border in `--border`, a `--radius-lg` corner, and a surface colour. Shadow is kept for things that float: dialogs and the home and account panel take `--elevation-overlay`, and menus take `--elevation-popover`.
 - **Status colour.** Notices, warnings, and problem panels carry a stripe of `--stripe-width` on their leading edge in the accent or a status colour.
-- **Controls.** Controls are the browser's own, restyled: a `--control-border` border, a `--radius-sm` corner, and the sunken surface for entry controls. Checkboxes and radio buttons keep their native shape and take the accent as their tint.
+- **Controls.** Controls are the browser's own, restyled: a `--control-border` border, a `--radius-sm` corner, and the sunken surface for entry controls. Checkboxes and radio buttons keep their native shape and are tinted from the palette: `--accent` by default, and `--text-strong` for the radios inside segmented controls.
 - **Motion.** There is one duration (`--duration-fast`) and one easing (`--ease-standard`). The app has five transitions: the skip link sliding in, and four result lists fading while they refresh. None runs for a reader who asks for reduced motion.
 
 ## Foundations
@@ -35,7 +35,7 @@ Type size tokens use the `--type-` prefix so they are not mistaken for the palet
 | --- | --- | --- |
 | `--font-sans` | `ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif` | Body text and controls |
 | `--font-serif` | `Georgia, "Times New Roman", serif` | Display headings (`h1`, `h2`) |
-| `--font-mono` | `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | Pasted lists and commands |
+| `--font-mono` | `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | Pasted lists |
 
 ### Type Sizes
 
@@ -214,6 +214,8 @@ A font family token names only generic families, fonts the app's own styles load
 
 ## Width Breakpoints
 
+The `frontend-design-system` spec governs these; this section summarises it.
+
 - Layouts change only at the five breakpoint tokens.
 - Write a width condition in range syntax against the token's `rem` value: `(width >= 48rem)`, `(width < 48rem)`, or `(width <= 34rem)`.
 - Do not use `min-width`, `max-width`, pixel values, or an offset such as `59.99rem` in a width condition. A band between two breakpoints is `(width >= 40rem) and (width < 60rem)`.
@@ -223,12 +225,12 @@ A font family token names only generic families, fonts the app's own styles load
 ## Layout
 
 - **Page column.** `main` and the footer are centred in a column of `--content-width`, with a one-`rem` gutter on each side at narrow widths. The header's inline padding lines its content up with the same column. `main` takes `--pad-page` as block padding.
-- **Header.** The header is sticky, at least `--header-height` tall, and wraps onto more rows when its links do not fit. `src/frontend/src/app/AppShell.vue` measures its real height so that content focused by keyboard scrolls clear of it. At and below `--breakpoint-narrow` the header is not sticky and scrolls away with the page.
-- **Page skeleton.** A routed view is one `section` labelled by its `h1`. The view has exactly one `h1`, and it carries `tabindex="-1"` so focus can move to it. Many views put an `.eyebrow` line above the title and a `.lede` sentence below it. A list or detail view follows the header with a status line (see [State Panels](#state-panels)), then its content.
-- **Panel padding.** A panel takes `--pad-panel`. A dialog or a problem panel takes `--pad-overlay`. The home and account panel (`.content-panel`) takes `--pad-hero`.
-- **Measure.** Running prose is capped for reading: `--measure` for copy inside panels, and a similar character width on the page lede. Forms and narrow panels are capped at `--width-form`.
+- **Header.** The header is sticky, at least `--header-height` tall (4.5rem at and below `--breakpoint-narrow`), and wraps onto more rows when its links do not fit. `src/frontend/src/app/AppShell.vue` measures its real height so that content focused by keyboard scrolls clear of it. At and below `--breakpoint-narrow` the header is not sticky and scrolls away with the page.
+- **Page skeleton.** A routed view is one `section` (or `article` on the two card detail views) labelled by its `h1`. The view has exactly one `h1`, and it carries `tabindex="-1"` so focus can move to it. Many views put an `.eyebrow` line above the title and a `.lede` sentence below it. A list or detail view follows the header with a status line (see [State Panels](#state-panels)), then its content.
+- **Panel padding.** A panel takes `--pad-panel`. A dialog or a problem panel takes `--pad-overlay`, except the image dialog, which takes `--pad-panel`. The home and account panel (`.content-panel`) takes `--pad-hero`.
+- **Measure.** Running prose is capped for reading: `--measure` for most copy inside panels, and a similar character width on the page lede. Forms and narrow panels are capped at `--width-form`.
 - **Control height.** Buttons, entry controls, and selects are at least `--control-height` tall.
-- **Two columns at the medium breakpoint.** Below `--breakpoint-medium` a view is one column. From it, list rows put their actions beside their content, and filter and summary grids go to two columns. Catalog detail is the exception: it goes to two columns at `--breakpoint-compact` and three at `--breakpoint-wide`. The rules support grid gains a third column at `--breakpoint-xwide`.
+- **Two columns at the medium breakpoint.** Most views are one column below `--breakpoint-medium`. From it, list rows put their actions beside their content, and filter and summary grids go to two columns. Catalog detail is the exception: it goes to two columns at `--breakpoint-compact` and three at `--breakpoint-wide`. The rules support grid gains a third column at `--breakpoint-xwide`.
 - **Grids of cards.** Grid column minimums and one-off layout sizes are local to the component and are not tokens.
 
 ## Component Conventions
@@ -238,7 +240,7 @@ The app has no shared component library. The global classes below live in `src/f
 ### Buttons
 
 - `.button` is the filled action: accent background, `--on-accent` text, strong weight.
-- `.button button-secondary` is the outlined action: transparent with link-coloured text, filling with the accent on hover.
+- `.button.button-secondary` is the outlined action: transparent with link-coloured text, filling with `--accent-strong` on hover.
 - A button that is working sets `aria-disabled="true"` rather than `disabled`, so it keeps keyboard focus, and its handler ignores further presses.
 - `.text-link` is a strong inline link for a way out, such as returning to a list.
 - `.face-button` is a toggle that marks its pressed state with `aria-pressed`.
@@ -251,14 +253,14 @@ The app has no shared component library. The global classes below live in `src/f
 ### Entry Controls
 
 - Text, search, email, number, URL, and password inputs, multi-line inputs, and selects take one look from one global rule. A component adds only width, resize, and layout declarations.
-- The control inherits the page's font size, so its text is never smaller than 16 pixels.
+- The control inherits its container's font size; the browser check holds it to at least 16 pixels.
 - `aria-invalid="true"` gives the control a `--danger` border, which stays while the pointer is over it. A read-only input has a dashed border and muted text.
 - A field is a `.field` wrapper holding a `label`, the control, an optional `.field-hint`, and a `.field-error` linked with `aria-describedby`.
 - A box for a pasted list keeps the shared look and uses `--font-mono`.
 
 ### Choice Controls
 
-- Checkboxes and radio buttons are native inputs tinted with `--accent`.
+- Checkboxes and radio buttons are native inputs tinted from the palette: `--accent` by default, and `--text-strong` for the radios inside segmented controls.
 
 ### Segmented Controls
 
@@ -276,7 +278,7 @@ The app has no shared component library. The global classes below live in `src/f
 - A dialog is a native `dialog` element opened with `showModal()`, so the browser traps focus, closes on Escape, and dims the page with `--backdrop`.
 - It is labelled by its heading through `aria-labelledby`, and focus moves into it when it opens.
 - When it closes, focus returns to the control that opened it, with the focus ring showing.
-- A confirm dialog states the question as its heading, says what cannot be undone, and offers the confirming action and Cancel.
+- A confirm dialog states the question as its heading, says what will happen, and offers the confirming action and a way back (Cancel, or Go Back in the admin dialog).
 - Six dialogs exist, each with its own shell styles.
 
 ### State Panels
@@ -294,44 +296,44 @@ The app has no shared component library. The global classes below live in `src/f
 
 ### Disclosures
 
-- Secondary content that most readers skip sits in a native `details` element with a `summary` that says what is inside.
+- One disclosure exists (art and memorabilia prints on catalog detail), a native `details` with a `summary` that says what is inside.
 
 ## Interaction Rules
 
-- **Focus ring.** Every focusable element shows the global ring on `:focus-visible`: `--focus-width` of solid `--focus`, offset by `--focus-offset`. A focusable region, such as a results list, uses `--focus-offset-region`. Do not remove the ring; if a control needs it somewhere else, draw the same ring there, as the theme control does on its label.
+- **Focus ring.** Every focusable element shows the global ring on `:focus-visible`: `--focus-width` of solid `--focus`, offset by `--focus-offset`. A focusable region, such as a results list, uses `--focus-offset-region`. The ring is visible on every interactive element, which the `vue-frontend-application` spec's Accessible Responsive Baseline requires. Where a control shows it somewhere else, the same ring is drawn there, as the theme control does on its label.
 - **Focus management.** When the path changes, focus moves to the new view's `h1`, or to `main` when there is none. A query-only change leaves focus alone. When content holding the focused control is replaced, `useFocusRecovery` in `src/frontend/src/shared/focusRecovery.ts` moves focus to a named target instead of letting it fall to the page body. Dialogs return focus to their opener.
 - **Skip link.** The first element on every page is a Skip To Main Content link, hidden until focused, that jumps to `main`.
 - **URL as state.** Search text, filters, sort order, and page number live in the route's query, so a view can be reloaded, shared, and stepped through with Back. Views read their state from the route and write changes with the router.
 - **Page titles.** The document title is the route's title followed by the app name. The catalog, collection, glossary, and rules support detail views put the loaded item's name first.
 - **Preview before commit.** An import shows a preview of what it would add and saves only when the reader confirms; the server rebuilds the preview at save time and refuses a stale one. A delete asks in a confirm dialog first.
 - **Reduced motion.** A transition either sits inside `prefers-reduced-motion: no-preference` or is switched off under `prefers-reduced-motion: reduce`.
-- **Announcements.** A view that stays mounted announces changes in its own `role="status"` region. A message that must outlive the view, such as a save followed by a route change, goes through `announce()` in `src/frontend/src/shared/announcer.ts`, which feeds the shell's polite live region.
+- **Announcements.** Views announce in their own `role="status"` region or through `announce()`; a message that must outlive the view always goes through `announce()`. `announce()` is in `src/frontend/src/shared/announcer.ts` and feeds the shell's polite live region.
 - **Entry text size.** Entry controls never set a font size below 16 pixels, because a smaller one makes iOS zoom the page on focus. The `frontend-design-system` spec governs this.
 - **Busy controls.** A button that is working stays in place and stays focusable, so the reader's focus is not dropped to the page body.
 
 ## Voice And Copy
 
-The owner chose these conventions. The app follows some of them only in part; [Known Gaps](#known-gaps) says where.
+The owner chose the first four conventions on 2026-12-05 ([decision record 0008](../decisions/0008-interface-copy-conventions.md)). The last three are working conventions that follow from them. The app follows some of these only in part; [Known Gaps](#known-gaps) says where.
 
 - **Title Case for every label.** Headings, buttons, links, navigation, field labels, table headers, and stat labels are in Title Case, with every word capitalised: Save Card, Return To Catalog, Skip To Main Content.
-- **Sentence case for sentences.** Ledes, hints, status lines, messages, and body copy are sentences: capital first letter, full stop at the end.
-- **Written for any signed-in user.** Copy says what happened and what the reader can do, in the words on the screen. Operator detail (commands, trace identifiers, internal names) sits behind a Details disclosure, not in the main message.
-- **One filled action per view.** A view, panel, or dialog has at most one `.button` without `button-secondary`: the action the reader most likely wants. Every other action is secondary or a link.
+- **Sentence case for sentences.** Ledes, hints, status lines, messages, and body copy are sentences.
+- **Written for any signed-in user.** Copy says what happened and what the reader can do. Operator detail (commands, trace identifiers, internal names) sits behind a Details disclosure, not in the main message.
+- **One filled action per view.** A view has at most one filled button: the action the reader most likely wants. Every other action is secondary or a link.
 - **One verb per action.** The same action has the same label everywhere: one word for trying again, one for saving, one for dismissing.
 - **No ellipses on buttons.** A button keeps its label while it works. Progress is said in the status line, where an ellipsis is fine.
-- **Name the thing.** A button says what it acts on when more than one thing is on screen (Save Card, Confirm Delete). An action repeated on every row of a list (Edit, Delete) carries an accessible name that includes the row's name.
+- **Name the thing.** A button says what it acts on when more than one thing is on screen (Save Card, Confirm Delete). An action repeated on every row of a list (Edit, Delete) already carries an accessible name that includes the row's name.
 
 ## Adding Or Changing A Token
 
-1. Look for an existing token first. A value within two pixels of a token should use the token.
-2. Add or change the token in the `/* foundations */` block of `src/frontend/src/app/styles.css`. A token name uses lowercase letters and hyphens.
+1. Look for an existing token first. By convention, a value within two pixels of a token uses the token.
+2. Add or change the token in the `/* foundations */` block of `src/frontend/src/app/styles.css`. Token names so far use lowercase letters and hyphens.
 3. Add or change its row in [Foundations](#foundations) in the same change, with the value written exactly as the block has it.
 4. Run `pnpm run frontend:check`.
 
-Three frontend tests hold this together, and none of them pins a list of token names:
+Three frontend tests hold this together. None pins a list of allowed token names; a new text or indicator colour also needs a contrast pair in `palette.test.ts`.
 
 - `src/frontend/src/app/foundations.test.ts` fails on a literal in a governed property, a width condition outside the breakpoint tokens, or a font family token that names a font nothing provides.
-- `src/frontend/src/app/designSystemGuide.test.ts` fails when a token is missing from this guide, when the guide lists a token the block does not define, when the two values differ, or when the Allowed Literals or System Fonts table differs from the check's list.
+- `src/frontend/src/app/designSystemGuide.test.ts` fails when a token is missing from this guide, when the guide lists a token the block does not define, when the two values differ, when a token row is malformed or out of the block's order, or when the Allowed Literals or System Fonts table differs from the check's list.
 - `src/frontend/src/app/palette.test.ts` fails on a literal colour outside the palette blocks, a token no block defines, or a palette pair below its contrast limit.
 
 A palette token follows the same pattern in the palette blocks: add it to all three, and keep the two dark blocks identical.
@@ -348,33 +350,36 @@ Each item is something the app does not do today.
 - There is no shared badge. About fourteen badge, chip, and tag styles exist.
 - There is no shared card image, page header, pagination, data table, fact list, stat tile, panel surface, empty state, or status line. Each exists as copies.
 - There is no danger button. A destructive confirmation uses the filled accent button.
-- Busy and unavailable buttons look alike: both are dimmed with a progress cursor, and the dimmed label falls below the contrast the palette test holds other text to. Buttons have no active state.
+- Busy and unavailable buttons look alike: both are dimmed with a progress cursor, and the dimmed label falls below the 4.5:1 the palette test holds text to in the light palette (about 3.7:1). Buttons have no active state.
 - There are no loading placeholders. A loading view shows its status line and no content.
 
 **Foundations**
 
 - `body` sets no line height. Text without a line-height token of its own uses the browser's default.
 - Seven controls are 40 pixels tall instead of `--control-height`: the options of the five segmented controls, the deck import source options, and the deck card menu items.
-- Page titles come in two sizes. Catalog, glossary, rules support, and admin titles use `--type-title`; other views take the larger `--type-hero`.
-- The page lede caps its width at 58 characters instead of `--measure`.
+- Page titles come in two sizes. Catalog, glossary, rules support, admin, and analytics titles use `--type-title`; other views take the larger `--type-hero`.
+- Prose widths are not all `--measure`: the page lede is 58 characters, and several panels cap at 50, 62, or 70.
+- Workspace pages use the same 70rem page column (`--content-width`) as every other view.
 - The rule list in the glossary sets its indent from script (`src/frontend/src/features/glossary/RuleTextList.vue`), outside the foundations check.
 - A refreshing list fades to an opacity that no token names.
+- There is no web manifest and no print style.
 
 **Feedback And Safety**
 
-- A save, a delete, or an access redirect is confirmed only to assistive technology, through the hidden live region. Nothing visible says it happened.
+- A collection or deck save or delete, and an access redirect, are confirmed only to assistive technology, through the hidden live region. Nothing visible says it happened.
 - There is no unsaved-work guard on leaving a page. Edits are dropped without a question when the reader follows a link.
 - Leaving a live playtest asks for no confirmation.
 
 **Navigation**
 
+- The signed-in home is the same page as the signed-out one; only its buttons differ.
 - There is no phone menu. At 390 pixels the header wraps onto several rows.
 - The navigation marks the current page only on an exact match, so a child route shows no current section.
 - The document title names the loaded item on four detail views only. Other views that load one item, such as the deck workspace, show the route's title.
 
 **Copy**
 
-- Not every label is in Title Case. Stat labels, some buttons, and some field labels are in sentence case.
+- Not every label is in Title Case. Stat labels, some table headers, some buttons, and some field labels are in sentence case.
 - Operator wording is inline. Problem panels name commands, database states, and trace identifiers in their main message, with no Details disclosure.
 - Several views hold more than one filled action.
 - Retry, save, and dismiss each go by more than one label (Retry, Try Again, Check Again).
