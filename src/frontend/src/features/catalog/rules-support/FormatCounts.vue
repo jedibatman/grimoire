@@ -54,27 +54,27 @@ const rows = computed(() => {
 .format-counts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.6rem 1rem;
-  margin: 1rem 0 0;
+  gap: var(--space-sm) var(--space-lg);
+  margin: var(--space-lg) 0 0;
 }
 
 .format-counts dt {
   color: var(--muted);
-  font-size: 0.78rem;
-  letter-spacing: 0.06em;
+  font-size: var(--type-xs);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .format-counts dd {
-  margin: 0.15rem 0 0;
-  font-size: 1.1rem;
-  font-weight: 700;
+  margin: var(--space-hair) 0 0;
+  font-size: var(--type-md);
+  font-weight: var(--weight-strong);
 }
 
 .format-counts a {
   display: inline-flex;
   min-width: 2.75rem;
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   align-items: center;
 }
 </style>

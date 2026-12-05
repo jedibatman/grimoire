@@ -44,15 +44,15 @@ function jump(event: MouseEvent): void {
 <style scoped>
 .rules-badge {
   display: inline-flex;
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   align-items: center;
-  padding: 0.3rem 0.8rem;
+  padding: var(--space-xxs) var(--space-md);
   border: 1px solid var(--control-border);
-  border-left-width: 0.35rem;
-  border-radius: 0.45rem;
+  border-left-width: var(--stripe-width);
+  border-radius: var(--radius-sm);
   color: var(--text-strong);
   background: var(--surface);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   text-decoration: none;
 }
 

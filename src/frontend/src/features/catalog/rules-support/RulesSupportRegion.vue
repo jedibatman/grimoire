@@ -205,8 +205,8 @@ function retry(): void {
 <style scoped>
 .rules-support {
   min-width: 0;
-  margin-top: 1.5rem;
-  padding: clamp(1rem, 3vw, 1.5rem);
+  margin-top: var(--space-xxl);
+  padding: var(--pad-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -214,15 +214,15 @@ function retry(): void {
 }
 
 .rules-support:focus-visible {
-  outline-offset: 0.25rem;
+  outline-offset: var(--focus-offset);
 }
 
 .support-group {
-  margin-top: 1.25rem;
+  margin-top: var(--space-xl);
 }
 
 .rules-support h3 {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-sm);
 }
 
 .muted {
@@ -231,38 +231,38 @@ function retry(): void {
 
 .assessment {
   max-width: 70ch;
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .support-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: 0.75rem 1.5rem;
-  margin: 1rem 0 0;
+  gap: var(--space-md) var(--space-xxl);
+  margin: var(--space-lg) 0 0;
 }
 
 .support-facts dt {
   color: var(--muted);
-  font-size: 0.78rem;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .support-facts dd {
-  margin: 0.2rem 0 0;
-  font-weight: 650;
+  margin: var(--space-xxs) 0 0;
+  font-weight: var(--weight-label);
 }
 
 .reason-list {
   display: grid;
-  gap: 0.6rem;
+  gap: var(--space-sm);
   margin: 0;
-  padding-inline-start: 1.25rem;
-  line-height: 1.5;
+  padding-inline-start: var(--space-xl);
+  line-height: var(--leading-snug);
 }
 
 .reason-label {
-  font-weight: 650;
+  font-weight: var(--weight-label);
 }
 
 .detail {
@@ -271,8 +271,8 @@ function retry(): void {
 
 .excerpt {
   display: block;
-  margin-top: 0.25rem;
-  padding-inline-start: 0.75rem;
+  margin-top: var(--space-xxs);
+  padding-inline-start: var(--space-md);
   border-inline-start: 2px solid var(--border);
   font-style: italic;
 }
@@ -282,13 +282,13 @@ function retry(): void {
 }
 
 .region-problem p {
-  max-width: 60ch;
+  max-width: var(--measure);
   color: var(--muted);
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .region-status .problem-heading {
   color: var(--text-strong);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 </style>

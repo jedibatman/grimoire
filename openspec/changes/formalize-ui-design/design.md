@@ -329,6 +329,16 @@ Run on the build branch on 2026-12-05, with the nine feature directories still o
 - No literal in `styles.css`, `src/frontend/src/app/*.vue`, or `src/frontend/src/shared/**` fell outside the snap table, and none moved past the limits.
 - `FOUNDATIONS_SCOPE=src/features` fails for 59 of the 68 feature components (59 on literals, 8 of them also on breakpoints), as expected before groups 3 to 5. Every value it reports is one the snap table or Listed Larger Moves covers; it reports no keyword or function the allowed literals would need to gain.
 
+### Group 3
+
+Run on branch `change/formalize-ui-design/b` on 2026-12-05, after converting the 22 components with a style block under `src/frontend/src/features/catalog/**` and `src/frontend/src/features/glossary/**` (328 declarations and media conditions):
+
+- `FOUNDATIONS_SCOPE=src/features/catalog,src/features/glossary pnpm --filter @grimoire/frontend exec vitest run src/app/foundations.test.ts`: passed, 153 tests.
+- `pnpm run frontend:check`: passed (63 test files and 1,649 tests, build, bundle budgets).
+- No literal fell outside the snap table, so nothing was left unconverted and no snap was reported.
+- Listed Larger Moves applied: `CatalogFiltersDialog.vue` `clamp(1rem, 4vw, 1.75rem)` → `--pad-overlay`; `CatalogImageDialog.vue` `clamp(1rem, 4vw, 1.5rem)` → `--pad-panel`; `rules-support/RulesSupportOverview.vue` `clamp(1rem, 3vw, 1.25rem)` → `--pad-panel`. No other move passes the limits; the largest single-edge moves are 1.6 pixels (for example 0.6rem → `--space-sm`, 0.9rem → `--space-lg`, and 1.5rem type → `--type-xl`), and 0.06em tracking → `--tracking-caps` sits at the 0.02em limit.
+- Breakpoints: `768px` and `max-width: 767px` became `48rem` conditions, and `40rem` to `59.99rem` became `(width >= 40rem) and (width < 60rem)`; the rest kept their values in range syntax.
+
 ## Plan Review Evidence
 
 | Round | Reviewer | Material Findings | Changes |

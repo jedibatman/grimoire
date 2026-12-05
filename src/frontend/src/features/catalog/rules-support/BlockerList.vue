@@ -57,9 +57,9 @@ const emit = defineEmits<{ selected: [] }>()
 <style scoped>
 .blocker-list {
   display: grid;
-  gap: 0.35rem;
+  gap: var(--space-xs);
   margin: 0;
-  padding-inline-start: 1.5rem;
+  padding-inline-start: var(--space-xxl);
 }
 
 .blocker-list li {
@@ -68,17 +68,17 @@ const emit = defineEmits<{ selected: [] }>()
 
 .blocker-list a {
   display: inline-flex;
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   align-items: center;
 }
 
 .blocker-list a[aria-current="page"] {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .blocker-meta {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--type-sm);
 }
 
 .blocker-empty {

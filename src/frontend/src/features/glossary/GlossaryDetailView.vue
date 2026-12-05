@@ -221,12 +221,12 @@ useFocusRecovery(() => [isPending.value, showProblem.value, mechanic.value], pag
 
 <style scoped>
 .back-link {
-  margin: 0 0 1rem;
+  margin: 0 0 var(--space-lg);
 }
 
 .back-link .text-link {
   display: inline-flex;
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   align-items: center;
   margin-top: 0;
 }
@@ -238,8 +238,8 @@ useFocusRecovery(() => [isPending.value, showProblem.value, mechanic.value], pag
 .mechanic-facts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
-  gap: 0.75rem 1.5rem;
-  margin: 1.5rem 0 0;
+  gap: var(--space-md) var(--space-xxl);
+  margin: var(--space-xxl) 0 0;
 }
 
 .mechanic-facts div {
@@ -248,13 +248,13 @@ useFocusRecovery(() => [isPending.value, showProblem.value, mechanic.value], pag
 
 .mechanic-facts dt {
   color: var(--muted);
-  font-size: 0.72rem;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .mechanic-facts dd {
-  margin: 0.2rem 0 0;
+  margin: var(--space-xxs) 0 0;
 }
 
 .wrap {
@@ -262,18 +262,18 @@ useFocusRecovery(() => [isPending.value, showProblem.value, mechanic.value], pag
 }
 
 .detail-section {
-  margin-top: 2rem;
+  margin-top: var(--space-section);
 }
 
 .detail-section p {
   max-width: 70ch;
-  line-height: 1.55;
+  line-height: var(--leading-body);
   overflow-wrap: anywhere;
 }
 
 .capabilities {
   display: grid;
-  gap: 0.4rem;
+  gap: var(--space-xs);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -285,7 +285,7 @@ useFocusRecovery(() => [isPending.value, showProblem.value, mechanic.value], pag
 }
 
 .coverage {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .hint {

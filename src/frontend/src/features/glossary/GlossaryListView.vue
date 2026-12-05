@@ -374,7 +374,7 @@ useFocusRecovery(() => [loading.value, showProblem.value, result.value, tooLong.
 
 <style scoped>
 .edition {
-  margin: 0.5rem 0 0;
+  margin: var(--space-sm) 0 0;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -382,11 +382,11 @@ useFocusRecovery(() => [loading.value, showProblem.value, result.value, tooLong.
 /* Controls stay above the results at every width. */
 .glossary-controls {
   display: grid;
-  gap: 1rem;
-  margin-top: 2rem;
+  gap: var(--space-lg);
+  margin-top: var(--space-section);
 }
 
-@media (min-width: 768px) {
+@media (width >= 48rem) {
   .glossary-controls {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr);
     align-items: start;
@@ -396,12 +396,12 @@ useFocusRecovery(() => [loading.value, showProblem.value, result.value, tooLong.
 .control {
   display: grid;
   min-width: 0;
-  gap: 0.4rem;
+  gap: var(--space-xs);
 }
 
 .control > label,
 .kind-choice legend {
-  font-weight: 650;
+  font-weight: var(--weight-label);
 }
 
 .control input[type="search"],
@@ -417,37 +417,37 @@ useFocusRecovery(() => [loading.value, showProblem.value, result.value, tooLong.
 }
 
 .kind-choice legend {
-  margin-bottom: 0.4rem;
+  margin-bottom: var(--space-xs);
   padding: 0;
 }
 
 .kind-option {
   display: inline-flex;
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   align-items: center;
-  gap: 0.4rem;
-  margin-inline-end: 1rem;
+  gap: var(--space-xs);
+  margin-inline-end: var(--space-lg);
 }
 
 .results-region {
-  margin-top: 1.5rem;
+  margin-top: var(--space-xxl);
 }
 
 .results-region:focus-visible {
-  outline-offset: 0.5rem;
+  outline-offset: var(--focus-offset-region);
 }
 
 .results-title {
-  margin: 1rem 0;
+  margin: var(--space-lg) 0;
 }
 
 .mechanic-results {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-md);
   margin: 0;
   padding: 0;
   list-style: none;
-  transition: opacity 150ms ease-out;
+  transition: opacity var(--duration-fast) var(--ease-standard);
 }
 
 .mechanic-results.is-refreshing {
@@ -456,31 +456,31 @@ useFocusRecovery(() => [loading.value, showProblem.value, result.value, tooLong.
 
 .mechanic {
   min-width: 0;
-  padding: 0.9rem 1rem;
+  padding: var(--space-lg) var(--space-lg);
   border: 1px solid var(--border);
-  border-radius: 0.65rem;
+  border-radius: var(--radius-md);
   background: var(--surface);
 }
 
 .mechanic-name {
   margin: 0;
   font-family: inherit;
-  font-size: 1.05rem;
-  font-weight: 700;
+  font-size: var(--type-md);
+  font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 
 .mechanic-name a {
   display: inline-flex;
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   align-items: center;
 }
 
 .mechanic-facts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
-  gap: 0.5rem 1rem;
-  margin: 0.25rem 0 0;
+  gap: var(--space-sm) var(--space-lg);
+  margin: var(--space-xxs) 0 0;
 }
 
 .mechanic-facts div {
@@ -489,13 +489,13 @@ useFocusRecovery(() => [loading.value, showProblem.value, result.value, tooLong.
 
 .mechanic-facts dt {
   color: var(--muted);
-  font-size: 0.72rem;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .mechanic-facts dd {
-  margin: 0.2rem 0 0;
+  margin: var(--space-xxs) 0 0;
   overflow-wrap: anywhere;
 }
 
@@ -504,7 +504,7 @@ useFocusRecovery(() => [loading.value, showProblem.value, result.value, tooLong.
 }
 
 .empty-panel {
-  margin-top: 1.5rem;
+  margin-top: var(--space-xxl);
 }
 
 .empty-panel p {
@@ -512,17 +512,17 @@ useFocusRecovery(() => [loading.value, showProblem.value, result.value, tooLong.
 }
 
 .problem-panel {
-  margin-top: 1.5rem;
-  padding: clamp(1.25rem, 4vw, 2rem);
+  margin-top: var(--space-xxl);
+  padding: var(--pad-overlay);
   border: 1px solid var(--border);
-  border-left: 0.3rem solid var(--accent);
+  border-left: var(--stripe-width) solid var(--accent);
   border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
 .problem-panel p {
   color: var(--muted);
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 @media (prefers-reduced-motion: reduce) {
