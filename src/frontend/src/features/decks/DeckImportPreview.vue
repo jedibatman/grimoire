@@ -186,17 +186,17 @@ defineExpose({ focusHeading })
 
 <style scoped>
 .row-warnings {
-  margin: 0.25rem 0 0;
-  padding-left: 1rem;
+  margin: var(--space-xxs) 0 0;
+  padding-left: var(--space-lg);
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--type-sm);
 }
 
 .import-preview {
-  margin-top: 1.25rem;
-  padding: 1rem 1.25rem;
+  margin-top: var(--space-xl);
+  padding: var(--space-lg) var(--space-xl);
   border: 1px solid var(--border);
-  border-left: 0.3rem solid var(--success);
+  border-left: var(--stripe-width) solid var(--success);
   border-radius: var(--radius-lg);
   background: var(--surface);
 }
@@ -211,45 +211,45 @@ defineExpose({ focusHeading })
 .import-preview h5 {
   margin: 0;
   font-family: inherit;
-  font-size: 1.1rem;
+  font-size: var(--type-md);
 }
 
 .import-preview h4,
 .import-preview h5 {
-  margin-top: 1rem;
-  font-size: 1rem;
+  margin-top: var(--space-lg);
+  font-size: var(--type-base);
 }
 
 .import-preview-unsaved {
-  margin: 0.5rem 0 0;
+  margin: var(--space-sm) 0 0;
   color: var(--text-strong);
-  font-weight: 650;
+  font-weight: var(--weight-label);
 }
 
 .import-preview-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: 0.75rem;
-  margin: 1rem 0 0;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0 0;
 }
 
 .import-preview-facts dt {
   color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .import-preview-facts dd {
-  margin: 0.2rem 0 0;
+  margin: var(--space-xxs) 0 0;
   overflow-wrap: anywhere;
 }
 
 .import-issues {
   display: grid;
-  gap: 0.4rem;
-  margin: 0.5rem 0 0;
-  padding-inline-start: 1.25rem;
+  gap: var(--space-xs);
+  margin: var(--space-sm) 0 0;
+  padding-inline-start: var(--space-xl);
 }
 
 .import-issue {
@@ -266,14 +266,14 @@ defineExpose({ focusHeading })
 
 .import-issue code {
   display: block;
-  margin-top: 0.2rem;
+  margin-top: var(--space-xxs);
   color: var(--muted);
   white-space: pre-wrap;
 }
 
 .import-rows-scroll {
   max-width: 100%;
-  margin-top: 1rem;
+  margin-top: var(--space-lg);
   overflow-x: auto;
 }
 
@@ -283,20 +283,20 @@ defineExpose({ focusHeading })
 }
 
 .import-rows caption {
-  margin-bottom: 0.4rem;
-  font-weight: 650;
+  margin-bottom: var(--space-xs);
+  font-weight: var(--weight-label);
   text-align: start;
 }
 
 .import-rows th,
 .import-rows td {
-  padding: 0.4rem 0.6rem;
+  padding: var(--space-xs) var(--space-sm);
   border-bottom: 1px solid var(--border);
   text-align: start;
   vertical-align: top;
 }
 
 .import-rows tbody th {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 </style>

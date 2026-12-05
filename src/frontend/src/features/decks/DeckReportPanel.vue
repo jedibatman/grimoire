@@ -196,43 +196,43 @@ function valueText(value: string | null, unpriced: number | null): string {
 
 <style scoped>
 .deck-report {
-  margin-top: 2rem;
+  margin-top: var(--space-section);
 }
 
 .report-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: 0.75rem;
-  margin: 1rem 0 0;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0 0;
 }
 
 .report-metrics div {
-  padding: 0.75rem 1rem;
+  padding: var(--space-md) var(--space-lg);
   border: 1px solid var(--border);
-  border-radius: 0.55rem;
+  border-radius: var(--radius-md);
   background: var(--surface);
 }
 
 .report-metrics dt {
   color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .report-metrics dd {
-  margin: 0.3rem 0 0;
+  margin: var(--space-xxs) 0 0;
   color: var(--text-strong);
-  font-size: 1.2rem;
-  font-weight: 700;
+  font-size: var(--type-lg);
+  font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 
 .report-tables {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: 1rem;
-  margin-top: 1rem;
+  gap: var(--space-lg);
+  margin-top: var(--space-lg);
 }
 
 .report-table {
@@ -241,20 +241,20 @@ function valueText(value: string | null, unpriced: number | null): string {
 }
 
 .report-table caption {
-  margin-bottom: 0.4rem;
-  font-weight: 650;
+  margin-bottom: var(--space-xs);
+  font-weight: var(--weight-label);
   text-align: start;
 }
 
 .report-table th,
 .report-table td {
-  padding: 0.35rem 0.5rem;
+  padding: var(--space-xs) var(--space-sm);
   border-bottom: 1px solid var(--border);
   text-align: start;
 }
 
 .report-table tbody th {
-  font-weight: 500;
+  font-weight: var(--weight-display);
 }
 
 .report-table td {

@@ -357,48 +357,33 @@ const cardErrors = computed(() =>
 
 <style scoped>
 .deck-search {
-  margin-top: 2rem;
+  margin-top: var(--space-section);
 }
 
 .deck-search-form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
   align-items: end;
-  gap: 0 1rem;
+  gap: 0 var(--space-lg);
 }
 
 .deck-search-form .field:first-child {
   grid-column: 1 / -1;
 }
 
-.deck-search-form input[type="number"] {
-  max-width: 100%;
-  min-height: 2.75rem;
-  padding: 0.6rem 0.8rem;
-  border: 1px solid var(--control-border);
-  border-radius: 0.45rem;
-  color: var(--text-strong);
-  background: var(--surface-sunken);
-  font: inherit;
-}
-
-.deck-search-form [aria-invalid="true"] {
-  border-color: var(--danger);
-}
-
 .deck-search-submit {
-  margin-top: 1.5rem;
+  margin-top: var(--space-xxl);
 }
 
 .deck-search-status {
-  margin: 1rem 0 0;
+  margin: var(--space-lg) 0 0;
   color: var(--muted);
 }
 
 .search-results {
   display: grid;
-  gap: 0.5rem;
-  margin: 0.75rem 0 0;
+  gap: var(--space-sm);
+  margin: var(--space-md) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -408,10 +393,10 @@ const cardErrors = computed(() =>
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.6rem 0.75rem;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--border);
-  border-radius: 0.55rem;
+  border-radius: var(--radius-md);
   background: var(--surface);
 }
 
@@ -423,16 +408,16 @@ const cardErrors = computed(() =>
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--space-xs);
   margin: 0;
   color: var(--text-strong);
-  font-weight: 650;
+  font-weight: var(--weight-label);
   overflow-wrap: anywhere;
 }
 
 .search-result-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-sm);
 }
 </style>

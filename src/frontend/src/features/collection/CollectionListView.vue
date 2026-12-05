@@ -438,7 +438,7 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
 
 <style scoped>
 .collection-status {
-  margin: 1rem 0 0;
+  margin: var(--space-lg) 0 0;
   color: var(--muted);
 }
 
@@ -446,8 +446,8 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
 .add-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: 1rem;
-  margin-top: 1.5rem;
+  gap: var(--space-lg);
+  margin-top: var(--space-xxl);
 }
 
 .stat-tile,
@@ -455,7 +455,7 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
 .card-row,
 .empty-panel {
   min-width: 0;
-  padding: clamp(1rem, 3vw, 1.5rem);
+  padding: var(--pad-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -465,29 +465,29 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
   margin: 0;
   color: var(--muted);
   font-family: inherit;
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  font-size: var(--type-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-eyebrow);
   text-transform: uppercase;
 }
 
 .stat-value {
-  margin: 0.75rem 0 0;
+  margin: var(--space-md) 0 0;
   color: var(--text-strong);
-  font-size: 1.9rem;
-  font-weight: 700;
+  font-size: var(--type-stat);
+  font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 
 .stat-caption {
-  margin: 0.5rem 0 1rem;
+  margin: var(--space-sm) 0 var(--space-lg);
   color: var(--muted);
-  line-height: 1.5;
+  line-height: var(--leading-snug);
 }
 
 .add-tile {
   display: grid;
-  gap: 0.4rem;
+  gap: var(--space-xs);
   color: var(--text);
   text-decoration: none;
 }
@@ -498,28 +498,28 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
 
 .add-title {
   color: var(--link);
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  font-size: var(--type-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-eyebrow);
   text-transform: uppercase;
 }
 
 .add-lead {
   color: var(--text-strong);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .add-body {
   color: var(--muted);
-  line-height: 1.5;
+  line-height: var(--leading-snug);
 }
 
 .list-region {
-  margin-top: 1.5rem;
+  margin-top: var(--space-xxl);
 }
 
 .list-region:focus-visible {
-  outline-offset: 0.5rem;
+  outline-offset: var(--focus-offset-region);
 }
 
 .list-header {
@@ -527,7 +527,7 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--space-lg);
 }
 
 .list-header h2 {
@@ -538,35 +538,35 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
   display: inline-flex;
   flex-wrap: wrap;
   margin: 0;
-  padding: 0.2rem;
+  padding: var(--space-xxs);
   border: 1px solid var(--control-border);
-  border-radius: 0.55rem;
-  gap: 0.2rem;
+  border-radius: var(--radius-md);
+  gap: var(--space-xxs);
 }
 
 .segmented legend {
   float: left;
   align-self: center;
-  margin-inline-end: 0.5rem;
-  padding-inline: 0.35rem;
+  margin-inline-end: var(--space-sm);
+  padding-inline: var(--space-xs);
   color: var(--muted);
-  font-weight: 650;
+  font-weight: var(--weight-label);
 }
 
 .segmented label {
   display: inline-flex;
   min-height: 2.5rem;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.25rem 0.65rem;
-  border-radius: 0.4rem;
+  gap: var(--space-xs);
+  padding: var(--space-xxs) var(--space-md);
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
 .segmented label:has(input:checked) {
   color: var(--on-accent);
   background: var(--accent);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .segmented input {
@@ -576,8 +576,8 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
 
 /* The checked option is filled with the accent, so the label draws the ring outside its edge. */
 .segmented label:has(input:focus-visible) {
-  outline: 0.2rem solid var(--focus);
-  outline-offset: 0.2rem;
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 
 .segmented input:focus-visible {
@@ -586,11 +586,11 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
 
 .card-rows {
   display: grid;
-  gap: 1rem;
-  margin: 1rem 0 0;
+  gap: var(--space-lg);
+  margin: var(--space-lg) 0 0;
   padding: 0;
   list-style: none;
-  transition: opacity 150ms ease-out;
+  transition: opacity var(--duration-fast) var(--ease-standard);
 }
 
 .card-rows.is-refreshing {
@@ -600,10 +600,10 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
 .card-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  gap: var(--space-lg);
 }
 
-@media (min-width: 48rem) {
+@media (width >= 48rem) {
   .card-row {
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
@@ -613,13 +613,13 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
 .card-row-name {
   margin: 0;
   font-family: inherit;
-  font-size: 1.15rem;
+  font-size: var(--type-md);
   overflow-wrap: anywhere;
 }
 
 .card-row-printing,
 .card-row-notes {
-  margin: 0.35rem 0 0;
+  margin: var(--space-xs) 0 0;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -627,17 +627,17 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
-  margin: 0.6rem 0 0;
+  gap: var(--space-xs);
+  margin: var(--space-sm) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .chips li {
-  padding: 0.15rem 0.55rem;
+  padding: var(--space-hair) var(--space-sm);
   border: 1px solid var(--control-border);
-  border-radius: 999px;
-  font-size: 0.85rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--type-sm);
 }
 
 .card-row-value {
@@ -646,21 +646,21 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
 
 .card-row-value dt {
   color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .card-row-value dd {
-  margin: 0.25rem 0 0;
+  margin: var(--space-xxs) 0 0;
   color: var(--text-strong);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .card-row-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-sm);
 }
 
 .card-row-actions .button {

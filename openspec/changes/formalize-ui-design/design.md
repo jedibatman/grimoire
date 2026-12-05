@@ -344,6 +344,16 @@ Run on branch `change/formalize-ui-design/b` on 2026-12-05, after converting the
 - Listed Larger Moves applied: `CatalogFiltersDialog.vue` `clamp(1rem, 4vw, 1.75rem)` → `--pad-overlay`; `CatalogImageDialog.vue` `clamp(1rem, 4vw, 1.5rem)` → `--pad-panel`; `rules-support/RulesSupportOverview.vue` `clamp(1rem, 3vw, 1.25rem)` → `--pad-panel`. No other move passes the limits; the largest single-edge moves are 1.6 pixels (for example 0.6rem → `--space-sm`, 0.9rem → `--space-lg`, and 1.5rem type → `--type-xl`), and 0.06em tracking → `--tracking-caps` sits at the 0.02em limit.
 - Breakpoints: `768px` and `max-width: 767px` became `48rem` conditions, and `40rem` to `59.99rem` became `(width >= 40rem) and (width < 60rem)`; the rest kept their values in range syntax.
 
+### Group 4
+
+Run on branch `change/formalize-ui-design/c` on 2026-12-05:
+
+- `FOUNDATIONS_SCOPE=src/features/collection,src/features/decks pnpm --filter @grimoire/frontend exec vitest run src/app/foundations.test.ts`: passed, 153 tests.
+- `pnpm run frontend:check`: passed (63 test files and 1,649 tests, build, bundle budgets). `pnpm check:naming`: no hits.
+- 22 of the 23 component files changed, inside their style blocks only. Every literal was in the snap table and within the limits; no snap was reported. The two `(min-width: 48rem)` conditions became `(width >= 48rem)`. `min-height: 2.5rem` (six uses) and `max-width: 58ch` (one) are not exact matches and stay.
+- The local entry-control copies and their invalid rules left `CollectionCardForm.vue`, `DeckFormView.vue`, `DeckSearchPanel.vue`, and `DeckImportPanel.vue`; none had a local hover rule. After the snap each copy equalled the global rule, declaration for declaration, so nothing was kept as an override. `resize: vertical` stays on the textareas, and the two deck list boxes keep `font-family: var(--font-mono)`.
+- One visible change the defect fix intends: the deck import panel's list box had no `font: inherit`, so it showed the browser's default textarea size; it now inherits the body size from the global rule.
+
 ## Plan Review Evidence
 
 | Round | Reviewer | Material Findings | Changes |

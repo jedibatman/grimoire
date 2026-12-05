@@ -249,26 +249,26 @@ function rowLinkId(id: string): string {
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--space-lg);
 }
 
 .decks-status {
-  margin: 1rem 0 0;
+  margin: var(--space-lg) 0 0;
   color: var(--muted);
 }
 
 .list-region {
-  margin-top: 1.5rem;
+  margin-top: var(--space-xxl);
 }
 
 .list-region:focus-visible {
-  outline-offset: 0.5rem;
+  outline-offset: var(--focus-offset-region);
 }
 
 .empty-panel,
 .deck-row {
   min-width: 0;
-  padding: clamp(1rem, 3vw, 1.5rem);
+  padding: var(--pad-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -280,8 +280,8 @@ function rowLinkId(id: string): string {
 
 .deck-rows {
   display: grid;
-  gap: 1rem;
-  margin: 1rem 0 0;
+  gap: var(--space-lg);
+  margin: var(--space-lg) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -289,10 +289,10 @@ function rowLinkId(id: string): string {
 .deck-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  gap: var(--space-lg);
 }
 
-@media (min-width: 48rem) {
+@media (width >= 48rem) {
   .deck-row {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -302,18 +302,18 @@ function rowLinkId(id: string): string {
 .deck-row-name {
   margin: 0;
   font-family: inherit;
-  font-size: 1.15rem;
+  font-size: var(--type-md);
   overflow-wrap: anywhere;
 }
 
 .deck-row-meta {
-  margin: 0.35rem 0 0;
+  margin: var(--space-xs) 0 0;
   color: var(--muted);
 }
 
 .deck-row-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-sm);
 }
 </style>

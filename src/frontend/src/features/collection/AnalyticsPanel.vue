@@ -65,9 +65,9 @@ const entitled = computed(() => {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  margin-top: 1.5rem;
-  padding: clamp(1rem, 3vw, 1.5rem);
+  gap: var(--space-lg);
+  margin-top: var(--space-xxl);
+  padding: var(--pad-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -82,31 +82,31 @@ const entitled = computed(() => {
   margin: 0;
   color: var(--link);
   font-family: inherit;
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  font-size: var(--type-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-eyebrow);
   text-transform: uppercase;
 }
 
 .analytics-panel-lead {
-  margin: 0.5rem 0 0;
+  margin: var(--space-sm) 0 0;
   color: var(--text-strong);
-  font-size: 1.15rem;
-  font-weight: 700;
+  font-size: var(--type-md);
+  font-weight: var(--weight-strong);
 }
 
 .analytics-panel-message {
-  margin: 0.5rem 0 0;
+  margin: var(--space-sm) 0 0;
   color: var(--muted);
-  line-height: 1.5;
+  line-height: var(--leading-snug);
 }
 
 .analytics-panel-locked {
   margin: 0;
-  padding: 0.4rem 1rem;
+  padding: var(--space-xs) var(--space-lg);
   border: 1px solid var(--control-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--muted);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 </style>
