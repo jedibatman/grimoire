@@ -136,12 +136,12 @@ defineExpose({ open, close })
 .image-dialog {
   width: min(100% - 2rem, 34rem);
   max-height: calc(100% - 2rem);
-  padding: clamp(1rem, 4vw, 1.5rem);
+  padding: var(--pad-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   color: var(--text);
   background: var(--surface);
-  box-shadow: 0 1.25rem 3.5rem var(--shadow);
+  box-shadow: var(--elevation-overlay);
 }
 
 .image-dialog::backdrop {
@@ -153,15 +153,15 @@ defineExpose({ open, close })
   flex-wrap: wrap;
   align-items: start;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--space-md);
 }
 
 .image-dialog-header .eyebrow {
-  margin-bottom: 0.4rem;
+  margin-bottom: var(--space-xs);
 }
 
 .image-dialog-print {
-  margin: 0.4rem 0 0;
+  margin: var(--space-xs) 0 0;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -170,7 +170,7 @@ defineExpose({ open, close })
   display: block;
   width: 100%;
   height: auto;
-  margin-top: 1rem;
-  border-radius: 0.9rem;
+  margin-top: var(--space-lg);
+  border-radius: var(--radius-card);
 }
 </style>

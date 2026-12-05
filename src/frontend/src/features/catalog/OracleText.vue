@@ -29,8 +29,8 @@ defineProps<{ lines: readonly CatalogOracleTextLine[] }>()
 
 <style scoped>
 .oracle-text p {
-  margin: 0 0 0.4rem;
-  line-height: 1.6;
+  margin: 0 0 var(--space-xs);
+  line-height: var(--leading-relaxed);
   overflow-wrap: anywhere;
 }
 

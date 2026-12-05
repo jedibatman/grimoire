@@ -43,7 +43,7 @@ function indent(depth: number): string {
 <style scoped>
 .rule-list {
   display: grid;
-  gap: 0.9rem;
+  gap: var(--space-lg);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -56,16 +56,16 @@ function indent(depth: number): string {
 .rule-line {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
+  gap: var(--space-xxs) var(--space-md);
   margin: 0;
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .rule-number {
   flex: 0 0 auto;
   max-width: 100%;
   color: var(--text-strong);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -79,24 +79,24 @@ function indent(depth: number): string {
 }
 
 .rule-example {
-  margin: 0.5rem 0 0;
-  padding: 0.5rem 0.75rem;
-  border-left: 0.25rem solid var(--control-border);
+  margin: var(--space-sm) 0 0;
+  padding: var(--space-sm) var(--space-md);
+  border-left: var(--stripe-width) solid var(--control-border);
   background: var(--surface-raised);
 }
 
 .example-label {
   margin: 0;
   color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .example-text {
-  margin: 0.25rem 0 0;
-  line-height: 1.55;
+  margin: var(--space-xxs) 0 0;
+  line-height: var(--leading-body);
   white-space: pre-line;
   overflow-wrap: anywhere;
 }

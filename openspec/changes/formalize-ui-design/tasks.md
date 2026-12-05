@@ -33,8 +33,8 @@ Built on the build branch `change/formalize-ui-design/a`. Produces the interface
 
 Branch `change/formalize-ui-design/b`, cut from the build branch after group 2. Files: `src/frontend/src/features/catalog/**` and `src/frontend/src/features/glossary/**`.
 
-- [ ] 3.1 Convert every style block to tokens and range-syntax breakpoints per the snap table; apply the three Listed Larger Moves
-- [ ] 3.2 Evidence: the scoped run (design, "Groups 3 To 5 Consume") passes for these two directories; `pnpm run frontend:check` passes; list every reported snap
+- [x] 3.1 Convert every style block to tokens and range-syntax breakpoints per the snap table; apply the three Listed Larger Moves
+- [x] 3.2 Evidence: the scoped run (design, "Groups 3 To 5 Consume") passes for these two directories; `pnpm run frontend:check` passes; list every reported snap
 
 ## 4. Convert Collection And Decks
 

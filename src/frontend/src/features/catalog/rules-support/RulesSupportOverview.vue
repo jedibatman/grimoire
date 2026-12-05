@@ -156,17 +156,17 @@ function retry(): void {
 
 <style scoped>
 .results-region {
-  margin-top: 1.5rem;
+  margin-top: var(--space-xxl);
 }
 
 .results-region:focus-visible {
-  outline-offset: 0.5rem;
+  outline-offset: var(--focus-offset-region);
 }
 
 .format-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  gap: var(--space-lg);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -175,7 +175,7 @@ function retry(): void {
 .format-card {
   height: 100%;
   min-width: 0;
-  padding: clamp(1rem, 3vw, 1.25rem);
+  padding: var(--pad-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -184,35 +184,35 @@ function retry(): void {
 
 .format-card h2 {
   margin: 0;
-  font-size: 1.35rem;
+  font-size: var(--type-xl);
 }
 
 .format-card h2 a {
   display: inline-flex;
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   align-items: center;
 }
 
 .format-card h3 {
-  margin: 1.25rem 0 0.4rem;
-  font-size: 1rem;
+  margin: var(--space-xl) 0 var(--space-xs);
+  font-size: var(--type-base);
 }
 
 .share {
-  margin: 0.25rem 0 0;
+  margin: var(--space-xxs) 0 0;
 }
 
 .share strong {
-  font-size: 1.5rem;
+  font-size: var(--type-xl);
 }
 
 .share-bar {
   display: flex;
   height: 0.6rem;
-  margin-top: 0.75rem;
+  margin-top: var(--space-md);
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-sunken);
 }
 
@@ -236,13 +236,13 @@ function retry(): void {
   background: var(--control-border);
 }
 
-@media (min-width: 48rem) {
+@media (width >= 48rem) {
   .format-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (min-width: 75rem) {
+@media (width >= 75rem) {
   .format-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

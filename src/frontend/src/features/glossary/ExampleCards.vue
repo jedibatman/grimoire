@@ -79,7 +79,7 @@ function cardTo(id: string): RouteLocationRaw {
 
 <style scoped>
 .catalog-state {
-  max-width: 60ch;
+  max-width: var(--measure);
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -87,14 +87,14 @@ function cardTo(id: string): RouteLocationRaw {
 .example-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
-  gap: 0.75rem;
+  gap: var(--space-md);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 /* Two columns at phone width. */
-@media (max-width: 767px) {
+@media (width < 48rem) {
   .example-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -105,10 +105,10 @@ function cardTo(id: string): RouteLocationRaw {
   display: grid;
   min-width: 0;
   align-content: start;
-  gap: 0.4rem;
-  padding: 0.5rem;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
   border: 1px solid var(--border);
-  border-radius: 0.6rem;
+  border-radius: var(--radius-md);
   background: var(--surface);
 }
 
@@ -116,7 +116,7 @@ function cardTo(id: string): RouteLocationRaw {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 0.4rem;
+  border-radius: var(--radius-sm);
 }
 
 .no-image {
@@ -125,12 +125,12 @@ function cardTo(id: string): RouteLocationRaw {
   aspect-ratio: 488 / 680;
   place-items: center;
   border: 1px dashed var(--control-border);
-  border-radius: 0.4rem;
+  border-radius: var(--radius-sm);
   color: var(--muted);
 }
 
 .card-link {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 
@@ -143,9 +143,9 @@ function cardTo(id: string): RouteLocationRaw {
 
 .browse-link {
   display: inline-flex;
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   align-items: center;
-  margin-top: 1rem;
+  margin-top: var(--space-lg);
   overflow-wrap: anywhere;
 }
 </style>
