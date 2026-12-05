@@ -38,6 +38,6 @@ The Repository Owner chose three conventions on 2026-12-05.
 
 ## Becomes Current When
 
-The application follows all three conventions: every label is Title Case, operator detail sits behind a disclosure, and no view holds more than one filled button. A change named Copy Sweep is expected to do this; it is not proposed.
+The application follows all three conventions: every label is Title Case, operator detail sits behind a disclosure, and no view holds more than one filled button. Later changes are expected to do this as they touch each view; none is proposed.
 
 When that is so, this record's current state changes in place with a dated line.

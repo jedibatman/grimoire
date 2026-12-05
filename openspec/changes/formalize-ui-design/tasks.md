@@ -1,4 +1,4 @@
-Status: plan approved 2026-12-05; groups 2 to 5 done, group 6 awaiting the browser run; next: group 7 merge, then group 8.
+Status: plan approved 2026-12-05; groups 2 to 7 built and reviewed; 8.1 and 8.2 done; next: close 8.3, then 8.4 merge and archive.
 
 Rules for every group:
 - The exact tokens, governed properties, snap table, and defect fixes are in the design's Global Constraints. An implementer who meets a value the snap table does not cover, or a snap over two pixels, stops and reports it.
@@ -56,7 +56,7 @@ Built on the build branch after groups 3 to 5 and 7 merge into it.
 
 - [x] 6.1 Delete the `pending` list and every trace of `FOUNDATIONS_SCOPE` from `foundations.test.ts`; the test passes over the whole frontend
 - [x] 6.2 Add `expectControlBaseline(page)` to `src/frontend/e2e/support/fixtures.ts` and call it from `expectAxeClean`, so no test file changes: every visible text entry control and select has a computed font size of at least 16 pixels; every visible checkbox and radio has a computed `accent-color` other than `auto`; after the accessibility analysis, every visible entry control marked invalid that is the top element at its centre point has, while hovered, a border colour equal to the resolved `--danger`. Record which existing accessibility-checked states show an invalid control and a choice control; if none shows an invalid control, stop and report
-- [ ] 6.3 Evidence: `pnpm run frontend:check` passes; the Playwright suite passes in the disposable stack
+- [x] 6.3 Evidence: `pnpm run frontend:check` passes; the Playwright suite passes in the disposable stack
 
 ## 7. Guide, Decision Record, And Indexes
 
@@ -71,7 +71,7 @@ Branch `change/formalize-ui-design/e`, cut from the build branch after group 2; 
 ## 8. Evidence, Review, And Integration
 
 - [x] 8.1 Capture the 23 audited screens at 390 and 1440 pixels in both colour schemes from the build branch in the disposable stack, as the baseline was (design Decision 5), and compare each pair by eye with a pixel difference as an aid; record in the design every screen with a difference that the snap table, Listed Larger Moves, and defect fixes do not explain. The capture script is temporary and is never committed
-- [ ] 8.2 Merge `main` into the build branch, then run `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set`; record the results
+- [x] 8.2 Merge `main` into the build branch, then run `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set`; record the results
 - [ ] 8.3 Independent whole-change review (tier T1, one fresh reviewer, the design's Review Focus) until no material findings remain; record it under Implementation Review
 - [ ] 8.4 Merge the build branch into `main` with `--no-ff`. Archive the change on `main` with its spec; write the main spec's Purpose and add the `Related` spec link to records 0007 and 0008; then run `pnpm exec openspec validate --all --strict`, `pnpm run check:openspec`, and `pnpm run check:docs`; link the main spec from the guide's opening
 - [ ] 8.5 Ask the owner before any upload of `main` to GitHub or any retirement of the change's branches
