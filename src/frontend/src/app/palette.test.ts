@@ -175,15 +175,43 @@ describe('color literals', () => {
     expect(css.match(literal)).toBeNull()
   })
 
+  /** The tokens a style reads without a fallback that the defined set lacks. */
+  function undefinedTokens(sources: string[], defined: Set<string>): string[] {
+    const used = new Set(sources.flatMap((css) => [...css.matchAll(/var\(\s*--([a-z0-9-]+)\s*\)/gu)].map((match) => match[1] ?? '')))
+    return [...used].filter((token) => !defined.has(token))
+  }
+
+  /** The references whose fallback is not itself a token reference, as `var(--name, …)` text. */
+  function literalFallbacks(sources: string[]): string[] {
+    return sources.flatMap((css) =>
+      [...css.matchAll(/var\(\s*(--[a-z0-9-]+)\s*,\s*(?=([^,)]*))/gu)]
+        .filter((match) => !(match[2] ?? '').startsWith('var(--'))
+        .map((match) => `var(${match[1] ?? ''}, ${(match[2] ?? '').trim()}…)`),
+    )
+  }
+
+  const styleSources = [styles, ...componentStyles.map(([, css]) => css)]
+
   /** A token read with a fallback, as in `var(--header-block-size, …)`, needs no definition. */
   it('uses only tokens the palettes or the foundations define, or that carry a fallback', () => {
-    const foundations = declaredTokens(markedBlock('foundations'))
-    const used = new Set(
-      [styles, ...componentStyles.map(([, css]) => css)].flatMap((css) =>
-        [...css.matchAll(/var\(--([a-z0-9-]+)\s*\)/gu)].map((match) => match[1] ?? ''),
-      ),
-    )
-    const undefinedTokens = [...used].filter((token) => !(token in light) && !(token in foundations))
-    expect(undefinedTokens).toEqual([])
+    const defined = new Set([...Object.keys(light), ...Object.keys(declaredTokens(markedBlock('foundations')))])
+    expect(undefinedTokens(styleSources, defined)).toEqual([])
+  })
+
+  it('gives a token reference only another token reference as its fallback', () => {
+    expect(literalFallbacks(styleSources)).toEqual([])
+  })
+
+  it('names the undefined token, at any depth of fallback', () => {
+    const defined = new Set(['bg', 'space-sm'])
+    expect(undefinedTokens(['a { color: var(--nope); gap: var(--space-sm); }', 'b { color: var(--bg); }'], defined)).toEqual(['nope'])
+    expect(undefinedTokens(['a { gap: var(--local, var(--missing)); }'], defined)).toEqual(['missing'])
+    expect(undefinedTokens(['a { gap: var(--local, var(--space-sm)); }'], defined)).toEqual([])
+  })
+
+  it('names a fallback that is not a token reference', () => {
+    expect(literalFallbacks(['a { color: var(--nope, red); }'])).toEqual(['var(--nope, red…)'])
+    expect(literalFallbacks(['a { gap: var(--one, var(--two, 1rem)); }'])).toEqual(['var(--two, 1rem…)'])
+    expect(literalFallbacks(['a { gap: var(--one, var(--two)); margin: var(--three,var(--four)); }'])).toEqual([])
   })
 })

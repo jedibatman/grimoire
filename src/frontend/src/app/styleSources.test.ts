@@ -193,6 +193,16 @@ describe('governedGroup', () => {
     ['gap', 'gap'],
     ['row-gap', 'gap'],
     ['column-gap', 'gap'],
+    ['grid-gap', 'gap'],
+    ['grid-row-gap', 'gap'],
+    ['grid-column-gap', 'gap'],
+    ['-webkit-box-shadow', 'box-shadow'],
+    ['-moz-box-shadow', 'box-shadow'],
+    ['-webkit-transition', 'transition'],
+    ['-webkit-transition-duration', 'transition'],
+    ['-webkit-animation', 'animation'],
+    ['-moz-animation-duration', 'animation'],
+    ['-webkit-border-radius', 'border-radius'],
     ['padding', 'padding'],
     ['padding-left', 'padding'],
     ['padding-block', 'padding'],
@@ -226,7 +236,7 @@ describe('governedGroup', () => {
     expect(governedGroup(property)).toBe(group)
   })
 
-  it.each(['width', 'min-height', 'inset', 'top', 'border-color', 'border-style', 'outline-color', 'font-style', 'color', 'flex-basis', 'transform', '--radius-lg'])(
+  it.each(['width', 'min-height', 'inset', 'top', 'border-color', 'border-style', 'outline-color', 'font-style', 'color', 'flex-basis', 'transform', '--radius-lg', '-webkit-line-clamp', '-webkit-text-size-adjust', 'grid-template-columns', 'grid-area'])(
     'leaves %s ungoverned',
     (property) => {
       expect(governedGroup(property)).toBeNull()

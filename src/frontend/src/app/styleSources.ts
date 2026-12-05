@@ -234,7 +234,7 @@ const governedGroups = {
   font: /^font(?:-family|-size|-weight)?$/u,
   'line-height': /^line-height$/u,
   'letter-spacing': /^letter-spacing$/u,
-  gap: /^(?:row-|column-)?gap$/u,
+  gap: /^(?:grid-)?(?:row-|column-)?gap$/u,
   padding: new RegExp(`^(?:scroll-)?padding${side}$`, 'u'),
   margin: new RegExp(`^(?:scroll-)?margin${side}$`, 'u'),
   'border-radius': /^border(?:-(?:top|bottom|start|end)-(?:left|right|start|end))?-radius$/u,
@@ -248,8 +248,12 @@ const governedGroups = {
 
 export type GovernedGroup = keyof typeof governedGroups
 
-/** The group that governs a property, or null when the property is free. */
-export function governedGroup(property: string): GovernedGroup | null {
+/**
+ * The group that governs a property, or null when the property is free. A `-webkit-` or `-moz-`
+ * prefix is ignored, and the older `grid-gap` names count as gaps.
+ */
+export function governedGroup(prefixed: string): GovernedGroup | null {
+  const property = prefixed.replace(/^-(?:webkit|moz)-/u, '')
   for (const [group, pattern] of Object.entries(governedGroups) as [GovernedGroup, RegExp][]) {
     if (pattern.test(property)) {
       return group

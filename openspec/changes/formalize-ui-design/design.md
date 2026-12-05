@@ -264,13 +264,18 @@ A record may link only main specs, archived changes, records, and the index, and
 
 - `src/frontend/src/app/styleSources.ts`:
   - `styles: string`: the text of `styles.css`.
+  - `styleText(source: string): string`: every `<style>` block of one component source, joined.
   - `componentStyles: [path: string, css: string][]`: each `.vue` file's concatenated `<style>` text.
   - `markedBlock(marker: string): string`: the body of the block after `/* <marker> */`.
   - `declaredTokens(css: string): Record<string, string>`: custom property names (without `--`) to values.
   - `declarations(css: string): { property: string; value: string; media: string | null }[]`.
   - `mediaPreludes(css: string): string[]`.
-  - `allowedLiterals` and `systemFonts`: the per-property allowed lists and the system font names.
-- `src/frontend/src/app/foundations.test.ts`, with `pending` and `FOUNDATIONS_SCOPE` as Decision 6 describes. It owns the literal, breakpoint, and font family checks; `palette.test.ts` alone owns the undefined-token check.
+  - `fontFaceFamilies(css: string): string[]`: the family each `@font-face` rule loads, without quotes.
+  - `GovernedGroup`: the name of a group of governed properties (`font`, `gap`, `padding`, `border`, and the rest).
+  - `governedGroup(property: string): GovernedGroup | null`: the group that governs a property, or `null` when the property is free. It ignores a `-webkit-` or `-moz-` prefix and counts `grid-gap`, `grid-row-gap`, and `grid-column-gap` as gaps.
+  - `allowedLiterals: Record<'every governed property' | GovernedGroup, readonly string[]>`: the literals allowed everywhere under the first key, then the extra literals of each group. `<percentage>` and `<property-name>` stand for a class of values.
+  - `systemFonts: readonly string[]`: the system font names.
+- `src/frontend/src/app/foundations.test.ts`, with `pending` and `FOUNDATIONS_SCOPE` as Decision 6 describes. It owns the literal, breakpoint, and font family checks, and it also rejects an undefined token inside a governed value; `palette.test.ts` owns the general undefined-token check, in any property.
 - The foundations block in `styles.css`.
 
 ### Groups 3 To 5 Consume
@@ -339,4 +344,8 @@ Run on the build branch on 2026-12-05, with the nine feature directories still o
 
 ## Implementation Review
 
-To be filled after the build.
+To be filled after the build; each review round is recorded as it closes.
+
+| Group | Round | Reviewer | Material Findings | Changes |
+| --- | --- | --- | --- | --- |
+| 2 | 1 (2026-12-05) | Independent reviewer | Two: a literal passed inside a math function; a width condition with nested parentheses was skipped | Both fixed. Minors 1 and 3 to 7 taken; minor 2 (animation longhands, container queries: none exist today) left to the design owner |
