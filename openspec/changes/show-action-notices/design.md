@@ -26,7 +26,7 @@ The owner approved six product changes on 2026-12-05 after a product review, thi
 
 Standing decisions from 2026-12-05 that apply here (decision record `docs/decisions/0008-interface-copy-conventions.md` and the design system guide): Title Case on labels and buttons; copy written for any signed-in user; one filled action per view; no ellipses on buttons; hand-written CSS with foundation tokens only; no new dependencies.
 
-Five questions the decisions do not settle are under Open Questions For The Owner. Task 1.3 records the answers.
+Five questions the decisions did not settle are under Open Questions For The Owner. On 2026-12-05 the owner chose option (a) for all five and approved the plan: a notice with Undo is not timed; two tones with a stays property; the three operator-worded notices keep their text in this change; adding a card gets no Undo here; every copies change shows a notice with Undo.
 
 ## Goals / Non-Goals
 

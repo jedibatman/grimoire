@@ -6,7 +6,7 @@ A read of the code at `main` commit `dfc76114` found 75 `announce(` call sites o
 
 This is the first of six product changes the owner approved on 2026-12-05 (design, Later Changes).
 
-**Status: drafted 2026-12-05; plan review closed after three rounds on 2026-12-05; owner approval pending.**
+**Status: drafted 2026-12-05; plan review closed after three rounds and the owner approved the plan on 2026-12-05; build pending.**
 
 ## What Changes
 
