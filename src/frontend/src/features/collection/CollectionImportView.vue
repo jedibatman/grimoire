@@ -10,6 +10,7 @@ import {
 } from '@/api'
 import { announce } from '@/shared/announcer'
 import { useFocusRecovery } from '@/shared/focusRecovery'
+import { notify } from '@/shared/notices'
 import { useUnsavedWork } from '@/shared/unsavedWork'
 
 import CollectionProblem from './CollectionProblem.vue'
@@ -186,7 +187,7 @@ async function save(): Promise<void> {
     // The preview stays on screen, Save keeping focus, until the list replaces the view.
     saved.value = true
     await invalidate()
-    void announce(importedMessage(outcome.data))
+    notify({ tone: 'success', text: importedMessage(outcome.data) })
     await router.push({ name: 'collection' })
     return
   }

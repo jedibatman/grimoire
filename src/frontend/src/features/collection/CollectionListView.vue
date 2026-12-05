@@ -4,9 +4,9 @@ import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue
 import { RouterLink, useRoute, useRouter, type LocationQuery } from 'vue-router'
 
 import { deleteCollectionCard, type CollectionCardSummary } from '@/api'
-import { announce } from '@/shared/announcer'
 import { normalizeCollectionQuery } from '@/shared/collectionUrlContext'
 import { useFocusRecovery } from '@/shared/focusRecovery'
+import { notify } from '@/shared/notices'
 
 import AnalyticsPanel from './AnalyticsPanel.vue'
 import CollectionDeleteDialog from './CollectionDeleteDialog.vue'
@@ -132,8 +132,8 @@ async function confirmDelete(): Promise<void> {
     deleteDialog.value?.close()
     // 3. Then refetch; focus recovery sees the control leave and moves to the fallback.
     await invalidate()
-    // 4. Announce the outcome.
-    void announce(deleted.ok ? deletedMessage(card) : `${card.name} was already deleted.`)
+    // 4. Show and speak the outcome.
+    notify({ tone: 'success', text: deleted.ok ? deletedMessage(card) : `${card.name} was already deleted.` })
     return
   }
   deleteMessage.value =
