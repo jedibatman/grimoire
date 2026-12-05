@@ -23,12 +23,12 @@ const resolvedTone = computed(() => props.tone ?? (props.state === undefined ? '
 <style scoped>
 .state-badge {
   display: inline-block;
-  padding: 0.1rem 0.6rem;
+  padding: var(--space-hair) var(--space-sm);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--text-strong);
-  font-size: 0.85rem;
-  font-weight: 650;
+  font-size: var(--type-sm);
+  font-weight: var(--weight-label);
 }
 
 .state-badge-success {

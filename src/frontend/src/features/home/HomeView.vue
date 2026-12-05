@@ -73,15 +73,15 @@ const signedIn = computed(() => {
   display: block;
   width: clamp(8rem, 20vw, 10rem);
   height: auto;
-  margin-bottom: 1.5rem;
+  margin-bottom: var(--space-xxl);
   border: 1px solid var(--border);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-lg);
 }
 
 .home-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 2rem;
+  gap: var(--space-md);
+  margin-top: var(--space-section);
 }
 </style>

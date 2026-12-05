@@ -324,18 +324,18 @@ const finished = computed(() => props.session.status === 'finished')
 <style scoped>
 .playtest-table {
   display: grid;
-  gap: 1.25rem;
-  margin-top: 1.5rem;
+  gap: var(--space-xl);
+  margin-top: var(--space-xxl);
   min-width: 0;
 }
 
 .table-summary p {
-  margin: 0.35rem 0 0;
+  margin: var(--space-xs) 0 0;
 }
 
 .table-block {
   min-width: 0;
-  padding: 1rem 1.25rem;
+  padding: var(--space-lg) var(--space-xl);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -346,7 +346,7 @@ const finished = computed(() => props.session.status === 'finished')
 }
 
 .table-block h4 {
-  margin: 0.75rem 0 0.25rem;
+  margin: var(--space-md) 0 var(--space-xxs);
   overflow-wrap: anywhere;
 }
 
@@ -354,22 +354,22 @@ const finished = computed(() => props.session.status === 'finished')
 .opponents {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: 0.5rem 1.25rem;
+  gap: var(--space-sm) var(--space-xl);
 }
 
 .opponent p {
-  margin: 0.25rem 0 0;
+  margin: var(--space-xxs) 0 0;
   overflow-wrap: anywhere;
 }
 
 .zone-list {
   margin: 0;
-  padding-inline-start: 1.25rem;
-  line-height: 1.55;
+  padding-inline-start: var(--space-xl);
+  line-height: var(--leading-body);
   overflow-wrap: anywhere;
 }
 
 .continue-button {
-  margin-top: 0.75rem;
+  margin-top: var(--space-md);
 }
 </style>

@@ -354,6 +354,16 @@ Run on branch `change/formalize-ui-design/c` on 2026-12-05:
 - The local entry-control copies and their invalid rules left `CollectionCardForm.vue`, `DeckFormView.vue`, `DeckSearchPanel.vue`, and `DeckImportPanel.vue`; none had a local hover rule. After the snap each copy equalled the global rule, declaration for declaration, so nothing was kept as an override. `resize: vertical` stays on the textareas, and the two deck list boxes keep `font-family: var(--font-mono)`.
 - One visible change the defect fix intends: the deck import panel's list box had no `font: inherit`, so it showed the browser's default textarea size; it now inherits the body size from the global rule.
 
+### Group 5
+
+Run on `change/formalize-ui-design/d` on 2026-12-05:
+
+- `FOUNDATIONS_SCOPE=src/features/accounts,src/features/admin,src/features/analytics,src/features/home,src/features/playtest pnpm --filter @grimoire/frontend exec vitest run src/app/foundations.test.ts`: passed, 151 tests.
+- `pnpm run frontend:check`: passed (63 test files and 1,649 tests, build, bundle budgets). `pnpm check:naming`: no hits.
+- Fifteen components changed. The six account views and `AnalyticsMovementTable.vue` have no style block. The five directories hold no `@media` rule.
+- Every literal was one the snap table lists and none moved past the limits: no reported snap. Exact-match sizes converted: four `min-height: 2.75rem` and two `max-width: 60ch`.
+- Entry controls: the local copy in `AdminConsoleView.vue` (`.control-card input`, with its hover and invalid rules) keeps only `width: 100%`; the one in `PlaytestActions.vue` (`.choice-field input[type="number"]`, which had no hover or invalid rule) keeps only `max-width: 10rem`. Each copy's other declarations equal the global rule once its `0.6rem 0.8rem` padding is snapped, so no local override stays. Neither file sets a border colour on these controls any more, so the global invalid rule and its hover exclusion apply.
+
 ## Plan Review Evidence
 
 | Round | Reviewer | Material Findings | Changes |

@@ -678,7 +678,7 @@ function retry(): void {
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--space-lg);
 }
 
 .playtest-heading {
@@ -690,7 +690,7 @@ function retry(): void {
 }
 
 .playtest-status {
-  margin: 1rem 0 0;
+  margin: var(--space-lg) 0 0;
   color: var(--muted);
 }
 

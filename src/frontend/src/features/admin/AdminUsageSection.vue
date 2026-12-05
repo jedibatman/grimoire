@@ -297,8 +297,8 @@ async function reload(): Promise<void> {
 
 <style scoped>
 .usage-section {
-  margin-top: 2.5rem;
-  padding-top: 1.5rem;
+  margin-top: var(--space-section-lg);
+  padding-top: var(--space-xxl);
   border-top: 1px solid var(--border);
 }
 
@@ -306,11 +306,11 @@ async function reload(): Promise<void> {
 .card-copy {
   max-width: 62ch;
   color: var(--muted);
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .usage-status {
-  margin: 1rem 0 0;
+  margin: var(--space-lg) 0 0;
   color: var(--muted);
 }
 
@@ -321,15 +321,15 @@ async function reload(): Promise<void> {
 .usage-toolbar {
   display: flex;
   justify-content: flex-end;
-  margin-top: 1rem;
+  margin-top: var(--space-lg);
 }
 
 .degraded-panel {
-  margin-top: 1rem;
-  padding: 0.85rem 1rem;
+  margin-top: var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
   border: 1px solid var(--border);
-  border-left: 0.3rem solid var(--danger);
-  border-radius: 0.45rem;
+  border-left: var(--stripe-width) solid var(--danger);
+  border-radius: var(--radius-sm);
   color: var(--text-strong);
 }
 
@@ -338,9 +338,9 @@ async function reload(): Promise<void> {
 }
 
 .degraded-panel p {
-  margin: 0 0 0.75rem;
+  margin: 0 0 var(--space-md);
   color: var(--text-strong);
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .degraded-panel p:last-child {
@@ -354,20 +354,20 @@ async function reload(): Promise<void> {
 .usage-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  gap: 1rem;
-  margin-top: 1rem;
+  gap: var(--space-lg);
+  margin-top: var(--space-lg);
 }
 
 .usage-card {
   min-width: 0;
-  padding: 1rem;
+  padding: var(--space-lg);
   border: 1px solid var(--border);
-  border-radius: 0.45rem;
+  border-radius: var(--radius-sm);
   background: var(--surface);
 }
 
 .activity {
-  margin-top: 1rem;
+  margin-top: var(--space-lg);
 }
 
 .usage-card h3 {
@@ -379,46 +379,46 @@ async function reload(): Promise<void> {
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: var(--space-sm);
 }
 
 .fact-list {
   display: grid;
-  gap: 0.75rem;
-  margin: 1rem 0 0;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0 0;
 }
 
 .fact-list dt {
   color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .fact-list dd {
-  margin: 0.25rem 0 0;
+  margin: var(--space-xxs) 0 0;
   color: var(--text-strong);
-  line-height: 1.5;
+  line-height: var(--leading-snug);
 }
 
 .empty-copy {
-  margin: 0.75rem 0 0;
+  margin: var(--space-md) 0 0;
   color: var(--muted);
 }
 
 .activity-list {
   display: grid;
-  gap: 0.75rem;
-  margin: 1rem 0 0;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .activity-list li {
   min-width: 0;
-  padding: 0.75rem;
+  padding: var(--space-md);
   border: 1px solid var(--border);
-  border-radius: 0.45rem;
+  border-radius: var(--radius-sm);
   background: var(--surface-sunken);
   overflow-wrap: anywhere;
 }
@@ -427,22 +427,22 @@ async function reload(): Promise<void> {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-sm);
 }
 
 .activity-title {
   color: var(--text-strong);
-  font-weight: 650;
+  font-weight: var(--weight-label);
 }
 
 .activity-list p {
-  margin: 0.5rem 0 0;
+  margin: var(--space-sm) 0 0;
   color: var(--text-strong);
-  line-height: 1.5;
+  line-height: var(--leading-snug);
 }
 
 .activity-list .activity-time {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--type-sm);
 }
 </style>

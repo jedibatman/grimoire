@@ -91,10 +91,10 @@ const blockedDecks = computed(() => props.readiness.decks.filter((deck) => deck.
 
 <style scoped>
 .readiness {
-  margin-top: 1.25rem;
-  padding: 1rem 1.25rem;
+  margin-top: var(--space-xl);
+  padding: var(--space-lg) var(--space-xl);
   border: 1px solid var(--border);
-  border-left: 0.3rem solid var(--danger);
+  border-left: var(--stripe-width) solid var(--danger);
   border-radius: var(--radius-lg);
   background: var(--surface);
 }
@@ -104,27 +104,27 @@ const blockedDecks = computed(() => props.readiness.decks.filter((deck) => deck.
 }
 
 .readiness h4 {
-  margin: 1rem 0 0.25rem;
+  margin: var(--space-lg) 0 var(--space-xxs);
   overflow-wrap: anywhere;
 }
 
 .blocker-list {
   margin: 0;
-  padding-inline-start: 1.25rem;
-  line-height: 1.55;
+  padding-inline-start: var(--space-xl);
+  line-height: var(--leading-body);
   overflow-wrap: anywhere;
 }
 
 .readiness-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: 0.5rem 1rem;
-  margin: 1rem 0 0;
+  gap: var(--space-sm) var(--space-lg);
+  margin: var(--space-lg) 0 0;
 }
 
 .readiness-facts dt {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--type-sm);
 }
 
 .readiness-facts dd {
