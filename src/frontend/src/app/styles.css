@@ -167,6 +167,7 @@
   --ease-standard: ease-out;
   --layer-header: 10;
   --layer-popover: 20;
+  --layer-notice: 50;
   --layer-skip: 100;
   --focus-width: 0.2rem;
   --focus-offset: 0.2rem;

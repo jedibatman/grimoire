@@ -137,6 +137,7 @@ Type size tokens use the `--type-` prefix so they are not mistaken for the palet
 | --- | --- | --- |
 | `--layer-header` | `10` | Sticky header |
 | `--layer-popover` | `20` | Menus |
+| `--layer-notice` | `50` | Action notices |
 | `--layer-skip` | `100` | Skip link |
 
 ### Focus Ring And Stripe

@@ -291,6 +291,7 @@ async function onUndo(notice: ShownNotice): Promise<void> {
  */
 .notice-stack {
   position: fixed;
+  z-index: var(--layer-notice);
   right: 0;
   bottom: env(safe-area-inset-bottom);
   left: 0;
