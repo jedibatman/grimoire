@@ -19,7 +19,7 @@ The values cluster tightly: a set of about 70 named tokens covers them with move
   - `Inter`, which the app names but never loads, leaves the font stack; the system font is the stated body face.
 - **The palette contrast test covers pairs the app uses but did not test** (accent as text; status text on raised and sunken surfaces).
 
-Nothing else about behaviour, routes, copy, components, bundles, or dependencies changes. Six follow-up changes, listed in the design under Later Changes, carry the audit's other findings.
+Nothing else about behaviour, routes, copy, components, bundles, or dependencies changes. Follow-up changes, listed in the design under Later Changes (the owner replaced the first queue on 2026-12-05), carry the audit's other findings.
 
 ## Capabilities
 

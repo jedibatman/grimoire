@@ -26,7 +26,7 @@ The owner answered seven questions on 2026-12-05, taking the recommended option 
 
 At plan approval on 2026-12-05 the owner also accepted: deferring base line height and 44 pixel controls to Shared Components; the three Listed Larger Moves; one filled action per view as a convention; and invalid controls keeping their border on hover.
 
-Decisions 6 and 7 are recorded in the guide as conventions and listed under its Known Gaps; the Copy Sweep change makes the app follow them.
+Decisions 6 and 7 are recorded in the guide as conventions and listed under its Known Gaps; later changes make the app follow them (Later Changes).
 
 ## Goals / Non-Goals
 
@@ -393,11 +393,11 @@ Run on branch `change/formalize-ui-design/e` on 2026-12-05, cut from the build b
 
 ### Group 8: Screenshot Comparison
 
-Captured on 2026-12-05 from the build branch in the disposable test stack with the temporary capture script (never committed): 27 screens at 390 and 1440 pixels in both colour schemes, 108 images (the capture script takes 20 screens plus seven signed-in views, which cover the audited screens), each compared with its baseline from `main` at `d1a01b2b` by size, by pixel difference, and by eye on side-by-side pairs.
+Captured on 2026-12-05 from the build branch in the disposable test stack with the temporary capture script (never committed): 27 screens at 390 and 1440 pixels in both colour schemes, 108 images (the capture script takes 19 screens plus eight signed-in views, which cover the audited screens), each compared with its baseline from `main` at `d1a01b2b` by size, by pixel difference, and by eye on side-by-side pairs.
 
 - Every page keeps its structure, colours, and type. Page heights move by 0 to 15 pixels on most screens. The largest is the signed-in rules support overview at 1440 pixels, 35 pixels taller over a 5,114 pixel page: its panels take `--pad-panel` (a Listed Larger Move), so some blocker links wrap one line earlier.
 - At 390 pixels the header is about 8 pixels taller, from the navigation gap snaps.
-- One difference the snap table explains but that reads worse: at 390 pixels the analytics tables break one more word. The header "Snapshot" now breaks before its last letter, and one price breaks before its last digit; another price already broke that way on `main`. The cells set `overflow-wrap: anywhere`, so the table was already at its limit, and the table-head size moving from 0.85rem to `--type-sm` (0.4 pixels) tipped it. It is left as is: the cause is the table's wrapping rule, which belongs with the one data table the Shared Components change builds.
+- One difference the snap table explains but that reads worse: at 390 pixels the analytics tables break one more word. The header "Snapshot" now breaks before its last letter, and one price breaks before its last digit; another price already broke that way on `main`. The cells set `overflow-wrap: anywhere`, so the table was already at its limit, and the table-head size moving from 0.85rem to `--type-sm` (0.4 pixels) tipped it. It is left as is: the cause is the table's wrapping rule, which belongs with the shared data table a later change builds (Later Changes).
 - The defect fixes show as planned: the deck list boxes use the body size, and untinted choice controls take the accent.
 
 ### Group 8: Whole-Change Gate
@@ -406,7 +406,7 @@ Run on the build branch at `9178b5aa` on 2026-12-05, with `main` merged in (alre
 
 - `pnpm validate`: passed, 23m48s. Lane `dotnet` passed (its test summary: 7,216 tests, none failed, 12 skipped), lane `frontend` passed (873 browser tests passed, 1 skipped), lane `stack` passed.
 - A first run the same day failed in lane `dotnet` on one integration test (`System.TimeoutException: worker-a did not check in`) while parallel build work loaded the machine; lanes `frontend` and `stack` passed. No file changed between the two runs, and the second run was on a quiet machine.
-- `pnpm check:naming`: no hits. `pnpm check:write-set`: 78 committed changed paths inside the declared set.
+- `pnpm check:naming`: no hits. `pnpm check:write-set`: 78 committed changed paths inside the declared set (79 after the later document commits, checked again).
 - The guide test now holds 75 tests (one was added by the guide review), and `vitest run src/app` passes with 20 files and 1,180 tests.
 - Commits after this run change only this change's documents and one sentence of record 0008; `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check` were run again on them.
 
@@ -432,3 +432,4 @@ Each review round is recorded as it closes.
 | 7 | 1 (2026-12-05) | Independent reviewer | Five: owner-decision attribution in Voice And Copy; a false reason and unproposed scope in record 0008; a requirement in record 0008; a false title-size gap; a false tint statement | All fixed. Minors taken; guide test hardened |
 | 2 and 7 | Closure (2026-12-05) | Whole-change reviewer | None: the fixes to both groups' findings were read in the code and the guide | None |
 | 6 and whole change | 1 (2026-12-05) | Independent whole-change reviewer (tier T1, one fresh reviewer) | One: the status line in `tasks.md` was stale | Fixed. Minors taken: the hover check was shown to execute in both browser projects; stale lead-ins, the proposal status, and the screen count wording corrected; the proposal's Impact points to the extra visible differences; three token role texts aligned with the guide. Left as is: the tint check's `auto` test, lower-case-only token names, and animation longhands and container queries (none exist today) |
+| Whole change | 2 (2026-12-05) | Confirmation pass over the fixes | None. No further material findings | Four wording minors taken |
