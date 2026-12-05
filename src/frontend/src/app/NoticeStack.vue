@@ -106,8 +106,11 @@ function firstControl(id: number): HTMLElement | null {
 }
 
 // When the notice that holds focus leaves, focus goes to the next notice, else the previous one,
-// else back where it came from, else to the view's heading: never to the page body. Registered
-// before the watcher that removes the region, so focus has moved by the time the region goes.
+// else back where it came from, else to the view's heading: never to the page body. A neighbouring
+// notice takes focus only from a keyboard reader (the leaving control showed the focus ring). After
+// a press with a pointer focus goes straight back where it came from, so it does not stay inside
+// the stack and hold every timer. Registered before the watcher that removes the region, so focus
+// has moved by the time the region goes.
 watch(
   notices,
   async (now, before) => {
@@ -123,8 +126,9 @@ watch(
     // Notices that were ahead of it and still show sit ahead of its successor. A notice that
     // replaced it under its key is the newest, so it is the successor when nothing else follows.
     const ahead = before.slice(0, held).filter((notice) => now.some((showing) => showing.id === notice.id)).length
+    const byKeyboard = active instanceof HTMLElement && active.matches(':focus-visible')
     await nextTick()
-    const successor = now[ahead] ?? now[ahead - 1]
+    const successor = byKeyboard ? (now[ahead] ?? now[ahead - 1]) : undefined
     const target =
       successor !== undefined ? firstControl(successor.id) : focusOrigin?.isConnected === true ? focusOrigin : viewHeading()
     target?.focus()
@@ -132,6 +136,19 @@ watch(
     focusInside.value = stack.value?.contains(document.activeElement) === true
   },
   { flush: 'pre' },
+)
+
+// Notices that stay can outgrow the viewport, and the stack then scrolls inside itself. The newest
+// notice is at its end, so a notice that arrives brings the end into view.
+watch(
+  notices,
+  (now, before) => {
+    const element = stack.value
+    if (element !== null && now.some((notice) => !before.some((showing) => showing.id === notice.id))) {
+      element.scrollTop = element.scrollHeight
+    }
+  },
+  { flush: 'post' },
 )
 
 function closeWhenEmpty(): void {
@@ -264,6 +281,7 @@ async function onUndo(notice: ShownNotice): Promise<void> {
   >
     <TransitionGroup
       name="notice"
+      appear
       @after-leave="closeWhenEmpty"
     >
       <div

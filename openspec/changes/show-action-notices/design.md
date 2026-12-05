@@ -73,9 +73,9 @@ Every value here is exact. Paths are under `src/frontend/src/` unless they start
 
 - At most three timed notices show (`maxTimedNotices`). A fourth timed notice removes the oldest timed one.
 - A notice that stays is never removed by the cap. It leaves only when dismissed, when a notice with its key replaces it, when its owner withdraws it, or when the user changes. Notices that stay simply stack; the stack is no taller than the viewport and scrolls inside itself when it would be.
-- Notices are listed oldest first in the document. The stack grows upward from the bottom edge, so the newest is nearest the edge.
+- Notices are listed oldest first in the document. The stack grows upward from the bottom edge, so the newest is nearest the edge. When the stack scrolls inside itself, a notice that arrives scrolls it to its end, so the newest shows.
 - A notice raised with a `key` replaces a showing notice that has the same key: the old one leaves, the new one is added as the newest, and its timer starts fresh.
-- A notice raised without a key, with the same tone and text as a showing notice, is treated the same way, so a repeated message never shows twice. It is still spoken again.
+- A notice raised without a key, with the same tone and text as a showing notice, is treated the same way, whether or not the showing notice has a key, so a repeated message never shows twice. It is still spoken again.
 - Notices are cleared when the signed-in user changes, signs in, or signs out (`shared/session.ts` calls `clearNotices()` from `dropUserMemory()`), so no notice or Undo outlives the user it was for. The message about the change itself is raised after the clear.
 - Notices are held in memory only. A reload, or any full-page navigation, clears them.
 
@@ -86,7 +86,7 @@ Every value here is exact. Paths are under `src/frontend/src/` unless they start
 - A notice is a card: `--surface` background, a one-pixel `--border` border, a `--stripe-width` stripe on its leading edge in the tone's colour, `--radius-sm` corners, `--elevation-popover` shadow, `--space-md` block and `--space-lg` inline padding, and `--text-strong` text at `--leading-body`.
 - Its controls sit after the text: the action (when there is one), then Dismiss. Undo and Dismiss are `.button.button-secondary`; a link action is a `RouterLink` with `.text-link`. No control in a notice is a filled button, so a notice never adds a filled action to a view.
 - Every colour pair is already in `palette.test.ts`: `text-strong` and `link` on `surface` at 4.5:1, and `accent`, `success`, and `danger` on `surface` at 3:1. No contrast pair is added. A build that picks another surface adds its pairs to that test.
-- Motion: a notice fades in and out over `--duration-fast` with `--ease-standard`, written inside `@media (prefers-reduced-motion: no-preference)`. For a reader who asks for reduced motion it appears and leaves at once.
+- Motion: a notice fades in and out over `--duration-fast` with `--ease-standard`, the first one included, written inside `@media (prefers-reduced-motion: no-preference)`. For a reader who asks for reduced motion it appears and leaves at once.
 - While notices show, the shell sets the page's bottom scroll padding to the stack's measured height from script, the way it sets `--header-block-size` for the header, so a control focused by keyboard scrolls clear of the stack (WCAG 2.4.11). It removes the padding when the stack is empty.
 
 ### New Token
@@ -110,7 +110,8 @@ It sits between `--layer-popover` (`20`) and `--layer-skip` (`100`): notices cov
 
 - A notice never takes focus when it appears.
 - When focus enters the stack from outside, the stack remembers the element focus left.
-- When the notice holding focus leaves (Dismiss, Escape, or an Undo that finished and was replaced by its result), focus moves to the first control of the next notice, else the previous one; when no notice is left, to the remembered element if it is still in the document; else to the view's heading (`h1[tabindex="-1"]` in `main`), else `main`.
+- When the notice holding focus leaves (Dismiss, Escape, or an Undo that finished and was replaced by its result) and its focused control showed the keyboard focus ring (`:focus-visible`), focus moves to the first control of the next notice, else the previous one; when no notice is left, to the remembered element if it is still in the document; else to the view's heading (`h1[tabindex="-1"]` in `main`), else `main`.
+- When the focused control did not show the ring (a press with a pointer), focus skips the neighbouring notices and goes to the remembered element, else the heading, else `main`, so a pointer dismissal never leaves focus inside the stack holding every timer.
 - Following a link action dismisses its notice; the path change then moves focus to the new view's heading as every navigation does.
 - Timers stop while focus is inside the stack, so a timed notice never leaves from under the reader's focus.
 
@@ -403,11 +404,13 @@ export function clearNotices(): void
 
 `src/frontend/src/testSetup.ts` registers `afterEach(clearNotices)`; `src/frontend/vite.config.ts` lists it under `test.setupFiles`.
 
-`src/frontend/e2e/support/fixtures.ts` gains `noticeStack(page)` (the region named Notices) and `dismissNotices(page)` (presses each Dismiss button).
-
 ### Groups 3 And 4 Consume
 
 `notify`, `dismissNoticesWithPrefix`, and the classification tables. They do not edit `shared/notices.ts`, `NoticeStack.vue`, `AppShell.vue`, `testSetup.ts`, or `styles.css`.
+
+### Group 5 Produces
+
+`src/frontend/e2e/support/fixtures.ts` gains `noticeStack(page)` (the region named Notices) and `dismissNotices(page)` (presses each Dismiss button), in task 5.1.
 
 ### Spoken Text That Changes
 
@@ -550,4 +553,4 @@ Each review round is recorded as it closes.
 
 | Group | Round | Reviewer | Material Findings | Changes |
 | --- | --- | --- | --- | --- |
-| Pending | Pending | Pending | Pending | Pending |
+| 2 | 1 (2026-12-05) | Independent reviewer | None. No material findings | Minors taken: the test setup file imports `shared/notices.ts` inside its hook, so a test's mock of the announcer still binds, and notes the `vi.resetModules()` limit; the comment in `notices.test.ts` says what "once" observes; a neighbouring notice takes focus only from a control that showed the keyboard focus ring, and a pointer dismissal returns focus where it came from (Focus rule updated); a notice that arrives scrolls an overflowing stack to its end; the first notice fades in (`appear`); more cases in `NoticeStack.test.ts` (a replaced notice's fresh timer, a notice raised while the document is hidden, the `main` fallback, the cap removing the notice that holds focus); the keyless-repeat rule pinned by a unit case and a clause in Stack Rules; the e2e fixtures moved from Group 2 Produces to a Group 5 note |

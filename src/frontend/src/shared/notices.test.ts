@@ -13,8 +13,10 @@ import {
   notify,
 } from './notices'
 
-// Every text the live region is given. The announcer empties the region and sets the text a tick
-// later, so each announce() call shows here once, a repeated message included.
+// Every text the live region is given, read from the region itself. The announcer empties the
+// region and sets the text a tick later, so a message repeated across ticks shows here twice.
+// Two announce() calls made in the same tick with the same text set the region once and cannot
+// be told apart here: "once" below means the region's text was set once.
 const spoken: string[] = []
 watch(
   announcement,
@@ -141,6 +143,14 @@ describe('replacing a showing notice', () => {
       'Deck updated.',
       'The deck changed while saving. Try again.',
     ])
+  })
+
+  it('replaces a showing notice with the same tone and text even when that one has a key', () => {
+    notify({ tone: 'success', text: 'Restored Sol Ring to the deck.', key: 'deck-undo' })
+    const again = notify({ tone: 'success', text: 'Restored Sol Ring to the deck.' })
+
+    expect(notices.value.map((notice) => notice.id)).toEqual([again])
+    expect(notices.value[0]?.key).toBeUndefined()
   })
 
   it('keeps a notice with the same text and another tone', () => {

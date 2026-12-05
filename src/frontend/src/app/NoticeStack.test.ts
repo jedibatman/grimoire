@@ -67,6 +67,18 @@ function outside(): HTMLElement {
   return screen.getByRole('button', { name: 'Outside' })
 }
 
+/**
+ * Focuses `element` as the keyboard or a pointer press would. jsdom does not track which one moved
+ * focus, so the answer to `:focus-visible` is set here.
+ */
+function focusBy(how: 'keyboard' | 'pointer', element: HTMLElement): void {
+  const matches = element.matches.bind(element)
+  vi.spyOn(element, 'matches').mockImplementation((selector) =>
+    selector === ':focus-visible' ? how === 'keyboard' : matches(selector),
+  )
+  element.focus()
+}
+
 function setVisibility(state: DocumentVisibilityState): void {
   visibility = state
   document.dispatchEvent(new Event('visibilitychange'))
@@ -183,6 +195,37 @@ describe('lifetimes', () => {
   })
 })
 
+describe('a replaced notice', () => {
+  it('gets a fresh timer when a notice with its key replaces it', async () => {
+    await mountStack()
+    notify({ tone: 'success', text: 'Deck updated.', key: 'deck' })
+    await settle()
+    await advance(4000)
+
+    notify({ tone: 'success', text: 'Deck created.', key: 'deck' })
+    await settle()
+    await advance(noticeLifetimeMs - 1)
+    expect(shown()).toEqual(['Deck created.'])
+    await advance(1)
+    expect(shown()).toEqual([])
+  })
+
+  it('gets a fresh timer when the same message is raised again', async () => {
+    await mountStack()
+    notify({ tone: 'success', text: 'Deck updated.' })
+    await settle()
+    await advance(4000)
+
+    notify({ tone: 'success', text: 'Deck updated.' })
+    await settle()
+    expect(stack()?.querySelectorAll('[data-tone]')).toHaveLength(1)
+    await advance(noticeLifetimeMs - 1)
+    expect(shown()).toEqual(['Deck updated.'])
+    await advance(1)
+    expect(shown()).toEqual([])
+  })
+})
+
 describe('holding the timers', () => {
   /** Two timed notices, the second raised part-way through the first one's lifetime. */
   async function twoTimed(): Promise<void> {
@@ -241,6 +284,24 @@ describe('holding the timers', () => {
     setVisibility('visible')
     await settle()
     await expectFullRestart()
+  })
+
+  it('starts the timer of a notice raised while the document is hidden when it is visible again', async () => {
+    await mountStack()
+    setVisibility('hidden')
+    await settle()
+    notify({ tone: 'success', text: 'Deck created.' })
+    await settle()
+
+    await advance(noticeLifetimeMs * 3)
+    expect(shown()).toEqual(['Deck created.'])
+
+    setVisibility('visible')
+    await settle()
+    await advance(noticeLifetimeMs - 1)
+    expect(shown()).toEqual(['Deck created.'])
+    await advance(1)
+    expect(shown()).toEqual([])
   })
 
   it('holds every timer while a dialog is open', async () => {
@@ -344,16 +405,19 @@ describe('focus', () => {
     outside().focus()
 
     const second = dismissButton('two')
-    second.focus()
+    focusBy('keyboard', second)
     await fireEvent.click(second)
     await settle()
     // The next notice's first control is its action.
-    expect(document.activeElement).toBe(within(card('three')).getByRole('button', { name: 'Undo' }))
+    const undo = within(card('three')).getByRole('button', { name: 'Undo' })
+    expect(document.activeElement).toBe(undo)
 
+    focusBy('keyboard', dismissButton('three'))
     await fireEvent.click(dismissButton('three'))
     await settle()
     expect(document.activeElement).toBe(dismissButton('one'))
 
+    focusBy('keyboard', dismissButton('one'))
     await fireEvent.keyDown(dismissButton('one'), { key: 'Escape' })
     await settle()
     expect(stack()).toBeNull()
@@ -375,11 +439,61 @@ describe('focus', () => {
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Deck' }))
   })
 
+  it('moves focus to main when the element focus came from is gone and the view has no heading', async () => {
+    await mountStack()
+    notify({ tone: 'failure', text: 'one' })
+    await settle()
+    const origin = outside()
+    origin.focus()
+    const button = dismissButton('one')
+    button.focus()
+    origin.remove()
+    screen.getByRole('heading', { level: 1 }).remove()
+
+    await fireEvent.click(button)
+    await settle()
+    expect(document.activeElement).toBe(screen.getByRole('main'))
+  })
+
+  it('returns focus to where it came from, not to a neighbouring notice, after a dismissal by pointer', async () => {
+    await mountStack()
+    notify({ tone: 'failure', text: 'one' })
+    notify({ tone: 'success', text: 'two' })
+    notify({ tone: 'failure', text: 'three' })
+    await settle()
+    outside().focus()
+    const button = dismissButton('one')
+    // A press with a pointer focuses the button without the keyboard focus indicator.
+    focusBy('pointer', button)
+
+    await fireEvent.click(button)
+    await settle()
+    expect(shown()).toEqual(['two', 'three'])
+    expect(document.activeElement).toBe(outside())
+    // Focus left the stack, so the timed notice is not held.
+    await advance(noticeLifetimeMs)
+    expect(shown()).toEqual(['three'])
+  })
+
+  it('moves focus to the next notice when the cap removes the timed notice that holds focus', async () => {
+    await mountStack()
+    notify({ tone: 'success', text: 'one' })
+    notify({ tone: 'success', text: 'two' })
+    notify({ tone: 'success', text: 'three' })
+    await settle()
+    focusBy('keyboard', dismissButton('one'))
+
+    notify({ tone: 'success', text: 'four' })
+    await settle()
+    expect(shown()).toEqual(['two', 'three', 'four'])
+    expect(document.activeElement).toBe(dismissButton('two'))
+  })
+
   it('moves focus to the notice that replaced the one holding it', async () => {
     await mountStack()
     notify({ tone: 'success', text: 'Removed Sol Ring from the deck.', key: 'deck-undo', action: undoAction() })
     await settle()
-    within(card('Removed Sol Ring from the deck.')).getByRole('button', { name: 'Undo' }).focus()
+    focusBy('keyboard', within(card('Removed Sol Ring from the deck.')).getByRole('button', { name: 'Undo' }))
 
     notify({ tone: 'success', text: 'Restored Sol Ring to the deck.', key: 'deck-undo' })
     await settle()
@@ -477,6 +591,27 @@ describe('actions', () => {
     )
     expect(filled).toEqual([])
     expect(stack()?.querySelectorAll('.button.button-secondary')).toHaveLength(4)
+  })
+})
+
+describe('a stack taller than the viewport', () => {
+  it('scrolls to its end when a notice is added, so the newest shows', async () => {
+    await mountStack()
+    notify({ tone: 'failure', text: 'one' })
+    await settle()
+    const region = stack() as HTMLElement
+    // jsdom lays nothing out: give the region a content height.
+    Object.defineProperty(region, 'scrollHeight', { configurable: true, value: 900 })
+    region.scrollTop = 0
+
+    notify({ tone: 'failure', text: 'two' })
+    await settle()
+    expect(region.scrollTop).toBe(900)
+
+    region.scrollTop = 120
+    await fireEvent.click(dismissButton('one'))
+    await settle()
+    expect(region.scrollTop).toBe(120)
   })
 })
 
