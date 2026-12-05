@@ -334,6 +334,19 @@ Run on the build branch on 2026-12-05, with the nine feature directories still o
 - No literal in `styles.css`, `src/frontend/src/app/*.vue`, or `src/frontend/src/shared/**` fell outside the snap table, and none moved past the limits.
 - `FOUNDATIONS_SCOPE=src/features` fails for 59 of the 68 feature components (59 on literals, 8 of them also on breakpoints), as expected before groups 3 to 5. Every value it reports is one the snap table or Listed Larger Moves covers; it reports no keyword or function the allowed literals would need to gain.
 
+### Group 7
+
+Run on branch `change/formalize-ui-design/e` on 2026-12-05, cut from the build branch after group 2, with the nine feature directories still on the `pending` list:
+
+- `designSystemGuide.test.ts` was written first and failed with no guide to read. With the guide it passes (74 tests: one per token, plus the row form, the reverse direction, and the two tables). A changed value, a missing row, an extra row, an extra literal, and a missing font each fail it, and the token failures name the token.
+- `pnpm run check:docs`, `pnpm run check:openspec`, and `pnpm check:naming`: passed.
+- `pnpm --filter @grimoire/frontend exec vitest run src/app`: passed, 20 files and 1,032 tests.
+- `pnpm run frontend:check`: passed (contract, lint, boundaries, type check, 64 test files and 1,766 tests, dev proxy, build, bundle budgets).
+- `git diff --check`: clean.
+- The guide's token tables were generated from the foundations block, so each value is the block's text. Its Allowed Literals table has one row per key of `allowedLiterals` in the constant's order, with `None` for an empty list; the test reads the first cell without its code marks, in lower case, as the key.
+- Each convention the guide says the app follows was read in the code on this branch. Statements about tokens in feature components (panel padding, measure, the one entry-control look) describe the build branch once groups 3 to 5 merge; on this branch those components still hold the literals the snap table maps to those tokens.
+- Three of the design's audit findings did not hold in the code and were written as the code has them: four detail views already put the loaded item's name in the document title; the admin titles share the smaller title size; and the app already has a favicon and touch icon, so the guide lists no gap for them.
+
 ## Plan Review Evidence
 
 | Round | Reviewer | Material Findings | Changes |
