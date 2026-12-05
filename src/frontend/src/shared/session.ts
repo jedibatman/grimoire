@@ -15,6 +15,7 @@ import {
 } from '@/api'
 
 import { announce } from './announcer'
+import { clearNotices } from './notices'
 import { followNext, signInRedirect } from './returnNavigation'
 import { hasUnsavedWork } from './unsavedWork'
 
@@ -158,6 +159,9 @@ function dropUserMemory(): void {
   for (const listener of [...userStateListeners]) {
     listener()
   }
+  // No notice, and no Undo, outlives the user it was for. A message about the change itself is
+  // raised after this.
+  clearNotices()
 }
 
 /** Nothing cached survives a user change, and the antiforgery token was bound to the old user. */

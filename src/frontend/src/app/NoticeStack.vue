@@ -162,6 +162,34 @@ watch(
 
 watch([notices, hovered, focusInside, documentHidden, dialogOpen], syncTimers, { immediate: true })
 
+// A fixed stack covers the bottom of the page. Its measured extent, from its top edge to the
+// bottom of the viewport, becomes the page's bottom scroll padding, so a control focused by
+// keyboard scrolls clear of it (WCAG 2.4.11), as the shell does for the sticky header.
+const scrollPadding = 'scroll-padding-bottom'
+let sizeObserver: ResizeObserver | undefined
+
+function releaseScrollPadding(): void {
+  sizeObserver?.disconnect()
+  sizeObserver = undefined
+  document.documentElement.style.removeProperty(scrollPadding)
+}
+
+watch(
+  stack,
+  (element) => {
+    releaseScrollPadding()
+    if (element === null || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    sizeObserver = new ResizeObserver(() => {
+      const covered = Math.ceil(window.innerHeight - element.getBoundingClientRect().top)
+      document.documentElement.style.setProperty(scrollPadding, `${String(Math.max(covered, 0))}px`)
+    })
+    sizeObserver.observe(element)
+  },
+  { flush: 'post' },
+)
+
 function onVisibilityChange(): void {
   documentHidden.value = document.visibilityState === 'hidden'
 }
@@ -171,6 +199,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
   watchDialogs(false)
+  releaseScrollPadding()
   for (const id of [...timers.keys()]) {
     stopTimer(id)
   }

@@ -479,3 +479,61 @@ describe('actions', () => {
     expect(stack()?.querySelectorAll('.button.button-secondary')).toHaveLength(4)
   })
 })
+
+describe('scroll padding', () => {
+  // jsdom has no ResizeObserver and lays nothing out: stand in for both.
+  class ImmediateResizeObserver {
+    static live = 0
+    private readonly callback: () => void
+    constructor(callback: () => void) {
+      this.callback = callback
+    }
+    observe(): void {
+      ImmediateResizeObserver.live += 1
+      this.callback()
+    }
+    disconnect(): void {
+      ImmediateResizeObserver.live -= 1
+    }
+  }
+
+  beforeEach(() => {
+    ImmediateResizeObserver.live = 0
+    vi.stubGlobal('ResizeObserver', ImmediateResizeObserver)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const top = this.dataset['testid'] === 'notice-stack' ? window.innerHeight - 180.2 : 0
+      return new DOMRect(0, top, 320, 180.2)
+    })
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('pads the bottom of the page by the space the stack covers while notices show, and not after', async () => {
+    await mountStack()
+    const root = document.documentElement
+    expect(root.style.getPropertyValue('scroll-padding-bottom')).toBe('')
+
+    notify({ tone: 'failure', text: 'Sign-out did not complete. Try again.' })
+    await settle()
+    expect(root.style.getPropertyValue('scroll-padding-bottom')).toBe('181px')
+    expect(ImmediateResizeObserver.live).toBe(1)
+
+    await fireEvent.click(dismissButton('Sign-out did not complete. Try again.'))
+    await settle()
+    expect(stack()).toBeNull()
+    expect(root.style.getPropertyValue('scroll-padding-bottom')).toBe('')
+    expect(ImmediateResizeObserver.live).toBe(0)
+  })
+
+  it('removes the padding when the stack unmounts with a notice showing', async () => {
+    await mountStack()
+    notify({ tone: 'failure', text: 'Sign-out did not complete. Try again.' })
+    await settle()
+    expect(document.documentElement.style.getPropertyValue('scroll-padding-bottom')).toBe('181px')
+
+    cleanup()
+    expect(document.documentElement.style.getPropertyValue('scroll-padding-bottom')).toBe('')
+  })
+})

@@ -8,6 +8,7 @@ import { createWebHistory, type RouterHistory } from 'vue-router'
 import { forgetAntiforgeryToken } from '@/api'
 import { announce } from '@/shared/announcer'
 import { holdLinkToken, takeLinkToken } from '@/shared/linkTokenHolder'
+import { notify } from '@/shared/notices'
 import { reportPrincipalChanged } from '@/shared/session'
 
 import AppShell from './AppShell.vue'
@@ -697,6 +698,62 @@ describe('session changes from elsewhere', () => {
     expect(announcer().textContent?.trim()).toBe(couldNotConfirm)
     expect(screen.getByTestId('session-check')).toBeTruthy()
     expect(before.isConnected).toBe(false)
+  })
+})
+
+describe('action notices', () => {
+  function noticeStack() {
+    return screen.queryByRole('region', { name: 'Notices' })
+  }
+
+  it('renders the stack after main and before the footer, outside the routed view', async () => {
+    await renderApp('/')
+    await screen.findByRole('heading', { level: 1 })
+    expect(noticeStack()).toBeNull()
+
+    notify({ tone: 'failure', text: 'You do not have access to that page.' })
+
+    const stack = await screen.findByRole('region', { name: 'Notices' })
+    expect(stack.previousElementSibling).toBe(screen.getByRole('main'))
+    expect(stack.nextElementSibling).toBe(screen.getByRole('contentinfo'))
+    expect(announcer().closest('[data-testid="notice-stack"]')).toBeNull()
+    await waitFor(() => expect(announcer().textContent?.trim()).toBe('You do not have access to that page.'))
+  })
+
+  it('still shows a notice raised before a redirect on the page the redirect lands on', async () => {
+    session = { user: userA, email: 'a@example.test' }
+    const { router } = await renderApp('/')
+    const before = await screen.findByRole('heading', { level: 1 })
+
+    notify({ tone: 'failure', text: 'You do not have access to that page.' })
+    await router.replace('/catalog/mtg/cards')
+
+    await waitFor(() => expect(before.isConnected).toBe(false))
+    expect(url().pathname).toBe('/catalog/mtg/cards')
+    const stack = await screen.findByRole('region', { name: 'Notices' })
+    expect(stack.textContent).toContain('You do not have access to that page.')
+    // The redirect's own focus move is untouched: the notice took no focus.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })))
+  })
+
+  it('drops a notice raised for the user before when the signed-in user changes', async () => {
+    session = { user: userA, email: 'a@example.test' }
+    await renderApp('/users/log-in')
+    await screen.findByLabelText<HTMLInputElement>('Email')
+    notify({ tone: 'failure', text: 'A failure the user before was told about.' })
+    notify({ tone: 'success', text: 'Removed Sol Ring from the deck.', key: 'deck-undo', action: { kind: 'undo', run: () => Promise.resolve() } })
+    expect((await screen.findByRole('region', { name: 'Notices' })).textContent).toContain('Removed Sol Ring from the deck.')
+
+    session = { user: userB, email: 'b@example.test' }
+    window.dispatchEvent(new Event('focus'))
+
+    // The message about the change itself is raised after the clear.
+    await waitFor(() => expect(announcer().textContent?.trim()).toBe(
+      'The signed-in account changed in another tab. This page now shows the current account.',
+    ))
+    expect(screen.queryByText('A failure the user before was told about.')).toBeNull()
+    expect(screen.queryByText('Removed Sol Ring from the deck.')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
   })
 })
 

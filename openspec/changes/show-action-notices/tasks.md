@@ -28,7 +28,7 @@ Built on the build branch `change/show-action-notices/a`. Produces the interface
 - [x] 2.3 Add `src/frontend/src/testSetup.ts` with `afterEach(clearNotices)` and list it under `test.setupFiles` in `src/frontend/vite.config.ts`. Prove it with two ordered cases in `notices.test.ts`: the first leaves a notice showing, the second finds the list empty
 - [x] 2.4 Add `--layer-notice: 50` to the foundations block of `src/frontend/src/app/styles.css`, between `--layer-popover` and `--layer-skip`, and its row to the Layers table of `docs/design/design-system.md` in the same commit; `designSystemGuide.test.ts`, `foundations.test.ts`, and `palette.test.ts` pass with no edit to those tests
 - [ ] 2.5 Render `NoticeStack` in `src/frontend/src/app/AppShell.vue` after `main` and before the footer, outside `RouterView`. Set the page's bottom scroll padding to the stack's measured height while notices show and remove it when none does. Add to `src/frontend/src/app/session.test.ts`: a notice raised before `router.replace` is in the document after it; a notice raised before a user change is gone after it and the change's own notice shows
-- [ ] 2.6 Call `clearNotices()` from `dropUserMemory()` in `src/frontend/src/shared/session.ts`
+- [x] 2.6 Call `clearNotices()` from `dropUserMemory()` in `src/frontend/src/shared/session.ts`
 - [ ] 2.7 Evidence: `pnpm --filter @grimoire/frontend exec vitest run src/shared src/app` passes; `pnpm run frontend:check` passes, with the initial bundle size it reports recorded in the design
 
 ## 3. Convert Session, Accounts, Admin, Analytics, And Collection
