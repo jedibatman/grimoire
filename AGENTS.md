@@ -38,7 +38,7 @@ TL;DR: Grimoire is a personal trading-card collection manager: one ASP.NET Core 
 - The app creates and verifies only its own schema. `migrate` creates a table shape on a database without it, or verifies it exactly against the checked-in manifest, and never alters a shape it finds. The database guard refuses a database whose marker names another server or database, or an unmarked database whose `public` schema is not empty, and `migrate` refuses to run as a superuser. Do not use `EnsureCreated`.
 - Use Vue 3 single-file components, Composition API, Vite, strict TypeScript, Vue Router for URL state, TanStack Query for server state, and generated OpenAPI types behind an app-owned API adapter.
 - Add frontend state, form, styling, or component-system dependencies only when an approved feature demonstrates the need.
-- Follow the [design system guide](docs/design/design-system.md) for interface work. Governed style values come from the foundation tokens; add a token to the foundations block of `src/frontend/src/app/styles.css` and to the guide together.
+- Follow the [design system guide](docs/design/design-system.md) for interface work. Governed style values come from the foundation tokens or the allowed literals the guide lists; add a token to the foundations block of `src/frontend/src/app/styles.css` and to the guide together.
 - Serve the release Vue build from ASP.NET Core; map API and health routes before the SPA fallback.
 
 ## Docker and CI
