@@ -399,7 +399,7 @@ Each item is something the app does not do today.
 **Copy**
 
 - Not every label is in Title Case. Stat labels, some table headers, some buttons, and some field labels are in sentence case.
-- Operator wording is inline. Problem panels name commands, database states, and trace identifiers in their main message, with no Details disclosure.
+- Operator wording is inline. Problem panels name commands, database states, and trace identifiers in their main message, with no Details disclosure. Three action notices carry it too: the two analytics denials say "Ask an operator to grant analytics access." and the external approval says "The external identity was linked and you are now signed in."
 - Several views hold more than one filled action.
 - Retry, save, and dismiss each go by more than one label (Retry, Try Again, Check Again).
 - Buttons show an ellipsis while they work (Saving…, Checking…).
