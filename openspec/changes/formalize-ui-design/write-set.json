@@ -1,0 +1,25 @@
+{
+  "phase": "planned",
+  "owned": [
+    "src/frontend/src/app/styles.css",
+    "src/frontend/src/app/palette.test.ts",
+    "src/frontend/src/app/styleSources.ts",
+    "src/frontend/src/app/styleSources.test.ts",
+    "src/frontend/src/app/foundations.test.ts",
+    "src/frontend/src/app/designSystemGuide.test.ts",
+    "docs/design/**",
+    "docs/decisions/0007-frontend-design-system.md",
+    "docs/decisions/0008-interface-copy-conventions.md"
+  ],
+  "shared": [
+    "src/frontend/src/app/*.vue",
+    "src/frontend/src/features/**",
+    "src/frontend/src/shared/**",
+    "src/frontend/e2e/support/fixtures.ts",
+    "README.md",
+    "AGENTS.md",
+    "docs/README.md",
+    "docs/decisions/decision-index.md"
+  ],
+  "exclude": []
+}
