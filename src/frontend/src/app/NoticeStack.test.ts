@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
-import { clearNotices, linkNoticeLifetimeMs, noticeLifetimeMs, notices, notify } from '@/shared/notices'
+import { linkNoticeLifetimeMs, noticeLifetimeMs, notices, notify } from '@/shared/notices'
 
 import NoticeStack from './NoticeStack.vue'
 
@@ -90,7 +90,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
-  clearNotices()
   document.querySelectorAll('dialog').forEach((dialog) => dialog.remove())
   Reflect.deleteProperty(document, 'visibilityState')
   vi.useRealTimers()

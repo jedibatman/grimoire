@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { nextTick, watch } from 'vue'
 
-import { announce } from './announcer'
+import { announce, announcement } from './announcer'
 import {
   clearNotices,
   dismissNotice,
@@ -12,19 +13,46 @@ import {
   notify,
 } from './notices'
 
-vi.mock('./announcer', () => ({ announce: vi.fn(() => Promise.resolve()) }))
+// Every text the live region is given. The announcer empties the region and sets the text a tick
+// later, so each announce() call shows here once, a repeated message included.
+const spoken: string[] = []
+watch(
+  announcement,
+  (text) => {
+    if (text !== '') {
+      spoken.push(text)
+    }
+  },
+  { flush: 'sync' },
+)
 
-const spoken = vi.mocked(announce)
+async function settle(): Promise<void> {
+  await nextTick()
+  await nextTick()
+}
 
 function texts(): string[] {
   return notices.value.map((notice) => notice.text)
 }
 
-beforeEach(() => {
-  spoken.mockClear()
+// No reset of the notice list here: src/testSetup.ts clears it after every test in every file.
+beforeEach(async () => {
+  await announce('')
+  spoken.length = 0
 })
-afterEach(() => {
-  clearNotices()
+
+// These two cases run in order. The first leaves a notice showing; the second fails if the shared
+// setup file did not clear it.
+describe('the shared test setup', () => {
+  it('leaves a notice showing at the end of a test', () => {
+    notify({ tone: 'failure', text: 'Left showing by the test before.' })
+
+    expect(texts()).toEqual(['Left showing by the test before.'])
+  })
+
+  it('starts the next test with no notice', () => {
+    expect(notices.value).toEqual([])
+  })
 })
 
 describe('notify', () => {
@@ -37,24 +65,27 @@ describe('notify', () => {
     expect(notices.value[1]).toMatchObject({ tone: 'failure', text: 'Sign-out did not complete. Try again.' })
   })
 
-  it('speaks the text once', () => {
+  it('speaks the text once', async () => {
     notify({ tone: 'success', text: 'You are signed out.' })
+    await settle()
 
-    expect(spoken).toHaveBeenCalledTimes(1)
-    expect(spoken).toHaveBeenCalledWith('You are signed out.')
+    expect(spoken).toEqual(['You are signed out.'])
+    expect(announcement.value).toBe('You are signed out.')
   })
 
-  it('speaks the text and a sentence naming the action when there is one', () => {
+  it('speaks the text and a sentence naming the action when there is one', async () => {
     notify({
       tone: 'success',
       text: 'Card created successfully.',
       action: { kind: 'link', label: 'View Card', to: '/cards/7' },
     })
+    await settle()
     notify({ tone: 'success', text: 'Removed Sol Ring from the deck.', action: { kind: 'undo', run: () => Promise.resolve() } })
+    await settle()
 
-    expect(spoken.mock.calls).toEqual([
-      ['Card created successfully. View Card is available in Notices.'],
-      ['Removed Sol Ring from the deck. Undo is available in Notices.'],
+    expect(spoken).toEqual([
+      'Card created successfully. View Card is available in Notices.',
+      'Removed Sol Ring from the deck. Undo is available in Notices.',
     ])
     // The visible text is the message alone.
     expect(texts()).toEqual(['Card created successfully.', 'Removed Sol Ring from the deck.'])
@@ -94,15 +125,22 @@ describe('replacing a showing notice', () => {
     expect(notices.value[1]?.id).toBe(third)
   })
 
-  it('replaces a showing notice with the same tone and text when no key is given, and speaks it again', () => {
+  it('replaces a showing notice with the same tone and text when no key is given, and speaks it again', async () => {
     const first = notify({ tone: 'failure', text: 'The deck changed while saving. Try again.' })
+    await settle()
     notify({ tone: 'success', text: 'Deck updated.' })
+    await settle()
     const again = notify({ tone: 'failure', text: 'The deck changed while saving. Try again.' })
+    await settle()
 
     expect(again).not.toBe(first)
     expect(texts()).toEqual(['Deck updated.', 'The deck changed while saving. Try again.'])
     expect(notices.value[1]?.id).toBe(again)
-    expect(spoken.mock.calls.filter(([text]) => text === 'The deck changed while saving. Try again.')).toHaveLength(2)
+    expect(spoken).toEqual([
+      'The deck changed while saving. Try again.',
+      'Deck updated.',
+      'The deck changed while saving. Try again.',
+    ])
   })
 
   it('keeps a notice with the same text and another tone', () => {
@@ -148,38 +186,44 @@ describe('the cap on timed notices', () => {
 })
 
 describe('removing notices', () => {
-  it('dismissNotice removes the notice it names and speaks nothing', () => {
+  it('dismissNotice removes the notice it names and speaks nothing', async () => {
     const first = notify({ tone: 'failure', text: 'one' })
     notify({ tone: 'failure', text: 'two' })
-    spoken.mockClear()
+    await settle()
+    spoken.length = 0
 
     dismissNotice(first)
 
     expect(texts()).toEqual(['two'])
-    expect(spoken).not.toHaveBeenCalled()
+    await settle()
+    expect(spoken).toEqual([])
   })
 
-  it('dismissNoticesWithPrefix removes every notice whose key starts with the prefix and speaks nothing', () => {
+  it('dismissNoticesWithPrefix removes every notice whose key starts with the prefix and speaks nothing', async () => {
     notify({ tone: 'success', text: 'undo', key: 'deck-undo' })
     notify({ tone: 'failure', text: 'other key', key: 'deck' })
     notify({ tone: 'failure', text: 'no key' })
     notify({ tone: 'failure', text: 'longer key', key: 'deck-undo-result' })
-    spoken.mockClear()
+    await settle()
+    spoken.length = 0
 
     dismissNoticesWithPrefix('deck-undo')
 
     expect(texts()).toEqual(['other key', 'no key'])
-    expect(spoken).not.toHaveBeenCalled()
+    await settle()
+    expect(spoken).toEqual([])
   })
 
-  it('clearNotices empties the list and speaks nothing', () => {
+  it('clearNotices empties the list and speaks nothing', async () => {
     notify({ tone: 'failure', text: 'one' })
     notify({ tone: 'success', text: 'two', stays: true })
-    spoken.mockClear()
+    await settle()
+    spoken.length = 0
 
     clearNotices()
 
     expect(notices.value).toEqual([])
-    expect(spoken).not.toHaveBeenCalled()
+    await settle()
+    expect(spoken).toEqual([])
   })
 })
