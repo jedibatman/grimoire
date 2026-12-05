@@ -15,7 +15,7 @@ import {
 } from '@/api'
 
 import { announce } from './announcer'
-import { clearNotices } from './notices'
+import { clearNotices, notify, type NoticeOptions } from './notices'
 import { followNext, signInRedirect } from './returnNavigation'
 import { hasUnsavedWork } from './unsavedWork'
 
@@ -92,17 +92,30 @@ function dropsUnsavedWork(cause: ChangeCause): boolean {
   return cause === 'principal-changed' || hasUnsavedWork()
 }
 
-function changeMessage(unsaved: boolean, previous: string | null, session: AccountSession): string {
+/**
+ * The notice for a user change. Losing work is a failure. A change the reader did not ask for
+ * stays until dismissed, because it explains why the page changed; a sign-in is a plain success.
+ */
+function changeNotice(unsaved: boolean, previous: string | null, session: AccountSession): NoticeOptions {
   if (!session.authenticated) {
     // The client cannot tell a sign-out elsewhere from an expired session, so it says neither.
-    return unsaved ? "You're no longer signed in, so nothing was saved." : "You're no longer signed in."
+    return unsaved
+      ? { tone: 'failure', text: "You're no longer signed in, so nothing was saved." }
+      : { tone: 'success', text: "You're no longer signed in.", stays: true }
   }
   if (previous === null) {
-    return 'You are signed in. This page now shows your account.'
+    return { tone: 'success', text: 'You are signed in. This page now shows your account.' }
   }
   return unsaved
-    ? 'Your account changed in another tab, so nothing was saved. This page now shows the current account.'
-    : 'The signed-in account changed in another tab. This page now shows the current account.'
+    ? {
+        tone: 'failure',
+        text: 'Your account changed in another tab, so nothing was saved. This page now shows the current account.',
+      }
+    : {
+        tone: 'success',
+        text: 'The signed-in account changed in another tab. This page now shows the current account.',
+        stays: true,
+      }
 }
 
 const userStateListeners = new Set<() => void>()
@@ -207,7 +220,7 @@ export function requiresAdministrator(route: Pick<RouteLocationNormalizedGeneric
  * redirect.
  */
 export function administratorDeniedRedirect(): RouteLocationRaw {
-  void announce(administratorDeniedMessage)
+  notify({ tone: 'failure', text: administratorDeniedMessage })
   return { name: 'home', replace: true }
 }
 
@@ -223,7 +236,7 @@ function leaveAdministratorRoute(controller: SessionController): Promise<void> {
       return
     }
     await controller.router.replace({ name: 'home' })
-    void announce(administratorDeniedMessage)
+    notify({ tone: 'failure', text: administratorDeniedMessage })
   })().finally(() => {
     leavingAdministratorRoute = null
   })
@@ -244,7 +257,7 @@ export function requiresAnalytics(route: Pick<RouteLocationNormalizedGeneric, 'm
  * route: the collection, with the denial announced. No analytics request is made for them.
  */
 export function analyticsDeniedRedirect(): RouteLocationRaw {
-  void announce(analyticsDeniedMessage)
+  notify({ tone: 'failure', text: analyticsDeniedMessage })
   return { name: 'collection', replace: true }
 }
 
@@ -260,7 +273,7 @@ function leaveAnalyticsRoute(controller: SessionController): Promise<void> {
       return
     }
     await controller.router.replace({ name: 'collection' })
-    void announce(analyticsDeniedMessage)
+    notify({ tone: 'failure', text: analyticsDeniedMessage })
   })().finally(() => {
     leavingAnalyticsRoute = null
   })
@@ -280,7 +293,7 @@ async function handleUserChange(
   const route = router.currentRoute.value
   if (session.authenticated && route.name === 'check-email') {
     // A link opened in another tab signed this browser in; leave the check-email state.
-    void announce('You are signed in.')
+    notify({ tone: 'success', text: 'You are signed in.' })
     await followNext(router, route.query['returnUrl'])
     return
   }
@@ -294,7 +307,7 @@ async function handleUserChange(
     // The new user has no analytics capability: leave the dashboard rather than remount it.
     await router.replace({ name: 'collection' })
   }
-  void announce(changeMessage(unsaved, previous, session))
+  notify(changeNotice(unsaved, previous, session))
   generation.value += 1
 }
 
@@ -457,13 +470,13 @@ async function checkPrincipal(): Promise<void> {
   // good status would also clear the inline check problem.
   dropUserState(current, outcome.ok ? outcome : undefined)
   if (!outcome.ok) {
-    void announce('Grimoire could not confirm your session, so nothing was saved. Check again to retry.')
+    notify({ tone: 'failure', text: 'Grimoire could not confirm your session, so nothing was saved. Check again to retry.' })
   } else if (!outcome.data.authenticated && current.router.currentRoute.value.meta['requiresSession'] === true) {
     // Anonymous on a session-only route with no detected change means no status had succeeded,
     // so the shell shows its unavailable state; the shell takes it to sign-in.
     return
   } else {
-    void announce('Your account changed in another tab, so nothing was saved. Check the page and try again.')
+    notify({ tone: 'failure', text: 'Your account changed in another tab, so nothing was saved. Check the page and try again.' })
   }
   generation.value += 1
 }
@@ -527,11 +540,11 @@ export async function signOut(): Promise<boolean> {
   await runBeforeSignOut()
   const outcome = await signOutSession()
   if (!outcome.ok) {
-    void announce('Sign-out did not complete. Try again.')
+    notify({ tone: 'failure', text: 'Sign-out did not complete. Try again.' })
     return false
   }
   await resetSession()
-  void announce('You are signed out.')
+  notify({ tone: 'success', text: 'You are signed out.' })
   await current.router.replace({ name: 'log-in' })
   return true
 }

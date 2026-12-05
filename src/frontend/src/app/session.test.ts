@@ -1,5 +1,5 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/vue'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/vue'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -8,7 +8,7 @@ import { createWebHistory, type RouterHistory } from 'vue-router'
 import { forgetAntiforgeryToken } from '@/api'
 import { announce } from '@/shared/announcer'
 import { holdLinkToken, takeLinkToken } from '@/shared/linkTokenHolder'
-import { notify } from '@/shared/notices'
+import { notices, notify } from '@/shared/notices'
 import { reportPrincipalChanged } from '@/shared/session'
 
 import AppShell from './AppShell.vue'
@@ -119,6 +119,17 @@ function url() {
   return new URL(window.location.href)
 }
 
+/** The notice with this text shows in the Notices region, with this tone, and leaves by itself or stays. */
+async function expectNotice(text: string, tone: 'success' | 'failure', leaves: 'timed' | 'stays'): Promise<void> {
+  await waitFor(() => expect(notices.value.find((notice) => notice.text === text)).toMatchObject({ tone, timed: leaves === 'timed' }))
+  const shown = await within(await screen.findByRole('region', { name: 'Notices' })).findByText(text)
+  expect(shown.closest('[data-tone]')?.getAttribute('data-tone')).toBe(tone)
+}
+
+function noticeTexts(): string[] {
+  return notices.value.map((notice) => notice.text)
+}
+
 describe('unified access request', () => {
   it('requests a link with the safe return path and keeps it on check-email', async () => {
     serveUnsafe('post', '/app-api/account/access-requests', () => new HttpResponse(null, { status: 202 }))
@@ -195,12 +206,33 @@ describe('unified access request', () => {
         'Your account changed in another tab, so nothing was saved. This page now shows the current account.',
       ),
     )
+    await expectNotice(
+      'Your account changed in another tab, so nothing was saved. This page now shows the current account.',
+      'failure',
+      'stays',
+    )
     // The form for A is gone, not reused: a fresh view shows B, with no error or success carried over.
     expect(loaded.isConnected).toBe(false)
     expect(screen.getByLabelText<HTMLInputElement>('Email').value).toBe('b@example.test')
     expect(screen.getByRole('alert').textContent?.trim()).toBe('')
     expect(url().pathname).toBe('/users/log-in')
     expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+  })
+
+  it('says nothing was saved when the browser was signed out between form load and submit', async () => {
+    session = { user: userA, email: 'a@example.test' }
+    serveUnsafe('post', '/app-api/account/access-requests', () => problem(409, 'urn:grimoire:problem:principal-changed'))
+    await renderApp('/users/log-in')
+    await screen.findByLabelText<HTMLInputElement>('Email')
+
+    session = null
+    await fireEvent.click(screen.getByRole('button', { name: 'Email Me A Sign-In Link' }))
+
+    await waitFor(() =>
+      expect(announcer().textContent?.trim()).toBe("You're no longer signed in, so nothing was saved."),
+    )
+    await expectNotice("You're no longer signed in, so nothing was saved.", 'failure', 'stays')
+    expect(noticeTexts()).toEqual(["You're no longer signed in, so nothing was saved."])
   })
 
   it('drops an unsafe return path from the query and the request', async () => {
@@ -411,6 +443,10 @@ describe('sign-out', () => {
     expect(signOut).toMatchObject({ token: 'token-1', expectedUser: null })
     expect(queryClient.getQueryCache().findAll({ queryKey: ['catalog'] })).toHaveLength(0)
     await waitFor(() => expect(announcer().textContent?.trim()).toBe('You are signed out.'))
+    // Raised after the sign-out cleared the notices, and still showing on the sign-in page. The
+    // progress message "Signing out…" was spoken only.
+    await expectNotice('You are signed out.', 'success', 'timed')
+    expect(noticeTexts()).toEqual(['You are signed out.'])
     expect(screen.queryByRole('button', { name: 'Sign Out' })).toBeNull()
   })
 
@@ -441,6 +477,8 @@ describe('sign-out', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }))
 
     await waitFor(() => expect(announcer().textContent?.trim()).toBe('Sign-out did not complete. Try again.'))
+    await expectNotice('Sign-out did not complete. Try again.', 'failure', 'stays')
+    expect(noticeTexts()).toEqual(['Sign-out did not complete. Try again.'])
     expect(url().pathname).toBe('/catalog/mtg/cards')
   })
 })
@@ -491,6 +529,7 @@ describe('session changes from elsewhere', () => {
     await waitFor(() => expect(announcer().textContent?.trim()).toBe(
       'The signed-in account changed in another tab. This page now shows the current account.',
     ))
+    await expectNotice('The signed-in account changed in another tab. This page now shows the current account.', 'success', 'stays')
     const after = screen.getByLabelText<HTMLInputElement>('Email')
     // The remount itself: the old view's elements left the document and new ones replaced them.
     expect(before.isConnected).toBe(false)
@@ -517,7 +556,21 @@ describe('session changes from elsewhere', () => {
     await waitFor(() =>
       expect(announcer().textContent?.trim()).toBe('You are signed in. This page now shows your account.'),
     )
+    await expectNotice('You are signed in. This page now shows your account.', 'success', 'timed')
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })))
+  })
+
+  it("says the browser is no longer signed in on a page that needs no session, and keeps saying it", async () => {
+    session = { user: userA, email: 'a@example.test' }
+    await renderApp('/')
+    await screen.findByRole('button', { name: 'Sign Out' })
+
+    session = null
+    window.dispatchEvent(new Event('focus'))
+
+    await waitFor(() => expect(announcer().textContent?.trim()).toBe("You're no longer signed in."))
+    await expectNotice("You're no longer signed in.", 'success', 'stays')
+    expect(url().pathname).toBe('/')
   })
 
   it('does not act on a sign-in request that returns after the view was replaced', async () => {
@@ -567,6 +620,8 @@ describe('session changes from elsewhere', () => {
         'Grimoire could not confirm your session. This page is unchanged; check again to retry.',
       ),
     )
+    // The inline session notice is the visible message: no action notice beside it.
+    expect(noticeTexts()).toEqual([])
     expect(heading.isConnected).toBe(true)
     expect(screen.getByRole('button', { name: 'Sign Out' })).toBeTruthy()
     expect(url().pathname).toBe('/catalog/mtg/cards')
@@ -607,6 +662,8 @@ describe('session changes from elsewhere', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'MTG Catalog' })).toBeTruthy()
     expect(url().pathname).toBe('/catalog/mtg/cards')
+    await waitFor(() => expect(announcer().textContent?.trim()).toBe('You are signed in.'))
+    await expectNotice('You are signed in.', 'success', 'timed')
   })
 
   it('treats principal-changed with no visible switch as a change: remount and announce', async () => {
@@ -620,6 +677,7 @@ describe('session changes from elsewhere', () => {
     await waitFor(() => expect(announcer().textContent?.trim()).toBe(
       'Your account changed in another tab, so nothing was saved. Check the page and try again.',
     ))
+    await expectNotice('Your account changed in another tab, so nothing was saved. Check the page and try again.', 'failure', 'stays')
     expect(screen.getByLabelText('Email')).not.toBe(before)
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })))
   })
@@ -647,6 +705,7 @@ describe('session changes from elsewhere', () => {
     watcher.disconnect()
 
     expect(texts).toEqual(['Your account changed in another tab, so nothing was saved. Check the page and try again.'])
+    expect(noticeTexts()).toEqual(['Your account changed in another tab, so nothing was saved. Check the page and try again.'])
     expect(sessionCalls()).toBe(2)
   })
 
@@ -697,6 +756,9 @@ describe('session changes from elsewhere', () => {
     // Not overwritten by the inline notice's own announcement or an "account changed" message.
     expect(announcer().textContent?.trim()).toBe(couldNotConfirm)
     expect(screen.getByTestId('session-check')).toBeTruthy()
+    // The inline notice does not say that nothing was saved; the action notice does.
+    await expectNotice(couldNotConfirm, 'failure', 'stays')
+    expect(noticeTexts()).toEqual([couldNotConfirm])
     expect(before.isConnected).toBe(false)
   })
 })
@@ -754,6 +816,9 @@ describe('action notices', () => {
     expect(screen.queryByText('A failure the user before was told about.')).toBeNull()
     expect(screen.queryByText('Removed Sol Ring from the deck.')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    // The change's own notice shows, alone.
+    await expectNotice('The signed-in account changed in another tab. This page now shows the current account.', 'success', 'stays')
+    expect(noticeTexts()).toEqual(['The signed-in account changed in another tab. This page now shows the current account.'])
   })
 })
 

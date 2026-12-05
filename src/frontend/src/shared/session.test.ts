@@ -7,6 +7,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { forgetAntiforgeryToken } from '@/api'
 
+import { notices } from './notices'
 import { beforeSignOutTimeoutMs, ensureSession, installSession, onBeforeSignOut, signOut } from './session'
 
 const userId = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
@@ -75,6 +76,27 @@ describe('sign-out', () => {
     await expect(signOut()).resolves.toBe(true)
 
     expect(events).toEqual(['task started', 'task finished', 'sign-out'])
+    // The outcome is a notice; the progress message "Signing out…" is not.
+    expect(notices.value.map(({ tone, text, timed }) => ({ tone, text, timed }))).toEqual([
+      { tone: 'success', text: 'You are signed out.', timed: true },
+    ])
+  })
+
+  it('raises a failure that stays when sign-out does not complete', async () => {
+    server.use(
+      http.delete('/app-api/account/session', () =>
+        HttpResponse.json(
+          { type: 'urn:grimoire:problem:identity-unavailable', title: 'Problem', status: 503 },
+          { status: 503, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    )
+
+    await expect(signOut()).resolves.toBe(false)
+
+    expect(notices.value.map(({ tone, text, timed }) => ({ tone, text, timed }))).toEqual([
+      { tone: 'failure', text: 'Sign-out did not complete. Try again.', timed: false },
+    ])
   })
 
   it('signs out after a failed task, and after the bound when a task never settles', async () => {
