@@ -153,7 +153,34 @@ watch(
   { flush: 'post' },
 )
 
+// A card that leaves from under a still pointer sends no pointerleave, so `hovered` would hold
+// the other notices' timers until the pointer next moved. Ask the browser once a notice has gone.
+function recheckHover(): void {
+  if (hovered.value && stack.value?.matches(':hover') !== true) {
+    hovered.value = false
+  }
+}
+
+watch(
+  notices,
+  (now, before) => {
+    if (before.some((notice) => !now.some((showing) => showing.id === notice.id))) {
+      recheckHover()
+    }
+  },
+  { flush: 'post' },
+)
+
+/** Dismisses a notice whose link opens in this tab. A modified press opens it elsewhere and the page stays. */
+function onLinkClick(event: MouseEvent, id: number): void {
+  if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+    dismissNotice(id)
+  }
+}
+
 function closeWhenEmpty(): void {
+  // With motion, the card stayed under the pointer until its fade ended.
+  recheckHover()
   if (notices.value.length > 0) {
     return
   }
@@ -306,7 +333,7 @@ async function onUndo(notice: ShownNotice): Promise<void> {
             v-if="notice.action?.kind === 'link'"
             class="text-link"
             :to="linkTo(notice.action)"
-            @click="dismissNotice(notice.id)"
+            @click="onLinkClick($event, notice.id)"
           >
             {{ notice.action.label }}
           </RouterLink>

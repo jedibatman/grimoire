@@ -260,6 +260,37 @@ describe('holding the timers', () => {
     await expectFullRestart()
   })
 
+  it('stops holding the timers when a dismissal by pointer leaves nothing under the pointer', async () => {
+    await twoTimed()
+    notify({ tone: 'failure', text: 'failed' })
+    await settle()
+    const region = stack() as HTMLElement
+    await fireEvent.pointerEnter(region)
+
+    // The card under the pointer leaves and the pointer does not move, so no pointerleave
+    // arrives. jsdom never matches `:hover`, which is what a browser answers here.
+    await fireEvent.click(dismissButton('failed'))
+    await settle()
+    await advance(noticeLifetimeMs)
+    expect(shown()).toEqual([])
+  })
+
+  it('keeps holding the timers when a notice leaves and the pointer is still over another', async () => {
+    await twoTimed()
+    notify({ tone: 'failure', text: 'failed' })
+    await settle()
+    const region = stack() as HTMLElement
+    const matches = region.matches.bind(region)
+    // jsdom cannot say where the pointer is, so the answer to `:hover` is set here.
+    vi.spyOn(region, 'matches').mockImplementation((selector) => (selector === ':hover' ? true : matches(selector)))
+    await fireEvent.pointerEnter(region)
+
+    await fireEvent.click(dismissButton('failed'))
+    await settle()
+    await advance(noticeLifetimeMs * 3)
+    expect(shown()).toEqual(['first', 'second'])
+  })
+
   it('holds every timer while focus is inside the stack', async () => {
     await twoTimed()
 
@@ -600,6 +631,28 @@ describe('actions', () => {
     await settle()
     expect(shown()).toEqual([])
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/cards/7'))
+  })
+
+  it.each([
+    ['Control', { ctrlKey: true }],
+    ['Command', { metaKey: true }],
+    ['Shift', { shiftKey: true }],
+    ['Alt', { altKey: true }],
+    ['the middle button', { button: 1 }],
+  ] as const)('keeps a notice whose link is opened elsewhere with %s', async (_, modifier) => {
+    await mountStack()
+    notify({
+      tone: 'success',
+      text: 'Card created successfully.',
+      action: { kind: 'link', label: 'View Card', to: { name: 'collection-card', params: { id: '7' } } },
+    })
+    await settle()
+
+    // The page stays where it is, so the notice still has something to say.
+    await fireEvent.click(screen.getByRole('link', { name: 'View Card' }), modifier)
+    await settle()
+    expect(shown()).toEqual(['Card created successfully.'])
+    expect(router.currentRoute.value.fullPath).toBe('/')
   })
 
   it('describes Dismiss and Undo by the notice text', async () => {
