@@ -21,7 +21,7 @@ This guide is guidance. Where a rule is enforced, the [`frontend-design-system` 
 - **Surfaces.** Panels are flat: a one-pixel border in `--border`, a `--radius-lg` corner, and a surface colour. Shadow is kept for things that float: dialogs and the home and account panel take `--elevation-overlay`, and menus take `--elevation-popover`.
 - **Status colour.** Notices, warnings, and problem panels carry a stripe of `--stripe-width` on their leading edge in the accent or a status colour.
 - **Controls.** Controls are the browser's own, restyled: a `--control-border` border, a `--radius-sm` corner, and the sunken surface for entry controls. Checkboxes and radio buttons keep their native shape and are tinted from the palette: `--accent` by default, and `--text-strong` for the radios inside segmented controls.
-- **Motion.** There is one duration (`--duration-fast`) and one easing (`--ease-standard`). The app has five transitions: the skip link sliding in, and four result lists fading while they refresh. None runs for a reader who asks for reduced motion.
+- **Motion.** There is one duration (`--duration-fast`) and one easing (`--ease-standard`). The app has six transitions: the skip link sliding in, four result lists fading while they refresh, and an action notice fading in and out. None runs for a reader who asks for reduced motion.
 
 ## Foundations
 
@@ -287,7 +287,22 @@ The app has no shared component library. The global classes below live in `src/f
 - **Loading.** A status line (`role="status"`) under the page header says what is loading, and says when a refresh is checking again. A paged list that is refreshing stays on screen, dimmed.
 - **Empty.** In a list view, an empty state is a panel with an `h2` naming the state (No Cards Yet) and a sentence saying what to do next.
 - **Problem.** A problem panel is a `section` labelled by an `h2` that names the problem, with a body sentence and a next step: a retry button, a sign-in link, or a link out. It stands in for the content that could not load. When the retry button leaves with the panel, focus moves to the restored content.
-- **Notices.** `.notice`, `.notice-error`, and `.warning` are the global inline messages. A notice that is a live region stays in the accessibility tree while empty, so its text is announced when it arrives.
+- **Notices.** `.notice`, `.notice-error`, and `.warning` are the global inline messages: they sit in the view, beside what they are about. A notice that is a live region stays in the accessibility tree while empty, so its text is announced when it arrives. A message about an action that the view does not already show goes in the shell's notice stack instead ([Action Notices](#action-notices)).
+
+### Action Notices
+
+An action notice is a short message the shell shows in a stack fixed to the bottom of the window, outside the routed view, so it outlives a redirect. The stack is `src/frontend/src/app/NoticeStack.vue`; a view raises a notice with `notify()` from `src/frontend/src/shared/notices.ts`.
+
+- **When to use `notify()`.** Use it for the outcome of an action when nothing on the page the reader ends up on says it: a save or delete that leaves the view, a failure with no place of its own, a redirect the reader did not ask for. `notify()` also speaks the text once through the live region, so a view never calls both.
+- **When to use `announce()`.** Use it when the page already shows the message and only assistive technology needs telling: a status line, a panel notice that takes focus, a preview that opens, progress such as Signing out. Those messages get no notice, because the reader would see them twice.
+- **Two tones.** `success` has a stripe in the success colour and `failure` one in the danger colour. There is no neutral tone: a message that is neither belongs in the view.
+- **What stays.** A success leaves by itself after five seconds, or ten when it carries a link. A failure, a success with Undo, and a success raised with `stays` remain until dismissed or replaced. At most three timed notices show; a fourth pushes out the oldest. Timers wait while the pointer is over the stack, while focus is inside it, while the window is hidden, and while a dialog is open.
+- **Replacing.** A notice raised with a `key` replaces the one showing under that key. A notice with no key replaces one with the same tone and text, so a repeated failure shows once.
+- **One action.** A notice carries at most one action: a link to the thing it names (View Card, View In Collection) or Undo. Undo is offered only where one existing call reverses the change exactly, which today is removing a card from a deck and changing a card's copies. Undo keeps its label while it works; its answer replaces the notice.
+- **Dismiss.** Every notice has a Dismiss button, and Escape dismisses the notice that holds focus. When the notice holding keyboard focus leaves, focus moves to the next notice, then the previous one, then back to where it came from, then to the view's heading. After a pointer press it goes straight back where it came from, without scrolling the page.
+- **No filled control.** Undo and Dismiss are secondary buttons and a link is a text link, so a notice never adds a filled action to a view.
+- **Reaching it.** The stack is a region named Notices, after the page content in the tab order, so a screen reader finds it among the landmarks and Tab reaches it after the last control of the page. The spoken text of a notice with an action ends by naming it: "Undo is available in Notices." The stack itself is not a live region. While notices show, the page's bottom scroll padding grows by the stack's height, so a control focused by keyboard scrolls clear of it.
+- **Placement.** Below 48rem the stack runs across the bottom of the window; from 48rem it sits in the bottom-right corner, at most 24rem wide. It uses `--layer-notice`, above menus and the header and below the skip link.
 
 ### Tables
 
@@ -308,7 +323,7 @@ The app has no shared component library. The global classes below live in `src/f
 - **Page titles.** The document title is the route's title followed by the app name. The catalog, collection, glossary, and rules support detail views put the loaded item's name first.
 - **Preview before commit.** An import shows a preview of what it would add and saves only when the reader confirms; the server rebuilds the preview at save time and refuses a stale one. A delete asks in a confirm dialog first.
 - **Reduced motion.** A transition either sits inside `prefers-reduced-motion: no-preference` or is switched off under `prefers-reduced-motion: reduce`.
-- **Announcements.** Views announce in their own `role="status"` region or through `announce()`; a message that must outlive the view always goes through `announce()`. `announce()` is in `src/frontend/src/shared/announcer.ts` and feeds the shell's polite live region.
+- **Announcements.** There are two paths to the shell's polite live region. `announce()` in `src/frontend/src/shared/announcer.ts` speaks a message the page already shows, or that only assistive technology needs; views may also announce in their own `role="status"` region. `notify()` in `src/frontend/src/shared/notices.ts` shows a visible action notice and speaks it once through the same region. A message that must outlive the view, such as the outcome of a save that redirects, goes through `notify()` ([Action Notices](#action-notices)).
 - **Entry text size.** Entry controls never set a font size below 16 pixels, because a smaller one makes iOS zoom the page on focus. The `frontend-design-system` spec governs this.
 - **Busy controls.** A button that is working stays in place and stays focusable, so the reader's focus is not dropped to the page body.
 
@@ -367,7 +382,10 @@ Each item is something the app does not do today.
 
 **Feedback And Safety**
 
-- A collection or deck save or delete, and an access redirect, are confirmed only to assistive technology, through the hidden live region. Nothing visible says it happened.
+- Undo exists for two changes only: removing a card from a deck and changing a card's copies. Deleting a collection entry, deleting a deck, setting or removing a commander, adding a card from search, and saving an import cannot be undone.
+- Undo covers the last deck change only. A second removal or copies change replaces the first one's Undo, and any other change to the deck withdraws it.
+- A sign-in through an external provider shows no confirmation: the page reloads from the provider with nothing to say it worked. A sign-in from an emailed link does.
+- A session recheck or a retry that fails again changes nothing visible.
 - There is no unsaved-work guard on leaving a page. Edits are dropped without a question when the reader follows a link.
 - Leaving a live playtest asks for no confirmation.
 
