@@ -14,7 +14,7 @@ defineProps<{ provenance: CatalogRulesSupportProvenance }>()
 
 <style scoped>
 .provenance {
-  margin: 0.5rem 0 0;
+  margin: var(--space-sm) 0 0;
   color: var(--muted);
   overflow-wrap: anywhere;
 }

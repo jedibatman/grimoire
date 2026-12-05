@@ -259,12 +259,12 @@ const visibleTypes = computed(() => {
 .filters-dialog {
   width: min(100% - 2rem, 56rem);
   max-height: min(100% - 2rem, 48rem);
-  padding: clamp(1rem, 4vw, 1.75rem);
+  padding: var(--pad-overlay);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   color: var(--text);
   background: var(--surface);
-  box-shadow: 0 1.25rem 3.5rem var(--shadow);
+  box-shadow: var(--elevation-overlay);
 }
 
 .filters-dialog::backdrop {
@@ -276,30 +276,30 @@ const visibleTypes = computed(() => {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--space-md);
 }
 
 .filters-hint {
-  margin: 0.4rem 0 0;
+  margin: var(--space-xs) 0 0;
   color: var(--muted);
-  font-size: 0.9rem;
-  line-height: 1.5;
+  font-size: var(--type-sm);
+  line-height: var(--leading-snug);
 }
 
 .filters-options-state {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  margin-top: 1rem;
+  gap: var(--space-md);
+  margin-top: var(--space-lg);
   color: var(--muted);
 }
 
 .filters-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1.5rem;
-  margin-top: 1.25rem;
+  gap: var(--space-xxl);
+  margin-top: var(--space-xl);
 }
 
 .filter-group {
@@ -314,27 +314,27 @@ const visibleTypes = computed(() => {
   margin: 0;
   padding: 0;
   color: var(--text-strong);
-  font-size: 1.05rem;
-  font-weight: 700;
+  font-size: var(--type-md);
+  font-weight: var(--weight-strong);
 }
 
 .filter-search-label {
   display: block;
-  margin-top: 0.75rem;
-  font-weight: 650;
+  margin-top: var(--space-md);
+  font-weight: var(--weight-label);
 }
 
 .filter-group input[type="search"] {
   width: 100%;
-  margin-top: 0.4rem;
+  margin-top: var(--space-xs);
 }
 
 .filter-checks {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
-  gap: 0.25rem 1rem;
+  gap: var(--space-xxs) var(--space-lg);
   max-height: 16rem;
-  margin: 0.75rem 0 0;
+  margin: var(--space-md) 0 0;
   padding: 0;
   overflow-y: auto;
   list-style: none;
@@ -343,8 +343,8 @@ const visibleTypes = computed(() => {
 .filter-checks label {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  min-height: 2.75rem;
+  gap: var(--space-sm);
+  min-height: var(--control-height);
   overflow-wrap: anywhere;
 }
 
@@ -357,21 +357,21 @@ const visibleTypes = computed(() => {
 
 .filter-code {
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--type-xs);
 }
 
 .filter-toggles {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
 }
 
 .filter-toggle {
-  min-height: 2.75rem;
-  padding: 0.5rem 0.9rem;
+  min-height: var(--control-height);
+  padding: var(--space-sm) var(--space-lg);
   border: 1px solid var(--control-border);
-  border-radius: 0.45rem;
+  border-radius: var(--radius-sm);
   color: var(--text);
   background: var(--surface-raised);
   font: inherit;
@@ -382,10 +382,10 @@ const visibleTypes = computed(() => {
   border-color: var(--accent);
   color: var(--on-accent);
   background: var(--accent);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
-@media (min-width: 48rem) {
+@media (width >= 48rem) {
   .filters-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

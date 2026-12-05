@@ -594,14 +594,14 @@ function retry(): void {
 
 <style scoped>
 .back-link {
-  margin: 0 0 1rem;
+  margin: 0 0 var(--space-lg);
 }
 
 .detail-title-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem 1rem;
+  gap: var(--space-md) var(--space-lg);
 }
 
 .detail-title-row .catalog-title {
@@ -612,8 +612,8 @@ function retry(): void {
 .detail-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1.5rem;
-  margin-top: 1.5rem;
+  gap: var(--space-xxl);
+  margin-top: var(--space-xxl);
 }
 
 .featured-panel,
@@ -622,9 +622,9 @@ function retry(): void {
 .prints-panel,
 .release-pending {
   min-width: 0;
-  padding: clamp(1rem, 3vw, 1.5rem);
+  padding: var(--pad-panel);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
@@ -634,7 +634,7 @@ function retry(): void {
   max-width: 22rem;
   padding: 0;
   border: 0;
-  border-radius: 0.9rem;
+  border-radius: var(--radius-card);
   background: transparent;
   cursor: zoom-in;
 }
@@ -643,7 +643,7 @@ function retry(): void {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 0.9rem;
+  border-radius: var(--radius-card);
 }
 
 .no-image {
@@ -653,15 +653,15 @@ function retry(): void {
   aspect-ratio: 488 / 680;
   place-items: center;
   border: 1px dashed var(--control-border);
-  border-radius: 0.9rem;
+  border-radius: var(--radius-card);
   color: var(--muted);
 }
 
 .featured-facts {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  margin-top: 1rem;
+  gap: var(--space-md);
+  margin-top: var(--space-lg);
 }
 
 .featured-facts p {
@@ -671,19 +671,19 @@ function retry(): void {
 
 .featured-set {
   color: var(--text-strong);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .featured-meta {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--type-sm);
 }
 
 .face-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 1rem;
+  gap: var(--space-sm) var(--space-lg);
 }
 
 .face-heading h2 {
@@ -691,49 +691,49 @@ function retry(): void {
 }
 
 .printed-as {
-  margin: 0.5rem 0 0;
+  margin: var(--space-sm) 0 0;
   color: var(--muted);
   font-style: italic;
 }
 
 .type-line {
-  margin: 0.75rem 0 0;
-  font-weight: 650;
+  margin: var(--space-md) 0 0;
+  font-weight: var(--weight-label);
 }
 
 .details-panel section {
-  margin-top: 1.25rem;
+  margin-top: var(--space-xl);
 }
 
 .details-panel h3 {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-sm);
 }
 
 .keyword-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: var(--space-xs);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .keyword-list li {
-  padding: 0.2rem 0.55rem;
+  padding: var(--space-xxs) var(--space-sm);
   border: 1px solid var(--control-border);
-  border-radius: 0.35rem;
+  border-radius: var(--radius-xs);
 }
 
 .price-list {
   display: grid;
-  gap: 0.35rem;
+  gap: var(--space-xs);
   margin: 0;
 }
 
 .price-list div {
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--space-lg);
 }
 
 .price-list dt {
@@ -742,19 +742,19 @@ function retry(): void {
 
 .price-list dd {
   margin: 0;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .release-badge {
   display: inline-block;
-  margin: 1.25rem 0 0;
-  padding: 0.3rem 0.7rem;
+  margin: var(--space-xl) 0 0;
+  padding: var(--space-xxs) var(--space-md);
   border: 1px solid var(--control-border);
-  border-radius: 0.35rem;
+  border-radius: var(--radius-xs);
   color: var(--text-strong);
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  font-size: var(--type-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-eyebrow);
   text-transform: uppercase;
 }
 
@@ -771,31 +771,31 @@ function retry(): void {
 }
 
 .variation-note {
-  margin: 0.75rem 0 0;
+  margin: var(--space-md) 0 0;
   color: var(--muted);
 }
 
 .legality-table {
   width: 100%;
-  margin-top: 0.75rem;
+  margin-top: var(--space-md);
   border-collapse: collapse;
 }
 
 .legality-table th,
 .legality-table td {
-  padding: 0.4rem 0.5rem;
+  padding: var(--space-xs) var(--space-sm);
   border-bottom: 1px solid var(--border);
   text-align: start;
 }
 
 .legality-table th {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .legality-table td {
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-caps);
   text-align: end;
   text-transform: uppercase;
 }
@@ -818,60 +818,60 @@ function retry(): void {
 
 .prints-panel,
 .release-pending {
-  margin-top: 1.5rem;
+  margin-top: var(--space-xxl);
 }
 
 .print-families {
   display: grid;
-  gap: 0.5rem;
-  margin: 1rem 0 0;
+  gap: var(--space-sm);
+  margin: var(--space-lg) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .print-variations {
   display: grid;
-  gap: 0.4rem;
-  margin: 0.4rem 0 0 1.25rem;
-  padding: 0 0 0 0.75rem;
+  gap: var(--space-xs);
+  margin: var(--space-xs) 0 0 var(--space-xl);
+  padding: 0 0 0 var(--space-md);
   border-left: 2px solid var(--border);
   list-style: none;
 }
 
 .special-prints {
-  margin-top: 1.25rem;
+  margin-top: var(--space-xl);
 }
 
 .special-prints summary {
-  min-height: 2.75rem;
-  padding-block: 0.6rem;
-  font-weight: 700;
+  min-height: var(--control-height);
+  padding-block: var(--space-sm);
+  font-weight: var(--weight-strong);
   cursor: pointer;
 }
 
 .release-pending p {
   color: var(--muted);
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .legality-pending {
-  margin: 0.75rem 0 0;
-  line-height: 1.55;
+  margin: var(--space-md) 0 0;
+  line-height: var(--leading-body);
 }
 
 .legality-as-of {
-  margin: 0.75rem 0 0;
+  margin: var(--space-md) 0 0;
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--type-sm);
 }
 
-@media (min-width: 60rem) {
+@media (width >= 60rem) {
   .detail-layout {
     grid-template-columns: minmax(0, 20rem) minmax(0, 1fr) minmax(0, 18rem);
   }
 }
 
-@media (min-width: 40rem) and (max-width: 59.99rem) {
+@media (width >= 40rem) and (width < 60rem) {
   .detail-layout {
     grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
   }

@@ -125,17 +125,17 @@ const copy = computed<ProblemCopy>(() => {
 
 <style scoped>
 .collection-problem {
-  margin-top: 1.5rem;
-  padding: clamp(1.25rem, 4vw, 2rem);
+  margin-top: var(--space-xxl);
+  padding: var(--pad-overlay);
   border: 1px solid var(--border);
-  border-left: 0.3rem solid var(--accent);
-  border-radius: var(--radius);
+  border-left: var(--stripe-width) solid var(--accent);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
 .collection-problem p {
   color: var(--muted);
-  line-height: 1.55;
+  line-height: var(--leading-body);
   overflow-wrap: anywhere;
 }
 
@@ -143,6 +143,6 @@ const copy = computed<ProblemCopy>(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 1rem;
+  gap: var(--space-lg);
 }
 </style>

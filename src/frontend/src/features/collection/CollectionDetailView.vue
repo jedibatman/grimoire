@@ -203,20 +203,20 @@ useFocusRecovery(() => [problem.value, card.value], pageRoot, title)
 
 <style scoped>
 .collection-header h1 {
-  margin-top: 1rem;
+  margin-top: var(--space-lg);
   overflow-wrap: anywhere;
 }
 
 .collection-status {
-  margin: 1rem 0 0;
+  margin: var(--space-lg) 0 0;
   color: var(--muted);
 }
 
 .detail-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 1.5rem;
+  gap: var(--space-md);
+  margin-top: var(--space-xxl);
 }
 
 .detail-actions .button {
@@ -232,30 +232,30 @@ useFocusRecovery(() => [problem.value, card.value], pageRoot, title)
   /* A width, not a max-width: a definite max-width sizes the auto-fit columns for 48rem even when
      the list is measured for its narrowest width, which widened the whole page on a phone. */
   width: min(100%, 48rem);
-  margin: 1.5rem 0 0;
+  margin: var(--space-xxl) 0 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--border);
 }
 
 .detail-list div {
   min-width: 0;
-  padding: 1rem;
+  padding: var(--space-lg);
   background: var(--surface);
 }
 
 .detail-list dt {
   color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .detail-list dd {
-  margin: 0.35rem 0 0;
+  margin: var(--space-xs) 0 0;
   color: var(--text-strong);
-  font-weight: 650;
+  font-weight: var(--weight-label);
   overflow-wrap: anywhere;
 }
 </style>

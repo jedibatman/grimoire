@@ -452,7 +452,7 @@ useFocusRecovery(() => [problem.value, ready.value], pageRoot, heading)
 }
 
 .deck-status {
-  margin: 1rem 0 0;
+  margin: var(--space-lg) 0 0;
   color: var(--muted);
 }
 
@@ -465,19 +465,7 @@ useFocusRecovery(() => [problem.value, ready.value], pageRoot, heading)
 }
 
 .deck-form {
-  max-width: 46rem;
-}
-
-.deck-form input[type="text"],
-.deck-form textarea {
-  max-width: 100%;
-  min-height: 2.75rem;
-  padding: 0.6rem 0.8rem;
-  border: 1px solid var(--control-border);
-  border-radius: 0.45rem;
-  color: var(--text-strong);
-  background: var(--surface-sunken);
-  font: inherit;
+  max-width: var(--width-form);
 }
 
 .deck-form textarea {
@@ -485,25 +473,21 @@ useFocusRecovery(() => [problem.value, ready.value], pageRoot, heading)
 }
 
 .deck-form textarea[name="importText"] {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-
-.deck-form [aria-invalid="true"] {
-  border-color: var(--danger);
+  font-family: var(--font-mono);
 }
 
 .error-summary {
-  margin-top: 1.5rem;
-  padding: 1rem 1.25rem;
+  margin-top: var(--space-xxl);
+  padding: var(--space-lg) var(--space-xl);
   border: 1px solid var(--border);
-  border-left: 0.3rem solid var(--danger);
-  border-radius: var(--radius);
+  border-left: var(--stripe-width) solid var(--danger);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
 .error-summary h2 {
   font-family: inherit;
-  font-size: 1.1rem;
+  font-size: var(--type-md);
 }
 
 .form-actions .button {

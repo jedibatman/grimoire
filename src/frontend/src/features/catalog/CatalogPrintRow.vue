@@ -66,10 +66,10 @@ const label = computed(() =>
   display: flex;
   min-height: 3.25rem;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.55rem 0.8rem;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--border);
-  border-radius: 0.55rem;
+  border-radius: var(--radius-md);
   color: var(--text);
   background: var(--surface);
   text-decoration: none;
@@ -93,27 +93,27 @@ const label = computed(() =>
   min-width: 0;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.25rem 0.6rem;
+  gap: var(--space-xxs) var(--space-sm);
 }
 
 .print-row-title {
-  font-weight: 650;
+  font-weight: var(--weight-label);
   overflow-wrap: anywhere;
 }
 
 .print-row-code {
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--type-xs);
 }
 
 .print-row-tag {
-  padding: 0.05rem 0.4rem;
+  padding: var(--space-hair) var(--space-xs);
   border: 1px solid var(--control-border);
-  border-radius: 0.35rem;
+  border-radius: var(--radius-xs);
   color: var(--muted);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 </style>

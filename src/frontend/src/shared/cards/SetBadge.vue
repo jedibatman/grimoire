@@ -51,11 +51,11 @@ const icon = computed(() => safeHttpsUrl(props.iconSvgUri))
   justify-content: center;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-sm);
   color: var(--set-badge-text);
   background: var(--set-badge-bg);
-  font-size: 0.55rem;
-  font-weight: 700;
+  font-size: var(--type-micro);
+  font-weight: var(--weight-strong);
 }
 
 .set-badge[data-size="lg"] {

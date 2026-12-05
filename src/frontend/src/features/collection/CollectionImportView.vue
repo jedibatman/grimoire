@@ -570,7 +570,7 @@ function checkAgain(): void {
 }
 
 .collection-status {
-  margin: 1rem 0 0;
+  margin: var(--space-lg) 0 0;
   color: var(--muted);
 }
 
@@ -583,17 +583,17 @@ function checkAgain(): void {
 }
 
 .import-file {
-  max-width: 46rem;
-  margin-top: 1.5rem;
+  max-width: var(--width-form);
+  margin-top: var(--space-xxl);
 }
 
 .import-result {
   min-width: 0;
-  margin-top: 1.25rem;
-  padding: 1rem 1.25rem;
+  margin-top: var(--space-xl);
+  padding: var(--space-lg) var(--space-xl);
   border: 1px solid var(--border);
-  border-left: 0.3rem solid var(--success);
-  border-radius: var(--radius);
+  border-left: var(--stripe-width) solid var(--success);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
@@ -606,38 +606,38 @@ function checkAgain(): void {
 .import-result h3 {
   margin: 0;
   font-family: inherit;
-  font-size: 1.1rem;
+  font-size: var(--type-md);
 }
 
 .import-result h3 {
-  margin-top: 1rem;
-  font-size: 1rem;
+  margin-top: var(--space-lg);
+  font-size: var(--type-base);
 }
 
 .import-unsaved {
-  margin: 0.5rem 0 0;
+  margin: var(--space-sm) 0 0;
   color: var(--text-strong);
-  font-weight: 650;
+  font-weight: var(--weight-label);
 }
 
 .import-totals {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-  gap: 0.75rem;
-  margin: 1rem 0 0;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0 0;
 }
 
 .import-totals dt {
   color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .import-totals dd {
-  margin: 0.2rem 0 0;
-  font-size: 1.2rem;
-  font-weight: 650;
+  margin: var(--space-xxs) 0 0;
+  font-size: var(--type-lg);
+  font-weight: var(--weight-label);
 }
 
 .collection-header h1 {
@@ -645,22 +645,22 @@ function checkAgain(): void {
 }
 
 .import-file-name {
-  margin: 0.25rem 0 0;
+  margin: var(--space-xxs) 0 0;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
 
 .import-issues-scroll {
   max-height: 20rem;
-  margin-top: 0.5rem;
+  margin-top: var(--space-sm);
   overflow-y: auto;
 }
 
 .import-issues {
   display: grid;
-  gap: 0.4rem;
-  margin: 0.5rem 0 0;
-  padding-inline-start: 1.25rem;
+  gap: var(--space-xs);
+  margin: var(--space-sm) 0 0;
+  padding-inline-start: var(--space-xl);
 }
 
 .import-issue {
@@ -677,13 +677,13 @@ function checkAgain(): void {
 
 .import-issue-detail {
   display: block;
-  margin-top: 0.2rem;
+  margin-top: var(--space-xxs);
   color: var(--muted);
 }
 
 .import-rows-scroll {
   max-width: 100%;
-  margin-top: 1rem;
+  margin-top: var(--space-lg);
   overflow-x: auto;
 }
 
@@ -693,21 +693,21 @@ function checkAgain(): void {
 }
 
 .import-rows caption {
-  margin-bottom: 0.4rem;
-  font-weight: 650;
+  margin-bottom: var(--space-xs);
+  font-weight: var(--weight-label);
   text-align: start;
 }
 
 .import-rows th,
 .import-rows td {
-  padding: 0.4rem 0.6rem;
+  padding: var(--space-xs) var(--space-sm);
   border-bottom: 1px solid var(--border);
   text-align: start;
   vertical-align: top;
 }
 
 .import-rows tbody th {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .import-rows tr.is-skipped {
@@ -715,19 +715,19 @@ function checkAgain(): void {
 }
 
 .row-issues {
-  margin: 0.25rem 0 0;
-  padding-left: 1rem;
-  font-size: 0.85rem;
+  margin: var(--space-xxs) 0 0;
+  padding-left: var(--space-lg);
+  font-size: var(--type-sm);
 }
 
 .import-pages {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 1rem;
+  gap: var(--space-md);
+  margin-top: var(--space-lg);
 }
 
 .import-back {
-  margin-top: 1.5rem;
+  margin-top: var(--space-xxl);
 }
 </style>

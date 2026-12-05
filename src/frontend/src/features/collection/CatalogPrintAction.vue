@@ -334,8 +334,8 @@ async function save(mode: SaveMode): Promise<void> {
 <style scoped>
 .print-action {
   display: grid;
-  gap: 0.5rem;
-  margin-top: 1rem;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
 }
 
 .print-action > .button {
@@ -347,19 +347,19 @@ async function save(mode: SaveMode): Promise<void> {
 
 .print-action > .field-hint {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: var(--type-sm);
 }
 
 .add-print-dialog {
   width: min(44rem, calc(100vw - 2rem));
   max-height: calc(100vh - 2rem);
-  padding: clamp(1.25rem, 4vw, 2rem);
+  padding: var(--pad-overlay);
   overflow: auto;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   color: var(--text);
   background: var(--surface-raised);
-  box-shadow: 0 1.25rem 3.5rem var(--shadow);
+  box-shadow: var(--elevation-overlay);
 }
 
 .add-print-dialog::backdrop {
@@ -371,11 +371,11 @@ async function save(mode: SaveMode): Promise<void> {
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--space-lg);
 }
 
 .add-print-header h2 {
-  margin: 0.25rem 0;
+  margin: var(--space-xxs) 0;
   overflow-wrap: anywhere;
 }
 

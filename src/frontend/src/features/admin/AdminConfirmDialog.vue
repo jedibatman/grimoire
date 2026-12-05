@@ -107,12 +107,12 @@ defineExpose({ ask })
 <style scoped>
 .confirm-dialog {
   width: min(32rem, calc(100vw - 2rem));
-  padding: clamp(1.25rem, 4vw, 2rem);
+  padding: var(--pad-overlay);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   color: var(--text);
   background: var(--surface-raised);
-  box-shadow: 0 1.25rem 3.5rem var(--shadow);
+  box-shadow: var(--elevation-overlay);
 }
 
 .confirm-dialog::backdrop {
@@ -121,13 +121,13 @@ defineExpose({ ask })
 
 .confirm-dialog p {
   color: var(--text-strong);
-  line-height: 1.55;
+  line-height: var(--leading-body);
   overflow-wrap: anywhere;
 }
 
 .confirm-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: var(--space-md);
 }
 </style>

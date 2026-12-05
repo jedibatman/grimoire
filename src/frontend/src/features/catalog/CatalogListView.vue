@@ -614,18 +614,18 @@ const catalogNotReady = computed(() => problem.value?.kind === 'unavailable')
 <style scoped>
 .search-form {
   display: grid;
-  gap: 0.5rem;
-  margin-top: 2rem;
+  gap: var(--space-sm);
+  margin-top: var(--space-section);
 }
 
 .search-form label {
-  font-weight: 650;
+  font-weight: var(--weight-label);
 }
 
 .search-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: var(--space-md);
 }
 
 .search-row input {
@@ -637,30 +637,30 @@ const catalogNotReady = computed(() => problem.value?.kind === 'unavailable')
   display: inline-grid;
   min-width: 1.4rem;
   height: 1.4rem;
-  margin-inline-start: 0.25rem;
-  padding-inline: 0.3rem;
+  margin-inline-start: var(--space-xxs);
+  padding-inline: var(--space-xxs);
   place-items: center;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--on-accent);
   background: var(--accent);
-  font-size: 0.8rem;
+  font-size: var(--type-xs);
 }
 
 .filter-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 1rem;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
 }
 
 .filter-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  min-height: 2.75rem;
-  padding: 0.4rem 0.8rem;
+  gap: var(--space-sm);
+  min-height: var(--control-height);
+  padding: var(--space-xs) var(--space-md);
   border: 1px solid var(--control-border);
-  border-radius: 0.45rem;
+  border-radius: var(--radius-sm);
   color: var(--text);
   background: var(--surface);
   text-decoration: none;
@@ -669,20 +669,20 @@ const catalogNotReady = computed(() => problem.value?.kind === 'unavailable')
 
 .filter-chip-clear {
   color: var(--link);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   text-decoration: underline;
 }
 
 .results-region {
-  margin-top: 1.5rem;
+  margin-top: var(--space-xxl);
 }
 
 .results-region:focus-visible {
-  outline-offset: 0.5rem;
+  outline-offset: var(--focus-offset-region);
 }
 
 .results-header {
-  margin: 1.5rem 0 1rem;
+  margin: var(--space-xxl) 0 var(--space-lg);
 }
 
 .results-title {
@@ -690,18 +690,18 @@ const catalogNotReady = computed(() => problem.value?.kind === 'unavailable')
 }
 
 .results-context {
-  margin: 0.4rem 0 0;
+  margin: var(--space-xs) 0 0;
   color: var(--muted);
 }
 
 .card-results {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
-  gap: 1rem;
+  gap: var(--space-lg);
   margin: 0;
   padding: 0;
   list-style: none;
-  transition: opacity 150ms ease-out;
+  transition: opacity var(--duration-fast) var(--ease-standard);
 }
 
 .card-results.is-refreshing {
@@ -713,10 +713,10 @@ const catalogNotReady = computed(() => problem.value?.kind === 'unavailable')
   display: grid;
   min-width: 0;
   align-content: start;
-  gap: 0.6rem;
-  padding: 0.75rem;
+  gap: var(--space-sm);
+  padding: var(--space-md);
   border: 1px solid var(--border);
-  border-radius: 0.65rem;
+  border-radius: var(--radius-md);
   background: var(--surface);
 }
 
@@ -732,7 +732,7 @@ const catalogNotReady = computed(() => problem.value?.kind === 'unavailable')
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-sm);
 }
 
 .no-image {
@@ -741,7 +741,7 @@ const catalogNotReady = computed(() => problem.value?.kind === 'unavailable')
   aspect-ratio: 488 / 680;
   place-items: center;
   border: 1px dashed var(--control-border);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-sm);
   color: var(--muted);
 }
 
@@ -751,19 +751,19 @@ const catalogNotReady = computed(() => problem.value?.kind === 'unavailable')
   left: 0.5rem;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  gap: var(--space-xs);
   margin: 0;
 }
 
 .badge {
-  padding: 0.15rem 0.45rem;
+  padding: var(--space-hair) var(--space-sm);
   border: 1px solid var(--control-border);
-  border-radius: 0.35rem;
+  border-radius: var(--radius-xs);
   color: var(--text-strong);
   background: var(--surface-raised);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
@@ -774,8 +774,8 @@ const catalogNotReady = computed(() => problem.value?.kind === 'unavailable')
 .result-name {
   margin: 0;
   font-family: inherit;
-  font-size: 1rem;
-  font-weight: 700;
+  font-size: var(--type-base);
+  font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 
@@ -789,24 +789,24 @@ const catalogNotReady = computed(() => problem.value?.kind === 'unavailable')
 .result-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
+  gap: var(--space-sm);
   margin: 0;
 }
 
 .result-stats dt {
   color: var(--muted);
-  font-size: 0.72rem;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .result-stats dd {
-  margin: 0.2rem 0 0;
-  font-size: 0.9rem;
+  margin: var(--space-xxs) 0 0;
+  font-size: var(--type-sm);
 }
 
 .empty-panel {
-  margin-top: 1.5rem;
+  margin-top: var(--space-xxl);
 }
 
 .empty-panel p {
@@ -814,17 +814,17 @@ const catalogNotReady = computed(() => problem.value?.kind === 'unavailable')
 }
 
 .problem-panel {
-  margin-top: 1.5rem;
-  padding: clamp(1.25rem, 4vw, 2rem);
+  margin-top: var(--space-xxl);
+  padding: var(--pad-overlay);
   border: 1px solid var(--border);
-  border-left: 0.3rem solid var(--accent);
-  border-radius: var(--radius);
+  border-left: var(--stripe-width) solid var(--accent);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
 .problem-panel p {
   color: var(--muted);
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .pagination {
@@ -832,13 +832,13 @@ const catalogNotReady = computed(() => problem.value?.kind === 'unavailable')
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  margin-top: 1.5rem;
+  gap: var(--space-lg);
+  margin-top: var(--space-xxl);
 }
 
 .pagination a {
   display: inline-flex;
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   align-items: center;
 }
 

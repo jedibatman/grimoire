@@ -61,6 +61,7 @@ Each kind of information has one owner:
 | Implemented architecture and local topology | [Architecture Overview](docs/architecture.md) |
 | Local development and validation | [Development](docs/development/development.md) |
 | Health, diagnostics, operator tasks, reset, recovery | [Operations](docs/operations/operations.md) |
+| Interface design conventions and the documented foundation tokens | [Design System](docs/design/design-system.md) |
 | Accepted costly rationale | [Decision records](docs/decisions/decision-index.md) |
 | Contributor and agent working rules | [AGENTS.md](AGENTS.md) |
 | Third-party data sources and trademarks | [Data And Trademarks](#data-and-trademarks) |

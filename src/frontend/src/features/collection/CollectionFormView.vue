@@ -350,7 +350,7 @@ useFocusRecovery(() => [problem.value, ready.value], pageRoot, heading)
 }
 
 .collection-status {
-  margin: 1rem 0 0;
+  margin: var(--space-lg) 0 0;
   color: var(--muted);
 }
 
@@ -363,17 +363,17 @@ useFocusRecovery(() => [problem.value, ready.value], pageRoot, heading)
 }
 
 .entry-context {
-  max-width: 46rem;
-  margin-top: 1.5rem;
-  padding: 1rem 1.25rem;
+  max-width: var(--width-form);
+  margin-top: var(--space-xxl);
+  padding: var(--space-lg) var(--space-xl);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
 .entry-context h2 {
-  margin: 0.25rem 0 0;
-  font-size: 1.15rem;
+  margin: var(--space-xxs) 0 0;
+  font-size: var(--type-md);
 }
 
 .entry-context p:last-child {

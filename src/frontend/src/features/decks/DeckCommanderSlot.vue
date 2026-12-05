@@ -165,18 +165,18 @@ useFocusRecovery(() => context.workspace.value, slot, fallbackFocus)
 
 <style scoped>
 .commander-slot {
-  margin-top: 2rem;
-  padding: clamp(1rem, 3vw, 1.5rem);
+  margin-top: var(--space-section);
+  padding: var(--pad-panel);
   border: 1px solid var(--border);
-  border-left: 0.3rem solid var(--accent);
-  border-radius: var(--radius);
+  border-left: var(--stripe-width) solid var(--accent);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
 .commander-list {
   display: grid;
-  gap: 0.75rem;
-  margin: 1rem 0 0;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -186,7 +186,7 @@ useFocusRecovery(() => context.workspace.value, slot, fallbackFocus)
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--space-md);
 }
 
 .commander-body {
@@ -197,14 +197,14 @@ useFocusRecovery(() => context.workspace.value, slot, fallbackFocus)
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--space-xs);
   margin: 0;
   color: var(--text-strong);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 
 .commander-body .field-hint {
-  margin-top: 0.25rem;
+  margin-top: var(--space-xxs);
 }
 </style>

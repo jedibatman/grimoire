@@ -247,32 +247,32 @@ const canStart = computed(() => report.value?.ready === true && props.selection.
 
 <style scoped>
 .playtest-setup {
-  margin-top: 1.5rem;
+  margin-top: var(--space-xxl);
 }
 
 .setup-intro {
   max-width: 62ch;
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .opponent-picker {
-  margin: 1.5rem 0 0;
-  padding: 1rem;
+  margin: var(--space-xxl) 0 0;
+  padding: var(--space-lg);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   min-width: 0;
 }
 
 .opponent-picker legend {
-  padding: 0 0.35rem;
-  font-weight: 700;
+  padding: 0 var(--space-xs);
+  font-weight: var(--weight-strong);
 }
 
 .opponent-list,
 .seat-list {
   display: grid;
-  gap: 0.5rem;
-  margin: 0.75rem 0 0;
+  gap: var(--space-sm);
+  margin: var(--space-md) 0 0;
   padding: 0;
 }
 
@@ -281,14 +281,14 @@ const canStart = computed(() => report.value?.ready === true && props.selection.
 }
 
 .seat-list {
-  padding-inline-start: 1.25rem;
+  padding-inline-start: var(--space-xl);
 }
 
 .opponent-choice {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  min-height: 2.75rem;
+  gap: var(--space-sm);
+  min-height: var(--control-height);
   overflow-wrap: anywhere;
 }
 
@@ -301,7 +301,7 @@ const canStart = computed(() => report.value?.ready === true && props.selection.
 .setup-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 1.25rem;
+  gap: var(--space-md);
+  margin-top: var(--space-xl);
 }
 </style>

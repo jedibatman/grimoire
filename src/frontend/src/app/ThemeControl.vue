@@ -35,27 +35,27 @@ const labels: Readonly<Record<ThemePreference, string>> = {
 .theme-control {
   display: inline-flex;
   margin: 0;
-  padding: 0.2rem;
+  padding: var(--space-xxs);
   border: 1px solid var(--control-border);
-  border-radius: 0.55rem;
-  gap: 0.2rem;
+  border-radius: var(--radius-md);
+  gap: var(--space-xxs);
 }
 
 .theme-option {
   display: inline-flex;
   min-height: 2.5rem;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.25rem 0.55rem;
-  border-radius: 0.4rem;
-  font-size: 0.9rem;
+  gap: var(--space-xs);
+  padding: var(--space-xxs) var(--space-sm);
+  border-radius: var(--radius-sm);
+  font-size: var(--type-sm);
   cursor: pointer;
 }
 
 .theme-option:has(input:checked) {
   color: var(--on-accent);
   background: var(--accent);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .theme-option input {
@@ -69,8 +69,8 @@ const labels: Readonly<Record<ThemePreference, string>> = {
  * outside its own edge, where it sits on the header background like every other control's ring.
  */
 .theme-option:has(input:focus-visible) {
-  outline: 0.2rem solid var(--focus);
-  outline-offset: 0.2rem;
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 
 .theme-option input:focus-visible {

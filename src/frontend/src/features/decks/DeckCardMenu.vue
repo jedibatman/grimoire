@@ -175,15 +175,15 @@ defineExpose({ focusButton: () => button.value?.focus({ focusVisible: true }) })
 .card-menu-button {
   display: inline-flex;
   min-width: 2.75rem;
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   align-items: center;
   justify-content: center;
   border: 1px solid var(--control-border);
-  border-radius: 0.45rem;
+  border-radius: var(--radius-sm);
   color: var(--text-strong);
   background: var(--surface-raised);
   font: inherit;
-  font-size: 1.2rem;
+  font-size: var(--type-lg);
   cursor: pointer;
 }
 
@@ -193,26 +193,26 @@ defineExpose({ focusButton: () => button.value?.focus({ focusVisible: true }) })
 
 .card-menu-list {
   position: absolute;
-  z-index: 5;
+  z-index: var(--layer-popover);
   inset-inline-end: 0;
   top: calc(100% + 0.25rem);
   display: grid;
   min-width: 14rem;
   margin: 0;
-  padding: 0.35rem;
+  padding: var(--space-xs);
   border: 1px solid var(--border);
-  border-radius: 0.55rem;
+  border-radius: var(--radius-md);
   background: var(--surface-raised);
-  box-shadow: 0 0.75rem 2rem var(--shadow);
+  box-shadow: var(--elevation-popover);
   list-style: none;
 }
 
 .card-menu-list button {
   width: 100%;
   min-height: 2.5rem;
-  padding: 0.4rem 0.75rem;
+  padding: var(--space-xs) var(--space-md);
   border: 0;
-  border-radius: 0.35rem;
+  border-radius: var(--radius-xs);
   color: var(--text-strong);
   background: transparent;
   font: inherit;

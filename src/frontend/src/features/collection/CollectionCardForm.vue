@@ -520,64 +520,64 @@ const headingTag = computed(() => `h${String(props.headingLevel)}`)
 
 <style scoped>
 .card-form {
-  max-width: 46rem;
+  max-width: var(--width-form);
 }
 
 .error-summary {
-  margin: 1.5rem 0 0;
-  padding: 1rem 1.25rem;
+  margin: var(--space-xxl) 0 0;
+  padding: var(--space-lg) var(--space-xl);
   border: 1px solid var(--danger);
-  border-left-width: 0.3rem;
-  border-radius: 0.45rem;
+  border-left-width: var(--stripe-width);
+  border-radius: var(--radius-sm);
   color: var(--text-strong);
   background: var(--surface);
 }
 
 .error-summary:focus-visible {
-  outline-offset: 0.25rem;
+  outline-offset: var(--focus-offset);
 }
 
 .error-summary h2,
 .error-summary h3 {
   margin: 0;
   font-family: inherit;
-  font-size: 1.05rem;
+  font-size: var(--type-md);
 }
 
 .error-summary ul {
-  margin: 0.5rem 0 0;
-  padding-inline-start: 1.25rem;
+  margin: var(--space-sm) 0 0;
+  padding-inline-start: var(--space-xl);
 }
 
 .error-summary li {
-  margin-top: 0.25rem;
+  margin-top: var(--space-xxs);
   overflow-wrap: anywhere;
 }
 
 .error-summary a {
   color: var(--danger-text);
-  font-weight: 650;
+  font-weight: var(--weight-label);
 }
 
 .print-summary {
-  margin-top: 1.5rem;
-  padding: 1rem 1.25rem;
+  margin-top: var(--space-xxl);
+  padding: var(--space-lg) var(--space-xl);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
 .print-summary-heading {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--space-md);
 }
 
 .print-summary h2,
 .print-summary h3 {
   margin: 0;
   font-family: inherit;
-  font-size: 1.05rem;
+  font-size: var(--type-md);
 }
 
 .print-summary .field-hint {
@@ -587,21 +587,21 @@ const headingTag = computed(() => `h${String(props.headingLevel)}`)
 .print-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-  gap: 0.75rem;
-  margin: 1rem 0;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0;
 }
 
 .print-facts dt {
   color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .print-facts dd {
-  margin: 0.2rem 0 0;
+  margin: var(--space-xxs) 0 0;
   color: var(--text-strong);
-  font-weight: 650;
+  font-weight: var(--weight-label);
   overflow-wrap: anywhere;
 }
 
@@ -615,34 +615,15 @@ const headingTag = computed(() => `h${String(props.headingLevel)}`)
 .field-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: 0 1rem;
+  gap: 0 var(--space-lg);
 }
 
 .field-label {
-  font-weight: 650;
-}
-
-input[type="text"],
-input[type="number"],
-textarea {
-  max-width: 100%;
-  min-height: 2.75rem;
-  padding: 0.6rem 0.8rem;
-  border: 1px solid var(--control-border);
-  border-radius: 0.45rem;
-  color: var(--text-strong);
-  background: var(--surface-sunken);
-  font: inherit;
+  font-weight: var(--weight-label);
 }
 
 textarea {
   resize: vertical;
-}
-
-input[aria-invalid="true"],
-select[aria-invalid="true"],
-textarea[aria-invalid="true"] {
-  border-color: var(--danger);
 }
 
 .finish-choices {
@@ -653,46 +634,46 @@ textarea[aria-invalid="true"] {
 }
 
 .finish-choices legend {
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--space-sm);
   padding: 0;
 }
 
 .finish-chip {
   justify-self: start;
   margin: 0;
-  padding: 0.45rem 0.9rem;
+  padding: var(--space-sm) var(--space-lg);
   border: 1px solid var(--accent);
-  border-radius: 0.45rem;
+  border-radius: var(--radius-sm);
   color: var(--on-accent);
   background: var(--accent);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .segmented {
   display: inline-flex;
   flex-wrap: wrap;
   justify-self: start;
-  padding: 0.2rem;
+  padding: var(--space-xxs);
   border: 1px solid var(--control-border);
-  border-radius: 0.55rem;
-  gap: 0.2rem;
+  border-radius: var(--radius-md);
+  gap: var(--space-xxs);
 }
 
 .segmented label {
   display: inline-flex;
   min-height: 2.5rem;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.25rem 0.65rem;
-  border-radius: 0.4rem;
-  font-weight: 400;
+  gap: var(--space-xs);
+  padding: var(--space-xxs) var(--space-md);
+  border-radius: var(--radius-sm);
+  font-weight: var(--weight-regular);
   cursor: pointer;
 }
 
 .segmented label:has(input:checked) {
   color: var(--on-accent);
   background: var(--accent);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .segmented input {
@@ -701,8 +682,8 @@ textarea[aria-invalid="true"] {
 }
 
 .segmented label:has(input:focus-visible) {
-  outline: 0.2rem solid var(--focus);
-  outline-offset: 0.2rem;
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 
 .segmented input:focus-visible {

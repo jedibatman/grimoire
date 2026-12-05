@@ -4,7 +4,7 @@ Grimoire's interface has a coherent look, but only its colours are written down 
 
 The values cluster tightly: a set of about 70 named tokens covers them with moves of two pixels or less, apart from three panel paddings the design lists. That makes this the cheap moment to name the scales, enforce them the way the palette is enforced, and write the design down, before more features copy the drift.
 
-**Status: drafted 2026-12-05; plan approved 2026-12-05; build pending.**
+**Status: drafted 2026-12-05; plan approved 2026-12-05; built on `change/formalize-ui-design/a`; merge and archive pending.**
 
 ## What Changes
 
@@ -19,7 +19,7 @@ The values cluster tightly: a set of about 70 named tokens covers them with move
   - `Inter`, which the app names but never loads, leaves the font stack; the system font is the stated body face.
 - **The palette contrast test covers pairs the app uses but did not test** (accent as text; status text on raised and sunken surfaces).
 
-Nothing else about behaviour, routes, copy, components, bundles, or dependencies changes. Six follow-up changes, listed in the design under Later Changes, carry the audit's other findings.
+Nothing else about behaviour, routes, copy, components, bundles, or dependencies changes. Follow-up changes, listed in the design under Later Changes (the owner replaced the first queue on 2026-12-05), carry the audit's other findings.
 
 ## Capabilities
 
@@ -36,6 +36,6 @@ Nothing else about behaviour, routes, copy, components, bundles, or dependencies
 ## Impact
 
 - **Files:** `src/frontend/src/app/styles.css`, `palette.test.ts`, four new files beside them, the `<style>` block of up to 63 `.vue` files, helpers in `src/frontend/e2e/support/fixtures.ts`, `docs/design/design-system.md`, `docs/decisions/0007-frontend-design-system.md`, `docs/decisions/0008-interface-copy-conventions.md`, and the index files that list them (`write-set.json`).
-- **Visible changes:** the four defect fixes above, plus snaps of two pixels or less and three listed panel paddings that move four to six pixels (design, Snap Rules). The design's Evidence section will hold a before-and-after screenshot comparison.
+- **Visible changes:** the four defect fixes above, plus snaps of two pixels or less and three listed panel paddings that move four to six pixels (design, Snap Rules). The design's Evidence section holds the before-and-after screenshot comparison and the other visible differences it found: the shared hover and invalid borders on five deck controls and the playtest number field, one more word break in the analytics tables at 390 pixels, a header about 8 pixels taller at 390 pixels, and a rules support overview 35 pixels taller at 1440 pixels.
 - **Coordination:** no path overlaps the `building` change `track-and-shorten-validation` or the `planned` change `clone-migrated-test-databases`, except the shared `docs/development/development.md`, which this change does not edit. Component files are declared `shared`, because the edits stay inside style blocks.
 - **Not in scope:** new or merged components, a danger button, busy and unavailable button styles, base line height, 44 pixel control heights, visible save and delete notices, leave-page guards, navigation, copy and casing sweeps, loading placeholders, icons, and collection search (design, Later Changes).

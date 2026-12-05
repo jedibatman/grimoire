@@ -432,44 +432,44 @@ function discardPreview(): void {
 
 <style scoped>
 .deck-import {
-  margin-top: 2rem;
+  margin-top: var(--space-section);
 }
 
 .import-modes,
 .import-sources {
   min-width: 0;
-  margin: 1.25rem 0 0;
+  margin: var(--space-xl) 0 0;
   padding: 0;
   border: 0;
 }
 
 .import-modes legend,
 .import-sources legend {
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--space-sm);
   padding: 0;
-  font-weight: 650;
+  font-weight: var(--weight-label);
 }
 
 .import-mode {
   display: flex;
   align-items: flex-start;
-  gap: 0.5rem;
-  margin-top: 0.4rem;
+  gap: var(--space-sm);
+  margin-top: var(--space-xs);
 }
 
 .import-mode input {
-  margin-top: 0.3rem;
+  margin-top: var(--space-xxs);
 }
 
 .import-mode-label {
   display: block;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .import-sources {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
+  gap: var(--space-sm) var(--space-xl);
 }
 
 .import-sources legend {
@@ -480,22 +480,11 @@ function discardPreview(): void {
   display: inline-flex;
   min-height: 2.5rem;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-xs);
 }
 
 .deck-import textarea {
-  max-width: 100%;
-  min-height: 2.75rem;
-  padding: 0.6rem 0.8rem;
-  border: 1px solid var(--control-border);
-  border-radius: 0.45rem;
-  color: var(--text-strong);
-  background: var(--surface-sunken);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   resize: vertical;
-}
-
-.deck-import [aria-invalid="true"] {
-  border-color: var(--danger);
 }
 </style>

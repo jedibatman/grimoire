@@ -429,8 +429,8 @@ function numberBounds(input: PlaytestActionInput): { min: number | undefined; ma
 <style scoped>
 .action-list {
   display: grid;
-  gap: 0.75rem;
-  margin: 0.75rem 0 0;
+  gap: var(--space-md);
+  margin: var(--space-md) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -447,10 +447,10 @@ function numberBounds(input: PlaytestActionInput): { min: number | undefined; ma
 
 .action-form {
   display: grid;
-  gap: 0.75rem;
-  padding: 0.75rem;
+  gap: var(--space-md);
+  padding: var(--space-md);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
 }
 
 .choice {
@@ -462,22 +462,22 @@ function numberBounds(input: PlaytestActionInput): { min: number | undefined; ma
 
 .choice legend {
   padding: 0;
-  font-weight: 650;
+  font-weight: var(--weight-label);
   overflow-wrap: anywhere;
 }
 
 .choice-options {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
-  margin-top: 0.5rem;
+  gap: var(--space-sm) var(--space-xl);
+  margin-top: var(--space-sm);
 }
 
 .choice-option {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  min-height: 2.75rem;
+  gap: var(--space-sm);
+  min-height: var(--control-height);
 }
 
 .choice-option input {
@@ -489,27 +489,20 @@ function numberBounds(input: PlaytestActionInput): { min: number | undefined; ma
   /* The column holds the select to the form's width; without it the track grows to the
      widest option label, which in a wide fallback font overflows a 390-pixel viewport. */
   grid-template-columns: minmax(0, 1fr);
-  margin-top: 0.5rem;
+  margin-top: var(--space-sm);
 }
 
 .choice-rows {
   display: grid;
-  gap: 0.75rem;
-  margin-top: 0.5rem;
+  gap: var(--space-md);
+  margin-top: var(--space-sm);
 }
 
 .choice-rows legend {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .choice-field input[type="number"] {
   max-width: 10rem;
-  min-height: 2.75rem;
-  padding: 0.6rem 0.8rem;
-  border: 1px solid var(--control-border);
-  border-radius: 0.45rem;
-  color: var(--text-strong);
-  background: var(--surface-sunken);
-  font: inherit;
 }
 </style>

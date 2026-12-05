@@ -410,8 +410,8 @@ async function save(): Promise<void> {
 
 <style scoped>
 .access-section {
-  margin-top: 2.5rem;
-  padding-top: 1.5rem;
+  margin-top: var(--space-section-lg);
+  padding-top: var(--space-xxl);
   border-top: 1px solid var(--border);
 }
 
@@ -419,21 +419,21 @@ async function save(): Promise<void> {
 .card-copy {
   max-width: 62ch;
   color: var(--muted);
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .access-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  gap: 1rem;
-  margin-top: 1rem;
+  gap: var(--space-lg);
+  margin-top: var(--space-lg);
 }
 
 .access-card {
   min-width: 0;
-  padding: 1rem;
+  padding: var(--space-lg);
   border: 1px solid var(--border);
-  border-radius: 0.45rem;
+  border-radius: var(--radius-sm);
   background: var(--surface);
 }
 
@@ -451,37 +451,37 @@ async function save(): Promise<void> {
 }
 
 .access-card .field:first-child {
-  margin-top: 1rem;
+  margin-top: var(--space-lg);
 }
 
 .badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-sm);
 }
 
 .fact-list {
   display: grid;
-  gap: 0.75rem;
-  margin: 1rem 0 0;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0 0;
 }
 
 .fact-list dt {
   color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .fact-list dd {
-  margin: 0.25rem 0 0;
+  margin: var(--space-xxs) 0 0;
   color: var(--text-strong);
-  line-height: 1.5;
+  line-height: var(--leading-snug);
 }
 
 .empty-copy {
   margin: 0;
   color: var(--muted);
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 </style>

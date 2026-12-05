@@ -121,19 +121,19 @@ function request(action: JobAction, job: AdminCatalogJobSummary, event: MouseEve
 <style scoped>
 .job-list {
   display: grid;
-  gap: 0.75rem;
-  margin: 1rem 0 0;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .job-row {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-md);
   min-width: 0;
-  padding: 1rem;
+  padding: var(--space-lg);
   border: 1px solid var(--border);
-  border-radius: 0.45rem;
+  border-radius: var(--radius-sm);
   background: var(--surface-sunken);
 }
 
@@ -141,7 +141,7 @@ function request(action: JobAction, job: AdminCatalogJobSummary, event: MouseEve
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem 0.75rem;
+  gap: var(--space-xs) var(--space-md);
 }
 
 .job-heading p {
@@ -150,7 +150,7 @@ function request(action: JobAction, job: AdminCatalogJobSummary, event: MouseEve
 
 .job-title {
   color: var(--text-strong);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .job-id {
@@ -160,19 +160,19 @@ function request(action: JobAction, job: AdminCatalogJobSummary, event: MouseEve
 .job-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  gap: 0.5rem 1rem;
+  gap: var(--space-sm) var(--space-lg);
   margin: 0;
 }
 
 .job-facts dt {
   color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .job-facts dd {
-  margin: 0.2rem 0 0;
+  margin: var(--space-xxs) 0 0;
   color: var(--text-strong);
   overflow-wrap: anywhere;
 }
@@ -180,6 +180,6 @@ function request(action: JobAction, job: AdminCatalogJobSummary, event: MouseEve
 .job-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-sm);
 }
 </style>

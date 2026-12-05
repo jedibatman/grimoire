@@ -369,57 +369,57 @@ function ownedText(card: CanvasCard): string | null {
 
 <style scoped>
 .deck-canvas {
-  margin-top: 2rem;
+  margin-top: var(--space-section);
 }
 
 .canvas-header {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.5rem 1rem;
+  gap: var(--space-sm) var(--space-lg);
 }
 
 .canvas-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 1rem;
-  margin-top: 1rem;
+  gap: var(--space-lg);
+  margin-top: var(--space-lg);
 }
 
 .segmented {
   display: inline-flex;
   flex-wrap: wrap;
   margin: 0;
-  padding: 0.2rem;
+  padding: var(--space-xxs);
   border: 1px solid var(--control-border);
-  border-radius: 0.55rem;
-  gap: 0.2rem;
+  border-radius: var(--radius-md);
+  gap: var(--space-xxs);
 }
 
 .segmented legend {
   float: left;
   align-self: center;
-  margin-inline-end: 0.5rem;
-  padding-inline: 0.35rem;
+  margin-inline-end: var(--space-sm);
+  padding-inline: var(--space-xs);
   color: var(--muted);
-  font-weight: 650;
+  font-weight: var(--weight-label);
 }
 
 .segmented label {
   display: inline-flex;
   min-height: 2.5rem;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.25rem 0.65rem;
-  border-radius: 0.4rem;
+  gap: var(--space-xs);
+  padding: var(--space-xxs) var(--space-md);
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
 .segmented label:has(input:checked) {
   color: var(--on-accent);
   background: var(--accent);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .segmented input {
@@ -428,8 +428,8 @@ function ownedText(card: CanvasCard): string | null {
 }
 
 .segmented label:has(input:focus-visible) {
-  outline: 0.2rem solid var(--focus);
-  outline-offset: 0.2rem;
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 
 .segmented input:focus-visible {
@@ -438,24 +438,24 @@ function ownedText(card: CanvasCard): string | null {
 
 .group-control {
   display: grid;
-  gap: 0.35rem;
+  gap: var(--space-xs);
 }
 
 .group-control label {
-  font-weight: 650;
+  font-weight: var(--weight-label);
 }
 
 .canvas-empty {
-  margin-top: 1rem;
-  padding: clamp(1rem, 3vw, 1.5rem);
+  margin-top: var(--space-lg);
+  padding: var(--pad-panel);
   border: 1px dashed var(--control-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
 }
 
 .canvas-empty h3 {
   margin: 0;
   font-family: inherit;
-  font-size: 1.1rem;
+  font-size: var(--type-md);
 }
 
 .canvas-empty p {
@@ -465,8 +465,8 @@ function ownedText(card: CanvasCard): string | null {
 
 .canvas-groups {
   display: grid;
-  gap: 1.25rem;
-  margin-top: 1rem;
+  gap: var(--space-xl);
+  margin-top: var(--space-lg);
 }
 
 .canvas-groups[data-view="stacks"] {
@@ -478,22 +478,22 @@ function ownedText(card: CanvasCard): string | null {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.5rem;
+  gap: var(--space-sm);
   margin: 0;
   font-family: inherit;
-  font-size: 1.05rem;
+  font-size: var(--type-md);
 }
 
 .group-count {
   color: var(--muted);
-  font-size: 0.85rem;
-  font-weight: 400;
+  font-size: var(--type-sm);
+  font-weight: var(--weight-regular);
 }
 
 .canvas-cards {
   display: grid;
-  gap: 0.5rem;
-  margin: 0.6rem 0 0;
+  gap: var(--space-sm);
+  margin: var(--space-sm) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -506,10 +506,10 @@ function ownedText(card: CanvasCard): string | null {
   display: flex;
   min-width: 0;
   align-items: flex-start;
-  gap: 0.6rem;
-  padding: 0.6rem 0.75rem;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--border);
-  border-radius: 0.55rem;
+  border-radius: var(--radius-md);
   background: var(--surface);
 }
 
@@ -519,7 +519,7 @@ function ownedText(card: CanvasCard): string | null {
 
 .canvas-card-image {
   width: 100%;
-  border-radius: 0.45rem;
+  border-radius: var(--radius-sm);
 }
 
 .canvas-card-body {
@@ -531,10 +531,10 @@ function ownedText(card: CanvasCard): string | null {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--space-xs);
   margin: 0;
   color: var(--text-strong);
-  font-weight: 650;
+  font-weight: var(--weight-label);
   overflow-wrap: anywhere;
 }
 
@@ -544,17 +544,17 @@ function ownedText(card: CanvasCard): string | null {
 }
 
 .canvas-card-type {
-  margin: 0.25rem 0 0;
+  margin: var(--space-xxs) 0 0;
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--type-sm);
   overflow-wrap: anywhere;
 }
 
 .canvas-card-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
-  margin: 0.45rem 0 0;
+  gap: var(--space-xs);
+  margin: var(--space-sm) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -562,11 +562,11 @@ function ownedText(card: CanvasCard): string | null {
 .canvas-card-facts li {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.1rem 0.5rem;
+  gap: var(--space-xxs);
+  padding: var(--space-hair) var(--space-sm);
   border: 1px solid var(--control-border);
-  border-radius: 999px;
-  font-size: 0.82rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--type-sm);
 }
 
 .canvas-card-facts :deep(.set-badge) {

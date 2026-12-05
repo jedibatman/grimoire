@@ -17,14 +17,14 @@ defineProps<{ status: GlossaryEngineStatus }>()
 <style scoped>
 .status-badge {
   display: inline-block;
-  padding: 0.15rem 0.55rem;
+  padding: var(--space-hair) var(--space-sm);
   border: 1px solid var(--control-border);
-  border-left-width: 0.35rem;
-  border-radius: 0.35rem;
+  border-left-width: var(--stripe-width);
+  border-radius: var(--radius-xs);
   color: var(--text-strong);
   background: var(--surface-raised);
-  font-size: 0.85rem;
-  font-weight: 700;
+  font-size: var(--type-sm);
+  font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 
