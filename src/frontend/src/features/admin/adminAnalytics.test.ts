@@ -10,6 +10,7 @@ import { adminConsole } from '@/app/adminFixtures'
 import AppShell from '@/app/AppShell.vue'
 import { createAppRouter } from '@/app/router'
 import { loadRouteViews } from '@/app/routeViews'
+import { notices } from '@/shared/notices'
 
 import { accessSubject, adminUsage, failedEvents, failedSnapshots, subjectId } from './analyticsFixtures'
 
@@ -379,12 +380,18 @@ describe('product access', () => {
         `Updated product access for ${operatorEmail}. Your admin access was removed, so the admin console is closing.`,
       ),
     )
+    // The console closed without the reader asking: the notice on the home page says why, and stays.
+    const closing = `Updated product access for ${operatorEmail}. Your admin access was removed, so the admin console is closing.`
+    expect(notices.value.map(({ tone, text, timed }) => ({ tone, text, timed }))).toEqual([{ tone: 'success', text: closing, timed: false }])
+    const shown = await within(await screen.findByRole('region', { name: 'Notices' })).findByText(closing)
+    expect(shown.closest('[data-tone]')?.getAttribute('data-tone')).toBe('success')
     await waitFor(() => expect(sessionReads).toBe(2))
     const navigation = screen.getByRole('navigation', { name: 'Primary Navigation' })
     await waitFor(() => expect(within(navigation).queryByRole('link', { name: 'Admin' })).toBeNull())
     expect(screen.queryByTestId('admin-section-product-access')).toBeNull()
     // The recheck leaves the generic denial unsaid.
     expect(announcer().textContent).not.toBe(deniedMessage)
+    expect(notices.value.map((notice) => notice.text)).toEqual([closing])
   })
 
   it('rereads the session after the caller changes their own tier', async () => {

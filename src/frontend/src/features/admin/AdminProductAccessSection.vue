@@ -11,7 +11,7 @@ import {
   type ProductAccessSubject,
   type ProductTier,
 } from '@/api'
-import { announce } from '@/shared/announcer'
+import { notify } from '@/shared/notices'
 import { currentSession, refreshSession } from '@/shared/session'
 
 import AdminStateBadge from './AdminStateBadge.vue'
@@ -135,7 +135,7 @@ async function closeConsole(updatedEmail: string): Promise<void> {
   queryClient.removeQueries({ queryKey: adminQueryKeys.all })
   if (!messages.isUnmounted()) {
     await router.replace({ name: 'home' })
-    void announce(selfDemotionCopy(updatedEmail))
+    notify({ tone: 'success', text: selfDemotionCopy(updatedEmail), stays: true })
   }
   void refreshSession()
 }

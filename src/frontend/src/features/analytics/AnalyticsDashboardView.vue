@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import type { AnalyticsProblem } from '@/api'
-import { announce } from '@/shared/announcer'
+import { notify } from '@/shared/notices'
 import { refreshSession, reportAnalyticsDenied } from '@/shared/session'
 
 import AnalyticsMovementTable from './AnalyticsMovementTable.vue'
@@ -60,7 +60,7 @@ async function leaveWithLoadFailure(): Promise<void> {
   leaving.value = true
   queryClient.removeQueries({ queryKey: analyticsQueryKeys.all })
   await router.replace({ name: 'collection' })
-  void announce(analyticsLoadFailureMessage)
+  notify({ tone: 'failure', text: analyticsLoadFailureMessage })
 }
 
 async function handleProblem(problem: AnalyticsProblem): Promise<void> {

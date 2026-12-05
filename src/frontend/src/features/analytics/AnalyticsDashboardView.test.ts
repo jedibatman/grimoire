@@ -9,6 +9,7 @@ import { createRouter, createWebHistory, RouterView, type RouterHistory } from '
 import { forgetAntiforgeryToken, type AnalyticsDashboard } from '@/api'
 import { loadRouteViews } from '@/app/routeViews'
 import { announce, announcement } from '@/shared/announcer'
+import { notices } from '@/shared/notices'
 import { analyticsDeniedMessage, ensureSession, installSession } from '@/shared/session'
 
 import { analyticsRoutes } from './index'
@@ -404,6 +405,10 @@ describe('analytics dashboard denial and load failure', () => {
     expect(announcement.value).toBe(
       'Premium analytics could not be loaded right now. Please try again from your collection page.',
     )
+    // The collection page does not say why the reader is on it: a failure notice does, and stays.
+    expect(notices.value.map(({ tone, text, timed }) => ({ tone, text, timed }))).toEqual([
+      { tone: 'failure', text: analyticsLoadFailureMessage, timed: false },
+    ])
     expect(dashboardPosts).toBe(1)
   })
 
@@ -413,6 +418,7 @@ describe('analytics dashboard denial and load failure', () => {
 
     await waitFor(() => expect(currentUrl()).toBe('/cards'))
     await waitFor(() => expect(announcement.value).toBe(analyticsLoadFailureMessage))
+    expect(notices.value.map((notice) => notice.text)).toEqual([analyticsLoadFailureMessage])
   })
 
   it('on a 401 whose recheck reads signed out, leaves the page to sign-in handling', async () => {
@@ -424,6 +430,7 @@ describe('analytics dashboard denial and load failure', () => {
     await waitFor(() => expect(sessionReads).toBeGreaterThan(1))
 
     expect(announcement.value).not.toBe(analyticsLoadFailureMessage)
+    expect(notices.value).toEqual([])
     expect(currentUrl()).toBe('/analytics')
   })
 
@@ -435,5 +442,6 @@ describe('analytics dashboard denial and load failure', () => {
 
     expect(currentUrl()).toBe('/analytics')
     expect(announcement.value).not.toBe(analyticsLoadFailureMessage)
+    expect(notices.value).toEqual([])
   })
 })
