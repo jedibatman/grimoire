@@ -17,7 +17,7 @@ Review tier for every group: T1.
 - [x] 1.1 Run `pnpm exec openspec validate show-action-notices --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
 - [x] 1.2 Complete independent plan review until no material feedback remains, recorded in the design's Plan Review Evidence. The reviewer checks the classification tables against the code, row by row. Three rounds are recorded; the third found no material findings
 - [x] 1.3 The Repository Owner answers the five Open Questions For The Owner and approves the plan; record the date and each answer in the design. Where an answer differs from the recommendation, apply the change that question names to the design, the spec deltas, and these tasks before approval, and review that revision
-- [ ] 1.4 Land the proposal on `main`, set `write-set.json` to `building`, and claim the files with `pnpm change:claim show-action-notices`
+- [x] 1.4 Land the proposal on `main`, set `write-set.json` to `building`, and claim the files with `pnpm change:claim show-action-notices`
 
 ## 2. Notifier, Stack, And Token
 
