@@ -314,7 +314,7 @@ describe('deck card menu', () => {
     expect(screen.queryByRole('button', { name: 'Actions for Sol Ring' })).toBeNull()
     // Focus goes from the card's menu button to its neighbor without a detour through a heading.
     expect(visited.filter((element) => /^H[1-6]$/u.test(element.tagName))).toEqual([])
-    await waitFor(() => expect(announcement.value).toBe('Removed Sol Ring from the deck.'))
+    await waitFor(() => expect(announcement.value).toBe('Removed Sol Ring from the deck. Undo is available in Notices.'))
     await expectNotice('Removed Sol Ring from the deck.', 'success')
 
     await chooseFromMenu('Forest', 'Remove from deck')
@@ -541,6 +541,167 @@ describe('deck workspace busy and late answers', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Mono Red Burn' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Pending Import Ready' })).toBeNull()
     expect((screen.getByLabelText('Deck list') as HTMLTextAreaElement).value).toBe('')
+  })
+})
+
+/** The notices under the key every Undo notice and Undo result shares. */
+function undoNotices(): ShownNotice[] {
+  return notices.value.filter((notice) => notice.key === 'deck-undo')
+}
+
+/** Presses Undo the way the notice stack does: these tests mount no shell. */
+async function pressUndo(): Promise<void> {
+  const action = undoNotices()[0]?.action
+  if (action?.kind !== 'undo') {
+    throw new Error('No Undo notice is showing.')
+  }
+  await action.run()
+}
+
+async function removeCard(name: string): Promise<void> {
+  await chooseFromMenu(name, 'Remove from deck')
+  await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm Remove' }))
+  await expectNotice(`Removed ${name} from the deck.`, 'success')
+}
+
+/** Holds every request `method` sends to `path` until `release`, then lets the store answer. */
+function hold(method: 'put' | 'patch', path: string): () => void {
+  let release: () => void = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  server.use(
+    http[method](path, async () => {
+      await gate
+      // No answer here: the request falls through to the store's own handler.
+      return undefined
+    }),
+  )
+  return release
+}
+
+const entriesPath = '/app-api/decks/:id/entries'
+
+describe('deck undo of a removal', () => {
+  it('offers Undo on a notice that stays, under the shared key', async () => {
+    await openWorkspace()
+    await removeCard('Llanowar Elves')
+
+    expect(undoNotices()).toHaveLength(1)
+    expect(undoNotices()[0]).toMatchObject({
+      tone: 'success',
+      text: 'Removed Llanowar Elves from the deck.',
+      timed: false,
+      action: { kind: 'undo' },
+    })
+    expect(announcement.value).toBe('Removed Llanowar Elves from the deck. Undo is available in Notices.')
+  })
+
+  it('puts the removed entry back and says so on a timed notice without an action', async () => {
+    await openWorkspace()
+    await removeCard('Llanowar Elves')
+    await waitFor(() => expect(screen.getByText('Commander deck · 33 copies')).toBeTruthy())
+    await pressUndo()
+
+    expect(writes().at(-1)).toEqual({
+      method: 'PUT',
+      path: `/app-api/decks/${atraxaDeckId}/entries`,
+      body: { section: 'sideboard', oracleCardId: oracle.llanowar, catalogPrintId: null, quantity: 2 },
+    })
+    await waitFor(() => expect(screen.getByText('Commander deck · 35 copies')).toBeTruthy())
+    expect(undoNotices()).toHaveLength(1)
+    expect(undoNotices()[0]).toMatchObject({ tone: 'success', text: 'Restored Llanowar Elves to the deck.', timed: true })
+    expect(undoNotices()[0]?.action).toBeUndefined()
+    expect(announcement.value).toBe('Restored Llanowar Elves to the deck.')
+  })
+
+  it('keeps the canvas busy while Undo is saving', async () => {
+    await openWorkspace()
+    await removeCard('Llanowar Elves')
+    const release = hold('put', entriesPath)
+    const pressed = pressUndo()
+    await chooseFromMenu('Forest', 'Add one copy')
+
+    await expectNotice('Another change is still saving. Try again in a moment.', 'failure')
+    expect(writes().filter((call) => call.method === 'PATCH')).toEqual([])
+    release()
+    await pressed
+    await expectNotice('Restored Llanowar Elves to the deck.', 'success')
+  })
+
+  it('refuses Undo while another change is saving, and keeps the Undo notice', async () => {
+    await openWorkspace()
+    await removeCard('Llanowar Elves')
+    const release = hold('patch', `${entriesPath}/:entryId`)
+    await chooseFromMenu('Forest', 'Add one copy')
+    await pressUndo()
+
+    await expectNotice('Another change is still saving. Try again in a moment.', 'failure')
+    expect(writes().filter((call) => call.method === 'PUT')).toEqual([])
+    expect(undoNotices()).toHaveLength(1)
+    expect(undoNotices()[0]).toMatchObject({ text: 'Removed Llanowar Elves from the deck.', action: { kind: 'undo' } })
+    release()
+    await expectNotice('Forest: 31 copies.', 'success')
+  })
+
+  it('refreshes after a conflict and says the card was not restored, without the retry message', async () => {
+    await openWorkspace()
+    await removeCard('Llanowar Elves')
+    server.use(http.put(entriesPath, () => problem(409, { type: 'urn:grimoire:problem:deck-conflict' })))
+    const before = reads(`/app-api/decks/${atraxaDeckId}`)
+    await pressUndo()
+
+    expect(undoNotices()).toHaveLength(1)
+    expect(undoNotices()[0]).toMatchObject({
+      tone: 'failure',
+      text: 'The deck changed, so Llanowar Elves was not restored. Add it again from Add Cards.',
+    })
+    expect(undoNotices()[0]?.action).toBeUndefined()
+    expect(noticeWith('The deck changed while saving. Try again.')).toBeUndefined()
+    expect(reads(`/app-api/decks/${atraxaDeckId}`)).toBe(before + 1)
+  })
+
+  it.each([
+    ['a validation problem', () => problem(400, { type: 'urn:grimoire:problem:validation', errors: { quantity: ['must be at most 1 in Commander'] } })],
+    ['an unexpected answer', () => HttpResponse.json({ title: 'Boom' }, { status: 500 })],
+  ] as const)('says the card could not be restored after %s, without a field message', async (_, answer) => {
+    await openWorkspace()
+    await removeCard('Llanowar Elves')
+    server.use(http.put(entriesPath, answer))
+    await pressUndo()
+
+    expect(notices.value.map((notice) => ({ tone: notice.tone, text: notice.text, key: notice.key }))).toEqual([
+      { tone: 'failure', text: 'Llanowar Elves could not be restored. Add it again from Add Cards.', key: 'deck-undo' },
+    ])
+    expect(notices.value[0]?.action).toBeUndefined()
+    expect(screen.queryByText('must be at most 1 in Commander')).toBeNull()
+  })
+
+  it.each([
+    ['gone', 404, { type: 'urn:grimoire:problem:deck-not-found' }, 'Deck Not Found'],
+    ['unavailable', 503, { type: 'urn:grimoire:problem:decks-unavailable', decksState: 'absent' }, 'Decks Not Set Up'],
+  ] as const)('shows a deck that is %s and raises no result', async (_, code, body, heading) => {
+    await openWorkspace()
+    await removeCard('Llanowar Elves')
+    server.use(http.put(entriesPath, () => problem(code, body)))
+    await pressUndo()
+
+    expect((await screen.findAllByRole('heading', { name: heading })).length).toBeGreaterThan(0)
+    expect(notices.value.filter((notice) => notice.action === undefined)).toEqual([])
+  })
+
+  it('offers no Undo for an entry without a catalog card', async () => {
+    const deck = populatedWorkspace()
+    deck.entries = [...deck.entries, entry({ id: '81000000-0000-4000-8000-0000000000c0', oracleCardId: oracle.bolt, card: null })]
+    resetStore([deck])
+    await openWorkspace()
+    await removeCard('Unknown card')
+
+    const shown = await expectNotice('Removed Unknown card from the deck.', 'success')
+    expect(shown.timed).toBe(true)
+    expect(shown.action).toBeUndefined()
+    expect(shown.key).toBeUndefined()
+    expect(announcement.value).toBe('Removed Unknown card from the deck.')
   })
 })
 

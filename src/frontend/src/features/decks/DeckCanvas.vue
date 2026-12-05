@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, useTemplateRef } from 'vue'
 
-import { designateDeckCommander, removeDeckEntry, updateDeckEntry, type ApiProblem } from '@/api'
+import {
+  designateDeckCommander,
+  putDeckEntry,
+  removeDeckEntry,
+  updateDeckEntry,
+  type ApiOutcome,
+  type ApiProblem,
+  type DeckWorkspace,
+} from '@/api'
 import ManaSymbols from '@/shared/cards/ManaSymbols.vue'
 import { safeHttpsUrl } from '@/shared/cards/presentation'
 import SetBadge from '@/shared/cards/SetBadge.vue'
@@ -26,7 +34,7 @@ import {
   type DeckGroup,
   type DeckView,
 } from './presentation'
-import { useDeckWorkspace } from './queries'
+import { undoNoticeKey, useDeckWorkspace, type DeckSuccess } from './queries'
 
 const props = defineProps<{ view: DeckView; group: DeckGroup }>()
 const emit = defineEmits<{ 'update:view': [view: DeckView]; 'update:group': [group: DeckGroup] }>()
@@ -81,6 +89,69 @@ function firstMessage(problem: ApiProblem | null, fallback: string): string {
     return Object.values(problem.errors).flat()[0] ?? fallback
   }
   return fallback
+}
+
+/** What an Undo says when it answers; `gone` only where the call names an entry that may have left. */
+interface UndoTexts {
+  done: string
+  conflict: string
+  failure: string
+  gone?: string
+}
+
+/**
+ * Sends an Undo and shows its answer under the Undo key, replacing the Undo notice. The answer
+ * does not go through `settle()`: its conflict text says "Try again", and an Undo cannot be
+ * retried; its validation messages name request fields the reader never filled in.
+ */
+async function runUndo(send: () => Promise<ApiOutcome<DeckWorkspace>>, texts: UndoTexts): Promise<void> {
+  if (busy.value) {
+    notify({ tone: 'failure', text: busyMessage })
+    return
+  }
+  busy.value = true
+  const outcome = await send()
+  busy.value = false
+  if (outcome.ok) {
+    context.store(outcome.data)
+    notify({ tone: 'success', text: texts.done, key: undoNoticeKey })
+    return
+  }
+  const problem = outcome.problem
+  if (problem.kind === 'not-found' || problem.kind === 'decks-unavailable') {
+    context.replace(problem)
+    return
+  }
+  if (problem.kind === 'deck-conflict') {
+    await context.refetch()
+    notify({ tone: 'failure', text: texts.conflict, key: undoNoticeKey })
+    return
+  }
+  if (problem.kind === 'deck-item-not-found' && texts.gone !== undefined) {
+    await context.refetch()
+    notify({ tone: 'failure', text: texts.gone, key: undoNoticeKey })
+    return
+  }
+  notify({ tone: 'failure', text: texts.failure, key: undoNoticeKey })
+}
+
+/** A removal's success: with Undo when the catalog still has the card, since the add call refuses one it lacks. */
+function removalSuccess(card: CanvasCard): DeckSuccess {
+  const text = `Removed ${card.name} from the deck.`
+  if (card.entry.card === null) {
+    return { text }
+  }
+  const { section, oracleCardId, catalogPrintId, quantity } = card.entry
+  const deckId = context.deckId.value
+  return {
+    text,
+    undo: () =>
+      runUndo(() => putDeckEntry(deckId, { section, oracleCardId, catalogPrintId, quantity }), {
+        done: `Restored ${card.name} to the deck.`,
+        conflict: `The deck changed, so ${card.name} was not restored. Add it again from Add Cards.`,
+        failure: `${card.name} could not be restored. Add it again from Add Cards.`,
+      }),
+  }
 }
 
 async function changeQuantity(card: CanvasCard, quantity: number): Promise<void> {
@@ -154,7 +225,7 @@ async function confirmRemove(): Promise<void> {
     // Close first, so focus is back on the card's menu button inside the canvas; the refreshed
     // deck then removes that button and focus recovery moves on to the fallback.
     removeDialog.value?.close()
-    await context.settle(outcome, `Removed ${card.name} from the deck.`, itemGoneMessage)
+    await context.settle(outcome, removalSuccess(card), itemGoneMessage)
     return
   }
   if (outcome.problem.kind === 'not-found' || outcome.problem.kind === 'decks-unavailable') {
