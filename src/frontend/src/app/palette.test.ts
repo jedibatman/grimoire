@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import shellHtml from '../../index.html?raw'
 
+import { declaredTokens, markedBlock } from './styleSources'
 import styles from './styles.css?raw'
 import themeControl from './ThemeControl.vue?raw'
 
@@ -23,7 +24,7 @@ function block(marker: string): string {
 
 function tokens(body: string): Palette {
   return Object.fromEntries(
-    [...body.matchAll(/--([a-z-]+):\s*([^;]+);/gu)].map((match) => [match[1] ?? '', (match[2] ?? '').trim()]),
+    [...body.matchAll(/--([a-z0-9-]+):\s*([^;]+);/gu)].map((match) => [match[1] ?? '', (match[2] ?? '').trim()]),
   )
 }
 
@@ -61,10 +62,10 @@ const surfaces = ['bg', 'surface', 'surface-raised', 'surface-sunken']
 
 /** Text pairs need 4.5:1 (WCAG 1.4.3); component and focus indicators need 3:1 (1.4.11). */
 const textPairs: [string, string][] = [
-  ...['text', 'text-strong', 'muted', 'link'].flatMap((fg) => surfaces.map((bg): [string, string] => [fg, bg])),
-  ...['link-hover', 'danger-text', 'success-text', 'warning-text'].flatMap((fg) =>
-    ['bg', 'surface'].map((bg): [string, string] => [fg, bg]),
+  ...['text', 'text-strong', 'muted', 'link', 'accent', 'danger-text', 'success-text', 'warning-text'].flatMap((fg) =>
+    surfaces.map((bg): [string, string] => [fg, bg]),
   ),
+  ...['bg', 'surface'].map((bg): [string, string] => ['link-hover', bg]),
   ['on-accent', 'accent'],
   ['on-accent', 'accent-strong'],
   ['set-badge-text', 'set-badge-bg'],
@@ -113,7 +114,7 @@ describe('the theme control focus ring', () => {
   it('is drawn by the option label, outside the accent fill, and not by the radio inside it', () => {
     expect(themeControl).toMatch(/\.theme-option:has\(input:checked\) \{[^}]*background: var\(--accent\)/u)
     expect(themeControl).toMatch(
-      /\.theme-option:has\(input:focus-visible\) \{\s*outline: 0\.2rem solid var\(--focus\);\s*outline-offset: 0\.2rem;\s*\}/u,
+      /\.theme-option:has\(input:focus-visible\) \{\s*outline: var\(--focus-width\) solid var\(--focus\);\s*outline-offset: var\(--focus-offset\);\s*\}/u,
     )
     expect(themeControl).toMatch(/\.theme-option input:focus-visible \{\s*outline: none;\s*\}/u)
   })
@@ -146,7 +147,6 @@ describe('palette structure', () => {
 
 describe('color literals', () => {
   const literal = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(|(?<![-\w])(?:white|black)(?![-\w])/giu
-  const layoutTokens = new Set(['content-width', 'radius', 'header-height', 'header-block-size'])
 
   function withoutPalettes(source: string): string {
     let rest = source
@@ -175,13 +175,15 @@ describe('color literals', () => {
     expect(css.match(literal)).toBeNull()
   })
 
-  it('uses only tokens the palettes or layout define', () => {
+  /** A token read with a fallback, as in `var(--header-block-size, …)`, needs no definition. */
+  it('uses only tokens the palettes or the foundations define, or that carry a fallback', () => {
+    const foundations = declaredTokens(markedBlock('foundations'))
     const used = new Set(
       [styles, ...componentStyles.map(([, css]) => css)].flatMap((css) =>
-        [...css.matchAll(/var\(--([a-z-]+)/gu)].map((match) => match[1] ?? ''),
+        [...css.matchAll(/var\(--([a-z0-9-]+)\s*\)/gu)].map((match) => match[1] ?? ''),
       ),
     )
-    const undefinedTokens = [...used].filter((token) => !(token in light) && !layoutTokens.has(token))
+    const undefinedTokens = [...used].filter((token) => !(token in light) && !(token in foundations))
     expect(undefinedTokens).toEqual([])
   })
 })

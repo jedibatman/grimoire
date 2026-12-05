@@ -235,7 +235,7 @@ useFocusRecovery(() => [problem.value, card.value], pageRoot, title)
   margin: 1.5rem 0 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--border);
 }
 

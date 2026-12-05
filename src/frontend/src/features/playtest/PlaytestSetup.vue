@@ -259,7 +259,7 @@ const canStart = computed(() => report.value?.ready === true && props.selection.
   margin: 1.5rem 0 0;
   padding: 1rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   min-width: 0;
 }
 

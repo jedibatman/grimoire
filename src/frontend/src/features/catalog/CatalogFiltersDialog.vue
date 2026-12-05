@@ -261,7 +261,7 @@ const visibleTypes = computed(() => {
   max-height: min(100% - 2rem, 48rem);
   padding: clamp(1rem, 4vw, 1.75rem);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   color: var(--text);
   background: var(--surface);
   box-shadow: 0 1.25rem 3.5rem var(--shadow);

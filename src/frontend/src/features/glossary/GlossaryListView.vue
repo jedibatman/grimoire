@@ -516,7 +516,7 @@ useFocusRecovery(() => [loading.value, showProblem.value, result.value, tooLong.
   padding: clamp(1.25rem, 4vw, 2rem);
   border: 1px solid var(--border);
   border-left: 0.3rem solid var(--accent);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 

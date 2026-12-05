@@ -449,7 +449,7 @@ function ownedText(card: CanvasCard): string | null {
   margin-top: 1rem;
   padding: clamp(1rem, 3vw, 1.5rem);
   border: 1px dashed var(--control-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
 }
 
 .canvas-empty h3 {

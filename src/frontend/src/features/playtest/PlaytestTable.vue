@@ -337,7 +337,7 @@ const finished = computed(() => props.session.status === 'finished')
   min-width: 0;
   padding: 1rem 1.25rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 

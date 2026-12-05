@@ -356,7 +356,7 @@ async function save(mode: SaveMode): Promise<void> {
   padding: clamp(1.25rem, 4vw, 2rem);
   overflow: auto;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   color: var(--text);
   background: var(--surface-raised);
   box-shadow: 0 1.25rem 3.5rem var(--shadow);

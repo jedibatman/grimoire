@@ -320,6 +320,15 @@ The owner queued six follow-up changes, in this order. Each is proposed on its o
 
 To be filled during the build: the scoped run of each batch, the contrast pairs, the screenshot comparison, and the `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` results.
 
+### Group 2
+
+Run on the build branch on 2026-12-05, with the nine feature directories still on the `pending` list:
+
+- `pnpm --filter @grimoire/frontend exec vitest run src/app`: passed, 19 files and 915 tests. That includes `styleSources.test.ts` (82), `foundations.test.ts` (121), and `palette.test.ts` (202, with the added contrast pairs in both palettes).
+- `pnpm run frontend:check`: passed (contract, lint, boundaries, type check, 63 test files and 1,649 tests, dev proxy, build, bundle budgets).
+- No literal in `styles.css`, `src/frontend/src/app/*.vue`, or `src/frontend/src/shared/**` fell outside the snap table, and none moved past the limits.
+- `FOUNDATIONS_SCOPE=src/features` fails for 59 of the 68 feature components (59 on literals, 8 of them also on breakpoints), as expected before groups 3 to 5. Every value it reports is one the snap table or Listed Larger Moves covers; it reports no keyword or function the allowed literals would need to gain.
+
 ## Plan Review Evidence
 
 | Round | Reviewer | Material Findings | Changes |

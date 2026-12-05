@@ -457,7 +457,7 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
   min-width: 0;
   padding: clamp(1rem, 3vw, 1.5rem);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 

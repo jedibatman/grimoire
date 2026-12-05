@@ -367,7 +367,7 @@ useFocusRecovery(() => [problem.value, ready.value], pageRoot, heading)
   margin-top: 1.5rem;
   padding: 1rem 1.25rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 

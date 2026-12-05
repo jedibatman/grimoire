@@ -169,7 +169,7 @@ useFocusRecovery(() => context.workspace.value, slot, fallbackFocus)
   padding: clamp(1rem, 3vw, 1.5rem);
   border: 1px solid var(--border);
   border-left: 0.3rem solid var(--accent);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 

@@ -50,7 +50,7 @@ function spoken(token: CatalogSymbolToken): string {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.2rem;
+  gap: var(--space-xxs);
   vertical-align: middle;
 }
 
@@ -85,12 +85,12 @@ function spoken(token: CatalogSymbolToken): string {
   height: 100%;
   align-items: center;
   justify-content: center;
-  padding-inline: 0.2rem;
+  padding-inline: var(--space-xxs);
   border: 1px solid var(--control-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--text);
   background: var(--surface-raised);
-  font-size: 0.65rem;
-  font-weight: 700;
+  font-size: var(--type-micro);
+  font-weight: var(--weight-strong);
 }
 </style>

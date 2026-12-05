@@ -197,7 +197,7 @@ defineExpose({ focusHeading })
   padding: 1rem 1.25rem;
   border: 1px solid var(--border);
   border-left: 0.3rem solid var(--success);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 

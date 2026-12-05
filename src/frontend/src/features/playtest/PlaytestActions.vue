@@ -450,7 +450,7 @@ function numberBounds(input: PlaytestActionInput): { min: number | undefined; ma
   gap: 0.75rem;
   padding: 0.75rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
 }
 
 .choice {

@@ -563,7 +563,7 @@ const headingTag = computed(() => `h${String(props.headingLevel)}`)
   margin-top: 1.5rem;
   padding: 1rem 1.25rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 

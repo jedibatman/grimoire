@@ -95,7 +95,7 @@ const blockedDecks = computed(() => props.readiness.decks.filter((deck) => deck.
   padding: 1rem 1.25rem;
   border: 1px solid var(--border);
   border-left: 0.3rem solid var(--danger);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
