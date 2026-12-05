@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { addCards, canvas, createDeck, openDeck, searchCards, signInDeckUser } from './support/decks'
+import { addCards, canvas, createDeck, deckAt, openDeck, searchCards, signInDeckUser } from './support/decks'
 import {
   alphaCardId,
   alphaPrintId,
@@ -12,6 +12,7 @@ import {
   expectAxeClean,
   expectVisibleFocus,
   noticeStack,
+  realProblem,
   server,
   test,
 } from './support/fixtures'
@@ -256,8 +257,16 @@ test.describe('action notices', () => {
 
   test('four failures all stay on screen until they are dismissed', async ({ page }) => {
     await openNoticeDeck(page, 'failures')
+    // A real problem body from the deck server, reshaped into a server error.
+    const notFound = await realProblem(page.request, deckAt('/app-api/nope'), 404)
+    const body = JSON.stringify({
+      ...notFound,
+      status: 500,
+      title: 'An error occurred while processing your request.',
+      type: 'about:blank',
+    })
     await page.route('**/app-api/decks/*/commanders', (route) =>
-      route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Boom', status: 500 }) }),
+      route.fulfill({ status: 500, contentType: 'application/problem+json', body }),
     )
 
     for (const name of fourCards) {

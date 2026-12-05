@@ -183,6 +183,12 @@ test.describe('collection, fresh users (data-changing)', () => {
     await expect(page).toHaveURL(/\/cards$/u)
     await expect(appAnnouncer(page)).toHaveText('Card created successfully. View Card is available in Notices.')
     await expect(noticeStack(page)).toContainText('Card created successfully.')
+
+    // The notice's link opens the new card, with focus on its heading.
+    await noticeStack(page).getByRole('link', { name: 'View Card' }).click()
+    await expect(page).toHaveURL(/\/cards\/[0-9a-f-]{36}$/u)
+    await expect(page.getByRole('heading', { level: 1, name: 'Pikachu Proxy' })).toBeFocused()
+    await expect(noticeStack(page)).toHaveCount(0)
     await createManualCard(page, server('accounts'), 'Zubat Proxy')
 
     // Edit from the detail page returns there.
