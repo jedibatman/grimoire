@@ -2,7 +2,7 @@
 
 TL;DR: Grimoire's interface is hand-written CSS on native HTML controls: a parchment-and-gold palette, serif display headings over a system sans body, and very little motion. Every colour is a palette token and every type, spacing, radius, shadow, motion, layer, and focus value is a foundation token, both defined in `src/frontend/src/app/styles.css` and enforced by frontend tests. This guide lists the tokens, describes the conventions the app follows today, states the copy rules the owner chose, and ends with the places the app does not follow it yet.
 
-This guide is guidance. Where a rule is enforced, the `frontend-design-system` spec governs, and the accessibility and layout baseline is the [Accessible Responsive Baseline](../../openspec/specs/vue-frontend-application/spec.md#requirement-accessible-responsive-baseline) requirement. The choices behind the guide are in decision records [0007](../decisions/0007-frontend-design-system.md) and [0008](../decisions/0008-interface-copy-conventions.md).
+This guide is guidance. Where a rule is enforced, the [`frontend-design-system` spec](../../openspec/specs/frontend-design-system/spec.md) governs, and the accessibility and layout baseline is the [Accessible Responsive Baseline](../../openspec/specs/vue-frontend-application/spec.md#requirement-accessible-responsive-baseline) requirement. The choices behind the guide are in decision records [0007](../decisions/0007-frontend-design-system.md) and [0008](../decisions/0008-interface-copy-conventions.md).
 
 ## Principles
 

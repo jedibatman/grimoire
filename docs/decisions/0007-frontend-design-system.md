@@ -3,7 +3,7 @@
 - Status: Accepted
 - Current state: Current
 - Date: 2026-12-05
-- Related: [decision record 0003](0003-vue-frontend.md), [Vue 3 Strict-TypeScript Application](../../openspec/specs/vue-frontend-application/spec.md#requirement-vue-3-strict-typescript-application), [Accessible Responsive Baseline](../../openspec/specs/vue-frontend-application/spec.md#requirement-accessible-responsive-baseline)
+- Related: [decision record 0003](0003-vue-frontend.md), [Vue 3 Strict-TypeScript Application](../../openspec/specs/vue-frontend-application/spec.md#requirement-vue-3-strict-typescript-application), [Accessible Responsive Baseline](../../openspec/specs/vue-frontend-application/spec.md#requirement-accessible-responsive-baseline), [Governed Style Values Use Tokens](../../openspec/specs/frontend-design-system/spec.md#requirement-governed-style-values-use-tokens), [formalize-ui-design archive](../../openspec/changes/archive/2026-12-05-formalize-ui-design/design.md)
 
 ## Context
 

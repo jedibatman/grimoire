@@ -3,7 +3,7 @@
 - Status: Accepted
 - Current state: Not current
 - Date: 2026-12-05
-- Related: [decision record 0007](0007-frontend-design-system.md)
+- Related: [decision record 0007](0007-frontend-design-system.md), [Design System Guide Matches The Tokens](../../openspec/specs/frontend-design-system/spec.md#requirement-design-system-guide-matches-the-tokens), [formalize-ui-design archive](../../openspec/changes/archive/2026-12-05-formalize-ui-design/design.md)
 
 ## Context
 
