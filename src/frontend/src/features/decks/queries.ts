@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/vue-query'
-import { computed, inject, provide, type InjectionKey, type Ref } from 'vue'
+import { computed, inject, provide, watch, type InjectionKey, type Ref } from 'vue'
 
 import { getDeck, listDecks, type ApiOutcome, type ApiProblem, type DeckList, type DeckWorkspace } from '@/api'
 import { dismissNoticesWithPrefix, notify } from '@/shared/notices'
@@ -95,6 +95,20 @@ export function provideDeckWorkspace(deckId: Readonly<Ref<string>>, workspace: R
   const owner = useOwner()
   const key = () => deckQueryKeys.workspace(owner.value, deckId.value)
 
+  // The fingerprint of the deck this tab last put on screen. An Undo is made for that deck. The
+  // server takes no version with a change, so an Undo sent after the deck changed elsewhere
+  // would overwrite the newer deck and report success. When the deck on screen stops matching,
+  // by any path (another deck, or a read the query library starts on window focus or
+  // reconnect), the Undo is withdrawn. This tab's own answers pass through `store()`, which
+  // records them first, so they do not withdraw the Undo raised right after.
+  let knownFingerprint: string | null = null
+  watch(workspace, (shown) => {
+    if (shown !== null && shown.deckFingerprint !== knownFingerprint) {
+      knownFingerprint = shown.deckFingerprint
+      dismissNoticesWithPrefix(undoNoticeKey)
+    }
+  })
+
   const context: DeckWorkspaceContext = {
     deckId,
     workspace,
@@ -106,6 +120,7 @@ export function provideDeckWorkspace(deckId: Readonly<Ref<string>>, workspace: R
         // The deck on screen is no longer the one an Undo was made for. A caller that offers a
         // new Undo, or reports an Undo's result, raises it after this.
         dismissNoticesWithPrefix(undoNoticeKey)
+        knownFingerprint = answered.deckFingerprint
       }
       // A read already in flight would otherwise land after this answer and overwrite it.
       void queryClient.cancelQueries({ queryKey })

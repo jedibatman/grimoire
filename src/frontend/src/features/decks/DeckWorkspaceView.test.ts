@@ -692,6 +692,21 @@ describe('deck undo of a removal', () => {
     expect(notices.value).toEqual([])
   })
 
+  it('undoes the second of two removals', async () => {
+    await openWorkspace()
+    await removeCard('Llanowar Elves')
+    await removeCard('Sol Ring')
+    expect(undoNotices().map((notice) => notice.text)).toEqual(['Removed Sol Ring from the deck.'])
+    await pressUndo()
+
+    expect(writes().at(-1)).toEqual({
+      method: 'PUT',
+      path: `/app-api/decks/${atraxaDeckId}/entries`,
+      body: { section: 'mainboard', oracleCardId: oracle.solRing, catalogPrintId: null, quantity: 1 },
+    })
+    await expectNotice('Restored Sol Ring to the deck.', 'success')
+  })
+
   it('offers no Undo for an entry without a catalog card', async () => {
     const deck = populatedWorkspace()
     deck.entries = [...deck.entries, entry({ id: '81000000-0000-4000-8000-0000000000c0', oracleCardId: oracle.bolt, card: null })]
@@ -868,6 +883,35 @@ describe('deck undo withdrawal', () => {
 
     expect(writes().at(-1)?.method).toBe('PUT')
     expect(notices.value).toEqual([])
+  })
+
+  it('withdraws the Undo notice when the deck is read again by itself and has changed', async () => {
+    const { queryClient } = await openWorkspace()
+    await removeCard('Llanowar Elves')
+    // Another tab changes the deck; this tab then reads it again, as on window focus.
+    const deck = store.decks.get(atraxaDeckId)
+    if (deck) {
+      deck.entries = [...deck.entries, entry({ id: '81000000-0000-4000-8000-0000000000d0', oracleCardId: oracle.llanowar, section: 'sideboard', quantity: 3 })]
+      deck.deckFingerprint = 'deck-fp-another-tab'
+    }
+    const before = reads(`/app-api/decks/${atraxaDeckId}`)
+    await queryClient.invalidateQueries()
+
+    expect(reads(`/app-api/decks/${atraxaDeckId}`)).toBe(before + 1)
+    await waitFor(() => expect(undoNotices()).toEqual([]))
+  })
+
+  it('keeps the Undo notice when the deck is read again by itself and has not changed', async () => {
+    const { queryClient } = await openWorkspace()
+    await removeCard('Llanowar Elves')
+    const before = reads(`/app-api/decks/${atraxaDeckId}`)
+    await queryClient.invalidateQueries()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(reads(`/app-api/decks/${atraxaDeckId}`)).toBe(before + 1)
+    expect(undoNotices().map((notice) => notice.text)).toEqual(['Removed Llanowar Elves from the deck.'])
+    await pressUndo()
+    await expectNotice('Restored Llanowar Elves to the deck.', 'success')
   })
 
   it('withdraws the Undo notice when an import is saved', async () => {
