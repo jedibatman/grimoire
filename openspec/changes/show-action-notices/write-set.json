@@ -1,0 +1,27 @@
+{
+  "phase": "planned",
+  "owned": [
+    "src/frontend/src/shared/notices.ts",
+    "src/frontend/src/shared/notices.test.ts",
+    "src/frontend/src/app/NoticeStack.vue",
+    "src/frontend/src/app/NoticeStack.test.ts",
+    "src/frontend/src/testSetup.ts"
+  ],
+  "shared": [
+    "src/frontend/src/app/AppShell.vue",
+    "src/frontend/src/app/styles.css",
+    "src/frontend/src/app/admin.test.ts",
+    "src/frontend/src/app/analytics.test.ts",
+    "src/frontend/src/app/collection.test.ts",
+    "src/frontend/src/app/collectionImport.test.ts",
+    "src/frontend/src/app/identities.test.ts",
+    "src/frontend/src/app/session.test.ts",
+    "src/frontend/src/shared/session.ts",
+    "src/frontend/src/shared/session.test.ts",
+    "src/frontend/src/features/**",
+    "src/frontend/e2e/**",
+    "src/frontend/vite.config.ts",
+    "docs/design/design-system.md"
+  ],
+  "exclude": []
+}
