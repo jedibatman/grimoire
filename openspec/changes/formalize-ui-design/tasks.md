@@ -21,7 +21,7 @@ Review tier for every group: T1.
 
 Built on the build branch `change/formalize-ui-design/a`. Produces the interfaces in the design under "Group 2 Produces".
 
-- [ ] 2.1 Add `src/frontend/src/app/styleSources.ts` and `styleSources.test.ts`: the tokenizer cases cover comments, nested functions, `@media` blocks, multi-value shorthands, and a file with two `<style>` blocks; an input it cannot parse throws
+- [x] 2.1 Add `src/frontend/src/app/styleSources.ts` and `styleSources.test.ts`: the tokenizer cases cover comments, nested functions, `@media` blocks, multi-value shorthands, and a file with two `<style>` blocks; an input it cannot parse throws
 - [ ] 2.2 Add `src/frontend/src/app/foundations.test.ts`, failing first: governed-property literals, width breakpoints, and font family tokens against `systemFonts` and the styles' `@font-face` rules, with a rejected example of each case the design's Review Focus lists; the allowed lists exported from `styleSources.ts`; the temporary `pending` list holds the nine feature directories, and `FOUNDATIONS_SCOPE` checks exactly the directories it names
 - [ ] 2.3 Add the `/* foundations */` block to `src/frontend/src/app/styles.css` with every token in the design's table; move the three layout tokens into it and rename `--radius` to `--radius-lg` everywhere it is read
 - [ ] 2.4 Convert `styles.css`, `src/frontend/src/app/*.vue`, and `src/frontend/src/shared/**` to tokens and range-syntax breakpoints per the snap table
