@@ -157,13 +157,13 @@ The check scopes to style sheets and `<style>` blocks. A style set from script i
 
 In a governed property, a value may contain only:
 
-- `var(--token)` references, where each token is a foundation token, a palette token, or a reference with a fallback whose fallback follows these same rules. A custom property declared in any style source outside the palette and foundations blocks fails the check, whatever reads it (none exists today); a fallback reference passes only for a property no style source declares;
+- `var(--token)` references, where each token is a foundation token, a palette token, or a reference with a fallback. A fallback must itself be a `var()` reference (which follows these same rules): a literal fallback fails, `0` and the hairlines included. A custom property declared in any style source outside the palette and foundations blocks fails the check, whatever reads it (none exists today); a fallback reference passes only for a property no style source declares;
 - the global keywords `inherit`, `initial`, `unset`, and `revert`, in any governed property;
 - per property: `auto` in margins; `none` in `box-shadow`, `transition`, `animation`, `outline`, and `border`; `normal` in `line-height`, `letter-spacing`, and gaps; border and outline styles (`solid`, `dashed`, `dotted`) and `currentColor` in `border` and `outline`; CSS property names in `transition`;
 - `0` in any governed property;
 - the hairline lengths `1px`, `-1px`, and `2px` in `border`, `outline`, gap, and margin properties only;
 - percentages in padding, margin, gap, and `border-radius`;
-- `calc()`, `min()`, `max()`, and `clamp()` whose operands follow these same rules, plus unitless numbers used as multipliers or divisors inside any of them. A multiplied token is accepted; the guide says to prefer a named token. (`styles.css` has `max(1rem, (100% - var(--content-width)) / 2)`, which becomes `max(var(--space-lg), (100% - var(--content-width)) / 2)` and passes).
+- `calc()`, `min()`, `max()`, and `clamp()` whose operands follow these same rules, plus unitless numbers used as multipliers or divisors inside any of them. Inside a math function, a multiplied or divided term may hold only tokens, percentages, `0`, and unitless numbers, at any depth (in a group, a nested math function, or a fallback) and never a literal length: `calc(12 * (1px))` is a literal written as a product, so the hairlines fail there too. A multiplied token is accepted; the guide says to prefer a named token. (`styles.css` has `max(1rem, (100% - var(--content-width)) / 2)`, which becomes `max(var(--space-lg), (100% - var(--content-width)) / 2)` and passes).
 
 Everything else fails, including: any other number with or without a unit; a font family name or quoted string (`font-family` takes `var(--font-…)` or `inherit` only); a size or weight keyword (`small`, `bold`, `thick`); and a timing keyword (`transition` timing takes `var(--ease-…)` only). `font: inherit` is the only `font` shorthand allowed. Padding and margin here include `scroll-padding` and `scroll-margin`. These lists live as exported constants in `styleSources.ts` (`allowedLiterals`, `systemFonts`); the guide repeats them in two tables the guide test compares.
 
@@ -379,3 +379,4 @@ To be filled after the build; each review round is recorded as it closes.
 | Group | Round | Reviewer | Material Findings | Changes |
 | --- | --- | --- | --- | --- |
 | 2 | 1 (2026-12-05) | Independent reviewer | Two: a literal passed inside a math function; a width condition with nested parentheses was skipped | Both fixed. Minors 1 and 3 to 7 taken; minor 2 (animation longhands, container queries: none exist today) left to the design owner |
+| 2 | 2 (2026-12-05) | Confirmation pass | One: a factor still scaled a hairline inside a group or function | Fixed here: a multiplied or divided term is walked at any depth and may hold only tokens, percentages, `0`, and unitless numbers; a fallback must be a `var()` reference |

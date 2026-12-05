@@ -117,7 +117,8 @@ function holds(list: readonly string[], word: string): boolean {
   return list.some((entry) => entry.toLowerCase() === word.toLowerCase())
 }
 
-function wordAllowed(word: string, context: Context, math: boolean, before: Piece | undefined, after: Piece | undefined): boolean {
+/** `product` says the word stands in a term that multiplies or divides, where a number is a factor. */
+function wordAllowed(word: string, context: Context, math: boolean, product: boolean): boolean {
   const allowed = allowedLiterals[context.group]
   if (holds(allowedLiterals['every governed property'], word) || holds(allowed, word)) {
     return true
@@ -128,9 +129,7 @@ function wordAllowed(word: string, context: Context, math: boolean, before: Piec
   if (context.property === 'transition' && !math && allowed.includes('<property-name>')) {
     return identifier.test(word) && !transitionKeywords.has(word)
   }
-  const factor = (piece: Piece | undefined, operators: string[]): boolean =>
-    piece?.kind === 'operator' && operators.includes(piece.text)
-  return math && unitless.test(word) && (factor(before, ['*', '/']) || factor(after, ['*']))
+  return math && product && unitless.test(word)
 }
 
 /** The pieces of a math function, split into terms at `+`, `-`, and `,`. */
@@ -148,36 +147,68 @@ function terms(list: Piece[]): Piece[][] {
   return [...result, term]
 }
 
+/** A term that multiplies or divides: the only operators left inside a term are `*` and `/`. */
+function isProduct(term: Piece[]): boolean {
+  return term.some((piece) => piece.kind === 'operator')
+}
+
 /**
- * A unitless factor must scale a token, a percentage, or a group (which is checked in turn), and
- * never a literal length: `calc(7 * 100)` and `calc(16 * 1px)` are literals written as products.
+ * Every word under a list of pieces that is neither a unitless number nor a percentage, however
+ * deep it sits: in a group, a math function, or the fallback of a reference.
  */
-function termProblems(term: Piece[]): string[] {
-  const words = term.flatMap((piece) => (piece.kind === 'word' ? [piece.text] : []))
-  if (!term.some((piece) => piece.kind === 'operator') || !words.some((word) => unitless.test(word))) {
+function lengthsUnder(list: Piece[]): string[] {
+  return list.flatMap((piece): string[] => {
+    if (piece.kind === 'operator') {
+      return []
+    }
+    if (piece.kind === 'word') {
+      return unitless.test(piece.text) || percentage.test(piece.text) ? [] : [piece.text]
+    }
+    if (piece.name === 'var') {
+      const comma = piece.inner.indexOf(',')
+      return comma < 0 ? [] : lengthsUnder(pieces(piece.inner.slice(comma + 1)))
+    }
+    return lengthsUnder(pieces(piece.inner))
+  })
+}
+
+/**
+ * A term that multiplies or divides may hold only tokens, percentages, and unitless numbers, at
+ * any depth: `calc(16 * 1px)` and `calc(12 * (0 + 1px))` are literal lengths written as products,
+ * hairlines included. Its numbers must also scale something: `calc(7 * 100)` is a literal too.
+ * `scaled` says an enclosing term has already reported the lengths under this one.
+ */
+function termProblems(term: Piece[], scaled: boolean): string[] {
+  if (!isProduct(term)) {
     return []
   }
-  const literals = words.filter((word) => !unitless.test(word) && !percentage.test(word))
-  if (literals.length > 0) {
-    return literals.map((word) => `literal ${word} scaled by a factor`)
+  const lengths = lengthsUnder(term)
+  if (lengths.length > 0) {
+    return scaled ? [] : lengths.map((word) => `literal ${word} scaled by a factor`)
   }
-  if (term.some((piece) => piece.kind === 'function') || words.some((word) => percentage.test(word))) {
+  if (term.some((piece) => piece.kind === 'function' || (piece.kind === 'word' && percentage.test(piece.text)))) {
     return []
   }
   return [`factor without a token in ${term.map((piece) => (piece.kind === 'function' ? `${piece.name}(${piece.inner})` : piece.text)).join(' ')}`]
 }
 
-function pieceProblems(list: Piece[], context: Context, math: boolean): string[] {
-  return [...(math ? terms(list).flatMap(termProblems) : []), ...pieceProblemsEach(list, context, math)]
+function pieceProblems(list: Piece[], context: Context, math: boolean, scaled = false): string[] {
+  if (!math) {
+    return pieceProblemsEach(list, context, false, false, false)
+  }
+  return terms(list).flatMap((term) => {
+    const product = isProduct(term)
+    return [...termProblems(term, scaled), ...pieceProblemsEach(term, context, true, product, scaled || product)]
+  })
 }
 
-function pieceProblemsEach(list: Piece[], context: Context, math: boolean): string[] {
-  return list.flatMap((piece, index): string[] => {
+function pieceProblemsEach(list: Piece[], context: Context, math: boolean, product: boolean, scaled: boolean): string[] {
+  return list.flatMap((piece): string[] => {
     if (piece.kind === 'operator') {
       return math || piece.text === ',' || piece.text === '/' ? [] : [`operator ${piece.text} outside a math function`]
     }
     if (piece.kind === 'word') {
-      return wordAllowed(piece.text, context, math, list[index - 1], list[index + 1]) ? [] : [`literal ${piece.text}`]
+      return wordAllowed(piece.text, context, math, product) ? [] : [`literal ${piece.text}`]
     }
     if (piece.name === 'var') {
       const comma = piece.inner.indexOf(',')
@@ -190,13 +221,18 @@ function pieceProblemsEach(list: Piece[], context: Context, math: boolean): stri
         return context.defined.has(token) ? [] : [`${name} is not a palette or foundation token`]
       }
       const fallback = pieces(piece.inner.slice(comma + 1))
+      const reference = fallback.length === 1 && fallback[0]?.kind === 'function' && fallback[0].name === 'var'
       return [
         ...(context.declared.has(token) ? [`${name} is declared, so it takes no fallback`] : []),
-        ...(fallback.length === 0 ? [`empty fallback for ${name}`] : pieceProblems(fallback, context, math)),
+        ...(fallback.length === 0
+          ? [`empty fallback for ${name}`]
+          : reference
+            ? pieceProblemsEach(fallback, context, math, product, scaled)
+            : [`the fallback of ${name} is not a var() reference`]),
       ]
     }
     if (mathFunctions.has(piece.name) || (piece.name === '' && math)) {
-      return pieceProblems(pieces(piece.inner), context, true)
+      return pieceProblems(pieces(piece.inner), context, true, scaled)
     }
     return [`function ${piece.name}()`]
   })
@@ -451,6 +487,8 @@ describe('the literal check', () => {
     ['the page inline padding', 'a { padding-inline: max(var(--space-lg), (100% - var(--content-width)) / 2); }'],
     ['a multiplied token', 'a { margin-top: calc(var(--space-lg) * 2); gap: calc(-1 * var(--space-sm)); padding: calc(var(--space-lg) / 2); }'],
     ['a token multiplied past a hairline', 'a { margin: calc(var(--space-hair) * 13); }'],
+    ['a leading number divided, then multiplied into a token', 'a { margin: calc(1 / 2 * var(--space-sm)); }'],
+    ['a hairline beside a percentage, with no factor', 'a { margin: calc(100% - 1px); }'],
     ['a percentage and a group as the thing a factor scales', 'a { padding: calc(50% / 2); margin: calc(2 * (var(--space-sm) + var(--space-lg))); }'],
     ['a token sum', 'a { scroll-padding-top: calc(var(--header-height) + var(--space-lg)); }'],
     ['a fallback of a token on an undeclared property', 'a { scroll-padding-top: calc(var(--header-block-size, var(--header-height)) + var(--space-lg)); }'],
@@ -516,6 +554,9 @@ describe('the literal check', () => {
     ['a unitless number that is no factor', 'a { margin: calc(var(--space-lg) + 2); }'],
     ['a unitless number outside a math function', 'a { line-height: 2 * var(--leading-body); }'],
     ['a literal token fallback', 'a { scroll-padding-top: var(--header-block-size, 5rem); }'],
+    ['a hairline token fallback', 'a { margin: var(--nope, 1px); }'],
+    ['a zero token fallback', 'a { gap: var(--nope, 0); }'],
+    ['a token fallback of two references', 'a { margin: var(--nope, var(--space-sm) var(--space-lg)); }'],
     ['a literal in a nested token fallback', 'a { margin: var(--one, var(--two, 1rem)); }'],
     ['a local custom property read by a governed value', 'a { --gap: 1rem; gap: var(--gap); }'],
     ['a local custom property with a fallback', 'a { --gap: 1rem; } b { gap: var(--gap, var(--space-sm)); }'],
@@ -539,7 +580,7 @@ describe('the literal check', () => {
     ['a product of two numbers as a line height', 'a { line-height: calc(1 * 2); }', ['line-height: calc(1 * 2) (factor without a token in 1 * 2)']],
     ['a product of two numbers as a layer', 'a { z-index: calc(5 * 1); }', ['z-index: calc(5 * 1) (factor without a token in 5 * 1)']],
     ['a product of two numbers as a weight', 'a { font-weight: calc(7 * 100); }', ['font-weight: calc(7 * 100) (factor without a token in 7 * 100)']],
-    ['a quotient of two numbers', 'a { line-height: calc(3 / 2); }', ['line-height: calc(3 / 2) (factor without a token in 3 / 2)', 'line-height: calc(3 / 2) (literal 3)']],
+    ['a quotient of two numbers', 'a { line-height: calc(3 / 2); }', ['line-height: calc(3 / 2) (factor without a token in 3 / 2)']],
     ['a product of two numbers inside a group', 'a { margin: calc(var(--space-sm) * (2 * 3)); }', ['margin: calc(var(--space-sm) * (2 * 3)) (factor without a token in 2 * 3)']],
     ['a token in another term than the factor', 'a { margin: calc(var(--space-sm) + 2 * 3); }', ['margin: calc(var(--space-sm) + 2 * 3) (factor without a token in 2 * 3)']],
     ['a token in another argument than the factor', 'a { margin: max(var(--space-sm), 2 * 3); }', ['margin: max(var(--space-sm), 2 * 3) (factor without a token in 2 * 3)']],
@@ -547,6 +588,15 @@ describe('the literal check', () => {
     ['a scaled hairline gap', 'a { gap: calc(1px * 12); }', ['gap: calc(1px * 12) (literal 1px scaled by a factor)']],
     ['a scaled hairline border', 'a { border: calc(1px * 5) solid var(--border); }', ['border: calc(1px * 5) solid var(--border) (literal 1px scaled by a factor)']],
     ['a hairline scaled beside a token', 'a { margin: calc(var(--space-sm) * 2px * 4); }', ['margin: calc(var(--space-sm) * 2px * 4) (literal 2px scaled by a factor)']],
+    ['a hairline in a group after a factor', 'a { margin: calc(12 * (1px)); }', ['margin: calc(12 * (1px)) (literal 1px scaled by a factor)']],
+    ['a hairline in a group before a factor', 'a { margin: calc((1px) * 12); }', ['margin: calc((1px) * 12) (literal 1px scaled by a factor)']],
+    ['a hairline in a sum that a factor scales', 'a { gap: calc(12 * (0 + 1px)); }', ['gap: calc(12 * (0 + 1px)) (literal 1px scaled by a factor)']],
+    ['hairlines in a math function that a factor scales', 'a { gap: calc(12 * min(1px, 2px)); }', ['gap: calc(12 * min(1px, 2px)) (literal 1px scaled by a factor)', 'gap: calc(12 * min(1px, 2px)) (literal 2px scaled by a factor)']],
+    ['a hairline in a nested calc that a factor scales', 'a { border: calc(5 * calc(1px)) solid var(--border); }', ['border: calc(5 * calc(1px)) solid var(--border) (literal 1px scaled by a factor)']],
+    ['a hairline in a fallback that a factor scales', 'a { margin: calc(12 * var(--nope, 1px)); }', ['margin: calc(12 * var(--nope, 1px)) (literal 1px scaled by a factor)', 'margin: calc(12 * var(--nope, 1px)) (the fallback of --nope is not a var() reference)']],
+    ['a hairline multiplied by a token', 'a { margin: calc(var(--weight-strong) * 1px); }', ['margin: calc(var(--weight-strong) * 1px) (literal 1px scaled by a factor)']],
+    ['a token divided by a hairline', 'a { margin: calc(var(--space-sm) / 1px); }', ['margin: calc(var(--space-sm) / 1px) (literal 1px scaled by a factor)']],
+    ['a hairline scaled twice over, reported once', 'a { margin: calc(2 * (3 * 1px)); }', ['margin: calc(2 * (3 * 1px)) (literal 1px scaled by a factor)']],
     ['a font shorthand', 'a { font: 700 1rem/1.5 Georgia, serif; }', ['font: 700 1rem/1.5 Georgia, serif (the only font shorthand allowed is inherit)']],
     ['a font shorthand of tokens', 'a { font: var(--weight-strong) var(--type-sm) var(--font-sans); }', ['font: var(--weight-strong) var(--type-sm) var(--font-sans) (the only font shorthand allowed is inherit)']],
     ['a function that is not math', 'a { margin: env(safe-area-inset-top); }', ['margin: env(safe-area-inset-top) (function env())']],
