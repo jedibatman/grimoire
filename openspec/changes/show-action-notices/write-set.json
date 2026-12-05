@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     "src/frontend/src/shared/notices.ts",
     "src/frontend/src/shared/notices.test.ts",
