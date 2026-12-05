@@ -561,7 +561,20 @@ Run on 2026-12-05 on the build branch `change/show-action-notices/a`, after grou
 
 ### Group 5
 
-Pending.
+Run on 2026-12-05 on the build branch `change/show-action-notices/a`, after the group 4 review fixes. Browser tests ran against the release build in the disposable stack the suite's global setup builds and removes.
+
+- `pnpm exec playwright test <the eleven changed spec files> --trace off` from `src/frontend`: 652 passed, none failed or skipped, in both projects. By file, per project (`mobile-390` and `desktop-1440` each): `accessibility-matrix` 222, `accounts` 9, `admin` 6, `admin-analytics` 7, `analytics-dashboard` 9, `collection-analytics` 5, `collection-journeys` 8, `decks-accessibility` 18, `decks-journeys` 26, `external-approval` 5, `shell` 11.
+- `decks-accessibility` and `decks-journeys` were also run twice over with `--repeat-each 2`: 176 passed.
+- `pnpm run frontend:check`: passed (contract, lint, boundaries, type check, 66 test files and 2,015 tests, dev proxy, build, bundle budgets). Initial JavaScript: 69,846 of 256,000 gzip bytes; decks: 27,511 of 122,880.
+- `pnpm check:naming`: no hits. `pnpm check:write-set`: every committed path is inside the declared set. `pnpm run check:docs` and `pnpm run check:openspec`: passed.
+- Task 5.7 and task 5.9 stay open: the whole browser suite was not run here. The fourteen spec files this group did not change (`api-docs`, `authorize-continue`, `catalog-journeys`, `catalog-states`, `documentation-client`, `external-identities`, `glossary`, `glossary-accessibility`, `playtest-accessibility`, `playtest-journeys`, `rate-limit`, `rules-support`, `settings`, `theme`) are left to the whole-change gate.
+- No existing test needed `dismissNotices(page)`: in the eleven files run, no notice intercepted a press an existing test makes. The helper is used by the new staying-notice and four-failure cases only.
+- One existing row failed once before a fixture change: the deck conflict row ran axe while the conflict notice was still fading in, and axe read its Dismiss button as low contrast in the light palette (3 of 6 runs of that row). `expectAxeClean` now waits until no notice is fading before it measures. With that wait the row passed in every later run.
+- `noticeStack(page)` matches the region name exactly: a deck named "Matrix Notices" is also a region whose name contains "Notices".
+- Added to `e2e/support/fixtures.ts`: `noticeStack`, `dismissNotices`, and `expectStayingNotice` (shown, still shown ten seconds later, removed by Dismiss), which task 5.3 uses for the two denials and the analytics load failure.
+- Task 5.2's accounting grep was run; every line it returns is a changed assertion, a visible-notice assertion, a unit test of the text, the no-Undo case, or the unrelated import preview text.
+- New browser cases: `shell.e2e.ts` holds timing, hover, focus, Escape and focus return, four failures, placement at both widths, and reduced motion; `decks-journeys.e2e.ts` holds Undo of a removal after fifteen seconds and a reload, Undo by keyboard alone from the card menu, Undo after two copies changes, and no Undo after leaving the deck; the two accessibility files hold a failure notice (both denial rows), a success with a link held by focus, a success with Undo with focus rings and the last page control clear of the stack, and four notices, in all three colour schemes.
+- `docs/design/design-system.md`: Action Notices added under Component Conventions; the Notices and Announcements bullets name both paths; the transition count is six; Feedback And Safety lists the gaps that remain.
 
 ### Group 6: Whole-Change Gate
 
