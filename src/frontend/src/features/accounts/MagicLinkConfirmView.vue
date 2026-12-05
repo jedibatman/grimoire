@@ -6,6 +6,7 @@ import { consumeMagicLink, type ApiProblem } from '@/api'
 import { announce } from '@/shared/announcer'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 import { takeLinkToken } from '@/shared/linkTokenHolder'
+import { notify } from '@/shared/notices'
 import { followNext } from '@/shared/returnNavigation'
 import { currentSession, resetSession } from '@/shared/session'
 
@@ -68,6 +69,8 @@ async function confirm(remember: boolean): Promise<void> {
     if (outcome.ok) {
       succeeded.value = true
       await resetSession()
+      // After the reset, which clears the notices; lost when the return path is a full-page load.
+      notify({ tone: 'success', text: 'You are signed in.' })
       await followNext(router, outcome.data.next)
       return
     }

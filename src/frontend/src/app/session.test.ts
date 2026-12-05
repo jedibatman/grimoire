@@ -2,13 +2,14 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/vue'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createWebHistory, type RouterHistory } from 'vue-router'
 
 import { forgetAntiforgeryToken } from '@/api'
 import { announce } from '@/shared/announcer'
 import { holdLinkToken, takeLinkToken } from '@/shared/linkTokenHolder'
 import { notices, notify } from '@/shared/notices'
+import { fullPageNavigation } from '@/shared/returnNavigation'
 import { reportPrincipalChanged } from '@/shared/session'
 
 import AppShell from './AppShell.vue'
@@ -170,6 +171,8 @@ describe('unified access request', () => {
     await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'))
     // Screen readers hear the progress, not only a dimmed button.
     await waitFor(() => expect(announcer().textContent?.trim()).toBe('Sending your sign-in link…'))
+    // Progress is spoken only.
+    expect(noticeTexts()).toEqual([])
     await fireEvent.click(button)
     // A disabled button would drop focus to the body in a real browser; this one stays focusable.
     expect(button.hasAttribute('disabled')).toBe(false)
@@ -329,6 +332,43 @@ describe('magic-link confirmation', () => {
     expect(sessionCalls()).toBeGreaterThan(before)
     expect(queryClient.getQueryData(['left', 'over'])).toBeUndefined()
     expect(screen.getByRole('button', { name: 'Sign Out' })).toBeTruthy()
+  })
+
+  it('shows "You are signed in." on the page an in-app return lands on, raised after the sign-in cleared the notices', async () => {
+    serveUnsafe('post', '/app-api/account/magic-links/consume', () => {
+      session = { user: userA, email: 'a@example.test' }
+      return HttpResponse.json({ userId: userA, next: '/catalog/mtg/cards' })
+    })
+    holdLinkToken('magic-link', 'tok_abc')
+    await renderApp('/users/log-in/confirm')
+    const keep = await screen.findByRole('button', { name: 'Keep me signed in on this device' })
+    notify({ tone: 'failure', text: 'A failure raised before the sign-in.' })
+
+    await fireEvent.click(keep)
+    // The progress message is spoken only.
+    await waitFor(() => expect(announcer().textContent?.trim()).toBe('Signing in…'))
+    expect(noticeTexts()).toEqual(['A failure raised before the sign-in.'])
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'MTG Catalog' })).toBeTruthy()
+    await expectNotice('You are signed in.', 'success', 'timed')
+    expect(noticeTexts()).toEqual(['You are signed in.'])
+    await waitFor(() => expect(announcer().textContent?.trim()).toBe('You are signed in.'))
+  })
+
+  it('leaves by a full-page load when the sign-in returns to the authorization resume path', async () => {
+    const assign = vi.spyOn(fullPageNavigation, 'assign').mockImplementation(() => undefined)
+    serveUnsafe('post', '/app-api/account/magic-links/consume', () => {
+      session = { user: userA, email: 'a@example.test' }
+      return HttpResponse.json({ userId: userA, next: '/openid/authorize/continue' })
+    })
+    holdLinkToken('magic-link', 'tok_abc')
+    await renderApp('/users/log-in/confirm')
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Keep me signed in on this device' }))
+
+    // The page reloads there, so the notice is lost with the rest of the page's memory.
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(new URL('/openid/authorize/continue', window.location.origin).href))
+    assign.mockRestore()
   })
 
   it('offers nothing more, and no "Request A New Link", between success and leaving', async () => {

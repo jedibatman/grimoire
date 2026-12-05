@@ -39,6 +39,36 @@ async function renderRoute(path: string, session: 'anonymous' | 'unknown' = 'ano
   return router
 }
 
+// The account views' sources. Only the two that sign the reader in raise an action notice; the
+// progress messages (checking, approving, signing in, loading, unlinking, opening, sending,
+// confirming) and the settings outcomes, which their own status regions show, stay out of the stack.
+const viewSources = import.meta.glob<string>('./*.vue', { query: '?raw', import: 'default', eager: true })
+
+describe('action notices in the account views', () => {
+  it('are raised only by the two sign-in confirmations, once each', () => {
+    const raising = Object.entries(viewSources)
+      .map(([file, source]) => [file, source.split('notify(').length - 1] as const)
+      .filter(([, count]) => count > 0)
+
+    expect(Object.keys(viewSources)).toHaveLength(6)
+    expect(raising).toEqual([
+      ['./ExternalApprovalConfirmView.vue', 1],
+      ['./MagicLinkConfirmView.vue', 1],
+    ])
+  })
+
+  it('raises the magic-link notice after the session reset and before following the return path', () => {
+    const source = viewSources['./MagicLinkConfirmView.vue'] ?? ''
+    const reset = source.indexOf('await resetSession()')
+    const raised = source.indexOf("notify({ tone: 'success', text: 'You are signed in.' })")
+    const followed = source.indexOf('await followNext(')
+
+    expect(reset).toBeGreaterThan(-1)
+    expect(raised).toBeGreaterThan(reset)
+    expect(followed).toBeGreaterThan(raised)
+  })
+})
+
 describe('account routes', () => {
   it('redirects /users/register to unified access', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: accountRoutes })
