@@ -62,11 +62,11 @@ Built on the build branch after groups 3 to 5 and 7 merge into it.
 
 Branch `change/formalize-ui-design/e`, cut from the build branch after group 2; may run beside groups 3 to 5.
 
-- [ ] 7.1 Write `docs/design/design-system.md` with the sections the spec names (principles, visual direction, foundations, layout, component conventions, interaction rules, voice and copy, Known Gaps), the token tables in the form the design's "Group 7 Produces" gives, the allowed literals and system fonts as `styleSources.ts` exports them. Each convention it says the app follows is true in the code (the reviewer checks each); Known Gaps state present-tense absences and name no later change. Paths in the guide are repository-relative and exist
-- [ ] 7.2 Add `src/frontend/src/app/designSystemGuide.test.ts`: token parity both ways, and the guide's Allowed Literals and System Fonts tables against `allowedLiterals` and `systemFonts`; read the guide with `node:fs`
-- [ ] 7.3 Add `docs/decisions/0007-frontend-design-system.md` and `docs/decisions/0008-interface-copy-conventions.md` (design Decision 9; 0007 links record 0003) and their rows in `docs/decisions/decision-index.md`
-- [ ] 7.4 List the guide in `docs/README.md` (updating its count of guides) and the README's documentation authority map; add the design rule to `AGENTS.md` (follow the guide; governed values come from tokens; a new token is added to the foundations block and the guide together)
-- [ ] 7.5 Evidence: `pnpm run check:docs`, `pnpm run check:openspec`, and the guide test pass
+- [x] 7.1 Write `docs/design/design-system.md` with the sections the spec names (principles, visual direction, foundations, layout, component conventions, interaction rules, voice and copy, Known Gaps), the token tables in the form the design's "Group 7 Produces" gives, the allowed literals and system fonts as `styleSources.ts` exports them. Each convention it says the app follows is true in the code (the reviewer checks each); Known Gaps state present-tense absences and name no later change. Paths in the guide are repository-relative and exist
+- [x] 7.2 Add `src/frontend/src/app/designSystemGuide.test.ts`: token parity both ways, and the guide's Allowed Literals and System Fonts tables against `allowedLiterals` and `systemFonts`; read the guide with `node:fs`
+- [x] 7.3 Add `docs/decisions/0007-frontend-design-system.md` and `docs/decisions/0008-interface-copy-conventions.md` (design Decision 9; 0007 links record 0003) and their rows in `docs/decisions/decision-index.md`
+- [x] 7.4 List the guide in `docs/README.md` (updating its count of guides) and the README's documentation authority map; add the design rule to `AGENTS.md` (follow the guide; governed values come from tokens; a new token is added to the foundations block and the guide together)
+- [x] 7.5 Evidence: `pnpm run check:docs`, `pnpm run check:openspec`, and the guide test pass
 
 ## 8. Evidence, Review, And Integration
 
