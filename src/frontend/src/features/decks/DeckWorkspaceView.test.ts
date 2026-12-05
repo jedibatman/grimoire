@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTes
 import { loadRouteViews } from '@/app/routeViews'
 import { announcement } from '@/shared/announcer'
 import { notices } from '@/shared/notices'
+import { reportPrincipalChanged } from '@/shared/session'
 
 import {
   atraxaDeckId,
@@ -687,7 +688,8 @@ describe('deck undo of a removal', () => {
     await pressUndo()
 
     expect((await screen.findAllByRole('heading', { name: heading })).length).toBeGreaterThan(0)
-    expect(notices.value.filter((notice) => notice.action === undefined)).toEqual([])
+    // The canvas left with the deck, and its Undo notice left with it.
+    expect(notices.value).toEqual([])
   })
 
   it('offers no Undo for an entry without a catalog card', async () => {
@@ -810,6 +812,108 @@ describe('deck undo of a copies change', () => {
     await addOneCopy('Sol Ring', 'Sol Ring: 2 copies.')
 
     expect(undoNotices().map((notice) => notice.text)).toEqual(['Sol Ring: 2 copies.'])
+  })
+})
+
+describe('deck undo withdrawal', () => {
+  async function searchAndAdd(): Promise<void> {
+    await fireEvent.update(screen.getByLabelText('Card name'), 'bolt')
+    await fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await fireEvent.click(await screen.findByRole('button', { name: 'Add to Mainboard: Lightning Bolt' }))
+  }
+
+  it('withdraws the Undo notice when the canvas unmounts', async () => {
+    const { router } = await openWorkspace()
+    await removeCard('Llanowar Elves')
+    expect(undoNotices()).toHaveLength(1)
+    await router.push('/decks')
+
+    await screen.findByRole('heading', { level: 1, name: 'Decks' })
+    expect(undoNotices()).toEqual([])
+  })
+
+  it('withdraws an Undo result when the canvas unmounts', async () => {
+    const { router } = await openWorkspace()
+    await removeCard('Llanowar Elves')
+    await pressUndo()
+    expect(undoNotices().map((notice) => notice.text)).toEqual(['Restored Llanowar Elves to the deck.'])
+    await router.push('/decks')
+
+    await screen.findByRole('heading', { level: 1, name: 'Decks' })
+    expect(undoNotices()).toEqual([])
+  })
+
+  it('offers no Undo for a change answered after the canvas unmounted', async () => {
+    const { router } = await openWorkspace()
+    const release = hold('patch', `${entriesPath}/:entryId`)
+    await chooseFromMenu('Sol Ring', 'Add one copy')
+    await router.push('/decks')
+    await screen.findByRole('heading', { level: 1, name: 'Decks' })
+    release()
+
+    const shown = await expectNotice('Sol Ring: 2 copies.', 'success')
+    expect(shown.action).toBeUndefined()
+    expect(undoNotices()).toEqual([])
+  })
+
+  it('raises no Undo result answered after the canvas unmounted', async () => {
+    const { router } = await openWorkspace()
+    await removeCard('Llanowar Elves')
+    const release = hold('put', entriesPath)
+    const pressed = pressUndo()
+    await router.push('/decks')
+    await screen.findByRole('heading', { level: 1, name: 'Decks' })
+    release()
+    await pressed
+
+    expect(writes().at(-1)?.method).toBe('PUT')
+    expect(notices.value).toEqual([])
+  })
+
+  it('withdraws the Undo notice when the signed-in user changes', async () => {
+    await openWorkspace()
+    await removeCard('Llanowar Elves')
+    await reportPrincipalChanged()
+
+    expect(undoNotices()).toEqual([])
+  })
+
+  it('withdraws the Undo notice when an add from search succeeds, and keeps it when one fails', async () => {
+    await openWorkspace()
+    await removeCard('Llanowar Elves')
+    server.use(http.put(entriesPath, () => HttpResponse.json({ title: 'Boom' }, { status: 500 }), { once: true }))
+    await searchAndAdd()
+    await expectNotice('Lightning Bolt could not be added. Try again.', 'failure')
+    expect(undoNotices()).toHaveLength(1)
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Add to Mainboard: Lightning Bolt' }))
+    await expectNotice('Added 1 copy of Lightning Bolt to Mainboard.', 'success')
+    expect(undoNotices()).toEqual([])
+  })
+
+  it('withdraws the Undo notice when a commander change succeeds, and keeps it when one fails', async () => {
+    await openWorkspace()
+    await removeCard('Llanowar Elves')
+    server.use(
+      http.post('/app-api/decks/:id/commanders', () => HttpResponse.json({ title: 'Boom' }, { status: 500 }), { once: true }),
+    )
+    await chooseFromMenu('Sol Ring', 'Set as commander')
+    await expectNotice('Sol Ring could not be set as commander. Try again.', 'failure')
+    expect(undoNotices()).toHaveLength(1)
+
+    await chooseFromMenu('Sol Ring', 'Set as commander')
+    await expectNotice('Sol Ring is now a commander.', 'success')
+    expect(undoNotices()).toEqual([])
+  })
+
+  it('withdraws the Undo notice when a commander is removed', async () => {
+    await openWorkspace()
+    await removeCard('Llanowar Elves')
+    await fireEvent.click(screen.getByRole('button', { name: "Remove Atraxa, Praetors' Voice as commander" }))
+    await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm Remove' }))
+
+    await expectNotice("Atraxa, Praetors' Voice is no longer a commander.", 'success')
+    expect(undoNotices()).toEqual([])
   })
 })
 

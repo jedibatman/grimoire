@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, useTemplateRef } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
 
 import {
   designateDeckCommander,
@@ -13,7 +13,7 @@ import {
 import ManaSymbols from '@/shared/cards/ManaSymbols.vue'
 import { safeHttpsUrl } from '@/shared/cards/presentation'
 import SetBadge from '@/shared/cards/SetBadge.vue'
-import { notify } from '@/shared/notices'
+import { dismissNoticesWithPrefix, notify } from '@/shared/notices'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
 import DeckCardMenu, { type CardMenuItem } from './DeckCardMenu.vue'
@@ -91,12 +91,26 @@ function firstMessage(problem: ApiProblem | null, fallback: string): string {
   return fallback
 }
 
+// Undo is offered only while this deck's canvas is on screen: its notice and any result leave with it.
+let unmounted = false
+onBeforeUnmount(() => {
+  unmounted = true
+  dismissNoticesWithPrefix(undoNoticeKey)
+})
+
 /** What an Undo says when it answers; `gone` only where the call names an entry that may have left. */
 interface UndoTexts {
   done: string
   conflict: string
   failure: string
   gone?: string
+}
+
+/** Raises an Undo's result in place of the Undo notice, unless the canvas has left. */
+function raiseUndoResult(tone: 'success' | 'failure', text: string): void {
+  if (!unmounted) {
+    notify({ tone, text, key: undoNoticeKey })
+  }
 }
 
 /**
@@ -114,7 +128,7 @@ async function runUndo(send: () => Promise<ApiOutcome<DeckWorkspace>>, texts: Un
   busy.value = false
   if (outcome.ok) {
     context.store(outcome.data)
-    notify({ tone: 'success', text: texts.done, key: undoNoticeKey })
+    raiseUndoResult('success', texts.done)
     return
   }
   const problem = outcome.problem
@@ -124,21 +138,21 @@ async function runUndo(send: () => Promise<ApiOutcome<DeckWorkspace>>, texts: Un
   }
   if (problem.kind === 'deck-conflict') {
     await context.refetch()
-    notify({ tone: 'failure', text: texts.conflict, key: undoNoticeKey })
+    raiseUndoResult('failure', texts.conflict)
     return
   }
   if (problem.kind === 'deck-item-not-found' && texts.gone !== undefined) {
     await context.refetch()
-    notify({ tone: 'failure', text: texts.gone, key: undoNoticeKey })
+    raiseUndoResult('failure', texts.gone)
     return
   }
-  notify({ tone: 'failure', text: texts.failure, key: undoNoticeKey })
+  raiseUndoResult('failure', texts.failure)
 }
 
 /** A removal's success: with Undo when the catalog still has the card, since the add call refuses one it lacks. */
 function removalSuccess(card: CanvasCard): DeckSuccess {
   const text = `Removed ${card.name} from the deck.`
-  if (card.entry.card === null) {
+  if (card.entry.card === null || unmounted) {
     return { text }
   }
   const { section, oracleCardId, catalogPrintId, quantity } = card.entry
@@ -158,8 +172,12 @@ function removalSuccess(card: CanvasCard): DeckSuccess {
 function copiesSuccess(card: CanvasCard, quantity: number): DeckSuccess {
   const deckId = context.deckId.value
   const { id, quantity: previous } = card.entry
+  const text = `${card.name}: ${plural(quantity, 'copy', 'copies')}.`
+  if (unmounted) {
+    return { text }
+  }
   return {
-    text: `${card.name}: ${plural(quantity, 'copy', 'copies')}.`,
+    text,
     undo: () =>
       runUndo(() => updateDeckEntry(deckId, id, previous), {
         done: `${card.name}: back to ${plural(previous, 'copy', 'copies')}.`,

@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/vue-query'
 import { computed, inject, provide, type InjectionKey, type Ref } from 'vue'
 
 import { getDeck, listDecks, type ApiOutcome, type ApiProblem, type DeckList, type DeckWorkspace } from '@/api'
-import { notify } from '@/shared/notices'
+import { dismissNoticesWithPrefix, notify } from '@/shared/notices'
 import { currentSession } from '@/shared/session'
 
 import { conflictMessage, itemGoneMessage } from './presentation'
@@ -117,6 +117,8 @@ export function provideDeckWorkspace(deckId: Readonly<Ref<string>>, workspace: R
         if (undo) {
           notify({ tone: 'success', text, key: undoNoticeKey, action: { kind: 'undo', run: undo } })
         } else {
+          // An Undo kept past this change could write stale copies over the newer deck.
+          dismissNoticesWithPrefix(undoNoticeKey)
           notify({ tone: 'success', text })
         }
         return null
