@@ -15,7 +15,7 @@ Review tier for every group: T1.
 - [x] 1.1 Run `pnpm exec openspec validate formalize-ui-design --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
 - [x] 1.2 Complete independent plan review until no material feedback remains, recorded in the design's Plan Review Evidence
 - [x] 1.3 The Repository Owner approves the plan; record the date and any choice the owner made. Approved 2026-12-05 (owner's words: "I approve"), accepting all four recommendations: base line height and 44 pixel controls deferred to Shared Components; the three Listed Larger Moves; one filled action per view as a convention in record 0008; invalid controls keep their border on hover
-- [ ] 1.4 Land the proposal on `main`, set `write-set.json` to `building`, and claim the files with `pnpm change:claim formalize-ui-design`
+- [x] 1.4 Land the proposal on `main`, set `write-set.json` to `building`, and claim the files with `pnpm change:claim formalize-ui-design`. Claimed on `main` after the proposal merge
 
 ## 2. Tokens, Checks, And The Global Styles
 
