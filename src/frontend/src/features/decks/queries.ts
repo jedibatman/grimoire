@@ -99,11 +99,21 @@ export function provideDeckWorkspace(deckId: Readonly<Ref<string>>, workspace: R
     deckId,
     workspace,
     store(answered) {
+      // Keyed by the deck that answered, not the deck on screen: an answer that arrives after the
+      // route moved to another deck must not be written over that deck.
+      const queryKey = deckQueryKeys.workspace(owner.value, answered.deck.id)
+      if (answered.deck.id === deckId.value) {
+        // The deck on screen is no longer the one an Undo was made for. A caller that offers a
+        // new Undo, or reports an Undo's result, raises it after this.
+        dismissNoticesWithPrefix(undoNoticeKey)
+      }
       // A read already in flight would otherwise land after this answer and overwrite it.
-      void queryClient.cancelQueries({ queryKey: key() })
-      queryClient.setQueryData(key(), { ok: true, data: answered })
+      void queryClient.cancelQueries({ queryKey })
+      queryClient.setQueryData(queryKey, { ok: true, data: answered })
     },
     refetch() {
+      // The deck is read again because it changed elsewhere, so an Undo made for it is stale.
+      dismissNoticesWithPrefix(undoNoticeKey)
       return queryClient.invalidateQueries({ queryKey: key() })
     },
     replace(problem) {
@@ -117,8 +127,8 @@ export function provideDeckWorkspace(deckId: Readonly<Ref<string>>, workspace: R
         if (undo) {
           notify({ tone: 'success', text, key: undoNoticeKey, action: { kind: 'undo', run: undo } })
         } else {
-          // An Undo kept past this change could write stale copies over the newer deck.
-          dismissNoticesWithPrefix(undoNoticeKey)
+          // `store()` withdrew any Undo: kept past this change, it could write stale copies over
+          // the newer deck.
           notify({ tone: 'success', text })
         }
         return null

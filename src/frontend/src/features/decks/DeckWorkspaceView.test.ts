@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTes
 
 import { loadRouteViews } from '@/app/routeViews'
 import { announcement } from '@/shared/announcer'
-import { notices } from '@/shared/notices'
+import { dismissNotice, notices } from '@/shared/notices'
 import { reportPrincipalChanged } from '@/shared/session'
 
 import {
@@ -868,6 +868,73 @@ describe('deck undo withdrawal', () => {
 
     expect(writes().at(-1)?.method).toBe('PUT')
     expect(notices.value).toEqual([])
+  })
+
+  it('withdraws the Undo notice when an import is saved', async () => {
+    await openWorkspace()
+    await removeCard('Llanowar Elves')
+    await fireEvent.update(screen.getByLabelText('Deck list'), '1 Sol Ring')
+    await fireEvent.click(screen.getByRole('button', { name: 'Preview Import' }))
+    await screen.findByRole('heading', { name: 'Pending Import Ready' })
+    expect(undoNotices()).toHaveLength(1)
+    await fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+    await waitFor(() => expect(screen.getByTestId('import-notice').textContent).toContain('Import saved'))
+    // The saved deck is stored once focus has moved to the outcome.
+    await waitFor(() => expect(undoNotices()).toEqual([]))
+  })
+
+  it.each([
+    ['a conflict', () => problem(409, { type: 'urn:grimoire:problem:deck-conflict' }), 'The deck changed while saving. Try again.'],
+    [
+      'a card that is gone',
+      () => problem(404, { type: 'urn:grimoire:problem:deck-item-not-found' }),
+      'That card is no longer in the deck. The deck was refreshed.',
+    ],
+  ] as const)('withdraws the Undo notice when a later change meets %s and the deck is read again', async (_, answer, message) => {
+    await openWorkspace()
+    await removeCard('Llanowar Elves')
+    server.use(http.patch(`${entriesPath}/:entryId`, answer))
+    await chooseFromMenu('Forest', 'Add one copy')
+
+    await expectNotice(message, 'failure')
+    expect(undoNotices()).toEqual([])
+  })
+
+  it('still raises the result of an Undo whose notice was dismissed while it was saving', async () => {
+    await openWorkspace()
+    await removeCard('Llanowar Elves')
+    const release = hold('put', entriesPath)
+    const pressed = pressUndo()
+    dismissNotice(undoNotices()[0]?.id ?? -1)
+    expect(notices.value).toEqual([])
+    release()
+    await pressed
+
+    await expectNotice('Restored Llanowar Elves to the deck.', 'success')
+  })
+
+  it.each([
+    ['an Undo', 'put', entriesPath, () => pressUndo()],
+    ['a copies change', 'patch', `${entriesPath}/:entryId`, () => chooseFromMenu('Forest', 'Add one copy').then(() => undefined)],
+  ] as const)('keeps the answer of %s out of another deck opened while it was saving', async (_, method, path, start) => {
+    const { router } = await openWorkspace()
+    await removeCard('Llanowar Elves')
+    const release = hold(method, path)
+    const started = start()
+    // Let the press send its request, which the hold keeps unanswered.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await router.push(`/decks/${burnDeckId}`)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Mono Red Burn' })).toBeTruthy()
+    release()
+    await started
+    await waitFor(() => expect(writes().at(-1)?.method).toBe(method.toUpperCase()))
+    // Give the late answer time to be stored.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Mono Red Burn' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Actions for Forest' })).toBeNull()
+    expect(undoNotices()).toEqual([])
   })
 
   it('withdraws the Undo notice when the signed-in user changes', async () => {

@@ -124,11 +124,19 @@ async function runUndo(send: () => Promise<ApiOutcome<DeckWorkspace>>, texts: Un
     return
   }
   busy.value = true
-  const outcome = await send()
-  busy.value = false
+  let outcome: ApiOutcome<DeckWorkspace>
+  try {
+    outcome = await send()
+  } finally {
+    busy.value = false
+  }
   if (outcome.ok) {
     context.store(outcome.data)
     raiseUndoResult('success', texts.done)
+    return
+  }
+  if (unmounted) {
+    // The route has moved on: a refresh or a problem state now would land on another deck.
     return
   }
   const problem = outcome.problem
