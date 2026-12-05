@@ -329,6 +329,16 @@ Run on the build branch on 2026-12-05, with the nine feature directories still o
 - No literal in `styles.css`, `src/frontend/src/app/*.vue`, or `src/frontend/src/shared/**` fell outside the snap table, and none moved past the limits.
 - `FOUNDATIONS_SCOPE=src/features` fails for 59 of the 68 feature components (59 on literals, 8 of them also on breakpoints), as expected before groups 3 to 5. Every value it reports is one the snap table or Listed Larger Moves covers; it reports no keyword or function the allowed literals would need to gain.
 
+### Group 4
+
+Run on branch `change/formalize-ui-design/c` on 2026-12-05:
+
+- `FOUNDATIONS_SCOPE=src/features/collection,src/features/decks pnpm --filter @grimoire/frontend exec vitest run src/app/foundations.test.ts`: passed, 153 tests.
+- `pnpm run frontend:check`: passed (63 test files and 1,649 tests, build, bundle budgets). `pnpm check:naming`: no hits.
+- 22 of the 23 component files changed, inside their style blocks only. Every literal was in the snap table and within the limits; no snap was reported. The two `(min-width: 48rem)` conditions became `(width >= 48rem)`. `min-height: 2.5rem` (six uses) and `max-width: 58ch` (one) are not exact matches and stay.
+- The local entry-control copies and their invalid rules left `CollectionCardForm.vue`, `DeckFormView.vue`, `DeckSearchPanel.vue`, and `DeckImportPanel.vue`; none had a local hover rule. After the snap each copy equalled the global rule, declaration for declaration, so nothing was kept as an override. `resize: vertical` stays on the textareas, and the two deck list boxes keep `font-family: var(--font-mono)`.
+- One visible change the defect fix intends: the deck import panel's list box had no `font: inherit`, so it showed the browser's default textarea size; it now inherits the body size from the global rule.
+
 ## Plan Review Evidence
 
 | Round | Reviewer | Material Findings | Changes |

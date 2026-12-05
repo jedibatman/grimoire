@@ -242,7 +242,7 @@ useFocusRecovery(showCommanderSlot, pageRoot, () => document.getElementById('dec
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--space-lg);
 }
 
 .deck-heading {
@@ -255,7 +255,7 @@ useFocusRecovery(showCommanderSlot, pageRoot, () => document.getElementById('dec
 
 .deck-notes {
   max-width: 58ch;
-  margin: 0.75rem 0 0;
+  margin: var(--space-md) 0 0;
   color: var(--muted);
   white-space: pre-line;
   overflow-wrap: anywhere;
@@ -264,11 +264,11 @@ useFocusRecovery(showCommanderSlot, pageRoot, () => document.getElementById('dec
 .deck-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-sm);
 }
 
 .deck-status {
-  margin: 1rem 0 0;
+  margin: var(--space-lg) 0 0;
   color: var(--muted);
 }
 

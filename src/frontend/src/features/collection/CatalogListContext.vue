@@ -183,8 +183,8 @@ function chooseSet(event: Event): void {
 
 <style scoped>
 .collection-context {
-  margin-top: 1.5rem;
-  padding: clamp(1rem, 3vw, 1.5rem);
+  margin-top: var(--space-xxl);
+  padding: var(--pad-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -195,13 +195,13 @@ function chooseSet(event: Event): void {
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 1rem;
-  margin-top: 1rem;
+  gap: var(--space-lg);
+  margin-top: var(--space-lg);
 }
 
 .context-heading h2 {
-  margin: 0.25rem 0 0.5rem;
-  font-size: 1.2rem;
+  margin: var(--space-xxs) 0 var(--space-sm);
+  font-size: var(--type-lg);
 }
 
 .context-heading .field-hint {
@@ -214,7 +214,7 @@ function chooseSet(event: Event): void {
 }
 
 .manual-fallback {
-  margin-top: 1rem;
+  margin-top: var(--space-lg);
 }
 
 .manual-fallback .button {
@@ -227,26 +227,26 @@ function chooseSet(event: Event): void {
   display: inline-flex;
   flex-wrap: wrap;
   margin: 0;
-  padding: 0.2rem;
+  padding: var(--space-xxs);
   border: 1px solid var(--control-border);
-  border-radius: 0.55rem;
-  gap: 0.2rem;
+  border-radius: var(--radius-md);
+  gap: var(--space-xxs);
 }
 
 .segmented label {
   display: inline-flex;
   min-height: 2.5rem;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.25rem 0.65rem;
-  border-radius: 0.4rem;
+  gap: var(--space-xs);
+  padding: var(--space-xxs) var(--space-md);
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
 .segmented label:has(input:checked) {
   color: var(--on-accent);
   background: var(--accent);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .segmented input {
@@ -255,8 +255,8 @@ function chooseSet(event: Event): void {
 }
 
 .segmented label:has(input:focus-visible) {
-  outline: 0.2rem solid var(--focus);
-  outline-offset: 0.2rem;
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 
 .segmented input:focus-visible {

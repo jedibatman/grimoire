@@ -40,8 +40,8 @@ Branch `change/formalize-ui-design/b`, cut from the build branch after group 2. 
 
 Branch `change/formalize-ui-design/c`, cut from the build branch after group 2. Files: `src/frontend/src/features/collection/**` and `src/frontend/src/features/decks/**`.
 
-- [ ] 4.1 Convert every style block per the snap table; remove the local entry-control copies, with their hover and invalid rules, in `CollectionCardForm.vue`, `DeckFormView.vue`, `DeckSearchPanel.vue`, and `DeckImportPanel.vue`, keeping `font-family: var(--font-mono)` on the deck list box and all width, resize, and layout declarations
-- [ ] 4.2 Evidence: as 3.2, for these two directories
+- [x] 4.1 Convert every style block per the snap table; remove the local entry-control copies, with their hover and invalid rules, in `CollectionCardForm.vue`, `DeckFormView.vue`, `DeckSearchPanel.vue`, and `DeckImportPanel.vue`, keeping `font-family: var(--font-mono)` on the deck list box and all width, resize, and layout declarations
+- [x] 4.2 Evidence: as 3.2, for these two directories
 
 ## 5. Convert Accounts, Admin, Analytics, Home, And Playtest
 
