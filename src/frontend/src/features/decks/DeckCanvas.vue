@@ -154,6 +154,22 @@ function removalSuccess(card: CanvasCard): DeckSuccess {
   }
 }
 
+/** A copies change's success, with an Undo that sets the copies back to what they were before it. */
+function copiesSuccess(card: CanvasCard, quantity: number): DeckSuccess {
+  const deckId = context.deckId.value
+  const { id, quantity: previous } = card.entry
+  return {
+    text: `${card.name}: ${plural(quantity, 'copy', 'copies')}.`,
+    undo: () =>
+      runUndo(() => updateDeckEntry(deckId, id, previous), {
+        done: `${card.name}: back to ${plural(previous, 'copy', 'copies')}.`,
+        conflict: `The deck changed, so ${card.name} was not changed back. Set its copies from the card's menu.`,
+        failure: `${card.name} could not be changed back. Set its copies from the card's menu.`,
+        gone: itemGoneMessage,
+      }),
+  }
+}
+
 async function changeQuantity(card: CanvasCard, quantity: number): Promise<void> {
   // A refresh after the change may remove the card, such as when it was already gone.
   recordFallback(card)
@@ -161,7 +177,7 @@ async function changeQuantity(card: CanvasCard, quantity: number): Promise<void>
   const outcome = await updateDeckEntry(context.deckId.value, card.entry.id, quantity)
   busy.value = false
   const failure = 'The card could not be changed. Try again.'
-  const problem = await context.settle(outcome, `${card.name}: ${plural(quantity, 'copy', 'copies')}.`, failure)
+  const problem = await context.settle(outcome, copiesSuccess(card, quantity), failure)
   if (problem) {
     notify({ tone: 'failure', text: firstMessage(problem, failure) })
   }

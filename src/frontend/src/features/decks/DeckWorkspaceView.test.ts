@@ -276,13 +276,13 @@ describe('deck card menu', () => {
     const button = await chooseFromMenu('Sol Ring', 'Add one copy')
     expect(document.activeElement).toBe(button)
 
-    await waitFor(() => expect(announcement.value).toBe('Sol Ring: 2 copies.'))
+    await waitFor(() => expect(announcement.value).toBe('Sol Ring: 2 copies. Undo is available in Notices.'))
     await expectNotice('Sol Ring: 2 copies.', 'success')
     expect(writes()).toEqual([{ method: 'PATCH', path: `/app-api/decks/${atraxaDeckId}/entries/${entryIds.solRing}`, body: { quantity: 2 } }])
     await waitFor(() => expect(screen.getByText('Commander deck · 36 copies')).toBeTruthy())
 
     await chooseFromMenu('Sol Ring', 'Remove one copy')
-    await waitFor(() => expect(announcement.value).toBe('Sol Ring: 1 copy.'))
+    await waitFor(() => expect(announcement.value).toBe('Sol Ring: 1 copy. Undo is available in Notices.'))
   })
 
   it('sets a card as commander', async () => {
@@ -702,6 +702,114 @@ describe('deck undo of a removal', () => {
     expect(shown.action).toBeUndefined()
     expect(shown.key).toBeUndefined()
     expect(announcement.value).toBe('Removed Unknown card from the deck.')
+  })
+})
+
+describe('deck undo of a copies change', () => {
+  const solRingPath = `/app-api/decks/${atraxaDeckId}/entries/${entryIds.solRing}`
+
+  async function addOneCopy(name: string, text: string): Promise<void> {
+    await chooseFromMenu(name, 'Add one copy')
+    await expectNotice(text, 'success')
+  }
+
+  it('offers Undo on a notice that stays, under the shared key', async () => {
+    await openWorkspace()
+    await addOneCopy('Sol Ring', 'Sol Ring: 2 copies.')
+
+    expect(undoNotices()).toHaveLength(1)
+    expect(undoNotices()[0]).toMatchObject({ tone: 'success', text: 'Sol Ring: 2 copies.', timed: false, action: { kind: 'undo' } })
+  })
+
+  it('keeps one Undo notice after a second change, to the same card or another', async () => {
+    await openWorkspace()
+    await addOneCopy('Sol Ring', 'Sol Ring: 2 copies.')
+    await addOneCopy('Sol Ring', 'Sol Ring: 3 copies.')
+    expect(undoNotices().map((notice) => notice.text)).toEqual(['Sol Ring: 3 copies.'])
+
+    await addOneCopy('Forest', 'Forest: 31 copies.')
+    expect(undoNotices().map((notice) => notice.text)).toEqual(['Forest: 31 copies.'])
+    expect(notices.value).toHaveLength(1)
+  })
+
+  it('sets the copies back to the number before the last change', async () => {
+    await openWorkspace()
+    await addOneCopy('Sol Ring', 'Sol Ring: 2 copies.')
+    await addOneCopy('Sol Ring', 'Sol Ring: 3 copies.')
+    await pressUndo()
+
+    expect(writes().at(-1)).toEqual({ method: 'PATCH', path: solRingPath, body: { quantity: 2 } })
+    await waitFor(() => expect(screen.getByText('Commander deck · 36 copies')).toBeTruthy())
+    expect(undoNotices()).toHaveLength(1)
+    expect(undoNotices()[0]).toMatchObject({ tone: 'success', text: 'Sol Ring: back to 2 copies.', timed: true })
+    expect(undoNotices()[0]?.action).toBeUndefined()
+    expect(announcement.value).toBe('Sol Ring: back to 2 copies.')
+  })
+
+  it('says "1 copy" when Undo leaves one', async () => {
+    await openWorkspace()
+    await addOneCopy('Sol Ring', 'Sol Ring: 2 copies.')
+    await pressUndo()
+
+    expect(writes().at(-1)).toEqual({ method: 'PATCH', path: solRingPath, body: { quantity: 1 } })
+    await expectNotice('Sol Ring: back to 1 copy.', 'success')
+  })
+
+  it('refreshes and says the card is gone when the entry no longer exists', async () => {
+    await openWorkspace()
+    await addOneCopy('Sol Ring', 'Sol Ring: 2 copies.')
+    const deck = store.decks.get(atraxaDeckId)
+    if (deck) {
+      deck.entries = deck.entries.filter((candidate) => candidate.id !== entryIds.solRing)
+    }
+    const before = reads(`/app-api/decks/${atraxaDeckId}`)
+    await pressUndo()
+
+    expect(notices.value.map((notice) => ({ tone: notice.tone, text: notice.text, key: notice.key }))).toEqual([
+      { tone: 'failure', text: 'That card is no longer in the deck. The deck was refreshed.', key: 'deck-undo' },
+    ])
+    expect(notices.value[0]?.action).toBeUndefined()
+    expect(reads(`/app-api/decks/${atraxaDeckId}`)).toBe(before + 1)
+  })
+
+  it('refreshes after a conflict and says the card was not changed back, without the retry message', async () => {
+    await openWorkspace()
+    await addOneCopy('Sol Ring', 'Sol Ring: 2 copies.')
+    server.use(http.patch(`${entriesPath}/:entryId`, () => problem(409, { type: 'urn:grimoire:problem:deck-conflict' })))
+    const before = reads(`/app-api/decks/${atraxaDeckId}`)
+    await pressUndo()
+
+    expect(notices.value.map((notice) => ({ tone: notice.tone, text: notice.text, key: notice.key }))).toEqual([
+      {
+        tone: 'failure',
+        text: "The deck changed, so Sol Ring was not changed back. Set its copies from the card's menu.",
+        key: 'deck-undo',
+      },
+    ])
+    expect(reads(`/app-api/decks/${atraxaDeckId}`)).toBe(before + 1)
+  })
+
+  it.each([
+    ['a validation problem', () => problem(400, { type: 'urn:grimoire:problem:validation', errors: { quantity: ['must be at most 1 in Commander'] } })],
+    ['an unexpected answer', () => HttpResponse.json({ title: 'Boom' }, { status: 500 })],
+  ] as const)('says the card could not be changed back after %s', async (_, answer) => {
+    await openWorkspace()
+    await addOneCopy('Sol Ring', 'Sol Ring: 2 copies.')
+    server.use(http.patch(`${entriesPath}/:entryId`, answer))
+    await pressUndo()
+
+    expect(notices.value.map((notice) => ({ tone: notice.tone, text: notice.text, key: notice.key }))).toEqual([
+      { tone: 'failure', text: "Sol Ring could not be changed back. Set its copies from the card's menu.", key: 'deck-undo' },
+    ])
+    expect(notices.value[0]?.action).toBeUndefined()
+  })
+
+  it('replaces a removal’s Undo notice', async () => {
+    await openWorkspace()
+    await removeCard('Llanowar Elves')
+    await addOneCopy('Sol Ring', 'Sol Ring: 2 copies.')
+
+    expect(undoNotices().map((notice) => notice.text)).toEqual(['Sol Ring: 2 copies.'])
   })
 })
 
