@@ -456,11 +456,11 @@ useFocusRecovery(() => [data.value, failed.value], page, heading)
 
 .admin-title {
   max-width: none;
-  font-size: clamp(2.1rem, 6vw, 3.5rem);
+  font-size: var(--type-title);
 }
 
 .admin-status {
-  margin: 1rem 0 0;
+  margin: var(--space-lg) 0 0;
   color: var(--muted);
 }
 
@@ -471,16 +471,16 @@ useFocusRecovery(() => [data.value, failed.value], page, heading)
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: 1rem;
-  margin: 2rem 0 0;
+  gap: var(--space-lg);
+  margin: var(--space-section) 0 0;
 }
 
 .summary-grid div,
 .detail-card {
   min-width: 0;
-  padding: 1rem;
+  padding: var(--space-lg);
   border: 1px solid var(--border);
-  border-radius: 0.45rem;
+  border-radius: var(--radius-sm);
   background: var(--surface);
 }
 
@@ -488,57 +488,57 @@ useFocusRecovery(() => [data.value, failed.value], page, heading)
 .pair-list dt,
 .count-grid dt {
   color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .summary-grid dd {
-  margin: 0.4rem 0 0;
+  margin: var(--space-xs) 0 0;
   color: var(--text-strong);
-  font-size: 1.35rem;
-  font-weight: 650;
+  font-size: var(--type-xl);
+  font-weight: var(--weight-label);
   overflow-wrap: anywhere;
 }
 
 .summary-grid .summary-note {
   color: var(--muted);
-  font-size: 0.9rem;
-  font-weight: 400;
-  line-height: 1.5;
+  font-size: var(--type-sm);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-snug);
 }
 
 .detail-section {
-  margin-top: 2.5rem;
-  padding-top: 1.5rem;
+  margin-top: var(--space-section-lg);
+  padding-top: var(--space-xxl);
   border-top: 1px solid var(--border);
 }
 
 .section-lede {
   max-width: 62ch;
   color: var(--muted);
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .detail-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-  gap: 1rem;
-  margin-top: 2.5rem;
+  gap: var(--space-lg);
+  margin-top: var(--space-section-lg);
 }
 
 .pair-list {
   display: grid;
-  gap: 0.6rem;
-  margin: 1rem 0 0;
+  gap: var(--space-sm);
+  margin: var(--space-lg) 0 0;
 }
 
 .pair-list div {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 0.25rem 1rem;
-  padding-bottom: 0.6rem;
+  gap: var(--space-xxs) var(--space-lg);
+  padding-bottom: var(--space-sm);
   border-bottom: 1px solid var(--border);
 }
 
@@ -551,29 +551,29 @@ useFocusRecovery(() => [data.value, failed.value], page, heading)
 .count-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-  gap: 0.75rem;
-  margin: 1rem 0 0;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0 0;
 }
 
 .count-grid div {
-  padding: 0.75rem;
-  border-radius: 0.45rem;
+  padding: var(--space-md);
+  border-radius: var(--radius-sm);
   background: var(--surface-sunken);
 }
 
 .count-grid dd {
-  margin: 0.3rem 0 0;
+  margin: var(--space-xxs) 0 0;
   color: var(--text-strong);
-  font-size: 1.25rem;
-  font-weight: 650;
+  font-size: var(--type-lg);
+  font-weight: var(--weight-label);
 }
 
 .failure-card {
-  margin-top: 1rem;
-  padding: 1rem;
+  margin-top: var(--space-lg);
+  padding: var(--space-lg);
   border: 1px solid var(--border);
-  border-left: 0.3rem solid var(--danger);
-  border-radius: 0.45rem;
+  border-left: var(--stripe-width) solid var(--danger);
+  border-radius: var(--radius-sm);
 }
 
 .failure-card h3 {
@@ -582,26 +582,26 @@ useFocusRecovery(() => [data.value, failed.value], page, heading)
 
 .failure-card p,
 .warning-text {
-  margin: 0.75rem 0 0;
+  margin: var(--space-md) 0 0;
   color: var(--text-strong);
-  line-height: 1.55;
+  line-height: var(--leading-body);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .problem-panel {
-  margin-top: 1.5rem;
-  padding: clamp(1.25rem, 4vw, 2rem);
+  margin-top: var(--space-xxl);
+  padding: var(--pad-overlay);
   border: 1px solid var(--border);
-  border-left: 0.3rem solid var(--accent);
+  border-left: var(--stripe-width) solid var(--accent);
   border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
 .problem-panel p {
-  max-width: 60ch;
+  max-width: var(--measure);
   color: var(--muted);
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .trace-id code {

@@ -329,6 +329,16 @@ Run on the build branch on 2026-12-05, with the nine feature directories still o
 - No literal in `styles.css`, `src/frontend/src/app/*.vue`, or `src/frontend/src/shared/**` fell outside the snap table, and none moved past the limits.
 - `FOUNDATIONS_SCOPE=src/features` fails for 59 of the 68 feature components (59 on literals, 8 of them also on breakpoints), as expected before groups 3 to 5. Every value it reports is one the snap table or Listed Larger Moves covers; it reports no keyword or function the allowed literals would need to gain.
 
+### Group 5
+
+Run on `change/formalize-ui-design/d` on 2026-12-05:
+
+- `FOUNDATIONS_SCOPE=src/features/accounts,src/features/admin,src/features/analytics,src/features/home,src/features/playtest pnpm --filter @grimoire/frontend exec vitest run src/app/foundations.test.ts`: passed, 151 tests.
+- `pnpm run frontend:check`: passed (63 test files and 1,649 tests, build, bundle budgets). `pnpm check:naming`: no hits.
+- Fifteen components changed. The six account views and `AnalyticsMovementTable.vue` have no style block. The five directories hold no `@media` rule.
+- Every literal was one the snap table lists and none moved past the limits: no reported snap. Exact-match sizes converted: four `min-height: 2.75rem` and two `max-width: 60ch`.
+- Entry controls: the local copy in `AdminConsoleView.vue` (`.control-card input`, with its hover and invalid rules) keeps only `width: 100%`; the one in `PlaytestActions.vue` (`.choice-field input[type="number"]`, which had no hover or invalid rule) keeps only `max-width: 10rem`. Each copy's other declarations equal the global rule once its `0.6rem 0.8rem` padding is snapped, so no local override stays. Neither file sets a border colour on these controls any more, so the global invalid rule and its hover exclusion apply.
+
 ## Plan Review Evidence
 
 | Round | Reviewer | Material Findings | Changes |

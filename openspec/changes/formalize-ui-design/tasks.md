@@ -47,8 +47,8 @@ Branch `change/formalize-ui-design/c`, cut from the build branch after group 2. 
 
 Branch `change/formalize-ui-design/d`, cut from the build branch after group 2. Files: those five directories under `src/frontend/src/features/`.
 
-- [ ] 5.1 Convert every style block per the snap table; remove the local entry-control copies, with their hover and invalid rules, in `AdminConsoleView.vue` and `PlaytestActions.vue`
-- [ ] 5.2 Evidence: as 3.2, for these five directories
+- [x] 5.1 Convert every style block per the snap table; remove the local entry-control copies, with their hover and invalid rules, in `AdminConsoleView.vue` and `PlaytestActions.vue`
+- [x] 5.2 Evidence: as 3.2, for these five directories
 
 ## 6. Close The Conversion
 

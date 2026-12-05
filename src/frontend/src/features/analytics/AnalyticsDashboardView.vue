@@ -360,16 +360,16 @@ watch(
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 1rem 1.5rem;
+  gap: var(--space-lg) var(--space-xxl);
 }
 
 .analytics-header h1 {
   max-width: none;
-  font-size: clamp(2.1rem, 6vw, 3.5rem);
+  font-size: var(--type-title);
 }
 
 .analytics-status {
-  margin: 1.5rem 0 0;
+  margin: var(--space-xxl) 0 0;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -377,15 +377,15 @@ watch(
 .tile-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: 1rem;
-  margin: 1.5rem 0 0;
+  gap: var(--space-lg);
+  margin: var(--space-xxl) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .tile {
   min-width: 0;
-  padding: 1.25rem;
+  padding: var(--space-xl);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -398,17 +398,17 @@ watch(
 .tile h3 {
   margin: 0;
   color: var(--muted);
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.13em;
+  font-size: var(--type-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-eyebrow);
   text-transform: uppercase;
 }
 
 .tile-value {
-  margin: 0.75rem 0 0;
+  margin: var(--space-md) 0 0;
   color: var(--text-strong);
-  font-size: 1.9rem;
-  font-weight: 650;
+  font-size: var(--type-stat);
+  font-weight: var(--weight-label);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -418,67 +418,67 @@ watch(
 }
 
 .tile-value-label {
-  font-size: 1.4rem;
+  font-size: var(--type-xl);
 }
 
 .tile-copy {
-  margin: 0.5rem 0 0;
+  margin: var(--space-sm) 0 0;
   color: var(--muted);
-  font-size: 0.92rem;
-  line-height: 1.5;
+  font-size: var(--type-sm);
+  line-height: var(--leading-snug);
   overflow-wrap: anywhere;
 }
 
 .tile-note {
   color: var(--warning-text);
-  font-weight: 650;
+  font-weight: var(--weight-label);
 }
 
 .movement-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
-  gap: 0 2rem;
+  gap: 0 var(--space-section);
 }
 
 .analytics-page :deep(.analytics-section) {
   min-width: 0;
-  margin-top: 2.5rem;
-  padding-top: 1.5rem;
+  margin-top: var(--space-section-lg);
+  padding-top: var(--space-xxl);
   border-top: 1px solid var(--border);
 }
 
 .analytics-page :deep(.section-lede),
 .analytics-page :deep(.empty-copy) {
-  margin: 0.5rem 0 0;
+  margin: var(--space-sm) 0 0;
   color: var(--muted);
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .analytics-page :deep(.empty-copy) {
-  margin-top: 1rem;
-  padding: 1rem;
+  margin-top: var(--space-lg);
+  padding: var(--space-lg);
   border: 1px solid var(--border);
-  border-radius: 0.55rem;
+  border-radius: var(--radius-md);
   color: var(--text);
   background: var(--surface-sunken);
 }
 
 .analytics-page :deep(.analytics-table) {
   width: 100%;
-  margin-top: 1rem;
+  margin-top: var(--space-lg);
   border-collapse: collapse;
 }
 
 .analytics-page :deep(.analytics-table caption) {
-  margin-bottom: 0.4rem;
+  margin-bottom: var(--space-xs);
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--type-sm);
   text-align: start;
 }
 
 .analytics-page :deep(.analytics-table th),
 .analytics-page :deep(.analytics-table td) {
-  padding: 0.5rem;
+  padding: var(--space-sm);
   border-bottom: 1px solid var(--border);
   text-align: start;
   vertical-align: top;
@@ -487,13 +487,13 @@ watch(
 
 .analytics-page :deep(.analytics-table thead th) {
   color: var(--muted);
-  font-size: 0.85rem;
-  font-weight: 650;
+  font-size: var(--type-sm);
+  font-weight: var(--weight-label);
 }
 
 .analytics-page :deep(.analytics-table tbody th) {
   color: var(--text-strong);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .analytics-page :deep(.analytics-table td) {
@@ -506,20 +506,20 @@ watch(
 
 .analytics-page :deep(.position-detail) {
   display: block;
-  margin-top: 0.2rem;
+  margin-top: var(--space-xxs);
   color: var(--muted);
-  font-size: 0.82rem;
-  font-weight: 400;
+  font-size: var(--type-sm);
+  font-weight: var(--weight-regular);
 }
 
 .analytics-page :deep(.delta-badge) {
   display: inline-block;
-  padding: 0.15rem 0.6rem;
+  padding: var(--space-hair) var(--space-sm);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--muted);
-  font-size: 0.85rem;
-  font-weight: 700;
+  font-size: var(--type-sm);
+  font-weight: var(--weight-strong);
   white-space: nowrap;
 }
 

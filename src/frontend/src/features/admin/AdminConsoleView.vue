@@ -776,11 +776,11 @@ useFocusRecovery(() => [data.value, failed.value], page, heading)
 
 .admin-title {
   max-width: none;
-  font-size: clamp(2.1rem, 6vw, 3.5rem);
+  font-size: var(--type-title);
 }
 
 .admin-status {
-  margin: 1rem 0 0;
+  margin: var(--space-lg) 0 0;
   color: var(--muted);
 }
 
@@ -791,12 +791,12 @@ useFocusRecovery(() => [data.value, failed.value], page, heading)
 .console-toolbar {
   display: flex;
   justify-content: flex-end;
-  margin-top: 1.5rem;
+  margin-top: var(--space-xxl);
 }
 
 .console-section {
-  margin-top: 2.5rem;
-  padding-top: 1.5rem;
+  margin-top: var(--space-section-lg);
+  padding-top: var(--space-xxl);
   border-top: 1px solid var(--border);
 }
 
@@ -806,15 +806,15 @@ useFocusRecovery(() => [data.value, failed.value], page, heading)
 .signals > p {
   max-width: 62ch;
   color: var(--muted);
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .degraded-panel {
-  margin-top: 1rem;
-  padding: 0.85rem 1rem;
+  margin-top: var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
   border: 1px solid var(--border);
-  border-left: 0.3rem solid var(--danger);
-  border-radius: 0.45rem;
+  border-left: var(--stripe-width) solid var(--danger);
+  border-radius: var(--radius-sm);
   color: var(--text-strong);
 }
 
@@ -825,15 +825,15 @@ useFocusRecovery(() => [data.value, failed.value], page, heading)
 .degraded-panel p {
   margin: 0;
   color: var(--text-strong);
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .domain-grid,
 .control-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  gap: 1rem;
-  margin-top: 1rem;
+  gap: var(--space-lg);
+  margin-top: var(--space-lg);
 }
 
 .domain-card,
@@ -841,15 +841,15 @@ useFocusRecovery(() => [data.value, failed.value], page, heading)
 .freshness,
 .signals {
   min-width: 0;
-  padding: 1rem;
+  padding: var(--space-lg);
   border: 1px solid var(--border);
-  border-radius: 0.45rem;
+  border-radius: var(--radius-sm);
   background: var(--surface);
 }
 
 .freshness,
 .signals {
-  margin-top: 1rem;
+  margin-top: var(--space-lg);
 }
 
 .domain-card h3,
@@ -860,29 +860,29 @@ useFocusRecovery(() => [data.value, failed.value], page, heading)
 
 .fact-list {
   display: grid;
-  gap: 0.75rem;
-  margin: 1rem 0 0;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0 0;
 }
 
 .fact-list dt {
   color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
+  font-size: var(--type-xs);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 
 .fact-list dd {
-  margin: 0.25rem 0 0;
+  margin: var(--space-xxs) 0 0;
   color: var(--text-strong);
-  line-height: 1.5;
+  line-height: var(--leading-snug);
   overflow-wrap: anywhere;
 }
 
 .failure-list,
 .signal-list {
   display: grid;
-  gap: 0.75rem;
-  margin: 1rem 0 0;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -890,23 +890,23 @@ useFocusRecovery(() => [data.value, failed.value], page, heading)
 .failure-list li,
 .signal-list li {
   min-width: 0;
-  padding: 0.75rem;
+  padding: var(--space-md);
   border: 1px solid var(--border);
-  border-radius: 0.45rem;
+  border-radius: var(--radius-sm);
   background: var(--surface-sunken);
   overflow-wrap: anywhere;
 }
 
 .failure-list p,
 .signal-list p {
-  margin: 0.5rem 0 0;
+  margin: var(--space-sm) 0 0;
   color: var(--text-strong);
-  line-height: 1.5;
+  line-height: var(--leading-snug);
 }
 
 .failure-list a {
-  margin-left: 0.5rem;
-  font-weight: 650;
+  margin-left: var(--space-sm);
+  font-weight: var(--weight-label);
 }
 
 .more-failures {
@@ -914,23 +914,23 @@ useFocusRecovery(() => [data.value, failed.value], page, heading)
 }
 
 .freshness p {
-  margin: 0.75rem 0 0;
+  margin: var(--space-md) 0 0;
   color: var(--text-strong);
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .freshness-badges {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 0.75rem;
+  gap: var(--space-sm) var(--space-md);
 }
 
 .cadence,
 .freshness-note,
 .signal-keys {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--type-sm);
 }
 
 .freshness .freshness-note,
@@ -941,63 +941,48 @@ useFocusRecovery(() => [data.value, failed.value], page, heading)
 .control {
   display: grid;
   justify-items: start;
-  gap: 0.5rem;
-  margin-top: 1rem;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
 }
 
 .control-copy {
   max-width: 50ch;
   margin: 0;
   color: var(--muted);
-  line-height: 1.5;
+  line-height: var(--leading-snug);
 }
 
 .control-card form .field:first-child {
-  margin-top: 1rem;
+  margin-top: var(--space-lg);
 }
 
 .control-card input {
   width: 100%;
-  min-height: 2.75rem;
-  padding: 0.6rem 0.8rem;
-  border: 1px solid var(--control-border);
-  border-radius: 0.45rem;
-  color: var(--text-strong);
-  background: var(--surface-sunken);
-  font: inherit;
-}
-
-.control-card input:hover {
-  border-color: var(--muted);
-}
-
-.control-card input[aria-invalid="true"] {
-  border-color: var(--danger);
 }
 
 .control-card .field-error {
-  margin-top: 0.5rem;
+  margin-top: var(--space-sm);
   color: var(--danger-text);
 }
 
 .empty-copy {
-  margin: 0.75rem 0 0;
+  margin: var(--space-md) 0 0;
   color: var(--muted);
 }
 
 .problem-panel {
-  margin-top: 1.5rem;
-  padding: clamp(1.25rem, 4vw, 2rem);
+  margin-top: var(--space-xxl);
+  padding: var(--pad-overlay);
   border: 1px solid var(--border);
-  border-left: 0.3rem solid var(--accent);
+  border-left: var(--stripe-width) solid var(--accent);
   border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
 .problem-panel p {
-  max-width: 60ch;
+  max-width: var(--measure);
   color: var(--muted);
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .trace-id code {
