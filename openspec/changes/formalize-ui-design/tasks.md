@@ -1,4 +1,4 @@
-Status: drafted 2026-12-05; plan review complete (three rounds); plan approved 2026-12-05. Next: group 2 on the build branch.
+Status: plan approved 2026-12-05; groups 2 to 5 done, group 6 awaiting the browser run; next: group 7 merge, then group 8.
 
 Rules for every group:
 - The exact tokens, governed properties, snap table, and defect fixes are in the design's Global Constraints. An implementer who meets a value the snap table does not cover, or a snap over two pixels, stops and reports it.
@@ -54,8 +54,8 @@ Branch `change/formalize-ui-design/d`, cut from the build branch after group 2. 
 
 Built on the build branch after groups 3 to 5 and 7 merge into it.
 
-- [ ] 6.1 Delete the `pending` list and every trace of `FOUNDATIONS_SCOPE` from `foundations.test.ts`; the test passes over the whole frontend
-- [ ] 6.2 Add `expectControlBaseline(page)` to `src/frontend/e2e/support/fixtures.ts` and call it from `expectAxeClean`, so no test file changes: every visible text entry control and select has a computed font size of at least 16 pixels; every visible checkbox and radio has a computed `accent-color` other than `auto`; after the accessibility analysis, every visible entry control marked invalid that is the top element at its centre point has, while hovered, a border colour equal to the resolved `--danger`. Record which existing accessibility-checked states show an invalid control and a choice control; if none shows an invalid control, stop and report
+- [x] 6.1 Delete the `pending` list and every trace of `FOUNDATIONS_SCOPE` from `foundations.test.ts`; the test passes over the whole frontend
+- [x] 6.2 Add `expectControlBaseline(page)` to `src/frontend/e2e/support/fixtures.ts` and call it from `expectAxeClean`, so no test file changes: every visible text entry control and select has a computed font size of at least 16 pixels; every visible checkbox and radio has a computed `accent-color` other than `auto`; after the accessibility analysis, every visible entry control marked invalid that is the top element at its centre point has, while hovered, a border colour equal to the resolved `--danger`. Record which existing accessibility-checked states show an invalid control and a choice control; if none shows an invalid control, stop and report
 - [ ] 6.3 Evidence: `pnpm run frontend:check` passes; the Playwright suite passes in the disposable stack
 
 ## 7. Guide, Decision Record, And Indexes

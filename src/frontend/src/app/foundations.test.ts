@@ -345,47 +345,7 @@ function unknownFamilies(value: string, loaded: string[]): string[] {
     .filter((family) => !genericFamilies.has(family) && !systemFonts.includes(family) && !loaded.includes(family))
 }
 
-/**
- * Temporary: the feature directories whose components still hold literals. Each conversion batch
- * shows a green run for its own directories with FOUNDATIONS_SCOPE; the list and the variable are
- * deleted when the last batch lands.
- */
-const pending = ['accounts', 'admin', 'analytics', 'catalog', 'collection', 'decks', 'glossary', 'home', 'playtest'].map(
-  (feature) => `/src/features/${feature}`,
-)
-
 const sources: [path: string, css: string][] = [['/src/app/styles.css', outsideTokenBlocks(styles)], ...componentStyles]
-
-function under(directory: string): (source: [string, string]) => boolean {
-  return ([path]) => path.startsWith(`${directory}/`)
-}
-
-/**
- * The sources a run checks. Without a scope: everything outside the pending directories. With
- * one (comma-separated directories, relative to the repository or the frontend root): exactly the
- * sources under those directories, pending or not.
- */
-function checkedSources(scope: string | undefined): [path: string, css: string][] {
-  if (scope === undefined || scope.trim() === '') {
-    return sources.filter((source) => !pending.some((directory) => under(directory)(source)))
-  }
-  const directories = scope.split(',').map(
-    (entry) =>
-      `/${entry
-        .trim()
-        .replace(/^\.?\//u, '')
-        .replace(/^src\/frontend\//u, '')
-        .replace(/\/+$/u, '')}`,
-  )
-  for (const directory of directories) {
-    if (!sources.some(under(directory))) {
-      throw new Error(`FOUNDATIONS_SCOPE names ${directory}, which holds no style source`)
-    }
-  }
-  return sources.filter((source) => directories.some((directory) => under(directory)(source)))
-}
-
-const checked = checkedSources(process.env['FOUNDATIONS_SCOPE'])
 const breakpoints = new Set(
   Object.entries(foundations)
     .filter(([name]) => name.startsWith('breakpoint-'))
@@ -393,36 +353,17 @@ const breakpoints = new Set(
 )
 
 describe('the checked style sources', () => {
-  it('include styles.css and the components outside the pending directories', () => {
-    const paths = checkedSources(undefined).map(([path]) => path)
+  it('are styles.css and every component, feature components included', () => {
+    const paths = sources.map(([path]) => path)
     expect(paths).toContain('/src/app/styles.css')
     expect(paths).toContain('/src/app/ThemeControl.vue')
     expect(paths).toContain('/src/shared/cards/SetBadge.vue')
-    expect(paths.filter((path) => path.startsWith('/src/features/'))).toEqual([])
-  })
-
-  it('lists only pending directories that hold components', () => {
-    for (const directory of pending) {
-      expect(sources.some(under(directory)), directory).toBe(true)
-    }
-  })
-
-  it('are exactly the named directories when a scope is set, pending or not', () => {
-    const paths = checkedSources('src/features/home, src/frontend/src/shared/').map(([path]) => path)
-    expect(paths.length).toBeGreaterThan(0)
-    expect(paths.every((path) => path.startsWith('/src/features/home/') || path.startsWith('/src/shared/'))).toBe(true)
-    expect(paths.some((path) => path.startsWith('/src/features/home/'))).toBe(true)
-    expect(paths).toContain('/src/shared/cards/SetBadge.vue')
-    expect(paths).not.toContain('/src/app/styles.css')
-  })
-
-  it('fail on a scope that names no style source', () => {
-    expect(() => checkedSources('src/features/nowhere')).toThrow()
+    expect(paths.some((path) => path.startsWith('/src/features/'))).toBe(true)
   })
 })
 
 describe('governed style values', () => {
-  it.each(checked)('come from tokens or the allowed literals in %s', (_path, css) => {
+  it.each(sources)('come from tokens or the allowed literals in %s', (_path, css) => {
     expect(literalProblems(css)).toEqual([])
   })
 })
@@ -435,7 +376,7 @@ describe('width breakpoints', () => {
     }
   })
 
-  it.each(checked)('are range syntax against a breakpoint token in %s', (_path, css) => {
+  it.each(sources)('are range syntax against a breakpoint token in %s', (_path, css) => {
     expect(breakpointProblems(css, breakpoints)).toEqual([])
   })
 })

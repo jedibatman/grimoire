@@ -368,7 +368,8 @@ const requiredRules = new Set([
 
 /**
  * Runs every default axe rule, WCAG and best practice. Fails on any serious or critical
- * finding, and on a finding of any impact from the structural rules above.
+ * finding, and on a finding of any impact from the structural rules above. Then holds the page's
+ * form controls to the shared baseline (`expectControlBaseline`).
  */
 export async function expectAxeClean(page: Page): Promise<void> {
   const results = await new AxeBuilder({ page }).analyze()
@@ -385,6 +386,120 @@ export async function expectAxeClean(page: Page): Promise<void> {
       targets: violation.nodes.map((node) => node.target.join(' ')),
     }))
   expect(findings).toEqual([])
+  await expectControlBaseline(page)
+}
+
+/** The smallest font size an entry control may have: below it, a phone zooms the page on focus. */
+const minimumEntryFontSize = 16
+
+/**
+ * The shared look of form controls, in whatever state the page is in:
+ * - every visible text entry control (`input` of type text, search, email, number, url, or
+ *   password, `textarea`) and `select` has a computed font size of at least 16 pixels;
+ * - every visible checkbox and radio takes its tint from the styles (`accent-color` is not `auto`);
+ * - every visible entry control marked invalid keeps its `--danger` border while the pointer is
+ *   over it. Only a control that is the top element at its own centre is hovered, where it
+ *   stands: nothing is scrolled, and a control under a dialog or outside the viewport is skipped.
+ *   The pointer then moves to the page's top left corner, so no later step starts on a hovered
+ *   control.
+ */
+export async function expectControlBaseline(page: Page): Promise<void> {
+  const baseline = await page.evaluate((minimum) => {
+    const entryTypes = new Set(['text', 'search', 'email', 'number', 'url', 'password'])
+    const isEntry = (element: Element): element is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement =>
+      element instanceof HTMLTextAreaElement ||
+      element instanceof HTMLSelectElement ||
+      (element instanceof HTMLInputElement && entryTypes.has(element.type))
+    const isChoice = (element: Element): element is HTMLInputElement =>
+      element instanceof HTMLInputElement && (element.type === 'checkbox' || element.type === 'radio')
+    const visible = (element: Element): boolean => {
+      const box = element.getBoundingClientRect()
+      return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility === 'visible'
+    }
+    const describe = (element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): string => {
+      const tag = element.tagName.toLowerCase()
+      const type = element instanceof HTMLInputElement ? `[type="${element.type}"]` : ''
+      const id = element.id ? `#${element.id}` : ''
+      const name = element.name ? `[name="${element.name}"]` : ''
+      const label = (element.labels?.[0]?.textContent ?? element.getAttribute('aria-label') ?? '').replace(/\s+/gu, ' ').trim()
+      return `${tag}${type}${id}${name}${label ? ` (${label})` : ''}`
+    }
+
+    const smallText: string[] = []
+    const untinted: string[] = []
+    const invalid: { index: number; name: string; x: number; y: number }[] = []
+    // The index is the control's place among all controls, which the hover step reads it back by.
+    document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select').forEach((element, index) => {
+      if (!visible(element)) {
+        return
+      }
+      const style = getComputedStyle(element)
+      if (isEntry(element)) {
+        if (Number.parseFloat(style.fontSize) < minimum) {
+          smallText.push(`${describe(element)}: ${style.fontSize}`)
+        }
+        if (element.getAttribute('aria-invalid') === 'true') {
+          const box = element.getBoundingClientRect()
+          const x = box.left + box.width / 2
+          const y = box.top + box.height / 2
+          if (document.elementFromPoint(x, y) === element) {
+            invalid.push({ index, name: describe(element), x, y })
+          }
+        }
+      } else if (isChoice(element) && style.accentColor === 'auto') {
+        untinted.push(describe(element))
+      }
+    })
+    return { smallText, untinted, invalid }
+  }, minimumEntryFontSize)
+  expect(baseline.smallText, `entry controls with a font size under ${String(minimumEntryFontSize)} pixels`).toEqual([])
+  expect(baseline.untinted, 'checkboxes and radios whose accent-color is auto').toEqual([])
+
+  if (baseline.invalid.length === 0) {
+    return
+  }
+  try {
+    for (const control of baseline.invalid) {
+      await page.mouse.move(control.x, control.y)
+      // Polled, so a border colour still in transition settles before it is judged.
+      await expect
+        .poll(
+          async () => {
+            const state = await page.evaluate((index) => {
+              const element = document.querySelectorAll('input, textarea, select')[index]
+              if (element === undefined) {
+                return null
+              }
+              const style = getComputedStyle(element)
+              const token = style.getPropertyValue('--danger').trim()
+              // The token resolved to a computed colour by a probe element, so both sides are in
+              // the browser's one serialization.
+              const probe = document.createElement('span')
+              probe.style.color = token
+              document.body.append(probe)
+              const danger = token === '' || probe.style.color === '' ? null : getComputedStyle(probe).color
+              probe.remove()
+              const border = new Set([style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor])
+              return { hovered: element.matches(':hover'), border: [...border].join(' '), danger }
+            }, control.index)
+            if (state === null) {
+              return 'the control left the page'
+            }
+            if (state.danger === null) {
+              return '--danger does not resolve to a colour'
+            }
+            if (!state.hovered) {
+              return 'the pointer at its centre does not hover it'
+            }
+            return state.border === state.danger ? 'the --danger colour' : `${state.border}, where --danger is ${state.danger}`
+          },
+          { message: `border colour of the invalid control ${control.name} while hovered`, timeout: 2_000 },
+        )
+        .toBe('the --danger colour')
+    }
+  } finally {
+    await page.mouse.move(0, 0)
+  }
 }
 
 export async function expectNoHorizontalOverflow(page: Page): Promise<void> {

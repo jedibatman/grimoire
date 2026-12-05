@@ -327,12 +327,12 @@ To be filled during the build: the scoped run of each batch, the contrast pairs,
 
 ### Group 2
 
-Run on the build branch on 2026-12-05, with the nine feature directories still on the `pending` list:
+Run on the build branch on 2026-12-05. Group 2 first passed with the nine feature directories still on the `pending` list; the counts below are from the last run on the build branch, after group 6 removed the list, so `foundations.test.ts` reads every style source:
 
-- `pnpm --filter @grimoire/frontend exec vitest run src/app`: passed, 19 files and 915 tests. That includes `styleSources.test.ts` (82), `foundations.test.ts` (121), and `palette.test.ts` (202, with the added contrast pairs in both palettes).
-- `pnpm run frontend:check`: passed (contract, lint, boundaries, type check, 63 test files and 1,649 tests, dev proxy, build, bundle budgets).
+- `pnpm --filter @grimoire/frontend exec vitest run src/app`: passed, 19 files and 1,105 tests. That includes `styleSources.test.ts` (96), `foundations.test.ts` (294), and `palette.test.ts` (205, with the added contrast pairs in both palettes).
+- `pnpm run frontend:check`: passed (contract, lint, boundaries, type check, 63 test files and 1,839 tests, dev proxy, build, bundle budgets).
 - No literal in `styles.css`, `src/frontend/src/app/*.vue`, or `src/frontend/src/shared/**` fell outside the snap table, and none moved past the limits.
-- `FOUNDATIONS_SCOPE=src/features` fails for 59 of the 68 feature components (59 on literals, 8 of them also on breakpoints), as expected before groups 3 to 5. Every value it reports is one the snap table or Listed Larger Moves covers; it reports no keyword or function the allowed literals would need to gain.
+- Before groups 3 to 5, `FOUNDATIONS_SCOPE=src/features` failed for 59 of the 68 feature components (59 on literals, 8 of them also on breakpoints), as expected. Every value it reported was one the snap table or Listed Larger Moves covers; it reported no keyword or function the allowed literals would need to gain.
 
 ### Group 3
 
@@ -352,7 +352,8 @@ Run on branch `change/formalize-ui-design/c` on 2026-12-05:
 - `pnpm run frontend:check`: passed (63 test files and 1,649 tests, build, bundle budgets). `pnpm check:naming`: no hits.
 - 22 of the 23 component files changed, inside their style blocks only. Every literal was in the snap table and within the limits; no snap was reported. The two `(min-width: 48rem)` conditions became `(width >= 48rem)`. `min-height: 2.5rem` (six uses) and `max-width: 58ch` (one) are not exact matches and stay.
 - The local entry-control copies and their invalid rules left `CollectionCardForm.vue`, `DeckFormView.vue`, `DeckSearchPanel.vue`, and `DeckImportPanel.vue`; none had a local hover rule. After the snap each copy equalled the global rule, declaration for declaration, so nothing was kept as an override. `resize: vertical` stays on the textareas, and the two deck list boxes keep `font-family: var(--font-mono)`.
-- One visible change the defect fix intends: the deck import panel's list box had no `font: inherit`, so it showed the browser's default textarea size; it now inherits the body size from the global rule.
+- The deck import panel's list box shows the body size, not the browser's default textarea size. That size change arrived with group 2's widened global rule, not with this group.
+- Five controls now show the global hover border, which their local copies used to suppress: the `DeckFormView.vue` name input and its notes and import textareas, the `DeckImportPanel.vue` textarea, and the `DeckSearchPanel.vue` quantity input.
 
 ### Group 5
 
@@ -361,8 +362,18 @@ Run on `change/formalize-ui-design/d` on 2026-12-05:
 - `FOUNDATIONS_SCOPE=src/features/accounts,src/features/admin,src/features/analytics,src/features/home,src/features/playtest pnpm --filter @grimoire/frontend exec vitest run src/app/foundations.test.ts`: passed, 151 tests.
 - `pnpm run frontend:check`: passed (63 test files and 1,649 tests, build, bundle budgets). `pnpm check:naming`: no hits.
 - Fifteen components changed. The six account views and `AnalyticsMovementTable.vue` have no style block. The five directories hold no `@media` rule.
-- Every literal was one the snap table lists and none moved past the limits: no reported snap. Exact-match sizes converted: four `min-height: 2.75rem` and two `max-width: 60ch`.
-- Entry controls: the local copy in `AdminConsoleView.vue` (`.control-card input`, with its hover and invalid rules) keeps only `width: 100%`; the one in `PlaytestActions.vue` (`.choice-field input[type="number"]`, which had no hover or invalid rule) keeps only `max-width: 10rem`. Each copy's other declarations equal the global rule once its `0.6rem 0.8rem` padding is snapped, so no local override stays. Neither file sets a border colour on these controls any more, so the global invalid rule and its hover exclusion apply.
+- Every literal was one the snap table lists and none moved past the limits: no reported snap. Exact-match sizes: of four `min-height: 2.75rem`, two converted and two were removed with the entry-control copies; two `max-width: 60ch` converted.
+- Entry controls: the local copy in `AdminConsoleView.vue` (`.control-card input`, with its hover and invalid rules) keeps only `width: 100%`; the one in `PlaytestActions.vue` (`.choice-field input[type="number"]`, which had no hover or invalid rule) keeps only `max-width: 10rem`. Each copy's other declarations equal the global rule once its `0.6rem 0.8rem` padding is snapped, so no local override stays. Neither file sets a border colour on these controls any more, so the global invalid rule and its hover exclusion apply. The playtest number field now shows the hover border and the invalid border, as the defect fix intends.
+
+### Group 6
+
+Run on the build branch on 2026-12-05:
+
+- The `pending` list and `FOUNDATIONS_SCOPE` are gone from `foundations.test.ts`. It passes over `styles.css` and all 74 components (63 of them have a style block), with no skips (the Group 2 counts above are this run). No real style failed after the stricter factor and fallback rules of review round 2.
+- `expectControlBaseline(page)` is in `src/frontend/e2e/support/fixtures.ts`, and `expectAxeClean` calls it after the accessibility analysis; no test file changed. The font size and tint checks read the page once. The hover check moves the pointer to the centre of each invalid entry control that is the top element there, without scrolling, compares all four border colours with the resolved `--danger`, and then moves the pointer to the top left corner.
+- Accessibility-checked states that show an invalid entry control: the sign-in email after a refused address (`accounts.e2e.ts` and `authorize-continue.e2e.ts`), the admin product access email (`admin-analytics.e2e.ts`), the admin import file path (the `import field errors` row of `accessibility-matrix.e2e.ts`), and the too-long search on the catalog list (`catalog-states.e2e.ts`) and the glossary list (`glossary-accessibility.e2e.ts`).
+- Accessibility-checked states that show a choice control: every one, through the theme radios in the header; the glossary kind radios and the playtest choice rows add more.
+- The e2e support code is type checked by `pnpm run frontend:check` (its `typecheck` step runs `tsc --noEmit -p tsconfig.e2e.json`) and linted by its `lint` step. The browser run is task 6.3.
 
 ## Plan Review Evidence
 
@@ -380,3 +391,6 @@ To be filled after the build; each review round is recorded as it closes.
 | --- | --- | --- | --- | --- |
 | 2 | 1 (2026-12-05) | Independent reviewer | Two: a literal passed inside a math function; a width condition with nested parentheses was skipped | Both fixed. Minors 1 and 3 to 7 taken; minor 2 (animation longhands, container queries: none exist today) left to the design owner |
 | 2 | 2 (2026-12-05) | Confirmation pass | One: a factor still scaled a hairline inside a group or function | Fixed here: a multiplied or divided term is walked at any depth and may hold only tokens, percentages, `0`, and unitless numbers; a fallback must be a `var()` reference |
+| 3 | 1 (2026-12-05) | Independent reviewer, with a scripted check of 320 values and 8 breakpoints | None | None |
+| 4 | 1 (2026-12-05) | Independent reviewer, with a scripted check of 335 values | None | Two evidence wording fixes: the import list box's size change arrived with group 2; five controls gained the global hover border |
+| 5 | 1 (2026-12-05) | Independent reviewer, with a scripted check of 250 values | None | Two evidence wording fixes: the playtest number field shows the hover and invalid borders; two of the four `min-height: 2.75rem` converted and two were removed |
