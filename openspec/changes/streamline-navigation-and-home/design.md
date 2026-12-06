@@ -777,7 +777,7 @@ After these fixes: `src/app/home.test.ts` has 26 cases, all passing; `pnpm run f
 | The operations guide's Rules Support Snapshot heading, and links to it | 6 | `docs/operations/operations.md` lines 249 (heading), 210, 354; `docs/development/development.md` line 137; `docs/architecture.md` lines 167 and 482 |
 | The development guide's heading "Rules Support In Development", about the capability, and the link to it | 2 | `docs/development/development.md` lines 130 and 421 |
 | The backend routes | 2 | `docs/architecture.md` lines 87 ("the Rules Support routes") and 298 ("the Rules Support format routes") |
-| One mention of the pages, left as it is | 1 | `docs/architecture.md` line 482: "to name the capabilities on the Rules Support pages" |
+| One mention of the pages, corrected after the group was built | 0 | `docs/architecture.md`, the `Dockerfile` bullet, now reads "on the Engine Coverage pages" |
 
 The last row is the one line that does not name the capability, its manifest, or its snapshot. It is outside the sentences task 6.3 plans for `docs/architecture.md`, which is shared with other active changes, so it was left and reported rather than edited.
 
