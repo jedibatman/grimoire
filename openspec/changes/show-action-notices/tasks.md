@@ -1,4 +1,4 @@
-Status: plan approved by the owner on 2026-12-05 (option (a) for all five questions); groups 1 to 5 are built and reviewed on the build branch; the whole-change gate (group 6) is open.
+Status: built and reviewed; the whole-change gate passed on 2026-12-06. Next: merge to `main` and archive.
 
 Rules for every group:
 - The tones, lifetimes, stack rules, placement, text, and focus rules are in the design's Global Constraints, and the fate of every call site is in its Call Site Classification. An implementer who finds a call site the tables do not list, or a message whose visible home is not where the table says, stops and reports it.
@@ -72,14 +72,14 @@ Built on the build branch after groups 3 and 4 merge into it.
 - [x] 5.4 Undo in `decks-journeys.e2e.ts`: remove a card, wait fifteen seconds, press Undo, and the card is back in its section with the same copies after a reload; reach Undo by keyboard alone from the card menu; add one copy twice, press Undo, and the count is the one before the second change; remove a card, open the deck list, and no Undo notice shows
 - [x] 5.5 Timing and keyboard in `src/frontend/e2e/shell.e2e.ts`: a success notice leaves by itself; it stays while hovered and while its Dismiss button has focus; Escape dismisses it; after a keyboard dismissal focus is on the element it came from; four failures all stay on screen; with reduced motion emulated the notice has no transition
 - [x] 5.6 Accessibility matrix rows in `src/frontend/e2e/accessibility-matrix.e2e.ts` and `src/frontend/e2e/decks-accessibility.e2e.ts`, in both colour schemes and both viewport projects, each through `expectAxeClean` and `expectNoHorizontalOverflow`: a failure notice (the existing administrator-denial and analytics-denial rows now show one; assert it is visible when the checks run); a success notice with Undo; a success notice with a link, held by focusing the link; four notices at 390 pixels. In the Undo row, assert a visible focus ring on Undo and Dismiss, and that the last focusable control of the page, focused by keyboard, is not covered by the stack
-- [ ] 5.7 Run the whole browser suite in the disposable stack. Where a notice intercepts a press an existing test makes, dismiss it in the test through `dismissNotices(page)`; never hide the stack with injected styles. Record every test changed for this reason
+- [x] 5.7 Run the whole browser suite in the disposable stack. Where a notice intercepts a press an existing test makes, dismiss it in the test through `dismissNotices(page)`; never hide the stack with injected styles. Record every test changed for this reason
 - [x] 5.8 Update `docs/design/design-system.md`: add an Action Notices section under Component Conventions (when to use `notify()` and when `announce()`, the two tones, what stays, the one action, Dismiss, no filled control, how a keyboard or screen reader user reaches the region); rewrite the Notices bullet under State Panels and the Announcements bullet under Interaction Rules to name both paths; correct the transition count under Visual Direction; under Known Gaps, Feedback And Safety, replace the first item with the absences that remain (no Undo for deleting a collection entry or a deck or for commander changes; Undo covers only the last deck change; no confirmation after a provider sign-in; a failed session recheck or retry changes nothing visible) and keep the other two. Each statement is true in the code on the build branch
-- [ ] 5.9 Evidence: `pnpm run frontend:check`, `pnpm run check:docs`, and the browser suite pass; record the counts
+- [x] 5.9 Evidence: `pnpm run frontend:check`, `pnpm run check:docs`, and the browser suite pass; record the counts
 
 ## 6. Evidence, Review, And Integration
 
-- [ ] 6.1 Merge `main` into the build branch, then run `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set`; record the results
-- [ ] 6.2 Independent whole-change review (tier T1, one fresh reviewer, the design's Review Focus) until no material findings remain; record it under Implementation Review
+- [x] 6.1 Merge `main` into the build branch, then run `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set`; record the results
+- [x] 6.2 Independent whole-change review (tier T1, one fresh reviewer, the design's Review Focus) until no material findings remain; record it under Implementation Review
 - [ ] 6.3 Merge the build branch into `main` with `--no-ff`. Archive the change on `main` with its spec deltas; then run `pnpm exec openspec validate --all --strict`, `pnpm run check:openspec`, and `pnpm run check:docs`
 - [ ] 6.4 Ask the owner before any upload of `main` to GitHub or any retirement of the change's branches
 
