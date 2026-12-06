@@ -30,11 +30,7 @@ export const deckFormats = [
 
 export const defaultDeckFormat = 'commander'
 
-/** A format token's label: the token with its first letter capitalized ("Commander"). */
-export function formatLabel(format: string): string {
-  const words = format.replace(/_/gu, ' ')
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
+export { dateLabel, formatLabel } from '@/shared/deckLabels'
 
 export const entrySections: readonly { value: DeckEntrySection; label: string }[] = [
   { value: 'mainboard', label: 'Mainboard' },
@@ -48,14 +44,6 @@ export function sectionLabel(section: string): string {
 
 export function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
   return `${String(count)} ${count === 1 ? singular : pluralForm}`
-}
-
-const updatedFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
-
-/** "Nov 21, 2026", in UTC so the label does not depend on the browser's zone. */
-export function dateLabel(iso: string): string {
-  const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? '' : updatedFormat.format(date)
 }
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })

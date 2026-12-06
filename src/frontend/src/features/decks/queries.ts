@@ -1,36 +1,14 @@
 import { useQueryClient } from '@tanstack/vue-query'
-import { computed, inject, provide, watch, type InjectionKey, type Ref } from 'vue'
+import { inject, provide, watch, type InjectionKey, type Ref } from 'vue'
 
-import { getDeck, listDecks, type ApiOutcome, type ApiProblem, type DeckList, type DeckWorkspace } from '@/api'
+import { getDeck, type ApiOutcome, type ApiProblem, type DeckWorkspace } from '@/api'
 import { dismissNoticesWithPrefix, notify } from '@/shared/notices'
-import { currentSession } from '@/shared/session'
+import { deckQueryKeys, useOwner } from '@/shared/ownerQueries'
 
 import { conflictMessage, itemGoneMessage } from './presentation'
 
-/**
- * Deck reads are keyed by the signed-in owner, so one owner's decks never answer for another.
- * Every construction mutation answers the refreshed workspace, which is written into the cache.
- */
-export const deckQueryKeys = {
-  all: (owner: string) => ['decks', owner] as const,
-  list: (owner: string) => ['decks', owner, 'list'] as const,
-  workspace: (owner: string, id: string) => ['decks', owner, 'workspace', id] as const,
-}
-
-/** The signed-in owner's id, or an empty key part while the session is unknown. */
-export function useOwner() {
-  return computed(() => {
-    const session = currentSession.value
-    return session?.ok === true && session.data.authenticated ? session.data.userId : ''
-  })
-}
-
-export function deckListQuery(owner: string) {
-  return {
-    queryKey: deckQueryKeys.list(owner),
-    queryFn: ({ signal }: { signal: AbortSignal }): Promise<ApiOutcome<DeckList>> => listDecks({ signal }),
-  }
-}
+// The owner, the deck keys, and the deck list read are shared with the home page.
+export { deckListQuery, deckQueryKeys, useOwner } from '@/shared/ownerQueries'
 
 export function deckWorkspaceQuery(owner: string, id: string) {
   return {
