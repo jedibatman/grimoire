@@ -14,7 +14,7 @@ import AppShell from './AppShell.vue'
 import { menuNav } from './features'
 import { createAppRouter } from './router'
 import { loadRouteViews } from './routeViews'
-import { openAccountMenu } from './shellTesting'
+import { homeReadHandlers, openAccountMenu } from './shellTesting'
 
 const sessionUrl = '/app-api/account/session'
 const consoleUrl = '/app-api/admin/operations/console'
@@ -63,6 +63,7 @@ const server = setupServer(
     HttpResponse.json({ token: 'token-1', headerName: 'X-XSRF-TOKEN', formFieldName: '__RequestVerificationToken' }),
   ),
   http.get(usageUrl, () => HttpResponse.json(emptyUsage)),
+  ...homeReadHandlers(),
 )
 const histories: RouterHistory[] = []
 
@@ -213,7 +214,7 @@ describe('administrator routing', () => {
     await waitFor(() => expect(announcer().textContent).toBe(deniedMessage))
     await expectNotice(deniedMessage, 'failure', 'stays')
     expect(currentUrl()).toBe('/')
-    expect(screen.getByRole('heading', { level: 1 }).textContent?.trim()).toBe('Build from the cards you own.')
+    expect(screen.getByRole('heading', { level: 1 }).textContent?.trim()).toBe('Home')
     expect(adminRequests).toEqual([])
     expect(usageReads).toBe(0)
   })

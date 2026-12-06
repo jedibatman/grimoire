@@ -1,6 +1,7 @@
 import type { Page, Route } from '@playwright/test'
 
 import { appAnnouncer, createManualCard, manaBoxExport, otherAppExport } from './support/collection'
+import { createDeck, signInDeckUser } from './support/decks'
 import {
   alphaCardId,
   alphaPrintId,
@@ -260,7 +261,37 @@ function list(page: Page, query = '') {
 }
 
 const availableRows: Row[] = [
-  { name: 'home, signed in', heading: 'Build from the cards you own.', open: (page) => page.goto(at('available', '/')).then(() => undefined) },
+  {
+    // The stored session's user never writes a collection row or a deck, so both sections are empty.
+    name: 'home, signed in, empty',
+    heading: 'Home',
+    open: async (page) => {
+      await page.goto(at('available', '/'))
+      await expect(page.getByRole('heading', { level: 3, name: 'No Cards Yet' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 3, name: 'No Decks Yet' })).toBeVisible()
+      await expect(page.locator('.home-status')).toBeEmpty()
+    },
+  },
+  {
+    name: 'home, signed in, collection section failed',
+    heading: 'Home',
+    open: async (page) => {
+      const body = JSON.stringify({
+        ...(await realProblem(page.request, at('available', '/app-api/nope'), 404)),
+        status: 500,
+        title: 'An error occurred while processing your request.',
+        type: 'https://www.rfc-editor.org/rfc/rfc9110#section-15.6.1',
+      })
+      await page.route(
+        (url) => url.pathname === '/app-api/collection/cards',
+        (route) => route.fulfill({ status: 500, contentType: 'application/problem+json', body }),
+      )
+      await page.goto(at('available', '/'))
+      await expect(page.getByRole('heading', { level: 3, name: 'Collection Totals Not Loaded' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 3, name: 'No Decks Yet' })).toBeVisible()
+      await expect(page.locator('.home-status')).toHaveText('Your collection totals could not be shown.')
+    },
+  },
   {
     name: 'browse',
     heading: 'MTG Catalog',
@@ -642,7 +673,7 @@ const accountMenuAdministratorRow: Row = {
 
 const deniedRow: Row = {
   name: 'administrator denial redirect',
-  heading: 'Build from the cards you own.',
+  heading: 'Home',
   open: async (page) => {
     await page.goto(at('available', '/admin'))
     await expect(page).toHaveURL(at('available', '/'))
@@ -843,6 +874,20 @@ const adminRows: Row[] = [
 ]
 
 const freshSignInRows: Row[] = [
+  {
+    name: 'home, signed in, with cards and decks',
+    heading: 'Home',
+    open: async (page) => {
+      await signInDeckUser(page, 'matrix-home')
+      await createManualCard(page, server('accounts'), 'Matrix Home Card')
+      await createDeck(page, { name: 'Matrix Home Deck' })
+      await page.goto(at('accounts', '/'))
+      const collection = page.getByRole('region', { name: 'Collection' })
+      await expect(collection.getByText('Total Copies')).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Your Decks' }).getByRole('link', { name: 'Matrix Home Deck' })).toBeVisible()
+      await expect(page.locator('.home-status')).toBeEmpty()
+    },
+  },
   {
     name: 'account settings',
     heading: 'Account Settings',

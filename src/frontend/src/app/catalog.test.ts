@@ -21,6 +21,7 @@ import {
 import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
 import { cardSupport } from './rulesSupportFixtures'
+import { homeReadHandlers } from './shellTesting'
 
 const listUrl = '/app-api/catalog/mtg/cards'
 const cardUrl = '/app-api/catalog/mtg/cards/:id'
@@ -172,6 +173,7 @@ const server = setupServer(
   ),
   // Product events are on; answer them like the server does so they never count as unhandled.
   http.post('/app-api/analytics/events', () => new HttpResponse(null, { status: 204 })),
+  ...homeReadHandlers(),
 )
 const histories: RouterHistory[] = []
 
@@ -1364,7 +1366,7 @@ describe('browser storage', () => {
     serveDetail()
 
     await renderApp('/')
-    await fireEvent.click(await screen.findByRole('link', { name: 'Open The Catalog' }))
+    await fireEvent.click(within(await screen.findByRole('navigation', { name: 'Primary Navigation' })).getByRole('link', { name: 'Catalog' }))
     await fireEvent.update(await screen.findByLabelText('Search card names'), 'bolt')
     await fireEvent.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards?q=bolt'))

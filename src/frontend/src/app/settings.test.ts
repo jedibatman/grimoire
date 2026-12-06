@@ -13,7 +13,7 @@ import AppShell from './AppShell.vue'
 import { stripColdLoadLinkToken } from './linkTokens'
 import { createAppRouter } from './router'
 import { loadRouteViews } from './routeViews'
-import { openAccountMenu } from './shellTesting'
+import { homeReadHandlers, openAccountMenu } from './shellTesting'
 
 const userA = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
 const userB = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
@@ -85,6 +85,7 @@ const server = setupServer(
   http.get('/app-api/catalog/mtg/cards', () =>
     HttpResponse.json({ data: [], meta: { page: 1, page_size: 20, total_entries: 0, total_pages: 0, has_more: false, next_page: null, mode: 'browse' } }),
   ),
+  ...homeReadHandlers(),
 )
 
 /** Records an unsafe account call and answers it. */

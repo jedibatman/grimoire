@@ -10,7 +10,7 @@ import type { GlossaryDetailResponse, GlossaryListResponse, GlossaryMechanicDeta
 import AppShell from './AppShell.vue'
 import { createAppRouter } from './router'
 import { loadRouteViews } from './routeViews'
-import { openAccountMenu } from './shellTesting'
+import { homeReadHandlers, openAccountMenu } from './shellTesting'
 
 // Every rule text and example below is a synthetic placeholder; names and rule numbers only.
 const listUrl = '/app-api/rules/mtg/mechanics'
@@ -122,6 +122,7 @@ const server = setupServer(
     }),
   ),
   http.post('/app-api/analytics/events', () => new HttpResponse(null, { status: 204 })),
+  ...homeReadHandlers(),
 )
 const histories: RouterHistory[] = []
 

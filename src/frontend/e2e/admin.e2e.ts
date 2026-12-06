@@ -195,7 +195,7 @@ test.describe('operator console, member', () => {
     for (const path of ['/admin', '/admin/jobs/42']) {
       await page.goto(new URL(path, server('available')).href)
       await expect(page).toHaveURL(new URL('/', server('available')).href)
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Build from the cards you own.')
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home')
       await expect(page.getByTestId('app-announcer')).toHaveText(deniedMessage)
       await expect(noticeStack(page)).toContainText(deniedMessage)
       await expectAdminLink(page, false)

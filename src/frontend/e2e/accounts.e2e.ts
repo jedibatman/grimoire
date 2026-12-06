@@ -144,8 +144,8 @@ test.describe('unified access', () => {
     await signIn(page, accounts(), { email: uniqueEmail('default-next'), remember: false })
 
     expect(new URL(page.url()).pathname).toBe('/')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Build from the cards you own.')
-    await expect(page.getByRole('link', { name: 'Open The Catalog' })).toHaveAttribute('href', '/catalog/mtg/cards')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home')
+    await expect(page.getByRole('link', { name: 'Add Cards' })).toHaveAttribute('href', '/catalog/mtg/cards?acquisition_context=single_card')
     await expectNoClientSecrets(page, 'signed-in')
   })
 })

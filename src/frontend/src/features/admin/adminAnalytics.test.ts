@@ -10,7 +10,7 @@ import { adminConsole } from '@/app/adminFixtures'
 import AppShell from '@/app/AppShell.vue'
 import { createAppRouter } from '@/app/router'
 import { loadRouteViews } from '@/app/routeViews'
-import { openAccountMenu } from '@/app/shellTesting'
+import { homeReadHandlers, openAccountMenu } from '@/app/shellTesting'
 import { notices } from '@/shared/notices'
 
 import { accessSubject, adminUsage, failedEvents, failedSnapshots, subjectId } from './analyticsFixtures'
@@ -53,6 +53,7 @@ const server = setupServer(
   http.get('/app-api/account/antiforgery', () =>
     HttpResponse.json({ token: 'token-1', headerName: 'X-XSRF-TOKEN', formFieldName: '__RequestVerificationToken' }),
   ),
+  ...homeReadHandlers(),
 )
 const histories: RouterHistory[] = []
 

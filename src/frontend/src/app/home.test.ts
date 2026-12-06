@@ -8,6 +8,7 @@ import { createWebHistory, type RouterHistory } from 'vue-router'
 import { installTheme, themeStorageKey } from '@/shared/theme'
 
 import AppShell from './AppShell.vue'
+import { collectionCard, listResponse } from './collectionFixtures'
 import { createAppRouter } from './router'
 import { loadRouteViews } from './routeViews'
 import { findSignedIn, openAccountMenu, pressSignOut } from './shellTesting'
@@ -15,8 +16,56 @@ import { findSignedIn, openAccountMenu, pressSignOut } from './shellTesting'
 const sessionUrl = '/app-api/account/session'
 const userId = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
 
+const cardsUrl = '/app-api/collection/cards'
+const decksUrl = '/app-api/decks'
+
 let signedIn = true
 const requests: string[] = []
+
+/** Seven decks, in the order the deck list read serves them. */
+const sevenDecks = ['Atraxa Counters', 'Izzet Tempo', 'Mono Green', 'Esper Control', 'Rakdos Sacrifice', 'Selesnya Tokens', 'Boros Equipment'].map(
+  (name, index) => ({
+    id: `7a1d2c3b-4e5f-4a6b-8c7d-00000000000${String(index + 1)}`,
+    name,
+    format: index === 1 ? 'pauper_commander' : 'commander',
+    insertedAt: '2026-11-01T12:00:00Z',
+    updatedAt: `2026-11-2${String(index)}T12:00:00Z`,
+  }),
+)
+
+const emptyStats = {
+  total_value_usd: null,
+  total_value_usd_display: null,
+  total_copies: 0,
+  unique_cards: 0,
+  priced_groups: 0,
+  missing_finish_groups: 0,
+  missing_price_groups: 0,
+}
+
+function problem(status: number) {
+  return HttpResponse.json(
+    { type: 'https://www.rfc-editor.org/rfc/rfc9110#section-15.6.1', title: 'Problem', status, traceId: 'trace-1' },
+    { status, headers: { 'Content-Type': 'application/problem+json' } },
+  )
+}
+
+/** What the two reads answer; a test replaces either. */
+let answerCards: () => Response | Promise<Response> = () => HttpResponse.json(listResponse([collectionCard()]))
+let answerDecks: () => Response | Promise<Response> = () => HttpResponse.json({ decks: sevenDecks })
+
+function held(): { promise: Promise<void>; release: () => void } {
+  let release = () => {}
+  const promise = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { promise, release }
+}
+
+/** How many times a path was read. */
+function reads(path: string): number {
+  return requests.filter((request) => request === `GET ${path}`).length
+}
 
 const server = setupServer(
   http.get(sessionUrl, () =>
@@ -30,6 +79,8 @@ const server = setupServer(
         })
       : HttpResponse.json({ authenticated: false, providers: [] }),
   ),
+  http.get(cardsUrl, () => answerCards()),
+  http.get(decksUrl, () => answerDecks()),
 )
 server.events.on('request:start', ({ request }) => {
   requests.push(`${request.method} ${new URL(request.url).pathname}${new URL(request.url).search}`)
@@ -39,7 +90,7 @@ let uninstallTheme: (() => void) | null = null
 
 // Every lazy module these tests render, loaded while Vitest collects this file, outside every test
 // and hook time budget (see loadRouteViews).
-await loadRouteViews(['home'])
+await loadRouteViews(['home', 'decks', 'collection'])
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}
@@ -59,15 +110,19 @@ afterEach(() => {
   localStorage.clear()
   requests.splice(0)
   signedIn = true
+  answerCards = () => HttpResponse.json(listResponse([collectionCard()]))
+  answerDecks = () => HttpResponse.json({ decks: sevenDecks })
   vi.unstubAllGlobals()
 })
 afterAll(() => server.close())
+
+let queryClient: QueryClient
 
 async function renderApp(path: string) {
   window.history.replaceState(null, '', path)
   const history = createWebHistory('/')
   histories.push(history)
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const router = createAppRouter(history, queryClient)
   uninstallTheme = installTheme()
   render(AppShell, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } })
@@ -75,43 +130,92 @@ async function renderApp(path: string) {
   return router
 }
 
-describe('home page', () => {
-  it('offers the catalog to a signed-in user, the API docs to everyone, and no probe copy', async () => {
-    await renderApp('/')
+function homeStatus(): string {
+  return document.querySelector('.home-status')?.textContent?.trim() ?? ''
+}
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Build from the cards you own.' })).toBeTruthy()
-    const main = screen.getByRole('main')
-    expect((await within(main).findByRole('link', { name: 'Open The Catalog' })).getAttribute('href')).toBe(
-      '/catalog/mtg/cards',
-    )
-    expect(within(main).getByRole('link', { name: 'Open Your Collection' }).getAttribute('href')).toBe('/cards')
-    const nav = screen.getByRole('navigation', { name: 'Primary Navigation' })
-    expect(within(nav).getByRole('link', { name: 'Collection' }).getAttribute('href')).toBe('/cards')
-    expect(within(nav).getByRole('link', { name: 'Decks' }).getAttribute('href')).toBe('/decks')
-    expect(within(main).getByRole('link', { name: 'Explore The API Docs' }).getAttribute('href')).toBe('/api/docs')
-    expect(within(main).queryByRole('link', { name: 'Access Your Account' })).toBeNull()
-    expect(document.body.textContent).not.toMatch(/probe|bootstrap/i)
-    expect(document.title).toBe('Home · Grimoire')
-  })
+/** The filled buttons in the page: every `.button` that is not a secondary one. */
+function filledButtons(): string[] {
+  return [...screen.getByRole('main').querySelectorAll('.button:not(.button-secondary)')].map((button) => button.textContent?.trim() ?? '')
+}
 
-  it('offers sign-in to an anonymous visitor', async () => {
+function section(name: string): HTMLElement {
+  return screen.getByRole('heading', { level: 2, name }).closest('section') as HTMLElement
+}
+
+/** The start page with both reads settled. */
+async function renderHome() {
+  const router = await renderApp('/')
+  await screen.findByRole('heading', { level: 1, name: 'Home' })
+  await waitFor(() => expect(homeStatus()).toBe(''))
+  return router
+}
+
+describe('home page, signed out', () => {
+  it('shows a signed-out visitor the introduction with sign-in and the API docs, and reads nothing', async () => {
     signedIn = false
     await renderApp('/')
 
     const main = screen.getByRole('main')
-    expect((await within(main).findByRole('link', { name: 'Access Your Account' })).getAttribute('href')).toBe(
-      '/users/log-in',
-    )
-    expect(within(main).queryByRole('link', { name: 'Open The Catalog' })).toBeNull()
-    expect(within(main).queryByRole('link', { name: 'Open Your Collection' })).toBeNull()
+    expect(await within(main).findByRole('heading', { level: 1, name: 'Build from the cards you own.' })).toBeTruthy()
+    expect((await within(main).findByRole('link', { name: 'Access Your Account' })).getAttribute('href')).toBe('/users/log-in')
+    expect(within(main).getByRole('link', { name: 'Explore The API Docs' }).getAttribute('href')).toBe('/api/docs')
+    expect(within(main).queryByRole('link', { name: 'Add Cards' })).toBeNull()
+    expect(document.body.textContent).not.toMatch(/probe|bootstrap/i)
+    expect(document.title).toBe('Home · Grimoire')
     // A signed-out visitor has no navigation: the header holds the brand, the theme control, and Sign In.
     expect(screen.queryByRole('navigation', { name: 'Primary Navigation' })).toBeNull()
     expect(screen.queryByRole('navigation', { name: 'Account' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Account' })).toBeNull()
-    const header = screen.getByRole('banner')
+    const header = document.querySelector('header.site-header') as HTMLElement
     expect(within(header).getAllByRole('link').map((link) => link.textContent.trim())).toEqual(['Grimoire', 'Sign In'])
-    expect(within(header).queryByRole('link', { name: 'API Docs' })).toBeNull()
     expect(within(header).getByRole('group', { name: 'Theme' })).toBeTruthy()
+
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(reads(cardsUrl)).toBe(0)
+    expect(reads(decksUrl)).toBe(0)
+  })
+
+  it('shows the introduction with only the API docs until the session is known, and reads nothing', async () => {
+    const gate = held()
+    server.use(
+      http.get(sessionUrl, async () => {
+        await gate.promise
+        return HttpResponse.json({ authenticated: false, providers: [] })
+      }),
+    )
+    window.history.replaceState(null, '', '/')
+    const history = createWebHistory('/')
+    histories.push(history)
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const router = createAppRouter(history, queryClient)
+    render(AppShell, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } })
+
+    const main = await screen.findByRole('main')
+    expect(await within(main).findByRole('heading', { level: 1, name: 'Build from the cards you own.' })).toBeTruthy()
+    expect(within(main).getByRole('link', { name: 'Explore The API Docs' })).toBeTruthy()
+    expect(within(main).queryByRole('link', { name: 'Access Your Account' })).toBeNull()
+    expect(within(main).queryByRole('link', { name: 'Add Cards' })).toBeNull()
+    expect(document.title).toBe('Home · Grimoire')
+    expect(reads(cardsUrl)).toBe(0)
+    expect(reads(decksUrl)).toBe(0)
+
+    gate.release()
+    expect(await within(main).findByRole('link', { name: 'Access Your Account' })).toBeTruthy()
+  })
+
+  it('shows the introduction with only the API docs when the session check fails', async () => {
+    server.use(http.get(sessionUrl, () => problem(500)))
+    await renderApp('/')
+
+    const main = screen.getByRole('main')
+    expect(await within(main).findByRole('heading', { level: 1, name: 'Build from the cards you own.' })).toBeTruthy()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(within(main).getByRole('link', { name: 'Explore The API Docs' })).toBeTruthy()
+    expect(within(main).queryByRole('link', { name: 'Access Your Account' })).toBeNull()
+    expect(within(main).queryByRole('heading', { level: 1, name: 'Home' })).toBeNull()
+    expect(reads(cardsUrl)).toBe(0)
+    expect(reads(decksUrl)).toBe(0)
   })
 
   it('returns home from an unknown page', async () => {
@@ -122,10 +226,297 @@ describe('home page', () => {
   })
 })
 
+describe('home page, signed in', () => {
+  it('shows the start page: the two actions, the three totals, and the first five decks', async () => {
+    await renderHome()
+
+    const main = screen.getByRole('main')
+    const title = within(main).getByRole('heading', { level: 1, name: 'Home' })
+    expect(title.id).toBe('home-title')
+    expect(title.getAttribute('tabindex')).toBe('-1')
+    expect(within(main).getByText('Your collection and decks at a glance.')).toBeTruthy()
+    expect(within(main).queryByRole('heading', { name: 'Build from the cards you own.' })).toBeNull()
+    expect(document.title).toBe('Home · Grimoire')
+
+    const addCards = within(main).getByRole('link', { name: 'Add Cards' })
+    expect(addCards.getAttribute('href')).toBe('/catalog/mtg/cards?acquisition_context=single_card')
+    expect(filledButtons()).toEqual(['Add Cards'])
+    const newDeck = within(main).getByRole('link', { name: 'New Deck' })
+    expect(newDeck.getAttribute('href')).toBe('/decks/new')
+    expect(newDeck.classList.contains('button-secondary')).toBe(true)
+
+    const collection = section('Collection')
+    expect([...collection.querySelectorAll('dt')].map((label) => label.textContent?.trim())).toEqual([
+      'Total Copies',
+      'Unique Cards',
+      'Collection Value',
+    ])
+    expect([...collection.querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['5', '3', '$2.50'])
+    expect(within(collection).getByRole('link', { name: 'Open Collection' }).getAttribute('href')).toBe('/cards')
+
+    const decks = section('Your Decks')
+    const rows = within(decks).getAllByRole('listitem')
+    expect(rows.map((row) => within(row).getByRole('link').textContent?.trim())).toEqual(sevenDecks.slice(0, 5).map((deck) => deck.name))
+    expect(rows.map((row) => within(row).getByRole('link').getAttribute('href'))).toEqual(
+      sevenDecks.slice(0, 5).map((deck) => `/decks/${deck.id}`),
+    )
+    expect(within(rows[0] as HTMLElement).getByText('Commander · Updated Nov 20, 2026')).toBeTruthy()
+    expect(within(rows[1] as HTMLElement).getByText('Pauper commander · Updated Nov 21, 2026')).toBeTruthy()
+    expect(within(decks).queryByText('Selesnya Tokens')).toBeNull()
+    expect(within(decks).getByRole('link', { name: 'All Decks' }).getAttribute('href')).toBe('/decks')
+
+    // Two reads and nothing else: no product event, no other endpoint.
+    expect(requests.filter((request) => !request.includes('/app-api/account/'))).toEqual([`GET ${cardsUrl}`, `GET ${decksUrl}`].sort())
+  })
+
+  it('shows a dash for a collection with no value', async () => {
+    answerCards = () =>
+      HttpResponse.json(listResponse([collectionCard()], { stats: { ...emptyStats, total_copies: 4, unique_cards: 2 } }))
+    await renderHome()
+
+    expect([...section('Collection').querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['4', '2', '—'])
+  })
+
+  it('does not read again when the window regains focus', async () => {
+    await renderHome()
+    expect(reads(cardsUrl)).toBe(1)
+    expect(reads(decksUrl)).toBe(1)
+
+    window.dispatchEvent(new Event('focus'))
+    window.dispatchEvent(new Event('visibilitychange'))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(reads(cardsUrl)).toBe(1)
+    expect(reads(decksUrl)).toBe(1)
+  })
+})
+
+describe('home page states', () => {
+  it('says it is loading while a read is pending, shows only the headings, and says nothing once both settle', async () => {
+    const cards = held()
+    const decks = held()
+    answerCards = async () => {
+      await cards.promise
+      return HttpResponse.json(listResponse([collectionCard()]))
+    }
+    answerDecks = async () => {
+      await decks.promise
+      return HttpResponse.json({ decks: sevenDecks })
+    }
+    await renderApp('/')
+    await screen.findByRole('heading', { level: 1, name: 'Home' })
+
+    await waitFor(() => expect(homeStatus()).toBe('Loading your collection and decks…'))
+    const status = document.querySelector('.home-status') as HTMLElement
+    expect(status.getAttribute('role')).toBe('status')
+    expect(section('Collection').children).toHaveLength(1)
+    expect(section('Your Decks').children).toHaveLength(1)
+    expect(screen.getByRole('link', { name: 'Add Cards' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'New Deck' })).toBeTruthy()
+    expect(filledButtons()).toEqual(['Add Cards'])
+
+    // One read back: its section shows, and the line still says loading for the other.
+    decks.release()
+    await within(section('Your Decks')).findByRole('link', { name: 'Atraxa Counters' })
+    expect(homeStatus()).toBe('Loading your collection and decks…')
+    expect(section('Collection').children).toHaveLength(1)
+
+    cards.release()
+    await waitFor(() => expect(homeStatus()).toBe(''))
+    expect(section('Collection').querySelectorAll('dt')).toHaveLength(3)
+  })
+
+  it('shows No Cards Yet with a link to import, and no totals, for an empty collection', async () => {
+    answerCards = () => HttpResponse.json(listResponse([], { stats: emptyStats }))
+    await renderHome()
+
+    const collection = section('Collection')
+    expect(within(collection).getByRole('heading', { level: 3, name: 'No Cards Yet' })).toBeTruthy()
+    expect(within(collection).getByText('Your collection is empty. Add cards from the catalog, or import a ManaBox export.')).toBeTruthy()
+    expect(within(collection).getByRole('link', { name: 'Import Cards' }).getAttribute('href')).toBe('/cards/import')
+    expect(collection.querySelectorAll('dt')).toHaveLength(0)
+    expect(within(collection).queryByText('Total Copies')).toBeNull()
+    expect(filledButtons()).toEqual(['Add Cards'])
+    expect(screen.getByRole('link', { name: 'New Deck' })).toBeTruthy()
+  })
+
+  it('shows No Decks Yet for an owner with no decks', async () => {
+    answerDecks = () => HttpResponse.json({ decks: [] })
+    await renderHome()
+
+    const decks = section('Your Decks')
+    expect(within(decks).getByRole('heading', { level: 3, name: 'No Decks Yet' })).toBeTruthy()
+    expect(within(decks).getByText('Create a deck to start building from the catalog, or paste a deck list when you create it.')).toBeTruthy()
+    expect(within(decks).queryAllByRole('listitem')).toHaveLength(0)
+    expect(filledButtons()).toEqual(['Add Cards'])
+    expect(homeStatus()).toBe('')
+  })
+
+  it('keeps the decks and both actions when the collection read fails, and Retry reads only the collection', async () => {
+    const retry = held()
+    let cardCalls = 0
+    answerCards = async () => {
+      cardCalls += 1
+      if (cardCalls === 1) {
+        return problem(500)
+      }
+      await retry.promise
+      return HttpResponse.json(listResponse([collectionCard()]))
+    }
+    await renderApp('/')
+
+    const collection = (await screen.findByRole('heading', { level: 3, name: 'Collection Totals Not Loaded' })).closest('section') as HTMLElement
+    expect(collection).toBe(section('Collection'))
+    expect(within(collection).getByText('This is usually temporary.')).toBeTruthy()
+    expect(within(collection).getByRole('link', { name: 'Open Collection' }).getAttribute('href')).toBe('/cards')
+    expect(collection.querySelectorAll('dt')).toHaveLength(0)
+    await within(section('Your Decks')).findByRole('link', { name: 'Atraxa Counters' })
+    expect(screen.getByRole('link', { name: 'Add Cards' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'New Deck' })).toBeTruthy()
+    expect(filledButtons()).toEqual(['Add Cards'])
+    await waitFor(() => expect(homeStatus()).toBe('Your collection totals could not be shown.'))
+
+    const button = within(collection).getByRole('button', { name: 'Retry' })
+    expect(button.classList.contains('button-secondary')).toBe(true)
+    button.focus()
+    await fireEvent.click(button)
+    await waitFor(() => expect(homeStatus()).toBe('Checking your collection totals again…'))
+    expect(reads(cardsUrl)).toBe(2)
+    expect(reads(decksUrl)).toBe(1)
+
+    retry.release()
+    await waitFor(() => expect(section('Collection').querySelectorAll('dt')).toHaveLength(3))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Collection' })))
+    expect(homeStatus()).toBe('')
+    expect(reads(decksUrl)).toBe(1)
+  })
+
+  it('keeps the totals and both actions when the deck read fails, and Retry reads only the decks', async () => {
+    const retry = held()
+    let deckCalls = 0
+    answerDecks = async () => {
+      deckCalls += 1
+      if (deckCalls === 1) {
+        return problem(503)
+      }
+      await retry.promise
+      return HttpResponse.json({ decks: sevenDecks })
+    }
+    await renderApp('/')
+
+    const decks = (await screen.findByRole('heading', { level: 3, name: 'Decks Not Loaded' })).closest('section') as HTMLElement
+    expect(decks).toBe(section('Your Decks'))
+    expect(within(decks).getByText('This is usually temporary.')).toBeTruthy()
+    expect(within(decks).getByRole('link', { name: 'All Decks' }).getAttribute('href')).toBe('/decks')
+    await waitFor(() => expect(section('Collection').querySelectorAll('dt')).toHaveLength(3))
+    expect(screen.getByRole('link', { name: 'Add Cards' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'New Deck' })).toBeTruthy()
+    expect(filledButtons()).toEqual(['Add Cards'])
+    await waitFor(() => expect(homeStatus()).toBe('Your decks could not be shown.'))
+
+    const button = within(decks).getByRole('button', { name: 'Retry' })
+    button.focus()
+    await fireEvent.click(button)
+    await waitFor(() => expect(homeStatus()).toBe('Checking your decks again…'))
+    expect(reads(decksUrl)).toBe(2)
+    expect(reads(cardsUrl)).toBe(1)
+
+    retry.release()
+    await within(section('Your Decks')).findByRole('link', { name: 'Atraxa Counters' })
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Your Decks' })))
+    expect(homeStatus()).toBe('')
+    expect(reads(cardsUrl)).toBe(1)
+  })
+
+  it('names both sections when both reads fail, and leaves focus alone when Retry did not hold it', async () => {
+    let fail = true
+    answerCards = () => (fail ? problem(500) : HttpResponse.json(listResponse([collectionCard()])))
+    answerDecks = () => problem(500)
+    await renderApp('/')
+
+    await screen.findByRole('heading', { level: 3, name: 'Collection Totals Not Loaded' })
+    await screen.findByRole('heading', { level: 3, name: 'Decks Not Loaded' })
+    await waitFor(() => expect(homeStatus()).toBe('Your collection totals and decks could not be shown.'))
+    expect(filledButtons()).toEqual(['Add Cards'])
+
+    fail = false
+    const elsewhere = screen.getByRole('link', { name: 'New Deck' })
+    elsewhere.focus()
+    await fireEvent.click(within(section('Collection')).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(section('Collection').querySelectorAll('dt')).toHaveLength(3))
+    await waitFor(() => expect(homeStatus()).toBe('Your decks could not be shown.'))
+    expect(document.activeElement).toBe(elsewhere)
+  })
+})
+
+describe('home page and the lists share their reads', () => {
+  it('shows the deck list at once from the answer Home read, while the list reads again', async () => {
+    const router = await renderHome()
+    const again = held()
+    answerDecks = async () => {
+      await again.promise
+      return HttpResponse.json({ decks: sevenDecks })
+    }
+
+    await router.push('/decks')
+    await screen.findByRole('heading', { level: 1, name: 'Decks' })
+
+    // The second read is out and unanswered; the rows are there, and nothing says loading.
+    await waitFor(() => expect(reads(decksUrl)).toBe(2))
+    expect(screen.getByRole('link', { name: 'Selesnya Tokens' })).toBeTruthy()
+    expect(screen.getAllByRole('listitem').filter((row) => row.classList.contains('deck-row'))).toHaveLength(7)
+    expect(document.querySelector('.decks-status')?.textContent).not.toMatch(/Loading/u)
+
+    again.release()
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    expect(screen.getByRole('link', { name: 'Selesnya Tokens' })).toBeTruthy()
+    expect(queryClient.getQueryCache().findAll({ queryKey: ['decks'] }).map((query) => query.queryKey)).toEqual([['decks', userId, 'list']])
+  })
+
+  it('shows the collection list at once from the answer Home read, while the list reads again', async () => {
+    const router = await renderHome()
+    const again = held()
+    answerCards = async () => {
+      await again.promise
+      return HttpResponse.json(listResponse([collectionCard()]))
+    }
+
+    await router.push('/cards')
+    await screen.findByRole('heading', { level: 1, name: 'Collection' })
+
+    await waitFor(() => expect(reads(cardsUrl)).toBe(2))
+    expect(screen.getByRole('region', { name: 'Collection summary' })).toBeTruthy()
+    expect(document.querySelector('.collection-status')?.textContent).not.toMatch(/Loading/u)
+
+    again.release()
+    await waitFor(() => expect(queryClient.isFetching({ queryKey: ['collection'] })).toBe(0))
+    expect(screen.getByRole('region', { name: 'Collection summary' })).toBeTruthy()
+    expect(
+      queryClient
+        .getQueryCache()
+        .findAll({ queryKey: ['collection', userId, 'list'] })
+        .map((query) => query.queryKey),
+    ).toEqual([['collection', userId, 'list', 'name_identity']])
+  })
+
+  it('uses the lists\' keys, one cache entry each', async () => {
+    await renderHome()
+
+    expect(
+      queryClient
+        .getQueryCache()
+        .findAll()
+        .map((query) => JSON.stringify(query.queryKey))
+        .filter((key) => !key.includes('account'))
+        .sort(),
+    ).toEqual([JSON.stringify(['collection', userId, 'list', 'name_identity']), JSON.stringify(['decks', userId, 'list'])])
+  })
+})
+
 describe('theme control', () => {
   it('is a labelled radio group in the account menu that stores only the theme key, and never on the server', async () => {
     await renderApp('/')
-    await screen.findByRole('link', { name: 'Open The Catalog' })
+    await screen.findByRole('heading', { level: 1, name: 'Home' })
 
     const header = screen.getByRole('banner')
     // Signed in, the control is in the account menu, which is in the header.
@@ -164,7 +555,7 @@ describe('theme control', () => {
     )
     localStorage.setItem(themeStorageKey, 'dark')
     await renderApp('/')
-    await screen.findByRole('link', { name: 'Open The Catalog' })
+    await screen.findByRole('heading', { level: 1, name: 'Home' })
     await findSignedIn()
     expect((within(await openAccountMenu()).getByRole('radio', { name: 'Dark' }) as HTMLInputElement).checked).toBe(true)
 

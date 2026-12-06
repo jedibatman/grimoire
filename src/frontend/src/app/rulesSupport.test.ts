@@ -11,7 +11,7 @@ import AppShell from './AppShell.vue'
 import { card, face, grouped, individualPrint, print } from './catalogFixtures'
 import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
-import { openAccountMenu } from './shellTesting'
+import { homeReadHandlers, openAccountMenu } from './shellTesting'
 import {
   cardList,
   cardSupport,
@@ -85,6 +85,7 @@ const server = setupServer(
   }),
   http.get(printsUrl, ({ params }) => HttpResponse.json({ data: printGroups[String(params['id'])] })),
   http.get(printUrl, ({ params }) => HttpResponse.json({ data: printRecords[String(params['id'])] })),
+  ...homeReadHandlers(),
 )
 const histories: RouterHistory[] = []
 

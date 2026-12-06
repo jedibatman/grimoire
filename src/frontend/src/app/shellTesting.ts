@@ -1,4 +1,7 @@
 import { fireEvent, screen, within } from '@testing-library/vue'
+import { http, HttpResponse } from 'msw'
+
+import { listResponse } from './collectionFixtures'
 
 /**
  * Test support for Vitest suites that render `AppShell`. A signed-in user's Glossary, Settings,
@@ -25,4 +28,29 @@ export async function openAccountMenu(): Promise<HTMLElement> {
 export async function pressSignOut(): Promise<void> {
   const menu = await openAccountMenu()
   await fireEvent.click(within(menu).getByRole('button', { name: 'Sign Out' }))
+}
+
+/**
+ * Answers for the two reads the signed-in start page makes: an empty collection and no decks. A
+ * suite whose server refuses unhandled requests adds these when it renders a signed-in `/`.
+ */
+export function homeReadHandlers() {
+  return [
+    http.get('/app-api/collection/cards', () =>
+      HttpResponse.json(
+        listResponse([], {
+          stats: {
+            total_value_usd: null,
+            total_value_usd_display: null,
+            total_copies: 0,
+            unique_cards: 0,
+            priced_groups: 0,
+            missing_finish_groups: 0,
+            missing_price_groups: 0,
+          },
+        }),
+      ),
+    ),
+    http.get('/app-api/decks', () => HttpResponse.json({ decks: [] })),
+  ]
 }

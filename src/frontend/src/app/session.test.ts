@@ -15,7 +15,7 @@ import { reportPrincipalChanged } from '@/shared/session'
 import AppShell from './AppShell.vue'
 import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
-import { findSignedIn, openAccountMenu, pressSignOut } from './shellTesting'
+import { findSignedIn, homeReadHandlers, openAccountMenu, pressSignOut } from './shellTesting'
 
 const userA = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
 const userB = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
@@ -56,6 +56,7 @@ const server = setupServer(
     calls.push({ method: 'GET', path: '/app-api/catalog/mtg/cards', body: '', token: null, expectedUser: null })
     return HttpResponse.json({ data: [], meta: { page: 1, page_size: 20, total_entries: 0, total_pages: 0, has_more: false, next_page: null, mode: 'browse' } })
   }),
+  ...homeReadHandlers(),
 )
 
 /** Records an unsafe account call and answers it. */

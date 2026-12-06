@@ -174,6 +174,17 @@ It joins the Sizes table of the guide. 3.5rem is 56 pixels at the default font s
 - **Loading:** one `role="status"` line under the header says "Loading your collection and decks…" while either read is pending and has no data. Each section shows nothing but its heading until its read settles. A cached answer shows at once.
 - **Empty:** a collection with `total_copies` of zero shows, in place of the tiles, an `h3` "No Cards Yet" and "Your collection is empty. Add cards from the catalog, or import a ManaBox export.", with a `.text-link` "Import Cards" to `{ name: 'collection-import' }`. An owner with no decks sees an `h3` "No Decks Yet" and "Create a deck to start building from the catalog, or paste a deck list when you create it." Neither empty state repeats a button.
 - **Problem:** a section whose read failed shows an `h3` ("Collection Totals Not Loaded" or "Decks Not Loaded"), the sentence "This is usually temporary.", a secondary "Retry" button, and a `.text-link` to the full page ("Open Collection" or "All Decks"), where the complete problem panel lives. The status line says which section failed. A retry that brings the section back moves focus to the section's `h2` when the button held focus.
+- **Status line text** (a build decision of 12/6/2026: copy the plan left unstated, not an owner decision). The wording follows the list views' own lines ("The decks could not be shown.", "Checking the decks again…"), in sentence case under decision 0008:
+
+  | State | Status line |
+  | --- | --- |
+  | Either read is pending and has no data | "Loading your collection and decks…" (this line wins over every other) |
+  | The collection read failed | "Your collection totals could not be shown." |
+  | The deck read failed | "Your decks could not be shown." |
+  | Both reads failed | "Your collection totals and decks could not be shown." |
+  | A failed collection read is being retried | "Checking your collection totals again…" |
+  | A failed deck read is being retried | "Checking your decks again…" |
+  | Both reads settled without a problem | Empty |
 - **Reads:** `useQuery` with `collectionListQuery(owner, 'name_identity')` and `deckListQuery(owner)`, each enabled only when the owner is known, as `CollectionListView.vue` and `DeckListView.vue` call them, with one difference: Home's two observers set `refetchOnWindowFocus: false`, so returning to the tab does not download the whole collection again for three numbers. Nothing else is fetched. No `staleTime` is added anywhere: Home and the lists show a cached answer at once and revalidate it in the background, as the lists do today.
 - **Focus:** Home moves focus only after a retry. A path change focuses the `h1` as on every route.
 - **No product event** is sent from Home: not `value_surface_engaged` for showing the collection value, and not `collection_add_context_selected` for Add Cards (Defaults For Owner To Confirm, 5 and 6).
@@ -671,3 +682,61 @@ The group's review found two material test points and three minor ones; all were
 
 - **Material:** the two no-badge assertions still read `/^Rules:/` and so could not fail; they read `/^Engine:/` now, and both cases were seen failing with the badge forced to render. The old-name pattern is `/rules support|^Rules:/iu`, so it also catches a sentence-initial "Rules support" in a status line; it passes unscoped, because the manifest sentences are body text, not headings, links, or status lines. Positive assertions now read "Engine coverage could not be shown." (overview and format page), "Checking engine coverage again…" (both pages, with the retry held open), "Engine coverage has no format with this name…", "Engine coverage could not be loaded. This is usually temporary.", "Engine coverage for this card could not be loaded…", and the whole not-Commander-legal sentence in `presentation.test.ts`.
 - **Minor:** the five rows of the matrix's header comment are renamed; task 4.3 lists `e2e/shell.e2e.ts`; task 6.2 lists the "Not supported" and "Not Supported" case difference as a Copy gap.
+
+### Group 5: Signed-In Home (12/6/2026)
+
+**Checks**
+
+| Check | Result |
+| --- | --- |
+| `pnpm --filter @grimoire/frontend exec vitest run src/app src/shared src/features/decks src/features/collection src/features/playtest` | 43 files, 1,641 tests passed |
+| `pnpm run frontend:check` | Passed, with 71 test files and 2,124 tests |
+| Initial JavaScript | 76,351 of 256,000 bytes gzip (70,981 after group 2; 71,133 after group 4) |
+| Browser suite, both projects | 962 passed, 0 failed, 12 skipped (the same twelve as group 3) |
+| `pnpm exec openspec validate streamline-navigation-and-home --strict`, from the worktree root with the pinned CLI (1.4.1) | Valid, exit 0 |
+
+**What The Initial JavaScript Gained**
+
+The initial closure grew by 5,218 bytes gzip over group 4's build:
+
+| Chunk | Bytes gzip | Note |
+| --- | --- | --- |
+| `HomeView` | 2,199 (was 748) | The chooser and both pages |
+| `useQuery` and `useQueryClient` | 2,927 and 261 | New to the initial closure: Home is the first initial view that calls `useQuery` |
+| `ownerQueries` | 312 | New shared chunk |
+| `deckLabels` | 215 | New shared chunk |
+| `index` | 70,136 (was 70,084) | Grew by 52 |
+
+`api/decks.ts` and `api/collection.ts` add no chunk of their own. The two readers Home calls, `listDecks` and `listCollectionCards`, are imports of the `index` chunk in the built `ownerQueries` chunk, and `index` grew by 52 bytes, so the two modules cost the initial closure at most 52 bytes. Whether they were already in `index` before this group (through the `@/api` barrel) was not checked against the earlier build; the 52 bytes is the measured upper bound either way.
+
+**Tests Seen Failing First**
+
+`src/app/home.test.ts` was rewritten before either page existed: the twelve signed-in, state, and shared-cache cases and the two theme cases failed (no "Home" heading, no problem headings), and the four signed-out cases passed against the unchanged introduction markup. All 18 pass with the pages in place. Two cases that could have passed for the wrong reason were then checked by mutation: with `refetchOnWindowFocus: false` removed, "does not read again when the window regains focus" fails; with `homeDeckCount` set to 7, the first-five-decks case fails. Both pass with the file restored.
+
+With the pages in place and before the handlers and moved expectations of task 5.5, the whole unit suite failed in exactly four cases: the two denial redirects of `admin.test.ts` (heading), the brand case of `navigation.test.ts` (heading), and the storage case of `catalog.test.ts` ("Open The Catalog"). `navigation.test.ts` is not in task 5.5's list; it is in the write set, and only its expected heading changed. No suite outside the write set failed. The other listed suites did not fail on the two reads (an unhandled read rejects inside the query and shows Home's problem state, which those suites do not look at); `homeReadHandlers()` is in their servers all the same, as the task lists them.
+
+**Owner-Scale Measurement**
+
+Measured once, on 12/6/2026, in the disposable `grimoire-validate` stack (started with `stack.mjs start --profile validate`, seeded with `catalog-bootstrap --profile validate`, stopped afterwards; no `pnpm validate` was running, and the `grimoire-app` project was not touched). A scratch script outside the repository signed in a fresh user with the perf client's own `signIn`, loaded a copy of `fixture.sql` with the counts changed to 3,000 groups, and deleted that user's cards at the end (zero rows left).
+
+| Figure | Value |
+| --- | --- |
+| Groups | 3,000 (15,000 copies; 1,000 groups catalog-backed) |
+| `GET /app-api/collection/cards?sort=name_identity`, response body | 1,234,692 bytes |
+| The same with `Accept-Encoding: gzip`, `br`, or a browser's list | 1,234,692 bytes: the server answers with no `Content-Encoding`, so nothing is compressed on the wire |
+| The read, in Chromium, to the end of the response | 30 to 60 ms over seven loads |
+| Opening `/` to the totals showing, in Chromium at 1440 pixels | First load 204 ms; median 127 ms; 74 to 204 ms over seven loads, each in a new context |
+| Totals shown | 15000, 3000, $59,362.62 |
+
+The times are over loopback on the build machine, so they do not include a real network's transfer of 1.2 MB. The container CPU and memory limits the perf client insists on were not checked for this run. What the response would weigh compressed was not measured, because the server does not compress it.
+
+**Decisions Made While Building**
+
+- **Status line text** is the table under Signed-In Home, a build decision of 12/6/2026. The first draft said "could not be loaded"; it became "could not be shown" to match the list views ("The decks could not be shown.", "The collection could not be shown.").
+- **Tiles are a description list.** The three totals are a `dl` of `dt` and `dd` pairs, not headings, so the page's headings stay `h1`, `h2`, and the `h3` of an empty or problem state.
+- **The section link stays in every settled state.** "Open Collection" and "All Decks" show with the tiles and rows, in the empty states, and in the problem states; they do not show while the section is loading, when the section is its heading alone.
+- **Retry is disabled while its read is in flight**, so a second press cannot start a second read.
+- **The page is full width**, like the deck and collection lists, not the form-width panel of the introduction page, so the three tiles sit in one row at 1440 pixels.
+- **The header wrapper is a `div`**, not a `header`: Testing Library counts a `header` inside a `section` as a second banner, which the theme cases look up by role.
+- **The browser journey's value is "$0.00".** The server totals an unpriced collection as "$0.00", not `null`; the dash for `null` is covered by the unit case only.
+- **Matrix rows.** "Home empty" is the stored member on the `available` server, who never writes a card or a deck (it replaces the old signed-in home row). "Home with data" signs in a fresh user on the `accounts` server and makes one manual card and one deck. "Home with the collection section failed" answers the collection read with a real problem body at status 500.

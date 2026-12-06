@@ -157,7 +157,7 @@ describe('primary navigation', () => {
     await fireEvent.click(brand)
 
     await waitFor(() => expect(window.location.pathname).toBe('/'))
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Build from the cards you own.' })
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Home' })
     await waitFor(() => expect(document.activeElement).toBe(heading))
   })
 
