@@ -851,3 +851,16 @@ These were found by the whole-branch review and are not fixed in this change.
 - **The header and the bar sit under page popovers at phone width.**
 - **A static header on a short viewport has costs.** At and below 34rem on a viewport no taller than 30rem the Account button is only at the top of the page, and an open account panel scrolls away with the header.
 - **Escape on a notice does two things while the menu is open.** Escape dismisses the notice that holds focus, and the menu's document listener closes the menu on the same press.
+
+### Acceptance Gate
+
+Run on 12/6/2026 at the head of the build branch, with `main` unchanged since the branch was cut (nothing to merge in).
+
+| Check | Result |
+| --- | --- |
+| `pnpm validate` | Passed in 9m50s: all three lanes (dotnet, frontend, stack) |
+| Backend tests | 1,710 game-rules, 5,049 integration, and 445 server tests passed; 0 failed |
+| Browser suite | 965 passed, 13 skipped, 0 failed |
+| `pnpm run frontend:check` | Passed |
+| `pnpm check:naming` | No hits |
+| `pnpm check:write-set` | 75 changed paths inside the declared set |
