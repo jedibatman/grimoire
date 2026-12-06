@@ -118,9 +118,14 @@ watch(
   { flush: 'pre' },
 )
 
-// An item that is exactly the current address changes no route, so nothing above closes the
-// menu: close it here and return focus to the button.
+// An item followed before the router's first navigation settles starts from the same place that
+// navigation does, so the route watch above lets it pass: close the menu here. An item that is
+// exactly the current address changes no route either: close it and return focus to the button.
 function onItemClick(to: { readonly name: string }): void {
+  if (router.currentRoute.value === START_LOCATION) {
+    open.value = false
+    return
+  }
   if (router.resolve(to).fullPath === route.fullPath) {
     open.value = false
     button.value?.focus()

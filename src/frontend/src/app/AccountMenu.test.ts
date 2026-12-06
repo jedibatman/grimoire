@@ -374,6 +374,36 @@ describe('account menu', () => {
     expect(panel()).toBeNull()
   })
 
+  it('closes when an item is followed before the first navigation settles', async () => {
+    const cold = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', name: 'home', component: page },
+        { path: '/glossary', name: 'glossary', component: page },
+        { path: '/users/settings', name: 'settings', component: page },
+      ],
+    })
+    render(() => h('header', [h(AccountMenu, { items, email: null, signingOut: false })]), { global: { plugins: [cold] } })
+    const opened = await open()
+
+    await fireEvent.click(within(opened).getByRole('link', { name: 'Glossary' }))
+
+    await waitFor(() => expect(cold.currentRoute.value.fullPath).toBe('/glossary'))
+    expect(panel()).toBeNull()
+  })
+
+  it('stops watching the router when it unmounts', () => {
+    const cold = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'home', component: page }] })
+    const stop = vi.fn()
+    vi.spyOn(cold, 'afterEach').mockReturnValue(stop)
+    render(() => h('header', [h(AccountMenu, { items: [], email: null, signingOut: false })]), { global: { plugins: [cold] } })
+    expect(stop).not.toHaveBeenCalled()
+
+    cleanup()
+
+    expect(stop).toHaveBeenCalledTimes(1)
+  })
+
   it('closes when the page is hidden, so Back does not restore an open panel', async () => {
     await mountMenu()
     await open()

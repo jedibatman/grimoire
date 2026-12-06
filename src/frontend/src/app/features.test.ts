@@ -93,7 +93,6 @@ describe('feature collection', () => {
     expect(featureNavPlacements).toEqual(['primary', 'menu'])
   })
 
-
   it('puts a new feature\'s primary and menu entries in their own lists', () => {
     const placed = placeNav(
       collectFeatures({
