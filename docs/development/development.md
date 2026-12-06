@@ -129,7 +129,7 @@ A clean database has empty catalog tables and reports catalog state `not_ready`.
 
 ### Rules Support In Development
 
-Once the catalog is `available`, sign in and choose **Rules Support** in the header (`/catalog/mtg/rules-support`) for each format's counts and blockers, or open any card's detail page for its badge and Rules Support region. Both read the committed support manifest, `src/catalog-seed/mtg/rules_support_manifest.jsonl`: the image's copy under Compose, and the file itself in the native loop.
+Once the catalog is `available`, sign in, open **Account** in the header, and choose **Engine Coverage** (`/catalog/mtg/rules-support`) for each format's counts and blockers, or open any card's detail page for its badge and Engine Coverage region. Both read the committed support manifest, `src/catalog-seed/mtg/rules_support_manifest.jsonl`: the image's copy under Compose, and the file itself in the native loop.
 
 - **Format pages can wait.** `web` builds the format snapshot in the background after it starts, and the first format request after a completed import builds a new one. A build of the full seed takes about 4 seconds in the image on 2 CPUs, and a format page opened meanwhile waits for it; card detail never waits. Set `Catalog__RulesSupport__BuildAtStartup=false` to skip the startup build, and the first format request builds it instead. The integration test host turns it off.
 - **Regenerating the manifest changes what the app shows.** A manifest written by [Rules Library Tests](#rules-library-tests) moves tiers, counts, reasons, and blockers on these pages. The server reads the manifest only at start, so rebuild and restart (`pnpm start`) or restart the native backend to see it.
@@ -204,7 +204,7 @@ The glossary at `/glossary` lists the keyword abilities and keyword actions of t
 
    Add `--profile validate` to load it into the disposable stack instead.
 
-3. Sign in and choose **Glossary** in the header.
+3. Sign in, open **Account** in the header, and choose **Glossary**.
 
 When the latest ruleset came from `--url`, or from the previous parser version (`structural-v1`), the glossary shows "Rules Text Not Loaded". Ingest the same file with `--file`, repeating the version and date given the first time: that fills in the text of a ruleset fetched by URL, and stores a previous-parser ruleset again as a new, latest one ([Rules And Banlist Ingest](../operations/operations.md#rules-and-banlist-ingest)). Engine status and coverage counts need an `available` catalog (`pnpm catalog:bootstrap`); until then the glossary shows the rules text with coverage unknown. The first glossary read after a start or a catalog import waits for the rules support snapshot build, several seconds on the committed seed.
 
@@ -237,7 +237,7 @@ The catalog, collection, and settings pages need a signed-in session. The app de
 
 To test settings and email change:
 
-1. Sign in, then choose **Settings** in the header to open `/users/settings`. Settings need a sign-in from the last 10 minutes; after that the app sends you to `/users/log-in` to confirm it is you, which mails a fresh link.
+1. Sign in, then open **Account** in the header and choose **Settings** to open `/users/settings`. Settings need a sign-in from the last 10 minutes; after that the app sends you to `/users/log-in` to confirm it is you, which mails a fresh link.
 2. Enter a new address under the email section. The confirmation goes to the new address, so open `/dev/mailbox`, copy the newest link (`/users/settings/confirm-email/<token>`), and open it in the same browser, still signed in as the same user and within the 10 minutes.
 3. Confirm on the page it opens. Your sessions stay signed in, and the next magic link must go to the new address.
 
@@ -418,7 +418,7 @@ Browser playtest readiness depends on the third manifest, not on the committed s
 GRIMOIRE_SUPPORT_MANIFEST_WRITE=1 dotnet test --project tests/Grimoire.GameRules.Tests -c Release --filter-class Grimoire.GameRules.Tests.Compilation.SupportManifestTests --show-live-output on --output detailed
 ```
 
-The committed seed manifest is also what the app's Rules Support pages and card badges show, so a regenerated one changes them after the next start ([Rules Support In Development](#rules-support-in-development)).
+The committed seed manifest is also what the app's Engine Coverage pages and card badges show, so a regenerated one changes them after the next start ([Rules Support In Development](#rules-support-in-development)).
 
 Three other pins hold support and play steady:
 

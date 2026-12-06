@@ -754,3 +754,37 @@ The group's review found two material points and five minor ones; all were taken
 - **For task 6.2:** the uncompressed collection answer, read on every visit to Home, is a known gap.
 
 After these fixes: `src/app/home.test.ts` has 26 cases, all passing; `pnpm run frontend:check` passes with 71 test files and 2,132 tests; the initial JavaScript is 76,503 of 256,000 bytes gzip; `e2e/home.e2e.ts` and the Home rows of the matrix pass in both projects (28 runs).
+
+### Group 6: Documentation And Design Guide (12/6/2026)
+
+**Checks**
+
+| Check | Result |
+| --- | --- |
+| `pnpm --filter @grimoire/frontend exec vitest run src/app/designSystemGuide.test.ts` | 77 tests passed |
+| `pnpm run check:docs` | Passed |
+| `pnpm check:naming` | No hits |
+| `pnpm run frontend:check` | Passed, with 71 test files and 2,132 tests; initial JavaScript 76,503 of 256,000 bytes gzip |
+| `pnpm exec openspec validate streamline-navigation-and-home --strict`, from the worktree root with the pinned CLI (1.4.1) | Valid, exit 0 |
+
+**What Still Says Rules Support**
+
+`grep -rn "Rules Support" README.md docs scripts/rules-coverage/README.md` leaves 17 mentions on 14 lines, none in `README.md` or `scripts/rules-coverage/README.md`:
+
+| Kind | Mentions | Where |
+| --- | --- | --- |
+| The operations guide's Rules Support Manifest heading, and links to it | 6 | `docs/operations/operations.md` lines 227 (heading), 175, 210, 353; `docs/development/development.md` line 137; `docs/architecture.md` line 166 |
+| The operations guide's Rules Support Snapshot heading, and links to it | 6 | `docs/operations/operations.md` lines 249 (heading), 210, 354; `docs/development/development.md` line 137; `docs/architecture.md` lines 167 and 482 |
+| The development guide's heading "Rules Support In Development", about the capability, and the link to it | 2 | `docs/development/development.md` lines 130 and 421 |
+| The backend routes | 2 | `docs/architecture.md` lines 87 ("the Rules Support routes") and 298 ("the Rules Support format routes") |
+| One mention of the pages, left as it is | 1 | `docs/architecture.md` line 482: "to name the capabilities on the Rules Support pages" |
+
+The last row is the one line that does not name the capability, its manifest, or its snapshot. It is outside the sentences task 6.3 plans for `docs/architecture.md`, which is shared with other active changes, so it was left and reported rather than edited.
+
+**Decisions Made While Building**
+
+- **No merge was needed before the documentation commit.** The local `main` has no commit this branch lacks (`git log HEAD..main` is empty), so there was nothing to merge.
+- **One sentence beyond task 6.3's list.** `docs/operations/operations.md`, in the Rules Support Manifest section, said "the Rules Support page and the card detail region"; it names the page, so it now says "the Engine Coverage page". That file is not shared with another change.
+- **"The two current marks"** are written as the two `aria-current` values, `page` and `true`, which the styles draw alike.
+- **The uncompressed collection answer** is listed under Known Gaps, Navigation, with the other Home items, as group 5's review asked.
+- **The README's row label "Rules support"** and the development guide's "show rules support as unavailable" stay: the first names the capability, and task 6.3 lists neither.

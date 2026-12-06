@@ -16,7 +16,7 @@ This guide is guidance. Where a rule is enforced, the [`frontend-design-system` 
 ## Visual Direction
 
 - **Palette.** The light palette is warm parchment surfaces with a dark gold accent. The dark palette is deep aubergine surfaces with a light gold accent. The colours live in the three marked palette blocks at the top of `src/frontend/src/app/styles.css` (light, dark for a dark system, dark by choice), and `src/frontend/src/app/palette.test.ts` holds them to contrast limits and keeps literal colours out of every other style. Read the blocks for the token names and values; this guide does not repeat them.
-- **Colour scheme.** Light is the default, a dark system preference switches to dark, and the theme control in the header (System, Light, Dark) overrides both through the `data-theme` attribute.
+- **Colour scheme.** Light is the default, a dark system preference switches to dark, and the theme control (System, Light, Dark) overrides both through the `data-theme` attribute. The control is in the account menu for a signed-in user and in the header for a signed-out visitor.
 - **Type.** `h1` and `h2` are set in the serif family (`--font-serif`) at the display weight. Everything else, including `h3`, body text, and controls, uses the reader's system interface font (`--font-sans`). Pasted lists use `--font-mono`. The app loads no font file.
 - **Surfaces.** Panels are flat: a one-pixel border in `--border`, a `--radius-lg` corner, and a surface colour. Shadow is kept for things that float: dialogs and the home and account panel take `--elevation-overlay`, and menus take `--elevation-popover`.
 - **Status colour.** Notices, warnings, and problem panels carry a stripe of `--stripe-width` on their leading edge in the accent or a status colour.
@@ -135,8 +135,8 @@ Type size tokens use the `--type-` prefix so they are not mistaken for the palet
 
 | Token | Value | Role |
 | --- | --- | --- |
-| `--layer-header` | `10` | Sticky header |
-| `--layer-popover` | `20` | Menus |
+| `--layer-header` | `10` | Sticky header, and the phone navigation bar |
+| `--layer-popover` | `20` | Menus, and the account menu |
 | `--layer-notice` | `50` | Action notices |
 | `--layer-skip` | `100` | Skip link |
 
@@ -164,11 +164,11 @@ Type size tokens use the `--type-` prefix so they are not mistaken for the palet
 
 | Token | Value | Role |
 | --- | --- | --- |
-| `--breakpoint-narrow` | `34rem` | The header stops being sticky at and below it |
+| `--breakpoint-narrow` | `34rem` | At and below it the primary links are a bar at the bottom of the window, and a signed-out header is not sticky |
 | `--breakpoint-compact` | `40rem` | Catalog detail's two-column layout starts |
 | `--breakpoint-medium` | `48rem` | Most two-column layouts start |
 | `--breakpoint-wide` | `60rem` | Catalog detail's three-column layout starts |
-| `--breakpoint-xwide` | `75rem` | Rules support's three-column grid starts |
+| `--breakpoint-xwide` | `75rem` | Engine coverage's three-column grid starts |
 
 A breakpoint token cannot be read inside `@media`. The breakpoint tokens exist so the check and this guide share one source for the widths; see [Width Breakpoints](#width-breakpoints).
 
@@ -227,17 +227,27 @@ The `frontend-design-system` spec governs these; this section summarises it.
 ## Layout
 
 - **Page column.** `main` and the footer are centred in a column of `--content-width`, with a one-`rem` gutter on each side at narrow widths. The header's inline padding lines its content up with the same column. `main` takes `--pad-page` as block padding.
-- **Header.** The header is sticky, at least `--header-height` tall (4.5rem at and below `--breakpoint-narrow`), and wraps onto more rows when its links do not fit. `src/frontend/src/app/AppShell.vue` measures its real height so that content focused by keyboard scrolls clear of it. At and below `--breakpoint-narrow` the header is not sticky and scrolls away with the page.
+- **Header.** The header is at least `--header-height` tall (4.5rem at and below `--breakpoint-narrow`), and wraps onto more rows when its links do not fit. `src/frontend/src/app/AppShell.vue` measures its real height so that content focused by keyboard scrolls clear of it. For a signed-in user it is sticky at every width, with one exception: at and below `--breakpoint-narrow` on a viewport no taller than 30rem it scrolls away with the page and the bottom bar stays, because a sticky header and the bar together would leave too little room to read. For a signed-out visitor it is sticky above `--breakpoint-narrow`, and at and below it scrolls away with the page. See [Navigation](#navigation).
 - **Page skeleton.** A routed view is one `section` (or `article` on the two card detail views) labelled by its `h1`. The view has exactly one `h1`, and it carries `tabindex="-1"` so focus can move to it. Many views put an `.eyebrow` line above the title and a `.lede` sentence below it. A list or detail view follows the header with a status line (see [State Panels](#state-panels)), then its content.
 - **Panel padding.** A panel takes `--pad-panel`. A dialog or a problem panel takes `--pad-overlay`, except the image dialog, which takes `--pad-panel`. The home and account panel (`.content-panel`) takes `--pad-hero`.
 - **Measure.** Running prose is capped for reading: `--measure` for most copy inside panels, and a similar character width on the page lede. Forms and narrow panels are capped at `--width-form`.
 - **Control height.** Buttons, entry controls, and selects are at least `--control-height` tall.
-- **Two columns at the medium breakpoint.** Most views are one column below `--breakpoint-medium`. From it, list rows put their actions beside their content, and filter and summary grids go to two columns. Catalog detail is the exception: it goes to two columns at `--breakpoint-compact` and three at `--breakpoint-wide`. The rules support grid gains a third column at `--breakpoint-xwide`.
+- **Two columns at the medium breakpoint.** Most views are one column below `--breakpoint-medium`. From it, list rows put their actions beside their content, and filter and summary grids go to two columns. Catalog detail is the exception: it goes to two columns at `--breakpoint-compact` and three at `--breakpoint-wide`. The engine coverage grid gains a third column at `--breakpoint-xwide`.
 - **Grids of cards.** Grid column minimums and one-off layout sizes are local to the component and are not tokens.
 
 ## Component Conventions
 
 The app has no shared component library. The global classes below live in `src/frontend/src/app/styles.css`; several other patterns exist as copies in feature components, and [Known Gaps](#known-gaps) lists them.
+
+### Navigation
+
+- **Primary links.** A signed-in user sees at most four primary links, in this order: Collection, Decks, Catalog, and Analytics. Analytics shows only while the session status reports the analytics capability. They sit in one `nav` named Primary Navigation.
+- **The way home.** The brand links to `/`. There is no separate Home link.
+- **Account menu.** One Account button opens a list of everything else, in this order: Glossary, Engine Coverage, API Docs (which leaves the app for `/api/docs`), Admin (administrators only), Settings, the theme control, and Sign Out last. The button and its list sit in one `nav` named Account. It is a disclosure: the button carries `aria-expanded` and `aria-controls`, and the list is plain links and buttons. It is not an ARIA menu, because a `menu` role promises arrow-key movement and typeahead that a short list of links does not need, and it would hide the links' own role from a screen reader. While the list is closed, none of its items is focusable or exposed. Escape, a press outside, a route change, and focus leaving by Tab close it.
+- **Placing a new entry.** A feature declares its entry in its manifest (`nav` in the feature's `index.ts`, typed by `src/frontend/src/shared/featureManifest.ts`) with a `placement` of `primary` or `menu` and an `order`. Each placement shows its entries by `order`, then by route name. Orders are spaced by ten, to leave room between. The shell's own menu links (`shellMenuLinks` in `src/frontend/src/app/features.ts`, today API Docs) merge into the menu by the same order. A new destination goes in the menu unless it is one of the few places an owner goes every visit.
+- **Current page and section.** A link is marked `aria-current="page"` on its own route. A child route names the entry it belongs under in `meta.navSection`, by that entry's route name, and the entry is then marked `aria-current="true"`: Decks on a deck workspace, Settings on a settings sub-page. Both marks look the same.
+- **Bottom bar.** At and below `--breakpoint-narrow` the primary links are a bar fixed to the bottom of the window, at least `--bottom-bar-height` tall plus the bottom safe-area inset, which the bar's background fills. It is the same `nav`, so there is one Primary Navigation landmark at every width, and it has no icons. The bar grows with the reader's font size and when a label breaks onto a second line, so the shell measures it (`src/frontend/src/app/bottomBar.ts`) and publishes `--bottom-bar-block-size`; the page's bottom padding, the bottom scroll padding, and the notice stack's position read that, with `--bottom-bar-height` standing in until the first measurement.
+- **Signed out.** A signed-out visitor sees the brand, the theme control, and a Sign In link: no primary link, no Account button, and neither landmark.
 
 ### Buttons
 
@@ -272,7 +282,7 @@ The app has no shared component library. The global classes below live in `src/f
 
 ### Badges
 
-- A badge is a short, non-interactive label: a rules support state, a mechanic status, a job state, a set code, a finish, a release date.
+- A badge is a short, non-interactive label: an engine coverage state, a mechanic status, a job state, a set code, a finish, a release date.
 - Each feature styles its own badges, chips, and tags. They share small type (`--type-xs` or `--type-sm`) and a small or pill radius, and little else.
 
 ### Dialogs
@@ -303,7 +313,7 @@ An action notice is a short message the shell shows in a stack fixed to the bott
 - **Dismiss.** Every notice has a Dismiss button, and Escape dismisses the notice that holds focus. When the notice holding keyboard focus leaves, focus moves to the next notice, then the previous one, then back to where it came from, then to the view's heading. After a pointer press it goes straight back where it came from, without scrolling the page.
 - **No filled control.** Undo and Dismiss are secondary buttons and a link is a text link, so a notice never adds a filled action to a view.
 - **Reaching it.** The stack is a region named Notices, after the page content in the tab order, so a screen reader finds it among the landmarks and Tab reaches it after the last control of the page. The spoken text of a notice with an action ends by naming it: "Undo is available in Notices." The stack itself is not a live region. While notices show, the page's bottom scroll padding grows by the stack's height, so a control focused by keyboard scrolls clear of it.
-- **Placement.** Below 48rem the stack runs across the bottom of the window; from 48rem it sits in the bottom-right corner, at most 24rem wide. It uses `--layer-notice`, above menus and the header and below the skip link.
+- **Placement.** Below 48rem the stack runs across the bottom of the window; from 48rem it sits in the bottom-right corner, at most 24rem wide. At and below `--breakpoint-narrow`, for a signed-in user, it sits above the bottom bar, so neither covers the other. It uses `--layer-notice`, above menus and the header and below the skip link.
 
 ### Tables
 
@@ -321,7 +331,7 @@ An action notice is a short message the shell shows in a stack fixed to the bott
 - **Focus management.** When the path changes, focus moves to the new view's `h1`, or to `main` when there is none. A query-only change leaves focus alone. When content holding the focused control is replaced, `useFocusRecovery` in `src/frontend/src/shared/focusRecovery.ts` moves focus to a named target instead of letting it fall to the page body. Dialogs return focus to their opener.
 - **Skip link.** The first element on every page is a Skip To Main Content link, hidden until focused, that jumps to `main`.
 - **URL as state.** Search text, filters, sort order, and page number live in the route's query, so a view can be reloaded, shared, and stepped through with Back. Views read their state from the route and write changes with the router.
-- **Page titles.** The document title is the route's title followed by the app name. The catalog, collection, glossary, and rules support detail views put the loaded item's name first.
+- **Page titles.** The document title is the route's title followed by the app name. The catalog, collection, glossary, and engine coverage detail views put the loaded item's name first.
 - **Preview before commit.** An import shows a preview of what it would add and saves only when the reader confirms; the server rebuilds the preview at save time and refuses a stale one. A delete asks in a confirm dialog first.
 - **Reduced motion.** A transition either sits inside `prefers-reduced-motion: no-preference` or is switched off under `prefers-reduced-motion: reduce`.
 - **Announcements.** There are two paths to the shell's polite live region. `announce()` in `src/frontend/src/shared/announcer.ts` speaks a message the page already shows, or that only assistive technology needs; views may also announce in their own `role="status"` region. `notify()` in `src/frontend/src/shared/notices.ts` shows a visible action notice and speaks it once through the same region. A message that must outlive the view, such as the outcome of a save that redirects, goes through `notify()` ([Action Notices](#action-notices)).
@@ -374,7 +384,7 @@ Each item is something the app does not do today.
 
 - `body` sets no line height. Text without a line-height token of its own uses the browser's default.
 - Seven controls are 40 pixels tall instead of `--control-height`: the options of the five segmented controls, the deck import source options, and the deck card menu items.
-- Page titles come in two sizes. Catalog, glossary, rules support, admin, and analytics titles use `--type-title`; other views take the larger `--type-hero`.
+- Page titles come in two sizes. Catalog, glossary, engine coverage, admin, and analytics titles use `--type-title`; other views take the larger `--type-hero`.
 - Prose widths are not all `--measure`: the page lede is 58 characters, and several panels cap at 50, 62, or 70.
 - Workspace pages use the same 70rem page column (`--content-width`) as every other view.
 - The rule list in the glossary sets its indent from script (`src/frontend/src/features/glossary/RuleTextList.vue`), outside the foundations check.
@@ -392,15 +402,19 @@ Each item is something the app does not do today.
 
 **Navigation**
 
-- The signed-in home is the same page as the signed-out one; only its buttons differ.
-- There is no phone menu. At 390 pixels the header wraps onto several rows.
-- The navigation marks the current page only on an exact match, so a child route shows no current section.
 - The document title names the loaded item on four detail views only. Other views that load one item, such as the deck workspace, show the route's title.
+- Home's Your Decks list follows the deck list's order, which a card edit does not change, so the deck worked on last is not always first.
+- Home's deck rows show no card count.
+- The bottom bar has no icons.
+- Home sends no product event: not `value_surface_engaged` for showing the collection value, and none for the add context of Add Cards.
+- Home reads the whole collection list for three totals, on every visit, and the server does not compress that answer: about 1.2 MB for a collection of 3,000 groups. Response compression, or an endpoint that answers the totals alone, would address it.
 
 **Copy**
 
 - Not every label is in Title Case. Stat labels, some table headers, some buttons, and some field labels are in sentence case.
 - Operator wording is inline. Problem panels name commands, database states, and trace identifiers in their main message, with no Details disclosure. Three action notices carry it too: the two analytics denials say "Ask an operator to grant analytics access." and the external approval says "The external identity was linked and you are now signed in."
+- The engine coverage problem text still names the rules support manifest, which is the artifact's name.
+- The engine coverage region's tier label and the format page's status links read "Not supported", while the badge reads "Engine: Not Supported".
 - Several views hold more than one filled action.
 - Retry, save, and dismiss each go by more than one label (Retry, Try Again, Check Again).
 - Buttons show an ellipsis while they work (Saving…, Checking…).
