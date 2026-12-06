@@ -155,6 +155,7 @@ Type size tokens use the `--type-` prefix so they are not mistaken for the palet
 | --- | --- | --- |
 | `--content-width` | `70rem` | Page column |
 | `--header-height` | `5rem` | Minimum header height |
+| `--bottom-bar-height` | `3.5rem` | Minimum height of the phone navigation bar |
 | `--width-form` | `46rem` | Forms and narrow panels |
 | `--measure` | `60ch` | Prose width |
 | `--control-height` | `2.75rem` | Minimum height of an interactive control |
