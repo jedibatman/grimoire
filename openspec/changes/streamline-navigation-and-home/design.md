@@ -637,6 +637,7 @@ The confirmation review added two points, both taken: the Phone Primary Navigati
 | `pnpm run frontend:check` | Passed, with 69 test files and 2,098 tests |
 | Initial JavaScript | 71,133 of 256,000 bytes gzip |
 | Browser suite, both projects | 946 passed, 0 failed, 12 skipped (the same twelve as group 3) |
+| `pnpm exec openspec validate streamline-navigation-and-home --strict`, from the worktree root with the pinned CLI (1.4.1) | Valid, exit 0 |
 
 **Tests Seen Failing First**
 
@@ -644,12 +645,12 @@ The expectations changed before the strings: 33 cases failed across `rulesSuppor
 
 **What Still Says Rules Support**
 
-`grep -rnE "Rules Support|Rules support|rules support|Rules: " src/frontend/src src/frontend/e2e` leaves 66 lines, none of them text a reader sees except the manifest sentences:
+`grep -rnE "Rules Support|Rules support|rules support|Rules: " src/frontend/src src/frontend/e2e` leaves 61 lines, none of them text a reader sees except the manifest sentences:
 
 | Kind | Where |
 | --- | --- |
 | The five manifest sentences, unchanged, and the two tests that read them | `presentation.ts` (five lines); `rulesSupport.test.ts` line 313; `e2e/rules-support.e2e.ts` line 96 |
-| Code comments | `catalog/index.ts`, `CatalogDetailView.vue`, `RulesSupportProblem.vue`, `queries.ts`, `presentation.ts` (the new naming comment, and one above `unavailableCopy`), `rulesSupportFixtures.ts`, and comments in `catalog.test.ts`, `collection.test.ts`, `productEvents.test.ts`, `rulesSupport.test.ts`, `e2e/accessibility-matrix.e2e.ts`, and `e2e/rules-support.e2e.ts` |
+| Code comments | `catalog/index.ts`, `CatalogDetailView.vue`, `RulesSupportProblem.vue`, `queries.ts`, `presentation.ts` (the new naming comment, and one above `unavailableCopy`), `rulesSupportFixtures.ts`, and comments in `catalog.test.ts`, `collection.test.ts`, `productEvents.test.ts`, `rulesSupport.test.ts`, `e2e/accessibility-matrix.e2e.ts` (one), and `e2e/rules-support.e2e.ts` |
 | Test and describe names | `rulesSupport.test.ts`, `glossary.test.ts`, `features.test.ts`, `urlState.test.ts`, `presentation.test.ts`, `e2e/rules-support.e2e.ts` |
 | The old-name pattern itself | `rulesSupport.test.ts`, the `oldName` expression of task 4.2 |
 | Fixtures: the server's problem title | `e2e/accessibility-matrix.e2e.ts` and `e2e/rules-support.e2e.ts` ("Rules support is unavailable.") |
@@ -663,3 +664,10 @@ The expectations changed before the strings: 33 cases failed across `rulesSuppor
 
 - **"Not supported" without the prefix keeps its case.** The status labels of the format page and the region ("Not supported", "Not supported (42)") are not badges, and the Engine Coverage Text table lists only the badge, so they are unchanged.
 - **The matrix rows are renamed too** ("engine coverage overview", and so on), as task 4.3 calls them. Other test and describe names keep "rules support", which task 4.4 allows.
+
+**Review Round 1 Fixes (12/6/2026)**
+
+The group's review found two material test points and three minor ones; all were taken.
+
+- **Material:** the two no-badge assertions still read `/^Rules:/` and so could not fail; they read `/^Engine:/` now, and both cases were seen failing with the badge forced to render. The old-name pattern is `/rules support|^Rules:/iu`, so it also catches a sentence-initial "Rules support" in a status line; it passes unscoped, because the manifest sentences are body text, not headings, links, or status lines. Positive assertions now read "Engine coverage could not be shown." (overview and format page), "Checking engine coverage again…" (both pages, with the retry held open), "Engine coverage has no format with this name…", "Engine coverage could not be loaded. This is usually temporary.", "Engine coverage for this card could not be loaded…", and the whole not-Commander-legal sentence in `presentation.test.ts`.
+- **Minor:** the five rows of the matrix's header comment are renamed; task 4.3 lists `e2e/shell.e2e.ts`; task 6.2 lists the "Not supported" and "Not Supported" case difference as a Copy gap.

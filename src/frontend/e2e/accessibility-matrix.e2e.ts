@@ -71,11 +71,11 @@ import { administratorEmail, type ServerName } from './support/stack'
 // | Print detail                        | available  | stored   | `/catalog/mtg/prints/{alpha print}`                      |
 // | Card not found                      | available  | stored   | `/catalog/mtg/cards/{unknown}`                           |
 // | Print not found                     | available  | stored   | `/catalog/mtg/prints/not-a-print-id`                     |
-// | Rules support overview              | available  | stored   | `/catalog/mtg/rules-support`                             |
-// | Rules support format page           | available  | stored   | `/catalog/mtg/rules-support/commander?blocker=…`         |
-// | Rules support detail region         | available  | stored   | `/catalog/mtg/cards/{atraxa}`, focused from the badge    |
-// | Rules support unavailable           | available  | stored   | overview and detail read answered 503 rules-support-…    |
-// | Rules support, catalog unavailable  | available  | stored   | format read answered 503 catalog-unavailable             |
+// | Engine coverage overview            | available  | stored   | `/catalog/mtg/rules-support`                             |
+// | Engine coverage format page         | available  | stored   | `/catalog/mtg/rules-support/commander?blocker=…`         |
+// | Engine coverage detail region       | available  | stored   | `/catalog/mtg/cards/{atraxa}`, focused from the badge    |
+// | Engine coverage unavailable         | available  | stored   | overview and detail read answered 503 rules-support-…    |
+// | Engine coverage, catalog unavailable| available  | stored   | format read answered 503 catalog-unavailable             |
 // | Account menu open, member           | available  | stored   | `/catalog/mtg/cards`, then the Account button            |
 // | Administrator denial redirect       | available  | stored   | `/admin` as a member: home, with the denial notice shown |
 // | Operator console, loading           | accounts   | admin    | console read held by `page.route`                        |

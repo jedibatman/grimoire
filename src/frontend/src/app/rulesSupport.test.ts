@@ -350,7 +350,7 @@ describe('rules support on the card detail', () => {
     const section = await region()
     expect(section.getAttribute('aria-busy')).toBe('true')
     await waitFor(() => expect(within(section).getByRole('status').textContent?.trim()).toBe('Loading engine coverage…'))
-    expect(screen.queryByRole('link', { name: /^Rules:/u })).toBeNull()
+    expect(screen.queryByRole('link', { name: /^Engine:/u })).toBeNull()
     // The rest of the page does not wait for rules support.
     expect(screen.getByRole('region', { name: 'Legality' })).toBeTruthy()
 
@@ -367,7 +367,7 @@ describe('rules support on the card detail', () => {
     await within(section).findByText('Engine Coverage Not Found')
     expect(within(section).getByText(/Catalog:SeedDirectory/u)).toBeTruthy()
     expect(within(section).queryByRole('button')).toBeNull()
-    expect(screen.queryByRole('link', { name: /^Rules:/u })).toBeNull()
+    expect(screen.queryByRole('link', { name: /^Engine:/u })).toBeNull()
     expect(screen.getByRole('heading', { level: 1, name: 'Lightning Bolt' })).toBeTruthy()
     expect(screen.getByRole('region', { name: 'Legality' })).toBeTruthy()
     expect(screen.getByRole('region', { name: 'Prints' })).toBeTruthy()
@@ -389,6 +389,7 @@ describe('rules support on the card detail', () => {
     const section = await region()
     const status = within(section).getByRole('status')
     await waitFor(() => expect(status.textContent?.trim()).toBe('Engine Coverage Not Loaded'))
+    expect(within(section).getByText('Engine coverage for this card could not be loaded. The rest of the page is unaffected.')).toBeTruthy()
     await fireEvent.click(within(section).getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(status.textContent?.trim()).toBe('Checking engine coverage again…'))
     gate.release()
@@ -628,16 +629,25 @@ describe('rules support overview', () => {
 
   it('shows an unexpected error with a retry', async () => {
     let calls = 0
+    const gate = held()
     serveFormats({
-      overview: () => {
+      overview: async () => {
         calls += 1
-        return calls === 1 ? problem(500, { type: 'about:blank' }) : HttpResponse.json({ data: formats() })
+        if (calls === 1) {
+          return problem(500, { type: 'about:blank' })
+        }
+        await gate.promise
+        return HttpResponse.json({ data: formats() })
       },
     })
     await renderApp('/catalog/mtg/rules-support')
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Engine Coverage Request Failed' })).toBeTruthy()
+    expect(screen.getByText('Engine coverage could not be loaded. This is usually temporary.')).toBeTruthy()
+    expect(catalogStatus()).toBe('Engine coverage could not be shown.')
     await fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(catalogStatus()).toBe('Checking engine coverage again…'))
+    gate.release()
     expect(await screen.findByRole('article', { name: 'Commander' })).toBeTruthy()
   })
 })
@@ -834,6 +844,7 @@ describe('rules support format page', () => {
     const title = await screen.findByRole('heading', { level: 2, name: 'Format Not Found' })
     const panel = title.closest('section') as HTMLElement
     expect(within(panel).getByRole('link', { name: 'All Formats' }).getAttribute('href')).toBe('/catalog/mtg/rules-support')
+    expect(within(panel).getByText('Engine coverage has no format with this name. The link may be wrong or out of date.')).toBeTruthy()
     expect(screen.getByRole('heading', { level: 1, name: 'Format Engine Coverage' })).toBeTruthy()
   })
 
@@ -871,10 +882,15 @@ describe('rules support format page', () => {
     cleanup()
 
     let calls = 0
+    let retryGate: ReturnType<typeof held> | null = null
     serveFormats({
-      format: () => {
+      format: async () => {
         calls += 1
-        return calls === 1 ? unavailable('snapshot_failed') : HttpResponse.json({ data: format() })
+        if (calls === 1) {
+          return unavailable('snapshot_failed')
+        }
+        await retryGate?.promise
+        return HttpResponse.json({ data: format() })
       },
       cards: () => (calls === 1 ? unavailable('snapshot_failed') : HttpResponse.json(cardList())),
     })
@@ -884,7 +900,11 @@ describe('rules support format page', () => {
     window.dispatchEvent(new Event('online'))
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(calls).toBe(1)
+    expect(catalogStatus()).toBe('Engine coverage could not be shown.')
+    retryGate = held()
     await fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
+    await waitFor(() => expect(catalogStatus()).toBe('Checking engine coverage again…'))
+    retryGate.release()
     expect(await screen.findByRole('link', { name: "Atraxa, Praetors' Voice" })).toBeTruthy()
     expect(screen.getByText(`Parser ${provenance().parser_version} · Catalog data as of Nov 20, 2026`)).toBeTruthy()
   })
@@ -893,7 +913,7 @@ describe('rules support format page', () => {
 // The feature's visible name is Engine Coverage. Its code name, addresses, and ids keep "rules
 // support"; no heading, link, or status line may show the old name or the old badge prefix.
 describe('the old name', () => {
-  const oldName = /Rules Support|^Rules:/u
+  const oldName = /rules support|^Rules:/iu
 
   /** The text of every heading, link, and status line, with the account menu open. */
   async function visibleNames(): Promise<string[]> {
@@ -920,6 +940,7 @@ describe('the old name', () => {
     serveFormats({ overview: () => unavailable('manifest_version_mismatch') })
     await renderApp('/catalog/mtg/rules-support')
     await screen.findByRole('heading', { level: 2, name: 'Engine Coverage Out Of Date' })
+    expect(catalogStatus()).toBe('Engine coverage could not be shown.')
     await expectNoOldName()
   })
 
@@ -935,6 +956,7 @@ describe('the old name', () => {
     await renderApp('/catalog/mtg/rules-support/commander')
     await screen.findByRole('heading', { level: 2, name: 'Engine Coverage Not Found' })
     expect(screen.getByRole('heading', { level: 1, name: 'Format Engine Coverage' })).toBeTruthy()
+    expect(catalogStatus()).toBe('Engine coverage could not be shown.')
     await expectNoOldName()
   })
 
