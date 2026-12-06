@@ -745,27 +745,42 @@ h3 {
 
   /* Equal columns. A long one-word label breaks inside its column, and the bar grows taller. */
   .primary-nav a {
+    position: relative;
     display: flex;
     min-width: 0;
     min-height: var(--bottom-bar-height);
     align-items: center;
     justify-content: center;
     padding: var(--space-xs) var(--space-xxs);
-    border-top: 2px solid var(--bg);
     font-size: var(--type-sm);
     text-align: center;
     overflow-wrap: anywhere;
   }
 
-  /*
-   * Weight and the border carry the state with the colour, not the colour alone. Every link keeps
-   * a border of this width, so a label does not shift when its link becomes the current one.
-   */
+  /* The links reach the edges of the viewport, so the focus ring is drawn inside the link. */
+  .primary-nav a:focus-visible {
+    outline-offset: calc(var(--focus-width) * -1);
+  }
+
+  /* Weight and the line carry the state with the colour, not the colour alone. */
   .primary-nav a[aria-current] {
-    border-top-color: var(--accent);
     border-bottom: 0;
     color: var(--text-strong);
     font-weight: var(--weight-strong);
+  }
+
+  /*
+   * The line is drawn over the top of the current link and takes no room, so a label does not
+   * shift when its link becomes current, and no other link carries a line (in forced colours a
+   * border on every link would show on every link).
+   */
+  .primary-nav a[aria-current]::before {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    border-top: 2px solid var(--accent);
+    content: "";
   }
 
   /*
@@ -779,6 +794,21 @@ h3 {
 
   html:has(.app-shell.has-primary-nav) {
     scroll-padding-bottom: var(--bottom-bar-block-size, var(--bottom-bar-height));
+  }
+
+  /*
+   * On a short viewport (a desktop window zoomed to 400% is 320 by 256 pixels) a sticky header and
+   * the bar together would leave half the screen, so the signed-in header scrolls away too, as a
+   * narrow header did before the bar. The bar stays.
+   */
+  @media (height <= 30rem) {
+    .app-shell.has-primary-nav .site-header {
+      position: static;
+    }
+
+    html:has(.app-shell.has-primary-nav) {
+      scroll-padding-top: 0;
+    }
   }
 
   .status-card {

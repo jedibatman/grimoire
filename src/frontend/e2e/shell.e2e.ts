@@ -383,6 +383,13 @@ test.describe('phone bottom bar', () => {
         header: box(header),
         footerLine: box(footerLine),
         links: [...bar.querySelectorAll('a')].map(box),
+        // The line drawn at the top of each link: its own border, or the mark's.
+        linkMarks: [...bar.querySelectorAll('a')].map((link) => ({
+          current: link.getAttribute('aria-current'),
+          border: Number.parseFloat(getComputedStyle(link).borderTopWidth),
+          mark: getComputedStyle(link, '::before').content === 'none' ? 0 : Number.parseFloat(getComputedStyle(link, '::before').borderTopWidth),
+        })),
+        scrollPaddingTop: getComputedStyle(document.documentElement).scrollPaddingTop,
         shellPaddingBottom: Number.parseFloat(getComputedStyle(shell).paddingBottom),
         scrollPaddingBottom: getComputedStyle(document.documentElement).scrollPaddingBottom,
         measured: document.documentElement.style.getPropertyValue('--bottom-bar-block-size'),
@@ -443,12 +450,19 @@ test.describe('phone bottom bar', () => {
       await page.evaluate(() => {
         window.scrollTo(0, document.documentElement.scrollHeight)
       })
-      const end = await measureShell(page)
-      expect(end.headerPosition).toBe('sticky')
-      expect(end.header.top).toBe(0)
+      // The scroll settles over a frame or two: read until the footer's line is in its place.
+      await expect
+        .poll(async () => {
+          const end = await measureShell(page)
+          return (
+            end.headerPosition === 'sticky' &&
+            end.header.top === 0 &&
+            end.footerLine.bottom <= end.bar.top &&
+            end.footerLine.top >= end.header.bottom
+          )
+        })
+        .toBe(true)
       await expect(accountButton).toBeInViewport({ ratio: 1 })
-      expect(end.footerLine.bottom).toBeLessThanOrEqual(end.bar.top)
-      expect(end.footerLine.top).toBeGreaterThanOrEqual(end.header.bottom)
       await expectNoHorizontalOverflow(page)
     })
 
@@ -542,6 +556,189 @@ test.describe('phone bottom bar', () => {
       // is 640 pixels at this font size, so the page itself is wider than a phone.
       for (const link of large.links) {
         expect(link.right).toBeLessThanOrEqual(large.bar.right + 0.5)
+      }
+    })
+
+    test('on a phone, only the current link carries a line, and labels sit level', async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== phone, 'The bottom bar shows only at and below 34rem.')
+      await page.goto(new URL('/cards', server('available')).href)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Collection')
+      await expect(primaryNavigation(page)).toHaveCSS('position', 'fixed')
+
+      // A line every link carried would show on every link in forced colours.
+      const shell = await measureShell(page)
+      expect(shell.linkMarks).toEqual([
+        { current: 'page', border: 0, mark: 2 },
+        { current: null, border: 0, mark: 0 },
+        { current: null, border: 0, mark: 0 },
+      ])
+      const labelTops = await primaryNavigation(page)
+        .getByRole('link')
+        .evaluateAll((links) =>
+          links.map((link) => {
+            const range = document.createRange()
+            range.selectNodeContents(link)
+            return Math.round(range.getBoundingClientRect().top * 2) / 2
+          }),
+        )
+      expect(new Set(labelTops).size).toBe(1)
+    })
+
+    test('on a phone, a focused bar link draws its ring inside the viewport', async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== phone, 'The bottom bar shows only at and below 34rem.')
+      await page.goto(catalogList())
+      await expect(catalogStatus(page)).toHaveText(/^Showing \d+ cards on page 1\.$/u)
+
+      for (const name of ['Collection', 'Decks', 'Catalog']) {
+        const link = primaryNavigation(page).getByRole('link', { name, exact: true })
+        await tabTo(page, link)
+        await expectVisibleFocus(link)
+        const ring = await link.evaluate((element) => {
+          const style = getComputedStyle(element)
+          const rect = element.getBoundingClientRect()
+          const offset = Number.parseFloat(style.outlineOffset)
+          const width = Number.parseFloat(style.outlineWidth)
+          // The ring's outer edge: the link's box grown by the offset and the ring's width.
+          const reach = offset + width
+          return {
+            offset,
+            left: rect.left - reach,
+            right: rect.right + reach,
+            bottom: rect.bottom + reach,
+            viewportWidth: document.documentElement.clientWidth,
+            viewportHeight: window.innerHeight,
+          }
+        })
+        expect(ring.offset).toBeLessThan(0)
+        expect(ring.left).toBeGreaterThanOrEqual(0)
+        expect(ring.right).toBeLessThanOrEqual(ring.viewportWidth)
+        expect(ring.bottom).toBeLessThanOrEqual(ring.viewportHeight)
+      }
+    })
+
+    test('on a phone, a label too long for its share breaks inside it and the links stay equal', async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== phone, 'The bottom bar shows only at and below 34rem.')
+      await page.goto(catalogList())
+      await expect(catalogStatus(page)).toHaveText(/^Showing \d+ cards on page 1\.$/u)
+
+      // A one-word label far wider than a third of the bar.
+      // Found by its place, not its name: the test is about to change its text.
+      const long = primaryNavigation(page).getByRole('link').nth(1)
+      await expect(long).toHaveText('Decks')
+      await long.evaluate((link) => {
+        link.textContent = 'Supercalifragilisticexpialidoc'
+      })
+
+      // The word breaks onto more lines, and every line of it stays inside its link.
+      const label = await long.evaluate((link) => {
+        const range = document.createRange()
+        range.selectNodeContents(link)
+        const text = range.getBoundingClientRect()
+        const box = link.getBoundingClientRect()
+        return { lines: range.getClientRects().length, inside: text.left >= box.left && text.right <= box.right }
+      })
+      expect(label.lines).toBeGreaterThan(1)
+      expect(label.inside).toBe(true)
+      const shell = await measureShell(page)
+      expect(shell.barScrollWidth).toBeLessThanOrEqual(shell.barClientWidth)
+      for (const link of shell.links) {
+        expect(Math.abs(link.width - shell.viewportWidth / 3)).toBeLessThanOrEqual(0.5)
+      }
+      expect(Math.abs(shell.bar.right - shell.viewportWidth)).toBeLessThanOrEqual(0.5)
+      // The page follows the taller bar.
+      await expect.poll(async () => (await measureShell(page)).shellPaddingBottom).toBe(Math.ceil(shell.bar.height))
+      await expectNoHorizontalOverflow(page)
+    })
+
+    test('on a phone, a control focused from inside the strip the bar covers scrolls clear of it', async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== phone, 'The bottom bar shows only at and below 34rem.')
+      await page.goto(catalogList())
+      await expect(catalogStatus(page)).toHaveText(/^Showing \d+ cards on page 1\.$/u)
+      const cards = page.getByRole('region', { name: 'Catalog results' }).getByRole('listitem')
+      const from = cards.nth(3).getByRole('link')
+      const to = cards.nth(4).getByRole('link')
+
+      // Focus the control before it without scrolling, then park the one that takes focus with its
+      // top 30 pixels above the bottom edge of the viewport: behind the bar.
+      await from.evaluate((element) => {
+        ;(element as HTMLElement).focus({ preventScroll: true })
+      })
+      await to.evaluate((element) => {
+        window.scrollBy(0, element.getBoundingClientRect().top - (window.innerHeight - 30))
+      })
+      const parked = await to.boundingBox()
+      const bar = await primaryNavigation(page).boundingBox()
+      if (parked === null || bar === null) {
+        throw new Error('The control or the bar has no box.')
+      }
+      expect(parked.y).toBeGreaterThan(bar.y)
+
+      await page.keyboard.press('Tab')
+
+      await expect(to).toBeFocused()
+      await expect
+        .poll(async () => {
+          const box = await to.boundingBox()
+          return box === null ? Number.POSITIVE_INFINITY : box.y + box.height
+        })
+        .toBeLessThanOrEqual(bar.y)
+    })
+
+    test('on a short narrow viewport the header scrolls away and the bar stays', async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== phone, 'The bottom bar shows only at and below 34rem.')
+      // A desktop window zoomed to 400% is 320 by 256 CSS pixels.
+      await page.setViewportSize({ width: 320, height: 256 })
+      await page.goto(catalogList())
+      await expect(catalogStatus(page)).toHaveText(/^Showing \d+ cards on page 1\.$/u)
+
+      const top = await measureShell(page)
+      expect(top.headerPosition).toBe('static')
+      expect(top.scrollPaddingTop).toBe('0px')
+      expect(top.barPosition).toBe('fixed')
+      expect(Math.abs(top.bar.bottom - top.viewportHeight)).toBeLessThanOrEqual(0.5)
+
+      // The open panel ends inside the viewport, and Sign Out can be reached in it.
+      const menu = await openAccountMenu(page)
+      const signOutButton = menu.getByRole('button', { name: 'Sign Out' })
+      const panelBox = await signOutButton.locator('xpath=..').boundingBox()
+      if (panelBox === null) {
+        throw new Error('The panel has no box.')
+      }
+      expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(256)
+      await signOutButton.scrollIntoViewIfNeeded()
+      await expect(signOutButton).toBeInViewport({ ratio: 1 })
+      await page.keyboard.press('Escape')
+
+      await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight)
+      })
+      await expect(page.locator('header.site-header')).not.toBeInViewport()
+      await expect(primaryNavigation(page)).toBeInViewport({ ratio: 1 })
+    })
+  })
+
+  test.describe('as a member with the analytics capability', () => {
+    test.use({ catalogServer: 'available', catalogAccount: 'analytics-history' })
+
+    test('on a phone, four links share the bar equally at 390 and at 320 pixels', async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== phone, 'The bottom bar shows only at and below 34rem.')
+      await page.goto(new URL('/cards', server('available')).href)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Collection')
+      await expect(primaryNavigation(page).getByRole('link')).toHaveText(['Collection', 'Decks', 'Catalog', 'Analytics'])
+
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 844 })
+        await expect.poll(async () => (await measureShell(page)).viewportWidth).toBe(width)
+        const shell = await measureShell(page)
+        expect(shell.barPosition).toBe('fixed')
+        expect(shell.links).toHaveLength(4)
+        for (const link of shell.links) {
+          expect(Math.abs(link.width - width / 4)).toBeLessThanOrEqual(0.5)
+          expect(link.height).toBeGreaterThanOrEqual(44)
+        }
+        expect(shell.barScrollWidth).toBeLessThanOrEqual(shell.barClientWidth)
+        expect(Math.abs(shell.bar.right - width)).toBeLessThanOrEqual(0.5)
+        await expectNoHorizontalOverflow(page)
       }
     })
   })

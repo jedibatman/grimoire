@@ -123,7 +123,7 @@ A route may carry `meta.navSection`, the route name of the navigation entry it b
 ### Header
 
 - **Signed in, wider than 34rem:** brand, Primary Navigation, then the Account navigation at the end of the row. The header stays sticky and may wrap, as today.
-- **Signed in, at and below 34rem:** brand at the start and the "Account" button at the end, on one row. The header is sticky here too, so the Account button stays in reach (Defaults For Owner To Confirm, 4). The narrow rule that makes the header static and zeroes `scroll-padding-top` is scoped to the signed-out shell.
+- **Signed in, at and below 34rem:** brand at the start and the "Account" button at the end, on one row. The header is sticky here too, so the Account button stays in reach (Defaults For Owner To Confirm, 4). The narrow rule that makes the header static and zeroes `scroll-padding-top` is scoped to the signed-out shell. On a short viewport, `(height <= 30rem)` inside the narrow block, the signed-in header is static and `scroll-padding-top` is zero, as the narrow header was before this change; the bar stays. A desktop window zoomed to 400% is 320 by 256 CSS pixels, and a sticky header and the bar together would leave about half of it. The account panel opens under the header at the top of the page and keeps its `max-height`. (Build decision of 12/6/2026 by the change's coordinator in the group 3 review, to be reported to the owner: it narrows Default 4, which the owner confirmed for a phone.)
 - **Signed out:** brand, the theme control, and "Sign In" (not shown on the sign-in route, as today). No `nav` element is rendered. At and below 34rem the header wraps onto two rows and is not sticky, as today.
 - The current mark on a primary link in the header is the existing 2-pixel `--accent` bottom border.
 - **Shell state:** `.app-shell` carries the class `has-primary-nav` while Primary Navigation is rendered, which is while a signed-in user has at least one primary link. The phone rules below hang off that class, so they exist only while the bar shows.
@@ -148,7 +148,7 @@ A route may carry `meta.navSection`, the route name of the navigation entry it b
 - **Placement:** `position: fixed`, at the left, right, and bottom edges of the viewport, on `--layer-header`. Menus (`--layer-popover`), notices (`--layer-notice`), and the skip link sit above it; a modal dialog is in the top layer and covers it.
 - **Size:** the links are a grid of equal columns (`grid-auto-flow: column; grid-auto-columns: 1fr`), aligned to the top of the bar, so three links take a third each and four a quarter. Each link is at least `--bottom-bar-height` tall and centres its label, at `--type-sm`. Each link has `min-width: 0` and `overflow-wrap: anywhere`, so a one-word label breaks inside its column instead of widening the bar; the bar grows taller.
 - **Safe area:** the bar takes `min-height: calc(var(--bottom-bar-height) + env(safe-area-inset-bottom))`. `min-height` is a free property, so `env()` is allowed there. The links sit at the top of the bar, clear of the inset; the bar's background fills it. The bar has no padding of its own.
-- **Look:** `--bg` background and a one-pixel `--border` top border. The current link (either `aria-current` value) has `--text-strong` text at `--weight-strong` and a 2-pixel `--accent` top border. Every other link keeps a top border of the same width in `--bg`, the bar's own colour, so a label does not shift when its link becomes current (build decision of 12/6/2026). Words, weight, and the border carry the state, not colour alone. Text labels only, and no transition.
+- **Look:** `--bg` background and a one-pixel `--border` top border. The current link (either `aria-current` value) has `--text-strong` text at `--weight-strong` and a 2-pixel `--accent` line across its top. The line is the top border of an absolutely placed `::before`, so it takes no room: a label does not shift when its link becomes current, and no other link carries a border, which forced colours would show on every link (build decisions of 12/6/2026). A focused bar link draws its ring inside itself, `outline-offset: calc(var(--focus-width) * -1)`, because the links reach the edges of the viewport. Words, weight, and the border carry the state, not colour alone. Text labels only, and no transition.
 - **Measured height:** `app/bottomBar.ts` holds `bottomBarBlockSize`, a ref that is `null` while no bar is fixed. The shell watches the `nav` element's template ref, because the `nav` renders only once the session says a user is signed in, which is after the shell mounts. When the `nav` appears it observes it with a `ResizeObserver`; while the `nav`'s computed `position` is `fixed` it sets the ref to the `nav`'s height in pixels, rounded up, and otherwise to `null`. When the `nav` leaves (sign-out) or the shell unmounts, it disconnects and sets `null`. The module mirrors the ref to `--bottom-bar-block-size` on the root element, removing the property for `null`. This is the mechanism `--header-block-size` uses, with a watch in place of `onMounted`.
 - **Page padding:** inside the narrow media block, `.app-shell.has-primary-nav` takes `padding-bottom: var(--bottom-bar-block-size, var(--bottom-bar-height))`, so the footer ends above the bar, and `html:has(.app-shell.has-primary-nav)` takes `scroll-padding-bottom` of the same value, so a control focused by keyboard scrolls clear of it (WCAG 2.4.11). The fallback is a foundation token, the form the foundations check accepts for `--header-block-size`. A signed-out page and every wider layout match neither rule and keep their present values. `html` keeps `scroll-padding-top` from the header's measured height, because the signed-in phone header is sticky.
 - **Notice stack:** `NoticeStack.vue` keeps its present `bottom` and `max-height` by default. Inside the narrow media block, under `.app-shell.has-primary-nav` (the shell is the stack's ancestor), `bottom` is `var(--bottom-bar-block-size, var(--bottom-bar-height))` and `max-height` subtracts the same from `100dvh`: the pattern the page padding uses, with a token fallback (build decision of 12/6/2026, Build Record, Group 3). The bar's height already includes the safe-area inset. The stack also watches `bottomBarBlockSize` and recomputes its measured scroll padding when it changes, because a change of the bar's height moves the stack without resizing it, so the stack's own `ResizeObserver` would not fire. When the stack empties it removes its inline scroll padding and the rule above applies again.
@@ -436,6 +436,7 @@ export function collectionListQuery(owner: string, sort: CollectionSortOrder)  /
 - [The fixed bar and a virtual keyboard] → the keyboard overlays the layout viewport on current iOS and Android browsers, so the bar stays behind it. This cannot be asserted in Playwright's emulation; group 3 records a manual check on one phone, and if the bar rides above the keyboard on a supported browser, the fallback is hiding the bar while a text entry control has focus.
 - [The tab order on a phone puts the bar's links before the content although they are drawn below it] → Decision 4; the skip link still jumps to `main`, and a browser test asserts the order.
 - [A sticky header and a fixed bar together take about 128 pixels of a phone screen] → Defaults For Owner To Confirm, 4. The header is one row; the scroll padding keeps focused controls clear of both; a phone held sideways gets no bar.
+- [On a short narrow viewport, such as a desktop window at 400% zoom (320 by 256 pixels), the sticky header and the bar leave about half the screen] → under `(height <= 30rem)` the signed-in narrow header is static and the bar stays; a browser check at 320 by 256 asserts it. The Account button is then at the top of the page, not always in reach. Build decision of 12/6/2026 by the change's coordinator, to be reported to the owner.
 - [The account panel is taller than a short viewport] → it scrolls inside itself under a `max-height`, and a browser check at 640 by 360 focuses Sign Out.
 - [Theme changes take an extra press when signed in] → Open Question 3.
 - [The code says "rules support" and the screen says "Engine Coverage"] → Decision 7; the requirement and one comment state the mapping.
@@ -576,11 +577,12 @@ The group's review found two material points and seven minor ones; all were take
 
 | Check | Result |
 | --- | --- |
-| `pnpm --filter @grimoire/frontend exec vitest run src/app` | 24 files, 1,302 tests passed |
-| `pnpm run frontend:check` | Passed, with 69 test files and 2,093 tests |
-| Initial JavaScript | 71,135 of 256,000 bytes gzip (70,981 after group 2) |
-| Browser suite, both projects | 940 passed, 0 failed, 6 skipped: the self-skipping journey of group 2, and the five phone-only checks below at `desktop-1440` |
+| `pnpm --filter @grimoire/frontend exec vitest run src/app` | 24 files, 1,304 tests passed |
+| `pnpm run frontend:check` | Passed, with 69 test files and 2,095 tests |
+| Initial JavaScript | 71,128 of 256,000 bytes gzip (70,981 after group 2) |
+| Browser suite, both projects | 946 passed, 0 failed, 12 skipped: the self-skipping journey of group 2, and the eleven phone-only checks below at `desktop-1440` |
 | Bar with a virtual keyboard open on a phone browser | Not performed in the build; left for the owner. Task 3.8 stays unticked until it is done |
+| Scrolling of the fixed bar inside the sticky header on iOS Safari (WebKit) | Unverified: the browser suite runs Chromium only. Left for the owner with the virtual-keyboard check |
 
 **Tests Seen Failing First**
 
@@ -588,7 +590,7 @@ The unit cases were written before their code and seen to fail: the three `botto
 
 **Phone-Only Browser Checks**
 
-Five checks in `e2e/shell.e2e.ts` skip themselves at `desktop-1440`: the Tab order; the last control of a long page; text at 200%; signed out; and a failure notice above the bar. The bar's placement check runs at both projects and asserts the header row at 1440 pixels.
+Eleven checks in `e2e/shell.e2e.ts` skip themselves at `desktop-1440`: the Tab order; the last control of a long page; text at 200%; signed out; a failure notice above the bar; and the six of Review Round 1 below. The bar's placement check runs at both projects and asserts the header row at 1440 pixels.
 
 **Tests Changed Because Of The Bar (Task 3.7)**
 
@@ -602,8 +604,23 @@ No press in the existing suite was intercepted by the bar or by the sticky phone
 **Decisions Made While Building**
 
 - **The notice stack reads the bar's height in a scoped rule (12/6/2026).** The plan gave the stack `var(--bottom-bar-block-size, 0px)`. `palette.test.ts` rejects a literal fallback in any property, so the stack keeps its present `bottom` and `max-height` and, inside the narrow media block under `.app-shell.has-primary-nav`, reads `var(--bottom-bar-block-size, var(--bottom-bar-height))`. The scoped style needs no `:global`: Vue scopes the last compound of a selector, and the shell is the stack's ancestor. Decision 5, Decision 6, the Bottom Bar constraints, the Assumptions, and task 3.4 say so now.
-- **Unmarked bar links keep a 2-pixel top border in `--bg` (12/6/2026).** The foundations check rejects `transparent` in a border, and padding takes no pixel literal, so the border is drawn in the bar's own background colour. Labels sit level whether or not their link is current.
+- **The current bar link's line is a `::before`, and no other link has a border (12/6/2026).** The build first gave every link a 2-pixel top border in `--bg` (the foundations check rejects `transparent`), which forced colours would draw on every link. Review round 1 replaced it with a line drawn over the current link only.
 - **Bar links take `--space-xs` block and `--space-xxs` inline padding.** The design sets no link padding; the bar itself has none.
 - **The account menu journeys run at each project's own width.** Group 2 pinned three of them to 1440 pixels in both projects. With the phone layout built, the keyboard journey, the press outside, and the Settings and Sign Out journey run at 390 pixels in `mobile-390`. The short-viewport journey keeps its 640 by 360 viewport, which is its subject.
 - **At 200% text the bar spans the widened layout viewport.** `html` and `body` keep `min-width: 20rem`, 640 pixels at that size, and a phone browser lays the page out that wide. The check asserts what task 3.5 lists (the bar does not scroll sideways, and the shell's bottom padding equals the bar's measured height) and not the document's width.
 - **`expectPrimaryLinks` in `e2e/support/fixtures.ts`** is the one helper the matrix rows share: it sees the marked link and, at and below 544 pixels, the bar fixed to the bottom edge.
+
+**Review Round 1 Fixes (12/6/2026)**
+
+The group's review found two material points and six minor ones; all were taken, none rejected.
+
+| Finding | Fix | Seen failing with the rule removed |
+| --- | --- | --- |
+| Nothing failed without the label-breaking rules | A browser check gives the middle link a 30-letter word and sees it break onto more lines inside its link, with the three links still a third each; a unit case pins `min-width: 0` and `overflow-wrap: anywhere` on the bar's links | Yes: the browser check without `overflow-wrap`, the unit case without either. `min-width: 0` alone has no effect a browser can see while `overflow-wrap: anywhere` is there, so only the unit case holds it |
+| The last-control check passed without scroll padding | A browser check parks a mid-page link 30 pixels above the bottom edge, behind the bar, focuses it by Tab, and sees its bottom at or above the bar; a unit case pins the scroll-padding rule | Yes, both, with `scroll-padding-bottom` removed; the bar's placement check failed with them |
+| Short viewports | The static header under `(height <= 30rem)` (Header constraints, Risks); a browser check at 320 by 256 | Yes: failed before the rule was written |
+| Forced colours | The current link's line is a `::before`; no other link has a border; a browser check reads both and sees the labels level | Yes: failed before the change |
+| Focus ring clipped at the viewport's edges | A negative outline offset on a focused bar link; a browser check sees the ring's outer edge inside the viewport | Yes: failed before the change |
+| Four links | A browser check as an analytics user: four equal links and no sideways scroll at 390 and at 320 pixels | Not applicable: it passed as written |
+| Footer measure | Wrapped in `expect.poll` | Not applicable |
+| WebKit | Noted in the checks table above, with the virtual-keyboard check | Not applicable |

@@ -12,6 +12,7 @@ import { bottomBarBlockSize } from './bottomBar'
 import { createAppRouter } from './router'
 import { loadRouteViews } from './routeViews'
 import { findSignedIn, openAccountMenu, pressSignOut } from './shellTesting'
+import { styles } from './styleSources'
 
 const sessionUrl = '/app-api/account/session'
 const userId = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
@@ -476,5 +477,27 @@ describe('header styles', () => {
   it('no longer carries the unused account link rules', async () => {
     const { default: styles } = await import('./styles.css?raw')
     expect(styles).not.toContain('site-account-link')
+  })
+})
+
+describe('bottom bar styles', () => {
+  /** The body of one rule inside the narrow media block of styles.css. */
+  function narrowRule(selector: string): string {
+    const narrow = styles.slice(styles.indexOf('@media (width <= 34rem) {'))
+    const start = narrow.indexOf(`\n  ${selector} {`)
+    expect(start, `no rule for ${selector} in the narrow block`).toBeGreaterThan(-1)
+    return narrow.slice(start, narrow.indexOf('}', start))
+  }
+
+  it('lets a link shrink to its share of the bar and break a long word inside it', () => {
+    const link = narrowRule('.primary-nav a')
+    expect(link).toMatch(/\n\s+min-width: 0;/u)
+    expect(link).toMatch(/\n\s+overflow-wrap: anywhere;/u)
+  })
+
+  it('keeps the bar height free for keyboard focus, under a shell that shows the bar', () => {
+    expect(narrowRule('html:has(.app-shell.has-primary-nav)')).toMatch(
+      /\n\s+scroll-padding-bottom: var\(--bottom-bar-block-size, var\(--bottom-bar-height\)\);/u,
+    )
   })
 })
