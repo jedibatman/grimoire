@@ -20,12 +20,13 @@ interface MenuProps {
   items?: readonly MenuItem[]
   email?: string | null
   signingOut?: boolean
-  currentInMenu?: boolean
 }
 
 let router: Router
 /** When set, the items the mounted menu shows; a test replaces it to change them while mounted. */
 const liveItems = shallowRef<readonly MenuItem[] | null>(null)
+/** When set, whether the mounted menu is signing out; a test replaces it while mounted. */
+const liveSigningOut = shallowRef<boolean | null>(null)
 let signOuts = 0
 
 /** The menu in a header beside a page with a focusable control, as the shell renders it. */
@@ -48,8 +49,7 @@ async function mountMenu(props: MenuProps = {}, path = '/'): Promise<void> {
           h(AccountMenu, {
             items: liveItems.value ?? props.items ?? items,
             email: props.email === undefined ? 'reader@example.test' : props.email,
-            signingOut: props.signingOut ?? false,
-            currentInMenu: props.currentInMenu ?? false,
+            signingOut: liveSigningOut.value ?? props.signingOut ?? false,
             onSignOut: () => {
               signOuts += 1
             },
@@ -91,6 +91,7 @@ async function open(): Promise<HTMLElement> {
 afterEach(() => {
   cleanup()
   liveItems.value = null
+  liveSigningOut.value = null
   vi.restoreAllMocks()
 })
 
@@ -337,6 +338,81 @@ describe('account menu', () => {
     expect(document.activeElement).toBe(glossary)
   })
 
+  it('closes on Escape while focus is outside it, and focuses the button', async () => {
+    await mountMenu()
+    await open()
+    // A press on the button does not focus it in every browser, so the open menu may not hold focus.
+    accountButton().blur()
+    expect(document.activeElement).toBe(document.body)
+
+    await fireEvent.keyDown(document.body, { key: 'Escape' })
+
+    expect(panel()).toBeNull()
+    expect(document.activeElement).toBe(accountButton())
+  })
+
+  it('stays open through the first navigation, and closes on the next', async () => {
+    const cold = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', name: 'home', component: page },
+        { path: '/glossary', name: 'glossary', component: page },
+        { path: '/users/settings', name: 'settings', component: page },
+      ],
+    })
+    // Mounted before the router has navigated anywhere, as the shell is on a cold load.
+    render(() => h('header', [h(AccountMenu, { items, email: null, signingOut: false })]), { global: { plugins: [cold] } })
+    await open()
+
+    await cold.push('/glossary')
+    await cold.isReady()
+    await nextTick()
+    expect(panel()).not.toBeNull()
+
+    await cold.push('/users/settings')
+    await nextTick()
+    expect(panel()).toBeNull()
+  })
+
+  it('closes when the page is hidden, so Back does not restore an open panel', async () => {
+    await mountMenu()
+    await open()
+
+    window.dispatchEvent(new Event('pagehide'))
+    await nextTick()
+
+    expect(panel()).toBeNull()
+  })
+
+  it('closes and focuses the button when signing out ends with the menu still there', async () => {
+    await mountMenu()
+    const opened = await open()
+    const signOut = within(opened).getByRole('button', { name: 'Sign Out' })
+    signOut.focus()
+    liveSigningOut.value = true
+    await nextTick()
+    expect(panel()).not.toBeNull()
+
+    // Sign-out failed: the shell clears the flag and the menu is still mounted.
+    liveSigningOut.value = false
+    await nextTick()
+    await nextTick()
+
+    expect(panel()).toBeNull()
+    expect(document.activeElement).toBe(accountButton())
+  })
+
+  it('stops listening to the document and the window when it unmounts', async () => {
+    const removedFromDocument = vi.spyOn(document, 'removeEventListener')
+    const removedFromWindow = vi.spyOn(window, 'removeEventListener')
+    await mountMenu()
+
+    cleanup()
+
+    expect(removedFromDocument.mock.calls.map(([type]) => type).sort()).toEqual(['keydown', 'pointerdown'])
+    expect(removedFromWindow.mock.calls.map(([type]) => type)).toEqual(['pagehide'])
+  })
+
   it('does nothing on Escape while closed', async () => {
     await mountMenu()
     const outside = screen.getByRole('button', { name: 'Outside' })
@@ -403,11 +479,17 @@ describe('account menu', () => {
   })
 
   it('marks the closed button while the current page is in the menu, without aria-current', async () => {
-    await mountMenu({ currentInMenu: true }, '/users/settings')
+    await mountMenu({}, '/users/settings')
 
     const button = accountButton()
     expect(button.getAttribute('data-current')).toBe('true')
     expect(button.hasAttribute('aria-current')).toBe(false)
+  })
+
+  it('marks the closed button on a page of an item\'s section', async () => {
+    await mountMenu({}, '/glossary/flying')
+
+    expect(accountButton().getAttribute('data-current')).toBe('true')
   })
 
   it('leaves the button unmarked elsewhere', async () => {

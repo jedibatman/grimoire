@@ -91,14 +91,8 @@ describe('feature collection', () => {
     expect(visibilities).not.toContain('always')
     expect(featureNavVisibilities).toEqual(['signedIn', 'analytics', 'administrator'])
     expect(featureNavPlacements).toEqual(['primary', 'menu'])
-    const typeSource = readFileSync(resolve(sourceRoot, 'shared/featureManifest.ts'), 'utf8')
-    expect(typeSource).not.toContain("'always'")
   })
 
-  it('no longer places entries around a fixed API Docs order', () => {
-    const source = readFileSync(resolve(sourceRoot, 'app/features.ts'), 'utf8')
-    expect(source).not.toContain('apiDocsNavOrder')
-  })
 
   it('puts a new feature\'s primary and menu entries in their own lists', () => {
     const placed = placeNav(

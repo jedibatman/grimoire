@@ -201,7 +201,7 @@ function held(): { promise: Promise<void>; release: () => void } {
 }
 
 describe('rules support navigation', () => {
-  it('shows a Rules Support link in the account menu, after Glossary and before API Docs, and opens the overview', async () => {
+  it('shows an Engine Coverage link in the account menu, after Glossary and before API Docs, and opens the overview', async () => {
     serveFormats()
     await renderApp('/')
 
@@ -219,7 +219,7 @@ describe('rules support navigation', () => {
     await waitFor(() => expect(document.title).toBe('Engine Coverage · Grimoire'))
   })
 
-  it('shows no Rules Support link to an anonymous visitor', async () => {
+  it('shows no Engine Coverage link to an anonymous visitor', async () => {
     server.use(http.get('/app-api/account/session', () => HttpResponse.json({ authenticated: false, providers: [] })))
     await renderApp('/')
     // Shown only once the session status says no one is signed in; the header's Sign In shows before that.
@@ -942,6 +942,21 @@ describe('the old name', () => {
     await renderApp('/catalog/mtg/rules-support')
     await screen.findByRole('heading', { level: 2, name: 'Engine Coverage Out Of Date' })
     expect(catalogStatus()).toBe('Engine coverage could not be shown.')
+    await expectNoOldName()
+  })
+
+  it('is on no heading, link, or status line while the overview and a format page are loading', async () => {
+    // Never answered: the pages stay in their loading state for the whole case.
+    const pending = () => new Promise<Response>(() => undefined)
+    serveFormats({ overview: pending })
+    await renderApp('/catalog/mtg/rules-support')
+    await waitFor(() => expect(catalogStatus()).toMatch(/^Loading engine coverage…/u))
+    await expectNoOldName()
+    cleanup()
+
+    serveFormats({ format: pending, cards: pending })
+    await renderApp('/catalog/mtg/rules-support/commander')
+    await waitFor(() => expect(catalogStatus()).toMatch(/^Loading engine coverage…/u))
     await expectNoOldName()
   })
 

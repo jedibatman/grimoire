@@ -5,7 +5,7 @@ import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import type { ApiProblem } from '@/api'
 import AccountMenu from '@/app/AccountMenu.vue'
 import { setBottomBarBlockSize } from '@/app/bottomBar'
-import { menuNav, navSection, primaryNav } from '@/app/features'
+import { menuNav, primaryNav, sectionMark } from '@/app/features'
 import NoticeStack from '@/app/NoticeStack.vue'
 import SessionUnavailable from '@/app/SessionUnavailable.vue'
 import ThemeControl from '@/app/ThemeControl.vue'
@@ -71,18 +71,6 @@ const visibleMenu = computed(() =>
   menuNav.filter((item) => sees(item.kind === 'route' ? item.entry.visibility : item.link.visibility)),
 )
 
-// A link is marked on its own route by RouterLink (`aria-current="page"`), and on a route that
-// names it as its section here (`aria-current="true"`).
-const section = computed(() => navSection(route))
-function sectionMark(name: string): { 'aria-current'?: 'true' } {
-  return section.value === name ? { 'aria-current': 'true' } : {}
-}
-// The closed Account button is marked while the current page is one of its items, or under one.
-const currentInMenu = computed(() =>
-  visibleMenu.value.some(
-    (item) => item.kind === 'route' && (item.entry.to.name === route.name || item.entry.to.name === section.value),
-  ),
-)
 const email = computed(() =>
   currentSession.value?.ok === true && currentSession.value.data.authenticated ? (currentSession.value.data.email ?? null) : null,
 )
@@ -283,7 +271,7 @@ async function recheck(): Promise<void> {
           v-for="entry in visiblePrimary"
           :key="entry.to.name"
           :to="entry.to"
-          v-bind="sectionMark(entry.to.name)"
+          v-bind="sectionMark(route, entry.to.name)"
         >
           {{ entry.label }}
         </RouterLink>
@@ -295,7 +283,6 @@ async function recheck(): Promise<void> {
         :items="visibleMenu"
         :email="email"
         :signing-out="signingOut"
-        :current-in-menu="currentInMenu"
         @sign-out="onSignOut"
       />
       <div

@@ -194,7 +194,7 @@ function resultItems() {
 }
 
 describe('glossary navigation', () => {
-  it('shows a Glossary link first in the account menu, before Rules Support, and opens the list', async () => {
+  it('shows a Glossary link first in the account menu, before Engine Coverage, and opens the list', async () => {
     serveList()
     await renderApp('/')
     const menu = await openAccountMenu()

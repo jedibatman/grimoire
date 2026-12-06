@@ -316,12 +316,14 @@ describe('home page, signed in', () => {
     expect(reads(cardsUrl)).toBe(1)
     expect(reads(decksUrl)).toBe(1)
 
+    const sessionReads = reads(sessionUrl)
     window.dispatchEvent(new Event('focus'))
     window.dispatchEvent(new Event('visibilitychange'))
 
-    // A refetch on focus starts within the event, so it would be in flight here.
-    expect(queryClient.isFetching({ queryKey: ['collection'] })).toBe(0)
-    expect(queryClient.isFetching({ queryKey: ['decks'] })).toBe(0)
+    // The shell rechecks the session on focus: once that has answered, the focus was handled, and
+    // a read by Home would have gone out with it.
+    await waitFor(() => expect(reads(sessionUrl)).toBe(sessionReads + 1))
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
     expect(reads(cardsUrl)).toBe(1)
     expect(reads(decksUrl)).toBe(1)
   })

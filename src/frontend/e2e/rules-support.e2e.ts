@@ -100,7 +100,7 @@ test.describe('rules support journeys', () => {
     await expect(region(page).getByText(/it is not legal in Commander/u)).toBeVisible()
   })
 
-  test('open Rules Support from the account menu, a format, a status, and a blocker; refresh; open a card; go back', async ({
+  test('open Engine Coverage from the account menu, a format, a status, and a blocker; refresh; open a card; go back', async ({
     page,
   }) => {
     await page.goto(at('/'))

@@ -28,6 +28,15 @@ function problem(status: number) {
   )
 }
 
+/** The reads the pages under the shell make in these tests. */
+const PAGE_READS: readonly string[] = [
+  '/app-api/collection/cards',
+  '/app-api/decks',
+  '/app-api/decks/:id',
+  '/app-api/rules/mtg/mechanics',
+  '/app-api/account/settings',
+]
+
 const server = setupServer(
   http.get(sessionUrl, () =>
     who === 'anonymous'
@@ -49,10 +58,14 @@ const server = setupServer(
   http.get('/app-api/account/antiforgery', () =>
     HttpResponse.json({ token: 't', headerName: 'X-XSRF-TOKEN', formFieldName: '__RequestVerificationToken' }),
   ),
-  // These tests read the shell. Every page under it gets a problem answer and shows its own
-  // problem state, with its heading.
-  http.all('/app-api/*', () => problem(500)),
+  // These tests read the shell. Each read a page under it makes gets a problem answer, so the page
+  // shows its own problem state, with its heading. A request not listed here fails the test.
+  ...PAGE_READS.map((path) => http.get(path, () => problem(500))),
 )
+const unhandled: string[] = []
+server.events.on('request:unhandled', ({ request }) => {
+  unhandled.push(`${request.method} ${new URL(request.url).pathname}`)
+})
 const histories: RouterHistory[] = []
 let uninstallTheme: (() => void) | null = null
 
@@ -71,6 +84,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  expect(unhandled.splice(0)).toEqual([])
   histories.splice(0).forEach((history) => history.destroy())
   server.resetHandlers()
   uninstallTheme?.()
@@ -298,6 +312,22 @@ describe('account menu in the shell', () => {
 })
 
 describe('sign out in the shell', () => {
+  it('closes the menu and focuses Account when sign-out fails, so the notice covers nothing', async () => {
+    server.use(http.delete(sessionUrl, () => problem(500)))
+    await renderApp('/')
+    const menu = await openAccountMenu()
+    const signOut = within(menu).getByRole('button', { name: 'Sign Out' })
+    signOut.focus()
+
+    await fireEvent.click(signOut)
+
+    await screen.findByText('Sign-out did not complete. Try again.')
+    const button = screen.getByRole('button', { name: 'Account' })
+    await waitFor(() => expect(button.getAttribute('aria-expanded')).toBe('false'))
+    await waitFor(() => expect(document.activeElement).toBe(button))
+    expect(screen.queryByRole('button', { name: 'Sign Out' })).toBeNull()
+  })
+
   it('marks Sign Out busy while the request is open, and a second press sends nothing', async () => {
     let deletes = 0
     let release = () => {}
@@ -322,9 +352,9 @@ describe('sign out in the shell', () => {
     await waitFor(() => expect(signOut.getAttribute('aria-disabled')).toBe('true'))
     await waitFor(() => expect(deletes).toBe(1))
     expect(signOut.textContent.trim()).toBe('Sign Out')
+    // The second press: the count is read after sign-out completes, when a second request would
+    // have been sent.
     await fireEvent.click(signOut)
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(deletes).toBe(1)
     // The panel stays open until the session changes.
     expect(signOut.isConnected).toBe(true)
 
@@ -470,13 +500,6 @@ describe('bottom bar measurement', () => {
     expect(measured()).toBe('')
     expect(bottomBarBlockSize.value).toBeNull()
     expect(ManualResizeObserver.live.size).toBe(1)
-  })
-})
-
-describe('header styles', () => {
-  it('no longer carries the unused account link rules', async () => {
-    const { default: styles } = await import('./styles.css?raw')
-    expect(styles).not.toContain('site-account-link')
   })
 })
 

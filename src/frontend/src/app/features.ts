@@ -116,6 +116,11 @@ export function navSection(route: { meta: Record<string, unknown> }): string | n
   return typeof section === 'string' ? section : null
 }
 
+/** `aria-current="true"` for the entry named `name` on a route that names it as its section. */
+export function sectionMark(route: { meta: Record<string, unknown> }, name: string): { 'aria-current'?: 'true' } {
+  return navSection(route) === name ? { 'aria-current': 'true' } : {}
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }

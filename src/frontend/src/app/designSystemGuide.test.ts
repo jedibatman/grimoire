@@ -125,3 +125,13 @@ describe('the System Fonts table of the design system guide', () => {
     expect(documented, 'one row per system font, in the order of systemFonts').toEqual([...systemFonts])
   })
 })
+
+describe('the Navigation section of the design system guide', () => {
+  it('describes the primary links, the account menu, and the bottom bar', () => {
+    const text = section('Navigation').join('\n')
+    for (const subject of ['**Primary links.**', '**Account menu.**', '**Bottom bar.**', '`--bottom-bar-block-size`']) {
+      expect(text, subject).toContain(subject)
+    }
+  })
+})
+
