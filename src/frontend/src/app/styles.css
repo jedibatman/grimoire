@@ -751,14 +751,18 @@ h3 {
     align-items: center;
     justify-content: center;
     padding: var(--space-xs) var(--space-xxs);
+    border-top: 2px solid var(--bg);
     font-size: var(--type-sm);
     text-align: center;
     overflow-wrap: anywhere;
   }
 
-  /* Weight and the border carry the state with the colour, not the colour alone. */
+  /*
+   * Weight and the border carry the state with the colour, not the colour alone. Every link keeps
+   * a border of this width, so a label does not shift when its link becomes the current one.
+   */
   .primary-nav a[aria-current] {
-    border-top: 2px solid var(--accent);
+    border-top-color: var(--accent);
     border-bottom: 0;
     color: var(--text-strong);
     font-weight: var(--weight-strong);
