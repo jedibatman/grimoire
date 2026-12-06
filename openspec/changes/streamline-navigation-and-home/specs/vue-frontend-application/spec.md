@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Application Navigation
-The application header SHALL show a signed-in user at most four primary links, in this order: Collection, Decks, Catalog, and Analytics. Analytics MUST show only while the session status reports the analytics capability. The brand SHALL link to `/`, and the header MUST NOT show a separate "Home" link. Every other destination the header offers (Glossary, Engine Coverage, API Docs, Admin, Settings) and Sign Out SHALL be in the account menu ("Account Menu"). A signed-out visitor SHALL see the brand, the theme control, and a "Sign In" link, and MUST NOT see a primary link, a navigation landmark, or the account menu.
+The application header SHALL show a signed-in user at most four primary links, in this order: Collection, Decks, Catalog, and Analytics. Analytics MUST show only while the session status reports the analytics capability. The brand SHALL link to `/`, and the header MUST NOT show a separate "Home" link. Every other destination the header offers (Glossary, Engine Coverage, API Docs, Admin, Settings) and Sign Out SHALL be in the account menu ("Account Menu"). A signed-out visitor SHALL see the brand, the theme control, and a "Sign In" link, and MUST NOT see a primary link, a Primary Navigation landmark, or an Account landmark.
 
 The primary links SHALL be one `nav` element named "Primary Navigation", inside the header element, rendered only while it holds a link. A primary link SHALL carry `aria-current="page"` on its own route and `aria-current="true"` on a route that names it as its section, and both SHALL show the same visible current mark.
 
@@ -16,12 +16,12 @@ Where another requirement of this capability says the header shows a link, that 
 - **THEN** Primary Navigation holds exactly Collection, Decks, and Catalog
 
 #### Scenario: Go home from the brand
-- **WHEN** a user on any page selects the brand
+- **WHEN** a user on a page other than `/` selects the brand
 - **THEN** the browser is at `/` and focus is on the page heading
 
 #### Scenario: Visit signed out
 - **WHEN** a signed-out visitor opens `/`
-- **THEN** the header shows the brand, the theme control, and a "Sign In" link, and the page has no navigation landmark and no "Account" button
+- **THEN** the header shows the brand, the theme control, and a "Sign In" link, and the page has no Primary Navigation or Account landmark and no "Account" button
 
 #### Scenario: Mark the section of a child page
 - **WHEN** a signed-in user opens a deck workspace at `/decks/:id`
@@ -30,7 +30,8 @@ Where another requirement of this capability says the header shows a link, that 
 ### Requirement: Account Menu
 The header SHALL show a signed-in user one "Account" button that opens and closes a list of items: the route links Glossary, Engine Coverage, Admin (only while the session status reports `isAdministrator`), and Settings; the API Docs link, which leaves the application for `/api/docs`; the theme control; and a "Sign Out" button as the last item. The button and its list SHALL sit in one `nav` element named "Account". The button MUST expose its state with `aria-expanded` and name the list with `aria-controls`; the list MUST be a list of links and buttons with no `menu`, `menuitem`, or `menubar` role. While the list is closed, none of its items may be focusable or exposed to assistive technology.
 
-- **Keyboard and pointer:** the button SHALL toggle the list by Enter, Space, or a press, and opening MUST NOT move focus. Escape, pressed while focus is on the button or in the list, SHALL close the list and put focus on the button. A press outside the menu, focus leaving the menu, and any route change SHALL close the list without moving focus.
+- **Keyboard and pointer:** the button SHALL toggle the list by Enter, Space, or a press, and opening MUST NOT move focus. Escape, pressed while focus is on the button or in the list, SHALL close the list and put focus on the button. A press outside the menu, focus moving to an element outside the menu, and any route change SHALL close the list without moving focus. The window losing focus MUST NOT close it.
+- **Short viewports:** the open list MUST fit between the header and the bottom of the viewport and scroll inside itself when its items do not fit, so that every item, Sign Out included, can be brought fully into view by keyboard.
 - **Current page:** an item whose route is the current route SHALL carry `aria-current="page"`. While the current route is an item's route, or names that item as its section, the closed "Account" button SHALL show the same visible current mark the primary links use.
 - **Sign Out:** "Sign Out" SHALL keep its label while it works and ignore further presses, and after sign-out focus MUST move to the page heading.
 
@@ -54,6 +55,14 @@ The header SHALL show a signed-in user one "Account" button that opens and close
 - **WHEN** a user presses anywhere outside the open menu
 - **THEN** the list closes and focus does not move to the "Account" button
 
+#### Scenario: Reach Sign Out on a short viewport
+- **WHEN** a keyboard user opens the menu on a viewport about 640 pixels wide and 360 pixels tall and tabs to "Sign Out"
+- **THEN** "Sign Out" is fully inside the viewport, with a visible focus ring
+
+#### Scenario: Keep the menu open when the window loses focus
+- **WHEN** the menu is open and the browser window loses focus and regains it
+- **THEN** the menu is still open
+
 #### Scenario: Mark the button on a menu page
 - **WHEN** a signed-in user is on `/users/settings` with the menu closed
 - **THEN** the "Account" button shows the current mark, and opening the menu shows "Settings" with `aria-current="page"`
@@ -63,19 +72,23 @@ The header SHALL show a signed-in user one "Account" button that opens and close
 - **THEN** the session ends, the header shows "Sign In" and no "Account" button, and focus is on the page heading
 
 ### Requirement: Phone Primary Navigation Bar
-At and below 34rem the primary links SHALL be laid out as a bar fixed to the bottom of the viewport, as the same `nav` element the wider layout uses and not a second copy, so the page has one "Primary Navigation" landmark at every width. The "Account" button SHALL stay in the header at the top right. The bar SHALL give each link an equal share of its width, whether it holds three links or four. No page content, focused control, or action notice may be hidden behind the bar: the page MUST end clear of it, and a control focused by keyboard MUST scroll clear of it. A signed-out visitor MUST NOT see the bar.
+At and below 34rem the primary links SHALL be shown as a bar at the bottom of the viewport, as the same `nav` element the wider layout uses and not a second copy, so the page has one "Primary Navigation" landmark at every width. The "Account" button SHALL stay in the header at the top right, and the header SHALL stay on screen while a signed-in user scrolls. The keyboard focus order SHALL be the skip link, the brand, the bar's links, the "Account" button, and then the page. No focused control may be hidden behind the bar or the header. A signed-out visitor MUST NOT see the bar. The bar's size, placement, and the space the page keeps for it are governed by frontend-design-system "Bottom Navigation Bar Layout".
 
 #### Scenario: Show the bar on a phone
 - **WHEN** a signed-in user opens `/cards` at 390 pixels
-- **THEN** the primary links are fixed to the bottom edge of the viewport, each at least 44 pixels tall, the "Account" button is in the header, and the document is no wider than the viewport
+- **THEN** the primary links are at the bottom edge of the viewport, the "Account" button is in the header, and the document is no wider than the viewport
 
 #### Scenario: Keep the last control clear of the bar
 - **WHEN** a keyboard user at 390 pixels moves focus to the last focusable control of a page that is taller than the viewport
-- **THEN** the control is fully visible above the bar
+- **THEN** the control is fully visible above the bar and below the header
 
-#### Scenario: Share the bar among three links
-- **WHEN** a signed-in user without the analytics capability opens any page at 390 pixels
-- **THEN** the bar holds three links of equal width that together span the viewport
+#### Scenario: Reach Account after scrolling
+- **WHEN** a signed-in user at 390 pixels scrolls a long page to its end
+- **THEN** the "Account" button is still visible at the top of the viewport
+
+#### Scenario: Tab through the phone shell in order
+- **WHEN** a keyboard user at 390 pixels tabs from the top of a signed-in page
+- **THEN** focus visits the skip link, the brand, each bar link in order, and the "Account" button before any control of the page
 
 #### Scenario: Keep one navigation landmark per name
 - **WHEN** Playwright reads the landmarks of a signed-in page at 390 pixels and at 1440 pixels
@@ -88,16 +101,16 @@ The start page SHALL have the heading "Home" and show, in this order:
 
 - **Actions:** an "Add Cards" link, the page's one filled action, to the catalog's single-card add flow (`/catalog/mtg/cards?acquisition_context=single_card`), and a "New Deck" link to `/decks/new`.
 - **Collection totals:** the owner's total copies, unique cards, and collection value as text, each with a Title Case label, read from the collection list's statistics, and a link to `/cards`. A collection with no value SHALL show a dash for the value. An empty collection SHALL instead show a "No Cards Yet" state that says how to add cards and links to the import page.
-- **Recent decks:** up to five of the owner's decks in the order the deck list read returns them, each a link to its workspace at `/decks/:id` with its format and update date, and a link to `/decks`. An owner with no decks SHALL instead see a "No Decks Yet" state that says to create one.
+- **Your decks:** under the heading "Your Decks", up to five of the owner's decks in the order the deck list read returns them, each a link to its workspace at `/decks/:id` with its format and update date, and a link to `/decks`. An owner with no decks SHALL instead see a "No Decks Yet" state that says to create one.
 
-The start page MUST read through the app-owned API adapter with the same query keys the collection list and the deck list use, so that opening either list after Home, or Home after either list, makes no second request while the answer is fresh. It MUST NOT call an endpoint the collection and deck lists do not already call. Each of the two sections SHALL have its own loading, problem-with-retry, and empty states, a problem in one MUST NOT hide the other or the actions, and loading and problems SHALL be announced through one status line. The page SHALL meet "Accessible Responsive Baseline".
+The start page MUST read through the app-owned API adapter with the same query keys the collection list and the deck list use, so that a list opened after Home, or Home opened after a list, shows the cached answer at once with no loading state and revalidates it in the background. It MUST NOT call an endpoint the collection and deck lists do not already call, and it MUST NOT refetch only because the window regained focus. Each of the two sections SHALL have its own loading, problem-with-retry, and empty states, a problem in one MUST NOT hide the other or the actions, and loading and problems SHALL be announced through one status line. The page SHALL meet "Accessible Responsive Baseline".
 
 #### Scenario: Read the start page
 - **WHEN** a signed-in owner with cards and seven decks opens `/`
 - **THEN** the page shows the heading "Home", the "Add Cards" and "New Deck" links, the three collection totals, and the first five decks the deck list read returned, each linking to its workspace
 
 #### Scenario: Return to a deck
-- **WHEN** the owner selects a deck under Recent Decks
+- **WHEN** the owner selects a deck under Your Decks
 - **THEN** the browser is at that deck's workspace
 
 #### Scenario: Start with an empty account
@@ -109,12 +122,12 @@ The start page MUST read through the app-owned API adapter with the same query k
 - **THEN** "Add Cards" is the only filled button on the page
 
 #### Scenario: Share the lists' cached reads
-- **WHEN** a signed-in owner opens `/` and then selects "Decks" in the primary links before the read goes stale
-- **THEN** a request spy records one `GET /app-api/decks` in total
+- **WHEN** a signed-in owner opens `/`, waits for the decks to show, and selects "Decks" in the primary links
+- **THEN** the deck list shows its decks at once, with no loading status line, while it revalidates in the background
 
 #### Scenario: One section fails
 - **WHEN** the collection read answers a problem while the deck read succeeds
-- **THEN** the totals section names the problem and offers a keyboard-operable retry, and the recent decks and both actions are still shown
+- **THEN** the totals section names the problem and offers a keyboard-operable retry, and the decks and both actions are still shown
 
 #### Scenario: Visit signed out
 - **WHEN** a signed-out visitor opens `/`

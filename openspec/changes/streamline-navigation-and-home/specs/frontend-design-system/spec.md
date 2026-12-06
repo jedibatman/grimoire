@@ -1,11 +1,15 @@
 ## ADDED Requirements
 
 ### Requirement: Bottom Navigation Bar Layout
-At and below the narrow breakpoint (34rem) the browser application SHALL lay out a signed-in user's primary links as a bar fixed to the bottom of the viewport, on the header's stacking layer, below menus and action notices. The bar's minimum height SHALL be a foundation size token of at least 44 CSS pixels, each link SHALL fill the bar's height, and the bar SHALL add the device's bottom safe-area inset to its own padding. The shell SHALL measure the bar's real height, and the page's bottom padding and bottom scroll padding MUST be at least that height while the bar shows and MUST be unchanged while it does not. The bar MUST use no icon and no motion. The design system guide SHALL describe the header, the account menu, and the bar in one navigation section.
+At and below the narrow breakpoint (34rem) the browser application SHALL lay out a signed-in user's primary links as a bar fixed to the bottom of the viewport, on the header's stacking layer, below menus and action notices. The bar SHALL give each link an equal share of its width, whether it holds three links or four. Each link SHALL be at least as tall as a foundation size token of at least 44 CSS pixels, and the bar SHALL keep its links clear of the device's bottom safe-area inset. A label too long for its share MUST break inside it and MUST NOT widen the bar. The shell SHALL measure the bar's real height, and the page's bottom padding and bottom scroll padding MUST equal that height while the bar shows and MUST be unchanged while it does not. The design system guide SHALL describe the header, the account menu, and the bar in one navigation section.
 
 #### Scenario: Size the bar's links for touch
 - **WHEN** Playwright renders a signed-in page at 390 pixels
 - **THEN** every link in the bar is at least 44 pixels tall and the bar spans the viewport's width
+
+#### Scenario: Share the bar among three links
+- **WHEN** a signed-in user without the analytics capability opens any page at 390 pixels
+- **THEN** the bar holds three links of equal width that together span the viewport
 
 #### Scenario: End the page clear of the bar
 - **WHEN** Playwright scrolls a signed-in page at 390 pixels to its end
@@ -16,8 +20,8 @@ At and below the narrow breakpoint (34rem) the browser application SHALL lay out
 - **THEN** no element is fixed to the bottom of the viewport and the page has no added bottom padding
 
 #### Scenario: Grow with the reader's text size
-- **WHEN** the bar's labels wrap onto two lines because the reader's font size is larger
-- **THEN** the page's bottom padding and bottom scroll padding grow to the bar's measured height
+- **WHEN** Playwright renders a signed-in page at 390 pixels with the root font size at 200%
+- **THEN** the document is no wider than the viewport, and the page's bottom padding equals the bar's measured height
 
 ## MODIFIED Requirements
 
