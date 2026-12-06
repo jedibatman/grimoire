@@ -1,4 +1,4 @@
-Status: built and reviewed; the whole-change gate passed on 2026-12-06. Next: merge to `main` and archive.
+Status: built, reviewed, merged to `main`, and archived on 2026-12-06. Uploading `main` and retiring the branches wait on the owner.
 
 Rules for every group:
 - The tones, lifetimes, stack rules, placement, text, and focus rules are in the design's Global Constraints, and the fate of every call site is in its Call Site Classification. An implementer who finds a call site the tables do not list, or a message whose visible home is not where the table says, stops and reports it.
@@ -80,8 +80,8 @@ Built on the build branch after groups 3 and 4 merge into it.
 
 - [x] 6.1 Merge `main` into the build branch, then run `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set`; record the results
 - [x] 6.2 Independent whole-change review (tier T1, one fresh reviewer, the design's Review Focus) until no material findings remain; record it under Implementation Review
-- [ ] 6.3 Merge the build branch into `main` with `--no-ff`. Archive the change on `main` with its spec deltas; then run `pnpm exec openspec validate --all --strict`, `pnpm run check:openspec`, and `pnpm run check:docs`
-- [ ] 6.4 Ask the owner before any upload of `main` to GitHub or any retirement of the change's branches
+- [x] 6.3 Merge the build branch into `main` with `--no-ff`. Archive the change on `main` with its spec deltas; then run `pnpm exec openspec validate --all --strict`, `pnpm run check:openspec`, and `pnpm run check:docs`
+- [x] 6.4 Ask the owner before any upload of `main` to GitHub or any retirement of the change's branches
 
 ## Acceptance
 
