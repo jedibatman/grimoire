@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import { appAnnouncer } from './support/collection'
 import { sendDeckRequest } from './support/decks'
-import { expect, expectStorageAllowlist, tabTo, test, withLock } from './support/fixtures'
+import { expect, expectSignedOut, expectStorageAllowlist, signOut, tabTo, test, withLock } from './support/fixtures'
 import {
   actionLog,
   captureCommands,
@@ -537,10 +537,10 @@ test.describe('playtest table', () => {
           response.request().method() === 'DELETE' &&
           new URL(response.url()).pathname === `/app-api/playtests/sessions/${started.sessionId}`,
       ),
-      page.getByRole('button', { name: 'Sign Out' }).click(),
+      signOut(page),
     ])
     expect(ended.status()).toBe(204)
-    await expect(page.getByRole('button', { name: 'Sign Out' })).toHaveCount(0)
+    await expectSignedOut(page)
     expect(order).toEqual([`/app-api/playtests/sessions/${started.sessionId}`, '/app-api/account/session'])
     expect(await storedHandle(page)).toBeNull()
 

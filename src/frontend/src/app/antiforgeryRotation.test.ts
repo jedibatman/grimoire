@@ -12,6 +12,7 @@ import { holdLinkToken, takeLinkToken } from '@/shared/linkTokenHolder'
 import AppShell from './AppShell.vue'
 import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
+import { pressSignOut } from './shellTesting'
 
 /**
  * The browser fetches a new antiforgery token after every sign-in, sign-out, or user switch.
@@ -134,7 +135,7 @@ describe('antiforgery token rotation', () => {
     expect(tokenFetches()).toBe(1)
 
     // The next unsafe request after sign-in.
-    await fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }))
+    await pressSignOut()
     await screen.findByRole('heading', { level: 1, name: 'Sign In Or Create Your Account' })
 
     expect(log).toEqual([
@@ -156,7 +157,7 @@ describe('antiforgery token rotation', () => {
     await renderApp('/catalog/mtg/cards')
     await screen.findByRole('heading', { level: 1, name: 'MTG Catalog' })
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }))
+    await pressSignOut()
     await screen.findByRole('heading', { level: 1, name: 'Sign In Or Create Your Account' })
     expect(tokenFetches()).toBe(1)
 

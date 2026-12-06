@@ -11,6 +11,7 @@ import AppShell from './AppShell.vue'
 import { card, face, grouped, individualPrint, print } from './catalogFixtures'
 import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
+import { openAccountMenu } from './shellTesting'
 import {
   cardList,
   cardSupport,
@@ -199,16 +200,17 @@ function held(): { promise: Promise<void>; release: () => void } {
 }
 
 describe('rules support navigation', () => {
-  it('shows a Rules Support link after Catalog and opens the overview', async () => {
+  it('shows a Rules Support link in the account menu, after Glossary and before API Docs, and opens the overview', async () => {
     serveFormats()
     await renderApp('/')
 
-    const navigation = screen.getByRole('navigation', { name: 'Primary Navigation' })
-    const link = await within(navigation).findByRole('link', { name: 'Rules Support' })
-    const names = within(navigation)
+    const menu = await openAccountMenu()
+    const link = within(menu).getByRole('link', { name: 'Rules Support' })
+    const names = within(menu)
       .getAllByRole('link')
       .map((item) => item.textContent?.trim())
-    expect(names.indexOf('Rules Support')).toBe(names.indexOf('Catalog') + 1)
+    expect(names.indexOf('Rules Support')).toBe(names.indexOf('Glossary') + 1)
+    expect(names.indexOf('Rules Support')).toBe(names.indexOf('API Docs') - 1)
     expect(link.getAttribute('href')).toBe('/catalog/mtg/rules-support')
 
     await fireEvent.click(link)
@@ -219,9 +221,11 @@ describe('rules support navigation', () => {
   it('shows no Rules Support link to an anonymous visitor', async () => {
     server.use(http.get('/app-api/account/session', () => HttpResponse.json({ authenticated: false, providers: [] })))
     await renderApp('/')
-    const navigation = screen.getByRole('navigation', { name: 'Primary Navigation' })
-    await within(navigation).findByRole('link', { name: 'API Docs' })
-    expect(within(navigation).queryByRole('link', { name: 'Rules Support' })).toBeNull()
+    await screen.findByRole('link', { name: 'Sign In' })
+    // A signed-out visitor has no navigation and no account menu to open.
+    expect(screen.queryByRole('navigation')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Account' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Rules Support' })).toBeNull()
   })
 })
 
@@ -795,7 +799,7 @@ describe('rules support format page', () => {
     serveFormats()
     await renderApp('/')
 
-    await fireEvent.click(await screen.findByRole('link', { name: 'Rules Support' }))
+    await fireEvent.click(within(await openAccountMenu()).getByRole('link', { name: 'Rules Support' }))
     const commander = await screen.findByRole('article', { name: 'Commander' })
     await fireEvent.click(within(commander).getByRole('link', { name: 'Lifelink' }))
     await waitFor(() => expect(currentUrl()).toBe(`${commanderPath}?blocker=capability:cap.lifelink`))

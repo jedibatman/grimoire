@@ -15,6 +15,7 @@ import AppShell from './AppShell.vue'
 import { stripColdLoadLinkToken } from './linkTokens'
 import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
+import { findSignedIn } from './shellTesting'
 
 const userA = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
 const identityId = '5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e'
@@ -677,7 +678,7 @@ describe('external approval confirmation', () => {
     expect(JSON.parse(consume[0]?.body ?? '')).toEqual({ token })
     // Consumption is exempt from the expected-user check.
     expect(consume[0]).toMatchObject({ token: 'token-1', expectedUser: null })
-    expect(await screen.findByRole('button', { name: 'Sign Out' })).toBeTruthy()
+    expect(await findSignedIn()).toBeTruthy()
   })
 
   it.each([

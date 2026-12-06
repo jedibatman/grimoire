@@ -6,26 +6,28 @@ import {
   alphaPrintId,
   boltCardId,
   catalogListPath,
+  closeAccountMenu,
   collectionFixture,
   datedCardDetail,
   expect,
   expectAxeClean,
   expectNoHorizontalOverflow,
-  expectStorageAllowlist,
   expectNoTokenInUrl,
+  expectStorageAllowlist,
   expectVisibleFocus,
   fireIceCardId,
   heraldCardId,
   lostEtchingCardId,
   noticeStack,
+  openAccountMenu,
   realProblem,
   server,
   signIn,
   test,
   themeStorageKey,
+  type StoredAccount,
   uniqueEmail,
   withLock,
-  type StoredAccount,
 } from './support/fixtures'
 import { administratorEmail, type ServerName } from './support/stack'
 
@@ -73,6 +75,7 @@ import { administratorEmail, type ServerName } from './support/stack'
 // | Rules support detail region         | available  | stored   | `/catalog/mtg/cards/{atraxa}`, focused from the badge    |
 // | Rules support unavailable           | available  | stored   | overview and detail read answered 503 rules-support-…    |
 // | Rules support, catalog unavailable  | available  | stored   | format read answered 503 catalog-unavailable             |
+// | Account menu open, member           | available  | stored   | `/catalog/mtg/cards`, then the Account button            |
 // | Administrator denial redirect       | available  | stored   | `/admin` as a member: home, with the denial notice shown |
 // | Operator console, loading           | accounts   | admin    | console read held by `page.route`                        |
 // | Operator console                    | accounts   | admin    | `/admin`                                                 |
@@ -82,6 +85,7 @@ import { administratorEmail, type ServerName } from './support/stack'
 // | Product access, not found           | accounts   | admin    | lookup an unused `uniqueEmail` address                   |
 // | Usage, degraded source              | accounts   | admin    | the real usage body with product events marked `error`   |
 // | Usage, unavailable                  | accounts   | admin    | usage answered 503 analytics-unavailable                 |
+// | Account menu open, administrator    | accounts   | admin    | `/admin`, then the Account button                        |
 // | Refresh job not found               | accounts   | admin    | `/admin/jobs/999999999`                                  |
 // | Cancel confirmation open            | accounts   | admin    | Queue Seed Refresh, then Cancel Job on that queued job   |
 // | Retry confirmation open             | accounts   | admin    | that job reshaped as discarded in the real console body  |
@@ -577,6 +581,31 @@ async function queuedSeedJob(page: Page): Promise<string> {
   return id ?? ''
 }
 
+// The account menu is open while the row's checks run, so axe reads its panel and the overflow
+// check measures it. The member row also shows there is no Admin link in the open menu.
+const accountMenuMemberRow: Row = {
+  name: 'account menu open, member',
+  heading: 'MTG Catalog',
+  open: async (page) => {
+    await list(page)
+    const menu = await openAccountMenu(page)
+    await expect(menu.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+    await expect(menu.getByRole('link')).toHaveText(['Glossary', 'Rules Support', 'API Docs', 'Settings'])
+  },
+}
+
+const accountMenuAdministratorRow: Row = {
+  name: 'account menu open, administrator on the console',
+  heading: 'Operator Console',
+  open: async (page) => {
+    await page.goto(at('accounts', '/admin'))
+    await expect(page.getByRole('heading', { level: 2, name: 'Cross-Domain Summaries' })).toBeVisible()
+    const menu = await openAccountMenu(page)
+    await expect(menu.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+    await expect(menu.getByRole('link', { name: 'Admin', exact: true })).toHaveAttribute('aria-current', 'page')
+  },
+}
+
 const deniedRow: Row = {
   name: 'administrator denial redirect',
   heading: 'Build from the cards you own.',
@@ -835,7 +864,7 @@ for (const scheme of schemes) {
 
     test.describe('signed in, catalog available', () => {
       test.use({ catalogServer: 'available' })
-      for (const row of [...availableRows, ...rulesSupportRows]) {
+      for (const row of [...availableRows, ...rulesSupportRows, accountMenuMemberRow]) {
         test(row.name, async ({ page }) => {
           await row.open(page)
           await expectRow(page, row, scheme)
@@ -848,9 +877,14 @@ for (const scheme of schemes) {
         await list(page)
         await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Browse Cards')
         const browseStops = await walkFocus(page)
-        // The checked theme option is one of the stops: its ring once sat on the accent fill.
-        expect(browseStops).toContain('input:radio')
         expect(browseStops.length).toBeGreaterThan(20)
+        // The checked theme option's ring once sat on the accent fill. Signed in, the theme control
+        // is in the account menu, which the walk leaves closed: open it and Tab to the option.
+        const menu = await openAccountMenu(page)
+        await menu.getByRole('link', { name: 'Settings', exact: true }).focus()
+        await page.keyboard.press('Tab')
+        await expectVisibleFocus(menu.getByRole('group', { name: 'Theme' }).getByRole('radio', { checked: true }))
+        await closeAccountMenu(page)
 
         await list(page, '?sets[]=TST&colors[]=R')
         await expect(page.getByRole('group', { name: 'Active filters' })).toBeVisible()
@@ -897,13 +931,16 @@ for (const scheme of schemes) {
       test(deniedRow.name, async ({ page }) => {
         await deniedRow.open(page)
         await expectRow(page, deniedRow, scheme)
-        await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0)
+        // A closed menu renders no item: open it and see Settings before reading Admin.
+        const menu = await openAccountMenu(page)
+        await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
+        await expect(menu.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0)
       })
     })
 
     test.describe('signed in as the administrator, accounts', () => {
       test.use({ catalogServer: 'accounts', catalogAccount: 'administrator' })
-      for (const row of adminRows) {
+      for (const row of [...adminRows, accountMenuAdministratorRow]) {
         test(row.name, async ({ page }) => {
           const check = async () => {
             await row.open(page)

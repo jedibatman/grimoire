@@ -9,6 +9,7 @@ import {
   expectNoHorizontalOverflow,
   expectNoTokenInUrl,
   expectSessionCookies,
+  expectSignedIn,
   expectStorageAllowlist,
   readSignInLink,
   server,
@@ -198,7 +199,7 @@ test.describe('documentation client', () => {
 
     // Back in Grimoire, the browser holds no token of any kind and only its session cookies.
     await page.goto(new URL('/', origin).href)
-    await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+    await expectSignedIn(page)
     await expectNoClientSecrets(page, 'signed-in')
     await expectNoSecretsOnPage(page, [
       verifier,

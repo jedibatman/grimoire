@@ -19,8 +19,8 @@ export const analyticsRoutes: RouteRecordRaw[] = [
   },
 ]
 
-/** This feature's routes and primary-navigation entries, collected by `src/app/features.ts`. */
+/** This feature's routes and navigation entries, collected by `src/app/features.ts`. */
 export const feature: FeatureManifest = {
   routes: analyticsRoutes,
-  nav: [{ label: 'Analytics', to: { name: 'analytics' }, visibility: 'analytics', order: 50 }],
+  nav: [{ label: 'Analytics', to: { name: 'analytics' }, visibility: 'analytics', placement: 'primary', order: 40 }],
 }

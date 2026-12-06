@@ -9,6 +9,7 @@ import {
   expectAxeClean,
   expectNoHorizontalOverflow,
   expectSessionCookies,
+  expectSignedIn,
   readSignInLink,
   realProblem,
   server,
@@ -216,7 +217,7 @@ test.describe('continue authorization', () => {
     await expect(page.getByText('An application asked you to sign in again.', { exact: false })).toBeVisible()
     await expect(page.getByLabel('Email')).toHaveValue(email)
     await expect(page.getByLabel('Email')).toHaveJSProperty('readOnly', true)
-    await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+    await expectSignedIn(page)
     await expectAxeClean(page)
     await expectNoHorizontalOverflow(page)
 

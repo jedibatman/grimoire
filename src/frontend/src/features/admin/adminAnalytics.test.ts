@@ -10,6 +10,7 @@ import { adminConsole } from '@/app/adminFixtures'
 import AppShell from '@/app/AppShell.vue'
 import { createAppRouter } from '@/app/router'
 import { loadRouteViews } from '@/app/routeViews'
+import { openAccountMenu } from '@/app/shellTesting'
 import { notices } from '@/shared/notices'
 
 import { accessSubject, adminUsage, failedEvents, failedSnapshots, subjectId } from './analyticsFixtures'
@@ -386,8 +387,14 @@ describe('product access', () => {
     const shown = await within(await screen.findByRole('region', { name: 'Notices' })).findByText(closing)
     expect(shown.closest('[data-tone]')?.getAttribute('data-tone')).toBe('success')
     await waitFor(() => expect(sessionReads).toBe(2))
-    const navigation = screen.getByRole('navigation', { name: 'Primary Navigation' })
-    await waitFor(() => expect(within(navigation).queryByRole('link', { name: 'Admin' })).toBeNull())
+    // A closed menu renders no item: read the open menu, and see Settings there, when Admin has gone.
+    await waitFor(async () => {
+      const links = within(await openAccountMenu())
+        .getAllByRole('link')
+        .map((item) => item.textContent?.trim())
+      expect(links).toContain('Settings')
+      expect(links).not.toContain('Admin')
+    })
     expect(screen.queryByTestId('admin-section-product-access')).toBeNull()
     // The recheck leaves the generic denial unsaid.
     expect(announcer().textContent).not.toBe(deniedMessage)

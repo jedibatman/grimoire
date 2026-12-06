@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { boltCardId, catalogStatus, expect, expectVisibleFocus, realProblem, server, test } from './support/fixtures'
+import { boltCardId, catalogStatus, expect, expectVisibleFocus, openAccountMenu, realProblem, server, test } from './support/fixtures'
 
 // Rules support journeys on the `available` server, which reads the committed seed support
 // manifest (only the two playtest servers read their own fixture manifest). The shared catalog
@@ -100,11 +100,11 @@ test.describe('rules support journeys', () => {
     await expect(region(page).getByText(/it is not legal in Commander/u)).toBeVisible()
   })
 
-  test('open Rules Support from the navigation, a format, a status, and a blocker; refresh; open a card; go back', async ({
+  test('open Rules Support from the account menu, a format, a status, and a blocker; refresh; open a card; go back', async ({
     page,
   }) => {
     await page.goto(at('/'))
-    await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Rules Support' }).click()
+    await (await openAccountMenu(page)).getByRole('link', { name: 'Rules Support' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Rules Support' })).toBeVisible()
     await expect(page.getByRole('article')).toHaveCount(13)
 

@@ -3,7 +3,8 @@ import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, provide, re
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import type { ApiProblem } from '@/api'
-import { apiDocsNavOrder, featureNav } from '@/app/features'
+import AccountMenu from '@/app/AccountMenu.vue'
+import { menuNav, navSection, primaryNav } from '@/app/features'
 import NoticeStack from '@/app/NoticeStack.vue'
 import SessionUnavailable from '@/app/SessionUnavailable.vue'
 import ThemeControl from '@/app/ThemeControl.vue'
@@ -17,6 +18,7 @@ import {
   catalogUrlContextKey,
 } from '@/shared/catalogExtensions'
 import { collectionUrlContext } from '@/shared/collectionUrlContext'
+import type { FeatureNavVisibility } from '@/shared/featureManifest'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 import { dropHeldLinkToken, signInRedirect } from '@/shared/returnNavigation'
 import {
@@ -50,24 +52,39 @@ const administrator = computed(
   () => currentSession.value?.ok === true && currentSession.value.data.authenticated && currentSession.value.data.isAdministrator,
 )
 
-// The features' navigation entries this user sees, by order then route name, split around the
-// shell's API Docs link.
-const visibleNav = computed(() =>
-  featureNav.filter((entry) => {
-    switch (entry.visibility) {
-      case 'always':
-        return true
-      case 'signedIn':
-        return signedIn.value
-      case 'analytics':
-        return analytics.value
-      case 'administrator':
-        return administrator.value
-    }
-  }),
+function sees(visibility: FeatureNavVisibility): boolean {
+  switch (visibility) {
+    case 'signedIn':
+      return signedIn.value
+    case 'analytics':
+      return analytics.value
+    case 'administrator':
+      return administrator.value
+  }
+}
+
+// What this user sees of each placement, in the collector's order. A signed-out visitor sees no
+// entry, so neither navigation renders for one.
+const visiblePrimary = computed(() => primaryNav.filter((entry) => sees(entry.visibility)))
+const visibleMenu = computed(() =>
+  menuNav.filter((item) => sees(item.kind === 'route' ? item.entry.visibility : item.link.visibility)),
 )
-const navBeforeApiDocs = computed(() => visibleNav.value.filter((entry) => entry.order < apiDocsNavOrder))
-const navAfterApiDocs = computed(() => visibleNav.value.filter((entry) => entry.order >= apiDocsNavOrder))
+
+// A link is marked on its own route by RouterLink (`aria-current="page"`), and on a route that
+// names it as its section here (`aria-current="true"`).
+const section = computed(() => navSection(route))
+function sectionMark(name: string): { 'aria-current'?: 'true' } {
+  return section.value === name ? { 'aria-current': 'true' } : {}
+}
+// The closed Account button is marked while the current page is one of its items, or under one.
+const currentInMenu = computed(() =>
+  visibleMenu.value.some(
+    (item) => item.kind === 'route' && (item.entry.to.name === route.name || item.entry.to.name === section.value),
+  ),
+)
+const email = computed(() =>
+  currentSession.value?.ok === true && currentSession.value.data.authenticated ? (currentSession.value.data.email ?? null) : null,
+)
 
 // A route that needs a session, while session status is a problem and no good status was ever
 // shown: the unavailable state replaces the view (the guard lets the navigation through rather
@@ -201,7 +218,10 @@ async function recheck(): Promise<void> {
     href="#main-content"
   >Skip To Main Content</a>
 
-  <div class="app-shell">
+  <div
+    class="app-shell"
+    :class="{ 'has-primary-nav': visiblePrimary.length > 0 }"
+  >
     <header
       ref="header"
       class="site-header"
@@ -220,38 +240,38 @@ async function recheck(): Promise<void> {
         <span>Grimoire</span>
       </RouterLink>
 
-      <nav aria-label="Primary Navigation">
+      <!-- Rendered only while it holds a link: a signed-out visitor gets no navigation landmark. -->
+      <nav
+        v-if="visiblePrimary.length > 0"
+        class="primary-nav"
+        aria-label="Primary Navigation"
+      >
         <RouterLink
-          v-for="entry in navBeforeApiDocs"
+          v-for="entry in visiblePrimary"
           :key="entry.to.name"
           :to="entry.to"
-        >
-          {{ entry.label }}
-        </RouterLink>
-        <!-- The server hosts the documentation page, so this link leaves the app. -->
-        <a href="/api/docs">API Docs</a>
-        <RouterLink
-          v-for="entry in navAfterApiDocs"
-          :key="entry.to.name"
-          :to="entry.to"
+          v-bind="sectionMark(entry.to.name)"
         >
           {{ entry.label }}
         </RouterLink>
       </nav>
 
-      <div class="site-account">
+      <!-- Every other destination, the theme control, and Sign Out, for a signed-in user. -->
+      <AccountMenu
+        v-if="signedIn"
+        :items="visibleMenu"
+        :email="email"
+        :signing-out="signingOut"
+        :current-in-menu="currentInMenu"
+        @sign-out="onSignOut"
+      />
+      <div
+        v-else
+        class="site-account"
+      >
         <ThemeControl />
-        <button
-          v-if="signedIn"
-          type="button"
-          class="button button-secondary"
-          :aria-disabled="signingOut ? 'true' : undefined"
-          @click="onSignOut"
-        >
-          Sign Out
-        </button>
         <RouterLink
-          v-else-if="route.name !== 'log-in'"
+          v-if="route.name !== 'log-in'"
           class="button button-secondary"
           :to="{ name: 'log-in' }"
         >

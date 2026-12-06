@@ -10,6 +10,7 @@ import { installTheme, themeStorageKey } from '@/shared/theme'
 import AppShell from './AppShell.vue'
 import { createAppRouter } from './router'
 import { loadRouteViews } from './routeViews'
+import { findSignedIn, openAccountMenu, pressSignOut } from './shellTesting'
 
 const sessionUrl = '/app-api/account/session'
 const userId = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
@@ -102,12 +103,15 @@ describe('home page', () => {
       '/users/log-in',
     )
     expect(within(main).queryByRole('link', { name: 'Open The Catalog' })).toBeNull()
-    const nav = screen.getByRole('navigation', { name: 'Primary Navigation' })
-    expect(within(nav).queryByRole('link', { name: 'Catalog' })).toBeNull()
-    expect(within(nav).queryByRole('link', { name: 'Collection' })).toBeNull()
-    expect(within(nav).queryByRole('link', { name: 'Decks' })).toBeNull()
     expect(within(main).queryByRole('link', { name: 'Open Your Collection' })).toBeNull()
-    expect(within(nav).getByRole('link', { name: 'API Docs' }).getAttribute('href')).toBe('/api/docs')
+    // A signed-out visitor has no navigation: the header holds the brand, the theme control, and Sign In.
+    expect(screen.queryByRole('navigation', { name: 'Primary Navigation' })).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Account' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Account' })).toBeNull()
+    const header = screen.getByRole('banner')
+    expect(within(header).getAllByRole('link').map((link) => link.textContent.trim())).toEqual(['Grimoire', 'Sign In'])
+    expect(within(header).queryByRole('link', { name: 'API Docs' })).toBeNull()
+    expect(within(header).getByRole('group', { name: 'Theme' })).toBeTruthy()
   })
 
   it('returns home from an unknown page', async () => {
@@ -119,12 +123,16 @@ describe('home page', () => {
 })
 
 describe('theme control', () => {
-  it('is a labelled radio group in the header that stores only the theme key, and never on the server', async () => {
+  it('is a labelled radio group in the account menu that stores only the theme key, and never on the server', async () => {
     await renderApp('/')
     await screen.findByRole('link', { name: 'Open The Catalog' })
 
     const header = screen.getByRole('banner')
-    const group = within(header).getByRole('group', { name: 'Theme' })
+    // Signed in, the control is in the account menu, which is in the header.
+    expect(within(header).queryByRole('group', { name: 'Theme' })).toBeNull()
+    const menu = await openAccountMenu()
+    expect(header.contains(menu)).toBe(true)
+    const group = within(menu).getByRole('group', { name: 'Theme' })
     const system = within(group).getByRole('radio', { name: 'System' }) as HTMLInputElement
     const dark = within(group).getByRole('radio', { name: 'Dark' }) as HTMLInputElement
     expect(system.checked).toBe(true)
@@ -157,11 +165,14 @@ describe('theme control', () => {
     localStorage.setItem(themeStorageKey, 'dark')
     await renderApp('/')
     await screen.findByRole('link', { name: 'Open The Catalog' })
-    expect((screen.getByRole('radio', { name: 'Dark' }) as HTMLInputElement).checked).toBe(true)
+    await findSignedIn()
+    expect((within(await openAccountMenu()).getByRole('radio', { name: 'Dark' }) as HTMLInputElement).checked).toBe(true)
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }))
+    await pressSignOut()
 
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Sign Out' })).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Account' })).toBeNull())
+    // Signed out, the control is back in the header.
+    expect((within(screen.getByRole('banner')).getByRole('radio', { name: 'Dark' }) as HTMLInputElement).checked).toBe(true)
     expect(localStorage.getItem(themeStorageKey)).toBe('dark')
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
   })

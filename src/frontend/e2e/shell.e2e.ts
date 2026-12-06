@@ -2,19 +2,27 @@ import type { Page } from '@playwright/test'
 
 import { addCards, canvas, createDeck, deckAt, openDeck, searchCards, signInDeckUser } from './support/decks'
 import {
+  accountMenu,
   alphaCardId,
   alphaPrintId,
   catalogListPath,
   dismissNotices,
   expect,
+  expectAxeClean,
   expectNoClientSecrets,
   expectNoHorizontalOverflow,
-  expectAxeClean,
+  expectSignedOut,
   expectVisibleFocus,
   noticeStack,
+  openAccountMenu,
+  primaryNavigation,
   realProblem,
   server,
+  signIn,
+  signOut,
+  tabTo,
   test,
+  uniqueEmail,
 } from './support/fixtures'
 
 const immutable = 'public, max-age=31536000, immutable'
@@ -26,12 +34,16 @@ test.describe('release shell', { tag: '@not_ready' }, () => {
     await page.goto(server('not_ready'))
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Build from the cards you own.')
-    const navigation = page.getByRole('navigation', { name: 'Primary Navigation' })
-    await expect(navigation).toBeVisible()
-    await expect(navigation.getByRole('link', { name: 'API Docs' })).toHaveAttribute('href', '/api/docs')
+    // A signed-out visitor has no navigation landmark: the header holds the brand, the theme
+    // control, and Sign In.
+    await expectSignedOut(page)
+    await expect(primaryNavigation(page)).toHaveCount(0)
+    await expect(accountMenu(page)).toHaveCount(0)
+    await expect(page.getByRole('navigation')).toHaveCount(0)
+    await expect(page.locator('header.site-header').getByRole('link')).toHaveText(['Grimoire', 'Sign In'])
     await expect(page.getByRole('main').getByRole('link', { name: 'Access Your Account' })).toBeVisible()
     await expect(page.getByRole('main')).not.toContainText(/probe|bootstrap/iu)
-    await expect(page.getByRole('group', { name: 'Theme' })).toBeVisible()
+    await expect(page.locator('header.site-header').getByRole('group', { name: 'Theme' })).toBeVisible()
     await expect(page.getByRole('main')).toBeVisible()
     await expectAxeClean(page)
     await expectNoHorizontalOverflow(page)
@@ -195,6 +207,137 @@ test.describe('release shell', { tag: '@not_ready' }, () => {
       expect(missing.headers()['content-type']).toContain('application/problem+json')
       expect(await missing.text()).not.toContain(shellMarker)
     }
+  })
+})
+
+// The account menu is a disclosure in the header: the Account button shows and hides a panel of
+// links, the theme control, and Sign Out. These journeys run at 1440 pixels in both projects; the
+// short-viewport one sets its own size.
+test.describe('account menu', () => {
+  test.describe('as a member with a stored session', () => {
+    test.use({ catalogServer: 'available' })
+
+    function accountButton(page: Page) {
+      return accountMenu(page).getByRole('button', { name: 'Account', exact: true })
+    }
+
+    test('opens by keyboard, tabs through every item in order, and Escape returns focus to Account', async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.goto(new URL('/cards', server('available')).href)
+      const menu = accountMenu(page)
+      const button = accountButton(page)
+      await expect(primaryNavigation(page)).toHaveCount(1)
+      await expect(menu).toHaveCount(1)
+      await expect(button).toHaveAttribute('aria-expanded', 'false')
+      // Closed, the menu holds nothing but its button.
+      await expect(menu.getByRole('link')).toHaveCount(0)
+      await expect(menu.getByRole('button')).toHaveCount(1)
+
+      await button.focus()
+      await page.keyboard.press('Enter')
+      await expect(button).toHaveAttribute('aria-expanded', 'true')
+      await expect(button).toBeFocused()
+      await expect(menu.getByText('Signed in as')).toHaveText(/^\s*Signed in as \S+@\S+\s*$/u)
+      await expect(menu.getByRole('link')).toHaveText(['Glossary', 'Rules Support', 'API Docs', 'Settings'])
+      await expect(menu.getByRole('link', { name: 'API Docs', exact: true })).toHaveAttribute('href', '/api/docs')
+
+      for (const name of ['Glossary', 'Rules Support', 'API Docs', 'Settings']) {
+        await page.keyboard.press('Tab')
+        await expectVisibleFocus(menu.getByRole('link', { name, exact: true }))
+      }
+      // The theme control is one stop: its checked radio.
+      await page.keyboard.press('Tab')
+      await expectVisibleFocus(menu.getByRole('group', { name: 'Theme' }).getByRole('radio', { checked: true }))
+      await page.keyboard.press('Tab')
+      await expectVisibleFocus(menu.getByRole('button', { name: 'Sign Out' }))
+
+      await page.keyboard.press('Escape')
+      await expect(button).toHaveAttribute('aria-expanded', 'false')
+      await expect(menu.getByRole('link')).toHaveCount(0)
+      await expectVisibleFocus(button)
+
+      // Space toggles it too, and Escape from the button closes it.
+      await page.keyboard.press('Space')
+      await expect(button).toHaveAttribute('aria-expanded', 'true')
+      await expect(button).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(button).toHaveAttribute('aria-expanded', 'false')
+      await expectVisibleFocus(button)
+    })
+
+    test('closes on a press outside, without moving focus to Account', async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.goto(new URL('/cards', server('available')).href)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Collection')
+      const menu = await openAccountMenu(page)
+      await expect(menu.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+
+      await page.getByRole('main').click({ position: { x: 4, y: 4 } })
+
+      await expect(accountButton(page)).toHaveAttribute('aria-expanded', 'false')
+      await expect(menu.getByRole('link')).toHaveCount(0)
+      await expect(accountButton(page)).not.toBeFocused()
+      // The press lands in the main landmark, which takes focus: it does not drop to the page body.
+      expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('MAIN')
+    })
+
+    test('on a short viewport, Sign Out can be reached by keyboard and is fully in view', async ({ page }) => {
+      await page.setViewportSize({ width: 640, height: 360 })
+      await page.goto(new URL('/cards', server('available')).href)
+      const menu = accountMenu(page)
+      await accountButton(page).focus()
+      await page.keyboard.press('Enter')
+      const signOutButton = menu.getByRole('button', { name: 'Sign Out' })
+      const panel = signOutButton.locator('xpath=..')
+      await expect(panel).toBeVisible()
+
+      await tabTo(page, signOutButton)
+
+      await expectVisibleFocus(signOutButton)
+      const box = await signOutButton.boundingBox()
+      const panelBox = await panel.boundingBox()
+      if (box === null || panelBox === null) {
+        throw new Error('Sign Out or its panel has no box.')
+      }
+      // Fully inside the viewport, and inside the visible part of the panel that scrolls it.
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.y).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(640)
+      expect(box.y + box.height).toBeLessThanOrEqual(360)
+      expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(360)
+      expect(box.y).toBeGreaterThanOrEqual(panelBox.y)
+      expect(box.y + box.height).toBeLessThanOrEqual(panelBox.y + panelBox.height)
+    })
+  })
+
+  test('following Settings closes the menu and marks Account, and Sign Out in the menu ends the session', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    // A fresh sign-in: settings needs a recent one, and signing out must not end a shared session.
+    await signIn(page, server('accounts'), { email: uniqueEmail('account-menu') })
+    const button = accountMenu(page).getByRole('button', { name: 'Account', exact: true })
+    await expect(button).not.toHaveAttribute('data-current', 'true')
+
+    const menu = await openAccountMenu(page)
+    await menu.getByRole('link', { name: 'Settings', exact: true }).click()
+
+    await expect(page).toHaveURL(new URL('/users/settings', server('accounts')).href)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Account Settings')
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+    await expect(button).toHaveAttribute('aria-expanded', 'false')
+    await expect(menu.getByRole('link')).toHaveCount(0)
+    // The closed button carries the mark the primary links use, and no primary link is marked.
+    await expect(button).toHaveAttribute('data-current', 'true')
+    await expect(button).toHaveCSS('border-bottom-width', '2px')
+    await expect(primaryNavigation(page).locator('[aria-current]')).toHaveCount(0)
+    await openAccountMenu(page)
+    await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toHaveAttribute('aria-current', 'page')
+
+    await signOut(page)
+
+    await expectSignedOut(page)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign In Or Create Your Account')
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+    await expect(page.getByRole('navigation')).toHaveCount(0)
   })
 })
 

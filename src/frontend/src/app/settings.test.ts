@@ -1,5 +1,5 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/vue'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/vue'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -13,6 +13,7 @@ import AppShell from './AppShell.vue'
 import { stripColdLoadLinkToken } from './linkTokens'
 import { createAppRouter } from './router'
 import { loadRouteViews } from './routeViews'
+import { openAccountMenu } from './shellTesting'
 
 const userA = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
 const userB = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
@@ -252,7 +253,7 @@ describe('settings page', () => {
     // No password form, enrollment, or change control anywhere (the baseline has none).
     expect(document.querySelector('input[type="password"]')).toBeNull()
     expect(screen.queryByText(/password/i)).toBeNull()
-    expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/users/settings')
+    expect(within(await openAccountMenu()).getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/users/settings')
   })
 
   it('keeps every live region in the tree, empty, until text arrives', async () => {

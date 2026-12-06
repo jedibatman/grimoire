@@ -9,12 +9,14 @@ import {
   expectNoHorizontalOverflow,
   expectNoTokenInUrl,
   expectSessionCookies,
+  expectSignedIn,
   noticeStack,
   readSignInLink,
   realProblem,
   requestSignInLink,
   server,
   signIn,
+  signOut,
   tabTo,
   test,
   uniqueEmail,
@@ -66,7 +68,7 @@ test.describe('unified access', () => {
     await expect(page).toHaveURL(/\/catalog\/mtg\/cards\?q=alpha$/u)
     await expect(noticeStack(page)).toContainText('You are signed in.')
     await expect(catalogStatus(page)).toHaveText('Showing 2 cards for “alpha” on page 1.')
-    await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+    await expectSignedIn(page)
     await expectNoClientSecrets(page, 'signed-in')
 
     // API checks ride the signed-in context; the cookie-less request fixture stays anonymous.
@@ -100,10 +102,10 @@ test.describe('unified access', () => {
     const link = await readSignInLink(accounts(), email)
     await page.goto(link)
     await page.getByRole('button', { name: 'Sign in only this time' }).click()
-    await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+    await expectSignedIn(page)
     await expectSessionCookies(page.context(), accounts(), 'signed-in')
 
-    await page.getByRole('button', { name: 'Sign Out' }).click()
+    await signOut(page)
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign In Or Create Your Account')
     await expect(page.getByTestId('app-announcer')).toHaveText('You are signed out.')
@@ -204,7 +206,7 @@ test.describe('keyboard and recovery', () => {
     await tabTo(page, keep)
     await page.keyboard.press('Enter')
 
-    await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+    await expectSignedIn(page)
     // The header shows the session before the router leaves the confirm page.
     await expect(page).toHaveURL((url) => url.pathname === '/')
     await expectSessionCookies(page.context(), accounts(), 'signed-in')
@@ -223,7 +225,7 @@ test.describe('keyboard and recovery', () => {
     const field = page.getByLabel('Email')
     await expect(field).toHaveValue(email)
     await expect(field).toHaveAttribute('readonly', '')
-    await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+    await expectSignedIn(page)
     await expectAxeClean(page)
     await expectNoHorizontalOverflow(page)
 
@@ -247,7 +249,7 @@ test.describe('keyboard and recovery', () => {
     await expect(page).toHaveURL(/\/catalog\/mtg\/cards\?q=alpha$/u)
     await expect(noticeStack(page)).toContainText('You are signed in.')
     await expect(catalogStatus(page)).toHaveText('Showing 2 cards for “alpha” on page 1.')
-    await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+    await expectSignedIn(page)
     await expectSessionCookies(page.context(), accounts(), 'signed-in')
     await expectNoClientSecrets(page, 'signed-in')
     expect(await signedInUserId(page), 'the same account after reauthentication').toBe(before)
@@ -293,7 +295,7 @@ test.describe('keyboard and recovery', () => {
     const restored = page.getByRole('heading', { level: 1, name: 'MTG Catalog' })
     await expect(restored).toBeVisible()
     await expect(restored).toBeFocused()
-    await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+    await expectSignedIn(page)
     await expect(page.getByRole('button', { name: 'Try Again' })).toHaveCount(0)
   })
 })

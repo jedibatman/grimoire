@@ -81,6 +81,7 @@ export const accountRoutes: RouteRecordRaw[] = [
     component: confirmEmailChange,
     meta: {
       title: 'Confirm Email Change',
+      navSection: 'settings',
       requiresSession: true,
       requiresRecentAuthentication: true,
       heldLinkToken: 'email-change',
@@ -111,8 +112,8 @@ export const accountRoutes: RouteRecordRaw[] = [
   },
 ]
 
-/** This feature's routes and primary-navigation entries, collected by `src/app/features.ts`. */
+/** This feature's routes and navigation entries, collected by `src/app/features.ts`. */
 export const feature: FeatureManifest = {
   routes: accountRoutes,
-  nav: [{ label: 'Settings', to: { name: 'settings' }, visibility: 'signedIn', order: 80 }],
+  nav: [{ label: 'Settings', to: { name: 'settings' }, visibility: 'signedIn', placement: 'menu', order: 50 }],
 }

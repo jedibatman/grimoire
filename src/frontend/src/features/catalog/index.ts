@@ -23,13 +23,13 @@ export const catalogRoutes: RouteRecordRaw[] = [
     path: '/catalog/mtg/cards/:id',
     name: 'catalog-card',
     component: () => import('./CatalogDetailView.vue'),
-    meta: { title: 'Card Detail', catalogDetail: 'oracle', requiresSession: true },
+    meta: { title: 'Card Detail', navSection: 'catalog', catalogDetail: 'oracle', requiresSession: true },
   },
   {
     path: '/catalog/mtg/prints/:id',
     name: 'catalog-print',
     component: () => import('./CatalogDetailView.vue'),
-    meta: { title: 'Print Detail', catalogDetail: 'print', requiresSession: true },
+    meta: { title: 'Print Detail', navSection: 'catalog', catalogDetail: 'print', requiresSession: true },
   },
   {
     path: '/catalog/mtg/rules-support',
@@ -41,15 +41,15 @@ export const catalogRoutes: RouteRecordRaw[] = [
     path: '/catalog/mtg/rules-support/:format',
     name: 'rules-support-format',
     component: () => import('./rules-support/RulesSupportFormatView.vue'),
-    meta: { title: 'Rules Support', requiresSession: true },
+    meta: { title: 'Rules Support', navSection: 'rules-support', requiresSession: true },
   },
 ]
 
-/** This feature's routes and primary-navigation entries, collected by `src/app/features.ts`. */
+/** This feature's routes and navigation entries, collected by `src/app/features.ts`. */
 export const feature: FeatureManifest = {
   routes: catalogRoutes,
   nav: [
-    { label: 'Catalog', to: { name: 'catalog' }, visibility: 'signedIn', order: 20 },
-    { label: 'Rules Support', to: { name: 'rules-support' }, visibility: 'signedIn', order: 22 },
+    { label: 'Catalog', to: { name: 'catalog' }, visibility: 'signedIn', placement: 'primary', order: 30 },
+    { label: 'Rules Support', to: { name: 'rules-support' }, visibility: 'signedIn', placement: 'menu', order: 20 },
   ],
 }

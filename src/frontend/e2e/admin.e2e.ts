@@ -1,11 +1,15 @@
 import type { Page, Request } from '@playwright/test'
 
 import {
+  closeAccountMenu,
   expect,
   expectAxeClean,
   expectNoClientSecrets,
+  expectSignedIn,
+  expectSignedOut,
   expectStayingNotice,
   noticeStack,
+  openAccountMenu,
   realProblem,
   server,
   test,
@@ -28,12 +32,16 @@ function accounts(path: string): string {
   return new URL(path, server('accounts')).href
 }
 
-function primaryNavigation(page: Page) {
-  return page.getByRole('navigation', { name: 'Primary Navigation' })
-}
-
-function adminLink(page: Page) {
-  return primaryNavigation(page).getByRole('link', { name: 'Admin', exact: true })
+/**
+ * Whether the open account menu holds an Admin link. A closed menu renders no item, so the check
+ * opens it and sees Settings there before it reads Admin; it closes the menu again so the panel
+ * covers nothing the test presses next.
+ */
+async function expectAdminLink(page: Page, shown: boolean): Promise<void> {
+  const menu = await openAccountMenu(page)
+  await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
+  await expect(menu.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(shown ? 1 : 0)
+  await closeAccountMenu(page)
 }
 
 /** The job id an enqueue outcome names. */
@@ -60,7 +68,7 @@ test.describe('operator console, administrator', () => {
   }) =>
     withLock(adminJobsLock, async () => {
       await page.goto(accounts('/'))
-      await adminLink(page).click()
+      await (await openAccountMenu(page)).getByRole('link', { name: 'Admin', exact: true }).click()
       await expect(page).toHaveURL(accounts('/admin'))
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Operator Console')
       await expect(page.getByRole('heading', { level: 2, name: 'Cross-Domain Summaries' })).toBeVisible()
@@ -149,7 +157,7 @@ test.describe('operator console, administrator', () => {
     let withdrawn = false
     await page.goto(accounts('/admin'))
     await expect(page.getByRole('heading', { level: 2, name: 'Cross-Domain Summaries' })).toBeVisible()
-    await expect(adminLink(page)).toBeVisible()
+    await expectAdminLink(page, true)
 
     await page.route(
       (url) => url.pathname === consolePath,
@@ -174,8 +182,8 @@ test.describe('operator console, administrator', () => {
 
     await expect(page).toHaveURL(accounts('/'))
     await expect(page.getByTestId('app-announcer')).toHaveText(deniedMessage)
-    await expect(adminLink(page)).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+    await expectSignedIn(page)
+    await expectAdminLink(page, false)
     await expectStayingNotice(page, deniedMessage)
   })
 })
@@ -190,7 +198,7 @@ test.describe('operator console, member', () => {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Build from the cards you own.')
       await expect(page.getByTestId('app-announcer')).toHaveText(deniedMessage)
       await expect(noticeStack(page)).toContainText(deniedMessage)
-      await expect(adminLink(page)).toHaveCount(0)
+      await expectAdminLink(page, false)
     }
   })
 })
@@ -202,6 +210,8 @@ test.describe('operator console, anonymous', { tag: '@not_ready' }, () => {
     const query = new URL(page.url()).searchParams
     expect(query.get('returnUrl')).toBe('/admin/jobs/42')
     expect(query.get('reason')).toBe('sign-in-required')
-    await expect(adminLink(page)).toHaveCount(0)
+    // A signed-out visitor has no account menu to open.
+    await expectSignedOut(page)
+    await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0)
   })
 })

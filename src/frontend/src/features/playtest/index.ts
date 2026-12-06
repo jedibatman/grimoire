@@ -14,11 +14,11 @@ export const playtestRoutes: RouteRecordRaw[] = [
     path: '/decks/:id/playtest',
     name: 'playtest',
     component: () => import('./PlaytestView.vue'),
-    meta: { title: 'Playtest', requiresSession: true },
+    meta: { title: 'Playtest', navSection: 'decks', requiresSession: true },
   },
 ]
 
-/** This feature's route, with no primary-navigation entry, collected by `src/app/features.ts`. */
+/** This feature's route, with no navigation entry of its own (it sits under Decks), collected by `src/app/features.ts`. */
 export const feature: FeatureManifest = {
   routes: playtestRoutes,
   nav: [],

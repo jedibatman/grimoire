@@ -9,6 +9,7 @@ import {
   expectNoHorizontalOverflow,
   expectNoTokenInUrl,
   expectSessionCookies,
+  expectSignedIn,
   expectStorageAllowlist,
   noticeStack,
   server,
@@ -124,7 +125,7 @@ test.describe('external approval journey', () => {
     await expect(region.getByRole('button', { name: `Unlink ${label}`, exact: true })).toBeVisible()
     // One identity per provider: the linked provider is no longer offered.
     await expect(region.getByRole('button', { name: `Link ${label}`, exact: true })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+    await expectSignedIn(page)
     await expectSessionCookies(page.context(), providers(), 'signed-in')
     await expectNoClientSecrets(page, 'signed-in')
     await expectTokenGone(page, token)

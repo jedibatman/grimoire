@@ -274,23 +274,22 @@ main {
   background: var(--bg);
 }
 
-.site-header nav {
+/* The primary links. The account menu is the header's other nav and styles itself. */
+.primary-nav {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm) var(--space-xl);
+  margin-inline-end: auto;
 }
 
-.site-header nav a {
+.primary-nav a {
   padding: var(--space-md) 0;
   text-decoration: none;
 }
 
-.site-header nav a[aria-current="page"] {
+/* A link's own page (`page`) and a page of its section (`true`) carry the same mark. */
+.primary-nav a[aria-current] {
   border-bottom: 2px solid var(--accent);
-}
-
-.site-header nav {
-  margin-inline-end: auto;
 }
 
 .site-account {
@@ -298,15 +297,6 @@ main {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm) var(--space-xl);
-}
-
-.site-account-link {
-  padding: var(--space-md) 0;
-  text-decoration: none;
-}
-
-.site-account-link[aria-current="page"] {
-  border-bottom: 2px solid var(--accent);
 }
 
 .brand {

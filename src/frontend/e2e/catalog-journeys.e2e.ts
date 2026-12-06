@@ -80,7 +80,11 @@ async function focusStop(page: Page): Promise<FocusStop | null> {
   }
 }
 
-/** Tabs (or Shift+Tabs) until focus leaves the page or comes back to the first stop. */
+/**
+ * Tabs (or Shift+Tabs) until focus leaves the page or comes back to the first stop. When focus
+ * reaches the closed Account button, Enter opens the account menu, so the traversal also visits
+ * its items; focus leaving the menu closes it again.
+ */
 async function traverse(page: Page, key: 'Tab' | 'Shift+Tab', limit = 120): Promise<{ stops: FocusStop[]; leftDocument: boolean }> {
   const stops: FocusStop[] = []
   for (let presses = 0; presses < limit; presses += 1) {
@@ -90,6 +94,10 @@ async function traverse(page: Page, key: 'Tab' | 'Shift+Tab', limit = 120): Prom
       return { stops, leftDocument: true }
     }
     stops.push(stop)
+    if (stop.name === 'button:Account' && (await page.locator(':focus').getAttribute('aria-expanded')) === 'false') {
+      await page.keyboard.press('Enter')
+      await expect(page.locator(':focus')).toHaveAttribute('aria-expanded', 'true')
+    }
   }
   return { stops, leftDocument: false }
 }
@@ -125,12 +133,17 @@ test.describe('catalog journeys', () => {
       expect(stop.underHeader, `${stop.name} focused under the sticky header`).toBe(false)
     }
 
-    // Logical order: skip link, header, theme, account, search, filters, results, pagination.
+    // Logical order: skip link, brand, primary links, the account menu and its items, search,
+    // filters, results, pagination.
     const names = stops.map((stop) => stop.name)
     const order = [
       'a:Skip To Main Content',
       'a:Grimoire',
+      'a:Collection',
+      'a:Decks',
       'a:Catalog',
+      'button:Account',
+      'a:Glossary',
       'a:API Docs',
       'button:Sign Out',
       'input:input#catalog-search',
@@ -155,16 +168,26 @@ test.describe('catalog journeys', () => {
   })
 
   test('where the sticky header wraps, a control focused from under it scrolls clear of it', async ({ page }) => {
-    // Between the phone layout (where the header scrolls away) and the desktop one, the header
-    // wraps onto more lines, so its height is only known at run time.
+    // The header's height is only known at run time: it wraps onto more lines when its content
+    // does not fit one row. A member's header (brand, three primary links, Account) fits one row
+    // at every width above the phone layout, measured from 545 to 700 pixels, so no viewport width
+    // makes it wrap. The test forces the wrap instead, by narrowing the header's own content box
+    // with inline padding; nothing in the header is hidden or restyled.
     await page.setViewportSize({ width: 640, height: 600 })
     await page.goto(listUrl())
     await expect(catalogStatus(page)).toHaveText(/^Showing \d+ cards on page 1\.$/u)
     const header = page.locator('.site-header')
+    await header.evaluate((element) => {
+      ;(element as HTMLElement).style.paddingInline = '8rem'
+    })
     await expect(header).toHaveCSS('position', 'sticky')
     const headerHeight = await header.evaluate((element) => element.getBoundingClientRect().height)
     // Taller than the fixed 5rem + 1rem allowance a stylesheet alone would give it.
     expect(headerHeight).toBeGreaterThan(96)
+    // The shell has measured the wrapped header into the property the scroll padding reads.
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--header-block-size')))
+      .toBe(`${String(Math.ceil(headerHeight))}px`)
 
     const results = page.getByRole('region', { name: 'Catalog results' })
     const cards = results.getByRole('listitem')

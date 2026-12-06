@@ -15,6 +15,7 @@ import { reportPrincipalChanged } from '@/shared/session'
 import AppShell from './AppShell.vue'
 import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
+import { findSignedIn, openAccountMenu, pressSignOut } from './shellTesting'
 
 const userA = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
 const userB = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
@@ -331,7 +332,7 @@ describe('magic-link confirmation', () => {
     expect(JSON.parse(calls.find((call) => call.method === 'POST')?.body ?? '')).toEqual({ token: 'tok_abc', remember: true })
     expect(sessionCalls()).toBeGreaterThan(before)
     expect(queryClient.getQueryData(['left', 'over'])).toBeUndefined()
-    expect(screen.getByRole('button', { name: 'Sign Out' })).toBeTruthy()
+    expect(await findSignedIn()).toBeTruthy()
   })
 
   it('shows "You are signed in." on the page an in-app return lands on, raised after the sign-in cleared the notices', async () => {
@@ -454,7 +455,7 @@ describe('magic-link confirmation', () => {
     serveUnsafe('post', '/app-api/account/magic-links/consume', () => HttpResponse.json({ userId: userA, next: '/' }))
     holdLinkToken('magic-link', 'tok_abc')
     await renderApp('/users/log-in/confirm')
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Sign Out' })).toBeTruthy())
+    await findSignedIn()
 
     expect(screen.queryByRole('button', { name: 'Keep me signed in on this device' })).toBeNull()
     await fireEvent.click(screen.getByRole('button', { name: 'Sign In' }))
@@ -475,7 +476,7 @@ describe('sign-out', () => {
     await screen.findByRole('heading', { level: 1, name: 'MTG Catalog' })
     await waitFor(() => expect(queryClient.getQueryCache().findAll({ queryKey: ['catalog'] }).length).toBeGreaterThan(0))
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }))
+    await pressSignOut()
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Sign In Or Create Your Account' })).toBeTruthy()
     expect(url().pathname).toBe('/users/log-in')
@@ -487,7 +488,7 @@ describe('sign-out', () => {
     // progress message "Signing out…" was spoken only.
     await expectNotice('You are signed out.', 'success', 'timed')
     expect(noticeTexts()).toEqual(['You are signed out.'])
-    expect(screen.queryByRole('button', { name: 'Sign Out' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Account' })).toBeNull()
   })
 
   it('moves focus to the heading when signing out from reauthentication on the same route', async () => {
@@ -498,7 +499,7 @@ describe('sign-out', () => {
     })
     await renderApp('/users/log-in?reason=reauthentication-required')
     await screen.findByRole('heading', { level: 1, name: 'Confirm It Is You' })
-    const signOut = screen.getByRole('button', { name: 'Sign Out' })
+    const signOut = within(await openAccountMenu()).getByRole('button', { name: 'Sign Out' })
     signOut.focus()
 
     await fireEvent.click(signOut)
@@ -514,7 +515,7 @@ describe('sign-out', () => {
     await renderApp('/catalog/mtg/cards')
     await screen.findByRole('heading', { level: 1, name: 'MTG Catalog' })
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }))
+    await pressSignOut()
 
     await waitFor(() => expect(announcer().textContent?.trim()).toBe('Sign-out did not complete. Try again.'))
     await expectNotice('Sign-out did not complete. Try again.', 'failure', 'stays')
@@ -603,7 +604,7 @@ describe('session changes from elsewhere', () => {
   it("says the browser is no longer signed in on a page that needs no session, and keeps saying it", async () => {
     session = { user: userA, email: 'a@example.test' }
     await renderApp('/')
-    await screen.findByRole('button', { name: 'Sign Out' })
+    await findSignedIn()
 
     session = null
     window.dispatchEvent(new Event('focus'))
@@ -663,7 +664,7 @@ describe('session changes from elsewhere', () => {
     // The inline session notice is the visible message: no action notice beside it.
     expect(noticeTexts()).toEqual([])
     expect(heading.isConnected).toBe(true)
-    expect(screen.getByRole('button', { name: 'Sign Out' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Account' })).toBeTruthy()
     expect(url().pathname).toBe('/catalog/mtg/cards')
 
     session = { user: userA, email: 'a@example.test' }
@@ -679,7 +680,7 @@ describe('session changes from elsewhere', () => {
   it('refetches on pageshow from the back-forward cache only', async () => {
     session = { user: userA, email: 'a@example.test' }
     await renderApp('/')
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Sign Out' })).toBeTruthy())
+    await findSignedIn()
     const before = sessionCalls()
 
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }))
@@ -687,7 +688,7 @@ describe('session changes from elsewhere', () => {
 
     session = null
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Sign Out' })).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Account' })).toBeNull())
     expect(sessionCalls()).toBe(before + 1)
   })
 

@@ -759,7 +759,67 @@ export async function signIn(
     .getByRole('button', { name: remember ? 'Keep me signed in on this device' : 'Sign in only this time' })
     .click()
   await expect(page).not.toHaveURL(/\/users\/log-in\/confirm/u)
-  await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+  await expectSignedIn(page)
+}
+
+/** The primary links: one navigation landmark, rendered only for a signed-in user. */
+export function primaryNavigation(page: Page): Locator {
+  return page.getByRole('navigation', { name: 'Primary Navigation' })
+}
+
+/** The navigation named Account: the Account button and, while it is open, its panel. */
+export function accountMenu(page: Page): Locator {
+  return page.getByRole('navigation', { name: 'Account' })
+}
+
+function accountButton(page: Page): Locator {
+  return accountMenu(page).getByRole('button', { name: 'Account', exact: true })
+}
+
+/**
+ * Presses Account if the menu is closed, and returns the Account navigation. A closed menu renders
+ * no item, so a test opens it before it asserts that an item is absent.
+ */
+export async function openAccountMenu(page: Page): Promise<Locator> {
+  const button = accountButton(page)
+  if ((await button.getAttribute('aria-expanded')) !== 'true') {
+    await button.click()
+  }
+  await expect(button).toHaveAttribute('aria-expanded', 'true')
+  return accountMenu(page)
+}
+
+/** Presses Account if the menu is open, so its panel covers no control the test presses next. */
+export async function closeAccountMenu(page: Page): Promise<void> {
+  const button = accountButton(page)
+  if ((await button.getAttribute('aria-expanded')) === 'true') {
+    await button.click()
+  }
+  await expect(button).toHaveAttribute('aria-expanded', 'false')
+}
+
+/** The Account button renders only from an authenticated session status. */
+export async function expectSignedIn(page: Page): Promise<void> {
+  await expect(accountButton(page)).toBeVisible()
+}
+
+/** No Account button, and a visible Sign In link except on the sign-in route, where the header shows none. */
+export async function expectSignedOut(page: Page): Promise<void> {
+  await expect(page.getByRole('button', { name: 'Account', exact: true })).toHaveCount(0)
+  // Sign-out from a page that needs a session moves to the sign-in route a moment later.
+  await expect(async () => {
+    if (new URL(page.url()).pathname !== '/users/log-in') {
+      await expect(page.locator('header.site-header').getByRole('link', { name: 'Sign In', exact: true })).toBeVisible({
+        timeout: 1_000,
+      })
+    }
+  }).toPass()
+}
+
+/** Opens the account menu and presses Sign Out. */
+export async function signOut(page: Page): Promise<void> {
+  const menu = await openAccountMenu(page)
+  await menu.getByRole('button', { name: 'Sign Out' }).click()
 }
 
 const lockPollMs = 100

@@ -2,8 +2,22 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
+import type { RouteRecordRaw } from 'vue-router'
 
-import { collectFeatures, featureNav, featureProblems, featureRoutes, sortNav } from './features'
+import { featureNavPlacements, featureNavVisibilities } from '@/shared/featureManifest'
+
+import {
+  collectFeatures,
+  featureProblems,
+  featureRoutes,
+  type MenuItem,
+  menuNav,
+  navSection,
+  placeNav,
+  primaryNav,
+  shellMenuLinks,
+  sortNav,
+} from './features'
 
 const sourceRoot = resolve(import.meta.dirname, '..')
 const frontendRoot = resolve(sourceRoot, '..')
@@ -40,7 +54,73 @@ describe('feature collection', () => {
   it('hands the router every route and the shell every navigation entry', () => {
     expect(featureRoutes.map((route) => route.name)).toContain('home')
     expect(featureRoutes.every((route) => route.name !== 'not-found')).toBe(true)
-    expect(featureNav.map((entry) => entry.order)).toEqual([...featureNav.map((entry) => entry.order)].sort((a, b) => a - b))
+  })
+
+  it('places Collection, Decks, Catalog, and Analytics as the primary links, in that order', () => {
+    expect(primaryNav.map((entry) => [entry.label, entry.to.name, entry.visibility, entry.order])).toEqual([
+      ['Collection', 'collection', 'signedIn', 10],
+      ['Decks', 'decks', 'signedIn', 20],
+      ['Catalog', 'catalog', 'signedIn', 30],
+      ['Analytics', 'analytics', 'analytics', 40],
+    ])
+    expect(primaryNav.every((entry) => entry.placement === 'primary')).toBe(true)
+  })
+
+  it('places Glossary, the rules support pages, API Docs, Admin, and Settings in the account menu, in that order', () => {
+    const described = menuNav.map((item: MenuItem) =>
+      item.kind === 'route'
+        ? [item.kind, item.entry.label, item.entry.to.name, item.entry.visibility, item.entry.order]
+        : [item.kind, item.link.label, item.link.href, item.link.visibility, item.link.order],
+    )
+    expect(described).toEqual([
+      ['route', 'Glossary', 'glossary', 'signedIn', 10],
+      ['route', 'Rules Support', 'rules-support', 'signedIn', 20],
+      ['href', 'API Docs', '/api/docs', 'signedIn', 30],
+      ['route', 'Admin', 'admin', 'administrator', 40],
+      ['route', 'Settings', 'settings', 'signedIn', 50],
+    ])
+    expect(shellMenuLinks).toEqual([{ label: 'API Docs', href: '/api/docs', visibility: 'signedIn', order: 30 }])
+    expect(menuNav.filter((item) => item.kind === 'href')).toHaveLength(1)
+  })
+
+  it('shows no entry to a signed-out visitor', () => {
+    const visibilities = [
+      ...primaryNav.map((entry) => entry.visibility),
+      ...menuNav.map((item) => (item.kind === 'route' ? item.entry.visibility : item.link.visibility)),
+    ] as string[]
+    expect(visibilities).not.toContain('always')
+    expect(featureNavVisibilities).toEqual(['signedIn', 'analytics', 'administrator'])
+    expect(featureNavPlacements).toEqual(['primary', 'menu'])
+    const typeSource = readFileSync(resolve(sourceRoot, 'shared/featureManifest.ts'), 'utf8')
+    expect(typeSource).not.toContain("'always'")
+  })
+
+  it('no longer places entries around a fixed API Docs order', () => {
+    const source = readFileSync(resolve(sourceRoot, 'app/features.ts'), 'utf8')
+    expect(source).not.toContain('apiDocsNavOrder')
+  })
+
+  it('puts a new feature\'s primary and menu entries in their own lists', () => {
+    const placed = placeNav(
+      collectFeatures({
+        '../features/imports/index.ts': {
+          feature: {
+            routes: [],
+            nav: [
+              { label: 'Imports', to: { name: 'imports' }, visibility: 'signedIn', placement: 'primary', order: 15 },
+              { label: 'Import History', to: { name: 'import-history' }, visibility: 'signedIn', placement: 'menu', order: 30 },
+            ],
+          },
+        },
+      }),
+      [{ label: 'API Docs', href: '/api/docs', visibility: 'signedIn', order: 30 }],
+    )
+    expect(placed.primary.map((entry) => entry.label)).toEqual(['Imports'])
+    // A shell link sorts by its label against an entry's route name: "API Docs" before "import-history".
+    expect(placed.menu.map((item) => (item.kind === 'route' ? item.entry.label : item.link.label))).toEqual([
+      'API Docs',
+      'Import History',
+    ])
   })
 
   it('sorts features by directory name', () => {
@@ -52,7 +132,13 @@ describe('feature collection', () => {
   })
 
   it('renders navigation ties by route name', () => {
-    const entry = (name: string, order: number) => ({ label: name, to: { name }, visibility: 'always' as const, order })
+    const entry = (name: string, order: number) => ({
+      label: name,
+      to: { name },
+      visibility: 'signedIn' as const,
+      placement: 'primary' as const,
+      order,
+    })
     expect(sortNav([entry('zeta', 20), entry('beta', 20), entry('alpha', 30), entry('omega', 10)]).map((item) => item.to.name)).toEqual([
       'omega',
       'beta',
@@ -80,7 +166,7 @@ describe('feature collection', () => {
       featureProblems({
         '../features/one/index.ts': manifest(
           [{ path: '/one', name: 'one', component: loader }],
-          [{ label: 'Two', to: { name: 'two' }, visibility: 'signedIn', order: 10 }],
+          [{ label: 'Two', to: { name: 'two' }, visibility: 'signedIn', placement: 'menu', order: 10 }],
         ),
       }),
     ).toEqual(['one: navigation entry Two names no declared route (two)'])
@@ -92,17 +178,88 @@ describe('feature collection', () => {
       '../features/half/index.ts': { feature: { routes: [] } },
       '../features/nav/index.ts': manifest(
         [{ path: '/nav', name: 'nav', component: loader }],
-        [{ label: 'Nav', to: { name: 'nav' }, visibility: 'everyone', order: 10 }],
+        [{ label: 'Nav', to: { name: 'nav' }, visibility: 'everyone', placement: 'primary', order: 10 }],
+      ),
+      '../features/open/index.ts': manifest(
+        [{ path: '/open', name: 'open', component: loader }],
+        [{ label: 'Open', to: { name: 'open' }, visibility: 'always', placement: 'primary', order: 10 }],
       ),
     })
-    expect(problems).toHaveLength(3)
+    expect(problems).toHaveLength(4)
     expect(problems[0]).toBe('bare: index.ts exports no `feature` manifest with `routes` and `nav` arrays')
     expect(problems[1]).toBe('half: index.ts exports no `feature` manifest with `routes` and `nav` arrays')
     expect(problems[2]).toMatch(/^nav: a navigation entry is malformed/)
+    expect(problems[3]).toMatch(/^open: a navigation entry is malformed/)
+  })
+
+  it('refuses a navigation entry with a missing or unknown placement', () => {
+    const problems = featureProblems({
+      '../features/one/index.ts': manifest(
+        [
+          { path: '/one', name: 'one', component: loader },
+          { path: '/two', name: 'two', component: loader },
+        ],
+        [
+          { label: 'One', to: { name: 'one' }, visibility: 'signedIn', order: 10 },
+          { label: 'Two', to: { name: 'two' }, visibility: 'signedIn', placement: 'footer', order: 20 },
+        ],
+      ),
+    })
+    expect(problems).toHaveLength(2)
+    expect(problems[0]).toMatch(/^one: a navigation entry is malformed: .*"label":"One"/)
+    expect(problems[1]).toMatch(/^one: a navigation entry is malformed: .*"placement":"footer"/)
+  })
+
+  it('reads the section a route names', () => {
+    expect(navSection({ meta: { navSection: 'decks' } })).toBe('decks')
+    expect(navSection({ meta: {} })).toBeNull()
+    expect(navSection({ meta: { navSection: 7 } })).toBeNull()
+  })
+
+  it('names the sections of the child routes', () => {
+    const sections: Record<string, string[]> = {}
+    const visit = (routes: readonly RouteRecordRaw[]) => {
+      for (const route of routes) {
+        const section = navSection({ meta: { ...route.meta } })
+        if (section !== null) {
+          ;(sections[section] ??= []).push(String(route.name))
+        }
+        visit(route.children ?? [])
+      }
+    }
+    visit(featureRoutes)
+    for (const names of Object.values(sections)) {
+      names.sort()
+    }
+    expect(sections).toEqual({
+      collection: ['collection-card', 'collection-edit', 'collection-import', 'collection-new'],
+      decks: ['deck', 'deck-edit', 'deck-new', 'playtest'],
+      catalog: ['catalog-card', 'catalog-print'],
+      'rules-support': ['rules-support-format'],
+      glossary: ['glossary-mechanic'],
+      admin: ['admin-job'],
+      settings: ['email-change-confirm'],
+    })
+  })
+
+  it('refuses a section that names no navigation entry', () => {
+    expect(
+      featureProblems({
+        '../features/one/index.ts': manifest(
+          [
+            { path: '/one', name: 'one', component: loader },
+            { path: '/one/:id', name: 'one-item', component: loader, meta: { navSection: 'one' } },
+            { path: '/one/:id/edit', name: 'one-edit', component: loader, meta: { navSection: 'two' } },
+            { path: '/two', name: 'two', component: loader },
+          ],
+          [{ label: 'One', to: { name: 'one' }, visibility: 'signedIn', placement: 'primary', order: 10 }],
+        ),
+      }),
+    ).toEqual(['one: route one-edit names a section with no navigation entry (two)'])
   })
 
   it('refuses two navigation entries for one route', () => {
-    const entry = { label: 'One', to: { name: 'one' }, visibility: 'always', order: 10 }
+    const entry = { label: 'One', to: { name: 'one' }, visibility: 'signedIn', placement: 'primary', order: 10 }
     expect(
       featureProblems({
         '../features/one/index.ts': manifest([{ path: '/one', name: 'one', component: loader }], [entry]),

@@ -506,3 +506,52 @@ These are smaller product choices the plan makes. Each has a default the plan is
 | Plan | 1 (12/6/2026) | Independent plan reviewer | Four. (1) The bottom bar's styles as written fail the foundations check: a zero fallback, a bare measured property, and `env()` in governed padding. (2) "No second request while fresh" was false: the query client sets no `staleTime`, so a cached list always revalidates. (3) The account panel could be cut off on a short viewport, leaving Sign Out out of reach. (4) Six product choices were made without the owner: the three statistics, five decks, the email line, the phone header scrolling away, and two missing product events; and "no icon" was written as a requirement | (1) Padding reads the measured height with a token fallback under `.app-shell.has-primary-nav`; the safe-area inset moves to the bar's `min-height`; Decision 5 rewritten; the zero-fallback assumption removed; the spec says the links stay clear of the inset. (2) The requirement, scenario, Review Focus, and task 5.4 say the list opens from the cached answer with no loading state and revalidates; no `staleTime` is added; Home does not refetch on window focus. (3) The panel has a `max-height` and scrolls, with a scenario and a browser check at 640 by 360. (4) A Defaults For Owner To Confirm list holds the six; the phone header is planned sticky when signed in; "no icon" is a non-goal only. Minors taken: the Sign Out count is 33 in 14 files and `catalog-journeys.e2e.ts` joins the list; `focusout` closes the menu only for an element outside it; the bar is measured from a watched element, so sign-in after mount and sign-out are covered, and the notice stack follows it; bar links break long words; the phone focus order is a decision and an assertion; the two bar requirements no longer overlap; the playtest `useOwner` copy is folded in; the budget script's path; the collection read is measured against 3,000 seeded groups in the disposable stack; the Home deck heading is "Your Decks" under Open Question 1 (a). One finding was applied with a correction: `expectSignedOut` asserts the Sign In link except on the sign-in route, where the header shows none |
 | Plan | 2 (12/6/2026) | Independent plan reviewer | One. The 200% text-size scenario and its browser check could not pass, because `html` and `body` keep `min-width: 20rem` (640 pixels at that font size). | The scenario and task 3.5 assert the bar's own scroll width against its client width; the `min-width` rule is untouched. Minor: bottom scroll padding is "at least" the bar's height; task 2.7 covers the wrapped-header journey at 640 pixels and its second traversal; the window-blur browser step is dropped in favour of the 2.4 unit case; task 5.7 reuses the `scripts/perf/collection/` fixture; `has-primary-nav` moved to Group 2 Produces. Owner questions and defaults stay open. |
 | Plan | 3 (12/6/2026) | Independent plan reviewer | None. "No further material findings." | Minor: scaling the perf fixture needs the whole client directory copied and the counts changed in both `fixture.sql` and `workloads.json`; the assumption and task 5.7 say so. |
+
+## Build Record
+
+### Group 2: Manifest, Primary Links, And Account Menu (12/6/2026)
+
+**Checks**
+
+| Check | Result |
+| --- | --- |
+| `pnpm --filter @grimoire/frontend exec vitest run src/app src/shared src/features/admin` | 32 files, 1,370 tests passed |
+| `pnpm run frontend:check` | Passed: contract, lint, boundaries, typecheck, 68 test files with 2,074 tests, dev proxy, build, and budgets |
+| Initial JavaScript | 70,915 of 256,000 bytes gzip |
+| Browser suite, release mode, in its own disposable `grimoire-e2e-*` stack, both projects | 921 passed, 0 failed, 1 skipped (the PKCE journey of `e2e/api-docs.e2e.ts` at 390 pixels, which skips itself in that project) |
+| `pnpm check:naming`, `pnpm check:write-set` | Passed |
+
+**Absence Assertions This Group Changed**
+
+Each one now reads the open menu, or a page that has no menu to open.
+
+| File | Assertion | How It Reads Now |
+| --- | --- | --- |
+| `src/app/admin.test.ts` | A member sees no Admin link (in "shows the Admin link only to administrators", the focus recheck that finds a demoted user, and the 403 case) | `expectNoAdminLink` opens the menu, sees Settings in it, then finds no Admin |
+| `src/app/admin.test.ts` | An anonymous visitor sees no Admin link | No Account button, and no Admin link anywhere on the page |
+| `src/features/admin/adminAnalytics.test.ts` | Admin goes after a self-demotion | The open menu holds Settings and no Admin |
+| `src/app/glossary.test.ts`, `src/app/rulesSupport.test.ts` | An anonymous visitor sees no Glossary or Rules Support link | No navigation landmark, no Account button, and no such link anywhere on the page |
+| `src/app/home.test.ts` | An anonymous visitor's header | No Primary Navigation or Account landmark, no Account button, and the header's links are exactly the brand and Sign In |
+| `src/app/session.test.ts`, `src/app/home.test.ts` | Sign Out is gone after sign-out (three places) | The Account button is gone; it renders only from an authenticated session status |
+| `src/app/navigation.test.ts` (new) | A member's open menu has no Admin link | The open menu's links are exactly Glossary, Rules Support, API Docs, Settings |
+| `e2e/admin.e2e.ts`, `e2e/admin-analytics.e2e.ts` | No Admin link for a demoted administrator, a member, and a new account (four places) | `expectAdminLink(page, false)` opens the menu, sees Settings, finds no Admin, and closes the menu |
+| `e2e/admin.e2e.ts` | No Admin link for an anonymous visitor on the sign-in route | `expectSignedOut`, then no Admin link anywhere on the page |
+| `e2e/accessibility-matrix.e2e.ts` | The administrator denial row | Opens the menu, sees Settings, finds no Admin |
+| `e2e/playtest-journeys.e2e.ts`, `e2e/theme.e2e.ts` | Sign Out is gone after sign-out | `expectSignedOut` |
+| `e2e/shell.e2e.ts` | The anonymous home | `expectSignedOut`, and no navigation landmark of any name |
+
+Two absence assertions stay as they were, because Primary Navigation is never closed: the Analytics link in `e2e/analytics-dashboard.e2e.ts` and in `src/app/analytics.test.ts`.
+
+**Decisions Made While Building**
+
+- **`placeNav` is exported from `app/features.ts`** beside the planned exports. It takes collected features and shell links and returns both lists, so the collector test can place a made-up manifest; `primaryNav` and `menuNav` are its result for the real ones.
+- **The section problem reads** "`<feature>`: route `<name>` names a section with no navigation entry (`<section>`)" without the backticks, as the collector's other messages are written. A route with no name is named by its path.
+- **A menu item is marked on a page of its section** with `aria-current="true"`, as a primary link is (the Sections constraint says "a link"). On a glossary mechanic page the open menu marks Glossary.
+- **A route change that leaves focus nowhere focuses the Account button.** A path change moves focus to the page heading, as on every route. A followed item that changes only the query (Glossary pressed on `/glossary?q=…`) removes the focused link with the panel and the router moves nothing, so the menu focuses its button instead of leaving focus on the page body. An item pressed on its own exact address is no route change, and the menu stays open.
+- **The header's link rules moved from `.site-header nav` to a `.primary-nav` class**, because the header now holds two `nav` elements and the account menu styles its own links. The account `nav` takes `margin-inline-start: auto`, so it sits at the end of its row when the header wraps.
+- **The mark on the closed Account button is slight.** The button is `.button-secondary`, which already has a one-pixel accent border on every side, so the planned 2-pixel accent bottom border adds one pixel. It is built as planned; whether it reads as a mark is a question for the group's review.
+- **`closeAccountMenu(page)` joins the browser helpers.** A test that opens the menu only to read it closes it again, so the open panel does not sit over a control the test presses next.
+- **The wrapped-header journey forces the wrap.** A member's header is one row at every width from 545 to 700 pixels (brand 120, links 214, Account 106 pixels wide), so no width above 34rem wraps it. The test narrows the header's content box with inline padding at 640 by 600, as task 2.7 allows, and now also waits for the measured `--header-block-size`.
+- **The matrix's theme-ring check opens the menu.** The catalog focus walk asserted that a radio was among its stops, to cover the checked theme option's ring. Signed in, that option is in the closed menu and the catalog's own add-context radios would have satisfied the assertion, so the check now opens the menu and tabs to the checked option in every scheme.
+- **The account menu journeys set a 1440 by 900 viewport in both projects**, as task 2.8 words them. At 390 pixels this group leaves the header as it was (static, wrapping); the bar and the sticky phone header are group 3's.
+- **Task 2.3's test cases were written before the code but first run with it**, in one pass with 2.1 and 2.2, whose cases were seen failing.
