@@ -4,6 +4,7 @@ import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import type { ApiProblem } from '@/api'
 import AccountMenu from '@/app/AccountMenu.vue'
+import { setBottomBarBlockSize } from '@/app/bottomBar'
 import { menuNav, navSection, primaryNav } from '@/app/features'
 import NoticeStack from '@/app/NoticeStack.vue'
 import SessionUnavailable from '@/app/SessionUnavailable.vue'
@@ -179,6 +180,37 @@ onBeforeUnmount(() => {
   document.documentElement.style.removeProperty(headerBlockSize)
 })
 
+// On a phone the styles fix the primary links to the bottom of the viewport as a bar. Its height
+// follows the reader's font size, a label breaking onto a second line, and the safe-area inset,
+// so it is measured: the page's bottom padding and scroll padding, and the notice stack, read it
+// (bottomBar.ts). The navigation renders only once the session says a user is signed in, which is
+// after the shell mounts, so the element is watched instead of read on mount.
+const primaryNavigation = ref<HTMLElement | null>(null)
+let barObserver: ResizeObserver | undefined
+
+function releaseBar(): void {
+  barObserver?.disconnect()
+  barObserver = undefined
+  setBottomBarBlockSize(null)
+}
+
+watch(
+  primaryNavigation,
+  (element) => {
+    releaseBar()
+    if (element === null || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    barObserver = new ResizeObserver(() => {
+      const fixed = getComputedStyle(element).position === 'fixed'
+      setBottomBarBlockSize(fixed ? Math.ceil(element.getBoundingClientRect().height) : null)
+    })
+    barObserver.observe(element)
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(releaseBar)
+
 const signingOut = ref(false)
 
 async function onSignOut(): Promise<void> {
@@ -243,6 +275,7 @@ async function recheck(): Promise<void> {
       <!-- Rendered only while it holds a link: a signed-out visitor gets no navigation landmark. -->
       <nav
         v-if="visiblePrimary.length > 0"
+        ref="primaryNavigation"
         class="primary-nav"
         aria-label="Primary Navigation"
       >

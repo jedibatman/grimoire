@@ -8,6 +8,7 @@ import { createWebHistory, type RouterHistory } from 'vue-router'
 import { installTheme } from '@/shared/theme'
 
 import AppShell from './AppShell.vue'
+import { bottomBarBlockSize } from './bottomBar'
 import { createAppRouter } from './router'
 import { loadRouteViews } from './routeViews'
 import { findSignedIn, openAccountMenu, pressSignOut } from './shellTesting'
@@ -329,6 +330,145 @@ describe('sign out in the shell', () => {
     release()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Account' })).toBeNull())
     expect(deletes).toBe(1)
+  })
+})
+
+describe('bottom bar measurement', () => {
+  const property = '--bottom-bar-block-size'
+  // jsdom has no ResizeObserver and lays nothing out: stand in for both. The observer reports
+  // once when it starts observing, as a browser does, and again when a test calls `resizeAll`.
+  class ManualResizeObserver {
+    static live = new Set<ManualResizeObserver>()
+    private readonly callback: () => void
+    constructor(callback: () => void) {
+      this.callback = callback
+    }
+    observe(): void {
+      ManualResizeObserver.live.add(this)
+      this.callback()
+    }
+    disconnect(): void {
+      ManualResizeObserver.live.delete(this)
+    }
+    static resizeAll(): void {
+      for (const observer of ManualResizeObserver.live) {
+        observer.callback()
+      }
+    }
+  }
+  let navPosition = 'fixed'
+  let navHeight = 56.2
+
+  function measured(): string {
+    return document.documentElement.style.getPropertyValue(property)
+  }
+
+  beforeEach(() => {
+    navPosition = 'fixed'
+    navHeight = 56.2
+    ManualResizeObserver.live.clear()
+    vi.stubGlobal('ResizeObserver', ManualResizeObserver)
+    const computed = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const style = computed(element, pseudo)
+      if (!(element instanceof HTMLElement) || !element.matches('nav[aria-label="Primary Navigation"]')) {
+        return style
+      }
+      return new Proxy(style, {
+        get: (target, key) => (key === 'position' ? navPosition : (Reflect.get(target, key) as unknown)),
+      })
+    })
+    const rect = HTMLElement.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.matches('nav[aria-label="Primary Navigation"]') ? new DOMRect(0, 788, 390, navHeight) : rect.call(this)
+    })
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('sets the property once the navigation renders, for a user who signs in after the shell mounted', async () => {
+    who = 'anonymous'
+    await renderApp('/')
+    await within(screen.getByRole('main')).findByRole('link', { name: 'Access Your Account' })
+    expect(measured()).toBe('')
+    expect(bottomBarBlockSize.value).toBeNull()
+
+    who = 'member'
+    window.dispatchEvent(new Event('focus'))
+
+    await findSignedIn()
+    // The fixed bar's height in whole pixels, rounded up.
+    await waitFor(() => expect(measured()).toBe('57px'))
+    expect(bottomBarBlockSize.value).toBe(57)
+  })
+
+  it('follows the bar as its height changes', async () => {
+    await renderApp('/')
+    await findSignedIn()
+    await waitFor(() => expect(measured()).toBe('57px'))
+
+    navHeight = 80
+    ManualResizeObserver.resizeAll()
+
+    expect(measured()).toBe('80px')
+    expect(bottomBarBlockSize.value).toBe(80)
+  })
+
+  it('leaves the property off while the navigation is not fixed', async () => {
+    navPosition = 'static'
+    await renderApp('/')
+    await findSignedIn()
+    await waitFor(() => expect(ManualResizeObserver.live.size).toBe(2))
+    expect(measured()).toBe('')
+    expect(bottomBarBlockSize.value).toBeNull()
+
+    // The viewport narrows to a phone: the navigation becomes the fixed bar.
+    navPosition = 'fixed'
+    ManualResizeObserver.resizeAll()
+    expect(measured()).toBe('57px')
+
+    navPosition = 'static'
+    ManualResizeObserver.resizeAll()
+    expect(measured()).toBe('')
+    expect(bottomBarBlockSize.value).toBeNull()
+  })
+
+  it('removes the property on sign-out', async () => {
+    await renderApp('/')
+    await findSignedIn()
+    await waitFor(() => expect(measured()).toBe('57px'))
+
+    await pressSignOut()
+
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Primary Navigation' })).toBeNull())
+    await waitFor(() => expect(measured()).toBe(''))
+    expect(bottomBarBlockSize.value).toBeNull()
+    // Only the header's observer is left.
+    expect(ManualResizeObserver.live.size).toBe(1)
+  })
+
+  it('removes the property when the shell unmounts', async () => {
+    await renderApp('/')
+    await findSignedIn()
+    await waitFor(() => expect(measured()).toBe('57px'))
+
+    cleanup()
+
+    expect(measured()).toBe('')
+    expect(bottomBarBlockSize.value).toBeNull()
+    expect(ManualResizeObserver.live.size).toBe(0)
+  })
+
+  it('never sets the property for a shell that stays signed out', async () => {
+    who = 'anonymous'
+    await renderApp('/')
+    await within(screen.getByRole('main')).findByRole('link', { name: 'Access Your Account' })
+    ManualResizeObserver.resizeAll()
+
+    expect(measured()).toBe('')
+    expect(bottomBarBlockSize.value).toBeNull()
+    expect(ManualResizeObserver.live.size).toBe(1)
   })
 })
 
