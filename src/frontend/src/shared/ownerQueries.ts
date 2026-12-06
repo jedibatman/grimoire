@@ -5,8 +5,8 @@ import { listCollectionCards, listDecks, type ApiOutcome, type CollectionSortOrd
 import { currentSession } from './session'
 
 // The reads of the signed-in owner that more than one feature shows: the deck list and the
-// collection list. They live here so the home page and the two lists share one cache entry each.
-// The decks, collection, and playtest features re-export what they used to define.
+// collection list. They live here so the home page and the two lists share one cache entry each;
+// the decks, collection, and playtest features re-export them.
 
 /** The signed-in owner's id, or an empty key part while the session is unknown. */
 export function useOwner() {

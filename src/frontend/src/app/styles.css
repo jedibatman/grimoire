@@ -724,7 +724,8 @@ h3 {
    * The primary links become a bar fixed to the bottom of the viewport: the same nav, still inside
    * the header, so there is one Primary Navigation landmark at every width. The links sit at the
    * top of the bar, clear of the safe-area inset, which the bar's background fills; the bar has
-   * no padding of its own.
+   * no padding of its own. The inset is zero unless the page opts into `viewport-fit=cover`,
+   * which `index.html` does not do today.
    */
   .primary-nav {
     position: fixed;
@@ -798,8 +799,8 @@ h3 {
 
   /*
    * On a short viewport (a desktop window zoomed to 400% is 320 by 256 pixels) a sticky header and
-   * the bar together would leave half the screen, so the signed-in header scrolls away too, as a
-   * narrow header did before the bar. The bar stays.
+   * the bar together would leave half the screen, so the signed-in header scrolls away with the
+   * page. The bar stays.
    */
   @media (height <= 30rem) {
     .app-shell.has-primary-nav .site-header {

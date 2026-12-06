@@ -3,7 +3,8 @@ import { readonly, ref, type Ref } from 'vue'
 /**
  * The height of the phone navigation bar. On a phone the shell fixes the primary links to the
  * bottom of the viewport; the bar's height depends on the reader's font size, on a label breaking
- * onto a second line, and on the safe-area inset, so the shell measures it. The styles read the
+ * onto a second line, and on the safe-area inset (zero unless the page opts into
+ * `viewport-fit=cover`, which `index.html` does not), so the shell measures it. The styles read the
  * custom property for the page's bottom padding and scroll padding, and the notice stack reads
  * both to sit above the bar.
  */

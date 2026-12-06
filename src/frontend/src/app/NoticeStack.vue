@@ -439,8 +439,9 @@ async function onUndo(notice: ShownNotice): Promise<void> {
 
 /*
  * On a phone a signed-in shell fixes its primary links to the bottom of the viewport, and the
- * stack sits on that bar. The bar's measured height already holds the safe-area inset; its
- * minimum height stands in until the shell has measured it.
+ * stack sits on that bar. The bar's measured height already holds the safe-area inset, which is
+ * zero unless the page opts into `viewport-fit=cover` (`index.html` does not); its minimum height
+ * stands in until the shell has measured it.
  */
 @media (width <= 34rem) {
   .app-shell.has-primary-nav .notice-stack {

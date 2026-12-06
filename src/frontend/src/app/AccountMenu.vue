@@ -219,8 +219,10 @@ watch(
 }
 
 /*
- * The current mark, for a page that is in the menu: a thicker accent bottom border than the
- * button's own hairline, and stronger text. Hovered, the button keeps its hover text colour.
+ * The current mark, for a page that is in the menu: stronger text, and a bottom border thicker
+ * than the two-pixel line the links carry, on purpose. The button already has a hairline border
+ * on every side, so a line of the links' width would hardly read as a mark. Hovered, the button
+ * keeps its hover text colour.
  */
 .account-button[data-current="true"] {
   border-bottom-width: var(--space-xxs);
