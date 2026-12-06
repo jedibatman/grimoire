@@ -15,6 +15,7 @@ import {
 } from '@/api'
 
 import { announce } from './announcer'
+import { clearNotices, notify, type NoticeOptions } from './notices'
 import { followNext, signInRedirect } from './returnNavigation'
 import { hasUnsavedWork } from './unsavedWork'
 
@@ -91,17 +92,30 @@ function dropsUnsavedWork(cause: ChangeCause): boolean {
   return cause === 'principal-changed' || hasUnsavedWork()
 }
 
-function changeMessage(unsaved: boolean, previous: string | null, session: AccountSession): string {
+/**
+ * The notice for a user change. Losing work is a failure. A change the reader did not ask for
+ * stays until dismissed, because it explains why the page changed; a sign-in is a plain success.
+ */
+function changeNotice(unsaved: boolean, previous: string | null, session: AccountSession): NoticeOptions {
   if (!session.authenticated) {
     // The client cannot tell a sign-out elsewhere from an expired session, so it says neither.
-    return unsaved ? "You're no longer signed in, so nothing was saved." : "You're no longer signed in."
+    return unsaved
+      ? { tone: 'failure', text: "You're no longer signed in, so nothing was saved." }
+      : { tone: 'success', text: "You're no longer signed in.", stays: true }
   }
   if (previous === null) {
-    return 'You are signed in. This page now shows your account.'
+    return { tone: 'success', text: 'You are signed in. This page now shows your account.' }
   }
   return unsaved
-    ? 'Your account changed in another tab, so nothing was saved. This page now shows the current account.'
-    : 'The signed-in account changed in another tab. This page now shows the current account.'
+    ? {
+        tone: 'failure',
+        text: 'Your account changed in another tab, so nothing was saved. This page now shows the current account.',
+      }
+    : {
+        tone: 'success',
+        text: 'The signed-in account changed in another tab. This page now shows the current account.',
+        stays: true,
+      }
 }
 
 const userStateListeners = new Set<() => void>()
@@ -158,6 +172,9 @@ function dropUserMemory(): void {
   for (const listener of [...userStateListeners]) {
     listener()
   }
+  // No notice, and no Undo, outlives the user it was for. A message about the change itself is
+  // raised after this.
+  clearNotices()
 }
 
 /** Nothing cached survives a user change, and the antiforgery token was bound to the old user. */
@@ -199,18 +216,18 @@ export function requiresAdministrator(route: Pick<RouteLocationNormalizedGeneric
 
 /**
  * Where the guard sends a signed-in non-administrator who opens an administrator route: home,
- * with the denial announced. The app announcer outlives the view, so the message survives the
- * redirect.
+ * with the denial raised as a notice. The notice stack sits outside the routed view, so the
+ * message survives the redirect.
  */
 export function administratorDeniedRedirect(): RouteLocationRaw {
-  void announce(administratorDeniedMessage)
+  notify({ tone: 'failure', text: administratorDeniedMessage })
   return { name: 'home', replace: true }
 }
 
 let leavingAdministratorRoute: Promise<void> | null = null
 
 /**
- * On an administrator route without administrator status: go home and announce the denial. Calls
+ * On an administrator route without administrator status: go home and raise the denial notice. Calls
  * that overlap (a status refetch and the `403` that caused it) share one redirect.
  */
 function leaveAdministratorRoute(controller: SessionController): Promise<void> {
@@ -219,7 +236,7 @@ function leaveAdministratorRoute(controller: SessionController): Promise<void> {
       return
     }
     await controller.router.replace({ name: 'home' })
-    void announce(administratorDeniedMessage)
+    notify({ tone: 'failure', text: administratorDeniedMessage })
   })().finally(() => {
     leavingAdministratorRoute = null
   })
@@ -237,18 +254,18 @@ export function requiresAnalytics(route: Pick<RouteLocationNormalizedGeneric, 'm
 
 /**
  * Where the guard sends a signed-in user without the analytics capability who opens an analytics
- * route: the collection, with the denial announced. No analytics request is made for them.
+ * route: the collection, with the denial raised as a notice. No analytics request is made for them.
  */
 export function analyticsDeniedRedirect(): RouteLocationRaw {
-  void announce(analyticsDeniedMessage)
+  notify({ tone: 'failure', text: analyticsDeniedMessage })
   return { name: 'collection', replace: true }
 }
 
 let leavingAnalyticsRoute: Promise<void> | null = null
 
 /**
- * On an analytics route without the analytics capability: go to the collection and announce the
- * denial. Calls that overlap (a status refetch and the `403` that caused it) share one redirect.
+ * On an analytics route without the analytics capability: go to the collection and raise the
+ * denial notice. Calls that overlap (a status refetch and the `403` that caused it) share one redirect.
  */
 function leaveAnalyticsRoute(controller: SessionController): Promise<void> {
   leavingAnalyticsRoute ??= (async () => {
@@ -256,7 +273,7 @@ function leaveAnalyticsRoute(controller: SessionController): Promise<void> {
       return
     }
     await controller.router.replace({ name: 'collection' })
-    void announce(analyticsDeniedMessage)
+    notify({ tone: 'failure', text: analyticsDeniedMessage })
   })().finally(() => {
     leavingAnalyticsRoute = null
   })
@@ -276,7 +293,7 @@ async function handleUserChange(
   const route = router.currentRoute.value
   if (session.authenticated && route.name === 'check-email') {
     // A link opened in another tab signed this browser in; leave the check-email state.
-    void announce('You are signed in.')
+    notify({ tone: 'success', text: 'You are signed in.' })
     await followNext(router, route.query['returnUrl'])
     return
   }
@@ -290,7 +307,7 @@ async function handleUserChange(
     // The new user has no analytics capability: leave the dashboard rather than remount it.
     await router.replace({ name: 'collection' })
   }
-  void announce(changeMessage(unsaved, previous, session))
+  notify(changeNotice(unsaved, previous, session))
   generation.value += 1
 }
 
@@ -453,13 +470,13 @@ async function checkPrincipal(): Promise<void> {
   // good status would also clear the inline check problem.
   dropUserState(current, outcome.ok ? outcome : undefined)
   if (!outcome.ok) {
-    void announce('Grimoire could not confirm your session, so nothing was saved. Check again to retry.')
+    notify({ tone: 'failure', text: 'Grimoire could not confirm your session, so nothing was saved. Check again to retry.' })
   } else if (!outcome.data.authenticated && current.router.currentRoute.value.meta['requiresSession'] === true) {
     // Anonymous on a session-only route with no detected change means no status had succeeded,
     // so the shell shows its unavailable state; the shell takes it to sign-in.
     return
   } else {
-    void announce('Your account changed in another tab, so nothing was saved. Check the page and try again.')
+    notify({ tone: 'failure', text: 'Your account changed in another tab, so nothing was saved. Check the page and try again.' })
   }
   generation.value += 1
 }
@@ -469,7 +486,7 @@ let administratorCheck: Promise<void> | null = null
 /**
  * A `403` from an admin call: the server no longer counts this user as an administrator. Refetch
  * session status, so the header drops its Admin link once the status says so, then leave the
- * administrator route for home with the denial announced, even when the recheck still reports
+ * administrator route for home with the denial raised as a notice, even when the recheck still reports
  * administrator status or fails, because the server refused. A changed or signed-out user is
  * left to the usual user-change handling. Overlapping `403`s share one check.
  */
@@ -485,7 +502,7 @@ let analyticsCheck: Promise<void> | null = null
 /**
  * A `403` from an analytics call: the server no longer grants this user the analytics capability.
  * Refetch session status, so views that read the flag update once the status says so, then leave
- * the analytics route for the collection with the denial announced, even when the recheck still
+ * the analytics route for the collection with the denial raised as a notice, even when the recheck still
  * reports the capability or fails, because the server refused. A changed or signed-out user is
  * left to the usual user-change handling. Overlapping `403`s share one check.
  */
@@ -523,11 +540,11 @@ export async function signOut(): Promise<boolean> {
   await runBeforeSignOut()
   const outcome = await signOutSession()
   if (!outcome.ok) {
-    void announce('Sign-out did not complete. Try again.')
+    notify({ tone: 'failure', text: 'Sign-out did not complete. Try again.' })
     return false
   }
   await resetSession()
-  void announce('You are signed out.')
+  notify({ tone: 'success', text: 'You are signed out.' })
   await current.router.replace({ name: 'log-in' })
   return true
 }

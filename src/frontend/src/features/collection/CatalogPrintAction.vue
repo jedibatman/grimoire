@@ -4,8 +4,8 @@ import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { createCollectionCard, type ApiProblem } from '@/api'
-import { announce } from '@/shared/announcer'
 import { normalize } from '@/shared/collectionUrlContext'
+import { notify } from '@/shared/notices'
 import { useUnsavedWork } from '@/shared/unsavedWork'
 
 import CollectionCardForm, { type SaveMode } from './CollectionCardForm.vue'
@@ -203,7 +203,16 @@ async function save(mode: SaveMode): Promise<void> {
       metadata: { ...savedGroup(outcome.data), saveMode: addAnother ? 'save_and_add_another' : 'save' },
     })
     await invalidate()
-    void announce('Card created successfully')
+    // Raised while the dialog is still open for a moment: the stack holds its timer until it closes.
+    notify({
+      tone: 'success',
+      text: 'Card created successfully.',
+      action: {
+        kind: 'link',
+        label: 'View In Collection',
+        to: { name: 'collection-card', params: { id: outcome.data.id } },
+      },
+    })
     if (addAnother) {
       await router.push({ name: 'catalog', query: packListQuery(route.query) })
     } else {

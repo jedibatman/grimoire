@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import { loadRouteViews } from '@/app/routeViews'
 import { announcement } from '@/shared/announcer'
+import { notices } from '@/shared/notices'
 import { hasUnsavedWork } from '@/shared/unsavedWork'
 
 import { atraxaDeckId, incompletePreview, populatedWorkspace, preview, previewRow } from './testing/fixtures'
@@ -28,6 +29,11 @@ afterEach(() => {
   server.resetHandlers()
 })
 afterAll(() => server.close())
+
+/** Waits for a notice with `text` and checks its tone. These tests mount no shell, so they read the store. */
+async function expectNotice(text: string, tone: 'success' | 'failure'): Promise<void> {
+  await waitFor(() => expect(notices.value.find((shown) => shown.text === text)).toMatchObject({ tone }))
+}
 
 function panel(): HTMLElement {
   return screen.getByRole('region', { name: 'Import A Deck List' })
@@ -65,12 +71,14 @@ describe('deck import panel', () => {
     const heading = await within(panel()).findByRole('heading', { level: 3, name: 'Pending Import Ready' })
     await waitFor(() => expect(document.activeElement).toBe(heading))
     expect(announcement.value).toBe('Preview ready: 1 entry added. Nothing has been saved.')
+    expect(notices.value).toEqual([])
     expect(within(panel()).getByRole('table', { name: 'Matched rows' })).toBeTruthy()
     expect(hasUnsavedWork()).toBe(true)
 
     await fireEvent.click(within(panel()).getByRole('button', { name: 'Save Changes' }))
     await waitFor(() => expect(notice()).toBe('Import saved: 1 entry added.'))
     expect(announcement.value).toBe('Import saved: 1 entry added.')
+    expect(notices.value).toEqual([])
     // Save Changes left with the preview; focus moves to the outcome, not the page body.
     await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('import-notice')))
     expect(writes()).toEqual([
@@ -107,6 +115,7 @@ describe('deck import panel', () => {
     expect(within(panel()).queryByRole('heading', { name: 'Pending Import Ready' })).toBeNull()
     expect(notice()).toBe('Import the selected save mode again.')
     await waitFor(() => expect(announcement.value).toBe('Import the selected save mode again.'))
+    expect(notices.value).toEqual([])
     expect(hasUnsavedWork()).toBe(false)
 
     await fireEvent.click(within(panel()).getByRole('button', { name: 'Preview Import' }))
@@ -133,6 +142,7 @@ describe('deck import panel', () => {
     expect(within(panel()).queryByRole('heading', { name: 'Pending Import Ready' })).toBeNull()
     await waitFor(() => expect(document.activeElement).toBe(within(panel()).getByLabelText('Deck list')))
     expect(announcement.value).toBe('Preview discarded. Nothing was saved.')
+    expect(notices.value).toEqual([])
   })
 
   it('previews an uploaded file, saves the text the server decoded, and discards on a new file', async () => {
@@ -191,6 +201,7 @@ describe('deck import panel', () => {
 
     await waitFor(() => expect(notice()).toBe('Import the selected save mode again.'))
     await waitFor(() => expect(announcement.value).toBe('Import the selected save mode again.'))
+    expect(notices.value).toEqual([])
     expect(within(panel()).queryByRole('heading', { name: 'Pending Import Ready' })).toBeNull()
     expect(within(panel()).queryByRole('button', { name: 'Save Changes' })).toBeNull()
     expect(hasUnsavedWork()).toBe(false)
@@ -208,6 +219,7 @@ describe('deck import panel', () => {
     // The answer has arrived once the button is no longer busy.
     await waitFor(() => expect(button.textContent).not.toContain('(building the preview)'))
     await waitFor(() => expect(announcement.value).toBe('The deck list changed during the preview. Preview it again.'))
+    await expectNotice('The deck list changed during the preview. Preview it again.', 'failure')
     expect(within(panel()).queryByRole('heading', { name: 'Pending Import Ready' })).toBeNull()
     expect(notice()).toBeNull()
     expect(writes().filter((call) => call.path.endsWith('/apply'))).toEqual([])
@@ -274,6 +286,7 @@ describe('deck import panel', () => {
     expect(within(panel()).getByText('No catalog card matches this name.')).toBeTruthy()
     expect(within(panel()).queryByRole('button', { name: 'Save Changes' })).toBeNull()
     expect(announcement.value).toBe('The import needs attention. Nothing has been saved.')
+    expect(notices.value).toEqual([])
   })
 
   it('drops a stale preview, says to import again, and refreshes the deck', async () => {
@@ -294,6 +307,7 @@ describe('deck import panel', () => {
     expect(within(panel()).queryByRole('heading', { name: 'Pending Import Ready' })).toBeNull()
     await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('import-notice')))
     await waitFor(() => expect(reads()).toBe(before + 1))
+    expect(notices.value).toEqual([])
     expect(screen.getByRole('heading', { level: 2, name: 'Cards' })).toBeTruthy()
   })
 
@@ -357,6 +371,7 @@ describe('deck import panel', () => {
     release()
 
     await waitFor(() => expect(announcement.value).toBe('The deck list changed during the preview. Preview it again.'))
+    await expectNotice('The deck list changed during the preview. Preview it again.', 'failure')
     expect(within(panel()).queryByRole('heading', { name: 'Import Needs Attention' })).toBeNull()
   })
 
@@ -373,6 +388,7 @@ describe('deck import panel', () => {
     release()
 
     await waitFor(() => expect(announcement.value).toBe('Preview ready: 1 entry added. Nothing has been saved.'))
+    expect(notices.value).toEqual([])
     expect(writes().filter((call) => call.path.endsWith('/apply'))).toEqual([])
   })
 
@@ -384,6 +400,8 @@ describe('deck import panel', () => {
     await fireEvent.click(within(panel()).getByRole('button', { name: 'Save Changes' }))
 
     await waitFor(() => expect(notice()).toBe('The import could not be saved. Try again.'))
+    // The panel shows this failure itself, so no notice repeats it.
+    expect(notices.value).toEqual([])
     expect(within(panel()).getByRole('heading', { name: 'Pending Import Ready' })).toBeTruthy()
   })
 

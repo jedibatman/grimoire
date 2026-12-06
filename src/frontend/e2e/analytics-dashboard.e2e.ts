@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { appAnnouncer } from './support/collection'
-import { expect, realProblem, server, test } from './support/fixtures'
+import { expect, expectStayingNotice, noticeStack, realProblem, server, test } from './support/fixtures'
 
 // Analytics dashboard journeys (design Decisions 14 and 18). The premium fixture users
 // (`analyticsFixture`) sign in once per project through their stored sessions and never change
@@ -111,6 +111,8 @@ test.describe('analytics, history fixture user (read only)', () => {
     await expect(page).toHaveURL(at('/cards'))
     await expect(appAnnouncer(page)).toHaveText(deniedMessage)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Collection')
+    // The notice outlives the redirect: it shows on the collection page and stays.
+    await expectStayingNotice(page, deniedMessage)
   })
 
   test('a 503 analytics-unavailable leaves for the collection with the load-failure message', async ({ page }) => {
@@ -123,6 +125,8 @@ test.describe('analytics, history fixture user (read only)', () => {
 
     await expect(page).toHaveURL(at('/cards'))
     await expect(appAnnouncer(page)).toHaveText(loadFailureMessage)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Collection')
+    await expectStayingNotice(page, loadFailureMessage)
   })
 
   test('an unexpected 500 leaves for the collection with the load-failure message', async ({ page }) => {
@@ -134,6 +138,7 @@ test.describe('analytics, history fixture user (read only)', () => {
 
     await expect(page).toHaveURL(at('/cards'))
     await expect(appAnnouncer(page)).toHaveText(loadFailureMessage)
+    await expect(noticeStack(page)).toContainText(loadFailureMessage)
   })
 })
 
@@ -204,6 +209,7 @@ test.describe('analytics, free member', () => {
     await page.goto(at('/analytics'))
     await expect(page).toHaveURL(at('/cards'))
     await expect(appAnnouncer(page)).toHaveText(deniedMessage)
+    await expect(noticeStack(page)).toContainText(deniedMessage)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Collection')
     expect(dashboardRequests).toEqual([])
   })

@@ -7,6 +7,7 @@ import { createWebHistory, type RouterHistory } from 'vue-router'
 
 import type { CatalogIndividualPrint, CollectionCardSummary, CollectionItemResponse } from '@/api'
 
+import { notices } from '@/shared/notices'
 import { hasUnsavedWork } from '@/shared/unsavedWork'
 
 import AppShell from './AppShell.vue'
@@ -189,6 +190,16 @@ function announcement() {
   return screen.getByTestId('app-announcer').textContent?.trim() ?? ''
 }
 
+function noticeTexts(): string[] {
+  return notices.value.map((notice) => notice.text)
+}
+
+/** The notice with this text, as the Notices region shows it. */
+async function shownNotice(text: string): Promise<HTMLElement> {
+  const shown = await within(await screen.findByRole('region', { name: 'Notices' })).findByText(text)
+  return shown.closest<HTMLElement>('[data-tone]') as HTMLElement
+}
+
 /** Serves the catalog detail reads for Lightning Bolt, with both prints on the page. */
 function serveBoltDetail() {
   server.use(
@@ -364,6 +375,12 @@ describe('collection delete', () => {
     // The fallback was the next row at confirm time.
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Pikachu' })))
     await waitFor(() => expect(announcement()).toBe('Deleted 1 copy of Lightning Bolt.'))
+    const deleted = await shownNotice('Deleted 1 copy of Lightning Bolt.')
+    expect(deleted.dataset['tone']).toBe('success')
+    expect(within(deleted).queryByRole('link')).toBeNull()
+    expect(notices.value).toMatchObject([{ tone: 'success', text: 'Deleted 1 copy of Lightning Bolt.', timed: true }])
+    // The notice took no focus: it is still on the fallback row.
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Pikachu' }))
     // The delete closed the dialog before the list refetched.
     const deleteIndex = calls.findIndex((call) => call.method === 'DELETE')
     expect(calls.slice(deleteIndex + 1).some((call) => call.method === 'GET' && call.path === cardsUrl)).toBe(true)
@@ -395,6 +412,8 @@ describe('collection delete', () => {
     ).toHaveProperty('textContent', 'Someone else changed this collection at the same moment. Try again.')
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Confirm Delete' }))
     expect(screen.getByRole('link', { name: 'Pikachu' })).toBeTruthy()
+    // The dialog shows its own failure: no notice beside it.
+    expect(noticeTexts()).toEqual([])
   })
 
   it('treats a group already deleted elsewhere as deleted', async () => {
@@ -405,6 +424,8 @@ describe('collection delete', () => {
     await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm Delete' }))
 
     await waitFor(() => expect(announcement()).toBe('Pikachu was already deleted.'))
+    expect((await shownNotice('Pikachu was already deleted.')).dataset['tone']).toBe('success')
+    expect(notices.value).toMatchObject([{ tone: 'success', text: 'Pikachu was already deleted.', timed: true }])
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
@@ -476,7 +497,17 @@ describe('collection forms', () => {
         },
       },
     ])
-    await waitFor(() => expect(announcement()).toBe('Card created successfully'))
+    await waitFor(() => expect(announcement()).toBe('Card created successfully. View Card is available in Notices.'))
+    // The visible text is the message alone; the link opens the group the create answered.
+    const created = await shownNotice('Card created successfully.')
+    expect(created.dataset['tone']).toBe('success')
+    expect(within(created).getByRole('link', { name: 'View Card' }).getAttribute('href')).toBe('/cards/71000000-0000-4000-8000-0000000000ff')
+    expect(within(created).queryByRole('link', { name: 'View In Collection' })).toBeNull()
+    expect(noticeTexts()).toEqual(['Card created successfully.'])
+
+    await fireEvent.click(within(created).getByRole('link', { name: 'View Card' }))
+    await waitFor(() => expect(currentUrl()).toBe('/cards/71000000-0000-4000-8000-0000000000ff'))
+    await waitFor(() => expect(noticeTexts()).toEqual([]))
   })
 
   it('lists field errors in a focused summary whose links focus each field', async () => {
@@ -532,7 +563,11 @@ describe('collection forms', () => {
         },
       },
     ])
-    await waitFor(() => expect(announcement()).toBe('Card updated successfully'))
+    await waitFor(() => expect(announcement()).toBe('Card updated successfully.'))
+    const updated = await shownNotice('Card updated successfully.')
+    expect(updated.dataset['tone']).toBe('success')
+    expect(within(updated).queryByRole('link')).toBeNull()
+    expect(noticeTexts()).toEqual(['Card updated successfully.'])
   })
 
   it('keeps quantity, condition, and notes on a print change, and the finish only when offered (OD-1)', async () => {
@@ -598,6 +633,8 @@ describe('collection forms', () => {
     )
     expect(await screen.findByText('Select the matching printing to continue editing that MTG collection entry.')).toBeTruthy()
     await waitFor(() => expect(announcement()).toBe('Select the matching print before editing that MTG entry.'))
+    // The banner on the catalog list says it: no notice beside it.
+    expect(noticeTexts()).toEqual([])
   })
 
   it('locks a print-less MTG group to the print chosen in the catalog, without a name field', async () => {
@@ -715,7 +752,16 @@ describe('collection controls in the catalog', () => {
     ])
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add this print' }))
-    await waitFor(() => expect(announcement()).toBe('Card created successfully'))
+    await waitFor(() =>
+      expect(announcement()).toBe('Card created successfully. View In Collection is available in Notices.'),
+    )
+    // Raised before the route change that closes the dialog, and still showing once it has closed.
+    expect(screen.queryByRole('dialog')).toBeNull()
+    const added = await shownNotice('Card created successfully.')
+    expect(added.dataset['tone']).toBe('success')
+    expect(within(added).getByRole('link', { name: 'View In Collection' }).getAttribute('href')).toBe('/cards/71000000-0000-4000-8000-0000000000ff')
+    expect(within(added).queryByRole('link', { name: 'View Card' })).toBeNull()
+    expect(noticeTexts()).toEqual(['Card created successfully.'])
   })
 
   it('closes the dialog on Escape by removing both keys, and drops keys that name no print here', async () => {
@@ -749,7 +795,11 @@ describe('collection controls in the catalog', () => {
 
     await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards?sets[]=LEA&acquisition_context=pack'))
     expect(writes()).toHaveLength(1)
-    await waitFor(() => expect(announcement()).toBe('Card created successfully'))
+    await waitFor(() =>
+      expect(announcement()).toBe('Card created successfully. View In Collection is available in Notices.'),
+    )
+    const added = await shownNotice('Card created successfully.')
+    expect(within(added).getByRole('link', { name: 'View In Collection' }).getAttribute('href')).toBe('/cards/71000000-0000-4000-8000-0000000000ff')
   })
 
   it('keeps every other catalog filter after save and add another, dropping only the search and the page', async () => {

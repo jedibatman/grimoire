@@ -8,6 +8,7 @@ import { createWebHistory, type RouterHistory } from 'vue-router'
 
 import { forgetAntiforgeryToken } from '@/api'
 import { announce } from '@/shared/announcer'
+import { notices } from '@/shared/notices'
 import { analyticsDeniedMessage, reportAnalyticsDenied } from '@/shared/session'
 
 import AppShell from './AppShell.vue'
@@ -111,6 +112,13 @@ function announcer() {
   return screen.getByTestId('app-announcer')
 }
 
+/** The notice with this text shows in the Notices region, with this tone, and leaves by itself or stays. */
+async function expectNotice(text: string, tone: 'success' | 'failure', leaves: 'timed' | 'stays'): Promise<void> {
+  await waitFor(() => expect(notices.value.find((notice) => notice.text === text)).toMatchObject({ tone, timed: leaves === 'timed' }))
+  const shown = await within(await screen.findByRole('region', { name: 'Notices' })).findByText(text)
+  expect(shown.closest('[data-tone]')?.getAttribute('data-tone')).toBe(tone)
+}
+
 async function standInReady() {
   await screen.findByRole('heading', { level: 1, name: 'Analytics Stand-In' })
 }
@@ -135,6 +143,7 @@ describe('analytics routing', () => {
     await standInReady()
     expect(currentUrl()).toBe('/analytics')
     expect(announcer().textContent).not.toBe(analyticsDeniedMessage)
+    expect(notices.value).toEqual([])
   })
 
   it('sends a signed-in user without the capability to the collection with the denial, and no analytics request', async () => {
@@ -142,6 +151,7 @@ describe('analytics routing', () => {
     await renderApp('/analytics')
 
     await waitFor(() => expect(announcer().textContent).toBe(analyticsDeniedMessage))
+    await expectNotice(analyticsDeniedMessage, 'failure', 'stays')
     expect(currentUrl()).toBe('/cards')
     expect(screen.queryByText('Analytics Stand-In')).toBeNull()
     expect(analyticsRequests).toEqual([])
@@ -167,6 +177,7 @@ describe('analytics routing', () => {
 
     await waitFor(() => expect(currentUrl()).toBe('/cards'))
     await waitFor(() => expect(announcer().textContent).toBe(analyticsDeniedMessage))
+    await expectNotice(analyticsDeniedMessage, 'failure', 'stays')
     expect(screen.queryByText('Analytics Stand-In')).toBeNull()
   })
 
@@ -182,6 +193,7 @@ describe('analytics routing', () => {
     await waitFor(() =>
       expect(announcer().textContent).toBe('The signed-in account changed in another tab. This page now shows the current account.'),
     )
+    await expectNotice('The signed-in account changed in another tab. This page now shows the current account.', 'success', 'stays')
     expect(screen.queryByText('Analytics Stand-In')).toBeNull()
   })
 
@@ -196,6 +208,7 @@ describe('analytics routing', () => {
     expect(sessionReads).toBeGreaterThan(readsBefore)
     await waitFor(() => expect(currentUrl()).toBe('/cards'))
     await waitFor(() => expect(announcer().textContent).toBe(analyticsDeniedMessage))
+    await expectNotice(analyticsDeniedMessage, 'failure', 'stays')
   })
 
   it('on a reported 403, leaves even when the recheck still reports the capability, because the server refused', async () => {
@@ -206,6 +219,7 @@ describe('analytics routing', () => {
 
     await waitFor(() => expect(currentUrl()).toBe('/cards'))
     await waitFor(() => expect(announcer().textContent).toBe(analyticsDeniedMessage))
+    await expectNotice(analyticsDeniedMessage, 'failure', 'stays')
   })
 
   it('a reported 403 off an analytics route leaves the page where it is', async () => {
@@ -216,5 +230,6 @@ describe('analytics routing', () => {
 
     expect(currentUrl()).toBe('/cards')
     expect(announcer().textContent).not.toBe(analyticsDeniedMessage)
+    expect(notices.value).toEqual([])
   })
 })

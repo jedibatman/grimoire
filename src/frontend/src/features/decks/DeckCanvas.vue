@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, useTemplateRef } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
 
-import { designateDeckCommander, removeDeckEntry, updateDeckEntry, type ApiProblem } from '@/api'
+import {
+  designateDeckCommander,
+  putDeckEntry,
+  removeDeckEntry,
+  updateDeckEntry,
+  type ApiOutcome,
+  type ApiProblem,
+  type DeckWorkspace,
+} from '@/api'
 import ManaSymbols from '@/shared/cards/ManaSymbols.vue'
 import { safeHttpsUrl } from '@/shared/cards/presentation'
 import SetBadge from '@/shared/cards/SetBadge.vue'
-import { announce } from '@/shared/announcer'
+import { dismissNoticesWithPrefix, notify } from '@/shared/notices'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
 import DeckCardMenu, { type CardMenuItem } from './DeckCardMenu.vue'
@@ -26,7 +34,7 @@ import {
   type DeckGroup,
   type DeckView,
 } from './presentation'
-import { useDeckWorkspace } from './queries'
+import { undoNoticeKey, useDeckWorkspace, type DeckSuccess } from './queries'
 
 const props = defineProps<{ view: DeckView; group: DeckGroup }>()
 const emit = defineEmits<{ 'update:view': [view: DeckView]; 'update:group': [group: DeckGroup] }>()
@@ -83,6 +91,111 @@ function firstMessage(problem: ApiProblem | null, fallback: string): string {
   return fallback
 }
 
+// Undo is offered only while this deck's canvas is on screen: its notice and any result leave with it.
+let unmounted = false
+onBeforeUnmount(() => {
+  unmounted = true
+  dismissNoticesWithPrefix(undoNoticeKey)
+})
+
+/** What an Undo says when it answers; `gone` only where the call names an entry that may have left. */
+interface UndoTexts {
+  done: string
+  conflict: string
+  failure: string
+  gone?: string
+}
+
+/** Raises an Undo's result in place of the Undo notice, unless the canvas has left. */
+function raiseUndoResult(tone: 'success' | 'failure', text: string): void {
+  if (!unmounted) {
+    notify({ tone, text, key: undoNoticeKey })
+  }
+}
+
+/**
+ * Sends an Undo and shows its answer under the Undo key, replacing the Undo notice. The answer
+ * does not go through `settle()`: its conflict text says "Try again", and an Undo cannot be
+ * retried; its validation messages name request fields the reader never filled in.
+ */
+async function runUndo(send: () => Promise<ApiOutcome<DeckWorkspace>>, texts: UndoTexts): Promise<void> {
+  if (busy.value) {
+    notify({ tone: 'failure', text: busyMessage })
+    return
+  }
+  busy.value = true
+  let outcome: ApiOutcome<DeckWorkspace>
+  try {
+    outcome = await send()
+  } finally {
+    busy.value = false
+  }
+  if (outcome.ok) {
+    context.store(outcome.data)
+    raiseUndoResult('success', texts.done)
+    return
+  }
+  if (unmounted) {
+    // The route has moved on: a refresh or a problem state now would land on another deck.
+    return
+  }
+  const problem = outcome.problem
+  if (problem.kind === 'not-found' || problem.kind === 'decks-unavailable') {
+    context.replace(problem)
+    return
+  }
+  if (problem.kind === 'deck-conflict') {
+    await context.refetch()
+    raiseUndoResult('failure', texts.conflict)
+    return
+  }
+  if (problem.kind === 'deck-item-not-found' && texts.gone !== undefined) {
+    await context.refetch()
+    raiseUndoResult('failure', texts.gone)
+    return
+  }
+  raiseUndoResult('failure', texts.failure)
+}
+
+/** A removal's success: with Undo when the catalog still has the card, since the add call refuses one it lacks. */
+function removalSuccess(card: CanvasCard): DeckSuccess {
+  const text = `Removed ${card.name} from the deck.`
+  if (card.entry.card === null || unmounted) {
+    return { text }
+  }
+  const { section, oracleCardId, catalogPrintId, quantity } = card.entry
+  const deckId = context.deckId.value
+  return {
+    text,
+    undo: () =>
+      runUndo(() => putDeckEntry(deckId, { section, oracleCardId, catalogPrintId, quantity }), {
+        done: `Restored ${card.name} to the deck.`,
+        conflict: `The deck changed, so ${card.name} was not restored. Add it again from Add Cards.`,
+        failure: `${card.name} could not be restored. Add it again from Add Cards.`,
+      }),
+  }
+}
+
+/** A copies change's success, with an Undo that sets the copies back to what they were before it. */
+function copiesSuccess(card: CanvasCard, quantity: number): DeckSuccess {
+  const deckId = context.deckId.value
+  const { id, quantity: previous } = card.entry
+  const text = `${card.name}: ${plural(quantity, 'copy', 'copies')}.`
+  if (unmounted) {
+    return { text }
+  }
+  return {
+    text,
+    undo: () =>
+      runUndo(() => updateDeckEntry(deckId, id, previous), {
+        done: `${card.name}: back to ${plural(previous, 'copy', 'copies')}.`,
+        conflict: `The deck changed, so ${card.name} was not changed back. Set its copies from the card's menu.`,
+        failure: `${card.name} could not be changed back. Set its copies from the card's menu.`,
+        gone: itemGoneMessage,
+      }),
+  }
+}
+
 async function changeQuantity(card: CanvasCard, quantity: number): Promise<void> {
   // A refresh after the change may remove the card, such as when it was already gone.
   recordFallback(card)
@@ -90,9 +203,9 @@ async function changeQuantity(card: CanvasCard, quantity: number): Promise<void>
   const outcome = await updateDeckEntry(context.deckId.value, card.entry.id, quantity)
   busy.value = false
   const failure = 'The card could not be changed. Try again.'
-  const problem = await context.settle(outcome, `${card.name}: ${plural(quantity, 'copy', 'copies')}.`, failure)
+  const problem = await context.settle(outcome, copiesSuccess(card, quantity), failure)
   if (problem) {
-    void announce(firstMessage(problem, failure))
+    notify({ tone: 'failure', text: firstMessage(problem, failure) })
   }
 }
 
@@ -107,7 +220,7 @@ async function setCommander(card: CanvasCard): Promise<void> {
   const failure = `${card.name} could not be set as commander. Try again.`
   const problem = await context.settle(outcome, `${card.name} is now a commander.`, failure)
   if (problem) {
-    void announce(firstMessage(problem, failure))
+    notify({ tone: 'failure', text: firstMessage(problem, failure) })
   }
 }
 
@@ -118,7 +231,7 @@ const removeMessage = ref<string | null>(null)
 
 function onSelect(card: CanvasCard, key: string, opener: HTMLElement | null): void {
   if (busy.value) {
-    void announce(busyMessage)
+    notify({ tone: 'failure', text: busyMessage })
     return
   }
   switch (key) {
@@ -154,7 +267,7 @@ async function confirmRemove(): Promise<void> {
     // Close first, so focus is back on the card's menu button inside the canvas; the refreshed
     // deck then removes that button and focus recovery moves on to the fallback.
     removeDialog.value?.close()
-    await context.settle(outcome, `Removed ${card.name} from the deck.`, itemGoneMessage)
+    await context.settle(outcome, removalSuccess(card), itemGoneMessage)
     return
   }
   if (outcome.problem.kind === 'not-found' || outcome.problem.kind === 'decks-unavailable') {
@@ -168,7 +281,7 @@ async function confirmRemove(): Promise<void> {
     removeDialog.value.focusConfirm()
   } else {
     // Cancel or Escape closed the dialog while the request was in flight.
-    void announce(removeMessage.value)
+    notify({ tone: 'failure', text: removeMessage.value })
   }
 }
 

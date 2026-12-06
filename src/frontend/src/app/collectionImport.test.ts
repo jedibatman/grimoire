@@ -7,6 +7,7 @@ import { createWebHistory, type RouterHistory } from 'vue-router'
 
 import type { CollectionImportPreview, CollectionImportRow } from '@/api'
 
+import { notices } from '@/shared/notices'
 import { hasUnsavedWork } from '@/shared/unsavedWork'
 
 import AppShell from './AppShell.vue'
@@ -170,6 +171,10 @@ function announcement() {
   return screen.getByTestId('app-announcer').textContent?.trim() ?? ''
 }
 
+function noticeTexts(): string[] {
+  return notices.value.map((shown) => shown.text)
+}
+
 function notice() {
   return screen.queryByTestId('import-notice')?.textContent?.trim() ?? null
 }
@@ -185,6 +190,8 @@ describe('collection import', () => {
     const heading = await screen.findByRole('heading', { level: 2, name: 'Import Preview Ready' })
     await waitFor(() => expect(document.activeElement).toBe(heading))
     expect(announcement()).toBe('Preview ready: 2 copies to add. Nothing has been saved.')
+    // The preview takes focus and says it: no action notice.
+    expect(noticeTexts()).toEqual([])
     expect(hasUnsavedWork()).toBe(true)
 
     const result = screen.getByTestId('import-preview')
@@ -216,6 +223,13 @@ describe('collection import', () => {
     await waitFor(() => expect(router.currentRoute.value.name).toBe('collection'))
     expect(applied).toEqual([{ sourceText, previewFingerprint: fingerprint }])
     expect(announcement()).toBe('Imported 2 copies into 1 group and skipped 1 row.')
+    // The list the save lands on shows the outcome as a success notice with no link.
+    const saved = await within(await screen.findByRole('region', { name: 'Notices' })).findByText(
+      'Imported 2 copies into 1 group and skipped 1 row.',
+    )
+    expect(saved.closest('[data-tone]')?.getAttribute('data-tone')).toBe('success')
+    expect(within(saved.closest<HTMLElement>('[data-tone]') as HTMLElement).queryByRole('link')).toBeNull()
+    expect(notices.value).toMatchObject([{ tone: 'success', timed: true }])
     expect(hasUnsavedWork()).toBe(false)
   })
 
@@ -241,6 +255,8 @@ describe('collection import', () => {
     expect(within(refused).queryByRole('button', { name: 'Save' })).toBeNull()
     await waitFor(() => expect(announcement()).toBe('The file was not imported. Nothing has been saved.'))
     expect(hasUnsavedWork()).toBe(false)
+    // The page shows this itself: no action notice.
+    expect(noticeTexts()).toEqual([])
   })
 
   it('shows an incomplete preview without Save', async () => {
@@ -263,6 +279,8 @@ describe('collection import', () => {
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
     expect(screen.getByRole('list', { name: 'Issues' }).textContent).toContain('File, Nothing to import: No row can be imported.')
     await waitFor(() => expect(announcement()).toBe('The import needs attention. Nothing has been saved.'))
+    // The page shows this itself: no action notice.
+    expect(noticeTexts()).toEqual([])
   })
 
   it('discards the preview when the file changes, or on request with focus on the file control', async () => {
@@ -280,6 +298,8 @@ describe('collection import', () => {
     expect(screen.queryByRole('heading', { name: 'Import Preview Ready' })).toBeNull()
     await waitFor(() => expect(document.activeElement).toBe(fileInput()))
     await waitFor(() => expect(announcement()).toBe('Preview discarded. Nothing was saved.'))
+    // The page shows this itself: no action notice.
+    expect(noticeTexts()).toEqual([])
   })
 
   it('pages the rows by 100 and announces each page', async () => {
@@ -305,6 +325,8 @@ describe('collection import', () => {
     await fireEvent.click(next)
     expect(screen.getByRole('table', { name: 'Rows. Showing rows 201 to 250 of 250.' })).toBeTruthy()
     expect(screen.getAllByRole('row')).toHaveLength(51)
+    // The page shows this itself: no action notice.
+    expect(noticeTexts()).toEqual([])
   })
 
   it('discards a stale preview and asks for the file again', async () => {
@@ -319,6 +341,8 @@ describe('collection import', () => {
     expect(screen.queryByTestId('import-preview')).toBeNull()
     expect(router.currentRoute.value.name).toBe('collection-import')
     expect(hasUnsavedWork()).toBe(false)
+    // The page shows this itself: no action notice.
+    expect(noticeTexts()).toEqual([])
   })
 
   it('shows the rebuilt preview of an incomplete apply', async () => {
@@ -338,6 +362,8 @@ describe('collection import', () => {
     const heading = await screen.findByRole('heading', { level: 2, name: 'Import Needs Attention' })
     await waitFor(() => expect(document.activeElement).toBe(heading))
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+    // The page shows this itself: no action notice.
+    expect(noticeTexts()).toEqual([])
   })
 
   it('keeps the preview on a conflict with the retry message', async () => {
@@ -350,6 +376,8 @@ describe('collection import', () => {
     await waitFor(() => expect(notice()).toBe('Someone else changed this collection at the same moment. Try again.'))
     expect(screen.getByRole('heading', { name: 'Import Preview Ready' })).toBeTruthy()
     expect(hasUnsavedWork()).toBe(true)
+    // The page shows this itself: no action notice.
+    expect(noticeTexts()).toEqual([])
   })
 
   it('marks the file control for an oversized body and focuses it', async () => {
@@ -361,6 +389,8 @@ describe('collection import', () => {
     expect(screen.getByText('The file is larger than 2 MiB. Export one binder at a time.')).toBeTruthy()
     expect(fileInput().getAttribute('aria-describedby')).toBe('collection-import-file-hint collection-import-file-error')
     await waitFor(() => expect(document.activeElement).toBe(fileInput()))
+    // The page shows this itself: no action notice.
+    expect(noticeTexts()).toEqual([])
   })
 
   it('replaces the view when the collection is unavailable, moves focus to the heading, and checks again', async () => {
@@ -441,5 +471,7 @@ describe('collection import', () => {
       expect(screen.getByText('The file could not be read just now. Check your connection, then choose it again.')).toBeTruthy(),
     )
     expect(fileInput().getAttribute('aria-invalid')).toBe('true')
+    // The page shows this itself: no action notice.
+    expect(noticeTexts()).toEqual([])
   })
 })

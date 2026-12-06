@@ -7,6 +7,7 @@ import { createWebHistory, type RouterHistory } from 'vue-router'
 
 import type { AdminConsole } from '@/api'
 import { forgetAntiforgeryToken } from '@/api'
+import { notices } from '@/shared/notices'
 
 import { adminConsole, cardData, jobSummary, pricingJob, pricingSection } from './adminFixtures'
 import AppShell from './AppShell.vue'
@@ -141,6 +142,13 @@ function announcer() {
   return screen.getByTestId('app-announcer')
 }
 
+/** The notice with this text shows in the Notices region, with this tone, and leaves by itself or stays. */
+async function expectNotice(text: string, tone: 'success' | 'failure', leaves: 'timed' | 'stays'): Promise<void> {
+  await waitFor(() => expect(notices.value.find((notice) => notice.text === text)).toMatchObject({ tone, timed: leaves === 'timed' }))
+  const shown = await within(await screen.findByRole('region', { name: 'Notices' })).findByText(text)
+  expect(shown.closest('[data-tone]')?.getAttribute('data-tone')).toBe(tone)
+}
+
 function primaryNavigation() {
   return screen.getByRole('navigation', { name: 'Primary Navigation' })
 }
@@ -194,6 +202,7 @@ describe('administrator routing', () => {
     await renderApp(path)
 
     await waitFor(() => expect(announcer().textContent).toBe(deniedMessage))
+    await expectNotice(deniedMessage, 'failure', 'stays')
     expect(currentUrl()).toBe('/')
     expect(screen.getByRole('heading', { level: 1 }).textContent?.trim()).toBe('Build from the cards you own.')
     expect(adminRequests).toEqual([])
@@ -223,6 +232,7 @@ describe('administrator routing', () => {
 
     await waitFor(() => expect(currentUrl()).toBe('/'))
     await waitFor(() => expect(announcer().textContent).toBe(deniedMessage))
+    await expectNotice(deniedMessage, 'failure', 'stays')
     expect(within(primaryNavigation()).queryByRole('link', { name: 'Admin' })).toBeNull()
     expect(consoleReads()).toBe(1)
   })
@@ -240,6 +250,7 @@ describe('administrator routing', () => {
     await waitFor(() =>
       expect(announcer().textContent).toBe('The signed-in account changed in another tab. This page now shows the current account.'),
     )
+    await expectNotice('The signed-in account changed in another tab. This page now shows the current account.', 'success', 'stays')
     expect(screen.queryByText('Cross-Domain Summaries')).toBeNull()
     expect(consoleReads()).toBe(1)
   })
@@ -424,6 +435,7 @@ describe('operator console', () => {
 
     await waitFor(() => expect(currentUrl()).toBe('/'))
     await waitFor(() => expect(announcer().textContent).toBe(deniedMessage))
+    await expectNotice(deniedMessage, 'failure', 'stays')
     expect(sessionReads).toBeGreaterThan(readsBefore)
     expect(within(primaryNavigation()).queryByRole('link', { name: 'Admin' })).toBeNull()
     expect(screen.queryByText(/Cross-Domain Summaries|Seed refresh/)).toBeNull()
@@ -560,6 +572,7 @@ describe('console actions', () => {
     await waitFor(() =>
       expect(announcer().textContent).toBe('Your account changed in another tab, so nothing was saved. Check the page and try again.'),
     )
+    await expectNotice('Your account changed in another tab, so nothing was saved. Check the page and try again.', 'failure', 'stays')
     expect(screen.getByTestId('admin-alert').textContent?.trim() ?? '').not.toMatch(/only available/)
   })
 
@@ -798,5 +811,6 @@ describe('job detail', () => {
 
     await waitFor(() => expect(currentUrl()).toBe('/'))
     await waitFor(() => expect(announcer().textContent).toBe(deniedMessage))
+    await expectNotice(deniedMessage, 'failure', 'stays')
   })
 })

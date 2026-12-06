@@ -24,6 +24,7 @@ import {
 import { createAppRouter } from '@/app/router'
 import { loadRouteViews, loadShellSlots } from '@/app/routeViews'
 import { announce } from '@/shared/announcer'
+import { notices } from '@/shared/notices'
 
 const eventsUrl = '/app-api/analytics/events'
 const cardsUrl = '/app-api/collection/cards'
@@ -142,6 +143,12 @@ function currentUrl(): string {
   return decodeURI(`${window.location.pathname}${window.location.search}`)
 }
 
+/** The notice with this text, as the Notices region shows it. */
+async function shownNotice(text: string): Promise<HTMLElement> {
+  const shown = await within(await screen.findByRole('region', { name: 'Notices' })).findByText(text)
+  return shown.closest<HTMLElement>('[data-tone]') as HTMLElement
+}
+
 function announcement(): string {
   return screen.getByTestId('app-announcer').textContent?.trim() ?? ''
 }
@@ -179,7 +186,10 @@ async function sortThenCreate() {
   await fireEvent.click(screen.getByRole('button', { name: 'Save Card' }))
   await waitFor(() => expect(router.currentRoute.value.name).toBe('collection'))
   await screen.findByRole('heading', { level: 2, name: 'Grouped Collection' })
-  await waitFor(() => expect(announcement()).toBe('Card created successfully'))
+  await waitFor(() => expect(announcement()).toBe('Card created successfully. View Card is available in Notices.'))
+  const link = within(await shownNotice('Card created successfully.')).getByRole('link', { name: 'View Card' })
+  expect(link.getAttribute('href')).toBe(`/cards/${createdId}`)
+  expect(notices.value.map((notice) => notice.text)).toEqual(['Card created successfully.'])
   return router
 }
 
@@ -283,6 +293,8 @@ describe('collection card events', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Save Card' }))
     await waitFor(() => expect(router.currentRoute.value.name).toBe('collection-card'))
     await waitFor(() => expect(events).toHaveLength(2))
+    await waitFor(() => expect(announcement()).toBe('Card updated successfully.'))
+    expect(within(await shownNotice('Card updated successfully.')).queryByRole('link')).toBeNull()
 
     expect(events[0]).toEqual({
       eventName: 'repeat_maintenance_saved',
@@ -345,6 +357,10 @@ describe('catalog events', () => {
     await fireEvent.click(await within(dialog).findByRole('button', { name: 'Save and add another' }))
     await waitFor(() => expect(window.location.pathname).toBe('/catalog/mtg/cards'))
     await waitFor(() => expect(events).toHaveLength(1))
+    await waitFor(() => expect(announcement()).toBe('Card created successfully. View In Collection is available in Notices.'))
+    expect(
+      within(await shownNotice('Card created successfully.')).getByRole('link', { name: 'View In Collection' }).getAttribute('href'),
+    ).toBe(`/cards/${createdId}`)
 
     expect(events).toEqual([
       {
@@ -363,6 +379,11 @@ describe('catalog events', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Lightning Bolt' })
     await fireEvent.click(await within(dialog).findByRole('button', { name: 'Save Card' }))
     await waitFor(() => expect(events).toHaveLength(1))
+    // Raised before the route change that closes the dialog, and still showing once it has closed.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const added = await shownNotice('Card created successfully.')
+    expect(within(added).getByRole('link', { name: 'View In Collection' }).getAttribute('href')).toBe(`/cards/${createdId}`)
+    expect(within(added).queryByRole('link', { name: 'View Card' })).toBeNull()
 
     expect(events[0]).toEqual({
       eventName: 'collection_card_created',

@@ -73,9 +73,9 @@ Every value here is exact. Paths are under `src/frontend/src/` unless they start
 
 - At most three timed notices show (`maxTimedNotices`). A fourth timed notice removes the oldest timed one.
 - A notice that stays is never removed by the cap. It leaves only when dismissed, when a notice with its key replaces it, when its owner withdraws it, or when the user changes. Notices that stay simply stack; the stack is no taller than the viewport and scrolls inside itself when it would be.
-- Notices are listed oldest first in the document. The stack grows upward from the bottom edge, so the newest is nearest the edge.
+- Notices are listed oldest first in the document. The stack grows upward from the bottom edge, so the newest is nearest the edge. When the stack scrolls inside itself, a notice that arrives scrolls it to its end, so the newest shows.
 - A notice raised with a `key` replaces a showing notice that has the same key: the old one leaves, the new one is added as the newest, and its timer starts fresh.
-- A notice raised without a key, with the same tone and text as a showing notice, is treated the same way, so a repeated message never shows twice. It is still spoken again.
+- A notice raised without a key, with the same tone and text as a showing notice, is treated the same way, whether or not the showing notice has a key, so a repeated message never shows twice. It is still spoken again.
 - Notices are cleared when the signed-in user changes, signs in, or signs out (`shared/session.ts` calls `clearNotices()` from `dropUserMemory()`), so no notice or Undo outlives the user it was for. The message about the change itself is raised after the clear.
 - Notices are held in memory only. A reload, or any full-page navigation, clears them.
 
@@ -86,7 +86,7 @@ Every value here is exact. Paths are under `src/frontend/src/` unless they start
 - A notice is a card: `--surface` background, a one-pixel `--border` border, a `--stripe-width` stripe on its leading edge in the tone's colour, `--radius-sm` corners, `--elevation-popover` shadow, `--space-md` block and `--space-lg` inline padding, and `--text-strong` text at `--leading-body`.
 - Its controls sit after the text: the action (when there is one), then Dismiss. Undo and Dismiss are `.button.button-secondary`; a link action is a `RouterLink` with `.text-link`. No control in a notice is a filled button, so a notice never adds a filled action to a view.
 - Every colour pair is already in `palette.test.ts`: `text-strong` and `link` on `surface` at 4.5:1, and `accent`, `success`, and `danger` on `surface` at 3:1. No contrast pair is added. A build that picks another surface adds its pairs to that test.
-- Motion: a notice fades in and out over `--duration-fast` with `--ease-standard`, written inside `@media (prefers-reduced-motion: no-preference)`. For a reader who asks for reduced motion it appears and leaves at once.
+- Motion: a notice fades in and out over `--duration-fast` with `--ease-standard`, the first one included, written inside `@media (prefers-reduced-motion: no-preference)`. For a reader who asks for reduced motion it appears and leaves at once.
 - While notices show, the shell sets the page's bottom scroll padding to the stack's measured height from script, the way it sets `--header-block-size` for the header, so a control focused by keyboard scrolls clear of the stack (WCAG 2.4.11). It removes the padding when the stack is empty.
 
 ### New Token
@@ -110,7 +110,8 @@ It sits between `--layer-popover` (`20`) and `--layer-skip` (`100`): notices cov
 
 - A notice never takes focus when it appears.
 - When focus enters the stack from outside, the stack remembers the element focus left.
-- When the notice holding focus leaves (Dismiss, Escape, or an Undo that finished and was replaced by its result), focus moves to the first control of the next notice, else the previous one; when no notice is left, to the remembered element if it is still in the document; else to the view's heading (`h1[tabindex="-1"]` in `main`), else `main`.
+- When the notice holding focus leaves (Dismiss, Escape, or an Undo that finished and was replaced by its result) and its focused control showed the keyboard focus ring (`:focus-visible`), focus moves to the first control of the next notice, else the previous one; when no notice is left, to the remembered element if it is still in the document; else to the view's heading (`h1[tabindex="-1"]` in `main`), else `main`.
+- When the focused control did not show the ring (a press with a pointer), focus skips the neighbouring notices and goes to the remembered element, else the heading, else `main`, so a pointer dismissal never leaves focus inside the stack holding every timer.
 - Following a link action dismisses its notice; the path change then moves focus to the new view's heading as every navigation does.
 - Timers stop while focus is inside the stack, so a timed notice never leaves from under the reader's focus.
 
@@ -283,13 +284,13 @@ A message becomes a notice only when it is an outcome or a failure and nothing v
 
 ### 5. `settle()` Raises The Notices For Deck Changes; Undo Does Not Go Through It
 
-`settle(outcome, success, failure)` in `features/decks/queries.ts` keeps its shape. `success` widens from `string` to `string | DeckSuccess`, where `DeckSuccess` is `{ text: string; undo?: () => Promise<void> }`; a success with `undo` is raised under the key `deck-undo`, and a success without one first calls `dismissNoticesWithPrefix('deck-undo')`, so an add from search or a commander change withdraws an Undo made for the deck as it was before. Its four `announce()` calls become `notify()` calls (rows 43 to 46). `DeckSearchPanel.vue` and `DeckCommanderSlot.vue` keep passing a string and need no edit to their `settle()` calls.
+`settle(outcome, success, failure)` in `features/decks/queries.ts` keeps its shape. `success` widens from `string` to `string | DeckSuccess`, where `DeckSuccess` is `{ text: string; undo?: () => Promise<void> }`; a success with `undo` is raised under the key `deck-undo`, and a success without one first withdraws any Undo with `dismissNoticesWithPrefix('deck-undo')`, so an add from search or a commander change withdraws an Undo made for the deck as it was before. The call sits in the context's `store()` and `refetch()`, which `settle()` uses, so a saved import and a deck read again after a conflict withdraw it too. The context also watches the deck on screen and withdraws the Undo whenever its `deckFingerprint` differs from the one `store()` last wrote, which covers a read the query library starts by itself (window focus, reconnect) that brings back a deck changed elsewhere. Its four `announce()` calls become `notify()` calls (rows 43 to 46). `DeckSearchPanel.vue` and `DeckCommanderSlot.vue` keep passing a string and need no edit to their `settle()` calls.
 
 An Undo's own answer is not passed to `settle()`. `settle()` raises an unkeyed "The deck changed while saving. Try again." on a conflict and hands a validation problem back to its caller, and neither fits an Undo: "Try again" has nothing to retry once the Undo notice is gone, and the result must replace the Undo notice under its key. `DeckCanvas.vue` handles an Undo's answer itself (Undo, Rules).
 
 ### 6. Undo Is Built By The Component That Made The Change, And Leaves With It
 
-`DeckCanvas.vue` captures what it needs before the request (the entry's section, card, print, and copies) and passes an `undo` function to `settle()`. The canvas withdraws its Undo notice and any Undo result when it unmounts (`dismissNoticesWithPrefix('deck-undo')` in `onBeforeUnmount`), so Undo is offered only while the deck that made it is on screen: leaving the deck, a remount for a new user, and the deck turning into a problem state all withdraw it. Alternative: let Undo work from any page; rejected because the function would run against a deck context that no longer exists, and an Undo for a deck the reader has left is hard to trust.
+`DeckCanvas.vue` captures what it needs before the request (the entry's section, card, print, and copies) and passes an `undo` function to `settle()`. The canvas withdraws its Undo notice and any Undo result when it unmounts (`dismissNoticesWithPrefix('deck-undo')` in `onBeforeUnmount`), so Undo is offered only while the deck that made it is on screen: leaving the deck, a remount for a new user, and the deck turning into a problem state all withdraw it. A change answered after the canvas unmounted raises its success without Undo, and an Undo answered after it raises no result. Alternative: let Undo work from any page; rejected because the function would run against a deck context that no longer exists, and an Undo for a deck the reader has left is hard to trust.
 
 All Undo notices share the one key `deck-undo`, so at most one shows: Undo reverses the last removal or copies change in this deck. Alternative: one key per card; rejected because a notice with Undo stays until dismissed, so removing five cards would leave five notices on a phone.
 
@@ -333,7 +334,7 @@ Undo is one button on a success notice. A notice with Undo is not timed: it stay
 
 ### Rules
 
-- **Key.** Every Undo notice and every Undo result uses the key `deck-undo`. A later removal or copies change replaces the earlier Undo notice, so one shows at a time and Undo reverses the last change. Any other deck success that passes through `settle()` (an add from search, a commander set or removed) withdraws the Undo notice with `dismissNoticesWithPrefix('deck-undo')`: an Undo kept past such a change could write stale copies over the newer ones.
+- **Key.** Every Undo notice and every Undo result uses the key `deck-undo`. A later removal or copies change replaces the earlier Undo notice, so one shows at a time and Undo reverses the last change. Any other deck success that passes through `settle()` (an add from search, a commander set or removed) withdraws the Undo notice with `dismissNoticesWithPrefix('deck-undo')`, called from the deck context's `store()` and `refetch()` and from its watcher of the deck on screen: an Undo kept past such a change could write stale copies over the newer ones.
 - **No Undo without a catalog card.** An entry whose `card` is `null` ("Card details unavailable") is removed with a plain timed success notice, because the server's add call refuses a card the catalog no longer has.
 - **Pressing Undo.** If the canvas is `busy`, the press raises the existing busy message as a `failure` and the Undo notice stays. Otherwise the canvas sets `busy`, the button is `aria-disabled` and keeps its label, and the canvas sends the Undo call. It clears `busy` when the call answers and handles the answer itself, without `settle()`:
   - **Success:** store the answered workspace; raise a timed `success` with no action under the key: "Restored {name} to the deck." or "{name}: back to {n} copies."
@@ -341,7 +342,7 @@ Undo is one button on a success notice. A notice with Undo is not timed: it stay
   - **Validation, payload, or any other problem:** raise a `failure` under the key with the failure text under Message Text. A validation problem's own field messages are not shown: they name request fields the reader never filled in.
   - **Entry gone (`deck-item-not-found`, copies only):** refetch; raise the existing card-gone message as a `failure` under the key.
   - **Deck gone or decks unavailable (`not-found`, `decks-unavailable`):** `context.replace(problem)`; the workspace shows its problem state, the canvas unmounts, and the Undo notice is withdrawn with it. No notice is raised.
-- **Expiry.** Undo is offered until Dismiss, until a later removal or copies change replaces its notice, until any other deck change succeeds, until the canvas unmounts, and until the signed-in user changes.
+- **Expiry.** Undo is offered until Dismiss, until a later removal or copies change replaces its notice, until any other deck change succeeds, until the deck is read again through the deck context, until the deck on screen differs from what this tab last stored, until the canvas unmounts, and until the signed-in user changes.
 - **No redo.** A result notice carries no action.
 - **The confirm dialog stays.** Card removal still asks first (Assumptions).
 
@@ -403,11 +404,13 @@ export function clearNotices(): void
 
 `src/frontend/src/testSetup.ts` registers `afterEach(clearNotices)`; `src/frontend/vite.config.ts` lists it under `test.setupFiles`.
 
-`src/frontend/e2e/support/fixtures.ts` gains `noticeStack(page)` (the region named Notices) and `dismissNotices(page)` (presses each Dismiss button).
-
 ### Groups 3 And 4 Consume
 
 `notify`, `dismissNoticesWithPrefix`, and the classification tables. They do not edit `shared/notices.ts`, `NoticeStack.vue`, `AppShell.vue`, `testSetup.ts`, or `styles.css`.
+
+### Group 5 Produces
+
+`src/frontend/e2e/support/fixtures.ts` gains `noticeStack(page)` (the region named Notices) and `dismissNotices(page)` (presses each Dismiss button), in task 5.1.
 
 ### Spoken Text That Changes
 
@@ -447,6 +450,9 @@ Every other converted site speaks the text it speaks today.
 - [The initial JavaScript grows] → the component and module are small and add no dependency; `pnpm run frontend:check` holds the 256,000 byte budget.
 - [A provider sign-in still says nothing] → the page reloads from the provider with no outcome in the address. Showing "You are signed in." there needs a marker from the server. It is not in this change; the guide lists it as a gap.
 - [Operator wording shows in three notices] → Open Question 3.
+- [An Undo outlives the deck it was made for] → the deck context withdraws it whenever it stores an answered workspace for the deck on screen or reads the deck again (`store()` and `refetch()` in `features/decks/queries.ts`), which covers a saved import, a stale import, a conflict, a card that is gone, and the catalog check; the canvas withdraws it on unmount. A read the query library starts by itself (a refetch on window focus or reconnect) does not pass through `store()` or `refetch()`, so the context watches the deck on screen and withdraws the Undo when its `deckFingerprint` differs from the one this tab last stored; a read that brings back the same deck keeps it. The check is needed because the deck calls send no version and the server answers `deck-conflict` only for write contention, so a stale Undo would be written without complaint. One gap stays: a deck changed elsewhere that has not been read again in this tab still takes the Undo.
+- [A deck change answered after the route moved to another deck] → an answered workspace is stored under its own deck's key, never the key of the deck on screen, and a late Undo answer refreshes and replaces nothing. `settle()` keeps one narrow race: a conflict, a missing card, or a gone deck answered after the route moved refetches or replaces the deck now on screen, because a problem does not carry the deck it was for. Closing it means passing the deck's id through every `settle()` caller; it is left for the Deck Builder Loop.
+- [A later deck success removes an Undo result early] → results share the key `deck-undo` (Undo, Rules), so the "Restored…" notice leaves when the next deck change succeeds. It is a timed notice already spoken once; a separate key would stop the result replacing the Undo notice, so the design keeps one key.
 
 ## Open Questions For The Owner
 
@@ -508,23 +514,82 @@ Each group records its runs here as it closes.
 
 ### Group 2
 
-Pending.
+Run on the build branch `change/show-action-notices/a` on 2026-12-05:
+
+- `pnpm --filter @grimoire/frontend exec vitest run src/shared src/app`: passed, 28 files and 1,272 tests. That includes `notices.test.ts` (15), `NoticeStack.test.ts` (25), and three new cases in `app/session.test.ts`.
+- `pnpm run frontend:check`: passed (contract, lint, boundaries, type check, 66 test files and 1,961 tests, dev proxy, build, bundle budgets). Initial JavaScript: 69,518 of 256,000 gzip bytes.
+- `pnpm check:naming`: no hits. `pnpm check:write-set`: every committed path is inside the declared set. `pnpm run check:docs` and `pnpm run check:openspec`: passed.
+- Each test was seen to fail first: the two new modules did not resolve; the ordered setup cases failed with no setup file; `palette.test.ts` and `foundations.test.ts` rejected `var(--layer-notice)` before the token existed, and `designSystemGuide.test.ts` rejected the token before its guide row; the user-change case fails without `clearNotices()` in `dropUserMemory()`. `designSystemGuide.test.ts`, `foundations.test.ts`, and `palette.test.ts` pass with no edit.
+- `notices.test.ts` reads the real live region text instead of a mock of `announce()`, because the setup file loads `shared/notices.ts` before a test file's mock applies.
+- The stack sets `scroll-padding-bottom` on the root element from script (the distance from its top edge to the bottom of the viewport), so `styles.css` gains only the token.
+- A keyless repeat replaces any showing notice with the same tone and text, keyed or not.
+- Task 2.5 is open for one assertion. Its user-change case proves that a notice raised for the user before is gone and that the change's message is spoken after the clear. The change's own notice cannot show until row 10 is converted, which is task 3.1.
+- `noticeStack(page)` and `dismissNotices(page)` in `src/frontend/e2e/support/fixtures.ts` are listed under Group 2 Produces and are task 5.1. Group 2 did not add them.
 
 ### Group 3
 
-Pending.
+Run on 2026-12-05 on the build branch `change/show-action-notices/a`, not on a part branch `b`: the implementer was held to the build branch's worktree, and group 4 had not started, so nothing ran beside it.
+
+- `pnpm --filter @grimoire/frontend exec vitest run src/app src/shared src/features/accounts src/features/admin src/features/analytics src/features/collection`: passed, 36 files and 1,398 tests.
+- `pnpm run frontend:check`: passed (contract, lint, boundaries, type check, 66 test files and 1,977 tests, dev proxy, build, bundle budgets). Initial JavaScript: 69,826 of 256,000 gzip bytes.
+- `pnpm check:naming`: no hits. `pnpm check:write-set`: every committed path is inside the declared set. `pnpm run check:docs` and `pnpm run check:openspec`: passed.
+- Each test change was seen to fail before its conversion: 26 cases for the session rows, 4 for accounts, 7 for admin and analytics, and 10 for collection.
+- Converted to `notify()`: rows 5 to 10, 12, 13, 15, and 16 in `shared/session.ts`; row 19; row 28 (`success`, `stays`); row 29; rows 31, 36, 41, and 42. The magic-link view gained its one call, after `await resetSession()`. `changeMessage()` became `changeNotice()`, which returns the tone and whether the notice stays with each of the five texts.
+- `grep -rn "announce(" src/frontend/src/shared/session.ts src/frontend/src/features/accounts src/frontend/src/features/admin src/frontend/src/features/analytics src/frontend/src/features/collection | grep -v "\.test\."` returns 21 lines, each a Stays row: `shared/session.ts` rows 11 and 14; `SettingsView.vue` rows 21 to 24; `ExternalApprovalConfirmView.vue` rows 17 and 18; `MagicLinkConfirmView.vue` row 20; `LogInView.vue` rows 25 and 26; `EmailChangeConfirmView.vue` row 27; `CollectionFormView.vue` row 30; `CollectionImportView.vue` rows 32 to 35 and 37 to 40. The admin and analytics features hold no `announce(` call any more.
+- The spoken text changed at the three sites the Spoken Text That Changes table lists for this group (manual create, edit, add-print dialog) and nowhere else.
+- Task 2.5 closed with task 3.1: after a user change the earlier notices are gone and the change's own notice shows alone.
+- Task 3.2 named the magic-link cases of `features/accounts/accounts.test.ts`. The sign-in flow is tested through the shell in the magic-link confirmation cases of `app/session.test.ts`, so the notice cases went there and the task text was corrected. `accounts.test.ts` gained a source check: only the two sign-in confirmation views call `notify(`, once each (the group 3 review widened it to every non-test source in the feature, and dropped its order case in favour of the behavioural case in `app/session.test.ts`). That check is how rows 21 to 24 and 27 are held to no notice, because `app/settings.test.ts` is outside the write set; rows 17, 18, 20, 25, and 26 are also asserted by behaviour.
+- `AnalyticsDashboardView.test.ts` renders the routed view without the shell, so it asserts the notice in the store, not in the document.
+- No browser test was changed. The browser assertions on the three changed spoken texts are group 5's (task 5.2) and fail until then.
 
 ### Group 4
 
-Pending.
+Run on 2026-12-05 on the build branch `change/show-action-notices/a`, after group 3 and not on a part branch `c`: the groups were built in sequence in the build branch's worktree. The figures below include the group 3 review fixes, which were committed after task 4.5.
+
+- `pnpm --filter @grimoire/frontend exec vitest run src/features/decks`: passed, 5 files and 135 tests.
+- `pnpm --filter @grimoire/frontend exec vitest run src/shared src/app src/features/decks src/features/accounts`: passed, 34 files and 1,438 tests.
+- `pnpm run frontend:check`: passed (contract, lint, boundaries, type check, 66 test files and 2,009 tests, dev proxy, build, bundle budgets). Initial JavaScript: 69,839 of 256,000 gzip bytes; decks: 27,468 of 122,880.
+- `pnpm check:naming`: no hits. `pnpm check:write-set`: every committed path is inside the declared set. `pnpm run check:docs` and `pnpm run check:openspec`: passed.
+- Each test change was seen to fail before its code: 9 cases for `settle()` (task 4.1), 14 for the remaining sites (4.2), 10 for Undo of a removal (4.3), 10 for Undo of a copies change (4.4), and 9 for withdrawal (4.5). The user-change case of task 4.5 passed when written, because `dropUserMemory()` has cleared every notice since group 2.
+- Converted to `notify()`: rows 43 to 46 in `queries.ts`; rows 47 to 50 in `DeckCanvas.vue`; rows 51 and 52 in `DeckCommanderSlot.vue`; rows 53 to 55 in `DeckListView.vue`; row 56 in `DeckFormView.vue`; rows 61 and 65 in `DeckImportPanel.vue`. `DeckSearchPanel.vue` was not edited: it still passes strings to `settle()`.
+- `grep -n "announce(" src/frontend/src/features/decks/*.vue src/frontend/src/features/decks/*.ts src/frontend/src/features/decks/testing/*.ts | grep -v "\.test\.ts"` returns 10 lines. Nine are Stays rows: `DeckFormView.vue:192` is row 57 (its only line); in `DeckImportPanel.vue`, line 58 is row 58, 127 is row 59, 164 is row 60, 178 is row 62, 215 is row 63, 228 is row 64, 239 is row 66, and 252 is row 67. The tenth is the reset in `testing/harness.ts:36`.
+- The spoken text changed at the two sites the Spoken Text That Changes table lists for this group (card removal and copies change) and nowhere else. The add and commander assertions are unchanged.
+- The deck tests render the routed view without the shell, so they assert notices in the store and press Undo by calling the notice's `run`, as the stack does. The stack's own handling of a pending Undo is covered in `app/NoticeStack.test.ts`.
+- Task 4.3 was ticked with task 4.5: its case that a gone or unavailable deck leaves no notice is true only once the canvas withdraws the Undo notice when it unmounts.
+- One addition beyond the listed cases, for Decision 6: a removal or copies change answered after the canvas unmounted raises its success without Undo, and an Undo answered after the canvas unmounted raises no result. Without it a notice under `deck-undo` could arrive after `onBeforeUnmount` had run and stay with no canvas to withdraw it. Two cases cover it.
+- No browser test was changed. The browser assertions on the two changed spoken texts are group 5's (task 5.2) and fail until then.
 
 ### Group 5
 
-Pending.
+Run on 2026-12-05 on the build branch `change/show-action-notices/a`, after the group 4 review fixes. Browser tests ran against the release build in the disposable stack the suite's global setup builds and removes.
+
+- `pnpm exec playwright test <the eleven changed spec files> --trace off` from `src/frontend`: 652 passed, none failed or skipped, in both projects. By file, per project (`mobile-390` and `desktop-1440` each): `accessibility-matrix` 222, `accounts` 9, `admin` 6, `admin-analytics` 7, `analytics-dashboard` 9, `collection-analytics` 5, `collection-journeys` 8, `decks-accessibility` 18, `decks-journeys` 26, `external-approval` 5, `shell` 11.
+- `decks-accessibility` and `decks-journeys` were also run twice over with `--repeat-each 2`: 176 passed.
+- `pnpm run frontend:check`: passed (contract, lint, boundaries, type check, 66 test files and 2,015 tests, dev proxy, build, bundle budgets). Initial JavaScript: 69,846 of 256,000 gzip bytes; decks: 27,511 of 122,880.
+- `pnpm check:naming`: no hits. `pnpm check:write-set`: every committed path is inside the declared set. `pnpm run check:docs` and `pnpm run check:openspec`: passed.
+- Task 5.7 and task 5.9 stay open: the whole browser suite was not run here. The fourteen spec files this group did not change (`api-docs`, `authorize-continue`, `catalog-journeys`, `catalog-states`, `documentation-client`, `external-identities`, `glossary`, `glossary-accessibility`, `playtest-accessibility`, `playtest-journeys`, `rate-limit`, `rules-support`, `settings`, `theme`) are left to the whole-change gate.
+- No existing test needed `dismissNotices(page)`: in the eleven files run, no notice intercepted a press an existing test makes. The helper is used by the new staying-notice and four-failure cases only.
+- One existing row failed once before a fixture change: the deck conflict row ran axe while the conflict notice was still fading in, and axe read its Dismiss button as low contrast in the light palette (3 of 6 runs of that row). `expectAxeClean` now waits until no notice is fading before it measures. With that wait the row passed in every later run.
+- `noticeStack(page)` matches the region name exactly: a deck named "Matrix Notices" is also a region whose name contains "Notices".
+- Added to `e2e/support/fixtures.ts`: `noticeStack`, `dismissNotices`, and `expectStayingNotice` (shown, still shown ten seconds later, removed by Dismiss), which task 5.3 uses for the two denials and the analytics load failure.
+- Task 5.2's accounting grep was run; every line it returns is a changed assertion, a visible-notice assertion, a unit test of the text, the no-Undo case, or the unrelated import preview text.
+- New browser cases: `shell.e2e.ts` holds timing, hover, focus, Escape and focus return, four failures, placement at both widths, and reduced motion; `decks-journeys.e2e.ts` holds Undo of a removal after fifteen seconds and a reload, Undo by keyboard alone from the card menu, Undo after two copies changes, and no Undo after leaving the deck; the two accessibility files hold a failure notice (both denial rows), a success with a link held by focus, a success with Undo with focus rings and the last page control clear of the stack, and four notices, in all three colour schemes.
+- `docs/design/design-system.md`: Action Notices added under Component Conventions; the Notices and Announcements bullets name both paths; the transition count is six; Feedback And Safety lists the gaps that remain.
 
 ### Group 6: Whole-Change Gate
 
-Pending.
+The gate passed on the third run, on 2026-12-06 (last bullets).
+
+- The first gate run, on 45112438, had lanes frontend (901 browser tests passed, 1 skipped) and stack passing and lane dotnet failing on one integration test, `JobRecoveryPostgreSqlTests.Case19AttemptOnAnotherCheckedInInstanceIsNotRescued(claim: "recovering")` with `System.TimeoutException: worker-a did not check in` (7,216 tests, 1 failed, 12 skipped).
+- The change touches no backend or test-project file. The same test timed out once on the previous change's first gate run on 2026-12-05 and passed on re-run.
+- Whole-change review, round 1: each test change was seen to fail before its code. `DeckWorkspaceView.test.ts` gained three cases (a deck read again by the query library that changed withdraws Undo; one that did not change keeps it and Undo still restores; the second of two removals is the one Undo puts back). `NoticeStack.test.ts` gained seven (a pointer dismissal that leaves the pointer over nothing releases the other timers; the hold stays while the stack is still under the pointer; a click on a notice's link with Ctrl, Meta, Shift, Alt, or the middle button keeps the notice; the plain click that dismisses it was covered already).
+- jsdom limit: `:hover` never matches there, so the still-under-the-pointer case spies on `matches`. The real pointer path is covered only as far as the hover step of `shell.e2e.ts`.
+- `pnpm run frontend:check`: 66 files, 2,025 tests passed; the initial bundle is 69,949 of 256,000 gzip bytes. Naming, lint, typecheck, `check:docs`, `check:openspec`, and `check:write-set` pass.
+- `pnpm exec playwright test e2e/collection-journeys.e2e.ts e2e/shell.e2e.ts --trace off` from `src/frontend`: 38 passed. The manual-create journey now follows View Card to the new card with focus on its heading; the four-failures journey builds its server error from a real problem body.
+- The second gate run, on 11393dd1 on 2026-12-05, failed in two lanes: lane dotnet on the same integration test (the `claim: "ordinary"` case this time), and lane frontend on one existing test, the dark `workspace rows` case of `decks-accessibility.e2e.ts` in the `mobile-390` project, which timed out on a key press (900 passed, 1 failed, 1 skipped). That spec then passed three times in a row on its own (36 tests each run). During both failed runs another project's training job was loading the machine (a fifteen minute load average of 44 on 14 cores).
+- The third gate run, on 11393dd1 on 2026-12-06 with the machine quiet and `main` merged in (already up to date): `pnpm validate` passed in 8m46s. Lane dotnet passed (7,216 tests, none failed, 12 skipped), lane frontend passed (901 browser tests passed, 1 skipped), lane stack passed; `pnpm run frontend:check` passed with 66 files and 2,025 tests. `pnpm check:naming`: no hits. `pnpm check:write-set`: 53 committed changed paths inside the declared set.
+- Task 5.7: across the whole browser suite no notice intercepted a press an existing test makes, so no existing test was changed to dismiss one.
+- Commits after the third run change only this change's documents.
 
 ## Plan Review Evidence
 
@@ -540,4 +605,8 @@ Each review round is recorded as it closes.
 
 | Group | Round | Reviewer | Material Findings | Changes |
 | --- | --- | --- | --- | --- |
-| Pending | Pending | Pending | Pending | Pending |
+| 2 | 1 (2026-12-05) | Independent reviewer | None. No material findings | Minors taken: the test setup file imports `shared/notices.ts` inside its hook, so a test's mock of the announcer still binds, and notes the `vi.resetModules()` limit; the comment in `notices.test.ts` says what "once" observes; a neighbouring notice takes focus only from a control that showed the keyboard focus ring, and a pointer dismissal returns focus where it came from (Focus rule updated); a notice that arrives scrolls an overflowing stack to its end; the first notice fades in (`appear`); more cases in `NoticeStack.test.ts` (a replaced notice's fresh timer, a notice raised while the document is hidden, the `main` fallback, the cap removing the notice that holds focus); the keyless-repeat rule pinned by a unit case and a clause in Stack Rules; the e2e fixtures moved from Group 2 Produces to a Group 5 note |
+| 2 minors and 3 | 1 (2026-12-05) | Independent reviewer | One. After a pointer dismissal `NoticeStack.vue` focused the place focus came from with a plain `focus()`, which scrolls it into view, so a reader who had scrolled down was moved up the page; and `onFocusOut` kept the place focus came from after focus left to the page body | Fixed: the returned focus passes `preventScroll` on the pointer path, and the origin is forgotten once focus has left the stack for the body (kept when only the window lost focus). Cases added for both. Minors taken: the accounts source check reads every non-test source and its order case is gone; `shared/session.ts` comments say the denials are raised as notices; the group 3 and 4 headers in `tasks.md` say they were built on the build branch; a `NoticeStack.test.ts` case for `appear`; task 5.2 lists the eight stale browser assertions with their new text and a visible check for row 29 |
+| 4 | 1 (2026-12-05) | Independent reviewer | One. A saved import stored the new deck without `settle()`, so the Undo notice stayed and a later Undo could put a removed card into the imported deck or write old copies over it | Fixed: the deck context withdraws the Undo in `store()` and `refetch()`, so a saved import, a stale import, a conflict, and a card that is gone all withdraw it; cases added. Minors taken: an answered workspace is stored under its own deck's key, and a late Undo answer after the canvas unmounted refreshes and replaces nothing (cases for deck A to deck B during an Undo and during a copies change); the busy flag clears in `finally`; a case for Dismiss pressed while an Undo is saving; the evidence line for row 58 corrected. Not taken: a separate key for Undo results, which the Undo rules rule out; recorded under Risks with the remaining `settle()` race |
+| Whole change | 1 (2026-12-05) | Independent reviewer | One. The design claimed an Undo kept past a read the query library starts by itself would meet a conflict if the deck had changed. It would not: the deck calls send no version and the server answers `deck-conflict` only for write contention, so the stale Undo would be written | Fixed in code: the deck context records the `deckFingerprint` that `store()` last wrote, watches the deck on screen, and withdraws the Undo when they differ; a read that brings back the same deck keeps it. Risks, Decision 5, Undo Rules, and task 4.5 corrected. Minors taken: a second-removal Undo case; a browser click that follows View Card; a notice's link dismisses it only on a plain primary click; the hover hold is checked again when a notice leaves; the four-failures journey uses a real problem body; the status line in `tasks.md`; the guide's operator-wording gap names the three notices |
+| Whole change | 2 (2026-12-05) | Confirmation pass by the same reviewer | None. No further material findings | Two test minors left as is: a fixed 50 ms wait in one case, and a middle-button row fired as `click` |

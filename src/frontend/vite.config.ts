@@ -99,5 +99,6 @@ export default defineConfig(({ command }) => ({
     environmentOptions: { jsdom: { url: 'http://grimoire.test/' } },
     globals: false,
     css: true,
+    setupFiles: ['./src/testSetup.ts'],
   },
 }))

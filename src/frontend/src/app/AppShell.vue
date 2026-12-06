@@ -4,6 +4,7 @@ import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import type { ApiProblem } from '@/api'
 import { apiDocsNavOrder, featureNav } from '@/app/features'
+import NoticeStack from '@/app/NoticeStack.vue'
 import SessionUnavailable from '@/app/SessionUnavailable.vue'
 import ThemeControl from '@/app/ThemeControl.vue'
 import emblem from '@/assets/brand/grimoire-emblem.png'
@@ -303,6 +304,9 @@ async function recheck(): Promise<void> {
         {{ announcement }}
       </div>
     </main>
+
+    <!-- Outside the routed view and its key, so a notice outlives a redirect and a remount. -->
+    <NoticeStack />
 
     <footer class="site-footer">
       <p>Grimoire · Collection and deck lab</p>

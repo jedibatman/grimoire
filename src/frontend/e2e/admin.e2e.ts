@@ -1,6 +1,16 @@
 import type { Page, Request } from '@playwright/test'
 
-import { expect, expectAxeClean, expectNoClientSecrets, realProblem, server, test, withLock } from './support/fixtures'
+import {
+  expect,
+  expectAxeClean,
+  expectNoClientSecrets,
+  expectStayingNotice,
+  noticeStack,
+  realProblem,
+  server,
+  test,
+  withLock,
+} from './support/fixtures'
 
 // Operator console journeys. The administrator journeys run on `accounts` as the seeded
 // administrator. E2e runs no worker (the web process never starts its scheduler), so every job
@@ -166,6 +176,7 @@ test.describe('operator console, administrator', () => {
     await expect(page.getByTestId('app-announcer')).toHaveText(deniedMessage)
     await expect(adminLink(page)).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+    await expectStayingNotice(page, deniedMessage)
   })
 })
 
@@ -178,6 +189,7 @@ test.describe('operator console, member', () => {
       await expect(page).toHaveURL(new URL('/', server('available')).href)
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Build from the cards you own.')
       await expect(page.getByTestId('app-announcer')).toHaveText(deniedMessage)
+      await expect(noticeStack(page)).toContainText(deniedMessage)
       await expect(adminLink(page)).toHaveCount(0)
     }
   })

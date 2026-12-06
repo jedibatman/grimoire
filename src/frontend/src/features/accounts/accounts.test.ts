@@ -39,6 +39,30 @@ async function renderRoute(path: string, session: 'anonymous' | 'unknown' = 'ano
   return router
 }
 
+// The account feature's sources, tests aside. Only the two views that sign the reader in raise an
+// action notice; the progress messages (checking, approving, signing in, loading, unlinking,
+// opening, sending, confirming) and the settings outcomes, which their own status regions show,
+// stay out of the stack.
+const featureSources = import.meta.glob<string>(['./*.{vue,ts}', '!./*.test.ts'], {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+})
+
+describe('action notices in the account views', () => {
+  it('are raised only by the two sign-in confirmations, once each', () => {
+    const raising = Object.entries(featureSources)
+      .map(([file, source]) => [file, source.split('notify(').length - 1] as const)
+      .filter(([, count]) => count > 0)
+
+    expect(Object.keys(featureSources)).toHaveLength(9)
+    expect(raising).toEqual([
+      ['./ExternalApprovalConfirmView.vue', 1],
+      ['./MagicLinkConfirmView.vue', 1],
+    ])
+  })
+})
+
 describe('account routes', () => {
   it('redirects /users/register to unified access', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: accountRoutes })

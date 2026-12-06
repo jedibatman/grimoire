@@ -4,7 +4,7 @@ import { computed, ref, shallowRef, useTemplateRef } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { deleteDeck, type DeckSummary } from '@/api'
-import { announce } from '@/shared/announcer'
+import { notify } from '@/shared/notices'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
 import DeckConfirmDialog from './DeckConfirmDialog.vue'
@@ -50,7 +50,7 @@ let focusFallback: string | null = null
 function askDelete(deck: DeckSummary, event: MouseEvent): void {
   // An answer still in flight would close or relabel a dialog opened for another deck.
   if (deleteBusy.value) {
-    void announce(busyMessage)
+    notify({ tone: 'failure', text: busyMessage })
     return
   }
   deleting.value = deck
@@ -81,7 +81,7 @@ async function confirmDelete(): Promise<void> {
     cache.forget(deck.id)
     await cache.invalidateList()
     // 4. Announce the outcome.
-    void announce(deleted.ok ? `${deck.name} was deleted.` : `${deck.name} was already deleted.`)
+    notify({ tone: 'success', text: deleted.ok ? `${deck.name} was deleted.` : `${deck.name} was already deleted.` })
     return
   }
   deleteMessage.value =
@@ -94,7 +94,7 @@ async function confirmDelete(): Promise<void> {
     deleteDialog.value.focusConfirm()
   } else {
     // Cancel or Escape closed the dialog while the request was in flight.
-    void announce(deleteMessage.value)
+    notify({ tone: 'failure', text: deleteMessage.value })
   }
 }
 

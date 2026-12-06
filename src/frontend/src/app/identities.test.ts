@@ -1,5 +1,5 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/vue'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/vue'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,7 +8,8 @@ import { createWebHistory, type RouterHistory } from 'vue-router'
 import { forgetAntiforgeryToken } from '@/api'
 import { announce } from '@/shared/announcer'
 import { holdLinkToken, takeLinkToken } from '@/shared/linkTokenHolder'
-import { withoutReason } from '@/shared/returnNavigation'
+import { notices, notify } from '@/shared/notices'
+import { fullPageNavigation, withoutReason } from '@/shared/returnNavigation'
 
 import AppShell from './AppShell.vue'
 import { stripColdLoadLinkToken } from './linkTokens'
@@ -166,6 +167,17 @@ function announcer() {
   return screen.getByTestId('app-announcer')
 }
 
+/** The notice with this text shows in the Notices region, with this tone, and leaves by itself or stays. */
+async function expectNotice(text: string, tone: 'success' | 'failure', leaves: 'timed' | 'stays'): Promise<void> {
+  await waitFor(() => expect(notices.value.find((notice) => notice.text === text)).toMatchObject({ tone, timed: leaves === 'timed' }))
+  const shown = await within(await screen.findByRole('region', { name: 'Notices' })).findByText(text)
+  expect(shown.closest('[data-tone]')?.getAttribute('data-tone')).toBe(tone)
+}
+
+function noticeTexts(): string[] {
+  return notices.value.map((notice) => notice.text)
+}
+
 function text(testId: string) {
   return screen.getByTestId(testId).textContent?.trim()
 }
@@ -272,6 +284,8 @@ describe('unlink', () => {
     await fireEvent.click(button)
     await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'))
     await waitFor(() => expect(announcer().textContent?.trim()).toBe('Unlinking GitHub…'))
+    // Progress is spoken only.
+    expect(noticeTexts()).toEqual([])
     expect(screen.getByRole('button', { name: 'Link GitLab' }).getAttribute('aria-disabled')).toBe('true')
     await fireEvent.click(button)
     release()
@@ -450,6 +464,8 @@ describe('provider choices on unified access', () => {
     })
     expect(button.closest('form')?.querySelectorAll('input')).toHaveLength(0)
     await waitFor(() => expect(announcer().textContent?.trim()).toBe('Opening GitHub…'))
+    // Progress is spoken only.
+    expect(noticeTexts()).toEqual([])
   })
 
   it('never sends an unsafe return path with the start', async () => {
@@ -623,6 +639,21 @@ describe('external approval confirmation', () => {
     expect(retry.isConnected).toBe(true)
   })
 
+  it('leaves by a full-page load when the approval returns to the authorization resume path', async () => {
+    const assign = vi.spyOn(fullPageNavigation, 'assign').mockImplementation(() => undefined)
+    servePreview(() => HttpResponse.json({ label: 'GitHub' }))
+    serveConsume(() => {
+      session = { recentFor: 9 }
+      return HttpResponse.json({ userId: userA, next: '/openid/authorize/continue' })
+    })
+    await openApproval()
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Approve And Sign In' }))
+
+    // The page reloads there, so the notice is lost with the rest of the page's memory.
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(new URL('/openid/authorize/continue', window.location.origin).href))
+  })
+
   it('approves, signs the owner in, announces it, and follows next', async () => {
     servePreview(() => HttpResponse.json({ label: 'GitHub' }))
     serveConsume(() => {
@@ -630,6 +661,7 @@ describe('external approval confirmation', () => {
       return HttpResponse.json({ userId: userA, next: '/catalog/mtg/cards' })
     })
     await openApproval()
+    notify({ tone: 'failure', text: 'A failure raised before the sign-in.' })
 
     await fireEvent.click(await screen.findByRole('button', { name: 'Approve And Sign In' }))
 
@@ -637,6 +669,9 @@ describe('external approval confirmation', () => {
     await waitFor(() =>
       expect(announcer().textContent?.trim()).toBe('The external identity was linked and you are now signed in.'),
     )
+    // Raised after the sign-in cleared the notices, and still showing on the page the return lands on.
+    await expectNotice('The external identity was linked and you are now signed in.', 'success', 'timed')
+    expect(noticeTexts()).toEqual(['The external identity was linked and you are now signed in.'])
     const consume = callsTo('/app-api/account/external-approvals/consume')
     expect(consume).toHaveLength(1)
     expect(JSON.parse(consume[0]?.body ?? '')).toEqual({ token })
@@ -705,6 +740,8 @@ describe('external approval confirmation', () => {
     await fireEvent.click(approve)
     await waitFor(() => expect(approve.getAttribute('aria-disabled')).toBe('true'))
     await waitFor(() => expect(announcer().textContent?.trim()).toBe('Approving…'))
+    // Progress is spoken only.
+    expect(noticeTexts()).toEqual([])
     await fireEvent.click(approve)
     release()
 

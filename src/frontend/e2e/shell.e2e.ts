@@ -1,11 +1,18 @@
+import type { Page } from '@playwright/test'
+
+import { addCards, canvas, createDeck, deckAt, openDeck, searchCards, signInDeckUser } from './support/decks'
 import {
   alphaCardId,
   alphaPrintId,
   catalogListPath,
+  dismissNotices,
   expect,
   expectNoClientSecrets,
   expectNoHorizontalOverflow,
   expectAxeClean,
+  expectVisibleFocus,
+  noticeStack,
+  realProblem,
   server,
   test,
 } from './support/fixtures'
@@ -188,5 +195,161 @@ test.describe('release shell', { tag: '@not_ready' }, () => {
       expect(missing.headers()['content-type']).toContain('application/problem+json')
       expect(await missing.text()).not.toContain(shellMarker)
     }
+  })
+})
+
+// The notice stack belongs to the shell. These journeys raise real notices from a deck: an add
+// from search is a timed success, and a commander the server refuses is a failure that stays.
+test.describe('action notices', () => {
+  const fourCards = ['Counterspell', 'Island', 'Lightning Bolt', 'Sol Ring'] as const
+
+  async function openNoticeDeck(page: Page, label: string): Promise<void> {
+    await signInDeckUser(page, `notices-${label}`)
+    const id = await createDeck(page, { name: 'Notice Deck', importText: fourCards.map((name) => `1 ${name}`).join('\n') })
+    await openDeck(page, id)
+    await searchCards(page, 'sol ring')
+  }
+
+  /** The Add button for Sol Ring. Pressing it raises a timed success and keeps focus on the button. */
+  function addButton(page: Page) {
+    return addCards(page).getByRole('button', { name: 'Add to Mainboard: Sol Ring', exact: true })
+  }
+
+  /** Raises a timed success by keyboard, so the controls it leaves focus on show the focus ring. */
+  async function raiseSuccess(page: Page) {
+    await addButton(page).focus()
+    await page.keyboard.press('Enter')
+    const notice = noticeStack(page).locator('[data-tone="success"]')
+    await expect(notice).toHaveText(/Sol Ring in Mainboard set to 1 copy\./u)
+    return notice
+  }
+
+  test('a success notice leaves by itself, and waits while hovered or while Dismiss has focus', async ({ page }) => {
+    test.slow()
+    await openNoticeDeck(page, 'timing')
+
+    // 1. Left alone, it is still there after three seconds and gone soon after five.
+    await raiseSuccess(page)
+    await page.waitForTimeout(3_000)
+    await expect(noticeStack(page)).toHaveCount(1)
+    await expect(noticeStack(page)).toHaveCount(0, { timeout: 6_000 })
+
+    // 2. It stays while the pointer is over it, and leaves once the pointer has gone.
+    const hovered = await raiseSuccess(page)
+    await hovered.hover()
+    await page.waitForTimeout(7_000)
+    await expect(hovered).toBeVisible()
+    await page.mouse.move(0, 0)
+    await expect(noticeStack(page)).toHaveCount(0, { timeout: 8_000 })
+
+    // 3. It stays while its Dismiss button has focus; Escape dismisses it, and focus returns to
+    // the element it came from.
+    const focused = await raiseSuccess(page)
+    const dismiss = focused.getByRole('button', { name: 'Dismiss' })
+    await dismiss.focus()
+    await expectVisibleFocus(dismiss)
+    await page.waitForTimeout(7_000)
+    await expect(focused).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(noticeStack(page)).toHaveCount(0)
+    await expect(addButton(page)).toBeFocused()
+  })
+
+  test('four failures all stay on screen until they are dismissed', async ({ page }) => {
+    await openNoticeDeck(page, 'failures')
+    // A real problem body from the deck server, reshaped into a server error.
+    const notFound = await realProblem(page.request, deckAt('/app-api/nope'), 404)
+    const body = JSON.stringify({
+      ...notFound,
+      status: 500,
+      title: 'An error occurred while processing your request.',
+      type: 'about:blank',
+    })
+    await page.route('**/app-api/decks/*/commanders', (route) =>
+      route.fulfill({ status: 500, contentType: 'application/problem+json', body }),
+    )
+
+    for (const name of fourCards) {
+      await canvas(page).getByRole('button', { name: `Actions for ${name}` }).click()
+      await page.getByRole('menu', { name: `Actions for ${name}` }).getByRole('menuitem', { name: 'Set as commander' }).click()
+      await expect(noticeStack(page)).toContainText(`${name} could not be set as commander. Try again.`)
+    }
+
+    const failures = noticeStack(page).locator('[data-tone="failure"]')
+    await expect(failures).toHaveCount(4)
+    await page.waitForTimeout(6_000)
+    await expect(failures).toHaveCount(4)
+    for (const failure of await failures.all()) {
+      await expect(failure).toBeInViewport({ ratio: 1 })
+    }
+    await expectNoHorizontalOverflow(page)
+    await expectAxeClean(page)
+
+    await dismissNotices(page)
+    await expect(noticeStack(page)).toHaveCount(0)
+  })
+
+  test('the stack sits at the bottom: across a phone, in the corner of a desktop', async ({ page }, testInfo) => {
+    await openNoticeDeck(page, 'placement')
+    const notice = await raiseSuccess(page)
+    // Hold it while it is measured.
+    await notice.hover()
+
+    const place = await notice.evaluate((card) => {
+      const stack = card.closest('section')
+      const box = card.getBoundingClientRect()
+      return {
+        gap: stack === null ? Number.NaN : Number.parseFloat(getComputedStyle(stack).paddingLeft),
+        position: stack === null ? '' : getComputedStyle(stack).position,
+        left: box.left,
+        right: box.right,
+        bottom: box.bottom,
+        width: box.width,
+        pageWidth: document.documentElement.clientWidth,
+        pageHeight: document.documentElement.clientHeight,
+        rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+      }
+    })
+
+    expect(place.position).toBe('fixed')
+    expect(place.gap).toBeGreaterThan(0)
+    expect(Math.abs(place.pageWidth - place.right - place.gap)).toBeLessThanOrEqual(1)
+    expect(Math.abs(place.pageHeight - place.bottom - place.gap)).toBeLessThanOrEqual(1)
+    if (testInfo.project.name === 'mobile-390') {
+      // Below 48rem: from one edge gap to the other.
+      expect(Math.abs(place.left - place.gap)).toBeLessThanOrEqual(1)
+    } else {
+      // From 48rem: at most 24rem wide, in the right-hand corner.
+      expect(place.width).toBeLessThanOrEqual(24 * place.rem + 1)
+      expect(place.left).toBeGreaterThan(place.pageWidth / 2)
+    }
+    await expectNoHorizontalOverflow(page)
+  })
+
+  test('a notice has no transition for a reader who asks for reduced motion', async ({ page }) => {
+    await openNoticeDeck(page, 'motion')
+    const notice = await raiseSuccess(page)
+    await notice.hover()
+
+    // The duration a notice would fade over while it leaves, read from a copy that carries the
+    // leaving class: the real one only carries it for the length of the fade.
+    const leaveDuration = () =>
+      notice.evaluate((card) => {
+        const probe = card.cloneNode(false) as HTMLElement
+        probe.classList.add('notice-leave-active')
+        card.parentElement?.append(probe)
+        const duration = getComputedStyle(probe).transitionDuration
+        probe.remove()
+        return duration
+      })
+
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    expect(await leaveDuration()).not.toBe('0s')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    expect(await leaveDuration()).toBe('0s')
+
+    // With reduced motion it leaves at once.
+    await notice.getByRole('button', { name: 'Dismiss' }).click()
+    await expect(noticeStack(page)).toHaveCount(0, { timeout: 1_000 })
   })
 })

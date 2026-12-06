@@ -12,6 +12,7 @@ import {
 import { announce } from '@/shared/announcer'
 import { normalizeCollectionQuery, normalizeUuid } from '@/shared/collectionUrlContext'
 import { useFocusRecovery } from '@/shared/focusRecovery'
+import { notify } from '@/shared/notices'
 import { useUnsavedWork } from '@/shared/unsavedWork'
 
 import CollectionCardForm, { type SaveMode } from './CollectionCardForm.vue'
@@ -236,7 +237,15 @@ async function save(mode: SaveMode): Promise<void> {
           },
     )
     await invalidate()
-    void announce(editing.value ? 'Card updated successfully' : 'Card created successfully')
+    notify(
+      editing.value
+        ? { tone: 'success', text: 'Card updated successfully.' }
+        : {
+            tone: 'success',
+            text: 'Card created successfully.',
+            action: { kind: 'link', label: 'View Card', to: { name: 'collection-card', params: { id: outcome.data.id } } },
+          },
+    )
     await router.push(editing.value ? afterEdit(outcome.data) : { name: 'collection' })
     return
   }

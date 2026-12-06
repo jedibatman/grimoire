@@ -17,6 +17,7 @@ import {
   fireIceCardId,
   heraldCardId,
   lostEtchingCardId,
+  noticeStack,
   realProblem,
   server,
   signIn,
@@ -72,7 +73,7 @@ import { administratorEmail, type ServerName } from './support/stack'
 // | Rules support detail region         | available  | stored   | `/catalog/mtg/cards/{atraxa}`, focused from the badge    |
 // | Rules support unavailable           | available  | stored   | overview and detail read answered 503 rules-support-…    |
 // | Rules support, catalog unavailable  | available  | stored   | format read answered 503 catalog-unavailable             |
-// | Administrator denial redirect       | available  | stored   | `/admin` as a member: home, with the denial announced    |
+// | Administrator denial redirect       | available  | stored   | `/admin` as a member: home, with the denial notice shown |
 // | Operator console, loading           | accounts   | admin    | console read held by `page.route`                        |
 // | Operator console                    | accounts   | admin    | `/admin`                                                 |
 // | Operator console, degraded section  | accounts   | admin    | the real console body with Card Data marked degraded     |
@@ -583,6 +584,8 @@ const deniedRow: Row = {
     await page.goto(at('available', '/admin'))
     await expect(page).toHaveURL(at('available', '/'))
     await expect(page.getByTestId('app-announcer')).toHaveText('You do not have access to that page.')
+    // The row's checks run with the failure notice showing.
+    await expect(noticeStack(page).locator('[data-tone="failure"]')).toHaveText(/You do not have access to that page\./u)
   },
 }
 
@@ -1240,6 +1243,22 @@ for (const scheme of schemes) {
       await expect(appAnnouncer(page)).toHaveText('Deleted 1 copy of Matrix Alpha.')
       await expectRow(page, { name: 'after delete', heading: 'Collection', open: async () => undefined }, scheme)
     })
+
+    test('fresh user: a success notice with a link, held by focusing the link', async ({ page }) => {
+      await signIn(page, server('accounts'), { email: uniqueEmail('matrix-notice-link') })
+      await createManualCard(page, server('accounts'), 'Matrix Notice')
+      const notice = noticeStack(page).locator('[data-tone="success"]')
+      await expect(notice).toHaveText(/Card created successfully\./u)
+      // Focus inside the stack holds the timer, so the notice is still showing when the checks run.
+      const link = notice.getByRole('link', { name: 'View Card' })
+      // A Tab first, so the browser treats the focus that follows as keyboard focus.
+      await page.keyboard.press('Tab')
+      await link.focus()
+      await expectVisibleFocus(link)
+      await page.waitForTimeout(1_000)
+      await expectRow(page, { name: 'success notice with a link', heading: 'Collection', open: async () => undefined }, scheme)
+      await expect(notice).toBeVisible()
+    })
   })
 }
 
@@ -1364,6 +1383,8 @@ const analyticsRows: { account: StoredAccount; rows: Row[] }[] = [
           await expect(appAnnouncer(page)).toHaveText(
             'Premium analytics are not enabled for your account yet. Ask an operator to grant analytics access.',
           )
+          // The row's checks run with the failure notice showing.
+          await expect(noticeStack(page).locator('[data-tone="failure"]')).toHaveText(/Premium analytics are not enabled/u)
         },
       },
     ],

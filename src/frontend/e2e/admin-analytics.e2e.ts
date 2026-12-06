@@ -4,6 +4,7 @@ import {
   expect,
   expectAxeClean,
   expectNoClientSecrets,
+  expectStayingNotice,
   realProblem,
   server,
   signIn,
@@ -296,5 +297,6 @@ test.describe('product access, self-demotion', () => {
     await page.goto(at('/admin'))
     await expect(page).toHaveURL(at('/'))
     await expect(page.getByTestId('app-announcer')).toHaveText(deniedMessage)
+    await expectStayingNotice(page, deniedMessage)
   })
 })

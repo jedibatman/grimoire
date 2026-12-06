@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import { loadRouteViews } from '@/app/routeViews'
 import { announcement } from '@/shared/announcer'
+import { notices } from '@/shared/notices'
 import { hasUnsavedWork } from '@/shared/unsavedWork'
 
 import { atraxaDeckId, workspace } from './testing/fixtures'
@@ -25,6 +26,11 @@ afterEach(() => {
   server.resetHandlers()
 })
 afterAll(() => server.close())
+
+/** Waits for a notice with `text` and checks its tone. These tests mount no shell, so they read the store. */
+async function expectNotice(text: string, tone: 'success' | 'failure'): Promise<void> {
+  await waitFor(() => expect(notices.value.find((shown) => shown.text === text)).toMatchObject({ tone }))
+}
 
 function field(label: string | RegExp): HTMLInputElement {
   return screen.getByLabelText(label)
@@ -48,6 +54,7 @@ describe('new deck form', () => {
       { method: 'POST', path: '/app-api/decks', body: { name: 'Burn', format: 'modern', notes: null, importText: null } },
     ])
     await waitFor(() => expect(announcement.value).toBe('Deck created.'))
+    await expectNotice('Deck created.', 'success')
     expect(hasUnsavedWork()).toBe(false)
   })
 
@@ -77,6 +84,8 @@ describe('new deck form', () => {
     expect(store.decks.size).toBe(1)
     expect(currentUrl()).toBe('/decks/new')
     expect(announcement.value).toBe('The deck was not created. The deck list needs attention.')
+    // The preview takes focus and shows the problem, so no notice repeats it.
+    expect(notices.value).toEqual([])
 
     // The preview described the text as it was; editing it drops the preview.
     await fireEvent.update(field(/Deck list/u), '1 Sol Ring')
@@ -150,6 +159,7 @@ describe('edit deck form', () => {
     expect(store.decks.get(atraxaDeckId)?.deck.notes).toBeNull()
     expect(screen.queryByText('Proliferate.')).toBeNull()
     await waitFor(() => expect(announcement.value).toBe('Deck updated.'))
+    await expectNotice('Deck updated.', 'success')
   })
 
   it('shows Cancel back to the workspace', async () => {

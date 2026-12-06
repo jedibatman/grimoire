@@ -6,6 +6,7 @@ import { consumeExternalApproval, previewExternalApproval, type ApiProblem } fro
 import { announce } from '@/shared/announcer'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 import { takeLinkToken } from '@/shared/linkTokenHolder'
+import { notify } from '@/shared/notices'
 import { followNext } from '@/shared/returnNavigation'
 import { resetSession } from '@/shared/session'
 
@@ -148,7 +149,7 @@ async function approve(): Promise<void> {
     if (outcome.ok) {
       succeeded.value = true
       await resetSession()
-      void announce('The external identity was linked and you are now signed in.')
+      notify({ tone: 'success', text: 'The external identity was linked and you are now signed in.' })
       await followNext(router, outcome.data.next)
       return
     }
