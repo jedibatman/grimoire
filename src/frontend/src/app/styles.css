@@ -708,13 +708,73 @@ h3 {
     min-height: 4.5rem;
   }
 
-  /* On a phone the header scrolls away, so it never covers half the screen. */
-  .site-header {
+  /*
+   * A signed-out phone header wraps onto two rows, so it scrolls away and never covers half the
+   * screen. A signed-in one is a single row that holds the Account button, and stays sticky.
+   */
+  .app-shell:not(.has-primary-nav) .site-header {
     position: static;
   }
 
-  html {
+  html:not(:has(.app-shell.has-primary-nav)) {
     scroll-padding-top: 0;
+  }
+
+  /*
+   * The primary links become a bar fixed to the bottom of the viewport: the same nav, still inside
+   * the header, so there is one Primary Navigation landmark at every width. The links sit at the
+   * top of the bar, clear of the safe-area inset, which the bar's background fills; the bar has
+   * no padding of its own.
+   */
+  .primary-nav {
+    position: fixed;
+    z-index: var(--layer-header);
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    align-items: start;
+    min-height: calc(var(--bottom-bar-height) + env(safe-area-inset-bottom));
+    gap: 0;
+    margin: 0;
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+  }
+
+  /* Equal columns. A long one-word label breaks inside its column, and the bar grows taller. */
+  .primary-nav a {
+    display: flex;
+    min-width: 0;
+    min-height: var(--bottom-bar-height);
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-xs) var(--space-xxs);
+    font-size: var(--type-sm);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  /* Weight and the border carry the state with the colour, not the colour alone. */
+  .primary-nav a[aria-current] {
+    border-top: 2px solid var(--accent);
+    border-bottom: 0;
+    color: var(--text-strong);
+    font-weight: var(--weight-strong);
+  }
+
+  /*
+   * The page keeps the bar's measured height free at its bottom edge, so the footer ends above the
+   * bar and a control focused by keyboard scrolls clear of it (WCAG 2.4.11). AppShell measures the
+   * bar into --bottom-bar-block-size; the minimum height stands in until it does.
+   */
+  .app-shell.has-primary-nav {
+    padding-bottom: var(--bottom-bar-block-size, var(--bottom-bar-height));
+  }
+
+  html:has(.app-shell.has-primary-nav) {
+    scroll-padding-bottom: var(--bottom-bar-block-size, var(--bottom-bar-height));
   }
 
   .status-card {
