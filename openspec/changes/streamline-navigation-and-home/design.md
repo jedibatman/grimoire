@@ -507,7 +507,7 @@ These are smaller product choices the plan makes. Each has a default the plan is
 - `bottom`, `min-height`, and `max-height` are free properties: the foundations check's own passing cases list `min-height`, `inset`, and `top`, and `NoticeStack.vue` already uses `env()` in `bottom` and `max-height`. Free covers `env()` and lengths, not a `var()` fallback: `palette.test.ts` requires every `var()` fallback, in any property, to be another `var()` (found in the build, 12/6/2026).
 - On current iOS Safari and Android Chrome the virtual keyboard overlays the layout viewport and does not resize it, so an element fixed to the bottom stays under the keyboard. This comes from the browsers' documented behaviour, not from a test in this repository.
 - `index.html` sets no `viewport-fit=cover`, so `env(safe-area-inset-bottom)` is always zero and the bar's and the notice stack's safe-area terms do nothing until the page opts in (Known Gaps After Whole-Branch Review). This change does not alter the viewport meta.
-- How a list view treats an `unauthenticated` answer was not traced when the plan was written. As built, Home's sections leave Retry out for it and link to the full page, whose problem panel has the sign-in link (Signed-In Home, Problem).
+- How a list view treats an `unauthenticated` answer was not traced when the plan was written. As built, Home's sections leave Retry out for it and link to the full page, whose problem panel tells the reader to sign in again; it has no sign-in link (Signed-In Home, Problem).
 - The browser tests' seeded users include one with cards and decks and one with neither, or the existing helpers in `e2e/support/collection.ts` and `e2e/support/decks.ts` can make them. `scripts/perf/collection/fixture.sql` gives a synthetic owner 1,000 groups, a third catalog-backed, in the `grimoire-validate` database; scaling to 3,000 groups means copying the whole client directory to a scratch location outside the repository and changing the counts in both `fixture.sql` and `workloads.json`, because `perf.mjs` reads the fixture from its own directory and checks the seeded counts against `workloads.json`; if that proves awkward, the measurement is recorded at the stock 1,000 groups and says so.
 - Review tiers follow the owner's working convention: T1 for copy and documentation, T2 for shell and navigation behaviour.
 
@@ -523,7 +523,8 @@ These are smaller product choices the plan makes. Each has a default the plan is
 | Implementation, group 4 | 1 (12/6/2026) | Independent group reviewer | Two, both in tests: no-badge assertions that could not fail, and the old-name pattern. Three minor. | All taken (Build Record, group 4, Review Round 1 Fixes). No separate confirmation round is recorded; the whole-branch review read the result. |
 | Implementation, group 5 | 1 (12/6/2026) | Independent group reviewer | Two: Retry lost focus while its read was in flight; an unpriced collection showed "$0.00". Five minor. | All taken (Build Record, group 5, Review Round 1 Fixes). No separate confirmation round is recorded; the whole-branch review read the result. |
 | Implementation, group 6 | None of its own | Covered by the whole-branch review | See the next row | See the next row |
-| Whole branch | 1 (12/6/2026) | Four independent reviewers: code and documentation, spec fidelity, behaviour and accessibility, tests and gate | Eight: two, three, one, and two, in that order of reviewer | Fixes made (Build Record, Whole-Branch Review Fixes). Confirmation pending. |
+| Whole branch | 1 (12/6/2026) | Four independent reviewers: code and documentation, spec fidelity, behaviour and accessibility, tests and gate | Eight: two, three, one, and two, in that order of reviewer | Fixes made (Build Record, Whole-Branch Review Fixes). |
+| Whole branch | Confirmation 1 (12/6/2026) | The whole-branch reviewers | One: four ways the account menu closes had no scenario (the browser hiding the page; a press on the item for the current address; a followed item that changes only the query; a focused item leaving the list). | Scenarios added and mapped to their unit cases in this round (Build Record, Whole-Branch Review Fixes, Confirmation Round 1). Final closeout pending. |
 
 ## Build Record
 
@@ -816,6 +817,29 @@ Four reviewers read the whole branch after group 6. Their findings and what chan
 | `pnpm run check:docs`, `pnpm check:naming`, `pnpm check:write-set`, `pnpm run check:openspec` | All passed |
 | `pnpm exec openspec validate streamline-navigation-and-home --strict`, from the worktree root with the pinned CLI (1.4.1) | Valid, exit 0 |
 
+**Confirmation Round 1 (12/6/2026)**
+
+The confirmation review found one material gap in the records and six small points.
+
+The Account Menu requirement gained four scenarios. Each is held by a case in `src/app/AccountMenu.test.ts`:
+
+| Scenario | Unit Case |
+| --- | --- |
+| Close when the browser hides the page | "closes when the page is hidden, so Back does not restore an open panel" |
+| Press the item for the current address | "closes and focuses the button when the pressed item is exactly the current address" |
+| Follow an item that changes only the query | "moves focus to the button when a followed item changes only the query" |
+| A focused item leaves the open list | "moves focus to the button when the focused item leaves the open panel" |
+
+- **An item followed before the first navigation settles closes the menu.** Its navigation starts where the first one does, so the route watch let it pass and the menu stayed open. The item's press now closes the menu while the router has not navigated yet. One unit case, seen failing.
+- **The router hook is removed on unmount.** A unit case sees the remover the router hands back called once. It passed as written.
+- The assumption about an `unauthenticated` answer says what the full page's panel does; the guide lists the current-address press among what closes the menu; a doubled blank line is gone from `features.test.ts`.
+
+| Check | Result |
+| --- | --- |
+| `pnpm run frontend:check` | Passed, with 71 test files and 2,145 tests; initial JavaScript 76,625 of 256,000 bytes gzip |
+| `pnpm run check:docs`, `pnpm check:naming`, `pnpm check:write-set`, `pnpm run check:openspec` | All passed |
+| `pnpm exec openspec validate streamline-navigation-and-home --strict`, from the worktree root with the pinned CLI (1.4.1) | Valid, exit 0 |
+
 ### Known Gaps After Whole-Branch Review
 
 These were found by the whole-branch review and are not fixed in this change.
@@ -825,3 +849,4 @@ These were found by the whole-branch review and are not fixed in this change.
 - **Sign-out from a protected page moves focus twice:** once when the Account navigation leaves, and again when the route changes.
 - **The header and the bar sit under page popovers at phone width.**
 - **A static header on a short viewport has costs.** At and below 34rem on a viewport no taller than 30rem the Account button is only at the top of the page, and an open account panel scrolls away with the header.
+- **Escape on a notice does two things while the menu is open.** Escape dismisses the notice that holds focus, and the menu's document listener closes the menu on the same press.

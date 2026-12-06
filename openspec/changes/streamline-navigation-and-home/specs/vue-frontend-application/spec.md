@@ -59,6 +59,22 @@ The header SHALL show a signed-in user one "Account" button that opens and close
 - **WHEN** a user presses "Sign Out" and the sign-out request fails
 - **THEN** the list is closed and focus is on the "Account" button
 
+#### Scenario: Close when the browser hides the page
+- **WHEN** the list is open and the browser hides the page, as it does when the user leaves for another site
+- **THEN** the list is closed, so returning with Back shows a closed menu
+
+#### Scenario: Press the item for the current address
+- **WHEN** a user at `/glossary` presses "Glossary" in the open list
+- **THEN** the browser stays at `/glossary`, the list closes, and focus is on the "Account" button
+
+#### Scenario: Follow an item that changes only the query
+- **WHEN** a user at `/glossary?q=flying` presses "Glossary" in the open list
+- **THEN** the browser is at `/glossary`, the list is closed, and focus is on the "Account" button
+
+#### Scenario: A focused item leaves the open list
+- **WHEN** the list is open with focus on "Admin" and a session recheck finds the user is no longer an administrator
+- **THEN** "Admin" is gone from the list and focus is on the "Account" button
+
 #### Scenario: Close on navigation
 - **WHEN** a user selects "Glossary" in the open list
 - **THEN** the browser is at `/glossary`, the list is closed, and focus is on the page heading
