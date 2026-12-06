@@ -5,10 +5,12 @@ export const homeDeckCount = 5
 
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
-import { computed, nextTick, useTemplateRef, watch } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { RouterLink } from 'vue-router'
 
+import type { ApiProblem } from '@/api'
 import { dateLabel, formatLabel } from '@/shared/deckLabels'
+import { useFocusRecovery } from '@/shared/focusRecovery'
 import { collectionListQuery, deckListQuery, useOwner } from '@/shared/ownerQueries'
 
 // The start page reads what the collection list and the deck list read, under their cache keys, so
@@ -27,13 +29,29 @@ const deckList = useQuery(() => ({
   refetchOnWindowFocus: false,
 }))
 
-const collectionFailed = computed(() => collection.isError.value || collection.data.value?.ok === false)
+/**
+ * Whether trying again can help. A signed-out session and a part of the database that is not set
+ * up do not mend on a second read; the full page explains them, so the section only links there.
+ */
+function canRetry(problem: ApiProblem | null): boolean {
+  return problem === null || !(problem.kind === 'unauthenticated' || problem.kind.endsWith('-unavailable'))
+}
+
+const collectionProblem = computed(() => (collection.data.value?.ok === false ? collection.data.value.problem : null))
+const collectionFailed = computed(() => collection.isError.value || collectionProblem.value !== null)
+const collectionCanRetry = computed(() => collection.isError.value || canRetry(collectionProblem.value))
 const stats = computed(() => {
   const outcome = collection.data.value
   return outcome?.ok ? outcome.data.meta.stats : null
 })
+/** A dash when no card is priced: the server formats that total as "$0.00", which reads as a value. */
+const collectionValue = computed(() =>
+  stats.value === null || stats.value.priced_groups === 0 ? '—' : (stats.value.total_value_usd_display ?? '—'),
+)
 
-const decksFailed = computed(() => deckList.isError.value || deckList.data.value?.ok === false)
+const deckProblem = computed(() => (deckList.data.value?.ok === false ? deckList.data.value.problem : null))
+const decksFailed = computed(() => deckList.isError.value || deckProblem.value !== null)
+const decksCanRetry = computed(() => deckList.isError.value || canRetry(deckProblem.value))
 const decks = computed(() => {
   const outcome = deckList.data.value
   return outcome?.ok ? outcome.data.decks.slice(0, homeDeckCount) : null
@@ -58,38 +76,28 @@ const statusText = computed(() => {
   return decksFailed.value ? 'Your decks could not be shown.' : ''
 })
 
-// A retry that brings a section back moves focus to the section's heading, when Retry held focus:
-// the button leaves with the problem, and focus would otherwise fall to the page.
+// A retry that brings a section back removes the Retry button; when the button held focus, focus
+// moves to the section's heading instead of falling to the page. Retry is never `disabled`, so it
+// keeps focus while its read is in flight and when that read fails again.
+const collectionSection = useTemplateRef<HTMLElement>('collection-section')
 const collectionHeading = useTemplateRef<HTMLElement>('collection-heading')
+const decksSection = useTemplateRef<HTMLElement>('decks-section')
 const decksHeading = useTemplateRef<HTMLElement>('decks-heading')
-let collectionRetryHeldFocus = false
-let decksRetryHeldFocus = false
 
-function retryCollection(event: MouseEvent): void {
-  collectionRetryHeldFocus = document.activeElement === event.currentTarget
-  void collection.refetch()
+useFocusRecovery(collectionFailed, collectionSection, collectionHeading)
+useFocusRecovery(decksFailed, decksSection, decksHeading)
+
+function retryCollection(): void {
+  if (!collection.isFetching.value) {
+    void collection.refetch()
+  }
 }
 
-function retryDecks(event: MouseEvent): void {
-  decksRetryHeldFocus = document.activeElement === event.currentTarget
-  void deckList.refetch()
+function retryDecks(): void {
+  if (!deckList.isFetching.value) {
+    void deckList.refetch()
+  }
 }
-
-watch(collectionFailed, async (failed) => {
-  if (!failed && collectionRetryHeldFocus) {
-    collectionRetryHeldFocus = false
-    await nextTick()
-    collectionHeading.value?.focus()
-  }
-})
-
-watch(decksFailed, async (failed) => {
-  if (!failed && decksRetryHeldFocus) {
-    decksRetryHeldFocus = false
-    await nextTick()
-    decksHeading.value?.focus()
-  }
-})
 </script>
 
 <template>
@@ -137,6 +145,7 @@ watch(decksFailed, async (failed) => {
     </p>
 
     <section
+      ref="collection-section"
       class="home-section"
       aria-labelledby="home-collection-title"
     >
@@ -152,15 +161,26 @@ watch(decksFailed, async (failed) => {
         class="home-panel"
       >
         <h3>Collection Totals Not Loaded</h3>
-        <p>This is usually temporary.</p>
+        <p v-if="collectionCanRetry">
+          This is usually temporary.
+        </p>
         <button
+          v-if="collectionCanRetry"
           type="button"
           class="button button-secondary"
-          :disabled="collection.isFetching.value"
+          :aria-disabled="collection.isFetching.value ? 'true' : undefined"
           @click="retryCollection"
         >
           Retry
         </button>
+        <!-- Trying again would not help: the full page says what will. -->
+        <RouterLink
+          v-if="!collectionCanRetry"
+          class="text-link"
+          :to="{ name: 'collection' }"
+        >
+          Open Collection
+        </RouterLink>
       </div>
       <div
         v-else-if="stats && stats.total_copies === 0"
@@ -189,11 +209,11 @@ watch(decksFailed, async (failed) => {
         </div>
         <div class="home-stat">
           <dt>Collection Value</dt>
-          <dd>{{ stats.total_value_usd_display ?? '—' }}</dd>
+          <dd>{{ collectionValue }}</dd>
         </div>
       </dl>
       <RouterLink
-        v-if="collectionFailed || stats"
+        v-if="(collectionFailed && collectionCanRetry) || stats"
         class="text-link"
         :to="{ name: 'collection' }"
       >
@@ -202,6 +222,7 @@ watch(decksFailed, async (failed) => {
     </section>
 
     <section
+      ref="decks-section"
       class="home-section"
       aria-labelledby="home-decks-title"
     >
@@ -217,15 +238,26 @@ watch(decksFailed, async (failed) => {
         class="home-panel"
       >
         <h3>Decks Not Loaded</h3>
-        <p>This is usually temporary.</p>
+        <p v-if="decksCanRetry">
+          This is usually temporary.
+        </p>
         <button
+          v-if="decksCanRetry"
           type="button"
           class="button button-secondary"
-          :disabled="deckList.isFetching.value"
+          :aria-disabled="deckList.isFetching.value ? 'true' : undefined"
           @click="retryDecks"
         >
           Retry
         </button>
+        <!-- Trying again would not help: the full page says what will. -->
+        <RouterLink
+          v-if="!decksCanRetry"
+          class="text-link"
+          :to="{ name: 'decks' }"
+        >
+          All Decks
+        </RouterLink>
       </div>
       <div
         v-else-if="decks && decks.length === 0"
@@ -252,7 +284,7 @@ watch(decksFailed, async (failed) => {
         </li>
       </ul>
       <RouterLink
-        v-if="decksFailed || decks"
+        v-if="(decksFailed && decksCanRetry) || decks"
         class="text-link"
         :to="{ name: 'decks' }"
       >

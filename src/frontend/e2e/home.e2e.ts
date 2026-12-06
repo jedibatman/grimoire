@@ -17,8 +17,8 @@ test.describe('signed-in home', () => {
 
     const collection = page.getByRole('region', { name: 'Collection' })
     await expect(collection.locator('dt')).toHaveText(['Total Copies', 'Unique Cards', 'Collection Value'])
-    // One manual entry, which has no price: the server totals the priced groups, of which there are none.
-    await expect(collection.locator('dd')).toHaveText(['1', '1', '$0.00'])
+    // One manual entry, which has no price: a collection with no priced cards shows a dash.
+    await expect(collection.locator('dd')).toHaveText(['1', '1', '—'])
     await expect(collection.getByRole('link', { name: 'Open Collection' })).toHaveAttribute('href', '/cards')
 
     const decks = page.getByRole('region', { name: 'Your Decks' })

@@ -43,9 +43,9 @@ const emptyStats = {
   missing_price_groups: 0,
 }
 
-function problem(status: number) {
+function problem(status: number, extensions: Record<string, unknown> = {}) {
   return HttpResponse.json(
-    { type: 'https://www.rfc-editor.org/rfc/rfc9110#section-15.6.1', title: 'Problem', status, traceId: 'trace-1' },
+    { type: 'https://www.rfc-editor.org/rfc/rfc9110#section-15.6.1', title: 'Problem', status, traceId: 'trace-1', ...extensions },
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   )
 }
@@ -79,6 +79,11 @@ const server = setupServer(
         })
       : HttpResponse.json({ authenticated: false, providers: [] }),
   ),
+  http.get('/app-api/account/antiforgery', () =>
+    HttpResponse.json({ token: 'token-1', headerName: 'X-XSRF-TOKEN', formFieldName: '__RequestVerificationToken' }),
+  ),
+  // The collection list sends product events; Home sends none, which its own case checks.
+  http.post('/app-api/analytics/events', () => new HttpResponse(null, { status: 204 })),
   http.get(cardsUrl, () => answerCards()),
   http.get(decksUrl, () => answerDecks()),
 )
@@ -266,12 +271,36 @@ describe('home page, signed in', () => {
     expect(within(decks).getByRole('link', { name: 'All Decks' }).getAttribute('href')).toBe('/decks')
 
     // Two reads and nothing else: no product event, no other endpoint.
-    expect(requests.filter((request) => !request.includes('/app-api/account/'))).toEqual([`GET ${cardsUrl}`, `GET ${decksUrl}`].sort())
+    expect(requests.filter((request) => !request.includes('/app-api/account/')).sort()).toEqual([`GET ${cardsUrl}`, `GET ${decksUrl}`].sort())
   })
 
-  it('shows a dash for a collection with no value', async () => {
+  it('shows a dash for a collection with no priced cards, whatever value the server formats', async () => {
     answerCards = () =>
-      HttpResponse.json(listResponse([collectionCard()], { stats: { ...emptyStats, total_copies: 4, unique_cards: 2 } }))
+      HttpResponse.json(
+        listResponse([collectionCard()], {
+          stats: { ...emptyStats, total_copies: 4, unique_cards: 2, total_value_usd: '0.00', total_value_usd_display: '$0.00', priced_groups: 0 },
+        }),
+      )
+    await renderHome()
+
+    expect([...section('Collection').querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['4', '2', '—'])
+  })
+
+  it('shows the formatted value for a collection with a priced card', async () => {
+    answerCards = () =>
+      HttpResponse.json(
+        listResponse([collectionCard()], {
+          stats: { ...emptyStats, total_copies: 4, unique_cards: 2, total_value_usd: '12.00', total_value_usd_display: '$12.00', priced_groups: 1 },
+        }),
+      )
+    await renderHome()
+
+    expect([...section('Collection').querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['4', '2', '$12.00'])
+  })
+
+  it('shows a dash when the server sends no formatted value', async () => {
+    answerCards = () =>
+      HttpResponse.json(listResponse([collectionCard()], { stats: { ...emptyStats, total_copies: 4, unique_cards: 2, priced_groups: 1 } }))
     await renderHome()
 
     expect([...section('Collection').querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['4', '2', '—'])
@@ -449,23 +478,98 @@ describe('home page states', () => {
   })
 })
 
+describe('home page problems', () => {
+  it('keeps focus on Retry, which is never disabled, when the second read fails too', async () => {
+    const retry = held()
+    let cardCalls = 0
+    answerCards = async () => {
+      cardCalls += 1
+      if (cardCalls > 1) {
+        await retry.promise
+      }
+      return problem(500)
+    }
+    await renderApp('/')
+    await screen.findByRole('heading', { level: 3, name: 'Collection Totals Not Loaded' })
+
+    const button = within(section('Collection')).getByRole('button', { name: 'Retry' })
+    button.focus()
+    await fireEvent.click(button)
+    await waitFor(() => expect(homeStatus()).toBe('Checking your collection totals again…'))
+    expect(button.hasAttribute('disabled')).toBe(false)
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(document.activeElement).toBe(button)
+    // A press while the read is in flight starts no second read.
+    await fireEvent.click(button)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(reads(cardsUrl)).toBe(2)
+
+    retry.release()
+    await waitFor(() => expect(homeStatus()).toBe('Your collection totals could not be shown.'))
+    const after = within(section('Collection')).getByRole('button', { name: 'Retry' })
+    expect(after).toBe(button)
+    expect(document.activeElement).toBe(button)
+    expect(button.hasAttribute('disabled')).toBe(false)
+    expect(button.hasAttribute('aria-disabled')).toBe(false)
+  })
+
+  it.each([
+    ['the collection is not set up', () => problem(503, { type: 'urn:grimoire:problem:collection-unavailable', collectionState: 'absent' })],
+    ['the session has ended', () => problem(401, { type: 'urn:grimoire:problem:unauthenticated' })],
+  ])('offers only the link to the collection page when %s', async (_name, answer) => {
+    answerCards = answer
+    await renderApp('/')
+
+    await screen.findByRole('heading', { level: 3, name: 'Collection Totals Not Loaded' })
+    const collection = section('Collection')
+    expect(within(collection).queryByText('This is usually temporary.')).toBeNull()
+    expect(within(collection).queryByRole('button', { name: 'Retry' })).toBeNull()
+    expect(within(collection).getByRole('link', { name: 'Open Collection' }).getAttribute('href')).toBe('/cards')
+    await waitFor(() => expect(homeStatus()).toBe('Your collection totals could not be shown.'))
+    await within(section('Your Decks')).findByRole('link', { name: 'Atraxa Counters' })
+    expect(filledButtons()).toEqual(['Add Cards'])
+  })
+
+  it.each([
+    ['decks are not set up', () => problem(503, { type: 'urn:grimoire:problem:decks-unavailable', decksState: 'absent' })],
+    ['the session has ended', () => problem(401, { type: 'urn:grimoire:problem:unauthenticated' })],
+  ])('offers only the link to the deck list when %s', async (_name, answer) => {
+    answerDecks = answer
+    await renderApp('/')
+
+    await screen.findByRole('heading', { level: 3, name: 'Decks Not Loaded' })
+    const decks = section('Your Decks')
+    expect(within(decks).queryByText('This is usually temporary.')).toBeNull()
+    expect(within(decks).queryByRole('button', { name: 'Retry' })).toBeNull()
+    expect(within(decks).getByRole('link', { name: 'All Decks' }).getAttribute('href')).toBe('/decks')
+    await waitFor(() => expect(homeStatus()).toBe('Your decks could not be shown.'))
+    await waitFor(() => expect(section('Collection').querySelectorAll('dt')).toHaveLength(3))
+    expect(filledButtons()).toEqual(['Add Cards'])
+  })
+})
+
+/** Follows a primary link, as the owner does. */
+async function followPrimary(name: string): Promise<void> {
+  await fireEvent.click(within(screen.getByRole('navigation', { name: 'Primary Navigation' })).getByRole('link', { name }))
+}
+
 describe('home page and the lists share their reads', () => {
   it('shows the deck list at once from the answer Home read, while the list reads again', async () => {
-    const router = await renderHome()
+    await renderHome()
     const again = held()
     answerDecks = async () => {
       await again.promise
       return HttpResponse.json({ decks: sevenDecks })
     }
 
-    await router.push('/decks')
+    await followPrimary('Decks')
     await screen.findByRole('heading', { level: 1, name: 'Decks' })
 
     // The second read is out and unanswered; the rows are there, and nothing says loading.
     await waitFor(() => expect(reads(decksUrl)).toBe(2))
     expect(screen.getByRole('link', { name: 'Selesnya Tokens' })).toBeTruthy()
     expect(screen.getAllByRole('listitem').filter((row) => row.classList.contains('deck-row'))).toHaveLength(7)
-    expect(document.querySelector('.decks-status')?.textContent).not.toMatch(/Loading/u)
+    expect(document.querySelector('.decks-status')?.textContent?.trim()).toBe('Showing 7 decks, most recently updated first.')
 
     again.release()
     await waitFor(() => expect(queryClient.isFetching()).toBe(0))
@@ -474,19 +578,19 @@ describe('home page and the lists share their reads', () => {
   })
 
   it('shows the collection list at once from the answer Home read, while the list reads again', async () => {
-    const router = await renderHome()
+    await renderHome()
     const again = held()
     answerCards = async () => {
       await again.promise
       return HttpResponse.json(listResponse([collectionCard()]))
     }
 
-    await router.push('/cards')
+    await followPrimary('Collection')
     await screen.findByRole('heading', { level: 1, name: 'Collection' })
 
     await waitFor(() => expect(reads(cardsUrl)).toBe(2))
     expect(screen.getByRole('region', { name: 'Collection summary' })).toBeTruthy()
-    expect(document.querySelector('.collection-status')?.textContent).not.toMatch(/Loading/u)
+    expect(document.querySelector('.collection-status')?.textContent?.trim()).toBe('Showing 1 group, by name.')
 
     again.release()
     await waitFor(() => expect(queryClient.isFetching({ queryKey: ['collection'] })).toBe(0))
@@ -497,6 +601,43 @@ describe('home page and the lists share their reads', () => {
         .findAll({ queryKey: ['collection', userId, 'list'] })
         .map((query) => query.queryKey),
     ).toEqual([['collection', userId, 'list', 'name_identity']])
+  })
+
+  it('shows the totals and the decks at once from the answers the lists read, while Home reads again', async () => {
+    await renderApp('/decks')
+    await screen.findByRole('link', { name: 'Selesnya Tokens' })
+    await followPrimary('Collection')
+    await screen.findByRole('region', { name: 'Collection summary' })
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+
+    const cards = held()
+    const decks = held()
+    answerCards = async () => {
+      await cards.promise
+      return HttpResponse.json(listResponse([collectionCard()]))
+    }
+    answerDecks = async () => {
+      await decks.promise
+      return HttpResponse.json({ decks: sevenDecks })
+    }
+    const cardReads = reads(cardsUrl)
+    const deckReads = reads(decksUrl)
+
+    await fireEvent.click(within(document.querySelector('header.site-header') as HTMLElement).getByRole('link', { name: 'Grimoire' }))
+    await screen.findByRole('heading', { level: 1, name: 'Home' })
+
+    // Both second reads are out and unanswered; the tiles and rows are there, and the line is empty.
+    await waitFor(() => expect(reads(cardsUrl)).toBe(cardReads + 1))
+    await waitFor(() => expect(reads(decksUrl)).toBe(deckReads + 1))
+    expect([...section('Collection').querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['5', '3', '$2.50'])
+    expect(within(section('Your Decks')).getAllByRole('listitem')).toHaveLength(5)
+    expect(homeStatus()).toBe('')
+
+    cards.release()
+    decks.release()
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    expect(section('Collection').querySelectorAll('dt')).toHaveLength(3)
+    expect(homeStatus()).toBe('')
   })
 
   it('uses the lists\' keys, one cache entry each', async () => {
