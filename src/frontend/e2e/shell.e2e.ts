@@ -658,20 +658,23 @@ test.describe('phone bottom bar', () => {
       const from = cards.nth(3).getByRole('link')
       const to = cards.nth(4).getByRole('link')
 
-      // Focus the control before it without scrolling, then park the one that takes focus with its
-      // top 30 pixels above the bottom edge of the viewport: behind the bar.
+      // Focus the control before it without scrolling, then park the one that takes focus whole
+      // inside the strip the bar covers: its bottom 4 pixels above the viewport's bottom edge. It
+      // is fully inside the viewport there, so only the scroll padding can move it.
       await from.evaluate((element) => {
         ;(element as HTMLElement).focus({ preventScroll: true })
       })
       await to.evaluate((element) => {
-        window.scrollBy(0, element.getBoundingClientRect().top - (window.innerHeight - 30))
+        window.scrollBy(0, element.getBoundingClientRect().bottom - (window.innerHeight - 4))
       })
       const parked = await to.boundingBox()
       const bar = await primaryNavigation(page).boundingBox()
       if (parked === null || bar === null) {
         throw new Error('The control or the bar has no box.')
       }
+      expect(parked.height).toBeLessThan(bar.height - 4)
       expect(parked.y).toBeGreaterThan(bar.y)
+      expect(parked.y + parked.height).toBeLessThanOrEqual(bar.y + bar.height)
 
       await page.keyboard.press('Tab')
 

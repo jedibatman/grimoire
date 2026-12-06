@@ -72,7 +72,7 @@ The header SHALL show a signed-in user one "Account" button that opens and close
 - **THEN** the session ends, the header shows "Sign In" and no "Account" button, and focus is on the page heading
 
 ### Requirement: Phone Primary Navigation Bar
-At and below 34rem the primary links SHALL be shown as a bar at the bottom of the viewport, as the same `nav` element the wider layout uses and not a second copy, so the page has one "Primary Navigation" landmark at every width. The "Account" button SHALL stay in the header at the top right, and the header SHALL stay on screen while a signed-in user scrolls. The keyboard focus order SHALL be the skip link, the brand, the bar's links, the "Account" button, and then the page. No focused control may be hidden behind the bar or the header. A signed-out visitor MUST NOT see the bar. The bar's size, placement, and the space the page keeps for it are governed by frontend-design-system "Bottom Navigation Bar Layout".
+At and below 34rem the primary links SHALL be shown as a bar at the bottom of the viewport, as the same `nav` element the wider layout uses and not a second copy, so the page has one "Primary Navigation" landmark at every width. The "Account" button SHALL stay in the header at the top right, and the header SHALL stay on screen while a signed-in user scrolls, except on a viewport no taller than 30rem, where it scrolls away with the page and the bar stays. The keyboard focus order SHALL be the skip link, the brand, the bar's links, the "Account" button, and then the page. No focused control may be hidden behind the bar or the header. A signed-out visitor MUST NOT see the bar. The bar's size, placement, and the space the page keeps for it are governed by frontend-design-system "Bottom Navigation Bar Layout".
 
 #### Scenario: Show the bar on a phone
 - **WHEN** a signed-in user opens `/cards` at 390 pixels
@@ -85,6 +85,10 @@ At and below 34rem the primary links SHALL be shown as a bar at the bottom of th
 #### Scenario: Reach Account after scrolling
 - **WHEN** a signed-in user at 390 pixels scrolls a long page to its end
 - **THEN** the "Account" button is still visible at the top of the viewport
+
+#### Scenario: Let the header scroll away on a short viewport
+- **WHEN** a signed-in user at 320 by 256 pixels scrolls a long page to its end
+- **THEN** the header has scrolled out of view, the bar is still at the bottom edge of the viewport, and before scrolling the open account panel ends inside the viewport with "Sign Out" reachable in it
 
 #### Scenario: Tab through the phone shell in order
 - **WHEN** a keyboard user at 390 pixels tabs from the top of a signed-in page

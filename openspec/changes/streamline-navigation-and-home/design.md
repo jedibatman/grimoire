@@ -624,3 +624,5 @@ The group's review found two material points and six minor ones; all were taken,
 | Four links | A browser check as an analytics user: four equal links and no sideways scroll at 390 and at 320 pixels | Not applicable: it passed as written |
 | Footer measure | Wrapped in `expect.poll` | Not applicable |
 | WebKit | Noted in the checks table above, with the virtual-keyboard check | Not applicable |
+
+The confirmation review added two points, both taken: the Phone Primary Navigation Bar requirement and task 6.1 now carry the short-viewport exception, with a scenario at 320 by 256; and the scroll-padding browser check parks its target by its bottom edge, whole inside the strip the bar covers, and asserts the target is shorter than the bar. It was seen failing again with `scroll-padding-bottom` removed.
