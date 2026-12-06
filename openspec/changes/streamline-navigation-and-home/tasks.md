@@ -1,4 +1,4 @@
-Status: plan approved by the owner on 12/6/2026 (the recommended answer to all six questions; every default kept); group 2 built and reviewed on 12/6/2026; group 3 built on 12/6/2026 and awaiting its review, except the manual virtual-keyboard check of 3.8, which is left for the owner; group 4 built on 12/6/2026 and awaiting its review; group 5 built and reviewed on 12/6/2026; group 6 built on 12/6/2026 and awaiting its review; group 7 pending. Two build decisions await the owner's confirmation: the signed-in narrow header is static on a viewport no taller than 30rem, which narrows Default 4; and pressing the account menu's item for the current page closes the menu.
+Status: plan approved by the owner on 12/6/2026 (the recommended answer to all six questions; every default kept); groups 2 through 5 built and reviewed on 12/6/2026, except the manual virtual-keyboard check of 3.8, which is left for the owner; group 6 built on 12/6/2026 and covered by the whole-branch review; the whole-branch review's first round was held on 12/6/2026 and its fixes are made, with confirmation pending; group 7 pending. Three build decisions of 12/6/2026, reported to the owner, await confirmation (task 7.3): the signed-in narrow header is static on a viewport no taller than 30rem, which narrows Default 4; pressing the account menu's item for the current address closes the menu; and a collection with no priced cards shows a dash for its value, which narrows Default 1.
 
 Rules for every group:
 - The entries, orders, sections, menu behaviour, bar layout, Home content, and every string are in the design's Global Constraints. An implementer who finds the code differs from the design's Context, or a string the tables do not list, stops and reports it.
@@ -82,8 +82,9 @@ Review tier: T2 for the whole change.
 
 - [ ] 7.1 Merge `main` into the build branch, then run `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set`; record the results
 - [ ] 7.2 Independent whole-change review (tier T2, the design's Review Focus) until no material findings remain; record it in the design's Review Record
-- [ ] 7.3 Merge the build branch into `main` with `--no-ff`. Archive the change on `main` with its spec deltas; then run `pnpm exec openspec validate --all --strict`, `pnpm run check:openspec`, and `pnpm run check:docs`
-- [ ] 7.4 Ask the owner before any upload of `main` or any retirement of the change's branches
+- [ ] 7.3 Record the owner's answers to the three build decisions of 12/6/2026 (the static signed-in header on a short narrow viewport; the menu closing on a press of the current address; the dash for a collection with no priced cards) in the design, and change the code, the spec, and the guide for any answer that differs, before the change is archived
+- [ ] 7.4 Merge the build branch into `main` with `--no-ff`. Archive the change on `main` with its spec deltas; then run `pnpm exec openspec validate --all --strict`, `pnpm run check:openspec`, and `pnpm run check:docs`
+- [ ] 7.5 Ask the owner before any upload of `main` or any retirement of the change's branches
 
 ## Acceptance
 
