@@ -374,7 +374,7 @@ describe('account menu', () => {
     expect(panel()).toBeNull()
   })
 
-  it('closes when an item is followed before the first navigation settles', async () => {
+  it('closes and focuses the button when a focused item is followed before the first navigation settles', async () => {
     const cold = createRouter({
       history: createMemoryHistory(),
       routes: [
@@ -386,10 +386,13 @@ describe('account menu', () => {
     render(() => h('header', [h(AccountMenu, { items, email: null, signingOut: false })]), { global: { plugins: [cold] } })
     const opened = await open()
 
-    await fireEvent.click(within(opened).getByRole('link', { name: 'Glossary' }))
+    const glossary = within(opened).getByRole('link', { name: 'Glossary' })
+    glossary.focus()
+    await fireEvent.click(glossary)
 
     await waitFor(() => expect(cold.currentRoute.value.fullPath).toBe('/glossary'))
     expect(panel()).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Account' })))
   })
 
   it('stops watching the router when it unmounts', () => {

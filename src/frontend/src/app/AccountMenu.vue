@@ -119,11 +119,14 @@ watch(
 )
 
 // An item followed before the router's first navigation settles starts from the same place that
-// navigation does, so the route watch above lets it pass: close the menu here. An item that is
+// navigation does, so the route watch above lets it pass: close the menu here, and the button takes
+// focus if the item held it. An item that is
 // exactly the current address changes no route either: close it and return focus to the button.
 function onItemClick(to: { readonly name: string }): void {
   if (router.currentRoute.value === START_LOCATION) {
+    const wasInPanel = focusInPanel()
     open.value = false
+    void keepFocus(wasInPanel)
     return
   }
   if (router.resolve(to).fullPath === route.fullPath) {
