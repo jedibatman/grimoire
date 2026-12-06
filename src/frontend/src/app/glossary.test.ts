@@ -202,7 +202,7 @@ describe('glossary navigation', () => {
       .getAllByRole('link')
       .map((item) => item.textContent?.trim())
     expect(names.indexOf('Glossary')).toBe(0)
-    expect(names.indexOf('Rules Support')).toBe(1)
+    expect(names.indexOf('Engine Coverage')).toBe(1)
     expect(link.getAttribute('href')).toBe('/glossary')
 
     await fireEvent.click(link)

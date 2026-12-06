@@ -20,7 +20,7 @@ const unavailable = computed(() =>
   problem.value?.kind === 'rules-support-unavailable' ? unavailableCopy(problem.value.reason) : null,
 )
 /** Only a current card shows its outcome and reasons; stale and not-assessed cards get a fixed explanation. */
-const problemHeading = computed(() => unavailable.value?.heading ?? 'Rules Support Not Loaded')
+const problemHeading = computed(() => unavailable.value?.heading ?? 'Engine Coverage Not Loaded')
 const current = computed(() => support.value?.assessment === 'current')
 const multiFace = computed(() => (support.value?.faces.length ?? 0) > 1)
 
@@ -54,7 +54,7 @@ function retry(): void {
     :aria-busy="loading || query.isFetching.value ? 'true' : 'false'"
   >
     <h2 id="rules-support-title">
-      Rules Support
+      Engine Coverage
     </h2>
 
     <!-- A live region from the start, so loading, a failure, and a failed retry are all announced. -->
@@ -66,13 +66,13 @@ function retry(): void {
         v-if="announcing && loading"
         class="muted"
       >
-        Loading rules support…
+        Loading engine coverage…
       </p>
       <p
         v-else-if="announcing && failed"
         class="problem-heading"
       >
-        {{ query.isFetching.value ? 'Checking rules support again…' : problemHeading }}
+        {{ query.isFetching.value ? 'Checking engine coverage again…' : problemHeading }}
       </p>
     </div>
 
@@ -80,7 +80,7 @@ function retry(): void {
       v-if="!loading && failed"
       class="region-problem"
     >
-      <p>{{ unavailable ? unavailable.body : 'Rules support for this card could not be loaded. The rest of the page is unaffected.' }}</p>
+      <p>{{ unavailable ? unavailable.body : 'Engine coverage for this card could not be loaded. The rest of the page is unaffected.' }}</p>
       <button
         v-if="!unavailable || unavailable.retry"
         type="button"

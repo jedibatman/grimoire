@@ -74,7 +74,7 @@ describe('feature collection', () => {
     )
     expect(described).toEqual([
       ['route', 'Glossary', 'glossary', 'signedIn', 10],
-      ['route', 'Rules Support', 'rules-support', 'signedIn', 20],
+      ['route', 'Engine Coverage', 'rules-support', 'signedIn', 20],
       ['href', 'API Docs', '/api/docs', 'signedIn', 30],
       ['route', 'Admin', 'admin', 'administrator', 40],
       ['route', 'Settings', 'settings', 'signedIn', 50],

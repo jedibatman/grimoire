@@ -33,9 +33,9 @@ describe('covered percentages', () => {
 describe('rules support copy', () => {
   it('names each tier on the badge in words', () => {
     expect(tierBadgeLabels).toEqual({
-      verified: 'Rules: Verified',
-      covered: 'Rules: Covered',
-      not_supported: 'Rules: Not supported',
+      verified: 'Engine: Verified',
+      covered: 'Engine: Covered',
+      not_supported: 'Engine: Not Supported',
     })
   })
 

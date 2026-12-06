@@ -231,7 +231,7 @@ describe('account menu in the shell', () => {
     await renderApp('/')
     const menu = await openAccountMenu()
 
-    expect(linkNames(menu)).toEqual(['Glossary', 'Rules Support', 'API Docs', 'Settings'])
+    expect(linkNames(menu)).toEqual(['Glossary', 'Engine Coverage', 'API Docs', 'Settings'])
     expect(within(menu).queryByRole('link', { name: 'Admin' })).toBeNull()
     expect(within(menu).getByRole('link', { name: 'API Docs' }).getAttribute('href')).toBe('/api/docs')
     expect(within(menu).getByRole('button', { name: 'Sign Out' })).toBeTruthy()
@@ -242,7 +242,7 @@ describe('account menu in the shell', () => {
     await renderApp('/')
     const menu = await openAccountMenu()
 
-    expect(linkNames(menu)).toEqual(['Glossary', 'Rules Support', 'API Docs', 'Admin', 'Settings'])
+    expect(linkNames(menu)).toEqual(['Glossary', 'Engine Coverage', 'API Docs', 'Admin', 'Settings'])
     expect(within(menu).getByRole('link', { name: 'Admin' }).getAttribute('href')).toBe('/admin')
   })
 

@@ -35,13 +35,13 @@ export const catalogRoutes: RouteRecordRaw[] = [
     path: '/catalog/mtg/rules-support',
     name: 'rules-support',
     component: () => import('./rules-support/RulesSupportOverview.vue'),
-    meta: { title: 'Rules Support', requiresSession: true },
+    meta: { title: 'Engine Coverage', requiresSession: true },
   },
   {
     path: '/catalog/mtg/rules-support/:format',
     name: 'rules-support-format',
     component: () => import('./rules-support/RulesSupportFormatView.vue'),
-    meta: { title: 'Rules Support', navSection: 'rules-support', requiresSession: true },
+    meta: { title: 'Engine Coverage', navSection: 'rules-support', requiresSession: true },
   },
 ]
 
@@ -50,6 +50,6 @@ export const feature: FeatureManifest = {
   routes: catalogRoutes,
   nav: [
     { label: 'Catalog', to: { name: 'catalog' }, visibility: 'signedIn', placement: 'primary', order: 30 },
-    { label: 'Rules Support', to: { name: 'rules-support' }, visibility: 'signedIn', placement: 'menu', order: 20 },
+    { label: 'Engine Coverage', to: { name: 'rules-support' }, visibility: 'signedIn', placement: 'menu', order: 20 },
   ],
 }
