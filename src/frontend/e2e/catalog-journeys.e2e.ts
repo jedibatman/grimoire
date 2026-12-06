@@ -158,7 +158,11 @@ test.describe('catalog journeys', () => {
       'a:Catalog',
       'button:Account',
       'a:Glossary',
+      'a:Engine Coverage',
       'a:API Docs',
+      'a:Settings',
+      // The theme control is one stop, on its checked radio.
+      'input:input#system',
       'button:Sign Out',
       'input:input#catalog-search',
       'button:Search',
@@ -184,20 +188,22 @@ test.describe('catalog journeys', () => {
   test('where the sticky header wraps, a control focused from under it scrolls clear of it', async ({ page }) => {
     // The header's height is only known at run time: it wraps onto more lines when its content
     // does not fit one row. A member's header (brand, three primary links, Account) fits one row
-    // at every width above the phone layout, measured from 545 to 700 pixels, so no viewport width
-    // makes it wrap. The test forces the wrap instead, by narrowing the header's own content box
-    // with inline padding; nothing in the header is hidden or restyled.
+    // at every width above the phone layout at the default text size, so the test doubles the
+    // root font size, as a reader who needs larger text does: the row no longer fits 640 pixels.
     await page.setViewportSize({ width: 640, height: 600 })
     await page.goto(listUrl())
     await expect(catalogStatus(page)).toHaveText(/^Showing \d+ cards on page 1\.$/u)
-    const header = page.locator('.site-header')
-    await header.evaluate((element) => {
-      ;(element as HTMLElement).style.paddingInline = '8rem'
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%'
     })
+    const header = page.locator('.site-header')
     await expect(header).toHaveCSS('position', 'sticky')
     const headerHeight = await header.evaluate((element) => element.getBoundingClientRect().height)
-    // Taller than the fixed 5rem + 1rem allowance a stylesheet alone would give it.
-    expect(headerHeight).toBeGreaterThan(96)
+    // Taller than one row: the header's minimum height, 5rem, plus the 1rem allowance a
+    // stylesheet alone would give it, at the doubled size.
+    const rem = await page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize))
+    expect(rem).toBe(32)
+    expect(headerHeight).toBeGreaterThan(6 * rem)
     // The shell has measured the wrapped header into the property the scroll padding reads.
     await expect
       .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--header-block-size')))

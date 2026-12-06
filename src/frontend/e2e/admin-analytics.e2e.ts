@@ -1,12 +1,11 @@
 import type { APIResponse, Page, Route } from '@playwright/test'
 
 import {
-  closeAccountMenu,
   expect,
+  expectAdminLink,
   expectAxeClean,
   expectNoClientSecrets,
   expectStayingNotice,
-  openAccountMenu,
   realProblem,
   server,
   signIn,
@@ -34,18 +33,6 @@ function productAccess(page: Page) {
 
 function usage(page: Page) {
   return page.getByTestId('admin-section-usage')
-}
-
-/**
- * Whether the open account menu holds an Admin link. A closed menu renders no item, so the check
- * opens it and sees Settings there before it reads Admin; it closes the menu again so the panel
- * covers nothing the test presses next.
- */
-async function expectAdminLink(page: Page, shown: boolean): Promise<void> {
-  const menu = await openAccountMenu(page)
-  await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
-  await expect(menu.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(shown ? 1 : 0)
-  await closeAccountMenu(page)
 }
 
 async function lookUp(page: Page, email: string): Promise<void> {

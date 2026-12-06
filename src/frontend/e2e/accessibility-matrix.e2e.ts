@@ -129,6 +129,8 @@ interface Row {
   /** The page's level-one heading once the state is showing. */
   heading: string | RegExp
   open: (page: Page) => Promise<void>
+  /** Checked again once the row's checks have run, for a state the checks must not have ended. */
+  after?: (page: Page) => Promise<void>
   /** A cross-worker lock the whole row holds (see `withLock`), for state one server holds once. */
   lock?: string
 }
@@ -613,6 +615,11 @@ async function queuedSeedJob(page: Page): Promise<string> {
   return id ?? ''
 }
 
+/** The row's checks read the open panel: it must still be open when they have run. */
+async function expectMenuStillOpen(page: Page): Promise<void> {
+  await expect(page.locator('header.site-header').getByRole('button', { name: 'Account', exact: true })).toHaveAttribute('aria-expanded', 'true')
+}
+
 // The account menu is open while the row's checks run, so axe reads its panel and the overflow
 // check measures it. The member row also shows there is no Admin link in the open menu.
 const accountMenuMemberRow: Row = {
@@ -620,10 +627,12 @@ const accountMenuMemberRow: Row = {
   heading: 'MTG Catalog',
   open: async (page) => {
     await list(page)
+    await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Browse Cards')
     const menu = await openAccountMenu(page)
     await expect(menu.getByRole('button', { name: 'Sign Out' })).toBeVisible()
     await expect(menu.getByRole('link')).toHaveText(['Glossary', 'Engine Coverage', 'API Docs', 'Settings'])
   },
+  after: expectMenuStillOpen,
 }
 
 // The primary links on a primary page. At 390 pixels they are the bottom bar, so axe reads the bar
@@ -657,6 +666,7 @@ const accountMenuAboveBarRow: Row = {
       expect(button.y + button.height).toBeLessThanOrEqual(bar.y)
     }
   },
+  after: expectMenuStillOpen,
 }
 
 const accountMenuAdministratorRow: Row = {
@@ -669,6 +679,7 @@ const accountMenuAdministratorRow: Row = {
     await expect(menu.getByRole('button', { name: 'Sign Out' })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Admin', exact: true })).toHaveAttribute('aria-current', 'page')
   },
+  after: expectMenuStillOpen,
 }
 
 const deniedRow: Row = {
@@ -917,6 +928,7 @@ for (const scheme of schemes) {
         test(row.name, async ({ page }) => {
           await row.open(page)
           await expectRow(page, row, scheme)
+          await row.after?.(page)
         })
       }
     })
@@ -927,6 +939,7 @@ for (const scheme of schemes) {
         test(row.name, async ({ page }) => {
           await row.open(page)
           await expectRow(page, row, scheme)
+          await row.after?.(page)
         })
       }
     })
@@ -937,6 +950,7 @@ for (const scheme of schemes) {
         test(row.name, async ({ page }) => {
           await row.open(page)
           await expectRow(page, row, scheme)
+          await row.after?.(page)
         })
       }
     })
@@ -947,6 +961,7 @@ for (const scheme of schemes) {
         test(row.name, async ({ page }) => {
           await row.open(page)
           await expectRow(page, row, scheme)
+          await row.after?.(page)
         })
       }
 
@@ -1035,6 +1050,7 @@ for (const scheme of schemes) {
         test(row.name, async ({ page }) => {
           await row.open(page)
           await expectRow(page, row, scheme)
+          await row.after?.(page)
         })
       }
 
@@ -1341,6 +1357,7 @@ for (const scheme of schemes) {
         test(row.name, async ({ page }) => {
           await row.open(page)
           await expectRow(page, row, scheme)
+          await row.after?.(page)
         })
       }
     })

@@ -214,7 +214,7 @@ test.describe('release shell', { tag: '@not_ready' }, () => {
 })
 
 // The account menu is a disclosure in the header: the Account button shows and hides a panel of
-// links, the theme control, and Sign Out. These journeys run at 1440 pixels in both projects; the
+// links, the theme control, and Sign Out. These journeys run at each project's width; the
 // short-viewport one sets its own size.
 test.describe('account menu', () => {
   test.describe('as a member with a stored session', () => {
@@ -226,6 +226,7 @@ test.describe('account menu', () => {
 
     test('opens by keyboard, tabs through every item in order, and Escape returns focus to Account', async ({ page }) => {
       await page.goto(new URL('/cards', server('available')).href)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Collection')
       const menu = accountMenu(page)
       const button = accountButton(page)
       await expect(primaryNavigation(page)).toHaveCount(1)
@@ -289,9 +290,37 @@ test.describe('account menu', () => {
       expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('MAIN')
     })
 
+    test('changing the theme inside the open menu keeps it open, with focus on the chosen radio', async ({ page }) => {
+      await page.emulateMedia({ colorScheme: 'light' })
+      await page.goto(new URL('/cards', server('available')).href)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Collection')
+      const menu = await openAccountMenu(page)
+      const theme = menu.getByRole('group', { name: 'Theme' })
+      await expect(theme.getByRole('radio', { name: 'System' })).toBeChecked()
+
+      // By keyboard: the arrow moves the choice within the group.
+      await theme.getByRole('radio', { name: 'System' }).focus()
+      await page.keyboard.press('ArrowRight')
+      const chosen = theme.getByRole('radio', { checked: true })
+      await expect(chosen).not.toHaveAccessibleName('System')
+      await expect(chosen).toBeFocused()
+      await expect(accountButton(page)).toHaveAttribute('aria-expanded', 'true')
+      await expect(menu.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+
+      // By a press on another choice.
+      await theme.getByText('Dark', { exact: true }).click()
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+      await expect(theme.getByRole('radio', { name: 'Dark' })).toBeChecked()
+      await expect(theme.getByRole('radio', { name: 'Dark' })).toBeFocused()
+      await expect(accountButton(page)).toHaveAttribute('aria-expanded', 'true')
+      await expect(menu.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+      await expectAxeClean(page)
+    })
+
     test('on a short viewport, Sign Out can be reached by keyboard and is fully in view', async ({ page }) => {
       await page.setViewportSize({ width: 640, height: 360 })
       await page.goto(new URL('/cards', server('available')).href)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Collection')
       const menu = accountMenu(page)
       await accountButton(page).focus()
       await page.keyboard.press('Enter')
@@ -744,6 +773,45 @@ test.describe('phone bottom bar', () => {
         await expectNoHorizontalOverflow(page)
       }
     })
+
+    test('on a phone at 320 pixels, a link is no taller as the current one, and its label stays on one line', async ({
+      page,
+    }, testInfo) => {
+      test.skip(testInfo.project.name !== phone, 'The bottom bar shows only at and below 34rem.')
+      await page.setViewportSize({ width: 320, height: 844 })
+      /** The bar's height, and each link's height and number of label lines, by label. */
+      const measure = async () =>
+        primaryNavigation(page).evaluate((bar) => ({
+          bar: bar.getBoundingClientRect().height,
+          links: Object.fromEntries(
+            [...bar.querySelectorAll('a')].map((link) => {
+              const range = document.createRange()
+              range.selectNodeContents(link)
+              return [link.textContent.trim(), { height: link.getBoundingClientRect().height, lines: range.getClientRects().length }]
+            }),
+          ),
+        }))
+
+      // Collection is the longest label, and the one most likely to break when it is current.
+      await page.goto(new URL('/cards', server('available')).href)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Collection')
+      await expect(primaryNavigation(page).getByRole('link')).toHaveText(['Collection', 'Decks', 'Catalog', 'Analytics'])
+      await expect(primaryNavigation(page).getByRole('link', { name: 'Collection' })).toHaveAttribute('aria-current', 'page')
+      const onCollection = await measure()
+      await expectAxeClean(page)
+
+      await page.goto(new URL('/decks', server('available')).href)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Decks')
+      await expect(primaryNavigation(page).getByRole('link', { name: 'Decks' })).toHaveAttribute('aria-current', 'page')
+      const onDecks = await measure()
+
+      expect(onCollection.bar).toBe(onDecks.bar)
+      for (const label of ['Collection', 'Decks', 'Catalog', 'Analytics']) {
+        expect(onCollection.links[label]?.lines, `${label} on the collection`).toBe(1)
+        expect(onDecks.links[label]?.lines, `${label} on the decks`).toBe(1)
+        expect(onCollection.links[label]?.height, label).toBe(onDecks.links[label]?.height)
+      }
+    })
   })
 
   test('signed out on a phone, nothing is fixed to the bottom and the header scrolls away', async ({ page }, testInfo) => {
@@ -954,8 +1022,12 @@ test.describe('action notices', () => {
     await failure.getByRole('button', { name: 'Dismiss' }).click()
     await expect(noticeStack(page)).toHaveCount(0)
 
-    // With a notice showing again, a link in the bar still takes a press.
+    // With a notice showing again, every link in the bar still takes a press: a trial press checks
+    // that the link, not the notice, is what a press at its centre reaches.
     await raiseFailure()
+    for (const name of ['Collection', 'Decks', 'Catalog']) {
+      await bar.getByRole('link', { name, exact: true }).click({ trial: true })
+    }
     await bar.getByRole('link', { name: 'Collection', exact: true }).click()
     await expect(page).toHaveURL(deckAt('/cards'))
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Collection')

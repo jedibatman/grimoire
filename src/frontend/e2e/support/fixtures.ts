@@ -804,12 +804,26 @@ function accountButton(page: Page): Locator {
  * no item, so a test opens it before it asserts that an item is absent.
  */
 export async function openAccountMenu(page: Page): Promise<Locator> {
+  // The routed view is on the page first, so the press does not race the first navigation.
+  await expect(page.locator('main h1').first()).toBeVisible()
   const button = accountButton(page)
   if ((await button.getAttribute('aria-expanded')) !== 'true') {
     await button.click()
   }
   await expect(button).toHaveAttribute('aria-expanded', 'true')
   return accountMenu(page)
+}
+
+/**
+ * Whether the open account menu holds an Admin link. A closed menu renders no item, so the check
+ * opens it and sees Settings there before it reads Admin; it closes the menu again so the panel
+ * covers nothing the test presses next.
+ */
+export async function expectAdminLink(page: Page, shown: boolean): Promise<void> {
+  const menu = await openAccountMenu(page)
+  await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
+  await expect(menu.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(shown ? 1 : 0)
+  await closeAccountMenu(page)
 }
 
 /** Presses Account if the menu is open, so its panel covers no control the test presses next. */
@@ -826,7 +840,11 @@ export async function expectSignedIn(page: Page): Promise<void> {
   await expect(accountButton(page)).toBeVisible()
 }
 
-/** No Account button, and a visible Sign In link except on the sign-in route, where the header shows none. */
+/**
+ * No Account button, and a visible Sign In link except on the sign-in route, where the header shows none.
+ * A page whose session status has not arrived yet also shows no Account button, so a caller first
+ * waits for something only the settled page shows (the action it took, or the routed heading).
+ */
 export async function expectSignedOut(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: 'Account', exact: true })).toHaveCount(0)
   // Sign-out from a page that needs a session moves to the sign-in route a moment later.
