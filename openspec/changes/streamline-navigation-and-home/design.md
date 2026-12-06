@@ -449,6 +449,8 @@ export function collectionListQuery(owner: string, sort: CollectionSortOrder)  /
 
 The plan is written with the recommended answer to each. Each question says what changes if the owner answers differently.
 
+**Answered 12/6/2026:** the owner chose the recommended option for all six and approved the plan: the deck list shows in its existing order under the heading Your Decks, with the timestamp fixed in a later deck change; card badges read Engine: …; the theme control sits inside the account menu when signed in; Add Cards opens the catalog single-card add flow; Home reuses the collection list read; a primary link is marked on its child pages.
+
 1. **What should "most recently changed decks" mean, given what the server records?** A deck's `updatedAt` moves only when its name, format, or notes change. Editing its cards does not move it, so the deck worked on yesterday can sit below one renamed last month.
    - (a) Show the first five decks in the deck list's existing order, under the heading "Your Decks", with the same "Updated {date}" the deck list shows. Frontend-only. The plain consequence: adding, removing, or changing cards never moves a deck up this list; only creating it or editing its name, format, or notes does. That is why the proposed heading is "Your Decks" and not "Recent Decks". The guide records the gap, and the Deck Builder Loop change takes the backend fix, after which the heading can become "Recent Decks". **Recommended**, because the fix changes a timestamp that the playtest deck fingerprint hashes and that two specs describe, which deserves its own review.
    - (b) Make every committed card, commander, and import change move `decks.updated_at`, in this change, and call the section "Recent Decks". This adds a backend group: `DeckConstructionService` and its store, MODIFIED requirements in `deck-management-and-import`, a check of the `commander-playtesting` fingerprint text, and integration tests. The change is no longer frontend-only.
@@ -478,6 +480,8 @@ The plan is written with the recommended answer to each. Each question says what
 ## Defaults For Owner To Confirm
 
 These are smaller product choices the plan makes. Each has a default the plan is written with and the alternative. They need a yes or a change, not a discussion.
+
+**Confirmed 12/6/2026:** the owner kept every default: Total Copies, Unique Cards, and Collection Value; five decks; the signed-in email line shown; the signed-in phone header stays on screen; no product event for value on Home; no product event for Add Cards from Home.
 
 1. **Which collection statistics Home shows.** The read offers seven: `total_value_usd`, `total_value_usd_display`, `total_copies`, `unique_cards`, `priced_groups`, `missing_finish_groups`, and `missing_price_groups`. **Default:** the three the collection page shows as tiles: Total Copies, Unique Cards, and Collection Value (the display string). **Alternative:** copies and unique cards only, with no value on Home; or add the missing-price count as a prompt to fix prices.
 2. **How many decks Home lists.** **Default:** five. **Alternative:** three, for a shorter page on a phone, or all of them, which makes Home a second deck list.

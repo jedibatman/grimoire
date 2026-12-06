@@ -1,4 +1,4 @@
-Status: drafted 12/6/2026; revised after plan review round 1 on 12/6/2026. Revised again after plan review round 2 on 12/6/2026. Plan review and owner approval are pending.
+Status: plan approved by the owner on 12/6/2026 (the recommended answer to all six questions; every default kept); build pending.
 
 Rules for every group:
 - The entries, orders, sections, menu behaviour, bar layout, Home content, and every string are in the design's Global Constraints. An implementer who finds the code differs from the design's Context, or a string the tables do not list, stops and reports it.
@@ -14,9 +14,9 @@ Review tiers: group 2 T2; group 3 T2; group 4 T1; group 5 T2; group 6 T1; group 
 
 ## 1. Plan Approval (Orchestrator)
 
-- [ ] 1.1 Run `pnpm exec openspec validate streamline-navigation-and-home --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
-- [ ] 1.2 Complete independent plan review until no material feedback remains, recorded in the design's Review Record. The reviewer checks the design's Context against the code, the Tests That Change table against a fresh search, and the two MODIFIED requirements against the main spec text
-- [ ] 1.3 The Repository Owner answers the six Open Questions For Owner, confirms or changes the six Defaults For Owner To Confirm, and approves the plan; record the date and each answer in the design. Where an answer differs from the recommendation, apply the change that question names to the design, the spec deltas, `write-set.json`, and these tasks before approval, and review that revision
+- [x] 1.1 Run `pnpm exec openspec validate streamline-navigation-and-home --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
+- [x] 1.2 Complete independent plan review until no material feedback remains, recorded in the design's Review Record. The reviewer checks the design's Context against the code, the Tests That Change table against a fresh search, and the two MODIFIED requirements against the main spec text
+- [x] 1.3 The Repository Owner answers the six Open Questions For Owner, confirms or changes the six Defaults For Owner To Confirm, and approves the plan; record the date and each answer in the design. Where an answer differs from the recommendation, apply the change that question names to the design, the spec deltas, `write-set.json`, and these tasks before approval, and review that revision
 - [ ] 1.4 Land the proposal on `main`, set `write-set.json` to `building`, and claim the files with `pnpm change:claim streamline-navigation-and-home`
 
 ## 2. Manifest, Primary Links, And Account Menu

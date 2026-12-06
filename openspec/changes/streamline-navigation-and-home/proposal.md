@@ -8,7 +8,7 @@ Home tells a signed-in user nothing. `src/frontend/src/features/home/HomeView.vu
 
 This is the second of the six product changes the owner approved on 12/5/2026. The owner made four decisions for it on 12/6/2026 (design, Owner Decisions).
 
-**Status: drafted 12/6/2026 and revised after plan review round 1 the same day. Owner approval is pending. Six questions and six smaller defaults wait on the owner (design, Open Questions For Owner and Defaults For Owner To Confirm).**
+**Status: drafted 12/6/2026; plan review closed after three rounds and the owner approved the plan the same day, with the recommended answer to all six questions and every default kept; build pending.**
 
 ## What Changes
 
