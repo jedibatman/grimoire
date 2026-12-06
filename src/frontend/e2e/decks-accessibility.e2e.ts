@@ -21,6 +21,7 @@ import {
   expect,
   expectAxeClean,
   expectNoHorizontalOverflow,
+  expectPrimaryLinks,
   expectStorageAllowlist,
   expectVisibleFocus,
   noticeStack,
@@ -192,6 +193,19 @@ for (const scheme of schemes) {
           await expectRow(page, 'Matrix Cards', scheme)
         })
       }
+
+      // A child page of the Decks section: Decks is marked, in the bottom bar at 390 pixels and
+      // in the header's row at 1440. Scrolled partway, so the bar and the header cover content.
+      await test.step('workspace, Decks marked in the primary links', async () => {
+        await expectPrimaryLinks(page, 'Decks', 'true')
+        await page.evaluate(() => {
+          window.scrollTo(0, 240)
+        })
+        await expectRow(page, 'Matrix Cards', scheme)
+        await page.evaluate(() => {
+          window.scrollTo(0, 0)
+        })
+      })
 
       await test.step('workspace, search results', async () => {
         await searchCards(page, 'Lightning')

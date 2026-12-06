@@ -13,6 +13,7 @@ import {
   expectAxeClean,
   expectNoHorizontalOverflow,
   expectNoTokenInUrl,
+  expectPrimaryLinks,
   expectStorageAllowlist,
   expectVisibleFocus,
   fireIceCardId,
@@ -594,6 +595,39 @@ const accountMenuMemberRow: Row = {
   },
 }
 
+// The primary links on a primary page. At 390 pixels they are the bottom bar, so axe reads the bar
+// and the overflow check measures it; at 1440 they are the header's row.
+const primaryLinksRow: Row = {
+  name: 'primary links on the collection: the bottom bar on a phone',
+  heading: 'Collection',
+  open: async (page) => {
+    await page.goto(at('available', '/cards'))
+    await expectPrimaryLinks(page, 'Collection', 'page')
+  },
+}
+
+// The open account panel with the bar showing under it at 390 pixels: every item of the panel
+// ends above the bar.
+const accountMenuAboveBarRow: Row = {
+  name: 'account menu open on the collection, above the bottom bar on a phone',
+  heading: 'Collection',
+  open: async (page) => {
+    await page.goto(at('available', '/cards'))
+    await expectPrimaryLinks(page, 'Collection', 'page')
+    const menu = await openAccountMenu(page)
+    const signOutButton = menu.getByRole('button', { name: 'Sign Out' })
+    await expect(signOutButton).toBeInViewport({ ratio: 1 })
+    if ((page.viewportSize()?.width ?? Number.POSITIVE_INFINITY) <= 544) {
+      const button = await signOutButton.boundingBox()
+      const bar = await page.getByRole('navigation', { name: 'Primary Navigation' }).boundingBox()
+      if (button === null || bar === null) {
+        throw new Error('Sign Out or the bottom bar has no box.')
+      }
+      expect(button.y + button.height).toBeLessThanOrEqual(bar.y)
+    }
+  },
+}
+
 const accountMenuAdministratorRow: Row = {
   name: 'account menu open, administrator on the console',
   heading: 'Operator Console',
@@ -864,7 +898,7 @@ for (const scheme of schemes) {
 
     test.describe('signed in, catalog available', () => {
       test.use({ catalogServer: 'available' })
-      for (const row of [...availableRows, ...rulesSupportRows, accountMenuMemberRow]) {
+      for (const row of [...availableRows, ...rulesSupportRows, accountMenuMemberRow, primaryLinksRow, accountMenuAboveBarRow]) {
         test(row.name, async ({ page }) => {
           await row.open(page)
           await expectRow(page, row, scheme)

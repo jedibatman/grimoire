@@ -569,3 +569,41 @@ The group's review found two material points and seven minor ones; all were take
 | `pnpm run frontend:check` | Passed, with 68 test files and 2,080 tests |
 | Initial JavaScript | 70,981 of 256,000 bytes gzip |
 | Browser suite, both projects | 921 passed, 0 failed, 1 skipped (the same self-skipping journey) |
+
+### Group 3: Phone Bottom Bar (12/6/2026)
+
+**Checks**
+
+| Check | Result |
+| --- | --- |
+| `pnpm --filter @grimoire/frontend exec vitest run src/app` | 24 files, 1,302 tests passed |
+| `pnpm run frontend:check` | Passed, with 69 test files and 2,093 tests |
+| Initial JavaScript | 71,135 of 256,000 bytes gzip (70,981 after group 2) |
+| Browser suite, both projects | 940 passed, 0 failed, 6 skipped: the self-skipping journey of group 2, and the five phone-only checks below at `desktop-1440` |
+| Bar with a virtual keyboard open on a phone browser | Not performed in the build; left for the owner. Task 3.8 stays unticked until it is done |
+
+**Tests Seen Failing First**
+
+The unit cases were written before their code and seen to fail: the three `bottomBar.test.ts` cases; five of the six measurement cases in `navigation.test.ts`; and in `NoticeStack.test.ts` the style-source case (in its first form and again in its final form) and the case that measures the padding again when the bar changes height. Two cases assert an absence and so passed before any code: a shell that stays signed out never sets the property, and a bar change with no notice showing leaves the scroll padding alone. The browser checks of 3.5 and 3.6 were written after the styles of 3.3 and were not seen failing; each phone check has a `desktop-1440` branch or sibling that asserts the opposite value through the same measure.
+
+**Phone-Only Browser Checks**
+
+Five checks in `e2e/shell.e2e.ts` skip themselves at `desktop-1440`: the Tab order; the last control of a long page; text at 200%; signed out; and a failure notice above the bar. The bar's placement check runs at both projects and asserts the header row at 1440 pixels.
+
+**Tests Changed Because Of The Bar (Task 3.7)**
+
+No press in the existing suite was intercepted by the bar or by the sticky phone header, so no test gained a scroll into view. Two existing tests changed for other reasons the bar brings:
+
+| Test | Change |
+| --- | --- |
+| `shell.e2e.ts`, "the stack sits at the bottom: across a phone, in the corner of a desktop" | The distance from the notice to the bottom edge now allows for the bar's height at 390 pixels, and the bar must be at least 44 pixels there |
+| `shell.e2e.ts`, "closes on a press outside, without moving focus to Account" | Now runs at each project's own width. At 390 pixels the open panel lies over the top of the main landmark, so the press lands below the panel |
+
+**Decisions Made While Building**
+
+- **The notice stack reads the bar's height in a scoped rule (12/6/2026).** The plan gave the stack `var(--bottom-bar-block-size, 0px)`. `palette.test.ts` rejects a literal fallback in any property, so the stack keeps its present `bottom` and `max-height` and, inside the narrow media block under `.app-shell.has-primary-nav`, reads `var(--bottom-bar-block-size, var(--bottom-bar-height))`. The scoped style needs no `:global`: Vue scopes the last compound of a selector, and the shell is the stack's ancestor. Decision 5, Decision 6, the Bottom Bar constraints, the Assumptions, and task 3.4 say so now.
+- **Unmarked bar links keep a 2-pixel top border in `--bg` (12/6/2026).** The foundations check rejects `transparent` in a border, and padding takes no pixel literal, so the border is drawn in the bar's own background colour. Labels sit level whether or not their link is current.
+- **Bar links take `--space-xs` block and `--space-xxs` inline padding.** The design sets no link padding; the bar itself has none.
+- **The account menu journeys run at each project's own width.** Group 2 pinned three of them to 1440 pixels in both projects. With the phone layout built, the keyboard journey, the press outside, and the Settings and Sign Out journey run at 390 pixels in `mobile-390`. The short-viewport journey keeps its 640 by 360 viewport, which is its subject.
+- **At 200% text the bar spans the widened layout viewport.** `html` and `body` keep `min-width: 20rem`, 640 pixels at that size, and a phone browser lays the page out that wide. The check asserts what task 3.5 lists (the bar does not scroll sideways, and the shell's bottom padding equals the bar's measured height) and not the document's width.
+- **`expectPrimaryLinks` in `e2e/support/fixtures.ts`** is the one helper the matrix rows share: it sees the marked link and, at and below 544 pixels, the bar fixed to the bottom edge.

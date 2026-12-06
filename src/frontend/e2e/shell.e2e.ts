@@ -6,6 +6,7 @@ import {
   alphaCardId,
   alphaPrintId,
   catalogListPath,
+  catalogStatus,
   dismissNotices,
   expect,
   expectAxeClean,
@@ -224,7 +225,6 @@ test.describe('account menu', () => {
     }
 
     test('opens by keyboard, tabs through every item in order, and Escape returns focus to Account', async ({ page }) => {
-      await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto(new URL('/cards', server('available')).href)
       const menu = accountMenu(page)
       const button = accountButton(page)
@@ -268,13 +268,19 @@ test.describe('account menu', () => {
     })
 
     test('closes on a press outside, without moving focus to Account', async ({ page }) => {
-      await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto(new URL('/cards', server('available')).href)
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Collection')
       const menu = await openAccountMenu(page)
       await expect(menu.getByRole('button', { name: 'Sign Out' })).toBeVisible()
 
-      await page.getByRole('main').click({ position: { x: 4, y: 4 } })
+      // On a phone the open panel lies over the top of the main landmark: press below it.
+      const mainBox = await page.getByRole('main').boundingBox()
+      const panelBox = await menu.getByRole('button', { name: 'Sign Out' }).locator('xpath=..').boundingBox()
+      if (mainBox === null || panelBox === null) {
+        throw new Error('The main landmark or the panel has no box.')
+      }
+      const belowPanel = Math.max(panelBox.y + panelBox.height - mainBox.y, 0)
+      await page.getByRole('main').click({ position: { x: 4, y: belowPanel + 4 } })
 
       await expect(accountButton(page)).toHaveAttribute('aria-expanded', 'false')
       await expect(menu.getByRole('link')).toHaveCount(0)
@@ -313,7 +319,6 @@ test.describe('account menu', () => {
   })
 
   test('following Settings closes the menu and marks Account, and Sign Out in the menu ends the session', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 })
     // A fresh sign-in: settings needs a recent one, and signing out must not end a shared session.
     await signIn(page, server('accounts'), { email: uniqueEmail('account-menu') })
     const button = accountMenu(page).getByRole('button', { name: 'Account', exact: true })
@@ -346,6 +351,232 @@ test.describe('account menu', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign In Or Create Your Account')
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
     await expect(page.getByRole('navigation')).toHaveCount(0)
+  })
+})
+
+// At and below 34rem the primary links are a bar fixed to the bottom of the viewport: the same
+// nav, still inside the header. Wider, they stay in the header's row.
+test.describe('phone bottom bar', () => {
+  const phone = 'mobile-390'
+  const catalogList = () => new URL('/catalog/mtg/cards', server('available')).href
+
+  /** The bar, the header, and the shell, measured in the page. */
+  async function measureShell(page: Page) {
+    return page.evaluate(() => {
+      const bar = document.querySelector('nav[aria-label="Primary Navigation"]')
+      const header = document.querySelector('header.site-header')
+      const shell = document.querySelector('.app-shell')
+      const footerLine = document.querySelector('footer.site-footer p:last-child')
+      if (bar === null || header === null || shell === null || footerLine === null) {
+        throw new Error('The shell is missing its bar, header, or footer.')
+      }
+      const box = (element: Element) => {
+        const rect = element.getBoundingClientRect()
+        return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height }
+      }
+      return {
+        barPosition: getComputedStyle(bar).position,
+        headerPosition: getComputedStyle(header).position,
+        bar: box(bar),
+        barScrollWidth: bar.scrollWidth,
+        barClientWidth: bar.clientWidth,
+        header: box(header),
+        footerLine: box(footerLine),
+        links: [...bar.querySelectorAll('a')].map(box),
+        shellPaddingBottom: Number.parseFloat(getComputedStyle(shell).paddingBottom),
+        scrollPaddingBottom: getComputedStyle(document.documentElement).scrollPaddingBottom,
+        measured: document.documentElement.style.getPropertyValue('--bottom-bar-block-size'),
+        viewportWidth: document.documentElement.clientWidth,
+        viewportHeight: window.innerHeight,
+      }
+    })
+  }
+
+  test.describe('as a member with a stored session', () => {
+    test.use({ catalogServer: 'available' })
+
+    test('the primary links are a bar at the bottom of a phone, and stay in the header row on a desktop', async ({
+      page,
+    }, testInfo) => {
+      await page.goto(catalogList())
+      await expect(catalogStatus(page)).toHaveText(/^Showing \d+ cards on page 1\.$/u)
+      // One landmark of each name at every width: the bar is the header's nav, not a copy.
+      await expect(page.getByRole('navigation', { name: 'Primary Navigation', exact: true })).toHaveCount(1)
+      await expect(page.getByRole('navigation', { name: 'Account', exact: true })).toHaveCount(1)
+      await expect(primaryNavigation(page).getByRole('link')).toHaveText(['Collection', 'Decks', 'Catalog'])
+      const accountButton = page.locator('header.site-header').getByRole('button', { name: 'Account', exact: true })
+      await expect(accountButton).toBeVisible()
+
+      if (testInfo.project.name !== phone) {
+        const wide = await measureShell(page)
+        expect(wide.barPosition).not.toBe('fixed')
+        expect(wide.shellPaddingBottom).toBe(0)
+        expect(wide.measured).toBe('')
+        // The links are in the header's row, not at the bottom of the viewport.
+        expect(wide.bar.bottom).toBeLessThanOrEqual(wide.header.bottom)
+        return
+      }
+
+      await expect.poll(async () => (await measureShell(page)).measured).not.toBe('')
+      const shell = await measureShell(page)
+      expect(shell.barPosition).toBe('fixed')
+      expect(Math.abs(shell.bar.bottom - shell.viewportHeight)).toBeLessThanOrEqual(0.5)
+      expect(shell.bar.left).toBe(0)
+      expect(Math.abs(shell.bar.right - shell.viewportWidth)).toBeLessThanOrEqual(0.5)
+      // Three links, each at least 44 pixels tall, a third of the width each, edge to edge.
+      expect(shell.links).toHaveLength(3)
+      for (const link of shell.links) {
+        expect(link.height).toBeGreaterThanOrEqual(44)
+        expect(Math.abs(link.width - shell.viewportWidth / 3)).toBeLessThanOrEqual(0.5)
+        expect(Math.abs(link.bottom - shell.viewportHeight)).toBeLessThanOrEqual(1)
+      }
+      expect(shell.links[0]?.left).toBe(0)
+      expect(Math.abs((shell.links[2]?.right ?? 0) - shell.viewportWidth)).toBeLessThanOrEqual(0.5)
+      // The page keeps the bar's measured height free, for scrolling and for keyboard focus.
+      expect(shell.measured).toBe(`${String(Math.ceil(shell.bar.height))}px`)
+      expect(shell.shellPaddingBottom).toBe(Math.ceil(shell.bar.height))
+      expect(shell.scrollPaddingBottom).toBe(`${String(Math.ceil(shell.bar.height))}px`)
+
+      // Scrolled to the end of a long page: the header is still there with Account in it, and
+      // the footer's last line ends above the bar.
+      expect(await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight * 1.5)).toBe(true)
+      await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight)
+      })
+      const end = await measureShell(page)
+      expect(end.headerPosition).toBe('sticky')
+      expect(end.header.top).toBe(0)
+      await expect(accountButton).toBeInViewport({ ratio: 1 })
+      expect(end.footerLine.bottom).toBeLessThanOrEqual(end.bar.top)
+      expect(end.footerLine.top).toBeGreaterThanOrEqual(end.header.bottom)
+      await expectNoHorizontalOverflow(page)
+    })
+
+    test('on a phone, Tab visits the skip link, the brand, the bar links, and Account before the page', async ({
+      page,
+    }, testInfo) => {
+      test.skip(testInfo.project.name !== phone, 'The bottom bar shows only at and below 34rem.')
+      await page.goto(catalogList())
+      await expect(catalogStatus(page)).toHaveText(/^Showing \d+ cards on page 1\.$/u)
+
+      const focusedName = () => page.locator(':focus').evaluate((element) => element.textContent?.replace(/\s+/gu, ' ').trim())
+      const visited: (string | undefined)[] = []
+      for (let presses = 0; presses < 6; presses += 1) {
+        await page.keyboard.press('Tab')
+        visited.push(await focusedName())
+        if (presses > 0) {
+          await expectVisibleFocus(page.locator(':focus'))
+        }
+      }
+      expect(visited).toEqual(['Skip To Main Content', 'Grimoire', 'Collection', 'Decks', 'Catalog', 'Account'])
+      expect(await page.locator(':focus').evaluate((element) => element.closest('main') !== null)).toBe(false)
+      // The closed menu holds one stop, so the next one is the page's first control.
+      await page.keyboard.press('Tab')
+      expect(await page.locator(':focus').evaluate((element) => element.closest('main') !== null)).toBe(true)
+    })
+
+    test('on a phone, the last control of a long page takes keyboard focus between the header and the bar', async ({
+      page,
+    }, testInfo) => {
+      test.skip(testInfo.project.name !== phone, 'The bottom bar shows only at and below 34rem.')
+      await page.goto(catalogList())
+      await expect(catalogStatus(page)).toHaveText(/^Showing \d+ cards on page 1\.$/u)
+
+      // Put focus on the control before the last one without scrolling, so Tab is what brings the
+      // last one into view.
+      const lastIsFar = await page.evaluate(() => {
+        const controls = [...document.querySelectorAll<HTMLElement>('main :is(a[href], button, input, select, textarea)')].filter(
+          (control) => !control.matches(':disabled') && control.tabIndex >= 0 && control.getClientRects().length > 0,
+        )
+        const last = controls.at(-1)
+        const before = controls.at(-2)
+        if (last === undefined || before === undefined) {
+          throw new Error('The page has fewer than two controls.')
+        }
+        last.dataset['lastControl'] = 'true'
+        before.focus({ preventScroll: true })
+        window.scrollTo(0, 0)
+        return last.getBoundingClientRect().top > window.innerHeight
+      })
+      expect(lastIsFar).toBe(true)
+
+      await page.keyboard.press('Tab')
+
+      const last = page.locator('[data-last-control="true"]')
+      await expect(last).toBeFocused()
+      await expectVisibleFocus(last)
+      const box = await last.boundingBox()
+      const shell = await measureShell(page)
+      if (box === null) {
+        throw new Error('The last control has no box.')
+      }
+      expect(box.y + box.height).toBeLessThanOrEqual(shell.bar.top)
+      expect(box.y).toBeGreaterThanOrEqual(shell.header.bottom)
+    })
+
+    test('on a phone, with text at 200%, the bar does not scroll sideways and the page keeps its height free', async ({
+      page,
+    }, testInfo) => {
+      test.skip(testInfo.project.name !== phone, 'The bottom bar shows only at and below 34rem.')
+      await page.goto(catalogList())
+      await expect(catalogStatus(page)).toHaveText(/^Showing \d+ cards on page 1\.$/u)
+      await expect.poll(async () => (await measureShell(page)).measured).not.toBe('')
+      const before = await measureShell(page)
+
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%'
+      })
+
+      // The bar grows with the text, and the shell measures it again.
+      await expect.poll(async () => (await measureShell(page)).bar.height).toBeGreaterThan(before.bar.height)
+      await expect
+        .poll(async () => {
+          const shell = await measureShell(page)
+          return shell.shellPaddingBottom - Math.ceil(shell.bar.height)
+        })
+        .toBe(0)
+      const large = await measureShell(page)
+      expect(large.barScrollWidth).toBeLessThanOrEqual(large.barClientWidth)
+      expect(large.barPosition).toBe('fixed')
+      // The document is not measured here: `html` and `body` keep a minimum width of 20rem, which
+      // is 640 pixels at this font size, so the page itself is wider than a phone.
+      for (const link of large.links) {
+        expect(link.right).toBeLessThanOrEqual(large.bar.right + 0.5)
+      }
+    })
+  })
+
+  test('signed out on a phone, nothing is fixed to the bottom and the header scrolls away', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== phone, 'The bottom bar shows only at and below 34rem.')
+    // Short enough that the signed-out home page scrolls.
+    await page.setViewportSize({ width: 390, height: 320 })
+    await page.goto(server('not_ready'))
+    await expect(page.getByRole('main').getByRole('link', { name: 'Access Your Account' })).toBeVisible()
+    await expect(page.getByRole('navigation')).toHaveCount(0)
+
+    const state = await page.evaluate(() => {
+      const shell = document.querySelector('.app-shell')
+      const header = document.querySelector('header.site-header')
+      if (shell === null || header === null) {
+        throw new Error('The shell or its header is missing.')
+      }
+      const fixedAtBottom = [...document.querySelectorAll<HTMLElement>('body *')].filter((element) => {
+        const rect = element.getBoundingClientRect()
+        return getComputedStyle(element).position === 'fixed' && rect.height > 0 && rect.bottom >= window.innerHeight - 1
+      })
+      return {
+        fixedAtBottom: fixedAtBottom.map((element) => element.tagName.toLowerCase()),
+        headerPosition: getComputedStyle(header).position,
+        shellPaddingBottom: getComputedStyle(shell).paddingBottom,
+        measured: document.documentElement.style.getPropertyValue('--bottom-bar-block-size'),
+      }
+    })
+    expect(state).toEqual({ fixedAtBottom: [], headerPosition: 'static', shellPaddingBottom: '0px', measured: '' })
+
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight)
+    })
+    await expect(page.locator('header.site-header')).not.toBeInViewport()
   })
 })
 
@@ -458,6 +689,11 @@ test.describe('action notices', () => {
         width: box.width,
         pageWidth: document.documentElement.clientWidth,
         pageHeight: document.documentElement.clientHeight,
+        // The phone's bottom bar, which the stack sits on; nothing is fixed there on a desktop.
+        barHeight: (() => {
+          const bar = document.querySelector('nav[aria-label="Primary Navigation"]')
+          return bar !== null && getComputedStyle(bar).position === 'fixed' ? bar.getBoundingClientRect().height : 0
+        })(),
         rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
       }
     })
@@ -465,8 +701,9 @@ test.describe('action notices', () => {
     expect(place.position).toBe('fixed')
     expect(place.gap).toBeGreaterThan(0)
     expect(Math.abs(place.pageWidth - place.right - place.gap)).toBeLessThanOrEqual(1)
-    expect(Math.abs(place.pageHeight - place.bottom - place.gap)).toBeLessThanOrEqual(1)
+    expect(Math.abs(place.pageHeight - place.barHeight - place.bottom - place.gap)).toBeLessThanOrEqual(1)
     if (testInfo.project.name === 'mobile-390') {
+      expect(place.barHeight).toBeGreaterThanOrEqual(44)
       // Below 48rem: from one edge gap to the other.
       expect(Math.abs(place.left - place.gap)).toBeLessThanOrEqual(1)
     } else {
@@ -475,6 +712,53 @@ test.describe('action notices', () => {
       expect(place.left).toBeGreaterThan(place.pageWidth / 2)
     }
     await expectNoHorizontalOverflow(page)
+  })
+
+  test('on a phone a failure notice sits above the bottom bar, and both can be pressed', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile-390', 'The bottom bar shows only at and below 34rem.')
+    await openNoticeDeck(page, 'above-bar')
+    const notFound = await realProblem(page.request, deckAt('/app-api/nope'), 404)
+    const body = JSON.stringify({
+      ...notFound,
+      status: 500,
+      title: 'An error occurred while processing your request.',
+      type: 'about:blank',
+    })
+    await page.route('**/app-api/decks/*/commanders', (route) =>
+      route.fulfill({ status: 500, contentType: 'application/problem+json', body }),
+    )
+    const raiseFailure = async () => {
+      await canvas(page).getByRole('button', { name: 'Actions for Sol Ring' }).click()
+      await page.getByRole('menu', { name: 'Actions for Sol Ring' }).getByRole('menuitem', { name: 'Set as commander' }).click()
+      const failure = noticeStack(page).locator('[data-tone="failure"]')
+      await expect(failure).toHaveText(/Sol Ring could not be set as commander\. Try again\./u)
+      return failure
+    }
+
+    const failure = await raiseFailure()
+    const bar = primaryNavigation(page)
+    const edges = async () => {
+      const noticeBox = await failure.boundingBox()
+      const stackBox = await noticeStack(page).boundingBox()
+      const barBox = await bar.boundingBox()
+      if (noticeBox === null || stackBox === null || barBox === null) {
+        throw new Error('The notice, its stack, or the bar has no box.')
+      }
+      return { noticeBottom: noticeBox.y + noticeBox.height, stackBottom: stackBox.y + stackBox.height, barTop: barBox.y }
+    }
+    const placed = await edges()
+    expect(placed.noticeBottom).toBeLessThanOrEqual(placed.barTop)
+    // The stack ends exactly where the bar begins: it sits on the bar and covers none of it.
+    expect(Math.abs(placed.stackBottom - placed.barTop)).toBeLessThanOrEqual(1)
+
+    await failure.getByRole('button', { name: 'Dismiss' }).click()
+    await expect(noticeStack(page)).toHaveCount(0)
+
+    // With a notice showing again, a link in the bar still takes a press.
+    await raiseFailure()
+    await bar.getByRole('link', { name: 'Collection', exact: true }).click()
+    await expect(page).toHaveURL(deckAt('/cards'))
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Collection')
   })
 
   test('a notice has no transition for a reader who asks for reduced motion', async ({ page }) => {

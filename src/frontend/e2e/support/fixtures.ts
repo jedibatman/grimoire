@@ -767,6 +767,29 @@ export function primaryNavigation(page: Page): Locator {
   return page.getByRole('navigation', { name: 'Primary Navigation' })
 }
 
+/**
+ * Sees the primary links with one of them marked: `page` on the link's own page, `true` on a page
+ * of its section. At and below 34rem (544 pixels) they are the bar fixed to the bottom of the
+ * viewport; wider, they sit in the header's row.
+ */
+export async function expectPrimaryLinks(page: Page, current: string, value: 'page' | 'true'): Promise<void> {
+  const navigation = primaryNavigation(page)
+  await expect(navigation.locator('[aria-current]')).toHaveText([current])
+  await expect(navigation.getByRole('link', { name: current, exact: true })).toHaveAttribute('aria-current', value)
+  const narrow = (page.viewportSize()?.width ?? Number.POSITIVE_INFINITY) <= 544
+  if (!narrow) {
+    await expect(navigation).not.toHaveCSS('position', 'fixed')
+    return
+  }
+  await expect(navigation).toHaveCSS('position', 'fixed')
+  const box = await navigation.boundingBox()
+  const viewport = page.viewportSize()
+  if (box === null || viewport === null) {
+    throw new Error('The bottom bar has no box.')
+  }
+  expect(Math.abs(box.y + box.height - viewport.height)).toBeLessThanOrEqual(1)
+}
+
 /** The navigation named Account: the Account button and, while it is open, its panel. */
 export function accountMenu(page: Page): Locator {
   return page.getByRole('navigation', { name: 'Account' })

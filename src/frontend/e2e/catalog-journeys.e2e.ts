@@ -28,6 +28,8 @@ interface FocusStop {
   onScreen: boolean
   /** Some of the element is hidden behind the sticky header (WCAG 2.4.11 asks for none hidden entirely; this asks for none at all). */
   underHeader: boolean
+  /** Some of the element is hidden behind the phone's bottom bar. */
+  underBar: boolean
 }
 
 /** Describes the focused element, or returns null once focus has left the document. */
@@ -61,6 +63,16 @@ async function focusStop(page: Page): Promise<FocusStop | null> {
       (headerStyle?.position === 'sticky' || headerStyle?.position === 'fixed') &&
       getComputedStyle(element).position !== 'fixed'
     const headerBottom = covers ? header.getBoundingClientRect().bottom : 0
+    // On a phone the primary links are a bar fixed to the bottom, which covers what scrolls under
+    // it. Its own links and the notice stack, fixed above it, are not under it.
+    const bar = document.querySelector('nav[aria-label="Primary Navigation"]')
+    const barTop =
+      bar !== null &&
+      getComputedStyle(bar).position === 'fixed' &&
+      !bar.contains(element) &&
+      element.closest('[data-testid="notice-stack"]') === null
+        ? bar.getBoundingClientRect().top
+        : null
     return {
       name: `${element.tagName.toLowerCase()}:${label ?? ''}`,
       onScreen:
@@ -71,6 +83,7 @@ async function focusStop(page: Page): Promise<FocusStop | null> {
         rect.top < window.innerHeight &&
         rect.left < window.innerWidth,
       underHeader: covers && rect.top < headerBottom - 0.5,
+      underBar: barTop !== null && rect.bottom > barTop + 0.5,
     }
   })
   return {
@@ -131,6 +144,7 @@ test.describe('catalog journeys', () => {
       expect(stop.visibleFocus, `no visible focus on ${stop.name}: ${stop.ring}`).toBe(true)
       expect(stop.onScreen, `${stop.name} focused off screen`).toBe(true)
       expect(stop.underHeader, `${stop.name} focused under the sticky header`).toBe(false)
+      expect(stop.underBar, `${stop.name} focused under the bottom bar`).toBe(false)
     }
 
     // Logical order: skip link, brand, primary links, the account menu and its items, search,
@@ -215,6 +229,7 @@ test.describe('catalog journeys', () => {
       const stop = await focusStop(page)
       expect(stop?.visibleFocus, `no visible focus on ${stop?.name ?? ''}: ${stop?.ring ?? ''}`).toBe(true)
       expect(stop?.underHeader, `${stop?.name ?? ''} focused under the sticky header`).toBe(false)
+      expect(stop?.underBar, `${stop?.name ?? ''} focused under the bottom bar`).toBe(false)
     }
   })
 
