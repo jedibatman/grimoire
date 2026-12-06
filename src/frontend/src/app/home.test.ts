@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWebHistory, type RouterHistory } from 'vue-router'
 
+import { currentSession } from '@/shared/session'
 import { installTheme, themeStorageKey } from '@/shared/theme'
 
 import AppShell from './AppShell.vue'
@@ -95,7 +96,7 @@ let uninstallTheme: (() => void) | null = null
 
 // Every lazy module these tests render, loaded while Vitest collects this file, outside every test
 // and hook time budget (see loadRouteViews).
-await loadRouteViews(['home', 'decks', 'collection'])
+await loadRouteViews(['home', 'decks', 'collection', 'log-in'])
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}
@@ -176,7 +177,10 @@ describe('home page, signed out', () => {
     expect(within(header).getAllByRole('link').map((link) => link.textContent.trim())).toEqual(['Grimoire', 'Sign In'])
     expect(within(header).getByRole('group', { name: 'Theme' })).toBeTruthy()
 
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    // The session is known and nothing is in flight: a read would have started by now.
+    expect(queryClient.isFetching()).toBe(0)
+    expect(queryClient.getQueryCache().findAll({ queryKey: ['collection'] })).toEqual([])
+    expect(queryClient.getQueryCache().findAll({ queryKey: ['decks'] })).toEqual([])
     expect(reads(cardsUrl)).toBe(0)
     expect(reads(decksUrl)).toBe(0)
   })
@@ -215,7 +219,8 @@ describe('home page, signed out', () => {
 
     const main = screen.getByRole('main')
     expect(await within(main).findByRole('heading', { level: 1, name: 'Build from the cards you own.' })).toBeTruthy()
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    // The introduction also shows before the check answers: wait for the failure itself.
+    await waitFor(() => expect(currentSession.value?.ok).toBe(false))
     expect(within(main).getByRole('link', { name: 'Explore The API Docs' })).toBeTruthy()
     expect(within(main).queryByRole('link', { name: 'Access Your Account' })).toBeNull()
     expect(within(main).queryByRole('heading', { level: 1, name: 'Home' })).toBeNull()
@@ -313,8 +318,10 @@ describe('home page, signed in', () => {
 
     window.dispatchEvent(new Event('focus'))
     window.dispatchEvent(new Event('visibilitychange'))
-    await new Promise((resolve) => setTimeout(resolve, 50))
 
+    // A refetch on focus starts within the event, so it would be in flight here.
+    expect(queryClient.isFetching({ queryKey: ['collection'] })).toBe(0)
+    expect(queryClient.isFetching({ queryKey: ['decks'] })).toBe(0)
     expect(reads(cardsUrl)).toBe(1)
     expect(reads(decksUrl)).toBe(1)
   })
@@ -499,13 +506,14 @@ describe('home page problems', () => {
     expect(button.hasAttribute('disabled')).toBe(false)
     expect(button.getAttribute('aria-disabled')).toBe('true')
     expect(document.activeElement).toBe(button)
-    // A press while the read is in flight starts no second read.
+    // A press while the read is in flight starts no second read: the count is read once that
+    // read has answered, when a second one would have been sent.
     await fireEvent.click(button)
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(reads(cardsUrl)).toBe(2)
 
     retry.release()
     await waitFor(() => expect(homeStatus()).toBe('Your collection totals could not be shown.'))
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    expect(reads(cardsUrl)).toBe(2)
     const after = within(section('Collection')).getByRole('button', { name: 'Retry' })
     expect(after).toBe(button)
     expect(document.activeElement).toBe(button)
@@ -524,6 +532,7 @@ describe('home page problems', () => {
     const collection = section('Collection')
     expect(within(collection).queryByText('This is usually temporary.')).toBeNull()
     expect(within(collection).queryByRole('button', { name: 'Retry' })).toBeNull()
+    expect(within(collection).getByText('The collection page says what to do next.')).toBeTruthy()
     expect(within(collection).getByRole('link', { name: 'Open Collection' }).getAttribute('href')).toBe('/cards')
     await waitFor(() => expect(homeStatus()).toBe('Your collection totals could not be shown.'))
     await within(section('Your Decks')).findByRole('link', { name: 'Atraxa Counters' })
@@ -541,10 +550,71 @@ describe('home page problems', () => {
     const decks = section('Your Decks')
     expect(within(decks).queryByText('This is usually temporary.')).toBeNull()
     expect(within(decks).queryByRole('button', { name: 'Retry' })).toBeNull()
+    expect(within(decks).getByText('The deck list says what to do next.')).toBeTruthy()
     expect(within(decks).getByRole('link', { name: 'All Decks' }).getAttribute('href')).toBe('/decks')
     await waitFor(() => expect(homeStatus()).toBe('Your decks could not be shown.'))
     await waitFor(() => expect(section('Collection').querySelectorAll('dt')).toHaveLength(3))
     expect(filledButtons()).toEqual(['Add Cards'])
+  })
+})
+
+describe('home page, a retry that cannot be retried again', () => {
+  const unauthenticated = () => problem(401, { type: 'urn:grimoire:problem:unauthenticated' })
+
+  it.each([
+    ['the session has ended', unauthenticated],
+    ['the collection is not set up', () => problem(503, { type: 'urn:grimoire:problem:collection-unavailable', collectionState: 'absent' })],
+  ])('moves focus to the Collection heading when Retry leaves because %s', async (_name, second) => {
+    let calls = 0
+    answerCards = () => {
+      calls += 1
+      return calls === 1 ? problem(500) : second()
+    }
+    await renderApp('/')
+    await screen.findByRole('heading', { level: 3, name: 'Collection Totals Not Loaded' })
+
+    const button = within(section('Collection')).getByRole('button', { name: 'Retry' })
+    button.focus()
+    await fireEvent.click(button)
+
+    await waitFor(() => expect(within(section('Collection')).queryByRole('button', { name: 'Retry' })).toBeNull())
+    expect(within(section('Collection')).getByRole('heading', { level: 3, name: 'Collection Totals Not Loaded' })).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Collection' })))
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
+  it.each([
+    ['the session has ended', unauthenticated],
+    ['decks are not set up', () => problem(503, { type: 'urn:grimoire:problem:decks-unavailable', decksState: 'absent' })],
+  ])('moves focus to the Your Decks heading when Retry leaves because %s', async (_name, second) => {
+    let calls = 0
+    answerDecks = () => {
+      calls += 1
+      return calls === 1 ? problem(500) : second()
+    }
+    await renderApp('/')
+    await screen.findByRole('heading', { level: 3, name: 'Decks Not Loaded' })
+
+    const button = within(section('Your Decks')).getByRole('button', { name: 'Retry' })
+    button.focus()
+    await fireEvent.click(button)
+
+    await waitFor(() => expect(within(section('Your Decks')).queryByRole('button', { name: 'Retry' })).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Your Decks' })))
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
+  it('keeps Retry when sign-in itself is unavailable, which a second read can mend', async () => {
+    answerCards = () => problem(503, { type: 'urn:grimoire:problem:identity-unavailable' })
+    answerDecks = () => problem(503, { type: 'urn:grimoire:problem:identity-unavailable' })
+    await renderApp('/')
+
+    await screen.findByRole('heading', { level: 3, name: 'Collection Totals Not Loaded' })
+    await screen.findByRole('heading', { level: 3, name: 'Decks Not Loaded' })
+    for (const name of ['Collection', 'Your Decks']) {
+      expect(within(section(name)).getByRole('button', { name: 'Retry' })).toBeTruthy()
+      expect(within(section(name)).getByText('This is usually temporary.')).toBeTruthy()
+    }
   })
 })
 

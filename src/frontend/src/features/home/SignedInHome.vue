@@ -30,16 +30,19 @@ const deckList = useQuery(() => ({
 }))
 
 /**
- * Whether trying again can help. A signed-out session and a part of the database that is not set
- * up do not mend on a second read; the full page explains them, so the section only links there.
+ * The problems a second read does not mend: a session that has ended, and a collection or deck
+ * store that is not set up. The full page explains them, so the section only links there.
  */
+const notRetryable: readonly ApiProblem['kind'][] = ['unauthenticated', 'collection-unavailable', 'decks-unavailable']
+
+/** Whether trying again can help; a failure with no classified problem (a transport error) can. */
 function canRetry(problem: ApiProblem | null): boolean {
-  return problem === null || !(problem.kind === 'unauthenticated' || problem.kind.endsWith('-unavailable'))
+  return problem === null || !notRetryable.includes(problem.kind)
 }
 
 const collectionProblem = computed(() => (collection.data.value?.ok === false ? collection.data.value.problem : null))
 const collectionFailed = computed(() => collection.isError.value || collectionProblem.value !== null)
-const collectionCanRetry = computed(() => collection.isError.value || canRetry(collectionProblem.value))
+const collectionCanRetry = computed(() => canRetry(collectionProblem.value))
 const stats = computed(() => {
   const outcome = collection.data.value
   return outcome?.ok ? outcome.data.meta.stats : null
@@ -51,7 +54,7 @@ const collectionValue = computed(() =>
 
 const deckProblem = computed(() => (deckList.data.value?.ok === false ? deckList.data.value.problem : null))
 const decksFailed = computed(() => deckList.isError.value || deckProblem.value !== null)
-const decksCanRetry = computed(() => deckList.isError.value || canRetry(deckProblem.value))
+const decksCanRetry = computed(() => canRetry(deckProblem.value))
 const decks = computed(() => {
   const outcome = deckList.data.value
   return outcome?.ok ? outcome.data.decks.slice(0, homeDeckCount) : null
@@ -76,16 +79,17 @@ const statusText = computed(() => {
   return decksFailed.value ? 'Your decks could not be shown.' : ''
 })
 
-// A retry that brings a section back removes the Retry button; when the button held focus, focus
-// moves to the section's heading instead of falling to the page. Retry is never `disabled`, so it
-// keeps focus while its read is in flight and when that read fails again.
+// Retry leaves when its read brings the section back, and when the answer is a problem a second
+// read cannot mend. If the button held focus, focus moves to the section's heading instead of
+// falling to the page. Retry is never `disabled`, so it keeps focus while its read is in flight
+// and when that read fails again.
 const collectionSection = useTemplateRef<HTMLElement>('collection-section')
 const collectionHeading = useTemplateRef<HTMLElement>('collection-heading')
 const decksSection = useTemplateRef<HTMLElement>('decks-section')
 const decksHeading = useTemplateRef<HTMLElement>('decks-heading')
 
-useFocusRecovery(collectionFailed, collectionSection, collectionHeading)
-useFocusRecovery(decksFailed, decksSection, decksHeading)
+useFocusRecovery(() => [collectionFailed.value, collectionCanRetry.value], collectionSection, collectionHeading)
+useFocusRecovery(() => [decksFailed.value, decksCanRetry.value], decksSection, decksHeading)
 
 function retryCollection(): void {
   if (!collection.isFetching.value) {
@@ -158,7 +162,7 @@ function retryDecks(): void {
       </h2>
       <div
         v-if="collectionFailed"
-        class="home-panel"
+        class="home-state"
       >
         <h3>Collection Totals Not Loaded</h3>
         <p v-if="collectionCanRetry">
@@ -174,6 +178,9 @@ function retryDecks(): void {
           Retry
         </button>
         <!-- Trying again would not help: the full page says what will. -->
+        <p v-if="!collectionCanRetry">
+          The collection page says what to do next.
+        </p>
         <RouterLink
           v-if="!collectionCanRetry"
           class="text-link"
@@ -184,7 +191,7 @@ function retryDecks(): void {
       </div>
       <div
         v-else-if="stats && stats.total_copies === 0"
-        class="home-panel"
+        class="home-state"
       >
         <h3>No Cards Yet</h3>
         <p>Your collection is empty. Add cards from the catalog, or import a ManaBox export.</p>
@@ -235,7 +242,7 @@ function retryDecks(): void {
       </h2>
       <div
         v-if="decksFailed"
-        class="home-panel"
+        class="home-state"
       >
         <h3>Decks Not Loaded</h3>
         <p v-if="decksCanRetry">
@@ -251,6 +258,9 @@ function retryDecks(): void {
           Retry
         </button>
         <!-- Trying again would not help: the full page says what will. -->
+        <p v-if="!decksCanRetry">
+          The deck list says what to do next.
+        </p>
         <RouterLink
           v-if="!decksCanRetry"
           class="text-link"
@@ -261,7 +271,7 @@ function retryDecks(): void {
       </div>
       <div
         v-else-if="decks && decks.length === 0"
-        class="home-panel"
+        class="home-state"
       >
         <h3>No Decks Yet</h3>
         <p>Create a deck to start building from the catalog, or paste a deck list when you create it.</p>
@@ -343,7 +353,7 @@ function retryDecks(): void {
   list-style: none;
 }
 
-.home-panel,
+.home-state,
 .home-stat,
 .home-deck {
   min-width: 0;
@@ -353,11 +363,11 @@ function retryDecks(): void {
   background: var(--surface);
 }
 
-.home-panel {
+.home-state {
   margin-top: var(--space-lg);
 }
 
-.home-panel h3 {
+.home-state h3 {
   margin-top: 0;
 }
 
