@@ -38,7 +38,7 @@ function at(path: string): string {
 }
 
 function region(page: Page) {
-  return page.getByRole('region', { name: 'Rules Support' })
+  return page.getByRole('region', { name: 'Engine Coverage' })
 }
 
 test.describe('rules support journeys', () => {
@@ -64,16 +64,16 @@ test.describe('rules support journeys', () => {
 
   test('each detail shows its badge and region', async ({ page }) => {
     await page.goto(at(`/catalog/mtg/cards/${llanowarElvesId}`))
-    await expect(page.getByRole('link', { name: 'Rules: Covered' })).toHaveAttribute('href', '#rules-support')
+    await expect(page.getByRole('link', { name: 'Engine: Covered' })).toHaveAttribute('href', '#rules-support')
     await expect(region(page).getByText('This card is covered: the rules engine can play it in a playtest.')).toBeVisible()
     await expect(region(page).getByRole('heading', { name: 'Blockers' })).toHaveCount(0)
 
     await page.goto(at(`/catalog/mtg/cards/${boltCardId}`))
-    await expect(page.getByRole('link', { name: 'Rules: Verified' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Engine: Verified' })).toBeVisible()
     await expect(region(page).getByText(/a hand-written check also confirms it/u)).toBeVisible()
 
     await page.goto(at(`/catalog/mtg/cards/${atraxaId}`))
-    const badge = page.getByRole('link', { name: 'Rules: Not supported' })
+    const badge = page.getByRole('link', { name: 'Engine: Not Supported' })
     await expect(badge).toBeVisible()
     // The region's groups are headed divs, not nested landmarks.
     const blockers = region(page).locator('div').filter({ has: page.getByRole('heading', { level: 3, name: 'Blockers' }) }).last()
@@ -92,7 +92,7 @@ test.describe('rules support journeys', () => {
     expect(page.url()).toBe(url)
 
     await page.goto(at(`/catalog/mtg/cards/${dawnwardPilgrimId}`))
-    await expect(page.getByRole('link', { name: 'Rules: Not supported' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Engine: Not Supported' })).toBeVisible()
     await expect(region(page).getByText(/the rules support manifest has no entry for it yet/u)).toBeVisible()
     await expect(region(page).getByRole('heading', { level: 3 })).toHaveCount(0)
 
@@ -104,14 +104,14 @@ test.describe('rules support journeys', () => {
     page,
   }) => {
     await page.goto(at('/'))
-    await (await openAccountMenu(page)).getByRole('link', { name: 'Rules Support' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Rules Support' })).toBeVisible()
+    await (await openAccountMenu(page)).getByRole('link', { name: 'Engine Coverage' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Engine Coverage' })).toBeVisible()
     await expect(page.getByRole('article')).toHaveCount(13)
 
     const commander = page.getByRole('article', { name: 'Commander' })
     await commander.getByRole('link', { name: 'Commander', exact: true }).click()
     await expect(page).toHaveURL(/\/catalog\/mtg\/rules-support\/commander$/u)
-    await expect(page.getByRole('heading', { level: 1, name: 'Commander Rules Support' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Commander Engine Coverage' })).toBeVisible()
 
     const statuses = page.getByRole('navigation', { name: 'Card status' })
     await statuses.getByRole('link', { name: /^Covered/u }).click()
@@ -136,7 +136,7 @@ test.describe('rules support journeys', () => {
 
     await list.getByRole('link', { name: "Atraxa, Praetors' Voice" }).click()
     await expect(page.getByRole('heading', { level: 1, name: "Atraxa, Praetors' Voice" })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Rules: Not supported' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Engine: Not Supported' })).toBeVisible()
 
     await page.goBack()
     expect(page.url()).toBe(filteredUrl)

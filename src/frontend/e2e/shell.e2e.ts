@@ -240,10 +240,10 @@ test.describe('account menu', () => {
       await expect(button).toHaveAttribute('aria-expanded', 'true')
       await expect(button).toBeFocused()
       await expect(menu.getByText('Signed in as')).toHaveText(/^\s*Signed in as \S+@\S+\s*$/u)
-      await expect(menu.getByRole('link')).toHaveText(['Glossary', 'Rules Support', 'API Docs', 'Settings'])
+      await expect(menu.getByRole('link')).toHaveText(['Glossary', 'Engine Coverage', 'API Docs', 'Settings'])
       await expect(menu.getByRole('link', { name: 'API Docs', exact: true })).toHaveAttribute('href', '/api/docs')
 
-      for (const name of ['Glossary', 'Rules Support', 'API Docs', 'Settings']) {
+      for (const name of ['Glossary', 'Engine Coverage', 'API Docs', 'Settings']) {
         await page.keyboard.press('Tab')
         await expectVisibleFocus(menu.getByRole('link', { name, exact: true }))
       }

@@ -495,16 +495,16 @@ const rulesSupportUnavailable = {
 
 const rulesSupportRows: Row[] = [
   {
-    name: 'rules support overview',
-    heading: 'Rules Support',
+    name: 'engine coverage overview',
+    heading: 'Engine Coverage',
     open: async (page) => {
       await page.goto(at('available', '/catalog/mtg/rules-support'))
       await expect(page.getByRole('article', { name: 'Commander' })).toBeVisible()
     },
   },
   {
-    name: 'rules support format page',
-    heading: 'Commander Rules Support',
+    name: 'engine coverage format page',
+    heading: 'Commander Engine Coverage',
     open: async (page) => {
       await page.goto(at('available', '/catalog/mtg/rules-support/commander?blocker=capability:cap.lifelink'))
       await expect(page.getByRole('group', { name: 'Active filter' })).toBeVisible()
@@ -512,18 +512,18 @@ const rulesSupportRows: Row[] = [
     },
   },
   {
-    name: 'rules support detail region',
+    name: 'engine coverage detail region',
     heading: "Atraxa, Praetors' Voice",
     open: async (page) => {
       await page.goto(at('available', `/catalog/mtg/cards/${atraxaCardId}`))
-      await page.getByRole('link', { name: 'Rules: Not supported' }).click()
-      await expect(page.getByRole('region', { name: 'Rules Support' })).toBeFocused()
+      await page.getByRole('link', { name: 'Engine: Not Supported' }).click()
+      await expect(page.getByRole('region', { name: 'Engine Coverage' })).toBeFocused()
       await expect(page.locator('#rules-support-face-0-reason-0')).toBeVisible()
     },
   },
   {
-    name: 'rules support unavailable, overview',
-    heading: 'Rules Support',
+    name: 'engine coverage unavailable, overview',
+    heading: 'Engine Coverage',
     open: async (page) => {
       await fulfillRulesSupport(page, (path) => path.startsWith(rulesSupportApiPrefix), { ...rulesSupportUnavailable, reason: 'snapshot_failed' })
       await page.goto(at('available', '/catalog/mtg/rules-support'))
@@ -532,18 +532,18 @@ const rulesSupportRows: Row[] = [
     },
   },
   {
-    name: 'rules support unavailable, detail region',
+    name: 'engine coverage unavailable, detail region',
     heading: "Atraxa, Praetors' Voice",
     open: async (page) => {
       await fulfillRulesSupport(page, (path) => path.endsWith('/rules-support'), { ...rulesSupportUnavailable, reason: 'manifest_version_mismatch' })
       await page.goto(at('available', `/catalog/mtg/cards/${atraxaCardId}`))
-      await expect(page.getByRole('region', { name: 'Rules Support' }).getByText('Rules Support Out Of Date')).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Engine Coverage' }).getByText('Engine Coverage Out Of Date')).toBeVisible()
       await expect(page.getByRole('region', { name: 'Prints' })).toBeVisible()
     },
   },
   {
-    name: 'rules support, catalog unavailable',
-    heading: 'Format Rules Support',
+    name: 'engine coverage, catalog unavailable',
+    heading: 'Format Engine Coverage',
     open: async (page) => {
       await fulfillRulesSupport(page, (path) => path.startsWith(rulesSupportApiPrefix), {
         title: 'The catalog is unavailable.',
@@ -591,7 +591,7 @@ const accountMenuMemberRow: Row = {
     await list(page)
     const menu = await openAccountMenu(page)
     await expect(menu.getByRole('button', { name: 'Sign Out' })).toBeVisible()
-    await expect(menu.getByRole('link')).toHaveText(['Glossary', 'Rules Support', 'API Docs', 'Settings'])
+    await expect(menu.getByRole('link')).toHaveText(['Glossary', 'Engine Coverage', 'API Docs', 'Settings'])
   },
 }
 

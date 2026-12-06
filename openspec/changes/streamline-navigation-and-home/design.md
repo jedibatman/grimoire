@@ -626,3 +626,40 @@ The group's review found two material points and six minor ones; all were taken,
 | WebKit | Noted in the checks table above, with the virtual-keyboard check | Not applicable |
 
 The confirmation review added two points, both taken: the Phone Primary Navigation Bar requirement and task 6.1 now carry the short-viewport exception, with a scenario at 320 by 256; and the scroll-padding browser check parks its target by its bottom edge, whole inside the strip the bar covers, and asserts the target is shorter than the bar. It was seen failing again with `scroll-padding-bottom` removed.
+
+### Group 4: Engine Coverage Rename (12/6/2026)
+
+**Checks**
+
+| Check | Result |
+| --- | --- |
+| `pnpm --filter @grimoire/frontend exec vitest run src/app src/features/catalog` | 29 files, 1,365 tests passed |
+| `pnpm run frontend:check` | Passed, with 69 test files and 2,098 tests |
+| Initial JavaScript | 71,133 of 256,000 bytes gzip |
+| Browser suite, both projects | 946 passed, 0 failed, 12 skipped (the same twelve as group 3) |
+
+**Tests Seen Failing First**
+
+The expectations changed before the strings: 33 cases failed across `rulesSupport.test.ts`, `presentation.test.ts`, `features.test.ts`, `navigation.test.ts`, and `glossary.test.ts`, and passed once the six source files changed. The three old-name cases of task 4.2 were written before the strings but first run after them; they were then seen failing with the menu label put back to "Rules Support", and pass with it restored.
+
+**What Still Says Rules Support**
+
+`grep -rnE "Rules Support|Rules support|rules support|Rules: " src/frontend/src src/frontend/e2e` leaves 66 lines, none of them text a reader sees except the manifest sentences:
+
+| Kind | Where |
+| --- | --- |
+| The five manifest sentences, unchanged, and the two tests that read them | `presentation.ts` (five lines); `rulesSupport.test.ts` line 313; `e2e/rules-support.e2e.ts` line 96 |
+| Code comments | `catalog/index.ts`, `CatalogDetailView.vue`, `RulesSupportProblem.vue`, `queries.ts`, `presentation.ts` (the new naming comment, and one above `unavailableCopy`), `rulesSupportFixtures.ts`, and comments in `catalog.test.ts`, `collection.test.ts`, `productEvents.test.ts`, `rulesSupport.test.ts`, `e2e/accessibility-matrix.e2e.ts`, and `e2e/rules-support.e2e.ts` |
+| Test and describe names | `rulesSupport.test.ts`, `glossary.test.ts`, `features.test.ts`, `urlState.test.ts`, `presentation.test.ts`, `e2e/rules-support.e2e.ts` |
+| The old-name pattern itself | `rulesSupport.test.ts`, the `oldName` expression of task 4.2 |
+| Fixtures: the server's problem title | `e2e/accessibility-matrix.e2e.ts` and `e2e/rules-support.e2e.ts` ("Rules support is unavailable.") |
+| The adapter and problem classification, untouched | `src/api/catalog.ts`, `src/api/catalog.test.ts`, `src/api/problem.ts`, `src/api/problem.test.ts`, and four lines of `src/api/generated/schema.ts` |
+
+**What Did Not Change**
+
+`git diff --stat` for the group lists 14 files under `src/frontend`: the six source files, five unit test files, and three browser test files. No file was added, renamed, or removed; no file under `src/api` is in it; and no line of the diff touches a route name or path, an element id, or the `#rules-support` anchor (the badge test still reads `href="#rules-support"`, and the routes keep `name: 'rules-support'` and `navSection: 'rules-support'`).
+
+**Decisions Made While Building**
+
+- **"Not supported" without the prefix keeps its case.** The status labels of the format page and the region ("Not supported", "Not supported (42)") are not badges, and the Engine Coverage Text table lists only the badge, so they are unchanged.
+- **The matrix rows are renamed too** ("engine coverage overview", and so on), as task 4.3 calls them. Other test and describe names keep "rules support", which task 4.4 allows.
