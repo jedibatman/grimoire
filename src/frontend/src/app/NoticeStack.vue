@@ -10,6 +10,8 @@ import {
   type NoticeAction,
 } from '@/shared/notices'
 
+import { bottomBarBlockSize } from './bottomBar'
+
 type ShownNotice = (typeof notices.value)[number]
 
 const stack = useTemplateRef<HTMLElement>('stack')
@@ -220,6 +222,11 @@ function releaseScrollPadding(): void {
   document.documentElement.style.removeProperty(scrollPadding)
 }
 
+function measureScrollPadding(element: HTMLElement): void {
+  const covered = Math.ceil(window.innerHeight - element.getBoundingClientRect().top)
+  document.documentElement.style.setProperty(scrollPadding, `${String(Math.max(covered, 0))}px`)
+}
+
 watch(
   stack,
   (element) => {
@@ -228,10 +235,21 @@ watch(
       return
     }
     sizeObserver = new ResizeObserver(() => {
-      const covered = Math.ceil(window.innerHeight - element.getBoundingClientRect().top)
-      document.documentElement.style.setProperty(scrollPadding, `${String(Math.max(covered, 0))}px`)
+      measureScrollPadding(element)
     })
     sizeObserver.observe(element)
+  },
+  { flush: 'post' },
+)
+
+// The stack sits on the phone's bottom bar. A change of the bar's height moves the stack without
+// resizing it, so the observer above does not fire: measure again.
+watch(
+  bottomBarBlockSize,
+  () => {
+    if (stack.value !== null) {
+      measureScrollPadding(stack.value)
+    }
   },
   { flush: 'post' },
 )
@@ -417,6 +435,18 @@ async function onUndo(notice: ShownNotice): Promise<void> {
 
 .notice-controls .text-link {
   margin-top: 0;
+}
+
+/*
+ * On a phone a signed-in shell fixes its primary links to the bottom of the viewport, and the
+ * stack sits on that bar. The bar's measured height already holds the safe-area inset; its
+ * minimum height stands in until the shell has measured it.
+ */
+@media (width <= 34rem) {
+  .app-shell.has-primary-nav .notice-stack {
+    bottom: var(--bottom-bar-block-size, var(--bottom-bar-height));
+    max-height: calc(100dvh - var(--bottom-bar-block-size, var(--bottom-bar-height)));
+  }
 }
 
 @media (width >= 48rem) {
