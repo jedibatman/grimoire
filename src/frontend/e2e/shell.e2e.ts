@@ -34,6 +34,9 @@ test.describe('release shell', { tag: '@not_ready' }, () => {
     await page.goto(server('not_ready'))
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Build from the cards you own.')
+    // Shown only once the session status says no one is signed in, so the absence checks below
+    // cannot pass before it arrives.
+    await expect(page.getByRole('main').getByRole('link', { name: 'Access Your Account' })).toBeVisible()
     // A signed-out visitor has no navigation landmark: the header holds the brand, the theme
     // control, and Sign In.
     await expectSignedOut(page)
@@ -41,7 +44,6 @@ test.describe('release shell', { tag: '@not_ready' }, () => {
     await expect(accountMenu(page)).toHaveCount(0)
     await expect(page.getByRole('navigation')).toHaveCount(0)
     await expect(page.locator('header.site-header').getByRole('link')).toHaveText(['Grimoire', 'Sign In'])
-    await expect(page.getByRole('main').getByRole('link', { name: 'Access Your Account' })).toBeVisible()
     await expect(page.getByRole('main')).not.toContainText(/probe|bootstrap/iu)
     await expect(page.locator('header.site-header').getByRole('group', { name: 'Theme' })).toBeVisible()
     await expect(page.getByRole('main')).toBeVisible()
@@ -316,6 +318,9 @@ test.describe('account menu', () => {
     await signIn(page, server('accounts'), { email: uniqueEmail('account-menu') })
     const button = accountMenu(page).getByRole('button', { name: 'Account', exact: true })
     await expect(button).not.toHaveAttribute('data-current', 'true')
+    const borderBottom = () => button.evaluate((element) => Number.parseFloat(getComputedStyle(element).borderBottomWidth))
+    const unmarkedBorder = await borderBottom()
+    const unmarkedColor = await button.evaluate((element) => getComputedStyle(element).color)
 
     const menu = await openAccountMenu(page)
     await menu.getByRole('link', { name: 'Settings', exact: true }).click()
@@ -327,7 +332,10 @@ test.describe('account menu', () => {
     await expect(menu.getByRole('link')).toHaveCount(0)
     // The closed button carries the mark the primary links use, and no primary link is marked.
     await expect(button).toHaveAttribute('data-current', 'true')
-    await expect(button).toHaveCSS('border-bottom-width', '2px')
+    // Read with the pointer off the button: hovered, it takes its hover colours.
+    await page.mouse.move(0, 0)
+    expect(await borderBottom()).toBeGreaterThan(unmarkedBorder)
+    await expect(button).not.toHaveCSS('color', unmarkedColor)
     await expect(primaryNavigation(page).locator('[aria-current]')).toHaveCount(0)
     await openAccountMenu(page)
     await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toHaveAttribute('aria-current', 'page')

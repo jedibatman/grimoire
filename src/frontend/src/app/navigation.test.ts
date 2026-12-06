@@ -144,20 +144,29 @@ describe('primary navigation', () => {
     expect(linkNames(primaryNavigation())).toEqual(['Collection', 'Decks', 'Catalog', 'Analytics'])
   })
 
-  it('links the brand to the home page', async () => {
+  it('goes home from the brand, with focus on the page heading', async () => {
     await renderApp('/decks')
     await findSignedIn()
 
     const brand = within(banner()).getByRole('link', { name: 'Grimoire' })
     expect(brand.getAttribute('href')).toBe('/')
     expect(primaryNavigation().contains(brand)).toBe(false)
+
+    await fireEvent.click(brand)
+
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Build from the cards you own.' })
+    await waitFor(() => expect(document.activeElement).toBe(heading))
   })
 
   it('shows a signed-out visitor the brand, the theme control, and Sign In, with no navigation', async () => {
     who = 'anonymous'
     await renderApp('/')
+    // The page offers sign-in only once the session status says no one is signed in. Sign In in
+    // the header shows before that, so it does not prove the status arrived.
+    await within(screen.getByRole('main')).findByRole('link', { name: 'Access Your Account' })
     const header = banner()
-    const signIn = await within(header).findByRole('link', { name: 'Sign In' })
+    const signIn = within(header).getByRole('link', { name: 'Sign In' })
 
     expect(signIn.getAttribute('href')).toBe('/users/log-in')
     expect(within(header).getByRole('link', { name: 'Grimoire' }).getAttribute('href')).toBe('/')
@@ -172,7 +181,7 @@ describe('primary navigation', () => {
   it('carries has-primary-nav exactly while Primary Navigation is rendered', async () => {
     who = 'anonymous'
     await renderApp('/')
-    await within(banner()).findByRole('link', { name: 'Sign In' })
+    await within(screen.getByRole('main')).findByRole('link', { name: 'Access Your Account' })
     expect(screen.queryByRole('navigation', { name: 'Primary Navigation' })).toBeNull()
     expect(shell().classList.contains('has-primary-nav')).toBe(false)
     cleanup()
@@ -283,6 +292,43 @@ describe('account menu in the shell', () => {
     await waitFor(() => expect(document.activeElement).toBe(heading))
     expect(screen.queryByRole('navigation', { name: 'Account' })).toBeNull()
     expect(await within(banner()).findByRole('link', { name: 'Sign In' })).toBeTruthy()
+  })
+})
+
+describe('sign out in the shell', () => {
+  it('marks Sign Out busy while the request is open, and a second press sends nothing', async () => {
+    let deletes = 0
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.delete(sessionUrl, async () => {
+        deletes += 1
+        await held
+        who = 'anonymous'
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    await renderApp('/')
+    const menu = await openAccountMenu()
+    const signOut = within(menu).getByRole('button', { name: 'Sign Out' })
+    expect(signOut.hasAttribute('aria-disabled')).toBe(false)
+
+    await fireEvent.click(signOut)
+
+    await waitFor(() => expect(signOut.getAttribute('aria-disabled')).toBe('true'))
+    await waitFor(() => expect(deletes).toBe(1))
+    expect(signOut.textContent.trim()).toBe('Sign Out')
+    await fireEvent.click(signOut)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(deletes).toBe(1)
+    // The panel stays open until the session changes.
+    expect(signOut.isConnected).toBe(true)
+
+    release()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Account' })).toBeNull())
+    expect(deletes).toBe(1)
   })
 })
 

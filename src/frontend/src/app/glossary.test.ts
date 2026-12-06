@@ -214,7 +214,8 @@ describe('glossary navigation', () => {
   it('shows no Glossary link to an anonymous visitor and sends them to sign in', async () => {
     server.use(http.get('/app-api/account/session', () => HttpResponse.json({ authenticated: false, providers: [] })))
     const router = await renderApp('/')
-    await screen.findByRole('link', { name: 'Sign In' })
+    // Shown only once the session status says no one is signed in; the header's Sign In shows before that.
+    await screen.findByRole('link', { name: 'Access Your Account' })
     // A signed-out visitor has no navigation and no account menu to open.
     expect(screen.queryByRole('navigation')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Account' })).toBeNull()

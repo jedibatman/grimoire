@@ -813,7 +813,7 @@ export async function expectSignedOut(page: Page): Promise<void> {
         timeout: 1_000,
       })
     }
-  }).toPass()
+  }).toPass({ timeout: 10_000 })
 }
 
 /** Opens the account menu and presses Sign Out. */

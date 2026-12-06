@@ -198,7 +198,8 @@ describe('administrator routing', () => {
 
     who = 'anonymous'
     await renderApp('/')
-    await screen.findByRole('link', { name: 'Sign In' })
+    // Shown only once the session status says no one is signed in; the header's Sign In shows before that.
+    await screen.findByRole('link', { name: 'Access Your Account' })
     // A signed-out visitor has no account menu to open.
     expect(screen.queryByRole('button', { name: 'Account' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull()

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { type MenuItem, navSection } from '@/app/features'
 import ThemeControl from '@/app/ThemeControl.vue'
@@ -21,6 +21,7 @@ const props = defineProps<{
 const emit = defineEmits<{ signOut: [] }>()
 
 const route = useRoute()
+const router = useRouter()
 const panelId = useId()
 const root = ref<HTMLElement | null>(null)
 const button = ref<HTMLButtonElement | null>(null)
@@ -68,16 +69,47 @@ watch(
     if (!open.value) {
       return
     }
-    const focusInPanel = contains(document.activeElement) && document.activeElement !== button.value
+    const wasInPanel = focusInPanel()
     open.value = false
-    if (focusInPanel) {
-      await nextTick()
-      if (document.activeElement === null || document.activeElement === document.body) {
-        button.value?.focus()
-      }
-    }
+    await keepFocus(wasInPanel)
   },
 )
+
+/** Focus that was in the panel and is now nowhere, after the element that held it left: the button takes it. */
+async function keepFocus(wasInPanel: boolean): Promise<void> {
+  if (!wasInPanel) {
+    return
+  }
+  await nextTick()
+  if (document.activeElement === null || document.activeElement === document.body) {
+    button.value?.focus()
+  }
+}
+
+function focusInPanel(): boolean {
+  return contains(document.activeElement) && document.activeElement !== button.value
+}
+
+// An item can leave while the panel is open (an administrator demoted on a session recheck loses
+// Admin). If it held focus, the button takes it instead of the page body.
+watch(
+  () => props.items,
+  () => {
+    if (open.value) {
+      void keepFocus(focusInPanel())
+    }
+  },
+  { flush: 'pre' },
+)
+
+// An item that is exactly the current address changes no route, so nothing above closes the
+// menu: close it here and return focus to the button.
+function onItemClick(to: { readonly name: string }): void {
+  if (router.resolve(to).fullPath === route.fullPath) {
+    open.value = false
+    button.value?.focus()
+  }
+}
 
 function onSignOut(): void {
   if (!props.signingOut) {
@@ -132,6 +164,7 @@ function sectionMark(name: string): { 'aria-current'?: 'true' } {
             v-if="item.kind === 'route'"
             :to="item.entry.to"
             v-bind="sectionMark(item.entry.to.name)"
+            @click="onItemClick(item.entry.to)"
           >
             {{ item.entry.label }}
           </RouterLink>
@@ -162,9 +195,16 @@ function sectionMark(name: string): { 'aria-current'?: 'true' } {
   margin-inline-start: auto;
 }
 
-/* The mark the primary links use, for a page that is in the menu. */
+/*
+ * The current mark, for a page that is in the menu: a thicker accent bottom border than the
+ * button's own hairline, and stronger text. Hovered, the button keeps its hover text colour.
+ */
 .account-button[data-current="true"] {
-  border-bottom: 2px solid var(--accent);
+  border-bottom-width: var(--space-xxs);
+}
+
+.account-button[data-current="true"]:not(:hover) {
+  color: var(--text-strong);
 }
 
 /*

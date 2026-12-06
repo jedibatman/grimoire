@@ -221,7 +221,8 @@ describe('rules support navigation', () => {
   it('shows no Rules Support link to an anonymous visitor', async () => {
     server.use(http.get('/app-api/account/session', () => HttpResponse.json({ authenticated: false, providers: [] })))
     await renderApp('/')
-    await screen.findByRole('link', { name: 'Sign In' })
+    // Shown only once the session status says no one is signed in; the header's Sign In shows before that.
+    await screen.findByRole('link', { name: 'Access Your Account' })
     // A signed-out visitor has no navigation and no account menu to open.
     expect(screen.queryByRole('navigation')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Account' })).toBeNull()

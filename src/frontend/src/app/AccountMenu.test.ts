@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/vue'
-import { afterEach, describe, expect, it } from 'vitest'
-import { defineComponent, h, nextTick } from 'vue'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, nextTick, shallowRef } from 'vue'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 import AccountMenu from './AccountMenu.vue'
@@ -24,6 +24,8 @@ interface MenuProps {
 }
 
 let router: Router
+/** When set, the items the mounted menu shows; a test replaces it to change them while mounted. */
+const liveItems = shallowRef<readonly MenuItem[] | null>(null)
 let signOuts = 0
 
 /** The menu in a header beside a page with a focusable control, as the shell renders it. */
@@ -44,7 +46,7 @@ async function mountMenu(props: MenuProps = {}, path = '/'): Promise<void> {
       h('div', [
         h('header', [
           h(AccountMenu, {
-            items: props.items ?? items,
+            items: liveItems.value ?? props.items ?? items,
             email: props.email === undefined ? 'reader@example.test' : props.email,
             signingOut: props.signingOut ?? false,
             currentInMenu: props.currentInMenu ?? false,
@@ -88,6 +90,8 @@ async function open(): Promise<HTMLElement> {
 
 afterEach(() => {
   cleanup()
+  liveItems.value = null
+  vi.restoreAllMocks()
 })
 
 describe('account menu', () => {
@@ -290,6 +294,73 @@ describe('account menu', () => {
     await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/glossary'))
     await waitFor(() => expect(panel()).toBeNull())
     await waitFor(() => expect(document.activeElement).toBe(accountButton()))
+  })
+
+  it('closes and focuses the button when the pressed item is exactly the current address', async () => {
+    await mountMenu({}, '/glossary')
+    const opened = await open()
+    const glossary = within(opened).getByRole('link', { name: 'Glossary' })
+    glossary.focus()
+
+    await fireEvent.click(glossary)
+
+    expect(panel()).toBeNull()
+    expect(document.activeElement).toBe(accountButton())
+    expect(router.currentRoute.value.fullPath).toBe('/glossary')
+  })
+
+  it('moves focus to the button when the focused item leaves the open panel', async () => {
+    liveItems.value = items
+    await mountMenu()
+    const opened = await open()
+    const settings = within(opened).getByRole('link', { name: 'Settings' })
+    settings.focus()
+
+    liveItems.value = items.slice(0, 2)
+
+    await waitFor(() => expect(settings.isConnected).toBe(false))
+    await waitFor(() => expect(document.activeElement).toBe(accountButton()))
+    expect(panel()).not.toBeNull()
+  })
+
+  it('leaves focus alone when an item leaves while another holds focus', async () => {
+    liveItems.value = items
+    await mountMenu()
+    const opened = await open()
+    const glossary = within(opened).getByRole('link', { name: 'Glossary' })
+    glossary.focus()
+
+    liveItems.value = items.slice(0, 2)
+
+    await waitFor(() => expect(within(opened).queryByRole('link', { name: 'Settings' })).toBeNull())
+    await nextTick()
+    expect(document.activeElement).toBe(glossary)
+  })
+
+  it('does nothing on Escape while closed', async () => {
+    await mountMenu()
+    const outside = screen.getByRole('button', { name: 'Outside' })
+    outside.focus()
+
+    await fireEvent.keyDown(accountButton(), { key: 'Escape' })
+
+    expect(panel()).toBeNull()
+    expect(accountButton().getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(outside)
+  })
+
+  it('stops listening for outside presses when it unmounts', async () => {
+    const added = vi.spyOn(document, 'addEventListener')
+    const removed = vi.spyOn(document, 'removeEventListener')
+    await mountMenu()
+    await open()
+    const listener = added.mock.calls.find(([type]) => type === 'pointerdown')?.[1]
+    expect(listener).toBeTypeOf('function')
+
+    cleanup()
+
+    expect(removed.mock.calls.some(([type, handler]) => type === 'pointerdown' && handler === listener)).toBe(true)
+    await fireEvent.pointerDown(document.body)
   })
 
   it('limits the panel to the space under the header and scrolls inside it', () => {
