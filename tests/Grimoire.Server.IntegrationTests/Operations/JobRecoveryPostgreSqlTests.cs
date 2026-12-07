@@ -5,6 +5,7 @@ using Grimoire.Server.Features.Operations.Internal.Scheduling;
 using Grimoire.Server.Features.Operations.Internal.Worker;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Quartz;
 
 namespace Grimoire.Server.IntegrationTests.Operations;
@@ -391,6 +392,50 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
     }
 
     /// <summary>
+    /// The check-in wait the case above uses holds when the clock moves on while a check-in is
+    /// still being written. Quartz reads the clock before it writes, so that check-in lands
+    /// stale, and its next wait is a short pause on the fake clock, which nothing else advances.
+    /// The row lock holds a check-in at exactly that point.
+    /// </summary>
+    [Fact]
+    public async Task CheckinWaitHoldsWhenTheClockMovesDuringACheckin()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var harness = await OperationsHarness.CreateAsync(fixture, output, cancellationToken);
+        var clock = harness.Clock!;
+        await harness.StartWorkerAsync("worker-a", cancellationToken);
+        await WaitForFreshCheckinAsync(harness, "worker-a", cancellationToken);
+
+        await using (var holder = new NpgsqlConnection(fixture.AdminConnectionString))
+        {
+            await holder.OpenAsync(cancellationToken);
+            await using var hold = await holder.BeginTransactionAsync(cancellationToken);
+            await using (var lockRow = new NpgsqlCommand(
+                "SELECT 1 FROM grimoire_operations.qrtz_scheduler_state WHERE instance_name = 'worker-a' FOR UPDATE",
+                holder,
+                hold))
+            {
+                await lockRow.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await OperationsHarness.WaitWithoutAdvancingAsync(
+                async () => await OperationsTestDatabase.ScalarAsync<long>(
+                    fixture,
+                    """
+                    SELECT count(*) FROM pg_stat_activity
+                    WHERE wait_event_type = 'Lock' AND query ILIKE '%qrtz_scheduler_state%' AND query ILIKE 'UPDATE%'
+                    """,
+                    cancellationToken) > 0,
+                cancellationToken);
+            clock.Advance(TimeSpan.FromMinutes(1));
+            await hold.RollbackAsync(cancellationToken);
+        }
+
+        await WaitForFreshCheckinAsync(harness, "worker-a", cancellationToken);
+    }
+
+    /// <summary>
     /// A recovering fire that claimed the job and whose process then died leaves its recovery
     /// trigger stored as executing or complete, its fired entry, and a lapsed check-in. That
     /// trigger can no longer fire, so it does not defer the rescue: the stopped attempt is
@@ -694,10 +739,16 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
             cancellationToken,
             ("entry", fireInstanceId));
 
-    /// <summary>Waits, on real time, until the instance has checked in within a second of the fake clock.</summary>
+    /// <summary>
+    /// Waits, on real time, until the instance has checked in within a second of the fake clock.
+    /// A check-in written while the clock moved on lands stale and leaves Quartz waiting on the
+    /// fake clock, so a check-in still stale after half a second of real time gets the clock
+    /// moved one check-in interval to wake it.
+    /// </summary>
     private static async Task WaitForFreshCheckinAsync(OperationsHarness harness, string instanceId, CancellationToken cancellationToken)
     {
         var started = DateTimeOffset.UtcNow;
+        var staleSince = started;
         while (true)
         {
             var last = await OperationsTestDatabase.ScalarAsync<long>(
@@ -713,6 +764,12 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
             if (DateTimeOffset.UtcNow - started > OperationsHarness.RealTimeLimit)
             {
                 throw new TimeoutException($"{instanceId} did not check in.");
+            }
+
+            if (DateTimeOffset.UtcNow - staleSince > TimeSpan.FromMilliseconds(500))
+            {
+                harness.Clock!.Advance(TimeSpan.FromSeconds(1));
+                staleSince = DateTimeOffset.UtcNow;
             }
 
             await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken);
