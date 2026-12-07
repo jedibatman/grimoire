@@ -1,0 +1,8 @@
+{
+  "phase": "building",
+  "owned": [
+    "tests/Grimoire.Server.IntegrationTests/Operations/JobRecoveryPostgreSqlTests.cs"
+  ],
+  "shared": [],
+  "exclude": []
+}
