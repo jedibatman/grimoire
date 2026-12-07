@@ -716,7 +716,7 @@ test.describe('phone bottom bar', () => {
         .toBeLessThanOrEqual(bar.y)
     })
 
-    test('on a short narrow viewport the header scrolls away and the bar stays', async ({ page }, testInfo) => {
+    test('on a short narrow viewport the header and the bar both stay', async ({ page }, testInfo) => {
       test.skip(testInfo.project.name !== phone, 'The bottom bar shows only at and below 34rem.')
       // A desktop window zoomed to 400% is 320 by 256 CSS pixels.
       await page.setViewportSize({ width: 320, height: 256 })
@@ -724,8 +724,8 @@ test.describe('phone bottom bar', () => {
       await expect(catalogStatus(page)).toHaveText(/^Showing \d+ cards on page 1\.$/u)
 
       const top = await measureShell(page)
-      expect(top.headerPosition).toBe('static')
-      expect(top.scrollPaddingTop).toBe('0px')
+      expect(top.headerPosition).toBe('sticky')
+      expect(top.scrollPaddingTop).not.toBe('0px')
       expect(top.barPosition).toBe('fixed')
       expect(Math.abs(top.bar.bottom - top.viewportHeight)).toBeLessThanOrEqual(0.5)
 
@@ -739,12 +739,15 @@ test.describe('phone bottom bar', () => {
       expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(256)
       await signOutButton.scrollIntoViewIfNeeded()
       await expect(signOutButton).toBeInViewport({ ratio: 1 })
+      // Nothing covers it: a trial press checks the button would receive the press.
+      await signOutButton.click({ trial: true })
       await page.keyboard.press('Escape')
 
       await page.evaluate(() => {
         window.scrollTo(0, document.documentElement.scrollHeight)
       })
-      await expect(page.locator('header.site-header')).not.toBeInViewport()
+      await expect(page.locator('header.site-header')).toBeInViewport({ ratio: 1 })
+      await expect(page.getByRole('navigation', { name: 'Account' }).getByRole('button', { name: 'Account' })).toBeInViewport({ ratio: 1 })
       await expect(primaryNavigation(page)).toBeInViewport({ ratio: 1 })
     })
   })
