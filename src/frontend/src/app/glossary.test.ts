@@ -10,6 +10,7 @@ import type { GlossaryDetailResponse, GlossaryListResponse, GlossaryMechanicDeta
 import AppShell from './AppShell.vue'
 import { createAppRouter } from './router'
 import { loadRouteViews } from './routeViews'
+import { homeReadHandlers, openAccountMenu } from './shellTesting'
 
 // Every rule text and example below is a synthetic placeholder; names and rule numbers only.
 const listUrl = '/app-api/rules/mtg/mechanics'
@@ -121,6 +122,7 @@ const server = setupServer(
     }),
   ),
   http.post('/app-api/analytics/events', () => new HttpResponse(null, { status: 204 })),
+  ...homeReadHandlers(),
 )
 const histories: RouterHistory[] = []
 
@@ -192,15 +194,16 @@ function resultItems() {
 }
 
 describe('glossary navigation', () => {
-  it('shows a Glossary link after Rules Support and opens the list', async () => {
+  it('shows a Glossary link first in the account menu, before Engine Coverage, and opens the list', async () => {
     serveList()
     await renderApp('/')
-    const navigation = screen.getByRole('navigation', { name: 'Primary Navigation' })
-    const link = await within(navigation).findByRole('link', { name: 'Glossary' })
-    const names = within(navigation)
+    const menu = await openAccountMenu()
+    const link = within(menu).getByRole('link', { name: 'Glossary' })
+    const names = within(menu)
       .getAllByRole('link')
       .map((item) => item.textContent?.trim())
-    expect(names.indexOf('Glossary')).toBe(names.indexOf('Rules Support') + 1)
+    expect(names.indexOf('Glossary')).toBe(0)
+    expect(names.indexOf('Engine Coverage')).toBe(1)
     expect(link.getAttribute('href')).toBe('/glossary')
 
     await fireEvent.click(link)
@@ -212,9 +215,12 @@ describe('glossary navigation', () => {
   it('shows no Glossary link to an anonymous visitor and sends them to sign in', async () => {
     server.use(http.get('/app-api/account/session', () => HttpResponse.json({ authenticated: false, providers: [] })))
     const router = await renderApp('/')
-    const navigation = screen.getByRole('navigation', { name: 'Primary Navigation' })
-    await within(navigation).findByRole('link', { name: 'API Docs' })
-    expect(within(navigation).queryByRole('link', { name: 'Glossary' })).toBeNull()
+    // Shown only once the session status says no one is signed in; the header's Sign In shows before that.
+    await screen.findByRole('link', { name: 'Access Your Account' })
+    // A signed-out visitor has no navigation and no account menu to open.
+    expect(screen.queryByRole('navigation')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Account' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Glossary' })).toBeNull()
 
     await router.push('/glossary')
     await waitFor(() => expect(window.location.pathname).toBe('/users/log-in'))

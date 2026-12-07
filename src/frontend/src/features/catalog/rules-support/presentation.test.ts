@@ -33,9 +33,9 @@ describe('covered percentages', () => {
 describe('rules support copy', () => {
   it('names each tier on the badge in words', () => {
     expect(tierBadgeLabels).toEqual({
-      verified: 'Rules: Verified',
-      covered: 'Rules: Covered',
-      not_supported: 'Rules: Not supported',
+      verified: 'Engine: Verified',
+      covered: 'Engine: Covered',
+      not_supported: 'Engine: Not Supported',
     })
   })
 
@@ -50,7 +50,7 @@ describe('rules support copy', () => {
     expect(assessmentSentence({ tier: 'not_supported', assessment: 'stale', not_assessed_reason: null })).toMatch(/text changed/u)
     expect(
       assessmentSentence({ tier: 'not_supported', assessment: 'not_assessed', not_assessed_reason: 'not_commander_legal' }),
-    ).toMatch(/not legal in Commander/u)
+    ).toBe('This card is not supported: it is not legal in Commander, and engine coverage assesses only Commander-legal cards.')
     expect(assessmentSentence({ tier: 'not_supported', assessment: 'not_assessed', not_assessed_reason: 'not_in_seed' })).toMatch(
       /no entry for it/u,
     )

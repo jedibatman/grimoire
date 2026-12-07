@@ -1,31 +1,35 @@
 import type { Page, Route } from '@playwright/test'
 
 import { appAnnouncer, createManualCard, manaBoxExport, otherAppExport } from './support/collection'
+import { createDeck, signInDeckUser } from './support/decks'
 import {
   alphaCardId,
   alphaPrintId,
   boltCardId,
   catalogListPath,
+  closeAccountMenu,
   collectionFixture,
   datedCardDetail,
   expect,
   expectAxeClean,
   expectNoHorizontalOverflow,
-  expectStorageAllowlist,
   expectNoTokenInUrl,
+  expectPrimaryLinks,
+  expectStorageAllowlist,
   expectVisibleFocus,
   fireIceCardId,
   heraldCardId,
   lostEtchingCardId,
   noticeStack,
+  openAccountMenu,
   realProblem,
   server,
   signIn,
   test,
   themeStorageKey,
+  type StoredAccount,
   uniqueEmail,
   withLock,
-  type StoredAccount,
 } from './support/fixtures'
 import { administratorEmail, type ServerName } from './support/stack'
 
@@ -68,11 +72,12 @@ import { administratorEmail, type ServerName } from './support/stack'
 // | Print detail                        | available  | stored   | `/catalog/mtg/prints/{alpha print}`                      |
 // | Card not found                      | available  | stored   | `/catalog/mtg/cards/{unknown}`                           |
 // | Print not found                     | available  | stored   | `/catalog/mtg/prints/not-a-print-id`                     |
-// | Rules support overview              | available  | stored   | `/catalog/mtg/rules-support`                             |
-// | Rules support format page           | available  | stored   | `/catalog/mtg/rules-support/commander?blocker=…`         |
-// | Rules support detail region         | available  | stored   | `/catalog/mtg/cards/{atraxa}`, focused from the badge    |
-// | Rules support unavailable           | available  | stored   | overview and detail read answered 503 rules-support-…    |
-// | Rules support, catalog unavailable  | available  | stored   | format read answered 503 catalog-unavailable             |
+// | Engine coverage overview            | available  | stored   | `/catalog/mtg/rules-support`                             |
+// | Engine coverage format page         | available  | stored   | `/catalog/mtg/rules-support/commander?blocker=…`         |
+// | Engine coverage detail region       | available  | stored   | `/catalog/mtg/cards/{atraxa}`, focused from the badge    |
+// | Engine coverage unavailable         | available  | stored   | overview and detail read answered 503 rules-support-…    |
+// | Engine coverage, catalog unavailable| available  | stored   | format read answered 503 catalog-unavailable             |
+// | Account menu open, member           | available  | stored   | `/catalog/mtg/cards`, then the Account button            |
 // | Administrator denial redirect       | available  | stored   | `/admin` as a member: home, with the denial notice shown |
 // | Operator console, loading           | accounts   | admin    | console read held by `page.route`                        |
 // | Operator console                    | accounts   | admin    | `/admin`                                                 |
@@ -82,6 +87,7 @@ import { administratorEmail, type ServerName } from './support/stack'
 // | Product access, not found           | accounts   | admin    | lookup an unused `uniqueEmail` address                   |
 // | Usage, degraded source              | accounts   | admin    | the real usage body with product events marked `error`   |
 // | Usage, unavailable                  | accounts   | admin    | usage answered 503 analytics-unavailable                 |
+// | Account menu open, administrator    | accounts   | admin    | `/admin`, then the Account button                        |
 // | Refresh job not found               | accounts   | admin    | `/admin/jobs/999999999`                                  |
 // | Cancel confirmation open            | accounts   | admin    | Queue Seed Refresh, then Cancel Job on that queued job   |
 // | Retry confirmation open             | accounts   | admin    | that job reshaped as discarded in the real console body  |
@@ -123,6 +129,8 @@ interface Row {
   /** The page's level-one heading once the state is showing. */
   heading: string | RegExp
   open: (page: Page) => Promise<void>
+  /** Checked again once the row's checks have run, for a state the checks must not have ended. */
+  after?: (page: Page) => Promise<void>
   /** A cross-worker lock the whole row holds (see `withLock`), for state one server holds once. */
   lock?: string
 }
@@ -255,7 +263,37 @@ function list(page: Page, query = '') {
 }
 
 const availableRows: Row[] = [
-  { name: 'home, signed in', heading: 'Build from the cards you own.', open: (page) => page.goto(at('available', '/')).then(() => undefined) },
+  {
+    // The stored session's user never writes a collection row or a deck, so both sections are empty.
+    name: 'home, signed in, empty',
+    heading: 'Home',
+    open: async (page) => {
+      await page.goto(at('available', '/'))
+      await expect(page.getByRole('heading', { level: 3, name: 'No Cards Yet' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 3, name: 'No Decks Yet' })).toBeVisible()
+      await expect(page.locator('.home-status')).toBeEmpty()
+    },
+  },
+  {
+    name: 'home, signed in, collection section failed',
+    heading: 'Home',
+    open: async (page) => {
+      const body = JSON.stringify({
+        ...(await realProblem(page.request, at('available', '/app-api/nope'), 404)),
+        status: 500,
+        title: 'An error occurred while processing your request.',
+        type: 'https://www.rfc-editor.org/rfc/rfc9110#section-15.6.1',
+      })
+      await page.route(
+        (url) => url.pathname === '/app-api/collection/cards',
+        (route) => route.fulfill({ status: 500, contentType: 'application/problem+json', body }),
+      )
+      await page.goto(at('available', '/'))
+      await expect(page.getByRole('heading', { level: 3, name: 'Collection Totals Not Loaded' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 3, name: 'No Decks Yet' })).toBeVisible()
+      await expect(page.locator('.home-status')).toHaveText('Your collection totals could not be shown.')
+    },
+  },
   {
     name: 'browse',
     heading: 'MTG Catalog',
@@ -490,16 +528,16 @@ const rulesSupportUnavailable = {
 
 const rulesSupportRows: Row[] = [
   {
-    name: 'rules support overview',
-    heading: 'Rules Support',
+    name: 'engine coverage overview',
+    heading: 'Engine Coverage',
     open: async (page) => {
       await page.goto(at('available', '/catalog/mtg/rules-support'))
       await expect(page.getByRole('article', { name: 'Commander' })).toBeVisible()
     },
   },
   {
-    name: 'rules support format page',
-    heading: 'Commander Rules Support',
+    name: 'engine coverage format page',
+    heading: 'Commander Engine Coverage',
     open: async (page) => {
       await page.goto(at('available', '/catalog/mtg/rules-support/commander?blocker=capability:cap.lifelink'))
       await expect(page.getByRole('group', { name: 'Active filter' })).toBeVisible()
@@ -507,18 +545,18 @@ const rulesSupportRows: Row[] = [
     },
   },
   {
-    name: 'rules support detail region',
+    name: 'engine coverage detail region',
     heading: "Atraxa, Praetors' Voice",
     open: async (page) => {
       await page.goto(at('available', `/catalog/mtg/cards/${atraxaCardId}`))
-      await page.getByRole('link', { name: 'Rules: Not supported' }).click()
-      await expect(page.getByRole('region', { name: 'Rules Support' })).toBeFocused()
+      await page.getByRole('link', { name: 'Engine: Not Supported' }).click()
+      await expect(page.getByRole('region', { name: 'Engine Coverage' })).toBeFocused()
       await expect(page.locator('#rules-support-face-0-reason-0')).toBeVisible()
     },
   },
   {
-    name: 'rules support unavailable, overview',
-    heading: 'Rules Support',
+    name: 'engine coverage unavailable, overview',
+    heading: 'Engine Coverage',
     open: async (page) => {
       await fulfillRulesSupport(page, (path) => path.startsWith(rulesSupportApiPrefix), { ...rulesSupportUnavailable, reason: 'snapshot_failed' })
       await page.goto(at('available', '/catalog/mtg/rules-support'))
@@ -527,18 +565,18 @@ const rulesSupportRows: Row[] = [
     },
   },
   {
-    name: 'rules support unavailable, detail region',
+    name: 'engine coverage unavailable, detail region',
     heading: "Atraxa, Praetors' Voice",
     open: async (page) => {
       await fulfillRulesSupport(page, (path) => path.endsWith('/rules-support'), { ...rulesSupportUnavailable, reason: 'manifest_version_mismatch' })
       await page.goto(at('available', `/catalog/mtg/cards/${atraxaCardId}`))
-      await expect(page.getByRole('region', { name: 'Rules Support' }).getByText('Rules Support Out Of Date')).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Engine Coverage' }).getByText('Engine Coverage Out Of Date')).toBeVisible()
       await expect(page.getByRole('region', { name: 'Prints' })).toBeVisible()
     },
   },
   {
-    name: 'rules support, catalog unavailable',
-    heading: 'Format Rules Support',
+    name: 'engine coverage, catalog unavailable',
+    heading: 'Format Engine Coverage',
     open: async (page) => {
       await fulfillRulesSupport(page, (path) => path.startsWith(rulesSupportApiPrefix), {
         title: 'The catalog is unavailable.',
@@ -577,9 +615,76 @@ async function queuedSeedJob(page: Page): Promise<string> {
   return id ?? ''
 }
 
+/** The row's checks read the open panel: it must still be open when they have run. */
+async function expectMenuStillOpen(page: Page): Promise<void> {
+  await expect(page.locator('header.site-header').getByRole('button', { name: 'Account', exact: true })).toHaveAttribute('aria-expanded', 'true')
+}
+
+// The account menu is open while the row's checks run, so axe reads its panel and the overflow
+// check measures it. The member row also shows there is no Admin link in the open menu.
+const accountMenuMemberRow: Row = {
+  name: 'account menu open, member',
+  heading: 'MTG Catalog',
+  open: async (page) => {
+    await list(page)
+    await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Browse Cards')
+    const menu = await openAccountMenu(page)
+    await expect(menu.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+    await expect(menu.getByRole('link')).toHaveText(['Glossary', 'Engine Coverage', 'API Docs', 'Settings'])
+  },
+  after: expectMenuStillOpen,
+}
+
+// The primary links on a primary page. At 390 pixels they are the bottom bar, so axe reads the bar
+// and the overflow check measures it; at 1440 they are the header's row.
+const primaryLinksRow: Row = {
+  name: 'primary links on the collection: the bottom bar on a phone',
+  heading: 'Collection',
+  open: async (page) => {
+    await page.goto(at('available', '/cards'))
+    await expectPrimaryLinks(page, 'Collection', 'page')
+  },
+}
+
+// The open account panel with the bar showing under it at 390 pixels: every item of the panel
+// ends above the bar.
+const accountMenuAboveBarRow: Row = {
+  name: 'account menu open on the collection, above the bottom bar on a phone',
+  heading: 'Collection',
+  open: async (page) => {
+    await page.goto(at('available', '/cards'))
+    await expectPrimaryLinks(page, 'Collection', 'page')
+    const menu = await openAccountMenu(page)
+    const signOutButton = menu.getByRole('button', { name: 'Sign Out' })
+    await expect(signOutButton).toBeInViewport({ ratio: 1 })
+    if ((page.viewportSize()?.width ?? Number.POSITIVE_INFINITY) <= 544) {
+      const button = await signOutButton.boundingBox()
+      const bar = await page.getByRole('navigation', { name: 'Primary Navigation' }).boundingBox()
+      if (button === null || bar === null) {
+        throw new Error('Sign Out or the bottom bar has no box.')
+      }
+      expect(button.y + button.height).toBeLessThanOrEqual(bar.y)
+    }
+  },
+  after: expectMenuStillOpen,
+}
+
+const accountMenuAdministratorRow: Row = {
+  name: 'account menu open, administrator on the console',
+  heading: 'Operator Console',
+  open: async (page) => {
+    await page.goto(at('accounts', '/admin'))
+    await expect(page.getByRole('heading', { level: 2, name: 'Cross-Domain Summaries' })).toBeVisible()
+    const menu = await openAccountMenu(page)
+    await expect(menu.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+    await expect(menu.getByRole('link', { name: 'Admin', exact: true })).toHaveAttribute('aria-current', 'page')
+  },
+  after: expectMenuStillOpen,
+}
+
 const deniedRow: Row = {
   name: 'administrator denial redirect',
-  heading: 'Build from the cards you own.',
+  heading: 'Home',
   open: async (page) => {
     await page.goto(at('available', '/admin'))
     await expect(page).toHaveURL(at('available', '/'))
@@ -781,6 +886,20 @@ const adminRows: Row[] = [
 
 const freshSignInRows: Row[] = [
   {
+    name: 'home, signed in, with cards and decks',
+    heading: 'Home',
+    open: async (page) => {
+      await signInDeckUser(page, 'matrix-home')
+      await createManualCard(page, server('accounts'), 'Matrix Home Card')
+      await createDeck(page, { name: 'Matrix Home Deck' })
+      await page.goto(at('accounts', '/'))
+      const collection = page.getByRole('region', { name: 'Collection' })
+      await expect(collection.getByText('Total Copies')).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Your Decks' }).getByRole('link', { name: 'Matrix Home Deck' })).toBeVisible()
+      await expect(page.locator('.home-status')).toBeEmpty()
+    },
+  },
+  {
     name: 'account settings',
     heading: 'Account Settings',
     open: async (page) => {
@@ -809,6 +928,7 @@ for (const scheme of schemes) {
         test(row.name, async ({ page }) => {
           await row.open(page)
           await expectRow(page, row, scheme)
+          await row.after?.(page)
         })
       }
     })
@@ -819,6 +939,7 @@ for (const scheme of schemes) {
         test(row.name, async ({ page }) => {
           await row.open(page)
           await expectRow(page, row, scheme)
+          await row.after?.(page)
         })
       }
     })
@@ -829,16 +950,18 @@ for (const scheme of schemes) {
         test(row.name, async ({ page }) => {
           await row.open(page)
           await expectRow(page, row, scheme)
+          await row.after?.(page)
         })
       }
     })
 
     test.describe('signed in, catalog available', () => {
       test.use({ catalogServer: 'available' })
-      for (const row of [...availableRows, ...rulesSupportRows]) {
+      for (const row of [...availableRows, ...rulesSupportRows, accountMenuMemberRow, primaryLinksRow, accountMenuAboveBarRow]) {
         test(row.name, async ({ page }) => {
           await row.open(page)
           await expectRow(page, row, scheme)
+          await row.after?.(page)
         })
       }
 
@@ -848,9 +971,14 @@ for (const scheme of schemes) {
         await list(page)
         await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Browse Cards')
         const browseStops = await walkFocus(page)
-        // The checked theme option is one of the stops: its ring once sat on the accent fill.
-        expect(browseStops).toContain('input:radio')
         expect(browseStops.length).toBeGreaterThan(20)
+        // The checked theme option's ring once sat on the accent fill. Signed in, the theme control
+        // is in the account menu, which the walk leaves closed: open it and Tab to the option.
+        const menu = await openAccountMenu(page)
+        await menu.getByRole('link', { name: 'Settings', exact: true }).focus()
+        await page.keyboard.press('Tab')
+        await expectVisibleFocus(menu.getByRole('group', { name: 'Theme' }).getByRole('radio', { checked: true }))
+        await closeAccountMenu(page)
 
         await list(page, '?sets[]=TST&colors[]=R')
         await expect(page.getByRole('group', { name: 'Active filters' })).toBeVisible()
@@ -897,13 +1025,16 @@ for (const scheme of schemes) {
       test(deniedRow.name, async ({ page }) => {
         await deniedRow.open(page)
         await expectRow(page, deniedRow, scheme)
-        await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0)
+        // A closed menu renders no item: open it and see Settings before reading Admin.
+        const menu = await openAccountMenu(page)
+        await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
+        await expect(menu.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0)
       })
     })
 
     test.describe('signed in as the administrator, accounts', () => {
       test.use({ catalogServer: 'accounts', catalogAccount: 'administrator' })
-      for (const row of adminRows) {
+      for (const row of [...adminRows, accountMenuAdministratorRow]) {
         test(row.name, async ({ page }) => {
           const check = async () => {
             await row.open(page)
@@ -919,6 +1050,7 @@ for (const scheme of schemes) {
         test(row.name, async ({ page }) => {
           await row.open(page)
           await expectRow(page, row, scheme)
+          await row.after?.(page)
         })
       }
 
@@ -1225,6 +1357,7 @@ for (const scheme of schemes) {
         test(row.name, async ({ page }) => {
           await row.open(page)
           await expectRow(page, row, scheme)
+          await row.after?.(page)
         })
       }
     })

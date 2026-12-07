@@ -21,32 +21,32 @@ export const collectionRoutes: RouteRecordRaw[] = [
     path: '/cards/new',
     name: 'collection-new',
     component: () => import('./CollectionFormView.vue'),
-    meta: { title: 'New Card', requiresSession: true },
+    meta: { title: 'New Card', navSection: 'collection', requiresSession: true },
   },
   {
     path: '/cards/import',
     name: 'collection-import',
     component: () => import('./CollectionImportView.vue'),
-    meta: { title: 'Import Cards', requiresSession: true },
+    meta: { title: 'Import Cards', navSection: 'collection', requiresSession: true },
   },
   {
     path: '/cards/:id',
     name: 'collection-card',
     component: () => import('./CollectionDetailView.vue'),
-    meta: { title: 'Collection Card', requiresSession: true },
+    meta: { title: 'Collection Card', navSection: 'collection', requiresSession: true },
   },
   {
     path: '/cards/:id/edit',
     name: 'collection-edit',
     component: () => import('./CollectionFormView.vue'),
-    meta: { title: 'Edit Card', requiresSession: true },
+    meta: { title: 'Edit Card', navSection: 'collection', requiresSession: true },
   },
 ]
 
-/** This feature's routes and primary-navigation entries, collected by `src/app/features.ts`. */
+/** This feature's routes and navigation entries, collected by `src/app/features.ts`. */
 export const feature: FeatureManifest = {
   routes: collectionRoutes,
-  nav: [{ label: 'Collection', to: { name: 'collection' }, visibility: 'signedIn', order: 30 }],
+  nav: [{ label: 'Collection', to: { name: 'collection' }, visibility: 'signedIn', placement: 'primary', order: 10 }],
 }
 
 /** The list-context slot: add contexts, the opened-set selector, and the manual-entry fallback. */

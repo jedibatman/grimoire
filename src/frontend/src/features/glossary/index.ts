@@ -19,12 +19,12 @@ export const glossaryRoutes: RouteRecordRaw[] = [
     path: '/glossary/:id',
     name: 'glossary-mechanic',
     component: () => import('./GlossaryDetailView.vue'),
-    meta: { title: 'Glossary', requiresSession: true },
+    meta: { title: 'Glossary', navSection: 'glossary', requiresSession: true },
   },
 ]
 
-/** This feature's routes and primary-navigation entries, collected by `src/app/features.ts`. */
+/** This feature's routes and navigation entries, collected by `src/app/features.ts`. */
 export const feature: FeatureManifest = {
   routes: glossaryRoutes,
-  nav: [{ label: 'Glossary', to: { name: 'glossary' }, visibility: 'signedIn', order: 25 }],
+  nav: [{ label: 'Glossary', to: { name: 'glossary' }, visibility: 'signedIn', placement: 'menu', order: 10 }],
 }

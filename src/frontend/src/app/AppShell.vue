@@ -3,7 +3,9 @@ import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, provide, re
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import type { ApiProblem } from '@/api'
-import { apiDocsNavOrder, featureNav } from '@/app/features'
+import AccountMenu from '@/app/AccountMenu.vue'
+import { setBottomBarBlockSize } from '@/app/bottomBar'
+import { menuNav, primaryNav, sectionMark } from '@/app/features'
 import NoticeStack from '@/app/NoticeStack.vue'
 import SessionUnavailable from '@/app/SessionUnavailable.vue'
 import ThemeControl from '@/app/ThemeControl.vue'
@@ -17,6 +19,7 @@ import {
   catalogUrlContextKey,
 } from '@/shared/catalogExtensions'
 import { collectionUrlContext } from '@/shared/collectionUrlContext'
+import type { FeatureNavVisibility } from '@/shared/featureManifest'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 import { dropHeldLinkToken, signInRedirect } from '@/shared/returnNavigation'
 import {
@@ -50,24 +53,27 @@ const administrator = computed(
   () => currentSession.value?.ok === true && currentSession.value.data.authenticated && currentSession.value.data.isAdministrator,
 )
 
-// The features' navigation entries this user sees, by order then route name, split around the
-// shell's API Docs link.
-const visibleNav = computed(() =>
-  featureNav.filter((entry) => {
-    switch (entry.visibility) {
-      case 'always':
-        return true
-      case 'signedIn':
-        return signedIn.value
-      case 'analytics':
-        return analytics.value
-      case 'administrator':
-        return administrator.value
-    }
-  }),
+function sees(visibility: FeatureNavVisibility): boolean {
+  switch (visibility) {
+    case 'signedIn':
+      return signedIn.value
+    case 'analytics':
+      return analytics.value
+    case 'administrator':
+      return administrator.value
+  }
+}
+
+// What this user sees of each placement, in the collector's order. A signed-out visitor sees no
+// entry, so neither navigation renders for one.
+const visiblePrimary = computed(() => primaryNav.filter((entry) => sees(entry.visibility)))
+const visibleMenu = computed(() =>
+  menuNav.filter((item) => sees(item.kind === 'route' ? item.entry.visibility : item.link.visibility)),
 )
-const navBeforeApiDocs = computed(() => visibleNav.value.filter((entry) => entry.order < apiDocsNavOrder))
-const navAfterApiDocs = computed(() => visibleNav.value.filter((entry) => entry.order >= apiDocsNavOrder))
+
+const email = computed(() =>
+  currentSession.value?.ok === true && currentSession.value.data.authenticated ? (currentSession.value.data.email ?? null) : null,
+)
 
 // A route that needs a session, while session status is a problem and no good status was ever
 // shown: the unavailable state replaces the view (the guard lets the navigation through rather
@@ -162,6 +168,37 @@ onBeforeUnmount(() => {
   document.documentElement.style.removeProperty(headerBlockSize)
 })
 
+// On a phone the styles fix the primary links to the bottom of the viewport as a bar. Its height
+// follows the reader's font size, a label breaking onto a second line, and the safe-area inset,
+// so it is measured: the page's bottom padding and scroll padding, and the notice stack, read it
+// (bottomBar.ts). The navigation renders only once the session says a user is signed in, which is
+// after the shell mounts, so the element is watched instead of read on mount.
+const primaryNavigation = ref<HTMLElement | null>(null)
+let barObserver: ResizeObserver | undefined
+
+function releaseBar(): void {
+  barObserver?.disconnect()
+  barObserver = undefined
+  setBottomBarBlockSize(null)
+}
+
+watch(
+  primaryNavigation,
+  (element) => {
+    releaseBar()
+    if (element === null || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    barObserver = new ResizeObserver(() => {
+      const fixed = getComputedStyle(element).position === 'fixed'
+      setBottomBarBlockSize(fixed ? Math.ceil(element.getBoundingClientRect().height) : null)
+    })
+    barObserver.observe(element)
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(releaseBar)
+
 const signingOut = ref(false)
 
 async function onSignOut(): Promise<void> {
@@ -201,7 +238,10 @@ async function recheck(): Promise<void> {
     href="#main-content"
   >Skip To Main Content</a>
 
-  <div class="app-shell">
+  <div
+    class="app-shell"
+    :class="{ 'has-primary-nav': visiblePrimary.length > 0 }"
+  >
     <header
       ref="header"
       class="site-header"
@@ -220,38 +260,38 @@ async function recheck(): Promise<void> {
         <span>Grimoire</span>
       </RouterLink>
 
-      <nav aria-label="Primary Navigation">
+      <!-- Rendered only while it holds a link: a signed-out visitor gets no navigation landmark. -->
+      <nav
+        v-if="visiblePrimary.length > 0"
+        ref="primaryNavigation"
+        class="primary-nav"
+        aria-label="Primary Navigation"
+      >
         <RouterLink
-          v-for="entry in navBeforeApiDocs"
+          v-for="entry in visiblePrimary"
           :key="entry.to.name"
           :to="entry.to"
-        >
-          {{ entry.label }}
-        </RouterLink>
-        <!-- The server hosts the documentation page, so this link leaves the app. -->
-        <a href="/api/docs">API Docs</a>
-        <RouterLink
-          v-for="entry in navAfterApiDocs"
-          :key="entry.to.name"
-          :to="entry.to"
+          v-bind="sectionMark(route, entry.to.name)"
         >
           {{ entry.label }}
         </RouterLink>
       </nav>
 
-      <div class="site-account">
+      <!-- Every other destination, the theme control, and Sign Out, for a signed-in user. -->
+      <AccountMenu
+        v-if="signedIn"
+        :items="visibleMenu"
+        :email="email"
+        :signing-out="signingOut"
+        @sign-out="onSignOut"
+      />
+      <div
+        v-else
+        class="site-account"
+      >
         <ThemeControl />
-        <button
-          v-if="signedIn"
-          type="button"
-          class="button button-secondary"
-          :aria-disabled="signingOut ? 'true' : undefined"
-          @click="onSignOut"
-        >
-          Sign Out
-        </button>
         <RouterLink
-          v-else-if="route.name !== 'log-in'"
+          v-if="route.name !== 'log-in'"
           class="button button-secondary"
           :to="{ name: 'log-in' }"
         >

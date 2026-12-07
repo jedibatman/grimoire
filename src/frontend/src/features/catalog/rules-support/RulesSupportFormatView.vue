@@ -121,7 +121,7 @@ const statusText = computed(() => {
     return loadingText
   }
   if (formatFailure.value) {
-    return formatQuery.isFetching.value ? 'Checking rules support again…' : 'Rules support could not be shown.'
+    return formatQuery.isFetching.value ? 'Checking engine coverage again…' : 'Engine coverage could not be shown.'
   }
   if (cardsLoading.value || refreshing.value) {
     return 'Loading cards…'
@@ -138,7 +138,7 @@ const statusText = computed(() => {
 
 watchEffect(() => {
   if (formatData.value) {
-    document.title = `${formatData.value.format.label} Rules Support · Grimoire`
+    document.title = `${formatData.value.format.label} Engine Coverage · Grimoire`
   }
 })
 
@@ -198,7 +198,7 @@ const retrying = computed(() => formatQuery.isFetching.value || cardsQuery.isFet
         class="catalog-title"
         tabindex="-1"
       >
-        {{ formatData ? `${formatData.format.label} Rules Support` : 'Format Rules Support' }}
+        {{ formatData ? `${formatData.format.label} Engine Coverage` : 'Format Engine Coverage' }}
       </h1>
       <ProvenanceLine
         v-if="formatData"

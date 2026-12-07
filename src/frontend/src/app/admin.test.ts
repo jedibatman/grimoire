@@ -11,9 +11,10 @@ import { notices } from '@/shared/notices'
 
 import { adminConsole, cardData, jobSummary, pricingJob, pricingSection } from './adminFixtures'
 import AppShell from './AppShell.vue'
-import { apiDocsNavOrder, featureNav } from './features'
+import { menuNav } from './features'
 import { createAppRouter } from './router'
 import { loadRouteViews } from './routeViews'
+import { homeReadHandlers, openAccountMenu } from './shellTesting'
 
 const sessionUrl = '/app-api/account/session'
 const consoleUrl = '/app-api/admin/operations/console'
@@ -62,6 +63,7 @@ const server = setupServer(
     HttpResponse.json({ token: 'token-1', headerName: 'X-XSRF-TOKEN', formFieldName: '__RequestVerificationToken' }),
   ),
   http.get(usageUrl, () => HttpResponse.json(emptyUsage)),
+  ...homeReadHandlers(),
 )
 const histories: RouterHistory[] = []
 
@@ -149,8 +151,20 @@ async function expectNotice(text: string, tone: 'success' | 'failure', leaves: '
   expect(shown.closest('[data-tone]')?.getAttribute('data-tone')).toBe(tone)
 }
 
-function primaryNavigation() {
-  return screen.getByRole('navigation', { name: 'Primary Navigation' })
+/**
+ * The open account menu's link names. A closed menu renders no item, so an assertion that Admin is
+ * absent reads the open menu and checks that Settings is there.
+ */
+async function menuLinks(): Promise<(string | undefined)[]> {
+  return within(await openAccountMenu())
+    .getAllByRole('link')
+    .map((item) => item.textContent?.trim())
+}
+
+async function expectNoAdminLink(): Promise<void> {
+  const links = await menuLinks()
+  expect(links).toContain('Settings')
+  expect(links).not.toContain('Admin')
 }
 
 /** Waits for the console sections. Text queries, because role queries over the whole console are slow in jsdom. */
@@ -167,33 +181,29 @@ describe('administrator routing', () => {
   it('shows the Admin link only to administrators', async () => {
     serveConsole()
     await renderApp('/')
-    const link = await within(primaryNavigation()).findByRole('link', { name: 'Admin' })
+    const link = within(await openAccountMenu()).getByRole('link', { name: 'Admin' })
     expect(link.getAttribute('href')).toBe('/admin')
-    // Every entry an administrator without analytics sees, by order, around the shell's API Docs
-    // link; derived from the manifests so a new feature's entry needs no edit here.
-    const visible = featureNav.filter((entry) => entry.visibility !== 'analytics')
-    const rendered = within(primaryNavigation()).getAllByRole('link').map((item) => item.textContent?.trim())
-    expect(rendered).toEqual([
-      ...visible.filter((entry) => entry.order < apiDocsNavOrder).map((entry) => entry.label),
-      'API Docs',
-      ...visible.filter((entry) => entry.order >= apiDocsNavOrder).map((entry) => entry.label),
-    ])
-    // Home first; Admin before API Docs and Settings.
-    expect(rendered[0]).toBe('Home')
-    expect(rendered.indexOf('Admin')).toBeLessThan(rendered.indexOf('API Docs'))
-    expect(rendered.indexOf('API Docs')).toBeLessThan(rendered.indexOf('Settings'))
+    // Every account menu item an administrator sees, by order, the shell's API Docs link among
+    // them; derived from the manifests so a new feature's entry needs no edit here.
+    const rendered = await menuLinks()
+    expect(rendered).toEqual(menuNav.map((item) => (item.kind === 'route' ? item.entry.label : item.link.label)))
+    // Admin between API Docs and Settings.
+    expect(rendered.indexOf('API Docs')).toBeLessThan(rendered.indexOf('Admin'))
+    expect(rendered.indexOf('Admin')).toBe(rendered.indexOf('Settings') - 1)
     cleanup()
 
     who = 'member'
     await renderApp('/')
-    await within(primaryNavigation()).findByRole('link', { name: 'Settings' })
-    expect(within(primaryNavigation()).queryByRole('link', { name: 'Admin' })).toBeNull()
+    await expectNoAdminLink()
     cleanup()
 
     who = 'anonymous'
     await renderApp('/')
-    await screen.findByRole('link', { name: 'Sign In' })
-    expect(within(primaryNavigation()).queryByRole('link', { name: 'Admin' })).toBeNull()
+    // Shown only once the session status says no one is signed in; the header's Sign In shows before that.
+    await screen.findByRole('link', { name: 'Access Your Account' })
+    // A signed-out visitor has no account menu to open.
+    expect(screen.queryByRole('button', { name: 'Account' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull()
   })
 
   it.each(['/admin', '/admin/jobs/42'])('sends a signed-in non-administrator from %s home with the denial, and no admin request', async (path) => {
@@ -204,7 +214,7 @@ describe('administrator routing', () => {
     await waitFor(() => expect(announcer().textContent).toBe(deniedMessage))
     await expectNotice(deniedMessage, 'failure', 'stays')
     expect(currentUrl()).toBe('/')
-    expect(screen.getByRole('heading', { level: 1 }).textContent?.trim()).toBe('Build from the cards you own.')
+    expect(screen.getByRole('heading', { level: 1 }).textContent?.trim()).toBe('Home')
     expect(adminRequests).toEqual([])
     expect(usageReads).toBe(0)
   })
@@ -233,7 +243,7 @@ describe('administrator routing', () => {
     await waitFor(() => expect(currentUrl()).toBe('/'))
     await waitFor(() => expect(announcer().textContent).toBe(deniedMessage))
     await expectNotice(deniedMessage, 'failure', 'stays')
-    expect(within(primaryNavigation()).queryByRole('link', { name: 'Admin' })).toBeNull()
+    await expectNoAdminLink()
     expect(consoleReads()).toBe(1)
   })
 
@@ -258,7 +268,7 @@ describe('administrator routing', () => {
   it('opens the console from the header link', async () => {
     serveConsole()
     const router = await renderApp('/')
-    await fireEvent.click(await within(primaryNavigation()).findByRole('link', { name: 'Admin' }))
+    await fireEvent.click(within(await openAccountMenu()).getByRole('link', { name: 'Admin' }))
 
     await consoleReady()
     expect(router.currentRoute.value.name).toBe('admin')
@@ -425,7 +435,7 @@ describe('operator console', () => {
     serveConsole(() => (forbid ? problem(403, 'urn:grimoire:problem:forbidden') : adminConsole()))
     await renderApp('/admin')
     await consoleReady()
-    expect(within(primaryNavigation()).getByRole('link', { name: 'Admin' })).toBeTruthy()
+    expect(within(await openAccountMenu()).getByRole('link', { name: 'Admin' })).toBeTruthy()
     const readsBefore = sessionReads
 
     // The administrator is demoted; the next read is refused.
@@ -437,7 +447,7 @@ describe('operator console', () => {
     await waitFor(() => expect(announcer().textContent).toBe(deniedMessage))
     await expectNotice(deniedMessage, 'failure', 'stays')
     expect(sessionReads).toBeGreaterThan(readsBefore)
-    expect(within(primaryNavigation()).queryByRole('link', { name: 'Admin' })).toBeNull()
+    await expectNoAdminLink()
     expect(screen.queryByText(/Cross-Domain Summaries|Seed refresh/)).toBeNull()
   })
 })

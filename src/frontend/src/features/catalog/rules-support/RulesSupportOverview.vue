@@ -30,9 +30,9 @@ const statusText = computed(() => {
     return loadingText
   }
   if (failure.value) {
-    return query.isFetching.value ? 'Checking rules support again…' : 'Rules support could not be shown.'
+    return query.isFetching.value ? 'Checking engine coverage again…' : 'Engine coverage could not be shown.'
   }
-  return result.value ? `Showing rules support for ${String(result.value.formats.length)} formats.` : ''
+  return result.value ? `Showing engine coverage for ${String(result.value.formats.length)} formats.` : ''
 })
 
 /** Bar segment widths, in percent; the bar only repeats counts shown as text. */
@@ -68,7 +68,7 @@ function retry(): void {
         class="catalog-title"
         tabindex="-1"
       >
-        Rules Support
+        Engine Coverage
       </h1>
       <p class="lede">
         How many of each format's legal cards the rules engine can play in a playtest, and what holds the rest back.

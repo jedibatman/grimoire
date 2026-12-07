@@ -30,10 +30,10 @@ Where another requirement of this capability says the header shows a link, that 
 ### Requirement: Account Menu
 The header SHALL show a signed-in user one "Account" button that opens and closes a list of items: the route links Glossary, Engine Coverage, Admin (only while the session status reports `isAdministrator`), and Settings; the API Docs link, which leaves the application for `/api/docs`; the theme control; and a "Sign Out" button as the last item. The button and its list SHALL sit in one `nav` element named "Account". The button MUST expose its state with `aria-expanded` and name the list with `aria-controls`; the list MUST be a list of links and buttons with no `menu`, `menuitem`, or `menubar` role. While the list is closed, none of its items may be focusable or exposed to assistive technology.
 
-- **Keyboard and pointer:** the button SHALL toggle the list by Enter, Space, or a press, and opening MUST NOT move focus. Escape, pressed while focus is on the button or in the list, SHALL close the list and put focus on the button. A press outside the menu, focus moving to an element outside the menu, and any route change SHALL close the list without moving focus. The window losing focus MUST NOT close it.
+- **Keyboard and pointer:** the button SHALL toggle the list by Enter, Space, or a press, and opening MUST NOT move focus. Escape SHALL close the open list wherever focus is. A press outside the menu, focus moving to an element outside the menu, the browser hiding the page, a press on the item for the current address, and any route change after the navigation that first loads the page SHALL close the list; that first navigation MUST NOT close it. Closing MUST NOT move focus, except where it would leave focus nowhere, when the "Account" button SHALL take it: Escape, a followed item that changes only the query, an item that leaves the list while it holds focus, a press on the item for the current address, and a failed sign-out. The window losing focus MUST NOT close it.
 - **Short viewports:** the open list MUST fit between the header and the bottom of the viewport and scroll inside itself when its items do not fit, so that every item, Sign Out included, can be brought fully into view by keyboard.
-- **Current page:** an item whose route is the current route SHALL carry `aria-current="page"`. While the current route is an item's route, or names that item as its section, the closed "Account" button SHALL show the same visible current mark the primary links use.
-- **Sign Out:** "Sign Out" SHALL keep its label while it works and ignore further presses, and after sign-out focus MUST move to the page heading.
+- **Current page:** an item whose route is the current route SHALL carry `aria-current="page"`. While the current route is an item's route, or names that item as its section, the closed "Account" button SHALL show an accent bottom-border current mark.
+- **Sign Out:** "Sign Out" SHALL keep its label while it works and ignore further presses, and after sign-out focus MUST move to the page heading. A sign-out that fails SHALL close the list and put focus on the "Account" button.
 
 #### Scenario: Open the menu
 - **WHEN** a signed-in member presses the "Account" button
@@ -46,6 +46,34 @@ The header SHALL show a signed-in user one "Account" button that opens and close
 #### Scenario: Close with Escape
 - **WHEN** a keyboard user tabs into the open list and presses Escape
 - **THEN** the list closes and focus is on the "Account" button, with a visible focus ring
+
+#### Scenario: Close with Escape while focus is outside the menu
+- **WHEN** the list is open, no element of the menu holds focus, and the user presses Escape
+- **THEN** the list closes and focus is on the "Account" button
+
+#### Scenario: Stay open through the first navigation
+- **WHEN** a user opens the menu before the navigation that loads the page has finished
+- **THEN** the list is still open once that navigation finishes
+
+#### Scenario: Close when sign-out fails
+- **WHEN** a user presses "Sign Out" and the sign-out request fails
+- **THEN** the list is closed and focus is on the "Account" button
+
+#### Scenario: Close when the browser hides the page
+- **WHEN** the list is open and the browser hides the page, as it does when the user leaves for another site
+- **THEN** the list is closed, so returning with Back shows a closed menu
+
+#### Scenario: Press the item for the current address
+- **WHEN** a user at `/glossary` presses "Glossary" in the open list
+- **THEN** the browser stays at `/glossary`, the list closes, and focus is on the "Account" button
+
+#### Scenario: Follow an item that changes only the query
+- **WHEN** a user at `/glossary?q=flying` presses "Glossary" in the open list
+- **THEN** the browser is at `/glossary`, the list is closed, and focus is on the "Account" button
+
+#### Scenario: A focused item leaves the open list
+- **WHEN** the list is open with focus on "Admin" and a session recheck finds the user is no longer an administrator
+- **THEN** "Admin" is gone from the list and focus is on the "Account" button
 
 #### Scenario: Close on navigation
 - **WHEN** a user selects "Glossary" in the open list
@@ -100,10 +128,10 @@ The home route `/` SHALL show a signed-in user a start page, and a signed-out vi
 The start page SHALL have the heading "Home" and show, in this order:
 
 - **Actions:** an "Add Cards" link, the page's one filled action, to the catalog's single-card add flow (`/catalog/mtg/cards?acquisition_context=single_card`), and a "New Deck" link to `/decks/new`.
-- **Collection totals:** the owner's total copies, unique cards, and collection value as text, each with a Title Case label, read from the collection list's statistics, and a link to `/cards`. A collection with no value SHALL show a dash for the value. An empty collection SHALL instead show a "No Cards Yet" state that says how to add cards and links to the import page.
+- **Collection totals:** the owner's total copies, unique cards, and collection value as text, each with a Title Case label, read from the collection list's statistics, and a link to `/cards`. A collection with no priced cards SHALL show a dash for the value. An empty collection SHALL instead show a "No Cards Yet" state that says how to add cards and links to the import page.
 - **Your decks:** under the heading "Your Decks", up to five of the owner's decks in the order the deck list read returns them, each a link to its workspace at `/decks/:id` with its format and update date, and a link to `/decks`. An owner with no decks SHALL instead see a "No Decks Yet" state that says to create one.
 
-The start page MUST read through the app-owned API adapter with the same query keys the collection list and the deck list use, so that a list opened after Home, or Home opened after a list, shows the cached answer at once with no loading state and revalidates it in the background. It MUST NOT call an endpoint the collection and deck lists do not already call, and it MUST NOT refetch only because the window regained focus. Each of the two sections SHALL have its own loading, problem-with-retry, and empty states, a problem in one MUST NOT hide the other or the actions, and loading and problems SHALL be announced through one status line. The page SHALL meet "Accessible Responsive Baseline".
+The start page MUST read through the app-owned API adapter with the same query keys the collection list and the deck list use, so that a list opened after Home, or Home opened after a list, shows the cached answer at once with no loading state and revalidates it in the background. It MUST NOT call an endpoint the collection and deck lists do not already call, and it MUST NOT refetch only because the window regained focus. Each of the two sections SHALL have its own loading, problem-with-retry, and empty states (except a problem a second read cannot mend, which links to the full page and offers no retry), a problem in one MUST NOT hide the other or the actions, and loading and problems SHALL be announced through one status line. The page SHALL meet "Accessible Responsive Baseline".
 
 #### Scenario: Read the start page
 - **WHEN** a signed-in owner with cards and seven decks opens `/`
@@ -128,6 +156,10 @@ The start page MUST read through the app-owned API adapter with the same query k
 #### Scenario: One section fails
 - **WHEN** the collection read answers a problem while the deck read succeeds
 - **THEN** the totals section names the problem and offers a keyboard-operable retry, and the decks and both actions are still shown
+
+#### Scenario: A problem a retry cannot mend
+- **WHEN** the collection read answers that the collection is unavailable
+- **THEN** the totals section names the problem and links to `/cards`, with no retry, and the decks and both actions are still shown
 
 #### Scenario: Visit signed out
 - **WHEN** a signed-out visitor opens `/`

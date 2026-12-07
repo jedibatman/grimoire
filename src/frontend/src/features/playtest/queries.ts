@@ -1,7 +1,4 @@
-import { computed } from 'vue'
-
 import { checkPlaytestReadiness, getPlaytestSetup, type ApiOutcome, type PlaytestReadiness, type PlaytestSetup } from '@/api'
-import { currentSession } from '@/shared/session'
 
 /**
  * Playtest reads are keyed by the signed-in owner, so one owner's setup or readiness never
@@ -16,13 +13,7 @@ export const playtestQueryKeys = {
     ['playtest', owner, 'readiness', deckId, ...opponents] as const,
 }
 
-/** The signed-in owner's id, or an empty key part while the session is unknown. */
-export function useOwner() {
-  return computed(() => {
-    const session = currentSession.value
-    return session?.ok === true && session.data.authenticated ? session.data.userId : ''
-  })
-}
+export { useOwner } from '@/shared/ownerQueries'
 
 export function setupQuery(owner: string, deckId: string) {
   return {

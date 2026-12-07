@@ -11,6 +11,7 @@ import AppShell from './AppShell.vue'
 import { card, face, grouped, individualPrint, print } from './catalogFixtures'
 import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
+import { homeReadHandlers, openAccountMenu } from './shellTesting'
 import {
   cardList,
   cardSupport,
@@ -84,6 +85,7 @@ const server = setupServer(
   }),
   http.get(printsUrl, ({ params }) => HttpResponse.json({ data: printGroups[String(params['id'])] })),
   http.get(printUrl, ({ params }) => HttpResponse.json({ data: printRecords[String(params['id'])] })),
+  ...homeReadHandlers(),
 )
 const histories: RouterHistory[] = []
 
@@ -182,7 +184,7 @@ function catalogStatus() {
 }
 
 async function region() {
-  return screen.findByRole('region', { name: 'Rules Support' })
+  return screen.findByRole('region', { name: 'Engine Coverage' })
 }
 
 /** True when `first` comes before `second` in the document. */
@@ -199,29 +201,33 @@ function held(): { promise: Promise<void>; release: () => void } {
 }
 
 describe('rules support navigation', () => {
-  it('shows a Rules Support link after Catalog and opens the overview', async () => {
+  it('shows an Engine Coverage link in the account menu, after Glossary and before API Docs, and opens the overview', async () => {
     serveFormats()
     await renderApp('/')
 
-    const navigation = screen.getByRole('navigation', { name: 'Primary Navigation' })
-    const link = await within(navigation).findByRole('link', { name: 'Rules Support' })
-    const names = within(navigation)
+    const menu = await openAccountMenu()
+    const link = within(menu).getByRole('link', { name: 'Engine Coverage' })
+    const names = within(menu)
       .getAllByRole('link')
       .map((item) => item.textContent?.trim())
-    expect(names.indexOf('Rules Support')).toBe(names.indexOf('Catalog') + 1)
+    expect(names.indexOf('Engine Coverage')).toBe(names.indexOf('Glossary') + 1)
+    expect(names.indexOf('Engine Coverage')).toBe(names.indexOf('API Docs') - 1)
     expect(link.getAttribute('href')).toBe('/catalog/mtg/rules-support')
 
     await fireEvent.click(link)
-    expect(await screen.findByRole('heading', { level: 1, name: 'Rules Support' })).toBeTruthy()
-    await waitFor(() => expect(document.title).toBe('Rules Support · Grimoire'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Engine Coverage' })).toBeTruthy()
+    await waitFor(() => expect(document.title).toBe('Engine Coverage · Grimoire'))
   })
 
-  it('shows no Rules Support link to an anonymous visitor', async () => {
+  it('shows no Engine Coverage link to an anonymous visitor', async () => {
     server.use(http.get('/app-api/account/session', () => HttpResponse.json({ authenticated: false, providers: [] })))
     await renderApp('/')
-    const navigation = screen.getByRole('navigation', { name: 'Primary Navigation' })
-    await within(navigation).findByRole('link', { name: 'API Docs' })
-    expect(within(navigation).queryByRole('link', { name: 'Rules Support' })).toBeNull()
+    // Shown only once the session status says no one is signed in; the header's Sign In shows before that.
+    await screen.findByRole('link', { name: 'Access Your Account' })
+    // A signed-out visitor has no navigation and no account menu to open.
+    expect(screen.queryByRole('navigation')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Account' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Engine Coverage' })).toBeNull()
   })
 })
 
@@ -230,7 +236,7 @@ describe('rules support on the card detail', () => {
     serveSupport(cardSupport())
     await renderApp(`/catalog/mtg/cards/${boltId}`)
 
-    const badge = await screen.findByRole('link', { name: 'Rules: Covered' })
+    const badge = await screen.findByRole('link', { name: 'Engine: Covered' })
     expect(badge.getAttribute('href')).toBe('#rules-support')
     const section = await region()
     expect(section.id).toBe('rules-support')
@@ -246,7 +252,7 @@ describe('rules support on the card detail', () => {
     serveSupport(cardSupport({ tier: 'verified' }))
     await renderApp(`/catalog/mtg/cards/${boltId}`)
 
-    expect(await screen.findByRole('link', { name: 'Rules: Verified' })).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'Engine: Verified' })).toBeTruthy()
     const section = await region()
     expect(
       within(section).getByText(
@@ -259,7 +265,7 @@ describe('rules support on the card detail', () => {
     serveSupport(notSupportedSupport())
     await renderApp(`/catalog/mtg/cards/${boltId}`)
 
-    expect(await screen.findByRole('link', { name: 'Rules: Not supported' })).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'Engine: Not Supported' })).toBeTruthy()
     const section = await region()
     expect(within(section).getByText('Partial: the parser read some of the text')).toBeTruthy()
     expect(within(section).getByText("The parser does not fully understand this card's text")).toBeTruthy()
@@ -322,7 +328,7 @@ describe('rules support on the card detail', () => {
   it('moves focus to the region without a route change when the badge is activated', async () => {
     serveSupport(cardSupport())
     const router = await renderApp(`/catalog/mtg/cards/${boltId}`)
-    const badge = await screen.findByRole('link', { name: 'Rules: Covered' })
+    const badge = await screen.findByRole('link', { name: 'Engine: Covered' })
     const before = router.currentRoute.value.fullPath
 
     const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
@@ -344,13 +350,13 @@ describe('rules support on the card detail', () => {
 
     const section = await region()
     expect(section.getAttribute('aria-busy')).toBe('true')
-    await waitFor(() => expect(within(section).getByRole('status').textContent?.trim()).toBe('Loading rules support…'))
-    expect(screen.queryByRole('link', { name: /^Rules:/u })).toBeNull()
+    await waitFor(() => expect(within(section).getByRole('status').textContent?.trim()).toBe('Loading engine coverage…'))
+    expect(screen.queryByRole('link', { name: /^Engine:/u })).toBeNull()
     // The rest of the page does not wait for rules support.
     expect(screen.getByRole('region', { name: 'Legality' })).toBeTruthy()
 
     gate.release()
-    expect(await screen.findByRole('link', { name: 'Rules: Covered' })).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'Engine: Covered' })).toBeTruthy()
     await waitFor(() => expect(section.getAttribute('aria-busy')).toBe('false'))
   })
 
@@ -359,10 +365,10 @@ describe('rules support on the card detail', () => {
     await renderApp(`/catalog/mtg/cards/${boltId}`)
 
     const section = await region()
-    await within(section).findByText('Rules Support Not Found')
+    await within(section).findByText('Engine Coverage Not Found')
     expect(within(section).getByText(/Catalog:SeedDirectory/u)).toBeTruthy()
     expect(within(section).queryByRole('button')).toBeNull()
-    expect(screen.queryByRole('link', { name: /^Rules:/u })).toBeNull()
+    expect(screen.queryByRole('link', { name: /^Engine:/u })).toBeNull()
     expect(screen.getByRole('heading', { level: 1, name: 'Lightning Bolt' })).toBeTruthy()
     expect(screen.getByRole('region', { name: 'Legality' })).toBeTruthy()
     expect(screen.getByRole('region', { name: 'Prints' })).toBeTruthy()
@@ -383,11 +389,12 @@ describe('rules support on the card detail', () => {
 
     const section = await region()
     const status = within(section).getByRole('status')
-    await waitFor(() => expect(status.textContent?.trim()).toBe('Rules Support Not Loaded'))
+    await waitFor(() => expect(status.textContent?.trim()).toBe('Engine Coverage Not Loaded'))
+    expect(within(section).getByText('Engine coverage for this card could not be loaded. The rest of the page is unaffected.')).toBeTruthy()
     await fireEvent.click(within(section).getByRole('button', { name: 'Retry' }))
-    await waitFor(() => expect(status.textContent?.trim()).toBe('Checking rules support again…'))
+    await waitFor(() => expect(status.textContent?.trim()).toBe('Checking engine coverage again…'))
     gate.release()
-    await waitFor(() => expect(status.textContent?.trim()).toBe('Rules Support Not Loaded'))
+    await waitFor(() => expect(status.textContent?.trim()).toBe('Engine Coverage Not Loaded'))
     expect(within(section).getByRole('status')).toBe(status)
     expect(calls).toBe(2)
   })
@@ -418,7 +425,7 @@ describe('rules support on the card detail', () => {
     try {
       await renderApp(`/catalog/mtg/cards/${boltId}`)
       const section = await region()
-      await waitFor(() => expect(within(section).getByRole('status').textContent?.trim()).toBe('Rules Support Not Found'))
+      await waitFor(() => expect(within(section).getByRole('status').textContent?.trim()).toBe('Engine Coverage Not Found'))
     } finally {
       observer.disconnect()
     }
@@ -448,7 +455,7 @@ describe('rules support on the card detail', () => {
     })
     await renderApp(`/catalog/mtg/cards/${boltId}`)
 
-    expect(await screen.findByRole('link', { name: 'Rules: Covered' })).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'Engine: Covered' })).toBeTruthy()
     await region()
     expect(supportRequests).toEqual([`/app-api/catalog/mtg/cards/${boltId}/rules-support`])
   })
@@ -462,13 +469,13 @@ describe('rules support on the card detail', () => {
     await renderApp(`/catalog/mtg/cards/${boltId}`)
 
     const section = await region()
-    await within(section).findByText('Rules Support Not Loaded')
+    await within(section).findByText('Engine Coverage Not Loaded')
     expect(screen.getByRole('region', { name: 'Prints' })).toBeTruthy()
     const retry = within(section).getByRole('button', { name: 'Retry' })
     retry.focus()
     await fireEvent.click(retry)
 
-    expect(await screen.findByRole('link', { name: 'Rules: Covered' })).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'Engine: Covered' })).toBeTruthy()
     await waitFor(() => expect(document.activeElement).toBe(section))
     expect(calls).toBe(2)
   })
@@ -494,14 +501,14 @@ describe('rules support on the card detail', () => {
     expect(screen.queryByRole('region', { name: 'Legality' })).toBeNull()
     expect(precedes(pending, section)).toBe(true)
     expect(pending.nextElementSibling).toBe(section)
-    expect(await screen.findByRole('link', { name: 'Rules: Not supported' })).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'Engine: Not Supported' })).toBeTruthy()
   })
 
   it('shows the badge on the print detail, read by the print’s Oracle card', async () => {
     serveSupport(cardSupport({ tier: 'verified' }))
     await renderApp('/catalog/mtg/prints/print-lea')
 
-    expect(await screen.findByRole('link', { name: 'Rules: Verified' })).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'Engine: Verified' })).toBeTruthy()
     expect(supportRequests).toEqual([`/app-api/catalog/mtg/cards/${boltId}/rules-support`])
   })
 })
@@ -551,7 +558,7 @@ describe('rules support overview', () => {
     const standard = screen.getByRole('article', { name: 'Standard' })
     expect(within(standard).getByText('—')).toBeTruthy()
     expect(within(standard).getByText('No missing capabilities.')).toBeTruthy()
-    expect(catalogStatus()).toBe('Showing rules support for 2 formats.')
+    expect(catalogStatus()).toBe('Showing engine coverage for 2 formats.')
   })
 
   it('says the counts may take a moment while loading', async () => {
@@ -564,7 +571,7 @@ describe('rules support overview', () => {
     })
     await renderApp('/catalog/mtg/rules-support')
 
-    await waitFor(() => expect(catalogStatus()).toBe('Loading rules support… The counts may take a moment to prepare.'))
+    await waitFor(() => expect(catalogStatus()).toBe('Loading engine coverage… The counts may take a moment to prepare.'))
     gate.release()
     expect(await screen.findByRole('article', { name: 'Commander' })).toBeTruthy()
   })
@@ -581,9 +588,9 @@ describe('rules support overview', () => {
   })
 
   it.each([
-    ['manifest_version_mismatch', 'Rules Support Out Of Date', /Rebuild the image/u],
-    ['manifest_missing', 'Rules Support Not Found', /Catalog:SeedDirectory/u],
-    ['manifest_malformed', 'Rules Support Not Readable', /Catalog:SeedDirectory/u],
+    ['manifest_version_mismatch', 'Engine Coverage Out Of Date', /Rebuild the image/u],
+    ['manifest_missing', 'Engine Coverage Not Found', /Catalog:SeedDirectory/u],
+    ['manifest_malformed', 'Engine Coverage Not Readable', /Catalog:SeedDirectory/u],
   ])('explains %s without a retry', async (reason, heading, body) => {
     serveFormats({ overview: () => unavailable(reason) })
     await renderApp('/catalog/mtg/rules-support')
@@ -605,7 +612,7 @@ describe('rules support overview', () => {
     await renderApp('/catalog/mtg/rules-support')
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Counts Not Prepared' })).toBeTruthy()
-    expect(screen.getByText(/could not prepare the rules support counts/u)).toBeTruthy()
+    expect(screen.getByText(/could not prepare the engine coverage counts/u)).toBeTruthy()
     window.dispatchEvent(new Event('focus'))
     window.dispatchEvent(new Event('visibilitychange'))
     window.dispatchEvent(new Event('offline'))
@@ -623,16 +630,25 @@ describe('rules support overview', () => {
 
   it('shows an unexpected error with a retry', async () => {
     let calls = 0
+    const gate = held()
     serveFormats({
-      overview: () => {
+      overview: async () => {
         calls += 1
-        return calls === 1 ? problem(500, { type: 'about:blank' }) : HttpResponse.json({ data: formats() })
+        if (calls === 1) {
+          return problem(500, { type: 'about:blank' })
+        }
+        await gate.promise
+        return HttpResponse.json({ data: formats() })
       },
     })
     await renderApp('/catalog/mtg/rules-support')
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Rules Support Request Failed' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Engine Coverage Request Failed' })).toBeTruthy()
+    expect(screen.getByText('Engine coverage could not be loaded. This is usually temporary.')).toBeTruthy()
+    expect(catalogStatus()).toBe('Engine coverage could not be shown.')
     await fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(catalogStatus()).toBe('Checking engine coverage again…'))
+    gate.release()
     expect(await screen.findByRole('article', { name: 'Commander' })).toBeTruthy()
   })
 })
@@ -656,8 +672,8 @@ describe('rules support format page', () => {
     })
     await renderApp(commanderPath)
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Commander Rules Support' })).toBeTruthy()
-    await waitFor(() => expect(document.title).toBe('Commander Rules Support · Grimoire'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Commander Engine Coverage' })).toBeTruthy()
+    await waitFor(() => expect(document.title).toBe('Commander Engine Coverage · Grimoire'))
     const counts = screen.getByRole('region', { name: 'Counts' })
     expect(within(counts).getByText(/14\.4%/u)).toBeTruthy()
 
@@ -795,7 +811,7 @@ describe('rules support format page', () => {
     serveFormats()
     await renderApp('/')
 
-    await fireEvent.click(await screen.findByRole('link', { name: 'Rules Support' }))
+    await fireEvent.click(within(await openAccountMenu()).getByRole('link', { name: 'Engine Coverage' }))
     const commander = await screen.findByRole('article', { name: 'Commander' })
     await fireEvent.click(within(commander).getByRole('link', { name: 'Lifelink' }))
     await waitFor(() => expect(currentUrl()).toBe(`${commanderPath}?blocker=capability:cap.lifelink`))
@@ -829,7 +845,8 @@ describe('rules support format page', () => {
     const title = await screen.findByRole('heading', { level: 2, name: 'Format Not Found' })
     const panel = title.closest('section') as HTMLElement
     expect(within(panel).getByRole('link', { name: 'All Formats' }).getAttribute('href')).toBe('/catalog/mtg/rules-support')
-    expect(screen.getByRole('heading', { level: 1, name: 'Format Rules Support' })).toBeTruthy()
+    expect(within(panel).getByText('Engine coverage has no format with this name. The link may be wrong or out of date.')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Format Engine Coverage' })).toBeTruthy()
   })
 
   it('renders the invalid-filter state with a link that clears the filter', async () => {
@@ -860,16 +877,21 @@ describe('rules support format page', () => {
       cards: () => catalogUnavailable('not_ready'),
     })
     await renderApp(commanderPath)
-    await waitFor(() => expect(catalogStatus()).toBe('Loading rules support… The counts may take a moment to prepare.'))
+    await waitFor(() => expect(catalogStatus()).toBe('Loading engine coverage… The counts may take a moment to prepare.'))
     gate.release()
     expect(await screen.findByRole('heading', { level: 2, name: 'Catalog Not Imported Yet' })).toBeTruthy()
     cleanup()
 
     let calls = 0
+    let retryGate: ReturnType<typeof held> | null = null
     serveFormats({
-      format: () => {
+      format: async () => {
         calls += 1
-        return calls === 1 ? unavailable('snapshot_failed') : HttpResponse.json({ data: format() })
+        if (calls === 1) {
+          return unavailable('snapshot_failed')
+        }
+        await retryGate?.promise
+        return HttpResponse.json({ data: format() })
       },
       cards: () => (calls === 1 ? unavailable('snapshot_failed') : HttpResponse.json(cardList())),
     })
@@ -879,8 +901,99 @@ describe('rules support format page', () => {
     window.dispatchEvent(new Event('online'))
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(calls).toBe(1)
+    expect(catalogStatus()).toBe('Engine coverage could not be shown.')
+    retryGate = held()
     await fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
+    await waitFor(() => expect(catalogStatus()).toBe('Checking engine coverage again…'))
+    retryGate.release()
     expect(await screen.findByRole('link', { name: "Atraxa, Praetors' Voice" })).toBeTruthy()
     expect(screen.getByText(`Parser ${provenance().parser_version} · Catalog data as of Nov 20, 2026`)).toBeTruthy()
+  })
+})
+
+// The feature's visible name is Engine Coverage. Its code name, addresses, and ids keep "rules
+// support"; no heading, link, or status line may show the old name or the old badge prefix.
+describe('the old name', () => {
+  const oldName = /rules support|^Rules:/iu
+
+  /** The text of every heading, link, and status line, with the account menu open. */
+  async function visibleNames(): Promise<string[]> {
+    await openAccountMenu()
+    return [...document.querySelectorAll('h1, h2, h3, h4, [role="heading"], a, [role="status"], .catalog-status')].map(
+      (element) => element.textContent?.replace(/\s+/gu, ' ').trim() ?? '',
+    )
+  }
+
+  async function expectNoOldName(): Promise<void> {
+    const names = await visibleNames()
+    expect(names).toContain('Engine Coverage')
+    expect(names.filter((name) => oldName.test(name))).toEqual([])
+    expect(oldName.test(document.title)).toBe(false)
+  }
+
+  it('is on no heading, link, or status line of the overview, loaded or unavailable', async () => {
+    serveFormats()
+    await renderApp('/catalog/mtg/rules-support')
+    await screen.findByRole('article', { name: 'Commander' })
+    await expectNoOldName()
+    cleanup()
+
+    serveFormats({ overview: () => unavailable('manifest_version_mismatch') })
+    await renderApp('/catalog/mtg/rules-support')
+    await screen.findByRole('heading', { level: 2, name: 'Engine Coverage Out Of Date' })
+    expect(catalogStatus()).toBe('Engine coverage could not be shown.')
+    await expectNoOldName()
+  })
+
+  it('is on no heading, link, or status line while the overview and a format page are loading', async () => {
+    // Never answered: the pages stay in their loading state for the whole case.
+    const pending = () => new Promise<Response>(() => undefined)
+    serveFormats({ overview: pending })
+    await renderApp('/catalog/mtg/rules-support')
+    await waitFor(() => expect(catalogStatus()).toMatch(/^Loading engine coverage…/u))
+    await expectNoOldName()
+    cleanup()
+
+    serveFormats({ format: pending, cards: pending })
+    await renderApp('/catalog/mtg/rules-support/commander')
+    await waitFor(() => expect(catalogStatus()).toMatch(/^Loading engine coverage…/u))
+    await expectNoOldName()
+  })
+
+  it('is on no heading, link, or status line of a format page, loaded or unavailable', async () => {
+    serveFormats()
+    await renderApp('/catalog/mtg/rules-support/commander')
+    await screen.findByRole('heading', { level: 1, name: 'Commander Engine Coverage' })
+    await screen.findByRole('link', { name: "Atraxa, Praetors' Voice" })
+    await expectNoOldName()
+    cleanup()
+
+    serveFormats({ format: () => unavailable('manifest_missing'), cards: () => unavailable('manifest_missing') })
+    await renderApp('/catalog/mtg/rules-support/commander')
+    await screen.findByRole('heading', { level: 2, name: 'Engine Coverage Not Found' })
+    expect(screen.getByRole('heading', { level: 1, name: 'Format Engine Coverage' })).toBeTruthy()
+    expect(catalogStatus()).toBe('Engine coverage could not be shown.')
+    await expectNoOldName()
+  })
+
+  it('is on no heading, link, or status line of a card detail and its region, loaded or unavailable', async () => {
+    serveSupport(cardSupport({ tier: 'not_supported' }))
+    await renderApp(`/catalog/mtg/cards/${boltId}`)
+    await screen.findByRole('link', { name: 'Engine: Not Supported' })
+    await region()
+    await expectNoOldName()
+    cleanup()
+
+    serveCardSupport(() => unavailable('manifest_malformed'))
+    await renderApp(`/catalog/mtg/cards/${boltId}`)
+    await within(await region()).findByText('Engine Coverage Not Readable')
+    await expectNoOldName()
+    cleanup()
+
+    // An answer that is no known problem: the region's own heading.
+    serveCardSupport(() => problem(500, { type: 'about:blank' }))
+    await renderApp(`/catalog/mtg/cards/${boltId}`)
+    await within(await region()).findByText('Engine Coverage Not Loaded')
+    await expectNoOldName()
   })
 })

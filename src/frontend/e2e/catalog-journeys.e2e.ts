@@ -28,6 +28,8 @@ interface FocusStop {
   onScreen: boolean
   /** Some of the element is hidden behind the sticky header (WCAG 2.4.11 asks for none hidden entirely; this asks for none at all). */
   underHeader: boolean
+  /** Some of the element is hidden behind the phone's bottom bar. */
+  underBar: boolean
 }
 
 /** Describes the focused element, or returns null once focus has left the document. */
@@ -61,6 +63,16 @@ async function focusStop(page: Page): Promise<FocusStop | null> {
       (headerStyle?.position === 'sticky' || headerStyle?.position === 'fixed') &&
       getComputedStyle(element).position !== 'fixed'
     const headerBottom = covers ? header.getBoundingClientRect().bottom : 0
+    // On a phone the primary links are a bar fixed to the bottom, which covers what scrolls under
+    // it. Its own links and the notice stack, fixed above it, are not under it.
+    const bar = document.querySelector('nav[aria-label="Primary Navigation"]')
+    const barTop =
+      bar !== null &&
+      getComputedStyle(bar).position === 'fixed' &&
+      !bar.contains(element) &&
+      element.closest('[data-testid="notice-stack"]') === null
+        ? bar.getBoundingClientRect().top
+        : null
     return {
       name: `${element.tagName.toLowerCase()}:${label ?? ''}`,
       onScreen:
@@ -71,6 +83,7 @@ async function focusStop(page: Page): Promise<FocusStop | null> {
         rect.top < window.innerHeight &&
         rect.left < window.innerWidth,
       underHeader: covers && rect.top < headerBottom - 0.5,
+      underBar: barTop !== null && rect.bottom > barTop + 0.5,
     }
   })
   return {
@@ -80,7 +93,11 @@ async function focusStop(page: Page): Promise<FocusStop | null> {
   }
 }
 
-/** Tabs (or Shift+Tabs) until focus leaves the page or comes back to the first stop. */
+/**
+ * Tabs (or Shift+Tabs) until focus leaves the page or comes back to the first stop. When focus
+ * reaches the closed Account button, Enter opens the account menu, so the traversal also visits
+ * its items; focus leaving the menu closes it again.
+ */
 async function traverse(page: Page, key: 'Tab' | 'Shift+Tab', limit = 120): Promise<{ stops: FocusStop[]; leftDocument: boolean }> {
   const stops: FocusStop[] = []
   for (let presses = 0; presses < limit; presses += 1) {
@@ -90,6 +107,10 @@ async function traverse(page: Page, key: 'Tab' | 'Shift+Tab', limit = 120): Prom
       return { stops, leftDocument: true }
     }
     stops.push(stop)
+    if (stop.name === 'button:Account' && (await page.locator(':focus').getAttribute('aria-expanded')) === 'false') {
+      await page.keyboard.press('Enter')
+      await expect(page.locator(':focus')).toHaveAttribute('aria-expanded', 'true')
+    }
   }
   return { stops, leftDocument: false }
 }
@@ -123,15 +144,25 @@ test.describe('catalog journeys', () => {
       expect(stop.visibleFocus, `no visible focus on ${stop.name}: ${stop.ring}`).toBe(true)
       expect(stop.onScreen, `${stop.name} focused off screen`).toBe(true)
       expect(stop.underHeader, `${stop.name} focused under the sticky header`).toBe(false)
+      expect(stop.underBar, `${stop.name} focused under the bottom bar`).toBe(false)
     }
 
-    // Logical order: skip link, header, theme, account, search, filters, results, pagination.
+    // Logical order: skip link, brand, primary links, the account menu and its items, search,
+    // filters, results, pagination.
     const names = stops.map((stop) => stop.name)
     const order = [
       'a:Skip To Main Content',
       'a:Grimoire',
+      'a:Collection',
+      'a:Decks',
       'a:Catalog',
+      'button:Account',
+      'a:Glossary',
+      'a:Engine Coverage',
       'a:API Docs',
+      'a:Settings',
+      // The theme control is one stop, on its checked radio.
+      'input:input#system',
       'button:Sign Out',
       'input:input#catalog-search',
       'button:Search',
@@ -155,16 +186,28 @@ test.describe('catalog journeys', () => {
   })
 
   test('where the sticky header wraps, a control focused from under it scrolls clear of it', async ({ page }) => {
-    // Between the phone layout (where the header scrolls away) and the desktop one, the header
-    // wraps onto more lines, so its height is only known at run time.
+    // The header's height is only known at run time: it wraps onto more lines when its content
+    // does not fit one row. A member's header (brand, three primary links, Account) fits one row
+    // at every width above the phone layout at the default text size, so the test doubles the
+    // root font size, as a reader who needs larger text does: the row no longer fits 640 pixels.
     await page.setViewportSize({ width: 640, height: 600 })
     await page.goto(listUrl())
     await expect(catalogStatus(page)).toHaveText(/^Showing \d+ cards on page 1\.$/u)
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%'
+    })
     const header = page.locator('.site-header')
     await expect(header).toHaveCSS('position', 'sticky')
     const headerHeight = await header.evaluate((element) => element.getBoundingClientRect().height)
-    // Taller than the fixed 5rem + 1rem allowance a stylesheet alone would give it.
-    expect(headerHeight).toBeGreaterThan(96)
+    // Taller than one row: the header's minimum height, 5rem, plus the 1rem allowance a
+    // stylesheet alone would give it, at the doubled size.
+    const rem = await page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize))
+    expect(rem).toBe(32)
+    expect(headerHeight).toBeGreaterThan(6 * rem)
+    // The shell has measured the wrapped header into the property the scroll padding reads.
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--header-block-size')))
+      .toBe(`${String(Math.ceil(headerHeight))}px`)
 
     const results = page.getByRole('region', { name: 'Catalog results' })
     const cards = results.getByRole('listitem')
@@ -192,6 +235,7 @@ test.describe('catalog journeys', () => {
       const stop = await focusStop(page)
       expect(stop?.visibleFocus, `no visible focus on ${stop?.name ?? ''}: ${stop?.ring ?? ''}`).toBe(true)
       expect(stop?.underHeader, `${stop?.name ?? ''} focused under the sticky header`).toBe(false)
+      expect(stop?.underBar, `${stop?.name ?? ''} focused under the bottom bar`).toBe(false)
     }
   })
 

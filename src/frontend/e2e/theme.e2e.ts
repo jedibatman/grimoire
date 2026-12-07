@@ -2,9 +2,12 @@ import type { Page, Request } from '@playwright/test'
 
 import {
   expect,
+  expectSignedOut,
   expectStorageAllowlist,
+  openAccountMenu,
   server,
   signIn,
+  signOut,
   test,
   themeStorageKey,
   uniqueEmail,
@@ -150,10 +153,13 @@ test.describe('theme across the account session', () => {
 
     await signIn(page, accounts, { email: uniqueEmail('theme') })
     await expect(root(page)).toHaveAttribute('data-theme', 'dark')
-    await expect(themeRadio(page, 'Dark')).toBeChecked()
+    // Signed in, the theme control is in the account menu.
+    await expect(page.getByRole('group', { name: 'Theme' })).toHaveCount(0)
+    const menu = await openAccountMenu(page)
+    await expect(menu.getByRole('group', { name: 'Theme' }).getByRole('radio', { name: 'Dark' })).toBeChecked()
 
-    await page.getByRole('button', { name: 'Sign Out' }).click()
-    await expect(page.getByRole('button', { name: 'Sign Out' })).toHaveCount(0)
+    await signOut(page)
+    await expectSignedOut(page)
     await expect(root(page)).toHaveAttribute('data-theme', 'dark')
 
     await page.reload()

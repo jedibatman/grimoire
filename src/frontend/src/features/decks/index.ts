@@ -18,24 +18,24 @@ export const deckRoutes: RouteRecordRaw[] = [
     path: '/decks/new',
     name: 'deck-new',
     component: () => import('./DeckFormView.vue'),
-    meta: { title: 'New Deck', requiresSession: true },
+    meta: { title: 'New Deck', navSection: 'decks', requiresSession: true },
   },
   {
     path: '/decks/:id',
     name: 'deck',
     component: () => import('./DeckWorkspaceView.vue'),
-    meta: { title: 'Deck', requiresSession: true },
+    meta: { title: 'Deck', navSection: 'decks', requiresSession: true },
   },
   {
     path: '/decks/:id/edit',
     name: 'deck-edit',
     component: () => import('./DeckFormView.vue'),
-    meta: { title: 'Edit Deck', requiresSession: true },
+    meta: { title: 'Edit Deck', navSection: 'decks', requiresSession: true },
   },
 ]
 
-/** This feature's routes and primary-navigation entries, collected by `src/app/features.ts`. */
+/** This feature's routes and navigation entries, collected by `src/app/features.ts`. */
 export const feature: FeatureManifest = {
   routes: deckRoutes,
-  nav: [{ label: 'Decks', to: { name: 'decks' }, visibility: 'signedIn', order: 40 }],
+  nav: [{ label: 'Decks', to: { name: 'decks' }, visibility: 'signedIn', placement: 'primary', order: 20 }],
 }

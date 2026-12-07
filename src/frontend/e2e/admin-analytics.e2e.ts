@@ -2,6 +2,7 @@ import type { APIResponse, Page, Route } from '@playwright/test'
 
 import {
   expect,
+  expectAdminLink,
   expectAxeClean,
   expectNoClientSecrets,
   expectStayingNotice,
@@ -32,10 +33,6 @@ function productAccess(page: Page) {
 
 function usage(page: Page) {
   return page.getByTestId('admin-section-usage')
-}
-
-function adminLink(page: Page) {
-  return page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Admin', exact: true })
 }
 
 async function lookUp(page: Page, email: string): Promise<void> {
@@ -261,7 +258,7 @@ test.describe('product access, self-demotion', () => {
     // account an administrator, through the console, and that account then removes itself.
     const email = uniqueEmail('product-access-self')
     await signIn(page, server('accounts'), { email })
-    await expect(adminLink(page)).toHaveCount(0)
+    await expectAdminLink(page, false)
 
     const administrator = await browser.newContext({
       storageState: await storedSession(browser, testInfo.project.name, 'accounts', 'administrator'),
@@ -281,7 +278,7 @@ test.describe('product access, self-demotion', () => {
     // The new administrator opens the console and removes their own admin access.
     await page.goto(at('/admin'))
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Operator Console')
-    await expect(adminLink(page)).toBeVisible()
+    await expectAdminLink(page, true)
     await lookUp(page, email)
     await expect(page.getByTestId('admin-product-access-subject')).toContainText('Internal admin access enabled.')
     await saveAccess(page, { admin: 'Standard user' })
@@ -290,7 +287,7 @@ test.describe('product access, self-demotion', () => {
     await expect(page.getByTestId('app-announcer')).toHaveText(
       `Updated product access for ${email}. Your admin access was removed, so the admin console is closing.`,
     )
-    await expect(adminLink(page)).toHaveCount(0)
+    await expectAdminLink(page, false)
     await expect(page.getByTestId('admin-section-product-access')).toHaveCount(0)
 
     // The console is closed to them now.

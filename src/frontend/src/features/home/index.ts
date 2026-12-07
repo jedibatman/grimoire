@@ -15,8 +15,8 @@ export const homeRoutes: RouteRecordRaw[] = [
   },
 ]
 
-/** This feature's routes and primary-navigation entry, collected by `src/app/features.ts`. */
+/** This feature's route, collected by `src/app/features.ts`. The brand links here, so it has no navigation entry. */
 export const feature: FeatureManifest = {
   routes: homeRoutes,
-  nav: [{ label: 'Home', to: { name: 'home' }, visibility: 'always', order: 10 }],
+  nav: [],
 }

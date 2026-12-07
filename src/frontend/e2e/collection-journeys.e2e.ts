@@ -10,6 +10,7 @@ import {
   noticeStack,
   server,
   signIn,
+  signOut,
   storedSession,
   test,
   uniqueEmail,
@@ -135,7 +136,7 @@ test.describe('collection, second fixture user (read only)', () => {
     await expect(rowLink(page, 'Lightning Bolt')).toHaveCount(0)
 
     // Sign-out lands on the sign-in page and says so.
-    await page.getByRole('button', { name: 'Sign Out' }).click()
+    await signOut(page)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign In Or Create Your Account')
     await expect(appAnnouncer(page)).toHaveText('You are signed out.')
 

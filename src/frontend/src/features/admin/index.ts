@@ -18,12 +18,12 @@ export const adminRoutes: RouteRecordRaw[] = [
     path: '/admin/jobs/:id',
     name: 'admin-job',
     component: () => import('./AdminJobView.vue'),
-    meta: { title: 'Refresh Job', requiresSession: true, requiresAdministrator: true },
+    meta: { title: 'Refresh Job', navSection: 'admin', requiresSession: true, requiresAdministrator: true },
   },
 ]
 
-/** This feature's routes and primary-navigation entries, collected by `src/app/features.ts`. */
+/** This feature's routes and navigation entries, collected by `src/app/features.ts`. */
 export const feature: FeatureManifest = {
   routes: adminRoutes,
-  nav: [{ label: 'Admin', to: { name: 'admin' }, visibility: 'administrator', order: 60 }],
+  nav: [{ label: 'Admin', to: { name: 'admin' }, visibility: 'administrator', placement: 'menu', order: 40 }],
 }

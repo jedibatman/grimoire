@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { catalogListPath, expect, server, test } from './support/fixtures'
+import { catalogListPath, expect, openAccountMenu, server, test } from './support/fixtures'
 
 // Mechanic glossary journeys (design Decision 13). The `playtest` server ingests the synthetic
 // rules fixture tests/Fixtures/playtest/e2e-ingest/rules.txt through the real `rules-ingest`
@@ -29,9 +29,9 @@ const coverageLabel = /^(?:\d[\d,]* of \d[\d,]* cards|Coverage unknown)$/u
 test.describe('mechanic glossary', () => {
   test.use({ catalogServer: 'playtest' })
 
-  test('the header link opens the glossary, which lists the edition with kind, rule, engine status, and coverage', async ({ page }) => {
+  test('the account menu link opens the glossary, which lists the edition with kind, rule, engine status, and coverage', async ({ page }) => {
     await page.goto(at('/'))
-    await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Glossary' }).click()
+    await (await openAccountMenu(page)).getByRole('link', { name: 'Glossary' }).click()
     await expect(page).toHaveURL(/\/glossary$/u)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Glossary')
     await expect(glossaryStatus(page)).toHaveText('1 mechanic.')

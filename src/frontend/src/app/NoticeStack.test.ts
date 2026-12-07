@@ -5,7 +5,10 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 import { linkNoticeLifetimeMs, noticeLifetimeMs, notices, notify } from '@/shared/notices'
 
+import { setBottomBarBlockSize } from './bottomBar'
 import NoticeStack from './NoticeStack.vue'
+import noticeStackSource from './NoticeStack.vue?raw'
+import { declarations, styleText } from './styleSources'
 
 const page = () => h('p', 'A page')
 
@@ -737,17 +740,63 @@ describe('scroll padding', () => {
     }
   }
 
+  /** How far the stack's bottom edge sits above the bottom of the viewport: the bar's height. */
+  let raisedBy = 0
+
   beforeEach(() => {
     ImmediateResizeObserver.live = 0
+    raisedBy = 0
     vi.stubGlobal('ResizeObserver', ImmediateResizeObserver)
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const top = this.dataset['testid'] === 'notice-stack' ? window.innerHeight - 180.2 : 0
+      const top = this.dataset['testid'] === 'notice-stack' ? window.innerHeight - 180.2 - raisedBy : 0
       return new DOMRect(0, top, 320, 180.2)
     })
   })
   afterEach(() => {
+    setBottomBarBlockSize(null)
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+  })
+
+  it('sits above the bottom bar while one shows, and is no taller than the space above it', () => {
+    const source = styleText(noticeStackSource)
+    const stackStyles = declarations(source).filter(
+      (declaration) => declaration.property === 'bottom' || declaration.property === 'max-height',
+    )
+    expect(stackStyles.map(({ media, property, value }) => `${media ?? 'any width'} | ${property}: ${value}`)).toEqual([
+      'any width | bottom: env(safe-area-inset-bottom)',
+      'any width | max-height: calc(100dvh - env(safe-area-inset-bottom))',
+      '(width <= 34rem) | bottom: var(--bottom-bar-block-size, var(--bottom-bar-height))',
+      '(width <= 34rem) | max-height: calc(100dvh - var(--bottom-bar-block-size, var(--bottom-bar-height)))',
+    ])
+    // Only under a shell that renders the primary links, which is the state the bar shows in.
+    expect(source).toMatch(/@media \(width <= 34rem\) \{\s*\.app-shell\.has-primary-nav \.notice-stack \{/u)
+  })
+
+  it('measures the padding again when the bottom bar changes height, without a resize of the stack', async () => {
+    await mountStack()
+    notify({ tone: 'failure', text: 'Sign-out did not complete. Try again.' })
+    await settle()
+    const root = document.documentElement
+    expect(root.style.getPropertyValue('scroll-padding-bottom')).toBe('181px')
+
+    // The bar appears: the stack moves up by its height and keeps its size, so no resize fires.
+    raisedBy = 57
+    setBottomBarBlockSize(57)
+    await settle()
+    expect(root.style.getPropertyValue('scroll-padding-bottom')).toBe('238px')
+
+    raisedBy = 0
+    setBottomBarBlockSize(null)
+    await settle()
+    expect(root.style.getPropertyValue('scroll-padding-bottom')).toBe('181px')
+  })
+
+  it('leaves the padding alone when the bottom bar changes height with no notice showing', async () => {
+    await mountStack()
+    setBottomBarBlockSize(57)
+    await settle()
+    expect(document.documentElement.style.getPropertyValue('scroll-padding-bottom')).toBe('')
   })
 
   it('pads the bottom of the page by the space the stack covers while notices show, and not after', async () => {

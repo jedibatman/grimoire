@@ -759,7 +759,108 @@ export async function signIn(
     .getByRole('button', { name: remember ? 'Keep me signed in on this device' : 'Sign in only this time' })
     .click()
   await expect(page).not.toHaveURL(/\/users\/log-in\/confirm/u)
-  await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+  await expectSignedIn(page)
+}
+
+/** The primary links: one navigation landmark, rendered only for a signed-in user. */
+export function primaryNavigation(page: Page): Locator {
+  return page.getByRole('navigation', { name: 'Primary Navigation' })
+}
+
+/**
+ * Sees the primary links with one of them marked: `page` on the link's own page, `true` on a page
+ * of its section. At and below 34rem (544 pixels) they are the bar fixed to the bottom of the
+ * viewport; wider, they sit in the header's row.
+ */
+export async function expectPrimaryLinks(page: Page, current: string, value: 'page' | 'true'): Promise<void> {
+  const navigation = primaryNavigation(page)
+  await expect(navigation.locator('[aria-current]')).toHaveText([current])
+  await expect(navigation.getByRole('link', { name: current, exact: true })).toHaveAttribute('aria-current', value)
+  const narrow = (page.viewportSize()?.width ?? Number.POSITIVE_INFINITY) <= 544
+  if (!narrow) {
+    await expect(navigation).not.toHaveCSS('position', 'fixed')
+    return
+  }
+  await expect(navigation).toHaveCSS('position', 'fixed')
+  const box = await navigation.boundingBox()
+  const viewport = page.viewportSize()
+  if (box === null || viewport === null) {
+    throw new Error('The bottom bar has no box.')
+  }
+  expect(Math.abs(box.y + box.height - viewport.height)).toBeLessThanOrEqual(1)
+}
+
+/** The navigation named Account: the Account button and, while it is open, its panel. */
+export function accountMenu(page: Page): Locator {
+  return page.getByRole('navigation', { name: 'Account' })
+}
+
+function accountButton(page: Page): Locator {
+  return accountMenu(page).getByRole('button', { name: 'Account', exact: true })
+}
+
+/**
+ * Presses Account if the menu is closed, and returns the Account navigation. A closed menu renders
+ * no item, so a test opens it before it asserts that an item is absent.
+ */
+export async function openAccountMenu(page: Page): Promise<Locator> {
+  // The routed view is on the page first, so the press does not race the first navigation.
+  await expect(page.locator('main h1').first()).toBeVisible()
+  const button = accountButton(page)
+  if ((await button.getAttribute('aria-expanded')) !== 'true') {
+    await button.click()
+  }
+  await expect(button).toHaveAttribute('aria-expanded', 'true')
+  return accountMenu(page)
+}
+
+/**
+ * Whether the open account menu holds an Admin link. A closed menu renders no item, so the check
+ * opens it and sees Settings there before it reads Admin; it closes the menu again so the panel
+ * covers nothing the test presses next.
+ */
+export async function expectAdminLink(page: Page, shown: boolean): Promise<void> {
+  const menu = await openAccountMenu(page)
+  await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
+  await expect(menu.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(shown ? 1 : 0)
+  await closeAccountMenu(page)
+}
+
+/** Presses Account if the menu is open, so its panel covers no control the test presses next. */
+export async function closeAccountMenu(page: Page): Promise<void> {
+  const button = accountButton(page)
+  if ((await button.getAttribute('aria-expanded')) === 'true') {
+    await button.click()
+  }
+  await expect(button).toHaveAttribute('aria-expanded', 'false')
+}
+
+/** The Account button renders only from an authenticated session status. */
+export async function expectSignedIn(page: Page): Promise<void> {
+  await expect(accountButton(page)).toBeVisible()
+}
+
+/**
+ * No Account button, and a visible Sign In link except on the sign-in route, where the header shows none.
+ * A page whose session status has not arrived yet also shows no Account button, so a caller first
+ * waits for something only the settled page shows (the action it took, or the routed heading).
+ */
+export async function expectSignedOut(page: Page): Promise<void> {
+  await expect(page.getByRole('button', { name: 'Account', exact: true })).toHaveCount(0)
+  // Sign-out from a page that needs a session moves to the sign-in route a moment later.
+  await expect(async () => {
+    if (new URL(page.url()).pathname !== '/users/log-in') {
+      await expect(page.locator('header.site-header').getByRole('link', { name: 'Sign In', exact: true })).toBeVisible({
+        timeout: 1_000,
+      })
+    }
+  }).toPass({ timeout: 10_000 })
+}
+
+/** Opens the account menu and presses Sign Out. */
+export async function signOut(page: Page): Promise<void> {
+  const menu = await openAccountMenu(page)
+  await menu.getByRole('button', { name: 'Sign Out' }).click()
 }
 
 const lockPollMs = 100

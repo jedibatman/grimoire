@@ -44,7 +44,7 @@ const copy = computed<Copy>(() => {
     case 'catalog-format-not-found':
       return {
         heading: 'Format Not Found',
-        body: 'Rules support has no format with this name. The link may be wrong or out of date.',
+        body: 'Engine coverage has no format with this name. The link may be wrong or out of date.',
         retryLabel: null,
         link: { to: overviewTo, label: 'All Formats' },
       }
@@ -59,8 +59,8 @@ const copy = computed<Copy>(() => {
       }
     default:
       return {
-        heading: 'Rules Support Request Failed',
-        body: 'Rules support could not be loaded. This is usually temporary.',
+        heading: 'Engine Coverage Request Failed',
+        body: 'Engine coverage could not be loaded. This is usually temporary.',
         retryLabel: 'Retry',
         link: null,
       }
