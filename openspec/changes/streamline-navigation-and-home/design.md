@@ -884,4 +884,4 @@ Run on 12/6/2026 at the head of the build branch, with `main` unchanged since th
 | `pnpm run frontend:check` | Passed |
 | `pnpm check:naming` | No hits |
 | `pnpm check:write-set` | 75 changed paths inside the declared set |
-| The gate again, after the owner's answers to the build decisions were applied | To be re-run; result pending |
+| Re-run after the owner's answers (12/6/2026) | Frontend and stack lanes passed; browser suite 965 passed, 13 skipped, 0 failed. The dotnet lane had one failure in 7,204 tests: `JobRecoveryPostgreSqlTests.Case19AttemptOnAnotherCheckedInInstanceIsNotRescued` timed out waiting for a worker to check in while another job loaded the machine. Its class passed 19 of 19 when re-run alone, and the change touches no backend code. |
