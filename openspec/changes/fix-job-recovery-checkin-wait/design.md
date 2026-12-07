@@ -38,12 +38,14 @@ The Repository Owner approved the plan with the recommended answers: at most fiv
 
 | Run | Result |
 | --- | --- |
-| Regression test alone on `main`'s test code (12/7/2026) | Failed: `System.TimeoutException : worker-a did not check in.` after 1m 31s |
+| First regression test (`0b58c226`) with `main`'s wait (12/7/2026) | Failed: `System.TimeoutException : worker-a did not check in.` after 1m 31s |
 | `JobRecoveryPostgreSqlTests` class with the first fix, load about 3 (12/7/2026) | 20 of 20 passed in 58s |
 | Class with the revised fix, load about 3 (12/7/2026) | 20 of 20 passed; one nudge, in the regression test, none in Case 19 |
-| Regression test with nudging disabled in the revised wait (12/7/2026) | Failed: `worker-a did not check in after 0 nudge(s) of the clock.` after 1m 31s |
+| Regression test at `12b4f0c1` with nudging disabled (12/7/2026) | Failed: `worker-a did not check in after 0 nudge(s) of the clock.` after 1m 31s |
 | Three rounds of the class under 42 busy loops on 14 cores, at `12b4f0c1` (same wait as the final code), 12/7/2026 | Load 45 to 225 (one-minute average). All three passed 20 of 20. Nudges: 1, 2, and 1 in total per round, each a single nudge in one wait |
 | Class at `335b0b9f` (round-2 test fix), load 64 to 180 falling (12/7/2026) | 20 of 20 passed; one nudge |
+| Final regression test at `d2b28f38` with nudging disabled (12/7/2026) | Failed: `worker-a did not check in after 0 nudge(s) of the clock.` after 1m 31s |
+| `pnpm validate` at `d2b28f38`, load 12 to 39 at the start (12/7/2026) | Passed in 10m10s, every lane: backend 1,710, 5,050, and 445 passed, 0 failed; browser 965 passed, 13 skipped, 0 failed. `pnpm check:naming` no hits; `pnpm check:write-set` inside the declared set |
 
 ## Review Record
 
@@ -52,3 +54,4 @@ The Repository Owner approved the plan with the recommended answers: at most fiv
 | Plan 1 (12/7/2026) | Independent general-purpose subagent | 2: a floor that follows the moving clock can livelock under slow check-ins; review tier T0 should be T1. Minor: the window and parked sleeps were described too narrowly; lock detection too broad and unproven; untestable second scenario; tidies; owner approval before the claim | Decision 1 rewritten (fixed floor, at most five nudges, nudge logging); tier T1; Context widened; test uses `pg_blocking_pids` and checks the pre-jump check-in; scenario dropped; class summary, duplicate summary and test reference fixed; task 1.3 gains the owner's approval; task 3.1 gains load rounds |
 | Plan 2 (12/7/2026) | Same reviewer | 1: requiring the landed check-in to equal the pre-jump time fails when a check-in is in flight as the lock is taken. Minor: the wait cannot wake the 15 second failure back-off; the liveness formula was misquoted; a long comment line | The test reads the row's time with the lock and requires it to change to a time no later than the jump; the parked-sleep claims narrowed to five seconds; formula corrected; comment rewrapped |
 | Plan 3 (12/7/2026) | Same reviewer | None. Minor: the future-Quartz risk overclaimed that the test passes; a sentence in Context was out of order | Both reworded. No further material findings |
+| Implementation (12/7/2026) | Fresh general-purpose subagent, tier T1 | None. Minor: stale status line in tasks; failing runs did not name the test commit, and the final test had no recorded failing run | Status line updated; commits named in the Evidence; the final test run with nudging disabled and recorded. No further material findings |

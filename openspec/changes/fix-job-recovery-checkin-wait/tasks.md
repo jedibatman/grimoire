@@ -1,4 +1,4 @@
-Status: drafted 12/7/2026; the fix and its regression test are built on `change/fix-job-recovery-checkin-wait/a` to prove the diagnosis. Plan review closed after three rounds; load rounds passed. Approved by the Repository Owner 12/7/2026. Next: the claim.
+Status: drafted 12/7/2026; the fix and its regression test are built on `change/fix-job-recovery-checkin-wait/a` to prove the diagnosis. Plan review closed after three rounds; load rounds passed. Approved by the Repository Owner 12/7/2026; claimed; `pnpm validate` passed and implementation review closed 12/7/2026. Next: merge into `main` and archive.
 
 Rules:
 - One contributor builds the change on `change/fix-job-recovery-checkin-wait/a`, cut from `main` at `fd1f6cfb` before the claim; after the claim it merges `main`, and its `write-set.json` matches `main`'s.
@@ -19,6 +19,6 @@ Rules:
 ## 3. Evidence And Review
 
 - [x] 3.1 Three rounds of the class under heavy CPU load (busy loops well past the core count), counting nudges from the test output; every round passes, and Case 19 needs at most a few nudges per wait. Record them in the design
-- [ ] 3.2 `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass on the branch; record them in the design
-- [ ] 3.3 Independent implementation review until no material findings remain, recorded in the design
+- [x] 3.2 `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass on the branch; record them in the design
+- [x] 3.3 Independent implementation review until no material findings remain, recorded in the design
 - [ ] 3.4 After the merge into `main`, archive with spec sync on `main`
