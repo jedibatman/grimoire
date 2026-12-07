@@ -885,3 +885,7 @@ Run on 12/6/2026 at the head of the build branch, with `main` unchanged since th
 | `pnpm check:naming` | No hits |
 | `pnpm check:write-set` | 75 changed paths inside the declared set |
 | Re-run after the owner's answers (12/6/2026) | Frontend and stack lanes passed; browser suite 965 passed, 13 skipped, 0 failed. The dotnet lane had one failure in 7,204 tests: `JobRecoveryPostgreSqlTests.Case19AttemptOnAnotherCheckedInInstanceIsNotRescued` timed out waiting for a worker to check in while another job loaded the machine. Its class passed 19 of 19 when re-run alone, and the change touches no backend code. |
+
+### After The Push (12/7/2026)
+
+The first CI run on `main` failed one browser check: at 320 pixels on the Linux runner, the bold "Collection" label broke onto a second line when it was current, so the current link grew taller than the others. The macOS run had passed, because the system interface font there is narrower. The bar's current link now keeps its regular weight; the accent line and the stronger text colour still mark it. The spec asks for a visible mark that is not colour alone, which the line gives, so no spec text changes.
