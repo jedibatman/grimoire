@@ -13,8 +13,8 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 /// <summary>
 /// In-process failure injection, stops and recovery: cases 3, 4, 12, 13, 14,
 /// 16, 19, and 20, plus the reconciler's errored-trigger, paging, lapsed check-in, and
-/// unregistered recovering-fire rules. "Either recovery path" is proven path by path: Quartz
-/// recovery (a recovering fire applies the single recovery rule) and the reconciler's
+/// unregistered recovering-fire rules, and the check-in wait case 19 relies on. "Either
+/// recovery path" is proven path by path: Quartz recovery (a recovering fire applies the single recovery rule) and the reconciler's
 /// stuck-attempt rescue after its five-minute grace period.
 /// </summary>
 [Collection(OperationsPostgreSqlTestGroup.Name)]
@@ -392,10 +392,11 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
     }
 
     /// <summary>
-    /// The check-in wait the case above uses holds when the clock moves on while a check-in is
-    /// still being written. Quartz reads the clock before it writes, so that check-in lands
-    /// stale, and its next wait is a short pause on the fake clock, which nothing else advances.
-    /// The row lock holds a check-in at exactly that point.
+    /// The check-in wait that <see cref="Case19AttemptOnAnotherCheckedInInstanceIsNotRescued"/>
+    /// uses holds when the clock moves on while a check-in is still being written. Quartz reads
+    /// the clock before it writes, so that check-in lands stale, and the loop's next sleep is a
+    /// short pause on the fake clock, which nothing else advances. A row lock holds a check-in at
+    /// exactly that point.
     /// </summary>
     [Fact]
     public async Task CheckinWaitHoldsWhenTheClockMovesDuringACheckin()
@@ -406,32 +407,41 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
         await harness.StartWorkerAsync("worker-a", cancellationToken);
         await WaitForFreshCheckinAsync(harness, "worker-a", cancellationToken);
 
+        DateTimeOffset beforeJump;
         await using (var holder = new NpgsqlConnection(fixture.AdminConnectionString))
         {
             await holder.OpenAsync(cancellationToken);
             await using var hold = await holder.BeginTransactionAsync(cancellationToken);
+            int holderPid;
             await using (var lockRow = new NpgsqlCommand(
-                "SELECT 1 FROM grimoire_operations.qrtz_scheduler_state WHERE instance_name = 'worker-a' FOR UPDATE",
+                "SELECT pg_backend_pid() FROM grimoire_operations.qrtz_scheduler_state WHERE instance_name = 'worker-a' FOR UPDATE",
                 holder,
                 hold))
             {
-                await lockRow.ExecuteNonQueryAsync(cancellationToken);
+                holderPid = (int)(await lockRow.ExecuteScalarAsync(cancellationToken))!;
             }
 
+            // The loop wakes, reads this time, and blocks on its write behind the lock.
             clock.Advance(TimeSpan.FromSeconds(1));
+            beforeJump = clock.GetUtcNow();
             await OperationsHarness.WaitWithoutAdvancingAsync(
                 async () => await OperationsTestDatabase.ScalarAsync<long>(
                     fixture,
                     """
                     SELECT count(*) FROM pg_stat_activity
-                    WHERE wait_event_type = 'Lock' AND query ILIKE '%qrtz_scheduler_state%' AND query ILIKE 'UPDATE%'
+                    WHERE datname = current_database() AND @holder = ANY(pg_blocking_pids(pid))
                     """,
-                    cancellationToken) > 0,
+                    cancellationToken,
+                    ("holder", holderPid)) > 0,
                 cancellationToken);
             clock.Advance(TimeSpan.FromMinutes(1));
             await hold.RollbackAsync(cancellationToken);
         }
 
+        // The blocked check-in lands with the time it read before the jump: the race's window.
+        await OperationsHarness.WaitWithoutAdvancingAsync(
+            async () => await LastCheckinAsync(harness, "worker-a", cancellationToken) == beforeJump.UtcTicks,
+            cancellationToken);
         await WaitForFreshCheckinAsync(harness, "worker-a", cancellationToken);
     }
 
@@ -714,7 +724,6 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
         Assert.Contains($"outcome={source}", recorded.SearchableText, StringComparison.Ordinal);
     }
 
-    /// <summary>Stored job and recovery triggers that can still fire: <c>WAITING</c>, <c>ACQUIRED</c>, or <c>BLOCKED</c>.</summary>
     /// <summary>
     /// Counts triggers that can still fire the job: its attempt triggers and any recovery
     /// trigger. Scoped to the job so a recurring schedule that fires while the fake clock
@@ -740,41 +749,60 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
             ("entry", fireInstanceId));
 
     /// <summary>
-    /// Waits, on real time, until the instance has checked in within a second of the fake clock.
-    /// A check-in written while the clock moved on lands stale and leaves Quartz waiting on the
-    /// fake clock, so a check-in still stale after half a second of real time gets the clock
-    /// moved one check-in interval to wake it.
+    /// Waits, on real time, until the instance has checked in no earlier than one second before
+    /// the fake clock's time when the wait began.
     /// </summary>
+    /// <remarks>
+    /// A check-in stores the time it read before its write, and Quartz sleeps on the fake clock.
+    /// When the clock moves on between that read and the loop's next sleep, the check-in lands
+    /// stale and the loop parks on a fake-clock sleep (its short pause, a full interval, or a
+    /// retry back-off) that nothing else advances. So while the check-in stays stale for half a
+    /// second of real time, the wait moves the clock one check-in interval (the harness's
+    /// one-second <c>CheckinInterval</c>), at most <see cref="MaxCheckinNudges"/> times. Any
+    /// check-in after a nudge reads a time at or past the start, however slowly it is written,
+    /// and the nudges keep the fake clock within six seconds of it, inside the reconciler's
+    /// liveness bound of the interval plus seven and a half seconds.
+    /// </remarks>
     private static async Task WaitForFreshCheckinAsync(OperationsHarness harness, string instanceId, CancellationToken cancellationToken)
     {
+        var clock = harness.Clock!;
+        var floor = clock.GetUtcNow().UtcTicks - TimeSpan.TicksPerSecond;
         var started = DateTimeOffset.UtcNow;
         var staleSince = started;
+        var nudges = 0;
         while (true)
         {
-            var last = await OperationsTestDatabase.ScalarAsync<long>(
-                harness.Fixture,
-                "SELECT coalesce(max(last_checkin_time), 0) FROM grimoire_operations.qrtz_scheduler_state WHERE instance_name = @instance",
-                cancellationToken,
-                ("instance", instanceId));
-            if (last >= harness.Time.GetUtcNow().UtcTicks - TimeSpan.TicksPerSecond)
+            if (await LastCheckinAsync(harness, instanceId, cancellationToken) >= floor)
             {
                 return;
             }
 
             if (DateTimeOffset.UtcNow - started > OperationsHarness.RealTimeLimit)
             {
-                throw new TimeoutException($"{instanceId} did not check in.");
+                throw new TimeoutException($"{instanceId} did not check in after {nudges} nudge(s) of the clock.");
             }
 
-            if (DateTimeOffset.UtcNow - staleSince > TimeSpan.FromMilliseconds(500))
+            if (nudges < MaxCheckinNudges && DateTimeOffset.UtcNow - staleSince > TimeSpan.FromMilliseconds(500))
             {
-                harness.Clock!.Advance(TimeSpan.FromSeconds(1));
+                clock.Advance(TimeSpan.FromSeconds(1));
+                nudges++;
                 staleSince = DateTimeOffset.UtcNow;
+                harness.Output.WriteLine($"{instanceId} check-in stale: clock nudged ({nudges})");
             }
 
             await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken);
         }
     }
+
+    /// <summary>The most a check-in wait moves the fake clock, in one-second check-in intervals.</summary>
+    private const int MaxCheckinNudges = 5;
+
+    private static Task<long> LastCheckinAsync(OperationsHarness harness, string instanceId, CancellationToken cancellationToken) =>
+        OperationsTestDatabase.ScalarAsync<long>(
+            harness.Fixture,
+            "SELECT coalesce(max(last_checkin_time), 0) FROM grimoire_operations.qrtz_scheduler_state WHERE instance_name = @instance",
+            cancellationToken,
+            ("instance", instanceId));
 
     private Task DeleteAttemptTriggersAsync(long jobId, CancellationToken cancellationToken) =>
         OperationsTestDatabase.ExecuteAsync(
