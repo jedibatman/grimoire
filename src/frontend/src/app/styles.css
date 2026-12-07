@@ -763,11 +763,13 @@ h3 {
     outline-offset: calc(var(--focus-width) * -1);
   }
 
-  /* Weight and the line carry the state with the colour, not the colour alone. */
+  /*
+   * The line carries the state with the colour, not the colour alone. The weight stays as it is,
+   * so a current label is no wider than it was and does not break onto a second line.
+   */
   .primary-nav a[aria-current] {
     border-bottom: 0;
     color: var(--text-strong);
-    font-weight: var(--weight-strong);
   }
 
   /*
