@@ -9,7 +9,7 @@ Rules:
 
 - [x] 1.1 Run `pnpm exec openspec validate fix-job-recovery-checkin-wait --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
 - [x] 1.2 Independent plan review until no material feedback remains, recorded in the design (three rounds, closed 12/7/2026)
-- [ ] 1.3 After the owner approves the plan, land it on `main`, set `write-set.json` to `building`, claim it with `pnpm change:claim fix-job-recovery-checkin-wait`, and merge `main` into the branch
+- [x] 1.3 After the owner approves the plan, land it on `main`, set `write-set.json` to `building`, claim it with `pnpm change:claim fix-job-recovery-checkin-wait`, and merge `main` into the branch. Approved 12/7/2026; landed as `f0510edd`, claimed as `c2ef1f38`, merged into the branch
 
 ## 2. Fix (review tier T1)
 
