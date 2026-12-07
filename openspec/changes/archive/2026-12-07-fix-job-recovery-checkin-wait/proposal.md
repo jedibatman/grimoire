@@ -8,7 +8,7 @@
 
 A new test reproduces it every time by holding the check-in row locked across the jump: before the fix it fails with the same message after 90 seconds.
 
-**Status: drafted 12/7/2026; plan review closed after three rounds (design, Review Record). The fix and its regression test are built on `change/fix-job-recovery-checkin-wait/a`. Approved by the Repository Owner 12/7/2026 (five nudges, keep the regression test, `modern-dotnet-platform`).**
+**Status: drafted 12/7/2026; plan review closed after three rounds (design, Review Record). The fix and its regression test are built on `change/fix-job-recovery-checkin-wait/a`. Approved by the Repository Owner 12/7/2026 (five nudges, keep the regression test, `modern-dotnet-platform`); built, validated, and reviewed; merged into `main` and archived with spec sync 12/7/2026.**
 
 ## What Changes
 
