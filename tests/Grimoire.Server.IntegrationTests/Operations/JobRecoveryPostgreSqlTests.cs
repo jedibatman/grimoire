@@ -14,8 +14,9 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 /// In-process failure injection, stops and recovery: cases 3, 4, 12, 13, 14,
 /// 16, 19, and 20, plus the reconciler's errored-trigger, paging, lapsed check-in, and
 /// unregistered recovering-fire rules, and the check-in wait case 19 relies on. "Either
-/// recovery path" is proven path by path: Quartz recovery (a recovering fire applies the single recovery rule) and the reconciler's
-/// stuck-attempt rescue after its five-minute grace period.
+/// recovery path" is proven path by path: Quartz recovery (a recovering fire applies the
+/// single recovery rule) and the reconciler's stuck-attempt rescue after its five-minute
+/// grace period.
 /// </summary>
 [Collection(OperationsPostgreSqlTestGroup.Name)]
 public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestOutputHelper output)
@@ -408,20 +409,28 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
         await WaitForFreshCheckinAsync(harness, "worker-a", cancellationToken);
 
         DateTimeOffset beforeJump;
+        long beforeLock;
         await using (var holder = new NpgsqlConnection(fixture.AdminConnectionString))
         {
             await holder.OpenAsync(cancellationToken);
             await using var hold = await holder.BeginTransactionAsync(cancellationToken);
             int holderPid;
             await using (var lockRow = new NpgsqlCommand(
-                "SELECT pg_backend_pid() FROM grimoire_operations.qrtz_scheduler_state WHERE instance_name = 'worker-a' FOR UPDATE",
+                """
+                SELECT pg_backend_pid(), last_checkin_time FROM grimoire_operations.qrtz_scheduler_state
+                WHERE instance_name = 'worker-a' FOR UPDATE
+                """,
                 holder,
                 hold))
+            await using (var reader = await lockRow.ExecuteReaderAsync(cancellationToken))
             {
-                holderPid = (int)(await lockRow.ExecuteScalarAsync(cancellationToken))!;
+                Assert.True(await reader.ReadAsync(cancellationToken));
+                holderPid = reader.GetInt32(0);
+                beforeLock = reader.GetInt64(1);
             }
 
-            // The loop wakes, reads this time, and blocks on its write behind the lock.
+            // The loop wakes, reads the clock, and blocks on its write behind the lock. A check-in
+            // already in flight when the lock was taken blocks the same way, with an earlier time.
             clock.Advance(TimeSpan.FromSeconds(1));
             beforeJump = clock.GetUtcNow();
             await OperationsHarness.WaitWithoutAdvancingAsync(
@@ -438,10 +447,13 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
             await hold.RollbackAsync(cancellationToken);
         }
 
-        // The blocked check-in lands with the time it read before the jump: the race's window.
+        // Only the blocked check-in writes the row next, and it lands stale against the jump:
+        // the race's window.
+        long landed = beforeLock;
         await OperationsHarness.WaitWithoutAdvancingAsync(
-            async () => await LastCheckinAsync(harness, "worker-a", cancellationToken) == beforeJump.UtcTicks,
+            async () => (landed = await LastCheckinAsync(harness, "worker-a", cancellationToken)) != beforeLock,
             cancellationToken);
+        Assert.True(landed <= beforeJump.UtcTicks, "The blocked check-in read the clock after the jump.");
         await WaitForFreshCheckinAsync(harness, "worker-a", cancellationToken);
     }
 
@@ -755,8 +767,9 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
     /// <remarks>
     /// A check-in stores the time it read before its write, and Quartz sleeps on the fake clock.
     /// When the clock moves on between that read and the loop's next sleep, the check-in lands
-    /// stale and the loop parks on a fake-clock sleep (its short pause, a full interval, or a
-    /// retry back-off) that nothing else advances. So while the check-in stays stale for half a
+    /// stale and the loop parks on a fake-clock sleep (its short pause, or an interval timer due
+    /// a minute late) that nothing else advances; a longer sleep, such as the back-off after a
+    /// failed check-in, still fails at the ceiling. So while the check-in stays stale for half a
     /// second of real time, the wait moves the clock one check-in interval (the harness's
     /// one-second <c>CheckinInterval</c>), at most <see cref="MaxCheckinNudges"/> times. Any
     /// check-in after a nudge reads a time at or past the start, however slowly it is written,
