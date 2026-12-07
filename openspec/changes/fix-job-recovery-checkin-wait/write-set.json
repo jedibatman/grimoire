@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     "tests/Grimoire.Server.IntegrationTests/Operations/JobRecoveryPostgreSqlTests.cs"
   ],
