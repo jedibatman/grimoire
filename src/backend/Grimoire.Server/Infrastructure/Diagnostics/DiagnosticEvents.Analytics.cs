@@ -66,11 +66,11 @@ internal static partial class DiagnosticEvents
         ["absent", "incompatible", "collection-unavailable", "capture-failed", "read"];
     private static readonly string[] AnalyticsEventNames =
     [
-        "collection_add_context_selected", "pack_set_selected", "collection_card_created", "repeat_maintenance_saved",
-        "value_surface_engaged"
+        "collection_add_context_selected", "pack_set_selected", "collection_card_created", "collection_add_undone",
+        "repeat_maintenance_saved", "value_surface_engaged"
     ];
     private static readonly string[] AnalyticsEventSurfaces =
-        ["collection_index", "catalog_index", "card_form", "catalog_show", "card_show"];
+        ["collection_index", "catalog_index", "card_form", "catalog_show", "card_show", "quick_add"];
     private static readonly string[] AnalyticsDeviceClasses = ["mobile", "tablet", "desktop", "unknown"];
     private static readonly string[] AnalyticsAcquisitionContexts = ["single_card", "pack", "manual"];
     private static readonly string[] AnalyticsValueIntents = ["collection_overview", "highest_value_sort", "card_detail"];

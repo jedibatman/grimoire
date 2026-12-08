@@ -55,6 +55,10 @@ public sealed class AnalyticsProductEventRuleTests
     [InlineData("pack_set_selected", "collection_index")]
     [InlineData("collection_card_created", "card_show")]
     [InlineData("collection_card_created", "Card_Form")]
+    [InlineData("collection_card_created", "Quick_Add")]
+    [InlineData("collection_add_undone", "card_form")]
+    [InlineData("collection_add_undone", "collection_index")]
+    [InlineData("collection_add_undone", null)]
     [InlineData("repeat_maintenance_saved", "catalog_show")]
     [InlineData("value_surface_engaged", "catalog_index")]
     [InlineData("value_surface_engaged", "dashboard")]
@@ -127,6 +131,8 @@ public sealed class AnalyticsProductEventRuleTests
     [InlineData("collection_card_created", "card_form", "saveMode", "\"later\"")]
     [InlineData("collection_card_created", "card_form", "saveMode", "\"SAVE\"")]
     [InlineData("collection_card_created", "card_form", "saveMode", "1")]
+    [InlineData("collection_card_created", "quick_add", "saveMode", "\"ADD_ONE\"")]
+    [InlineData("collection_card_created", "quick_add", "saveMode", "\"add one\"")]
     [InlineData("repeat_maintenance_saved", "card_form", "cardId", "\"card-1\"")]
     [InlineData("repeat_maintenance_saved", "card_form", "catalogPrintId", "12")]
     [InlineData("repeat_maintenance_saved", "card_form", "quantity", "0")]
@@ -242,6 +248,60 @@ public sealed class AnalyticsProductEventRuleTests
 
         Assert.True(normalized.Metadata.TryGetValue("catalog_print_id", out var print));
         Assert.Null(print);
+    }
+
+    [Theory]
+    [InlineData("card_form")]
+    [InlineData("catalog_show")]
+    [InlineData("quick_add")]
+    public void StoresTheAddOneSaveModeOnEveryCreationSurface(string surface)
+    {
+        var normalized = AssertAccepted(Body(
+            "collection_card_created",
+            surface,
+            metadata: $$"""{"cardId":"{{CardId}}","catalogPrintId":"{{PrintId}}","quantity":2,"saveMode":"add_one"}"""));
+
+        Assert.Equal(surface, normalized.Surface);
+        Assert.Equal(
+            new Dictionary<string, object?> { ["card_id"] = CardId, ["catalog_print_id"] = PrintId, ["quantity"] = 2L, ["save_mode"] = "add_one" },
+            normalized.Metadata);
+    }
+
+    [Fact]
+    public void RecordsAQuickAddAndItsUndo()
+    {
+        var created = AssertAccepted(Body(
+            "collection_card_created",
+            "quick_add",
+            metadata: $$"""{"cardId":"{{CardId}}","catalogPrintId":"{{PrintId}}","quantity":2,"saveMode":"add_one"}"""));
+        Assert.Equal(("collection_card_created", "quick_add", (string?)null), (created.EventName, created.Surface, created.AcquisitionContext));
+        Assert.Equal(2L, created.Metadata["quantity"]);
+        Assert.Equal("add_one", created.Metadata["save_mode"]);
+
+        var undone = AssertAccepted(Body("collection_add_undone", "quick_add"));
+        Assert.Equal(("collection_add_undone", "quick_add", (string?)null, (string?)null), (undone.EventName, undone.Surface, undone.AcquisitionContext, undone.ValueIntent));
+        Assert.Empty(undone.Metadata);
+    }
+
+    /// <summary>
+    /// An undo stores no metadata whatever the body sends, keeps an optional acquisition
+    /// context, and stores no value intent.
+    /// </summary>
+    [Theory]
+    [InlineData("quick_add", null, null)]
+    [InlineData("catalog_show", "single_card", "single_card")]
+    [InlineData("catalog_show", "bulk", null)]
+    public void StoresAnUndoWithNoMetadata(string surface, string? acquisitionContext, string? storedContext)
+    {
+        var normalized = AssertAccepted(Body(
+            "collection_add_undone",
+            surface,
+            acquisitionContext: acquisitionContext,
+            valueIntent: "card_detail",
+            metadata: $$"""{"cardId":"card-1","catalogPrintId":"{{PrintId}}","quantity":0,"saveMode":"later","setCode":"","sort":"name"}"""));
+
+        Assert.Equal((surface, storedContext, (string?)null), (normalized.Surface, normalized.AcquisitionContext, normalized.ValueIntent));
+        Assert.Empty(normalized.Metadata);
     }
 
     private static AnalyticsProductEventBody Body(

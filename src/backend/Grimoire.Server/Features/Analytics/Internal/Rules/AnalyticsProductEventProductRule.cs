@@ -10,6 +10,7 @@ internal static class AnalyticsProductEventVocabulary
     public const string CollectionAddContextSelected = "collection_add_context_selected";
     public const string PackSetSelected = "pack_set_selected";
     public const string CollectionCardCreated = "collection_card_created";
+    public const string CollectionAddUndone = "collection_add_undone";
     public const string RepeatMaintenanceSaved = "repeat_maintenance_saved";
     public const string ValueSurfaceEngaged = "value_surface_engaged";
 
@@ -18,6 +19,7 @@ internal static class AnalyticsProductEventVocabulary
     public const string CatalogShow = "catalog_show";
     public const string CardForm = "card_form";
     public const string CardShow = "card_show";
+    public const string QuickAdd = "quick_add";
 
     public const string Mobile = "mobile";
     public const string Tablet = "tablet";
@@ -34,6 +36,7 @@ internal static class AnalyticsProductEventVocabulary
 
     public const string Save = "save";
     public const string SaveAndAddAnother = "save_and_add_another";
+    public const string AddOne = "add_one";
     public const string ValueDescending = "value_desc";
 
     /// <summary>Each event name and the surfaces it allows.</summary>
@@ -42,7 +45,8 @@ internal static class AnalyticsProductEventVocabulary
         {
             [CollectionAddContextSelected] = Set(CollectionIndex, CatalogIndex),
             [PackSetSelected] = Set(CatalogIndex),
-            [CollectionCardCreated] = Set(CardForm, CatalogShow),
+            [CollectionCardCreated] = Set(CardForm, CatalogShow, QuickAdd),
+            [CollectionAddUndone] = Set(QuickAdd, CatalogShow),
             [RepeatMaintenanceSaved] = Set(CardForm),
             [ValueSurfaceEngaged] = Set(CollectionIndex, CardShow)
         };
@@ -102,6 +106,7 @@ internal abstract record AnalyticsProductEventResult
 /// own context: <c>from</c> on <c>catalog_index</c>, <c>sort</c> with
 /// <c>highest_value_sort</c>, and <c>cardId</c> with <c>card_detail</c>. Every other
 /// member is dropped. An applicable member with an invalid value refuses the event.</item>
+/// <item><c>collection_add_undone</c> reads no metadata member, so it stores none.</item>
 /// <item>A member the body omits is omitted from the stored metadata, except
 /// <c>save_mode</c>, which defaults to <c>save</c>, and <c>catalog_print_id</c>, which is
 /// stored as JSON null when the body omits <c>catalogPrintId</c> or sends <see langword="null"/>.</item>
@@ -180,6 +185,9 @@ internal sealed class AnalyticsProductEventProductRule : IProductRule
                 metadata.TakeUuid(CardIdMember, "card_id", allowNull: false);
                 metadata.TakeUuid(CatalogPrintIdMember, "catalog_print_id", allowNull: true);
                 metadata.TakeQuantity(QuantityMember, "quantity");
+                break;
+
+            case AnalyticsProductEventVocabulary.CollectionAddUndone:
                 break;
 
             case AnalyticsProductEventVocabulary.ValueSurfaceEngaged:
@@ -335,7 +343,7 @@ internal sealed class AnalyticsProductEventProductRule : IProductRule
             }
         }
 
-        /// <summary><c>save</c> or <c>save_and_add_another</c>; absent or null is <c>save</c>.</summary>
+        /// <summary><c>save</c>, <c>save_and_add_another</c>, or <c>add_one</c>; absent or null is <c>save</c>.</summary>
         public void TakeSaveMode(string member, string key)
         {
             if (!TryGet(member, out var value) || value.ValueKind == JsonValueKind.Null)
@@ -348,7 +356,11 @@ internal sealed class AnalyticsProductEventProductRule : IProductRule
             Store(
                 member,
                 key,
-                mode is AnalyticsProductEventVocabulary.Save or AnalyticsProductEventVocabulary.SaveAndAddAnother ? mode : null);
+                mode is AnalyticsProductEventVocabulary.Save
+                    or AnalyticsProductEventVocabulary.SaveAndAddAnother
+                    or AnalyticsProductEventVocabulary.AddOne
+                    ? mode
+                    : null);
         }
 
         private bool TryGet(string member, out JsonElement value) =>

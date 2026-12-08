@@ -116,6 +116,59 @@ public sealed class ProductEventHttpPostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
+    /// The spec's quick add scenario: an Add One on Quick Add stores its save mode and the
+    /// group's count, and its undo stores no metadata; an Add One on the catalog page and its
+    /// undo keep the page's acquisition context.
+    /// </summary>
+    [Fact]
+    public async Task RecordsAQuickAddAndItsUndo()
+    {
+        await using var host = await AnalyticsRoutesHost.StartAsync(fixture);
+        var (browser, userId) = await host.SignInAsync("events.quickadd@example.test");
+
+        var row = await PostAndReadAsync(host, browser, $$"""
+            {"eventName":"collection_card_created","surface":"quick_add","deviceClass":"desktop",
+             "metadata":{"cardId":"{{CardId}}","catalogPrintId":"{{PrintId}}","quantity":2,"saveMode":"add_one"} }
+            """);
+        Assert.Equal("quick_add", row.GetProperty("surface").GetString());
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("acquisitionContext").ValueKind);
+        AssertMetadata($$"""{"card_id":"{{CardId}}","catalog_print_id":"{{PrintId}}","quantity":2,"save_mode":"add_one"}""", row);
+
+        row = await PostAndReadAsync(host, browser, $$"""
+            {"eventName":"collection_add_undone","surface":"quick_add","deviceClass":"desktop",
+             "metadata":{"cardId":"{{CardId}}","quantity":2,"saveMode":"add_one"} }
+            """);
+        Assert.Equal("collection_add_undone", row.GetProperty("eventName").GetString());
+        Assert.Equal("quick_add", row.GetProperty("surface").GetString());
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("valueIntent").ValueKind);
+        Assert.Equal(userId, row.GetProperty("userId").GetGuid());
+        AssertMetadata("{}", row);
+
+        row = await PostAndReadAsync(host, browser, $$"""
+            {"eventName":"collection_card_created","surface":"catalog_show","acquisitionContext":"single_card",
+             "metadata":{"cardId":"{{CardId}}","catalogPrintId":"{{PrintId}}","quantity":5,"saveMode":"add_one"} }
+            """);
+        Assert.Equal("single_card", row.GetProperty("acquisitionContext").GetString());
+        AssertMetadata($$"""{"card_id":"{{CardId}}","catalog_print_id":"{{PrintId}}","quantity":5,"save_mode":"add_one"}""", row);
+
+        row = await PostAndReadAsync(host, browser, """
+            {"eventName":"collection_add_undone","surface":"catalog_show","acquisitionContext":"single_card"}
+            """);
+        Assert.Equal("catalog_show", row.GetProperty("surface").GetString());
+        Assert.Equal("single_card", row.GetProperty("acquisitionContext").GetString());
+        AssertMetadata("{}", row);
+
+        Assert.Equal(
+            [
+                ("collection_card_created", "quick_add"),
+                ("collection_add_undone", "quick_add"),
+                ("collection_card_created", "catalog_show"),
+                ("collection_add_undone", "catalog_show")
+            ],
+            host.Events(2040).Select(static entry => (entry.Properties["eventName"], entry.Properties["surface"])));
+    }
+
+    /// <summary>
     /// An owner named anywhere in the body is ignored: the event is stored under the caller and
     /// no <c>userId</c> member reaches the stored metadata.
     /// </summary>
@@ -182,6 +235,9 @@ public sealed class ProductEventHttpPostgreSqlTests(PostgreSqlFixture fixture)
         { """{"eventName":"pack_set_selected","surface":"card_show"}""", $"surface={Invalid}" },
         { """{"eventName":"pack_set_selected"}""", $"surface={Blank}" },
         { """{"eventName":"repeat_maintenance_saved","surface":"catalog_show"}""", $"surface={Invalid}" },
+        { """{"eventName":"collection_add_undone","surface":"card_form"}""", $"surface={Invalid}" },
+        { """{"eventName":"collection_add_undone"}""", $"surface={Blank}" },
+        { """{"eventName":"repeat_maintenance_saved","surface":"quick_add"}""", $"surface={Invalid}" },
 
         // Required context and intent.
         { """{"eventName":"collection_add_context_selected","surface":"collection_index"}""", $"acquisitionContext={Blank}" },
@@ -200,6 +256,7 @@ public sealed class ProductEventHttpPostgreSqlTests(PostgreSqlFixture fixture)
         { """{"eventName":"collection_card_created","surface":"card_form","metadata":{"quantity":2147483648}}""", $"quantity={Invalid}" },
         { """{"eventName":"collection_card_created","surface":"card_form","metadata":{"quantity":"4"}}""", $"quantity={Invalid}" },
         { """{"eventName":"collection_card_created","surface":"card_form","metadata":{"saveMode":"later"}}""", $"saveMode={Invalid}" },
+        { """{"eventName":"collection_card_created","surface":"quick_add","metadata":{"saveMode":"Add_One"}}""", $"saveMode={Invalid}" },
         { """{"eventName":"repeat_maintenance_saved","surface":"card_form","metadata":{"cardId":"card-1"}}""", $"cardId={Invalid}" },
         { """{"eventName":"value_surface_engaged","surface":"collection_index","valueIntent":"highest_value_sort","metadata":{"sort":"name"}}""", $"sort={Invalid}" },
         { """{"eventName":"value_surface_engaged","surface":"card_show","valueIntent":"card_detail","metadata":{"cardId":null}}""", $"cardId={Invalid}" },
