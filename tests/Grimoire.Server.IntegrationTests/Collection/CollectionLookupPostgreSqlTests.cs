@@ -460,6 +460,29 @@ public sealed partial class CollectionLookupPostgreSqlTests(PostgreSqlFixture fi
         Assert.Contains($"updated_at = {CollectionSql.UpdatedAtExpression}", CollectionSql.UpdateCopiesSql, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The collection writes only through raw SQL that <see cref="EveryCardsUpdateSetsUpdatedAtThroughTheSharedExpression"/>
+    /// checks: no file under <c>Features/Collection</c> changes copies through EF Core's
+    /// <c>ExecuteUpdate</c> or <c>SaveChanges</c>, which would bypass the shared expression.
+    /// </summary>
+    [Fact]
+    public void TheCollectionNeverWritesCopiesThroughEfCoreChangeTracking()
+    {
+        var collection = Path.Combine(RepositoryRoot(), "src", "backend", "Grimoire.Server", "Features", "Collection");
+        var calls = Directory
+            .EnumerateFiles(collection, "*.cs", SearchOption.AllDirectories)
+            .SelectMany(static file => EfCoreWrite().Matches(File.ReadAllText(file))
+                .Select(match => $"{Path.GetRelativePath(RepositoryRoot(), file)}: {match.Value}"))
+            .ToList();
+
+        Assert.True(Directory.EnumerateFiles(collection, "*.cs", SearchOption.AllDirectories).Any());
+        Assert.Empty(calls);
+    }
+
+    /// <summary>A call of EF Core's set-based update or change-tracking save.</summary>
+    [GeneratedRegex(@"\b(?:ExecuteUpdate|ExecuteUpdateAsync|SaveChanges|SaveChangesAsync)\s*(?:<[^>]*>)?\s*\(", RegexOptions.CultureInvariant)]
+    private static partial Regex EfCoreWrite();
+
     /// <summary>An <c>UPDATE</c> of the cards table, up to the end of its <c>SET</c> list.</summary>
     [GeneratedRegex(@"\bUPDATE\s+(?:ONLY\s+)?(?:""?public""?\s*\.\s*)?""?cards""?\b[\s\S]*?(?=\bWHERE\b|\bRETURNING\b|\bFROM\b|""""""|;)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CardsUpdate();
@@ -585,7 +608,11 @@ public sealed partial class CollectionLookupPostgreSqlTests(PostgreSqlFixture fi
         Assert.Equal(new CollectionUndoOutcome.Undone(1, 1, 2), undone);
         Assert.Equal([kept.Card.Id], (await database.CopiesAsync(Cancellation, owner)).Select(static copy => copy.Id));
         Assert.Equal([theirs.Card.Id], (await database.CopiesAsync(Cancellation, other)).Select(static copy => copy.Id));
-        Assert.Equal(4, Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1740).Properties["requestedCopies"]);
+        var logged = Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1740);
+        Assert.Equal(
+            (4, 1, 1, 2),
+            (logged.Properties["requestedCopies"], logged.Properties["removedCopies"], logged.Properties["changedCopies"],
+                logged.Properties["missingCopies"]));
     }
 
     /// <summary>

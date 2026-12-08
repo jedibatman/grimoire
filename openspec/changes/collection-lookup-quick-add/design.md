@@ -112,7 +112,7 @@ The collection gate runs before any parameter is bound, as it does today, so an 
 
 | Event | Name | Level | Fields |
 | --- | --- | --- | --- |
-| `1740` | `CollectionAddUndone` | Information | `requestedCopies`, `removedCopies`, `changedCopies`, `missingCopies`, `elapsedMs` |
+| `1740` | `CollectionAddUndone` | Information | `requestedCopies` (the distinct identifiers listed, so duplicates count once), `removedCopies`, `changedCopies`, `missingCopies`, `elapsedMs` |
 | `1741` | `CollectionLookupRefused` | Information | `route` (`list`, `owned_counts`, or `undo_add`), `fields` (the failing field keys) |
 
 A deadlock retry and an exhausted retry of the undo log `1713` and `1714` with kind `undo_add`. No event carries a card name, set code, collector number, note, identifier, or submitted value.
@@ -527,3 +527,4 @@ Smaller choices the plan makes, each with its alternative. The owner approved th
 - `pnpm run frontend:check` (71 files, 2146 tests), `dotnet format --verify-no-changes` on the touched folders, `pnpm check:naming`, and `pnpm check:write-set` pass.
 - The observer rule (a delete only when at least one copy is removed) is tested against PostgreSQL, where the real runner decides it, rather than in memory. `InMemoryCollectionServices` does not implement `ICollectionAddUndo`; the in-memory host registers `RecordingCollectionAddUndo`.
 - `CollectionImportEndpoints.PayloadTooLarge` is `internal` beside `WithBodyLimit`, because TestServer does not enforce the request size limit and the undo reads its body through `CollectionImportBodies.ReadAsync`, which answers the `413` itself.
+- T3 review fixes (12/8/2026), after a review with no material findings: `CountEachListedIdentifierOnce` asserts every 1740 count (requested 4, removed 1, changed 1, missing 2) and fails when `changedCopies` and `missingCopies` are swapped; a new guard, `TheCollectionNeverWritesCopiesThroughEfCoreChangeTracking`, fails if any file under `Features/Collection` calls `ExecuteUpdate`, `ExecuteUpdateAsync`, `SaveChanges`, or `SaveChangesAsync`, and failed against a planted `SaveChangesAsync` call (there are none today, so it is not scoped further). Both mutations were reverted. The 1740 row above says `requestedCopies` counts distinct identifiers. `CollectionLookupPostgreSqlTests` and `CollectionLookupTransportTests` then passed 82 of 82 (`--filter-class`, testcontainers PostgreSQL 16), and `pnpm check:naming` and `pnpm check:write-set` pass.
