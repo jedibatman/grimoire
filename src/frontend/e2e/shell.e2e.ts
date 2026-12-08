@@ -182,7 +182,7 @@ test.describe('release shell', { tag: '@not_ready' }, () => {
 
     expect(assetResponses.length).toBeGreaterThan(0)
     for (const asset of assetResponses) {
-      expect(asset.url).toMatch(/\/app-assets\/assets\/[^/]+-[\w-]{8,}\.(js|css|png)$/)
+      expect(asset.url).toMatch(/\/app-assets\/assets\/[^/]+-[\w-]{8,}\.(js|css|png|webmanifest)$/)
       expect(asset.cacheControl, asset.url).toBe(immutable)
     }
 
@@ -209,6 +209,58 @@ test.describe('release shell', { tag: '@not_ready' }, () => {
       expect(missing.status(), path).toBe(404)
       expect(missing.headers()['content-type']).toContain('application/problem+json')
       expect(await missing.text()).not.toContain(shellMarker)
+    }
+  })
+
+  test('the shell links the emblem as its tab icon, touch icon, and manifest icons', async ({ page, request }) => {
+    await page.goto(server('not_ready'))
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+
+    const links = await page.evaluate(() =>
+      [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="apple-touch-icon"], link[rel="manifest"]')].map(
+        (link) => ({ rel: link.rel, sizes: link.getAttribute('sizes'), path: new URL(link.href).pathname }),
+      ),
+    )
+    const linked = (rel: string, sizes: string | null) => {
+      const matches = links.filter((link) => link.rel === rel && link.sizes === sizes)
+      expect(matches, JSON.stringify(links)).toHaveLength(1)
+      return matches[0]?.path ?? ''
+    }
+
+    // A PNG's IHDR chunk holds its width and height as big-endian integers at bytes 16 and 20.
+    async function expectPng(path: string, size: number) {
+      expect(path).toMatch(/^\/app-assets\/assets\/[^/]+-[\w-]{8}\.png$/u)
+      const response = await request.get(new URL(path, server('not_ready')).href)
+      expect(response.status(), path).toBe(200)
+      expect(response.headers()['content-type'], path).toBe('image/png')
+      expect(response.headers()['cache-control'], path).toBe(immutable)
+      const body = await response.body()
+      expect([body.readUInt32BE(16), body.readUInt32BE(20)], path).toEqual([size, size])
+    }
+
+    await expectPng(linked('icon', '32x32'), 32)
+    await expectPng(linked('icon', '192x192'), 192)
+    await expectPng(linked('apple-touch-icon', '180x180'), 180)
+
+    const manifestPath = linked('manifest', null)
+    expect(manifestPath).toMatch(/^\/app-assets\/assets\/grimoire-[\w-]{8}\.webmanifest$/u)
+    const manifest = await request.get(new URL(manifestPath, server('not_ready')).href)
+    expect(manifest.status()).toBe(200)
+    expect(manifest.headers()['content-type']).toBe('application/manifest+json')
+    expect(manifest.headers()['cache-control']).toBe(immutable)
+    const body = (await manifest.json()) as {
+      name?: unknown
+      start_url?: unknown
+      display?: unknown
+      icons?: { src: string; sizes: string; type: string }[]
+    }
+    expect(body).toMatchObject({ name: 'Grimoire', start_url: '/', display: 'browser' })
+    expect(body.icons?.map((icon) => [icon.sizes, icon.type])).toEqual([
+      ['192x192', 'image/png'],
+      ['512x512', 'image/png'],
+    ])
+    for (const icon of body.icons ?? []) {
+      await expectPng(new URL(icon.src, new URL(manifestPath, server('not_ready'))).pathname, Number(icon.sizes.split('x')[0]))
     }
   })
 })

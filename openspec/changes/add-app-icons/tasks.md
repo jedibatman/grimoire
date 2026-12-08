@@ -1,4 +1,4 @@
-Status: drafted 12/8/2026; plan review closed in round 2 with no further material findings (design, Review Record).
+Status: drafted 12/8/2026; plan review closed in round 2 with no further material findings (design, Review Record). Built on `change/add-app-icons/a`, validated, and reviewed at T1 with no material findings.
 
 Rules:
 - One contributor builds the change on `change/add-app-icons/a`, cut from `main` after the claim; it merges `main` often, and its `write-set.json` matches `main`'s.
@@ -10,19 +10,19 @@ Rules:
 
 - [x] 1.1 Run `pnpm exec openspec validate add-app-icons --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
 - [x] 1.2 Independent plan review until no material feedback remains, recorded in the design
-- [ ] 1.3 Land the plan on `main`, set `write-set.json` to `building`, claim it with `pnpm change:claim add-app-icons`, and cut `change/add-app-icons/a`
+- [x] 1.3 Land the plan on `main`, set `write-set.json` to `building`, claim it with `pnpm change:claim add-app-icons`, and cut `change/add-app-icons/a`
 
 ## 2. Icons And Manifest (review tier T1)
 
-- [ ] 2.1 `src/frontend/e2e/shell.e2e.ts`: the release-shell icon test of design Decision 5, which fails on `main`, and `webmanifest` in the cache test's asset pattern
-- [ ] 2.2 `src/frontend/src/assets/brand/`: `grimoire-emblem-32.png`, `grimoire-emblem-180.png`, and `grimoire-emblem-512.png`, made with the commands in Decision 1
-- [ ] 2.3 `src/frontend/index.html`: the 32 and 192 `icon` links and the 180 `apple-touch-icon` link
-- [ ] 2.4 `src/frontend/vite.config.ts`: the `webManifest()` plugin of Decision 2, for build and the development server; the shell test passes
+- [x] 2.1 `src/frontend/e2e/shell.e2e.ts`: the release-shell icon test of design Decision 5, which fails on `main`, and `webmanifest` in the cache test's asset pattern
+- [x] 2.2 `src/frontend/src/assets/brand/`: `grimoire-emblem-32.png`, `grimoire-emblem-180.png`, and `grimoire-emblem-512.png`, made with the commands in Decision 1
+- [x] 2.3 `src/frontend/index.html`: the 32 and 192 `icon` links and the 180 `apple-touch-icon` link
+- [x] 2.4 `src/frontend/vite.config.ts`: the `webManifest()` plugin of Decision 2, for build and the development server; the shell test passes
 
 ## 3. Documentation (review tier T0)
 
-- [ ] 3.1 `docs/architecture.md` SPA Hosting: the shell's icons and manifest, content-hashed under `/app-assets/assets/`, display `browser`, and no `/favicon.ico`
-- [ ] 3.2 `docs/design/design-system.md`: Visual Direction says the emblem is the app icon, with its files and sizes; Known Gaps keeps "no print style" and drops the web manifest
+- [x] 3.1 `docs/architecture.md` SPA Hosting: the shell's icons and manifest, content-hashed under `/app-assets/assets/`, display `browser`, and no `/favicon.ico`
+- [x] 3.2 `docs/design/design-system.md`: Visual Direction says the emblem is the app icon, with its files and sizes; Known Gaps keeps "no print style" and drops the web manifest
 
 ## 4. Acceptance
 
@@ -32,5 +32,5 @@ Rules:
 
 ## 5. Review And Archive
 
-- [ ] 5.1 Independent implementation review at tier T1 until no material findings remain, recorded in the design
+- [x] 5.1 Independent implementation review at tier T1 until no material findings remain, recorded in the design
 - [ ] 5.2 After the merge into `main`, archive with spec sync on `main`

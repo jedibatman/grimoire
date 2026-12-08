@@ -119,7 +119,12 @@ The Repository Owner set the scope in their request: the emblem as the icon ever
 
 ## Evidence
 
-<!-- Filled in as the work lands. -->
+| Run | Result |
+| --- | --- |
+| The new shell test on the unchanged code (12/8/2026) | Failed in both projects: no `icon` link with `sizes="32x32"` (the shell had one 192 `icon` and an unsized `apple-touch-icon`) |
+| The `release shell` group after the change (12/8/2026) | 16 of 16 passed, both projects |
+| Development server (12/8/2026) | `/grimoire.webmanifest` answers `200`, `application/manifest+json`, `no-cache`, with `/src/assets/brand/...` icon URLs; the shell links it and the three icons |
+| `pnpm validate` on the branch at `d71a2471` plus the uncommitted slice, load 6.6 on 14 CPUs (12/8/2026) | Passed in 9m36s, every lane: backend 7,234 run, 7,222 passed, 12 not run (explicit), 0 failed; browser 967 passed, 13 skipped, 0 failed. `pnpm check:naming` no hits |
 
 ## Review Record
 
@@ -127,3 +132,4 @@ The Repository Owner set the scope in their request: the emblem as the icon ever
 | --- | --- | --- | --- |
 | Plan 1 (12/8/2026) | Independent general-purpose subagent | 2: Decision 3 claimed `browser` keeps today's iOS behaviour, but since iOS 26 every Add To Home Screen offers "Open as Web App", on by default, and whether `browser` turns it off is unpublished; the design guide's Known Gaps still says there is no web manifest. Minor (6): the bundler is Rolldown, not Rollup; name the deduplicated 192 file; do not read the manifest back in `generateBundle`; widen the cache test's pattern now; say who supplies the source; Android treats a `browser` manifest as a shortcut, so the proposal overstated the gap. Decision 2 proved feasible with a throwaway build | Decision 3's Display bullet states the iOS 26 and 17.2 facts and task 4.1 records the switch's default and where the icon opens, for the owner; task 3.2 drops the manifest from Known Gaps; Rolldown wording, the 192 name, the read-back note, the pattern change (task 2.1), the source's supplier, and the proposal's Android sentence fixed |
 | Plan 2 (12/8/2026) | Same reviewer | None. Minor (2): the second scenario said the manifest "displays in the browser", which iOS may override; if iOS opens a web app window anyway, the report to the owner should say so plainly | The scenario and requirement say the manifest declares the `browser` display mode; the owner report states the iOS result either way. No further material findings |
+| Implementation (12/8/2026) | Fresh general-purpose subagent, tier T1 | None. It rebuilt the three PNGs from the source with Decision 1's commands and got byte-identical files, and confirmed one shipped 192 file, the hashed manifest in Vite's manifest, and the IHDR offsets. Minor (3): the design guide points at the archived change before it is archived; the icons are not registered as watch files for `vite build --watch`, which the repository does not use; the development middleware answers any method and sub-path, as `themeBoot()` does | None needed: the archive lands with this change (task 5.2), and the other two match the existing plugin and affect no workflow the repository runs. No further material findings |

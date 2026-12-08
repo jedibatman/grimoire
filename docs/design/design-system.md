@@ -21,6 +21,7 @@ This guide is guidance. Where a rule is enforced, the [`frontend-design-system` 
 - **Surfaces.** Panels are flat: a one-pixel border in `--border`, a `--radius-lg` corner, and a surface colour. Shadow is kept for things that float: dialogs and the introduction and sign-in panel (`.content-panel`) take `--elevation-overlay`, and menus take `--elevation-popover`.
 - **Status colour.** Notices, warnings, and problem panels carry a stripe of `--stripe-width` on their leading edge in the accent or a status colour.
 - **Controls.** Controls are the browser's own, restyled: a `--control-border` border, a `--radius-sm` corner, and the sunken surface for entry controls. Checkboxes and radio buttons keep their native shape and are tinted from the palette: `--accent` by default, and `--text-strong` for the radios inside segmented controls.
+- **App icon.** The owner's Grimoire emblem, a gold-trimmed book ringed by five coloured gems, is the app's icon and its brand mark. The sizes live in `src/frontend/src/assets/brand/`: `grimoire-emblem-32.png` (tab), `grimoire-emblem-180.png` (Apple touch icon), `grimoire-emblem.png` (192 pixels: icon, manifest, and the header mark), `grimoire-emblem-320.png` (signed-out home image), and `grimoire-emblem-512.png` (manifest). They are made from the owner's 1024-pixel source, which is kept outside the repository; the archived `add-app-icons` change has the commands.
 - **Motion.** There is one duration (`--duration-fast`) and one easing (`--ease-standard`). The app has six transitions: the skip link sliding in, four result lists fading while they refresh, and an action notice fading in and out. None runs for a reader who asks for reduced motion.
 
 ## Foundations
@@ -389,7 +390,7 @@ Each item is something the app does not do today.
 - Workspace pages use the same 70rem page column (`--content-width`) as every other view.
 - The rule list in the glossary sets its indent from script (`src/frontend/src/features/glossary/RuleTextList.vue`), outside the foundations check.
 - A refreshing list fades to an opacity that no token names.
-- There is no web manifest and no print style.
+- There is no print style.
 
 **Feedback And Safety**
 
