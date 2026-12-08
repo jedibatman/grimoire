@@ -22,8 +22,8 @@ Rules:
 
 ## 3. Documentation (review tier T0)
 
-- [ ] 3.1 `docs/architecture.md`: a short Response Compression note under SPA Hosting naming the five prefixes and saying everything else, auth routes included, is sent plain
-- [ ] 3.2 `docs/design/design-system.md`: the Home note says the collection list is now compressed and only a totals-only endpoint is left
+- [x] 3.1 `docs/architecture.md`: a short Response Compression note under SPA Hosting naming the five prefixes and saying everything else, auth routes included, is sent plain
+- [x] 3.2 `docs/design/design-system.md`: the Home note says the collection list is now compressed and only a totals-only endpoint is left
 
 ## 4. Acceptance
 

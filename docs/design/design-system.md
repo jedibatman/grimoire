@@ -407,7 +407,7 @@ Each item is something the app does not do today.
 - Home's deck rows show no card count.
 - The bottom bar has no icons.
 - Home sends no product event: not `value_surface_engaged` for showing the collection value, and none for the add context of Add Cards.
-- Home reads the whole collection list for three totals, on every visit, and the server does not compress that answer. Response compression, or an endpoint that answers the totals alone, would address it.
+- Home reads the whole collection list, compressed, for three totals on every visit. No endpoint answers the totals alone.
 
 **Copy**
 
