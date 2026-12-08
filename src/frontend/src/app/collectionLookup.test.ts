@@ -5,19 +5,99 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWebHistory, type RouterHistory } from 'vue-router'
 
-import type { CollectionCardSummary, CollectionListMeta } from '@/api'
+import type { Component } from 'vue'
+
+import type { CatalogOracleCardSummary, CollectionCardSummary, CollectionListMeta } from '@/api'
 // The switch is for tests only, so `src/api/index.ts` does not export it.
 import { setProductEventsEnabled } from '@/api/productEvents'
+import { clearNotices, notices } from '@/shared/notices'
 
 import AppShell from './AppShell.vue'
-import { collectionCard, listMeta, listResponse, manualCard, wastesCard } from './collectionFixtures'
+import { card, filterOptions, grouped, individualPrint, print, searchPage, summary } from './catalogFixtures'
+import {
+  boltOracleId,
+  boltPrintId,
+  collectionCard,
+  createResponse,
+  listMeta,
+  listResponse,
+  manualCard,
+  wastesCard,
+} from './collectionFixtures'
+import { extensionLoaders } from './features'
 import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
+import { cardSupport } from './rulesSupportFixtures'
 import { componentStyles } from './styleSources'
 
 const cardsUrl = '/app-api/collection/cards'
 const eventsUrl = '/app-api/analytics/events'
+const ownedCountsUrl = '/app-api/collection/owned-counts'
+const undoUrl = '/app-api/collection/undo-add'
 const userId = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
+
+// Lightning Bolt in the catalog: a Magic 2010 family with a variant, and the featured Alpha print.
+const fireIceOracleId = '9b2d7c41-5e3f-4a8b-b1c6-7d8e9f0a1b2c'
+const m10PrintId = '0c5a3f9e-8a4d-4b1c-9f63-000000000146'
+const m10VariantId = '0c5a3f9e-8a4d-4b1c-9f63-000000001460'
+const leaPrint = print({ available_finishes: ['nonfoil', 'foil'] })
+const m10Print = print({
+  id: m10PrintId,
+  set_code: 'm10',
+  set_name: 'Magic 2010',
+  collector_number: '146',
+  standard_release_root_code: 'm10',
+})
+const m10Variant = print({
+  id: m10VariantId,
+  set_code: 'm10',
+  set_name: 'Magic 2010',
+  collector_number: '146★',
+  standard_release_root_code: 'm10',
+  is_variation: true,
+  variation_of_print_id: m10PrintId,
+})
+const boltPrints = grouped([{ base: m10Print, variations: [m10Variant] }, { base: leaPrint }], [], boltPrintId)
+const printRecords = Object.fromEntries([leaPrint, m10Print, m10Variant].map((record) => [record.id, individualPrint(record)]))
+
+/** Catalog results: Lightning Bolt, Fire // Ice, 17 more with a display print, and one without. */
+function catalogResults(): CatalogOracleCardSummary[] {
+  const others = Array.from({ length: 17 }, (_, index) => {
+    const suffix = String(index + 10).padStart(12, '0')
+    return summary({ id: `a0000000-0000-4000-8000-${suffix}`, name: `Card ${index + 10}`, display_print_id: `b0000000-0000-4000-8000-${suffix}` })
+  })
+  return [
+    summary({ display_print_id: m10PrintId }),
+    summary({ id: fireIceOracleId, name: 'Fire // Ice', display_print_id: '0c5a3f9e-8a4d-4b1c-9f63-00000000f1ce' }),
+    ...others,
+    summary({ id: 'a0000000-0000-4000-8000-0000000000ff', name: 'Printless', display_print_id: null }),
+  ]
+}
+
+/** The owner's copies of each Lightning Bolt print, as the collection holds them. */
+let held: Record<string, number> = {}
+/** The identifiers each owned-counts request named, in order. */
+let ownedRequests: string[][] = []
+/** When set, answers the owned-counts read in place of the collection. */
+let ownedAnswer: (() => Response | Promise<Response>) | null = null
+let creates: unknown[] = []
+/** When set, answers a create in place of the collection. */
+let createAnswer: (() => Response | Promise<Response>) | null = null
+let undos: unknown[] = []
+/** What the next undo does with the copies it names. */
+let undoResult: 'removed' | 'changed' | 'missing' | 'error' = 'removed'
+/** Each added copy's print, so an undo can take it away again. */
+let addedCopies: Record<string, string> = {}
+
+function problemResponse(status: number, type: string, extra: Record<string, unknown> = {}) {
+  return HttpResponse.json(
+    { type, title: 'Problem', status, ...extra },
+    { status, headers: { 'Content-Type': 'application/problem+json' } },
+  )
+}
+
+const collectionUnavailable = () =>
+  problemResponse(503, 'urn:grimoire:problem:collection-unavailable', { collectionState: 'absent' })
 
 /** Each list request's query string, in order. */
 let listRequests: string[] = []
@@ -68,12 +148,68 @@ const server = setupServer(
     events.push((await request.json()) as Record<string, unknown>)
     return new HttpResponse(null, { status: 204 })
   }),
+  http.get(ownedCountsUrl, ({ request }) => {
+    const ids = (new URL(request.url).searchParams.get('oracle_card_ids') ?? '').split(',')
+    ownedRequests.push(ids)
+    if (ownedAnswer) {
+      return ownedAnswer()
+    }
+    const prints = Object.entries(held)
+      .filter(([, copies]) => copies > 0)
+      .sort(([left], [right]) => (left < right ? -1 : 1))
+      .map(([catalogPrintId, copies]) => ({ catalog_print_id: catalogPrintId, copies }))
+    return HttpResponse.json({
+      data: [...new Set(ids.map((id) => id.toLowerCase()))].map((id) =>
+        id === boltOracleId
+          ? { oracle_card_id: id, copies: prints.reduce((sum, entry) => sum + entry.copies, 0), prints }
+          : { oracle_card_id: id, copies: 0, prints: [] },
+      ),
+    })
+  }),
+  http.post(cardsUrl, async ({ request }) => {
+    const body = (await request.json()) as { card: { catalog_print_id: string } }
+    creates.push(body)
+    if (createAnswer) {
+      return createAnswer()
+    }
+    const printId = body.card.catalog_print_id
+    held[printId] = (held[printId] ?? 0) + 1
+    const copyId = `71000000-0000-4000-8000-0000000001${String(creates.length).padStart(2, '0')}`
+    addedCopies[copyId] = printId
+    const group = collectionCard({ catalog_print_id: printId, copy_count: held[printId], quantity: held[printId] })
+    return HttpResponse.json(createResponse(group, [copyId], held[printId]), { status: 201 })
+  }),
+  http.post(undoUrl, async ({ request }) => {
+    const body = (await request.json()) as { copy_ids: string[] }
+    undos.push(body)
+    if (undoResult === 'error') {
+      return problemResponse(409, 'urn:grimoire:problem:collection-conflict')
+    }
+    const removed = undoResult === 'removed' ? body.copy_ids.length : 0
+    if (removed > 0) {
+      for (const copyId of body.copy_ids) {
+        const printId = addedCopies[copyId] as string
+        held[printId] = (held[printId] ?? 1) - 1
+      }
+    }
+    return HttpResponse.json({
+      removed_copies: removed,
+      changed_copies: undoResult === 'changed' ? body.copy_ids.length : 0,
+      missing_copies: undoResult === 'missing' ? body.copy_ids.length : 0,
+    })
+  }),
+  http.get('/app-api/catalog/mtg/cards', () => HttpResponse.json(searchPage(catalogResults()))),
+  http.get('/app-api/catalog/mtg/cards/:id', () => HttpResponse.json({ data: card({ featured_print_id: boltPrintId }) })),
+  http.get('/app-api/catalog/mtg/cards/:id/prints', () => HttpResponse.json({ data: boltPrints })),
+  http.get('/app-api/catalog/mtg/prints/:id', ({ params }) => HttpResponse.json({ data: printRecords[String(params['id'])] })),
+  http.get('/app-api/catalog/mtg/filter-options', () => HttpResponse.json({ data: filterOptions() })),
+  http.get('/app-api/catalog/mtg/cards/:id/rules-support', () => HttpResponse.json({ data: cardSupport() })),
 )
 const histories: RouterHistory[] = []
 
 // Every lazy module these tests render, loaded while Vitest collects this file, outside every test
 // and hook time budget (see loadRouteViews).
-await loadRouteViews(['collection', 'home'])
+await loadRouteViews(['collection', 'home', 'catalog', 'catalog-card', 'catalog-print', 'log-in'])
 await loadShellSlots()
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
@@ -92,10 +228,19 @@ beforeEach(() => {
   listRequests = []
   events = []
   holdUnsearched = null
+  held = { [m10PrintId]: 4, [boltPrintId]: 1 }
+  ownedRequests = []
+  ownedAnswer = null
+  creates = []
+  createAnswer = null
+  undos = []
+  undoResult = 'removed'
+  addedCopies = {}
 })
 afterEach(() => {
   vi.useRealTimers()
   cleanup()
+  clearNotices()
   histories.splice(0).forEach((history) => history.destroy())
   server.resetHandlers()
   setProductEventsEnabled(false)
@@ -422,5 +567,267 @@ describe('collection search marks', () => {
     expect(mark).toMatch(/forced-color-adjust:\s*none;/u)
     expect(mark).toMatch(/background:\s*Mark;/u)
     expect(mark).toMatch(/color:\s*MarkText;/u)
+  })
+})
+
+/** The catalog list's result items, in order, once they render. */
+async function catalogItems(): Promise<HTMLElement[]> {
+  const results = await screen.findByRole('list', { name: '' })
+  return within(results).getAllByRole('listitem')
+}
+
+/** The Prints region of a catalog detail page, once its rows render. */
+async function printsRegion(): Promise<HTMLElement> {
+  const prints = await screen.findByRole('region', { name: 'Prints' })
+  await waitFor(() => expect(prints.querySelectorAll('a.print-row')).toHaveLength(3))
+  return prints
+}
+
+/** The list item holding the print row that links to `printId`. */
+function printItem(prints: HTMLElement, printId: string): HTMLElement {
+  const row = prints.querySelector(`a.print-row[href^="/catalog/mtg/prints/${printId}"]`)
+  return row?.parentElement as HTMLElement
+}
+
+/** The owned count a print row or result shows: its own text, not the button's. */
+function ownedText(item: HTMLElement): string | null {
+  return item.querySelector(':scope > .print-ownership .owned-count, :scope .owned-count')?.textContent?.trim() ?? null
+}
+
+function noticesRegion(): HTMLElement {
+  return screen.getByRole('region', { name: 'Notices' })
+}
+
+function noticeTexts(): string[] {
+  return notices.value.map((notice) => `${notice.tone}: ${notice.text}${notice.action?.kind === 'undo' ? ' [Undo]' : ''}`)
+}
+
+describe('catalog owned counts', () => {
+  it('shows each result’s count from one request for the page, linking a held card to the collection search', async () => {
+    await renderApp('/catalog/mtg/cards?q=bolt')
+    const items = await catalogItems()
+    expect(items).toHaveLength(20)
+
+    const [boltItem, fireIceItem] = items as [HTMLElement, HTMLElement]
+    const owned = await within(boltItem).findByRole('link', { name: 'Owned: 5, Lightning Bolt in your collection' })
+    expect(owned.textContent?.trim()).toBe('Owned: 5')
+    // The router writes a space in a query value as `+`, as the collection search's own address does.
+    expect(owned.getAttribute('href')).toBe('/cards?q=Lightning+Bolt')
+    await waitFor(() => expect(ownedText(fireIceItem)).toBe('Not Owned'))
+    expect(within(fireIceItem).queryByRole('link', { name: /Owned/u })).toBeNull()
+    // A result with no display print shows no count.
+    expect((items.at(-1) as HTMLElement).querySelector('.result-extras')).toBeNull()
+
+    expect(ownedRequests).toEqual([catalogResults().flatMap((result) => (result.display_print_id ? [result.id] : []))])
+  })
+
+  it('opens the collection search for the card from a held count', async () => {
+    const { router } = await renderApp('/catalog/mtg/cards?q=bolt')
+    const [boltItem] = await catalogItems()
+    await fireEvent.click(await within(boltItem as HTMLElement).findByRole('link', { name: /^Owned: 5/u }))
+
+    await waitFor(() => expect(router.currentRoute.value.name).toBe('collection'))
+    expect(router.currentRoute.value.query).toEqual({ q: 'Lightning Bolt' })
+    await waitFor(() => expect(searchField().value).toBe('Lightning Bolt'))
+  })
+
+  it.each([
+    ['the collection-unavailable outcome', collectionUnavailable],
+    ['a server error', () => problemResponse(500, 'about:blank')],
+  ])('shows no count and no Add One after %s', async (_, answer) => {
+    ownedAnswer = answer
+    await renderApp('/catalog/mtg/cards?q=bolt')
+    await catalogItems()
+    await waitFor(() => expect(ownedRequests).toHaveLength(1))
+    await pause(50)
+    expect(document.body.textContent).not.toMatch(/Owned/u)
+    cleanup()
+
+    await renderApp(`/catalog/mtg/cards/${boltOracleId}`)
+    await printsRegion()
+    await waitFor(() => expect(ownedRequests).toHaveLength(2))
+    await pause(50)
+    expect(document.body.textContent).not.toMatch(/Owned/u)
+    expect(screen.queryByRole('button', { name: /^Add One/u })).toBeNull()
+  })
+
+  it('shows nothing while the counts load', async () => {
+    let release = () => {}
+    const loading = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    ownedAnswer = async () => {
+      await loading
+      ownedAnswer = null
+      return HttpResponse.json({ data: [{ oracle_card_id: boltOracleId, copies: 0, prints: [] }] })
+    }
+    await renderApp(`/catalog/mtg/cards/${boltOracleId}`)
+    await printsRegion()
+    await waitFor(() => expect(ownedRequests).toHaveLength(1))
+    expect(document.body.textContent).not.toMatch(/Owned/u)
+    expect(screen.queryByRole('button', { name: /^Add One/u })).toBeNull()
+
+    release()
+    await waitFor(() => expect(screen.getAllByText('Not Owned')).toHaveLength(4))
+  })
+
+  it('shows each print row’s own count outside its link, from one request, and the row still opens its print', async () => {
+    const { router } = await renderApp(`/catalog/mtg/cards/${boltOracleId}`)
+    const prints = await printsRegion()
+
+    await waitFor(() => expect(ownedText(printItem(prints, m10PrintId))).toBe('Owned: 4'))
+    expect(ownedText(printItem(prints, boltPrintId))).toBe('Owned: 1')
+    expect(ownedText(printItem(prints, m10VariantId))).toBe('Not Owned')
+    for (const count of prints.querySelectorAll('.owned-count')) {
+      expect(count.closest('a.print-row')).toBeNull()
+    }
+    expect(within(printItem(prints, m10PrintId)).getByRole('link', { name: 'Owned: 4, Lightning Bolt in your collection' }).getAttribute('href')).toBe(
+      '/cards?q=Lightning+Bolt',
+    )
+    const featured = document.querySelector('.featured-panel') as HTMLElement
+    await waitFor(() => expect(ownedText(featured)).toBe('Owned: 1'))
+    expect(within(featured).getByRole('button', { name: 'Add One LEA #161' })).toBeTruthy()
+    expect(ownedRequests).toEqual([[boltOracleId]])
+
+    await fireEvent.click(prints.querySelector(`a.print-row[href^="/catalog/mtg/prints/${m10PrintId}"]`) as HTMLElement)
+    await waitFor(() => expect(router.currentRoute.value.name).toBe('catalog-print'))
+    expect(router.currentRoute.value.params['id']).toBe(m10PrintId)
+  })
+
+  it('shows a signed-out visitor no count and sends no request', async () => {
+    server.use(http.get('/app-api/account/session', () => HttpResponse.json({ authenticated: false, providers: [] })))
+    const { router, queryClient } = await renderApp('/catalog/mtg/cards?q=bolt')
+    await waitFor(() => expect(router.currentRoute.value.name).toBe('log-in'))
+
+    for (const [load, props] of [
+      [extensionLoaders.catalogResultExtras[0], { oracleCardId: boltOracleId, name: 'Lightning Bolt', displayPrintId: m10PrintId }],
+      [extensionLoaders.catalogPrintExtras[0], { printId: m10PrintId, oracleCardId: boltOracleId, name: 'Lightning Bolt' }],
+    ] as const) {
+      const loaded = await (load as () => Promise<Component | { default: Component }>)()
+      const component = 'default' in loaded ? loaded.default : loaded
+      const { container } = render(component, { props, global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } })
+      await pause(50)
+      expect(container.textContent?.trim()).toBe('')
+    }
+    expect(ownedRequests).toEqual([])
+  })
+})
+
+describe('Add One from catalog detail', () => {
+  /** Presses Add One on the print row for `printId`, once its count shows. */
+  async function addOne(prints: HTMLElement, printId: string, label: string): Promise<void> {
+    const button = await within(printItem(prints, printId)).findByRole('button', { name: `Add One ${label}` })
+    await fireEvent.click(button)
+  }
+
+  async function pressUndo(): Promise<void> {
+    await fireEvent.click(await within(noticesRegion()).findByRole('button', { name: 'Undo' }))
+  }
+
+  it('adds one copy, says how many the owner now has with Undo, and Undo removes exactly that copy', async () => {
+    setProductEventsEnabled(true)
+    await renderApp(`/catalog/mtg/cards/${boltOracleId}?acquisition_context=single_card`)
+    const prints = await printsRegion()
+    await addOne(prints, m10PrintId, 'M10 #146')
+
+    await waitFor(() => expect(noticeTexts()).toEqual(['success: Added 1 Lightning Bolt (M10 #146). You now own 5. [Undo]']))
+    expect(notices.value[0]?.key).toBe('collection-add-one')
+    expect(creates).toEqual([
+      { card: { catalog_print_id: m10PrintId, quantity: 1, finish: 'nonfoil', condition: 'near_mint', notes: null } },
+    ])
+    await waitFor(() => expect(ownedText(printItem(prints, m10PrintId))).toBe('Owned: 5'))
+
+    await pressUndo()
+    await waitFor(() => expect(noticeTexts()).toEqual(['success: Removed the copy of Lightning Bolt (M10 #146).']))
+    expect(undos).toEqual([{ copy_ids: ['71000000-0000-4000-8000-000000000101'] }])
+    await waitFor(() => expect(ownedText(printItem(prints, m10PrintId))).toBe('Owned: 4'))
+
+    // Analytics: "Submit an Add One and its Undo".
+    await waitFor(() => expect(events.map((event) => event['eventName'])).toEqual(['collection_card_created', 'collection_add_undone']))
+    expect(events[0]).toMatchObject({
+      surface: 'catalog_show',
+      acquisitionContext: 'single_card',
+      metadata: { catalogPrintId: m10PrintId, quantity: 5, saveMode: 'add_one' },
+    })
+    expect(events[1]).toMatchObject({ surface: 'catalog_show', acquisitionContext: 'single_card' })
+    expect(events[1]).not.toHaveProperty('metadata')
+  })
+
+  it.each([
+    ['changed', 'failure: The copy of Lightning Bolt (M10 #146) was changed after it was added, so it was kept.'],
+    ['missing', 'success: The copy of Lightning Bolt (M10 #146) is no longer in your collection.'],
+    ['error', 'failure: The copy of Lightning Bolt (M10 #146) could not be removed. Remove it from the collection page.'],
+  ] as const)('reports an Undo that answers %s in place of the notice, without Undo', async (result, text) => {
+    setProductEventsEnabled(true)
+    undoResult = result
+    await renderApp(`/catalog/mtg/cards/${boltOracleId}`)
+    await addOne(await printsRegion(), m10PrintId, 'M10 #146')
+    await waitFor(() => expect(notices.value).toHaveLength(1))
+
+    await pressUndo()
+    await waitFor(() => expect(noticeTexts()).toEqual([text]))
+    await pause(50)
+    expect(events.map((event) => event['eventName'])).toEqual(['collection_card_created'])
+  })
+
+  it('offers Undo for the last Add One only', async () => {
+    await renderApp(`/catalog/mtg/cards/${boltOracleId}`)
+    const prints = await printsRegion()
+    await addOne(prints, m10PrintId, 'M10 #146')
+    await waitFor(() => expect(notices.value).toHaveLength(1))
+    await addOne(prints, boltPrintId, 'LEA #161')
+
+    await waitFor(() => expect(noticeTexts()).toEqual(['success: Added 1 Lightning Bolt (LEA #161). You now own 2. [Undo]']))
+    await pressUndo()
+    await waitFor(() => expect(noticeTexts()).toEqual(['success: Removed the copy of Lightning Bolt (LEA #161).']))
+    expect(undos).toEqual([{ copy_ids: ['71000000-0000-4000-8000-000000000102'] }])
+  })
+
+  it.each([
+    [
+      'a conflict',
+      () => problemResponse(409, 'urn:grimoire:problem:collection-conflict'),
+      'Lightning Bolt (M10 #146) was not added because the collection changed at the same time. Try again.',
+    ],
+    ['an unavailable collection', collectionUnavailable, 'Lightning Bolt (M10 #146) was not added because the collection is unavailable.'],
+    [
+      'any other problem',
+      () => problemResponse(400, 'urn:grimoire:problem:validation', { errors: { finish: ['is invalid'] } }),
+      'Lightning Bolt (M10 #146) was not added. Try again, or use Add this print for the full form.',
+    ],
+  ])('names the print in a failure notice after %s', async (_, answer, text) => {
+    createAnswer = answer
+    await renderApp(`/catalog/mtg/cards/${boltOracleId}`)
+    await addOne(await printsRegion(), m10PrintId, 'M10 #146')
+
+    await waitFor(() => expect(noticeTexts()).toEqual([`failure: ${text}`]))
+  })
+
+  it('marks Add One busy while it saves, keeps its label, and ignores another press', async () => {
+    let release = () => {}
+    const saving = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    createAnswer = async () => {
+      await saving
+      return HttpResponse.json(createResponse(collectionCard({ catalog_print_id: m10PrintId, copy_count: 5 }), ['71000000-0000-4000-8000-0000000001aa'], 5), {
+        status: 201,
+      })
+    }
+    await renderApp(`/catalog/mtg/cards/${boltOracleId}`)
+    const prints = await printsRegion()
+    const button = await within(printItem(prints, m10PrintId)).findByRole('button', { name: 'Add One M10 #146' })
+    expect(button.classList.contains('button-secondary')).toBe(true)
+
+    await fireEvent.click(button)
+    await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'))
+    expect(button.textContent?.trim()).toBe('Add One')
+    await fireEvent.click(button)
+    await pause(50)
+    expect(creates).toHaveLength(1)
+
+    release()
+    await waitFor(() => expect(button.hasAttribute('aria-disabled')).toBe(false))
+    expect(noticeTexts()).toEqual(['success: Added 1 Lightning Bolt (M10 #146). You now own 5. [Undo]'])
   })
 })

@@ -10,6 +10,7 @@ import { announce } from '@/shared/announcer'
 import { holdLinkToken, takeLinkToken } from '@/shared/linkTokenHolder'
 
 import AppShell from './AppShell.vue'
+import { ownedCountsHandler } from './collectionFixtures'
 import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
 import { pressSignOut } from './shellTesting'
@@ -65,6 +66,8 @@ const server = setupServer(
   http.get('/app-api/catalog/mtg/cards', () =>
     HttpResponse.json({ data: [], meta: { page: 1, page_size: 20, total_entries: 0, total_pages: 0, has_more: false, next_page: null, mode: 'browse' } }),
   ),
+  // The collection's extras read the owner's counts on a signed-in catalog page.
+  ownedCountsHandler(),
 )
 
 /** Serves an unsafe endpoint that refuses a token not bound to the current session user. */

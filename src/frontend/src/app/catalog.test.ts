@@ -25,6 +25,7 @@ import {
   searchPage,
   summary,
 } from './catalogFixtures'
+import { ownedCountsHandler } from './collectionFixtures'
 import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
 import { cardSupport } from './rulesSupportFixtures'
@@ -204,6 +205,8 @@ const server = setupServer(
   // Product events are on; answer them like the server does so they never count as unhandled.
   http.post('/app-api/analytics/events', () => new HttpResponse(null, { status: 204 })),
   ...homeReadHandlers(),
+  // The collection's extras read the owner's counts on every signed-in catalog page.
+  ownedCountsHandler(),
 )
 const histories: RouterHistory[] = []
 
@@ -879,8 +882,9 @@ describe('catalog extension slots', () => {
   const boltWithPrint = summary({ display_print_id: 'print-lea' })
 
   it('renders the list and a detail page with no extras and no wrapper when no feature fills a slot', async () => {
+    // The shell fills the slots from the collection's manifest, so this mounts the views without it.
     serveList(() => HttpResponse.json(searchPage([boltWithPrint, fireIce])))
-    await renderApp('/catalog/mtg/cards?q=bolt')
+    await renderWithExtensions('/catalog/mtg/cards?q=bolt', {})
 
     const results = await screen.findByRole('list', { name: '' })
     for (const item of within(results).getAllByRole('listitem')) {
@@ -889,22 +893,45 @@ describe('catalog extension slots', () => {
     cleanup()
 
     serveDetail()
-    await renderApp(`/catalog/mtg/cards/${boltId}`)
+    await renderWithExtensions(`/catalog/mtg/cards/${boltId}`, {})
     const prints = await screen.findByRole('region', { name: 'Prints' })
     await waitFor(() => expect(within(prints).getAllByRole('link')).toHaveLength(3))
     for (const row of within(prints).getAllByRole('link')) {
       const siblings = [...(row.parentElement?.children ?? [])].filter((child) => child !== row)
       expect(siblings.every((child) => child.matches('ul.print-variations')), row.getAttribute('href') ?? '').toBe(true)
     }
-    // The featured panel holds its own pieces and the print action, and nothing else.
+    // The featured panel holds its own pieces and nothing else: no print action is provided either.
     const featured = document.querySelector('.featured-panel') as HTMLElement
-    await waitFor(() => expect(featured.querySelector('.print-action')).not.toBeNull())
-    expect([...featured.children].map((child) => child.className)).toEqual([
-      'eyebrow',
-      'featured-image-button',
-      'featured-facts',
-      'print-action',
-    ])
+    await waitFor(() => expect(featured.querySelector('.featured-facts')).not.toBeNull())
+    expect([...featured.children].map((child) => child.className)).toEqual(['eyebrow', 'featured-image-button', 'featured-facts'])
+  })
+
+  it('shows the collection’s owned counts and Add One through the shell, outside every catalog link', async () => {
+    serveList(() => HttpResponse.json(searchPage([boltWithPrint, fireIce])))
+    await renderApp('/catalog/mtg/cards?q=bolt')
+
+    const results = await screen.findByRole('list', { name: '' })
+    const [boltItem, fireIceItem] = within(results).getAllByRole('listitem') as [HTMLElement, HTMLElement]
+    await waitFor(() => expect(boltItem.querySelector('.result-extras')?.textContent?.trim()).toBe('Not Owned'))
+    expect(boltItem.querySelector('.result-extras')?.closest('a')).toBeNull()
+    expect(fireIceItem.querySelector('.result-extras')).toBeNull()
+    cleanup()
+
+    serveDetail()
+    await renderApp(`/catalog/mtg/cards/${boltId}`)
+    const prints = await screen.findByRole('region', { name: 'Prints' })
+    await waitFor(() => expect(within(prints).getAllByRole('button', { name: /^Add One / })).toHaveLength(3))
+    expect(within(prints).getAllByText('Not Owned')).toHaveLength(3)
+    expect(
+      within(prints)
+        .getAllByRole('button', { name: /^Add One / })
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Add One M10 #146', 'Add One M10 #146★', 'Add One LEA #161'])
+    for (const control of prints.querySelectorAll('.print-ownership')) {
+      expect(control.closest('a')).toBeNull()
+    }
+    const featured = document.querySelector('.featured-panel') as HTMLElement
+    await waitFor(() => expect(within(featured).getByRole('button', { name: 'Add One LEA #161' })).toBeTruthy())
   })
 
   it('renders each result-extras component in order after the stats, only for a result with a display print', async () => {
@@ -1012,8 +1039,10 @@ describe('catalog Oracle detail route', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })).toBeTruthy()
     await waitFor(() => expect(status()).toBe('Showing Lightning Bolt.'))
+    // The second prints read is the collection's print extras, which read the set, number, and
+    // finishes of each print under their own key.
     await waitFor(() =>
-      expect([...detailRequests].sort()).toEqual([`card ${boltId}`, 'print print-lea', `prints ${boltId}`]),
+      expect([...detailRequests].sort()).toEqual([`card ${boltId}`, 'print print-lea', `prints ${boltId}`, `prints ${boltId}`]),
     )
     expect(screen.getByRole('link', { name: 'Back To Search' }).getAttribute('href')).toBe('/catalog/mtg/cards')
     expect(screen.getByRole('heading', { level: 2, name: 'Lightning Bolt' })).toBeTruthy()
