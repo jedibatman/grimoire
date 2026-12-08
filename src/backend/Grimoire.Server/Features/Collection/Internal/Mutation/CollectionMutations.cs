@@ -63,7 +63,18 @@ internal sealed class CollectionMutationService(
             var representative = CollectionResizingProductRule.Lowest(ids);
             var group = await CollectionSql.ReadGroupOfCopyAsync(context, ownerId, representative, ct)
                 ?? throw new InvalidOperationException("A created group was not readable in its own transaction.");
-            return new Attempt.Commit(group, representative, ids.Length, 0);
+            int? printCopies = null;
+            if (draft.CatalogPrintId is { } printId)
+            {
+                var counts = await CollectionSql.ReadOwnedPrintCountsAsync(context, ownerId, [printId], ct);
+                printCopies = (int)counts.Sum(static count => count.Copies);
+            }
+
+            return new Attempt.Commit(group, representative, ids.Length, 0)
+            {
+                AddedCopyIds = [.. ids.OrderBy(CollectionResizingProductRule.IdText, StringComparer.Ordinal)],
+                PrintCopyCount = printCopies,
+            };
         }, cancellationToken);
     }
 
@@ -228,7 +239,11 @@ internal sealed class CollectionMutationService(
         {
             var group = (await summaries.ValueAsync([row], cancellationToken))[0];
             groupSize = group.CopyCount;
-            outcome = new CollectionMutationOutcome.Succeeded(summaries.Summary(group, commit.Id, displayLocale));
+            outcome = new CollectionMutationOutcome.Succeeded(summaries.Summary(group, commit.Id, displayLocale))
+            {
+                AddedCopyIds = commit.AddedCopyIds,
+                PrintCopyCount = commit.PrintCopyCount,
+            };
         }
         else
         {
@@ -285,8 +300,16 @@ internal sealed class CollectionMutationService(
         /// <summary>Roll back and run the whole mutation again.</summary>
         public sealed record Retry(string Reason) : Attempt;
 
-        /// <summary>Commit; <see cref="Group"/> is the resulting group, or null after a delete.</summary>
-        public sealed record Commit(CollectionGroupRow? Group, Guid Id, int Added, int Removed) : Attempt;
+        /// <summary>
+        /// Commit; <see cref="Group"/> is the resulting group, or null after a delete. A create
+        /// also carries the copies it inserted and its print's copy count.
+        /// </summary>
+        public sealed record Commit(CollectionGroupRow? Group, Guid Id, int Added, int Removed) : Attempt
+        {
+            public IReadOnlyList<Guid> AddedCopyIds { get; init; } = [];
+
+            public int? PrintCopyCount { get; init; }
+        }
     }
 
     /// <summary>

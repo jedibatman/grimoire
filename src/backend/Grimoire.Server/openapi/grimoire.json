@@ -3075,7 +3075,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CollectionCardSummary"
+                  "$ref": "#/components/schemas/CollectionBrowserCreateResponse"
                 }
               }
             }
@@ -10628,6 +10628,33 @@
           "not_ready"
         ],
         "type": "string"
+      },
+      "CollectionBrowserCreateResponse": {
+        "required": [
+          "data",
+          "added_copy_ids",
+          "print_copy_count"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CollectionCardSummary"
+          },
+          "added_copy_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "print_copy_count": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
       },
       "CollectionBrowserItemResponse": {
         "required": [

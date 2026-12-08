@@ -35,8 +35,9 @@ public sealed class CollectionTransportOutcomeTests
 
     /// <summary>
     /// A create answers <c>201</c> with the group: the public <c>data</c> envelope and
-    /// <c>Location: /api/v1/cards/{id}</c>, and the browser's bare summary with its own
-    /// <c>Location</c>. An update answers <c>200</c> with no <c>Location</c>.
+    /// <c>Location: /api/v1/cards/{id}</c>, and the browser's <c>data</c> with the added copy
+    /// identifiers and its own <c>Location</c>. An update answers <c>200</c> with no
+    /// <c>Location</c>, and the browser's bare summary.
     /// </summary>
     [Fact]
     public async Task SucceededAnswers201OnCreateAnd200OnUpdate()
@@ -58,7 +59,10 @@ public sealed class CollectionTransportOutcomeTests
         {
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
             Assert.Equal($"{BrowserCards}/{CollectionSamples.CardId:D}", response.Headers.Location?.OriginalString);
-            Assert.Equal(summary, await response.Content.ReadAsStringAsync(Cancellation));
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+            Assert.Equal(["data", "added_copy_ids", "print_copy_count"], body.RootElement.EnumerateObject().Select(static member => member.Name));
+            Assert.Equal(summary, body.RootElement.GetProperty("data").GetRawText());
+            Assert.Equal(2, body.RootElement.GetProperty("added_copy_ids").GetArrayLength());
         }
 
         foreach (var method in new[] { "PATCH", "PUT" })

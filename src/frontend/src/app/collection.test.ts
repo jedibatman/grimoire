@@ -20,6 +20,7 @@ import {
   collectionCard,
   collectionPrint,
   counterspellGroupId,
+  createResponse,
   itemResponse,
   listResponse,
   manualCard,
@@ -115,7 +116,7 @@ const server = setupServer(
     await record(request, cardsUrl)
     const created = collectionCard({ id: '71000000-0000-4000-8000-0000000000ff' })
     groups = [...groups, created]
-    return HttpResponse.json(created, { status: 201 })
+    return HttpResponse.json(createResponse(created), { status: 201 })
   }),
   http.patch(cardUrl, async ({ request, params }) => {
     await record(request, `${cardsUrl}/${String(params['id'])}`)

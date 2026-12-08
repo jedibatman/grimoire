@@ -1,10 +1,15 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Collection.Contracts;
+using Grimoire.Server.Features.Collection.Internal.Mutation;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Internal.Reading;
+using Grimoire.Server.Features.Collection.Internal.Rules;
+using Grimoire.Server.Infrastructure.Diagnostics;
+using Grimoire.Server.IntegrationTests.Catalog;
 using Grimoire.Server.IntegrationTests.Catalog.DeckSupport;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -27,6 +32,7 @@ namespace Grimoire.Server.IntegrationTests.Collection;
 public sealed class CollectionLookupPostgreSqlTests(PostgreSqlFixture fixture)
 {
     private const string Locale = DisplayLocales.EnglishUnitedStates;
+    private const string Transport = DiagnosticEvents.CollectionBrowserTransport;
 
     private static readonly Guid Unknown = Guid.Parse("0f000000-0000-4000-8000-00000000000f");
 
@@ -301,6 +307,98 @@ public sealed class CollectionLookupPostgreSqlTests(PostgreSqlFixture fixture)
 
         Assert.Equal(CollectionState.Absent, Assert.IsType<CollectionOwnedCountsResult.Unavailable>(result).State);
         Assert.Empty(database.Statements);
+    }
+
+    // Added copy identifiers on create.
+
+    /// <summary>
+    /// An owner holding two copies of a print adds three more of it in another condition: the
+    /// create reports the three new identifiers, in ordinal text order, first the one the group
+    /// answers under, and none of the older copies; the print now has five copies.
+    /// </summary>
+    [Fact]
+    public async Task ReportTheCopiesACreateInserted()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var other = await database.AddOwnerAsync(Cancellation);
+        var older = await database.InsertCopiesAsync(owner, 2, Cancellation, printId: P1);
+        await database.InsertCopiesAsync(other, 4, Cancellation, printId: P1);
+
+        var created = Assert.IsType<CollectionMutationOutcome.Succeeded>(await database.Mutations().CreateAsync(
+            owner, CollectionTestDatabase.Json($$"""{"catalog_print_id":"{{P1}}","quantity":3,"finish":"nonfoil","condition":"mint"}"""), Transport, Locale, Cancellation));
+
+        var stored = (await database.CopiesAsync(Cancellation, owner)).Select(static copy => copy.Id).Except(older).ToList();
+        Assert.Equal(3, created.AddedCopyIds.Count);
+        Assert.Equal(stored.Order(Comparer<Guid>.Create(static (x, y) => string.CompareOrdinal(x.ToString(), y.ToString()))), created.AddedCopyIds);
+        Assert.Empty(created.AddedCopyIds.Intersect(older));
+        Assert.Equal(CollectionResizingProductRule.Lowest(stored), created.AddedCopyIds[0]);
+        Assert.Equal(created.Card.Id, created.AddedCopyIds[0]);
+        Assert.Equal((3, 5), (created.Card.CopyCount, created.PrintCopyCount));
+    }
+
+    [Fact]
+    public async Task ReportNoPrintCountForAPrintlessCopy()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        await database.InsertCopiesAsync(owner, 2, Cancellation, game: "other", name: "Manual", setCode: null, collectorNumber: null);
+
+        var created = Assert.IsType<CollectionMutationOutcome.Succeeded>(await database.Mutations().CreateAsync(
+            owner, CollectionTestDatabase.Json("""{"game":"other","name":"Manual","quantity":1,"finish":"nonfoil"}"""), Transport, Locale, Cancellation));
+
+        Assert.Null(created.PrintCopyCount);
+        Assert.Equal(3, created.Card.CopyCount);
+        var added = Assert.Single(created.AddedCopyIds);
+        Assert.Equal(created.Card.Id, added);
+        Assert.Contains(added, (await database.CopiesAsync(Cancellation, owner)).Select(static copy => copy.Id));
+    }
+
+    [Fact]
+    public async Task AnUpdateReportsNoAddedCopiesAndNoPrintCount()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var ids = await database.InsertCopiesAsync(owner, 1, Cancellation, printId: P1);
+
+        var updated = Assert.IsType<CollectionMutationOutcome.Succeeded>(await database.Mutations().UpdateAsync(
+            owner, ids[0], CollectionTestDatabase.Json("""{"quantity":3}"""), Transport, Locale, Cancellation));
+
+        Assert.Empty(updated.AddedCopyIds);
+        Assert.Null(updated.PrintCopyCount);
+    }
+
+    /// <summary>
+    /// Through the whole host: the browser create answers <c>data</c>, the lower-case
+    /// identifiers of the rows it inserted in ordinal order, and a <c>null</c> print count for a
+    /// manual group; the public create of the same card answers only <c>data</c>.
+    /// </summary>
+    [Fact]
+    public async Task TheBrowserCreateAnswersTheRowsItInserted()
+    {
+        using var world = await PostgreSqlCollectionTransportWorld.CreateAsync(fixture, Cancellation);
+        var browser = await world.CreateBrowserAsync(Cancellation);
+        const string body = """{"card":{"game":"other","name":"Answer","quantity":3,"finish":"nonfoil"}}""";
+
+        using var response = await SendBrowserAsync(browser, "POST", BrowserCards, body);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+        var root = document.RootElement;
+        Assert.Equal(["data", "added_copy_ids", "print_copy_count"], root.EnumerateObject().Select(static member => member.Name));
+        var added = root.GetProperty("added_copy_ids").EnumerateArray().Select(static id => id.GetString()!).ToList();
+        Assert.Equal(3, added.Count);
+        Assert.Equal(added.Order(StringComparer.Ordinal), added);
+        Assert.All(added, static id => Assert.Equal(id.ToLowerInvariant(), id));
+        Assert.Equal(added[0], root.GetProperty("data").GetProperty("id").GetString());
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("print_copy_count").ValueKind);
+        Assert.Equal(3, root.GetProperty("data").GetProperty("copy_count").GetInt32());
+        Assert.Equal(3, await world.CopyCountAsync(world.SessionOwner, Cancellation));
+
+        using var publicResponse = await SendPublicAsync(
+            world.Client, "POST", PublicCards, TestBearerHandler.Token(ApiScopes.CardsWrite), body);
+        using var publicDocument = JsonDocument.Parse(await publicResponse.Content.ReadAsStringAsync(Cancellation));
+        Assert.Equal(HttpStatusCode.Created, publicResponse.StatusCode);
+        Assert.Equal(["data"], publicDocument.RootElement.EnumerateObject().Select(static member => member.Name));
     }
 
     private static CollectionOwnedCountReads OwnedCounts(CollectionTestDatabase database) =>

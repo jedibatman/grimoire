@@ -12,10 +12,10 @@ namespace Grimoire.Server.IntegrationTests.Collection;
 /// <summary>
 /// The success contract of both transports through a whole create, read, list, update,
 /// and delete cycle: status codes, the public
-/// <c>Location</c>, the <c>data</c> envelope on <c>/api/v1</c> and the bare summary on
-/// browser writes, the browser list <c>meta</c> and item <c>print</c>, the sixteen summary
-/// members in order with null members present, partial-merge updates through both
-/// verbs, an empty <c>204</c>, and each body against its documented schema. Like
+/// <c>Location</c>, the <c>data</c> envelope on <c>/api/v1</c>, the browser create's
+/// <c>data</c> with its added copy identifiers, the bare summary on the browser update, the
+/// browser list <c>meta</c> and item <c>print</c>, the sixteen summary members in order
+/// with null members present, partial-merge updates through both verbs, an empty <c>204</c>, and each body against its documented schema. Like
 /// <see cref="CollectionIdorSuite"/>, it reruns against the real services by subclassing.
 /// </summary>
 public abstract class CollectionRoundTripSuite
@@ -110,11 +110,15 @@ public abstract class CollectionRoundTripSuite
         {
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
             using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
-            AssertManualSummary(body.RootElement, "Round Trip", 2);
-            id = body.RootElement.GetProperty("id").GetGuid();
+            Assert.Equal(["data", "added_copy_ids", "print_copy_count"], body.RootElement.EnumerateObject().Select(static member => member.Name));
+            var data = body.RootElement.GetProperty("data");
+            AssertManualSummary(data, "Round Trip", 2);
+            id = data.GetProperty("id").GetGuid();
+            Assert.Equal(2, body.RootElement.GetProperty("added_copy_ids").GetArrayLength());
+            Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("print_copy_count").ValueKind);
             Assert.Equal($"{BrowserCards}/{id:D}", response.Headers.Location?.OriginalString);
             AppOpenApiDocument.AssertConformsDeeply(BrowserCards, 201, Json, body.RootElement, "post");
-            created = body.RootElement.GetRawText();
+            created = data.GetRawText();
         }
 
         using (var response = await SendBrowserAsync(browser, "GET", $"{BrowserCards}/{id:D}"))

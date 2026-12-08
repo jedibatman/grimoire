@@ -3,6 +3,7 @@ using System.Text.Json;
 using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Collection.Contracts;
 using Grimoire.Server.Features.Collection.Internal.Http;
+using Grimoire.Server.Features.Collection.Internal.Mutation;
 using Grimoire.Server.Features.Collection.Internal.Reading;
 using Grimoire.Server.IntegrationTests.Catalog;
 using Grimoire.Server.IntegrationTests.Diagnostics;
@@ -24,6 +25,7 @@ public sealed class CollectionLookupTransportTests
     private const string CardB = "0b000000-0000-4000-8000-00000000000b";
 
     private static readonly string ReadToken = TestBearerHandler.Token(ApiScopes.CardsRead);
+    private static readonly string WriteToken = TestBearerHandler.Token(ApiScopes.CardsWrite);
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
@@ -284,6 +286,78 @@ public sealed class CollectionLookupTransportTests
         Assert.Equal(CollectionFailureText.BadRequestDetail, await DetailAsync(publicPath));
         Assert.Equal(HttpStatusCode.Unauthorized, browserPath.StatusCode);
         Assert.Equal(0, host.OwnedCounts.Calls);
+    }
+
+    // The browser create answer.
+
+    /// <summary>
+    /// The browser create answers <c>data</c>, the summary the public create answers under
+    /// <c>data</c>, beside <c>added_copy_ids</c> and <c>print_copy_count</c>; the public create
+    /// answers the <c>data</c> envelope alone, as it always has.
+    /// </summary>
+    [Fact]
+    public async Task TheBrowserCreateAnswersTheAddedCopiesBesideThePublicData()
+    {
+        var mutations = new ScriptedCollectionMutationService
+        {
+            Outcome = static _ => new CollectionMutationOutcome.Succeeded(CollectionSamples.Priced())
+            {
+                AddedCopyIds = [Guid.Parse(CardA), Guid.Parse(CardB)],
+                PrintCopyCount = 5,
+            },
+        };
+        using var host = CollectionTransportTestHost.Create(mutationService: mutations);
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+        var summary = JsonSerializer.Serialize(CollectionSamples.Priced());
+        const string body = """{"card":{"quantity":2,"finish":"foil"}}""";
+
+        string publicData;
+        using (var response = await SendPublicAsync(client, "POST", PublicCards, WriteToken, body))
+        {
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            var text = await response.Content.ReadAsStringAsync(Cancellation);
+            Assert.Equal($$"""{"data":{{summary}}}""", text);
+            using var document = JsonDocument.Parse(text);
+            publicData = document.RootElement.GetProperty("data").GetRawText();
+        }
+
+        using (var response = await SendBrowserAsync(browser, "POST", BrowserCards, body))
+        {
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            Assert.Equal($"{BrowserCards}/{CollectionSamples.CardId:D}", response.Headers.Location?.OriginalString);
+            using var document = await JsonAsync(response);
+            Assert.Equal(
+                $$"""{"data":{{summary}},"added_copy_ids":["{{CardA}}","{{CardB}}"],"print_copy_count":5}""",
+                document.RootElement.GetRawText());
+            Assert.Equal(publicData, document.RootElement.GetProperty("data").GetRawText());
+            AppOpenApiDocument.AssertConformsDeeply(BrowserCards, 201, Json, document.RootElement, "post");
+        }
+    }
+
+    /// <summary>A create with no catalog print answers <c>print_copy_count</c> as <c>null</c>, present.</summary>
+    [Fact]
+    public async Task ABrowserCreateWithNoPrintAnswersANullPrintCount()
+    {
+        var mutations = new ScriptedCollectionMutationService
+        {
+            Outcome = static _ => new CollectionMutationOutcome.Succeeded(CollectionSamples.Manual())
+            {
+                AddedCopyIds = [Guid.Parse(CardA)],
+            },
+        };
+        using var host = CollectionTransportTestHost.Create(mutationService: mutations);
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+
+        using var response = await SendBrowserAsync(browser, "POST", BrowserCards, """{"card":{"game":"other","name":"Manual Card","quantity":1,"finish":"unknown"}}""");
+        using var document = await JsonAsync(response);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(["data", "added_copy_ids", "print_copy_count"], document.RootElement.EnumerateObject().Select(static member => member.Name));
+        Assert.Equal([CardA], document.RootElement.GetProperty("added_copy_ids").EnumerateArray().Select(static id => id.GetString()));
+        Assert.Equal(JsonValueKind.Null, document.RootElement.GetProperty("print_copy_count").ValueKind);
+        AppOpenApiDocument.AssertConformsDeeply(BrowserCards, 201, Json, document.RootElement, "post");
     }
 
     /// <summary>The validation problem names exactly one field with exactly one message.</summary>

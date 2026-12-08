@@ -93,21 +93,40 @@ describe('collection adapter', () => {
 
   it('creates and updates with the card member and the antiforgery header', async () => {
     const seen: { method: string; token: string | null; body: unknown }[] = []
+    const created = { data: summary, added_copy_ids: [id], print_copy_count: null }
     const answer = async ({ request }: { request: Request }) => {
       seen.push({ method: request.method, token: request.headers.get('X-XSRF-TOKEN'), body: await request.json() })
-      return HttpResponse.json(summary, { status: request.method === 'POST' ? 201 : 200 })
+      return request.method === 'POST' ? HttpResponse.json(created, { status: 201 }) : HttpResponse.json(summary)
     }
     server.use(http.post(cardsUrl, answer), http.patch(cardUrl, answer))
 
     expect(await createCollectionCard({ game: 'pokemon', name: 'Pikachu', quantity: 1, finish: 'nonfoil' })).toEqual({
       ok: true,
-      data: summary,
+      data: created,
     })
     await updateCollectionCard(id, { quantity: 2 })
     expect(seen).toEqual([
       { method: 'POST', token: 'token-1', body: { card: { game: 'pokemon', name: 'Pikachu', quantity: 1, finish: 'nonfoil' } } },
       { method: 'PATCH', token: 'token-1', body: { card: { quantity: 2 } } },
     ])
+  })
+
+  it('reads the create answer with its added copies and print count, and treats a bare summary as unexpected', async () => {
+    let body: Record<string, unknown> = { data: summary, added_copy_ids: [id, '71000000-0000-4000-8000-000000000002'], print_copy_count: 5 }
+    server.use(http.post(cardsUrl, () => HttpResponse.json(body, { status: 201 })))
+    const card = { catalog_print_id: id, quantity: 2, finish: 'nonfoil' } as const
+
+    expect(await createCollectionCard(card)).toEqual({ ok: true, data: body })
+    for (body of [
+      summary,
+      { data: summary, print_copy_count: 5 },
+      { data: summary, added_copy_ids: [1], print_copy_count: 5 },
+      { data: summary, added_copy_ids: [id], print_copy_count: '5' },
+      { data: summary, added_copy_ids: [id] },
+      { data: {}, added_copy_ids: [id], print_copy_count: null },
+    ]) {
+      expect(await createCollectionCard(card)).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
+    }
   })
 
   it('deletes with no body, and classifies the collection problems', async () => {

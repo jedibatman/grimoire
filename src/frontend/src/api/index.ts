@@ -114,6 +114,7 @@ export {
   type CollectionCardSummary,
   type CollectionCardWrite,
   type CollectionCondition,
+  type CollectionCreateResult,
   type CollectionFinish,
   type CollectionGame,
   type CollectionImportApply,

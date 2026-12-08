@@ -2020,6 +2020,12 @@ export interface components {
         };
         /** @enum {string} */
         CatalogUnavailableStateToken: "absent" | "incompatible" | "not_ready";
+        CollectionBrowserCreateResponse: {
+            data: components["schemas"]["CollectionCardSummary"];
+            added_copy_ids: string[];
+            /** Format: int32 */
+            print_copy_count: null | number;
+        };
         CollectionBrowserItemResponse: {
             data: components["schemas"]["CollectionCardSummary"];
             print: null | components["schemas"]["CollectionPrintRepresentation"];
@@ -5162,7 +5168,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CollectionCardSummary"];
+                    "application/json": components["schemas"]["CollectionBrowserCreateResponse"];
                 };
             };
             /** @description Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery. */

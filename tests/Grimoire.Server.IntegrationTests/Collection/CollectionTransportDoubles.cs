@@ -67,6 +67,23 @@ internal static class CollectionSamples
         [CollectionFinish.Nonfoil, CollectionFinish.Foil, CollectionFinish.Etched],
         CollectionFinish.Nonfoil);
 
+    /// <summary>
+    /// <c>quantity</c> new identifiers in ordinal text order, as a create reports them: the
+    /// card's numeric or base-10 string <c>quantity</c>, else one.
+    /// </summary>
+    public static IReadOnlyList<Guid> NewCopyIds(JsonElement card)
+    {
+        var quantity = card.ValueKind == JsonValueKind.Object && card.TryGetProperty("quantity", out var value)
+            ? value.ValueKind switch
+            {
+                JsonValueKind.Number when value.TryGetInt32(out var number) => number,
+                JsonValueKind.String when int.TryParse(value.GetString(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) => number,
+                _ => 1
+            }
+            : 1;
+        return [.. Enumerable.Range(0, Math.Max(quantity, 1)).Select(static _ => Guid.NewGuid()).OrderBy(static id => id.ToString("D"), StringComparer.Ordinal)];
+    }
+
     public static CollectionListResult List(CollectionSort sort) => new(
         [Priced(), Manual()],
         new CollectionListMeta(
@@ -195,13 +212,19 @@ internal sealed class ScriptedCollectionMutationService : ICollectionMutationSer
 
     public ConcurrentQueue<(string Kind, Guid Owner, Guid? CardId, string? Card, string Transport, string? Locale)> Received { get; } = new();
 
-    public Task<CollectionMutationOutcome> CreateAsync(
+    /// <summary>A created group with no scripted <c>AddedCopyIds</c> reports <c>quantity</c> new identifiers, as a create does.</summary>
+    public async Task<CollectionMutationOutcome> CreateAsync(
         Guid ownerId,
         JsonElement card,
         string transport,
         string displayLocale,
-        CancellationToken cancellationToken) =>
-        Answer("create", ownerId, null, card.GetRawText(), transport, displayLocale);
+        CancellationToken cancellationToken)
+    {
+        var outcome = await Answer("create", ownerId, null, card.GetRawText(), transport, displayLocale);
+        return outcome is CollectionMutationOutcome.Succeeded { AddedCopyIds.Count: 0 } created
+            ? created with { AddedCopyIds = CollectionSamples.NewCopyIds(card) }
+            : outcome;
+    }
 
     public Task<CollectionMutationOutcome> UpdateAsync(
         Guid ownerId,
@@ -367,7 +390,10 @@ internal sealed class InMemoryCollectionServices : ICollectionReadService, IColl
             var id = existing.Value is null ? Guid.NewGuid() : existing.Key;
             var group = existing.Value is null ? candidate : existing.Value with { Copies = existing.Value.Copies + quantity };
             groups[id] = group;
-            return Task.FromResult<CollectionMutationOutcome>(new CollectionMutationOutcome.Succeeded(Summary(id, group)));
+            return Task.FromResult<CollectionMutationOutcome>(new CollectionMutationOutcome.Succeeded(Summary(id, group))
+            {
+                AddedCopyIds = CollectionSamples.NewCopyIds(card),
+            });
         }
     }
 

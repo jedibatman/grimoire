@@ -198,7 +198,7 @@ internal static class CollectionEndpoints
             .WithName("CreateCollectionCard")
             .WithSummary("Add copies to the signed-in user's collection")
             .DescribesJsonBody<CollectionCardCreateRequest>()
-            .Produces<CollectionCardSummary>(StatusCodes.Status201Created)
+            .Produces<CollectionBrowserCreateResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
             .ProducesUnsafeBrowserFailures()
             .ProducesProblem(StatusCodes.Status404NotFound, ProblemContentType)
@@ -498,9 +498,11 @@ internal static class CollectionEndpoints
     {
         return outcome switch
         {
-            CollectionMutationOutcome.Succeeded { Card: var card } when created => transport == CollectionTransport.Public
+            CollectionMutationOutcome.Succeeded { Card: var card } succeeded when created => transport == CollectionTransport.Public
                 ? TypedResults.Created($"{PublicPrefix}/{card.Id:D}", new CollectionCardResponse(card))
-                : TypedResults.Created($"{BrowserPrefix}/{card.Id:D}", card),
+                : TypedResults.Created(
+                    $"{BrowserPrefix}/{card.Id:D}",
+                    new CollectionBrowserCreateResponse(card, succeeded.AddedCopyIds, succeeded.PrintCopyCount)),
             CollectionMutationOutcome.Succeeded { Card: var card } => transport == CollectionTransport.Public
                 ? TypedResults.Ok(new CollectionCardResponse(card))
                 : TypedResults.Ok(card),

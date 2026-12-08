@@ -13,7 +13,14 @@ internal abstract record CollectionMutationOutcome
     }
 
     /// <summary>The resulting group (create and update).</summary>
-    public sealed record Succeeded(CollectionCardSummary Card) : CollectionMutationOutcome;
+    public sealed record Succeeded(CollectionCardSummary Card) : CollectionMutationOutcome
+    {
+        /// <summary>The copies a create inserted, in ordinal text order; empty for an update.</summary>
+        public IReadOnlyList<Guid> AddedCopyIds { get; init; } = [];
+
+        /// <summary>The owner's copies of the group's print after a create; null otherwise.</summary>
+        public int? PrintCopyCount { get; init; }
+    }
 
     /// <summary>The group was removed (delete).</summary>
     public sealed record Deleted : CollectionMutationOutcome;

@@ -292,9 +292,10 @@ public abstract class CollectionIdorSuite
         {
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
             using var document = JsonDocument.Parse(await created.Content.ReadAsStringAsync(Cancellation));
-            browserId = document.RootElement.GetProperty("id").GetGuid();
+            var data = document.RootElement.GetProperty("data");
+            browserId = data.GetProperty("id").GetGuid();
             Assert.NotEqual(foreign, browserId);
-            Assert.Equal(2, document.RootElement.GetProperty("copy_count").GetInt32());
+            Assert.Equal(2, data.GetProperty("copy_count").GetInt32());
         }
 
         // Each copy belongs to its transport's user: readable there, absent to the other.

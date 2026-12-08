@@ -200,7 +200,7 @@ async function save(mode: SaveMode): Promise<void> {
       eventName: 'collection_card_created',
       surface: 'catalog_show',
       acquisitionContext: context.value.acquisition_context,
-      metadata: { ...savedGroup(outcome.data), saveMode: addAnother ? 'save_and_add_another' : 'save' },
+      metadata: { ...savedGroup(outcome.data.data), saveMode: addAnother ? 'save_and_add_another' : 'save' },
     })
     await invalidate()
     // Raised while the dialog is still open for a moment: the stack holds its timer until it closes.
@@ -210,7 +210,7 @@ async function save(mode: SaveMode): Promise<void> {
       action: {
         kind: 'link',
         label: 'View In Collection',
-        to: { name: 'collection-card', params: { id: outcome.data.id } },
+        to: { name: 'collection-card', params: { id: outcome.data.data.id } },
       },
     })
     if (addAnother) {

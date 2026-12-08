@@ -17,6 +17,7 @@ import {
   boltPrintId,
   collectionCard,
   collectionPrint,
+  createResponse,
   itemResponse,
   listResponse,
   manualCard,
@@ -77,7 +78,7 @@ const server = setupServer(
   http.post(cardsUrl, () => {
     const created = manualCard({ id: createdId, copy_count: 4, quantity: 1 })
     groups = [...groups, created]
-    return HttpResponse.json(created, { status: 201 })
+    return HttpResponse.json(createResponse(created), { status: 201 })
   }),
   http.patch(cardUrl, ({ params }) => {
     const found = groups.find((group) => group.id === params['id'])
