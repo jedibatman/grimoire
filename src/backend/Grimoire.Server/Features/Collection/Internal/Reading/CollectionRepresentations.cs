@@ -115,9 +115,36 @@ internal sealed record CollectionCardSummary(
 internal sealed record CollectionCardListResponse(
     [property: JsonPropertyName("data")] IReadOnlyList<CollectionCardSummary> Data);
 
-/// <summary>One group under <c>data</c>: the public item, create, and update answers, and the browser create and update.</summary>
+/// <summary>One group under <c>data</c>: the public item, create, and update answers.</summary>
 internal sealed record CollectionCardResponse(
     [property: JsonPropertyName("data")] CollectionCardSummary Data);
+
+/// <summary>
+/// <c>POST /app-api/collection/cards</c>: the created group under <c>data</c>, as the public
+/// create answers it; the identifiers of the copies this create inserted, lower-case and in
+/// ordinal text order, so the first is the one the group answers under; and the owner's copies
+/// of the group's catalog print after the create, or <c>null</c> when it has none.
+/// </summary>
+internal sealed record CollectionBrowserCreateResponse(
+    [property: JsonPropertyName("data")] CollectionCardSummary Data,
+    [property: JsonPropertyName("added_copy_ids")] IReadOnlyList<Guid> AddedCopyIds,
+    [property: JsonPropertyName("print_copy_count")] int? PrintCopyCount);
+
+/// <summary>
+/// <c>POST /app-api/collection/undo-add</c>: the identifiers one add answered as
+/// <c>added_copy_ids</c>, 1 to 5000 hyphenated UUIDs; duplicates count once.
+/// </summary>
+internal sealed record CollectionUndoAddRequest(
+    [property: JsonPropertyName("copy_ids")] IReadOnlyList<string>? CopyIds);
+
+/// <summary>
+/// <c>POST /app-api/collection/undo-add</c>: the listed copies, each counted once, as removed
+/// now, kept because they were edited since their insert, or missing (no copy of the caller).
+/// </summary>
+internal sealed record CollectionUndoAddResponse(
+    [property: JsonPropertyName("removed_copies")] int RemovedCopies,
+    [property: JsonPropertyName("changed_copies")] int ChangedCopies,
+    [property: JsonPropertyName("missing_copies")] int MissingCopies);
 
 /// <summary>The browser list's aggregates, with the localized total.</summary>
 internal sealed record CollectionStatsRepresentation(
@@ -159,6 +186,27 @@ internal sealed record CollectionListMeta(
 internal sealed record CollectionBrowserListResponse(
     [property: JsonPropertyName("data")] IReadOnlyList<CollectionCardSummary> Data,
     [property: JsonPropertyName("meta")] CollectionListMeta Meta);
+
+/// <summary>
+/// <c>GET /app-api/collection/owned-counts</c>: one entry per distinct requested Oracle card,
+/// in request order.
+/// </summary>
+internal sealed record CollectionOwnedCountsResponse(
+    [property: JsonPropertyName("data")] IReadOnlyList<CollectionOwnedCountEntry> Data);
+
+/// <summary>
+/// The owner's copies whose catalog print belongs to one Oracle card, in any finish and
+/// condition, and each such print the owner holds, sorted by the print identifier's text.
+/// </summary>
+internal sealed record CollectionOwnedCountEntry(
+    [property: JsonPropertyName("oracle_card_id")] Guid OracleCardId,
+    [property: JsonPropertyName("copies")] int Copies,
+    [property: JsonPropertyName("prints")] IReadOnlyList<CollectionOwnedPrintCount> Prints);
+
+/// <summary>The owner's copies of one print, in any finish and condition.</summary>
+internal sealed record CollectionOwnedPrintCount(
+    [property: JsonPropertyName("catalog_print_id")] Guid CatalogPrintId,
+    [property: JsonPropertyName("copies")] int Copies);
 
 /// <summary>
 /// The referenced print's fields the browser item adds: its Oracle card, set name,

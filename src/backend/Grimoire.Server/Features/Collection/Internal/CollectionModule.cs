@@ -36,6 +36,11 @@ internal sealed class CollectionModule : IFeatureModule
         services.AddSingleton<ICollectionOwnedCopyCounts, CollectionOwnedCopyCounts>();
         services.AddSingleton<ICollectionReadService, CollectionReadService>();
         services.AddSingleton<ICollectionMutationService, CollectionMutationService>();
+
+        // The browser lookup reads and the exact add undo, each registered by its own type.
+        services.AddSingleton<ICollectionSearchReads, CollectionReadService>();
+        services.AddSingleton<ICollectionOwnedCountReads, CollectionOwnedCountReads>();
+        services.AddSingleton<ICollectionAddUndo, CollectionMutationService>();
         services.AddSingleton<CollectionMutationNotifier>();
 
         // The browser-only import.

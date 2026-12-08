@@ -5,6 +5,7 @@
  */
 import type {
   CollectionCardSummary,
+  CollectionCreateResult,
   CollectionItemResponse,
   CollectionListMeta,
   CollectionListResponse,
@@ -120,4 +121,16 @@ export function itemResponse(
   print: CollectionPrint | null = card.catalog_print_id === null ? null : collectionPrint(),
 ): CollectionItemResponse {
   return { data: card, print }
+}
+
+/**
+ * The browser create's answer for `card`: its own id as the one added copy unless others are
+ * given, and the print's copy count when the group has a print.
+ */
+export function createResponse(
+  card: CollectionCardSummary,
+  addedCopyIds: string[] = [card.id],
+  printCopyCount: number | null = card.catalog_print_id === null ? null : card.copy_count,
+): CollectionCreateResult {
+  return { data: card, added_copy_ids: addedCopyIds, print_copy_count: printCopyCount }
 }

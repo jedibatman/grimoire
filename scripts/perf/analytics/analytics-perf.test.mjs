@@ -227,7 +227,7 @@ describe('request sources', () => {
     assert.equal(first.path, COLLECTION_CARDS)
     assert.notEqual(first.body, second.body)
     assert.equal(JSON.parse(first.body).card.set_code, 'APF')
-    first.after({ status: 201, body: { id: uuid(9) } })
+    first.after({ status: 201, body: { data: { id: uuid(9) }, added_copy_ids: [uuid(9)], print_copy_count: null } })
     second.after({ status: 400, body: { type: 'validation' } })
     assert.deepEqual(data.created, [uuid(9)])
     const deletes = requestSource({ id: 'd', kind: 'delete' }, data)
@@ -383,7 +383,8 @@ describe('the measurement loop', () => {
         }
       }
       if (request.method === 'POST' && request.path === COLLECTION_CARDS) {
-        return { status: status.create ?? 201, body: { id: uuid((next += 1)) } }
+        const id = uuid((next += 1))
+        return { status: status.create ?? 201, body: { data: { id }, added_copy_ids: [id], print_copy_count: null } }
       }
       if (request.method === 'DELETE') {
         return { status: 204, body: null }
@@ -610,7 +611,7 @@ describe('the run lifecycle', () => {
         const id = uuid((nextId += 1))
         groups.push({ id, copy_count: 1 })
         capture('collection_create')
-        return { status: 201, body: { id } }
+        return { status: 201, body: { data: { id }, added_copy_ids: [id], print_copy_count: null } }
       }
       if (request.method === 'DELETE') {
         groups.splice(groups.findIndex((group) => request.path.endsWith(group.id)), 1)

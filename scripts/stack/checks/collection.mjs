@@ -18,6 +18,8 @@ export const COLLECTION_BROWSER_PROBES = [
   ['DELETE', `/app-api/collection/cards/${COLLECTION_PROBE_ID}`],
   ['POST', '/app-api/collection/import/preview'],
   ['POST', '/app-api/collection/import/apply'],
+  ['GET', '/app-api/collection/owned-counts'],
+  ['POST', '/app-api/collection/undo-add'],
 ]
 
 export const COLLECTION_PUBLIC_PROBES = [

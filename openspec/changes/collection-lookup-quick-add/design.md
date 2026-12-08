@@ -112,7 +112,7 @@ The collection gate runs before any parameter is bound, as it does today, so an 
 
 | Event | Name | Level | Fields |
 | --- | --- | --- | --- |
-| `1740` | `CollectionAddUndone` | Information | `requestedCopies`, `removedCopies`, `changedCopies`, `missingCopies`, `elapsedMs` |
+| `1740` | `CollectionAddUndone` | Information | `requestedCopies` (the distinct identifiers listed, so duplicates count once), `removedCopies`, `changedCopies`, `missingCopies`, `elapsedMs` |
 | `1741` | `CollectionLookupRefused` | Information | `route` (`list`, `owned_counts`, or `undo_add`), `fields` (the failing field keys) |
 
 A deadlock retry and an exhausted retry of the undo log `1713` and `1714` with kind `undo_add`. No event carries a card name, set code, collector number, note, identifier, or submitted value.
@@ -505,3 +505,26 @@ Smaller choices the plan makes, each with its alternative. The owner approved th
 | Plan | 4 (12/8/2026) | Independent subagent plan reviewer | None material; seven minor: the architecture document's product events bullet; two backend suites that read the bare create answer, and the in-memory doubles' identifiers; the new routes' route group; the zero-removal undo's path through the runner and the two foreign-key answers; `CollectionOwnedCountsResult` undefined; `addOne.ts` mixed saving with notices; four shell tests that would meet an unhandled owned-counts read | All applied: task 9.2; task 3.1 names `CollectionRoundTripSuite.cs` and `CollectionIdorSuite.cs` and the doubles; tasks 2.3 and 3.3 map a second group at `/app-api/collection`; Decision 5 and task 3.3; the result type under Group 2 Produces; `addOneCopy` returns an outcome and each caller words it (Interfaces, tasks 7.2 and 8.1); a shared default handler in `collectionFixtures.ts`, the four test files in the write set, and task 7.4. No further material findings. |
 
 ## Build Record
+
+### Group 2: Backend Lookup Reads (12/8/2026)
+
+- Integration tests, run under Microsoft.Testing.Platform with `--filter-namespace` and `--filter-class` against testcontainers PostgreSQL 16 (task 2.6 first named a VSTest `--filter` command in the validate stack, which this runner does not take): the `Grimoire.Server.IntegrationTests.Collection*`, `Catalog*`, and `OpenApi*` namespaces ran 2251 tests, 2244 passed, 6 skipped, and 1 OpenAPI case failed on a stale build; after a rebuild the `OpenApi*` namespace passed 42 of 42. `DiagnosticEventRegistryTests` and `ResponseCompressionTests` passed 43 of 43.
+- `dotnet test tests/Grimoire.Server.Tests`: 445 of 445 passed.
+- `node --test scripts/stack/checks/collection.test.mjs`: 8 of 8 passed.
+- `pnpm contract:regenerate` changed `grimoire.json` and `schema.ts` only; `grimoire-public.json` is unchanged.
+- `pnpm run frontend:check`, `pnpm check:naming`, and `pnpm check:write-set` pass.
+- Review rerun on 0ff851a4 (12/8/2026): 567 of 567 passed in the `Collection*`, `OpenApi*`, `Catalog.CollectionSupport`, and `Catalog.Composition` namespaces, and 80 of 80 in the targeted classes.
+- Review fixes (12/8/2026): the in-memory world registers its search double, which now matches set codes; the print order case runs the count on connections that may not sort, so PostgreSQL groups by hash, and it fails with the reader's print `OrderBy` removed; a route case shows another owner's copies count zero for the signed-in owner. The `Collection*` namespace then passed 519 of 519.
+- The owned count service probes the collection state itself, as `CollectionOwnedCopyCounts` does, so its `Unavailable` case has a source; the route's gate probes first, so a request probes twice.
+
+### Group 3: Backend Create Identifiers And Exact Undo (12/8/2026)
+
+- Each step failed first. 3.1: 3 in-memory and 7 PostgreSQL cases failed on the bare create answer, `analytics-perf.test.mjs` failed on the bare `{ id }` mocks, and 2 frontend cases failed on the old create shape. 3.2: the same-second update and the shared-expression guard failed. 3.3 and 3.4: 39 of 108 cases failed against a stub undo and the unmapped route, both race cases included. 3.5: the registry test did not compile without `CollectionAddUndone`. 3.6: `collection.test.mjs` failed 1 of 8 once the document named the undo route and the probe list did not.
+- Integration tests, run under Microsoft.Testing.Platform against testcontainers PostgreSQL 16, one run per filter kind: `--filter-namespace` for `Grimoire.Server.IntegrationTests.Collection*`, `OpenApi*`, `Catalog.CollectionSupport`, and `Catalog.Composition` passed 615 of 615; `--filter-class` for `DiagnosticEventRegistryTests` and `ResponseCompressionTests` passed 43 of 43. The undo's two `400` shapes (validation and antiforgery) share one `anyOf` schema, which the top-level conformance helper cannot read, so those cases check the documented problem types instead.
+- `dotnet test tests/Grimoire.Server.Tests`: 444 of 445 passed. `GameRulesReferenceBoundaryTests.SignatureRuleReportsExactlyTheProbeViolations` fails because the signature rule now also reports the `CatalogAsyncGameRulesConsumer` probe. Nothing in this branch touches the game rules, Catalog outside `CollectionSupport`, or the unit test project; group 2 recorded 445 of 445.
+- `node --test scripts/perf/analytics/analytics-perf.test.mjs`: 34 of 34. `node --test scripts/stack/checks/collection.test.mjs`: 8 of 8. `pnpm test:scripts`: 556 of 556.
+- `pnpm contract:regenerate` changed `grimoire.json` and `schema.ts` only; `grimoire-public.json` is unchanged.
+- `pnpm run frontend:check` (71 files, 2146 tests), `dotnet format --verify-no-changes` on the touched folders, `pnpm check:naming`, and `pnpm check:write-set` pass.
+- The observer rule (a delete only when at least one copy is removed) is tested against PostgreSQL, where the real runner decides it, rather than in memory. `InMemoryCollectionServices` does not implement `ICollectionAddUndo`; the in-memory host registers `RecordingCollectionAddUndo`.
+- `CollectionImportEndpoints.PayloadTooLarge` is `internal` beside `WithBodyLimit`, because TestServer does not enforce the request size limit and the undo reads its body through `CollectionImportBodies.ReadAsync`, which answers the `413` itself.
+- T3 review fixes (12/8/2026), after a review with no material findings: `CountEachListedIdentifierOnce` asserts every 1740 count (requested 4, removed 1, changed 1, missing 2) and fails when `changedCopies` and `missingCopies` are swapped; a new guard, `TheCollectionNeverWritesCopiesThroughEfCoreChangeTracking`, fails if any file under `Features/Collection` calls `ExecuteUpdate`, `ExecuteUpdateAsync`, `SaveChanges`, or `SaveChangesAsync`, and failed against a planted `SaveChangesAsync` call (there are none today, so it is not scoped further). Both mutations were reverted. The 1740 row above says `requestedCopies` counts distinct identifiers. `CollectionLookupPostgreSqlTests` and `CollectionLookupTransportTests` then passed 82 of 82 (`--filter-class`, testcontainers PostgreSQL 16), and `pnpm check:naming` and `pnpm check:write-set` pass.

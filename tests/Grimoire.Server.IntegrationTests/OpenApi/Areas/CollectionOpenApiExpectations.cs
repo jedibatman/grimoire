@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Grimoire.Server.IntegrationTests.OpenApi.Areas;
 
-/// <summary>The collection cards and the collection import.</summary>
+/// <summary>The collection cards, the collection import, the owned count lookup, and exact add undo.</summary>
 internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectations
 {
     public string Area => "collection";
@@ -17,10 +17,13 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
         "/app-api/collection/cards/{id}",
         "/app-api/collection/import/apply",
         "/app-api/collection/import/preview",
+        "/app-api/collection/owned-counts",
+        "/app-api/collection/undo-add",
     ];
 
     public IReadOnlyList<(string Key, string[] Types)> ProblemTypes { get; } =
     [
+        ("get /app-api/collection/cards 400", ["urn:grimoire:problem:validation"]),
         ("get /app-api/collection/cards 401", ["urn:grimoire:problem:unauthenticated"]),
         ("get /app-api/collection/cards 503", ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"]),
         ("post /app-api/collection/cards 400", ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"]),
@@ -52,8 +55,72 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
         ("post /app-api/collection/import/apply 413", ["urn:grimoire:problem:payload-too-large"]),
         ("post /app-api/collection/import/apply 422", ["urn:grimoire:problem:collection-import-incomplete"]),
         ("post /app-api/collection/import/apply 503", ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"]),
+        ("get /app-api/collection/owned-counts 400", ["urn:grimoire:problem:validation"]),
+        ("get /app-api/collection/owned-counts 401", ["urn:grimoire:problem:unauthenticated"]),
+        ("get /app-api/collection/owned-counts 503", ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"]),
+        ("post /app-api/collection/undo-add 400", ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"]),
+        ("post /app-api/collection/undo-add 401", ["urn:grimoire:problem:unauthenticated"]),
+        ("post /app-api/collection/undo-add 409", ["urn:grimoire:problem:collection-conflict", "urn:grimoire:problem:principal-changed"]),
+        ("post /app-api/collection/undo-add 413", ["urn:grimoire:problem:payload-too-large"]),
+        ("post /app-api/collection/undo-add 503", ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"]),
     ];
 
     public IEnumerable<string> CheckOperation(string path, string method, JsonElement operation) =>
-        [.. AppOpenApiAreaRules.SessionOnly(path, method, operation), .. AppOpenApiAreaRules.Declares(path, method, operation, "503")];
+        [
+            .. AppOpenApiAreaRules.SessionOnly(path, method, operation),
+            .. AppOpenApiAreaRules.Declares(path, method, operation, "503"),
+            .. (path, method) switch
+            {
+                ("/app-api/collection/cards", "get") =>
+                    QueryParameters(path, method, operation, [("sort", false), ("q", false)]).Concat(Answers(path, method, operation, "CollectionBrowserListResponse")),
+                ("/app-api/collection/owned-counts", "get") =>
+                    QueryParameters(path, method, operation, [("oracle_card_ids", true)]).Concat(Answers(path, method, operation, "CollectionOwnedCountsResponse")),
+                ("/app-api/collection/cards", "post") =>
+                    Answers(path, method, operation, "CollectionBrowserCreateResponse", "201"),
+                ("/app-api/collection/undo-add", "post") =>
+                    Takes(path, method, operation, "CollectionUndoAddRequest").Concat(Answers(path, method, operation, "CollectionUndoAddResponse")),
+                _ => []
+            },
+        ];
+
+    /// <summary>The operation's parameters are exactly these string query parameters, in order, each required or not.</summary>
+    private static IEnumerable<string> QueryParameters(string path, string method, JsonElement operation, (string Name, bool Required)[] expected)
+    {
+        var declared = operation.TryGetProperty("parameters", out var parameters)
+            ? parameters.EnumerateArray()
+                .Select(static parameter => (
+                    Name: parameter.GetProperty("name").GetString()!,
+                    In: parameter.GetProperty("in").GetString(),
+                    Required: parameter.TryGetProperty("required", out var required) && required.GetBoolean(),
+                    Type: parameter.GetProperty("schema").GetProperty("type").GetString()))
+                .ToArray()
+            : [];
+        if (!declared.Select(static parameter => (parameter.Name, parameter.Required)).SequenceEqual(expected) ||
+            declared.Any(static parameter => parameter is not { In: "query", Type: "string" }))
+        {
+            yield return $"{method} {path} declares the parameters [{string.Join(", ", declared.Select(static parameter => $"{parameter.In} {parameter.Name} {parameter.Type} required={parameter.Required}"))}].";
+        }
+    }
+
+    /// <summary>The success JSON body, <c>200</c> unless <paramref name="status"/> says otherwise, is <paramref name="schema"/>.</summary>
+    private static IEnumerable<string> Answers(string path, string method, JsonElement operation, string schema, string status = "200")
+    {
+        var reference = operation.GetProperty("responses").GetProperty(status).GetProperty("content").GetProperty("application/json")
+            .GetProperty("schema").GetProperty("$ref").GetString();
+        if (reference != $"#/components/schemas/{schema}")
+        {
+            yield return $"{method} {path} answers {reference}, not {schema}.";
+        }
+    }
+
+    /// <summary>The required JSON request body is <paramref name="schema"/>.</summary>
+    private static IEnumerable<string> Takes(string path, string method, JsonElement operation, string schema)
+    {
+        var body = operation.GetProperty("requestBody");
+        var reference = body.GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString();
+        if (reference != $"#/components/schemas/{schema}" || !body.TryGetProperty("required", out var required) || !required.GetBoolean())
+        {
+            yield return $"{method} {path} takes {reference}, not a required {schema}.";
+        }
+    }
 }

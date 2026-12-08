@@ -22,6 +22,10 @@ namespace Grimoire.Server.Features.Collection.Internal.Http;
 /// <see cref="AccountsPolicies.AuthenticatedUser"/> session policy, request protection on
 /// every unsafe method, and Problem Details, in the application document.</item>
 /// </list>
+/// The browser list also takes the search text <c>q</c>, which <c>/api/v1</c> ignores. Two
+/// browser-only routes under <c>/app-api/collection</c>, under the same session policy with no
+/// bearer transport, answer the caller's copies per Oracle card and print
+/// (<c>owned-counts</c>) and undo one add exactly (<c>undo-add</c>, under request protection).
 /// Every operation checks scope (by policy), then the collection gate, then, for create
 /// and update, the media type and the body envelope, then the identifier; the services
 /// decide ownership, the <c>card</c> member's type on update, and validation. All routes
@@ -36,6 +40,31 @@ internal static class CollectionEndpoints
     public const string BrowserPrefix = "/app-api/collection/cards";
     public const string IdentifierRouteValue = "id";
     public const string SortQueryKey = "sort";
+    public const string SearchQueryKey = "q";
+    public const string LookupPrefix = "/app-api/collection";
+    public const string OracleCardIdsQueryKey = "oracle_card_ids";
+
+    /// <summary>The longest search text, in Unicode code points after trimming.</summary>
+    public const int MaxSearchCodePoints = 200;
+
+    /// <summary>The most Oracle card identifiers one owned count request names, duplicates included.</summary>
+    public const int MaxOracleCardIds = 50;
+
+    public const string CopyIdsKey = "copy_ids";
+
+    /// <summary>The most copy identifiers one undo names, duplicates included.</summary>
+    public const int MaxUndoCopyIds = 5000;
+
+    /// <summary>The undo's request size limit: 5000 quoted identifiers and their commas, with room.</summary>
+    public const int MaxUndoBodyBytes = 262_144;
+
+    private const string ListLookupRoute = "list";
+    private const string OwnedCountsLookupRoute = "owned_counts";
+    private const string UndoAddLookupRoute = "undo_add";
+    private const string TooManyCopyIdsMessage = "should have at most 5000 item(s)";
+    private const string SearchTooLongMessage = "should be at most 200 character(s)";
+    private const string TooManyOracleCardIdsMessage = "should have at most 50 item(s)";
+    private const string InvalidMessage = "is invalid";
 
     private const int UuidLength = 36;
     private const string JsonContentType = "application/json";
@@ -47,6 +76,7 @@ internal static class CollectionEndpoints
 
         MapPublic(endpoints);
         MapBrowser(endpoints);
+        MapLookups(endpoints);
     }
 
     private static void MapPublic(IEndpointRouteBuilder endpoints)
@@ -144,7 +174,9 @@ internal static class CollectionEndpoints
             .WithName("ListCollectionCards")
             .WithSummary("List the signed-in user's collection groups")
             .Produces<CollectionBrowserListResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem()
             .ProducesBrowserFailures()
+            .WithProblemTypes(StatusCodes.Status400BadRequest, ProblemTypes.Validation)
             .AddOpenApiOperationTransformer(static (operation, _, _) =>
             {
                 operation.Parameters =
@@ -154,6 +186,16 @@ internal static class CollectionEndpoints
                         Name = SortQueryKey,
                         In = ParameterLocation.Query,
                         Description = "name_identity (the default) or value_desc. Any other value selects name_identity.",
+                        Schema = new OpenApiSchema { Type = JsonSchemaType.String }
+                    },
+                    new OpenApiParameter
+                    {
+                        Name = SearchQueryKey,
+                        In = ParameterLocation.Query,
+                        Description =
+                            "Search text: the last value, trimmed, at most 200 code points. A group matches when its card name, " +
+                            "set code, or notes contains it, both sides lower-cased by the invariant culture. Blank lists every " +
+                            "group. The meta describes the whole collection either way.",
                         Schema = new OpenApiSchema { Type = JsonSchemaType.String }
                     }
                 ];
@@ -167,7 +209,7 @@ internal static class CollectionEndpoints
             .WithName("CreateCollectionCard")
             .WithSummary("Add copies to the signed-in user's collection")
             .DescribesJsonBody<CollectionCardCreateRequest>()
-            .Produces<CollectionCardSummary>(StatusCodes.Status201Created)
+            .Produces<CollectionBrowserCreateResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
             .ProducesUnsafeBrowserFailures()
             .ProducesProblem(StatusCodes.Status404NotFound, ProblemContentType)
@@ -217,6 +259,59 @@ internal static class CollectionEndpoints
             .DescribesIdentifier(transport);
     }
 
+    /// <summary>
+    /// The browser-only lookups under <c>/app-api/collection</c>, beside the import routes: no
+    /// bearer transport mirrors them.
+    /// </summary>
+    private static void MapLookups(IEndpointRouteBuilder endpoints)
+    {
+        var group = endpoints
+            .MapGroup(LookupPrefix)
+            .RequireAuthorization(AccountsPolicies.AuthenticatedUser)
+            .WithTags(OpenApiDocuments.CollectionTag);
+
+        group
+            .MapGet("/owned-counts", (HttpContext context, CancellationToken cancellationToken) =>
+                OwnedCountsAsync(context, cancellationToken))
+            .WithName("GetCollectionOwnedCounts")
+            .WithSummary("Count the signed-in user's copies of each requested Oracle card and its prints")
+            .Produces<CollectionOwnedCountsResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem()
+            .ProducesBrowserFailures()
+            .WithProblemTypes(StatusCodes.Status400BadRequest, ProblemTypes.Validation)
+            .AddOpenApiOperationTransformer(static (operation, _, _) =>
+            {
+                operation.Parameters =
+                [
+                    new OpenApiParameter
+                    {
+                        Name = OracleCardIdsQueryKey,
+                        In = ParameterLocation.Query,
+                        Required = true,
+                        Description =
+                            "1 to 50 comma-separated Oracle card UUIDs in their 36-character hyphenated form, in any letter " +
+                            "case; the last value is used. Duplicates count toward the 50 and are answered once.",
+                        Schema = new OpenApiSchema { Type = JsonSchemaType.String }
+                    }
+                ];
+                return Task.CompletedTask;
+            });
+
+        group
+            .MapPost("/undo-add", (HttpContext context, CancellationToken cancellationToken) =>
+                UndoAddAsync(context, cancellationToken))
+            .RequireAppApiRequestProtection()
+            .WithName("UndoCollectionAdd")
+            .WithSummary("Remove the copies one add created, keeping any edited since")
+            .WithBodyLimit(MaxUndoBodyBytes)
+            .DescribesJsonBody<CollectionUndoAddRequest>()
+            .Produces<CollectionUndoAddResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem()
+            .ProducesUnsafeBrowserFailures()
+            .ProducesProblem(StatusCodes.Status409Conflict, ProblemContentType)
+            .WithProblemTypes(StatusCodes.Status409Conflict, CollectionProblemTypes.Conflict, ProblemTypes.PrincipalChanged);
+    }
+
     private static async Task<IResult> ListPublicAsync(HttpContext context, CancellationToken cancellationToken)
     {
         // Unknown query parameters, sort included, are ignored on /api/v1.
@@ -240,12 +335,94 @@ internal static class CollectionEndpoints
             return refusal;
         }
 
-        var list = await Reads(context).ListAsync(
-            OwnerId(context),
-            BindSort(context.Request.Query[SortQueryKey]),
-            DisplayLocale(context),
-            cancellationToken);
+        if (BindSearch(context.Request.Query[SearchQueryKey]) is not { } search)
+        {
+            return LookupRefused(context, ListLookupRoute, SearchQueryKey, SearchTooLongMessage);
+        }
+
+        var sort = BindSort(context.Request.Query[SortQueryKey]);
+        var list = search.Length == 0
+            ? await Reads(context).ListAsync(OwnerId(context), sort, DisplayLocale(context), cancellationToken)
+            : await context.RequestServices.GetRequiredService<ICollectionSearchReads>().SearchAsync(
+                OwnerId(context),
+                sort,
+                search,
+                DisplayLocale(context),
+                cancellationToken);
         return TypedResults.Ok(new CollectionBrowserListResponse(list.Cards, list.Meta));
+    }
+
+    private static async Task<IResult> OwnedCountsAsync(HttpContext context, CancellationToken cancellationToken)
+    {
+        var transport = CollectionTransport.Browser;
+        if (await GateAsync(context, transport, cancellationToken) is { } refusal)
+        {
+            return refusal;
+        }
+
+        var (ids, error) = BindOracleCardIds(context.Request.Query[OracleCardIdsQueryKey]);
+        if (error is not null)
+        {
+            return LookupRefused(context, OwnedCountsLookupRoute, OracleCardIdsQueryKey, error);
+        }
+
+        var outcome = await context.RequestServices.GetRequiredService<ICollectionOwnedCountReads>().GetOwnedCountsAsync(
+            OwnerId(context),
+            ids,
+            cancellationToken);
+        return outcome switch
+        {
+            CollectionOwnedCountsResult.Counted { Entries: var entries } => TypedResults.Ok(new CollectionOwnedCountsResponse(entries)),
+            CollectionOwnedCountsResult.Unavailable { State: var state } => Unavailable(context, transport, state, "collection_unavailable"),
+            _ => throw new InvalidOperationException("Unknown owned count outcome.")
+        };
+    }
+
+    /// <summary>
+    /// Exact add undo: the gate, then the body limit (<c>413</c>), then the identifiers. The
+    /// service decides which listed copies are the caller's and unedited.
+    /// </summary>
+    private static async Task<IResult> UndoAddAsync(HttpContext context, CancellationToken cancellationToken)
+    {
+        var transport = CollectionTransport.Browser;
+        if (await GateAsync(context, transport, cancellationToken) is { } refusal)
+        {
+            return refusal;
+        }
+
+        if (await CollectionImportBodies.ReadAsync(context.Request, MaxUndoBodyBytes, cancellationToken) is not { } body)
+        {
+            return CollectionImportEndpoints.PayloadTooLarge();
+        }
+
+        var (ids, error) = BindCopyIds(context.Request, body);
+        if (error is not null)
+        {
+            return LookupRefused(context, UndoAddLookupRoute, CopyIdsKey, error);
+        }
+
+        var outcome = await context.RequestServices.GetRequiredService<ICollectionAddUndo>().UndoAddAsync(
+            OwnerId(context),
+            ids,
+            cancellationToken);
+        return outcome switch
+        {
+            CollectionUndoOutcome.Undone undone => TypedResults.Ok(
+                new CollectionUndoAddResponse(undone.Removed, undone.Changed, undone.Missing)),
+            CollectionUndoOutcome.Conflict => transport.Conflict(),
+            CollectionUndoOutcome.Unavailable { State: var state } => Unavailable(context, transport, state, "collection_unavailable"),
+            _ => throw new InvalidOperationException("Unknown collection undo outcome.")
+        };
+    }
+
+    /// <summary>A lookup's refused parameter: the browser validation problem under its key, and <c>1741</c> with the key only.</summary>
+    private static IResult LookupRefused(HttpContext context, string route, string field, string message)
+    {
+        DiagnosticEvents.CollectionLookupRefused(Logger(context), route, [field]);
+        return CollectionTransport.Browser.Invalid(new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        {
+            [field] = [message]
+        });
     }
 
     private static async Task<IResult> GetPublicAsync(HttpContext context, string id, CancellationToken cancellationToken)
@@ -383,9 +560,11 @@ internal static class CollectionEndpoints
     {
         return outcome switch
         {
-            CollectionMutationOutcome.Succeeded { Card: var card } when created => transport == CollectionTransport.Public
+            CollectionMutationOutcome.Succeeded { Card: var card } succeeded when created => transport == CollectionTransport.Public
                 ? TypedResults.Created($"{PublicPrefix}/{card.Id:D}", new CollectionCardResponse(card))
-                : TypedResults.Created($"{BrowserPrefix}/{card.Id:D}", card),
+                : TypedResults.Created(
+                    $"{BrowserPrefix}/{card.Id:D}",
+                    new CollectionBrowserCreateResponse(card, succeeded.AddedCopyIds, succeeded.PrintCopyCount)),
             CollectionMutationOutcome.Succeeded { Card: var card } => transport == CollectionTransport.Public
                 ? TypedResults.Ok(new CollectionCardResponse(card))
                 : TypedResults.Ok(card),
@@ -433,6 +612,117 @@ internal static class CollectionEndpoints
     /// </summary>
     internal static CollectionSort BindSort(StringValues values) =>
         values.Count > 0 && values[^1] == "value_desc" ? CollectionSort.ValueDesc : CollectionSort.NameIdentity;
+
+    /// <summary>
+    /// The search text: the last value, trimmed, or empty when absent or blank; null when it
+    /// is longer than <see cref="MaxSearchCodePoints"/> code points.
+    /// </summary>
+    internal static string? BindSearch(StringValues values)
+    {
+        var search = values.Count > 0 ? values[^1]?.Trim() ?? string.Empty : string.Empty;
+        return search.EnumerateRunes().Count() > MaxSearchCodePoints ? null : search;
+    }
+
+    /// <summary>
+    /// The Oracle card identifiers of the last value, comma-separated and each trimmed, in
+    /// request order with duplicates; or the one field message that refuses them: blank, more
+    /// than <see cref="MaxOracleCardIds"/> before duplicates are removed, or any identifier
+    /// that is not a hyphenated UUID.
+    /// </summary>
+    internal static (Guid[] Ids, string? Error) BindOracleCardIds(StringValues values)
+    {
+        var text = values.Count > 0 ? values[^1] : null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return ([], CollectionFailureText.Blank);
+        }
+
+        var parts = text.Split(',');
+        if (parts.Length > MaxOracleCardIds)
+        {
+            return ([], TooManyOracleCardIdsMessage);
+        }
+
+        var ids = new Guid[parts.Length];
+        for (var index = 0; index < parts.Length; index++)
+        {
+            if (BindIdentifier(parts[index].Trim()) is not { } id)
+            {
+                return ([], InvalidMessage);
+            }
+
+            ids[index] = id;
+        }
+
+        return (ids, null);
+    }
+
+    /// <summary>
+    /// The undo body's <c>copy_ids</c>, in request order with duplicates; or the one field
+    /// message that refuses it: absent, <c>null</c>, or empty is blank; more than
+    /// <see cref="MaxUndoCopyIds"/> members is the bound, checked before the members; and a
+    /// content type other than JSON, an empty or malformed body, a root that is not an object,
+    /// a <c>copy_ids</c> that is not an array, or a member that is not a hyphenated UUID string
+    /// is invalid.
+    /// </summary>
+    internal static (Guid[] Ids, string? Error) BindCopyIds(HttpRequest request, ReadOnlyMemory<byte> body)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if ((!string.IsNullOrEmpty(request.ContentType) && !request.HasJsonContentType()) || body.IsEmpty)
+        {
+            return ([], InvalidMessage);
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return ([], InvalidMessage);
+            }
+
+            if (!root.TryGetProperty(CopyIdsKey, out var list) || list.ValueKind == JsonValueKind.Null)
+            {
+                return ([], CollectionFailureText.Blank);
+            }
+
+            if (list.ValueKind != JsonValueKind.Array)
+            {
+                return ([], InvalidMessage);
+            }
+
+            var length = list.GetArrayLength();
+            if (length == 0)
+            {
+                return ([], CollectionFailureText.Blank);
+            }
+
+            if (length > MaxUndoCopyIds)
+            {
+                return ([], TooManyCopyIdsMessage);
+            }
+
+            var ids = new Guid[length];
+            var index = 0;
+            foreach (var member in list.EnumerateArray())
+            {
+                if (member.ValueKind != JsonValueKind.String || BindIdentifier(member.GetString()) is not { } id)
+                {
+                    return ([], InvalidMessage);
+                }
+
+                ids[index++] = id;
+            }
+
+            return (ids, null);
+        }
+        catch (JsonException)
+        {
+            return ([], InvalidMessage);
+        }
+    }
 
     /// <summary>Only the 36-character hyphenated UUID form, in either case.</summary>
     internal static Guid? BindIdentifier(string? value) =>

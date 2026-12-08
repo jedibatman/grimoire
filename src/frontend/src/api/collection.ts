@@ -11,6 +11,12 @@ export type CollectionListMeta = Schemas['CollectionListMeta']
 export type CollectionStats = Schemas['CollectionStatsRepresentation']
 export type CollectionPricing = Schemas['CollectionPricingRepresentation']
 export type CollectionItemResponse = Schemas['CollectionBrowserItemResponse']
+/**
+ * The browser create's answer: the resulting group under `data`, the identifiers of the copies
+ * this create inserted (the first is the group's own), and the owner's copies of the group's
+ * print after the create, or `null` when the group has no print.
+ */
+export type CollectionCreateResult = Schemas['CollectionBrowserCreateResponse']
 export type CollectionPrint = Schemas['CollectionPrintRepresentation']
 export type CollectionGame = Schemas['CollectionGame']
 export type CollectionFinish = Schemas['CollectionFinish']
@@ -46,6 +52,12 @@ async function shaped<T>(pending: Promise<ApiOutcome<T>>, isShape: (body: unknow
 const isSummary = (body: unknown) => isObject(body) && typeof body['id'] === 'string'
 const isList = (body: unknown) => isObject(body) && Array.isArray(body['data']) && isObject(body['meta'])
 const isItem = (body: unknown) => isObject(body) && isSummary(body['data']) && 'print' in body
+const isCreated = (body: unknown) =>
+  isObject(body) &&
+  isSummary(body['data']) &&
+  Array.isArray(body['added_copy_ids']) &&
+  body['added_copy_ids'].every((copyId) => typeof copyId === 'string') &&
+  (body['print_copy_count'] === null || typeof body['print_copy_count'] === 'number')
 const isImportPreview = (body: unknown) =>
   isObject(body) &&
   typeof body['complete'] === 'boolean' &&
@@ -76,15 +88,15 @@ export function getCollectionCard(id: string, options: RequestOptions = {}): Pro
   )
 }
 
-/** Adds copies and answers the resulting group. */
+/** Adds copies and answers the resulting group with the copies it inserted and the print's copy count. */
 export function createCollectionCard(
   card: CollectionCardWrite,
   options: RequestOptions = {},
-): Promise<ApiOutcome<CollectionCardSummary>> {
+): Promise<ApiOutcome<CollectionCreateResult>> {
   // The create schema requires `quantity` and `finish`; the server answers its own field errors
   // when they are missing, so the browser sends what it has.
   const body = { card } as Schemas['CollectionCardCreateRequest']
-  return shaped(settle(() => transport.POST('/app-api/collection/cards', { body, ...options }), options.signal), isSummary)
+  return shaped(settle(() => transport.POST('/app-api/collection/cards', { body, ...options }), options.signal), isCreated)
 }
 
 /** Updates the group the addressed copy belongs to and answers it under that copy's id. */

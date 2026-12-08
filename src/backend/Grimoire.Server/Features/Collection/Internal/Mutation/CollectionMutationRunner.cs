@@ -157,6 +157,9 @@ internal sealed class CollectionMutationRunner(
         return new DateTime(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Unspecified);
     }
 
+    /// <summary>A <see cref="TimeProvider"/> timestamp for <see cref="ElapsedMilliseconds"/>.</summary>
+    public long Timestamp() => time.GetTimestamp();
+
     /// <summary>Milliseconds since <paramref name="started"/>, a <see cref="TimeProvider"/> timestamp.</summary>
     public double ElapsedMilliseconds(long started) => time.GetElapsedTime(started).TotalMilliseconds;
 

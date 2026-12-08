@@ -6,8 +6,10 @@ import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import {
   createCollectionCard,
   updateCollectionCard,
+  type ApiOutcome,
   type ApiProblem,
   type CollectionCardSummary,
+  type CollectionCardWrite,
 } from '@/api'
 import { announce } from '@/shared/announcer'
 import { normalizeCollectionQuery, normalizeUuid } from '@/shared/collectionUrlContext'
@@ -211,6 +213,12 @@ const changePrintTo = computed<RouteLocationRaw | null>(() =>
     : null,
 )
 
+/** Creates the copies and answers the resulting group, as an update answers it. */
+async function createGroup(body: CollectionCardWrite): Promise<ApiOutcome<CollectionCardSummary>> {
+  const created = await createCollectionCard(body)
+  return created.ok ? { ok: true, data: created.data.data } : created
+}
+
 async function save(mode: SaveMode): Promise<void> {
   if (saving.value) {
     return
@@ -219,8 +227,7 @@ async function save(mode: SaveMode): Promise<void> {
   errors.value = {}
   summaryMessage.value = null
   const body = toWrite(values.value, print.value)
-  const outcome =
-    editing.value && id.value ? await updateCollectionCard(id.value, body) : await createCollectionCard(body)
+  const outcome = editing.value && id.value ? await updateCollectionCard(id.value, body) : await createGroup(body)
   saving.value = false
 
   if (outcome.ok) {
