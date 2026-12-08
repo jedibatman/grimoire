@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     "src/backend/Grimoire.Server/Features/Collection/**",
     "src/backend/Grimoire.Server/Features/Catalog/Contracts/CollectionCatalogOraclePrints.cs",
