@@ -3,8 +3,10 @@ import { defineComponent } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 
 import { loadCatalogListBanner, loadCatalogListContext, loadCatalogPrintAction } from '@/features/collection'
+import { featureExtensionSlots } from '@/shared/featureManifest'
 
 import appShellSource from './AppShell.vue?raw'
+import { extensionLoaders } from './features'
 import { loadRouteViews, loadShellSlots, shellSlotLoaders } from './routeViews'
 
 const view = defineComponent({ template: '<h1>View</h1>' })
@@ -84,12 +86,24 @@ describe('loadShellSlots', () => {
     ).rejects.toThrow('Slot failed.')
   })
 
-  it('lists, by default, exactly the loaders the shell passes to defineAsyncComponent', () => {
-    expect(shellSlotLoaders).toEqual([loadCatalogListContext, loadCatalogListBanner, loadCatalogPrintAction])
-    const shellLoaders = [...appShellSource.matchAll(/defineAsyncComponent\((\w+)\)/gu)].map((match) => match[1])
-    expect(shellLoaders).toEqual(shellSlotLoaders.map((load) => load.name))
-    // A slot written with an inline loader or an options object would slip past the match above.
+  it('lists, by default, the shell\'s named loaders and then every extension loader, slot by slot', () => {
+    const named = [loadCatalogListContext, loadCatalogListBanner, loadCatalogPrintAction]
+    expect(shellSlotLoaders).toEqual([...named, ...featureExtensionSlots.flatMap((slot) => extensionLoaders[slot])])
+
+    // The named slots: one call per loader, by name.
+    const shellLoaders = [...appShellSource.matchAll(/defineAsyncComponent\((\w+)\)/gu)]
+      .map((match) => match[1])
+      .filter((name) => name !== 'load')
+    expect(shellLoaders).toEqual(named.map((load) => load.name))
+    // The extension slots: each provided under its own key, wrapping that slot's loaders and no other.
+    const extensionSlots = [
+      ...appShellSource.matchAll(
+        /provide\(\s*(\w+),\s*extensionLoaders\.(\w+)\.map\(\(load\) => defineAsyncComponent\(load\)\),?\s*\)/gu,
+      ),
+    ].map((match) => [match[1], match[2]])
+    expect(extensionSlots).toEqual(featureExtensionSlots.map((slot) => [`${slot}SlotKey`, slot]))
+    // A slot written with an inline loader or an options object would slip past both matches above.
     // A comment in the shell that names `defineAsyncComponent(` also fails this, which is safe.
-    expect(appShellSource.split('defineAsyncComponent(').length - 1).toBe(shellLoaders.length)
+    expect(appShellSource.split('defineAsyncComponent(').length - 1).toBe(shellLoaders.length + featureExtensionSlots.length)
   })
 })

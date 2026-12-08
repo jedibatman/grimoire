@@ -5,7 +5,7 @@ import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import type { ApiProblem } from '@/api'
 import AccountMenu from '@/app/AccountMenu.vue'
 import { setBottomBarBlockSize } from '@/app/bottomBar'
-import { menuNav, primaryNav, sectionMark } from '@/app/features'
+import { extensionLoaders, menuNav, primaryNav, sectionMark } from '@/app/features'
 import NoticeStack from '@/app/NoticeStack.vue'
 import SessionUnavailable from '@/app/SessionUnavailable.vue'
 import ThemeControl from '@/app/ThemeControl.vue'
@@ -16,8 +16,11 @@ import {
   catalogListBannerSlotKey,
   catalogListContextSlotKey,
   catalogPrintActionSlotKey,
+  catalogPrintExtrasSlotKey,
+  catalogResultExtrasSlotKey,
   catalogUrlContextKey,
 } from '@/shared/catalogExtensions'
+import { collectionCardActionsSlotKey } from '@/shared/collectionExtensions'
 import { collectionUrlContext } from '@/shared/collectionUrlContext'
 import type { FeatureNavVisibility } from '@/shared/featureManifest'
 import { useFocusRecovery } from '@/shared/focusRecovery'
@@ -41,6 +44,11 @@ provide(catalogUrlContextKey, collectionUrlContext)
 provide(catalogListContextSlotKey, defineAsyncComponent(loadCatalogListContext))
 provide(catalogListBannerSlotKey, defineAsyncComponent(loadCatalogListBanner))
 provide(catalogPrintActionSlotKey, defineAsyncComponent(loadCatalogPrintAction))
+// The shared extension slots: every feature manifest's components for each, in the collector's
+// order, an empty list when no feature fills one. Each loads only when a page renders it.
+provide(catalogResultExtrasSlotKey, extensionLoaders.catalogResultExtras.map((load) => defineAsyncComponent(load)))
+provide(catalogPrintExtrasSlotKey, extensionLoaders.catalogPrintExtras.map((load) => defineAsyncComponent(load)))
+provide(collectionCardActionsSlotKey, extensionLoaders.collectionCardActions.map((load) => defineAsyncComponent(load)))
 
 const signedIn = computed(() => currentSession.value?.ok === true && currentSession.value.data.authenticated)
 // Only routes the user: the server authorizes every analytics call.

@@ -1,8 +1,9 @@
 import type { RouteRecordRaw } from 'vue-router'
 
 import { loadCatalogListBanner, loadCatalogListContext, loadCatalogPrintAction } from '@/features/collection'
+import { featureExtensionSlots } from '@/shared/featureManifest'
 
-import { featureRoutes } from './features'
+import { extensionLoaders, featureRoutes } from './features'
 
 /**
  * Test support: awaits the `import()` loaders of the named top-level routes. A test file calls it
@@ -32,13 +33,15 @@ export async function loadRouteViews(names: readonly string[], routes: readonly 
 }
 
 /**
- * The loaders `AppShell.vue` passes to `defineAsyncComponent` for the catalog slots.
- * `routeViews.test.ts` reads the shell's source to keep this list in step with it.
+ * The loaders `AppShell.vue` passes to `defineAsyncComponent`: the three catalog slots' own, then
+ * every extension slot's, slot by slot. `routeViews.test.ts` reads the shell's source to keep this
+ * list in step with it.
  */
 export const shellSlotLoaders: readonly (() => Promise<unknown>)[] = [
   loadCatalogListContext,
   loadCatalogListBanner,
   loadCatalogPrintAction,
+  ...featureExtensionSlots.flatMap((slot) => extensionLoaders[slot]),
 ]
 
 /**
