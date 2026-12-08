@@ -1,0 +1,34 @@
+{
+  "phase": "planned",
+  "owned": [
+    "src/backend/Grimoire.Server/Features/Decks/**",
+    "src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.Decks.cs",
+    "tests/Grimoire.Server.IntegrationTests/Decks/**",
+    "tests/Grimoire.Server.IntegrationTests/Diagnostics/DiagnosticEventRegistryTests.Decks.cs",
+    "tests/Grimoire.Server.IntegrationTests/OpenApi/Areas/DecksOpenApiExpectations.cs",
+    "src/frontend/src/features/decks/**",
+    "src/frontend/src/api/decks.ts",
+    "src/frontend/src/api/decks.test.ts",
+    "src/frontend/e2e/decks-journeys.e2e.ts",
+    "src/frontend/e2e/decks-accessibility.e2e.ts",
+    "src/frontend/e2e/support/decks.ts"
+  ],
+  "shared": [
+    "src/backend/Grimoire.Server/openapi/grimoire.json",
+    "src/backend/Grimoire.Server/openapi/grimoire-public.json",
+    "src/frontend/src/api/generated/schema.ts",
+    "src/frontend/src/api/index.ts",
+    "src/frontend/src/api/problem.ts",
+    "src/frontend/src/api/problem.test.ts",
+    "src/frontend/src/app/features.test.ts",
+    "docs/design/design-system.md",
+    "docs/architecture.md",
+    "docs/operations/operations.md"
+  ],
+  "exclude": [
+    "tests/Grimoire.Server.IntegrationTests/Decks/Banlists/DeckCommanderBanlistReaderTests.cs"
+  ],
+  "eventIds": [
+    "1826-1829"
+  ]
+}
