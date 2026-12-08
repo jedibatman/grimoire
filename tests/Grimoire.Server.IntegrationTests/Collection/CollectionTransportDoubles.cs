@@ -120,6 +120,63 @@ internal sealed class ScriptedCollectionReadService : ICollectionReadService
 }
 
 /// <summary>
+/// Search reads that answer what a test scripts, by default no groups under the sample
+/// <c>meta</c>, and record what the endpoints pass them: the owner, the order, the query,
+/// and the display locale.
+/// </summary>
+internal sealed class ScriptedCollectionSearchReads : ICollectionSearchReads
+{
+    private int calls;
+
+    public Func<CollectionSort, string, CollectionListResult> Search { get; init; } =
+        static (sort, _) => CollectionSamples.List(sort) with { Cards = [] };
+
+    public int Calls => Volatile.Read(ref calls);
+
+    public ConcurrentQueue<(Guid Owner, CollectionSort Sort, string Query, string Locale)> Received { get; } = new();
+
+    public Task<CollectionListResult> SearchAsync(
+        Guid owner,
+        CollectionSort sort,
+        string query,
+        string displayLocale,
+        CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref calls);
+        Received.Enqueue((owner, sort, query, displayLocale));
+        return Task.FromResult(Search(sort, query));
+    }
+}
+
+/// <summary>
+/// Owned count reads that answer what a test scripts, by default zero copies and no prints
+/// for each distinct requested identifier, and record the owner and the identifiers the
+/// endpoint passes them.
+/// </summary>
+internal sealed class ScriptedCollectionOwnedCountReads : ICollectionOwnedCountReads
+{
+    private int calls;
+
+    public Func<IReadOnlyList<Guid>, CollectionOwnedCountsResult> Answer { get; init; } =
+        static ids => new CollectionOwnedCountsResult.Counted(
+            [.. ids.Distinct().Select(static id => new CollectionOwnedCountEntry(id, 0, []))]);
+
+    public int Calls => Volatile.Read(ref calls);
+
+    public ConcurrentQueue<(Guid Owner, Guid[] OracleCardIds)> Received { get; } = new();
+
+    public Task<CollectionOwnedCountsResult> GetOwnedCountsAsync(
+        Guid owner,
+        IReadOnlyList<Guid> oracleCardIds,
+        CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref calls);
+        Received.Enqueue((owner, [.. oracleCardIds]));
+        return Task.FromResult(Answer(oracleCardIds));
+    }
+}
+
+/// <summary>
 /// A mutation service that answers the scripted outcome for each kind and records what the
 /// endpoints pass it. The card is recorded as raw JSON only to assert what reached it.
 /// </summary>
@@ -186,7 +243,7 @@ internal sealed class ScriptedCollectionMutationService : ICollectionMutationSer
 /// <c>card</c> member's type. It groups by name, finish, condition, and notes only and
 /// values nothing, which is all the transport suites need.
 /// </summary>
-internal sealed class InMemoryCollectionServices : ICollectionReadService, ICollectionMutationService
+internal sealed class InMemoryCollectionServices : ICollectionReadService, ICollectionSearchReads, ICollectionMutationService
 {
     private readonly Lock sync = new();
     private readonly Dictionary<Guid, Group> groups = [];
@@ -243,6 +300,27 @@ internal sealed class InMemoryCollectionServices : ICollectionReadService, IColl
                     new CollectionStatsRepresentation(0m, null, copies, owned.Count, 0, 0, owned.Count),
                     new CollectionPricingRepresentation(CollectionPricingStatus.Missing, null, null))));
         }
+    }
+
+    /// <summary>The list, narrowed to the groups whose name or notes contain <paramref name="query"/>; the meta counts every group.</summary>
+    public async Task<CollectionListResult> SearchAsync(
+        Guid owner,
+        CollectionSort sort,
+        string query,
+        string displayLocale,
+        CancellationToken cancellationToken)
+    {
+        var list = await ListAsync(owner, sort, displayLocale, cancellationToken);
+        var needle = query.ToLowerInvariant();
+        return list with
+        {
+            Cards =
+            [
+                .. list.Cards.Where(card =>
+                    card.Name.ToLowerInvariant().Contains(needle, StringComparison.Ordinal) ||
+                    (card.Notes?.ToLowerInvariant().Contains(needle, StringComparison.Ordinal) ?? false))
+            ]
+        };
     }
 
     public Task<CollectionItemResult?> GetAsync(

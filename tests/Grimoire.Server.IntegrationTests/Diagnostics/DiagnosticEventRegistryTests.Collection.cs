@@ -9,7 +9,7 @@ public sealed partial class DiagnosticEventRegistryTests
 {
     /// <summary>
     /// The collection block, <c>1700</c>–<c>1799</c>:
-    /// four disjoint sub-blocks inside it, and exactly the declared events, each in the
+    /// five disjoint sub-blocks inside it, and exactly the declared events, each in the
     /// server's one event registry.
     /// </summary>
     [Fact]
@@ -23,6 +23,9 @@ public sealed partial class DiagnosticEventRegistryTests
         Assert.True(DiagnosticEvents.CollectionUnavailableLastEventId <= DiagnosticEvents.CollectionLastEventId);
         Assert.True(DiagnosticEvents.CollectionUnavailableLastEventId < DiagnosticEvents.CollectionImportFirstEventId);
         Assert.True(DiagnosticEvents.CollectionImportLastEventId <= DiagnosticEvents.CollectionLastEventId);
+        Assert.Equal((1740, 1749), (DiagnosticEvents.CollectionLookupFirstEventId, DiagnosticEvents.CollectionLookupLastEventId));
+        Assert.True(DiagnosticEvents.CollectionImportLastEventId < DiagnosticEvents.CollectionLookupFirstEventId);
+        Assert.True(DiagnosticEvents.CollectionLookupLastEventId <= DiagnosticEvents.CollectionLastEventId);
 
         var collection = Events
             .Where(static entry => entry.Id is >= DiagnosticEvents.CollectionFirstEventId and <= DiagnosticEvents.CollectionLastEventId)
@@ -46,14 +49,16 @@ public sealed partial class DiagnosticEventRegistryTests
                 (1721, "CollectionUnavailableIncompatible"),
                 (1730, "CollectionImportPreviewed"),
                 (1731, "CollectionImportApplied"),
-                (1732, "CollectionImportRefused")
+                (1732, "CollectionImportRefused"),
+                (1741, "CollectionLookupRefused")
             ],
             collection);
         Assert.All(collection, static entry => Assert.True(
             entry.Id is >= DiagnosticEvents.CollectionShapeFirstEventId and <= DiagnosticEvents.CollectionShapeLastEventId ||
             entry.Id is >= DiagnosticEvents.CollectionMutationFirstEventId and <= DiagnosticEvents.CollectionMutationLastEventId ||
             entry.Id is >= DiagnosticEvents.CollectionUnavailableFirstEventId and <= DiagnosticEvents.CollectionUnavailableLastEventId ||
-            entry.Id is >= DiagnosticEvents.CollectionImportFirstEventId and <= DiagnosticEvents.CollectionImportLastEventId,
+            entry.Id is >= DiagnosticEvents.CollectionImportFirstEventId and <= DiagnosticEvents.CollectionImportLastEventId ||
+            entry.Id is >= DiagnosticEvents.CollectionLookupFirstEventId and <= DiagnosticEvents.CollectionLookupLastEventId,
             $"{entry.Name} ({entry.Id}) is outside the collection sub-blocks."));
     }
 
@@ -75,7 +80,7 @@ public sealed partial class DiagnosticEventRegistryTests
             .GetMethods(BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly)
             .Where(static method => method.GetCustomAttribute<LoggerMessageAttribute>() is { EventId: >= 1700 and <= 1799 })
             .ToList();
-        Assert.Equal(16, methods.Count);
+        Assert.Equal(17, methods.Count);
 
         foreach (var method in methods)
         {
@@ -163,5 +168,29 @@ public sealed partial class DiagnosticEventRegistryTests
             "outcome=unknown reason=unknown rowsRead=83 importableRows=80 skippedRows=3 skippedCodes=print_not_found:1 fileCodes=unknown:1",
             logs.Entries[2].Message,
             StringComparison.Ordinal);
+    }
+
+    /// <summary>A lookup refusal keeps only its route token and the refused field keys, never the submitted text.</summary>
+    [Fact]
+    public void CollectionLookupEventsReduceHostileValuesToTokens()
+    {
+        using var logs = new TestLogCollectorProvider();
+        var logger = logs.CreateLogger("Collection");
+        const string Hostile = "Host=db;Password=secret Lightning Bolt";
+
+        DiagnosticEvents.CollectionLookupRefused(logger, "list", ["q"]);
+        DiagnosticEvents.CollectionLookupRefused(logger, "owned_counts", ["oracle_card_ids", "oracle_card_ids"]);
+        DiagnosticEvents.CollectionLookupRefused(logger, Hostile, [Hostile, "q"]);
+
+        Assert.Equal([1741, 1741, 1741], logs.Entries.Select(static entry => entry.EventId.Id));
+        Assert.All(logs.Entries, static entry =>
+        {
+            Assert.Equal(LogLevel.Information, entry.Level);
+            Assert.DoesNotContain("secret", entry.SearchableText, StringComparison.Ordinal);
+            Assert.DoesNotContain("Lightning", entry.SearchableText, StringComparison.Ordinal);
+        });
+        Assert.Contains("route=list outcome=refused fields=q", logs.Entries[0].Message, StringComparison.Ordinal);
+        Assert.Contains("route=owned_counts outcome=refused fields=oracle_card_ids", logs.Entries[1].Message, StringComparison.Ordinal);
+        Assert.Contains("route=unknown outcome=refused fields=q,unknown", logs.Entries[2].Message, StringComparison.Ordinal);
     }
 }

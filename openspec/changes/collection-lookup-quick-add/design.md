@@ -505,3 +505,12 @@ Smaller choices the plan makes, each with its alternative. The owner approved th
 | Plan | 4 (12/8/2026) | Independent subagent plan reviewer | None material; seven minor: the architecture document's product events bullet; two backend suites that read the bare create answer, and the in-memory doubles' identifiers; the new routes' route group; the zero-removal undo's path through the runner and the two foreign-key answers; `CollectionOwnedCountsResult` undefined; `addOne.ts` mixed saving with notices; four shell tests that would meet an unhandled owned-counts read | All applied: task 9.2; task 3.1 names `CollectionRoundTripSuite.cs` and `CollectionIdorSuite.cs` and the doubles; tasks 2.3 and 3.3 map a second group at `/app-api/collection`; Decision 5 and task 3.3; the result type under Group 2 Produces; `addOneCopy` returns an outcome and each caller words it (Interfaces, tasks 7.2 and 8.1); a shared default handler in `collectionFixtures.ts`, the four test files in the write set, and task 7.4. No further material findings. |
 
 ## Build Record
+
+### Group 2: Backend Lookup Reads (12/8/2026)
+
+- Integration tests, run under Microsoft.Testing.Platform with `--filter-namespace` (the VSTest `--filter "FullyQualifiedName~…"` form in task 2.6 does not apply to this runner) and testcontainers PostgreSQL 16 rather than the validate stack: the `Grimoire.Server.IntegrationTests.Collection*`, `Catalog*`, and `OpenApi*` namespaces ran 2251 tests, 2244 passed, 6 skipped, and 1 OpenAPI case failed on a stale build; after a rebuild the `OpenApi*` namespace passed 42 of 42. `DiagnosticEventRegistryTests` and `ResponseCompressionTests` passed 43 of 43.
+- `dotnet test tests/Grimoire.Server.Tests`: 445 of 445 passed.
+- `node --test scripts/stack/checks/collection.test.mjs`: 8 of 8 passed.
+- `pnpm contract:regenerate` changed `grimoire.json` and `schema.ts` only; `grimoire-public.json` is unchanged.
+- `pnpm run frontend:check`, `pnpm check:naming`, and `pnpm check:write-set` pass.
+- The owned count service probes the collection state itself, as `CollectionOwnedCopyCounts` does, so its `Unavailable` case has a source; the route's gate probes first, so a request probes twice.

@@ -13,6 +13,8 @@ namespace Grimoire.Server.Infrastructure.Diagnostics;
 /// <item><c>1720</c>–<c>1729</c>, unavailable outcomes by state.</item>
 /// <item><c>1730</c>–<c>1739</c>, imports: previewed, applied, and refused as stale or
 /// incomplete, by row counts and issue-code counts only.</item>
+/// <item><c>1740</c>–<c>1749</c>, lookups: a lookup route's refused parameters
+/// <c>1741</c>, by route token and field keys only.</item>
 /// </list>
 /// Events carry the transport, mutation kind, counts, elapsed time, and fixed outcome,
 /// reason, and field tokens: never a name, set code, collector number, note, card, print,
@@ -34,6 +36,8 @@ internal static partial class DiagnosticEvents
     internal const int CollectionUnavailableLastEventId = 1729;
     internal const int CollectionImportFirstEventId = 1730;
     internal const int CollectionImportLastEventId = 1739;
+    internal const int CollectionLookupFirstEventId = 1740;
+    internal const int CollectionLookupLastEventId = 1749;
 
     /// <summary>The transport token of <c>/api/v1/cards/**</c>.</summary>
     public const string CollectionPublicTransport = "api_v1";
@@ -296,6 +300,27 @@ internal static partial class DiagnosticEvents
             elapsedMs);
     }
 
+    /// <summary>
+    /// A lookup route refused its parameters: the route token (<c>list</c>,
+    /// <c>owned_counts</c>, or <c>undo_add</c>) and the refused field keys only.
+    /// </summary>
+    public static void CollectionLookupRefused(ILogger logger, string route, IEnumerable<string> fields)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var traceId = CollectionTraceId;
+        var safeRoute = route is "list" or "owned_counts" or "undo_add" ? route : "unknown";
+        var safeFields = string.Join(
+            ',',
+            fields.Select(static field => SafeToken(field, "unknown")).Distinct().Order(StringComparer.Ordinal));
+        LogCollectionLookupRefused(logger, traceId, safeRoute, "refused", safeFields);
+    }
+
     /// <summary>Each distinct code as <c>code:count</c>, in ordinal order, comma-separated.</summary>
     private static string CodeCounts(IEnumerable<string> codes)
     {
@@ -395,4 +420,9 @@ internal static partial class DiagnosticEvents
     private static partial void LogCollectionImportRefused(
         ILogger logger, string traceId, string route, string outcome, string reason, int rowsRead, int importableRows, int skippedRows,
         string skippedCodes, string fileCodes, double elapsedMs);
+
+    [LoggerMessage(EventId = 1741, EventName = "CollectionLookupRefused", Level = LogLevel.Information,
+        Message = "Collection lookup traceId={traceId} route={route} outcome={outcome} fields={fields}")]
+    private static partial void LogCollectionLookupRefused(
+        ILogger logger, string traceId, string route, string outcome, string fields);
 }

@@ -161,6 +161,27 @@ internal sealed record CollectionBrowserListResponse(
     [property: JsonPropertyName("meta")] CollectionListMeta Meta);
 
 /// <summary>
+/// <c>GET /app-api/collection/owned-counts</c>: one entry per distinct requested Oracle card,
+/// in request order.
+/// </summary>
+internal sealed record CollectionOwnedCountsResponse(
+    [property: JsonPropertyName("data")] IReadOnlyList<CollectionOwnedCountEntry> Data);
+
+/// <summary>
+/// The owner's copies whose catalog print belongs to one Oracle card, in any finish and
+/// condition, and each such print the owner holds, sorted by the print identifier's text.
+/// </summary>
+internal sealed record CollectionOwnedCountEntry(
+    [property: JsonPropertyName("oracle_card_id")] Guid OracleCardId,
+    [property: JsonPropertyName("copies")] int Copies,
+    [property: JsonPropertyName("prints")] IReadOnlyList<CollectionOwnedPrintCount> Prints);
+
+/// <summary>The owner's copies of one print, in any finish and condition.</summary>
+internal sealed record CollectionOwnedPrintCount(
+    [property: JsonPropertyName("catalog_print_id")] Guid CatalogPrintId,
+    [property: JsonPropertyName("copies")] int Copies);
+
+/// <summary>
 /// The referenced print's fields the browser item adds: its Oracle card, set name,
 /// advertised finishes in nonfoil, foil, etched order, and the default finish.
 /// </summary>

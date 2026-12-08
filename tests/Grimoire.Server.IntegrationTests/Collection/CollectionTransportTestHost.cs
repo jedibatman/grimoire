@@ -29,11 +29,15 @@ internal sealed class CollectionTransportTestHost : IDisposable
         GrimoireWebApplicationFactory factory,
         FakeCollectionStateProbe probe,
         RecordingCollectionMutationService mutations,
+        ScriptedCollectionSearchReads searchReads,
+        ScriptedCollectionOwnedCountReads ownedCounts,
         string sessionCookie)
     {
         Factory = factory;
         Probe = probe;
         Mutations = mutations;
+        SearchReads = searchReads;
+        OwnedCounts = ownedCounts;
         SessionCookie = sessionCookie;
     }
 
@@ -43,6 +47,12 @@ internal sealed class CollectionTransportTestHost : IDisposable
 
     public RecordingCollectionMutationService Mutations { get; }
 
+    /// <summary>The default search reads, registered unless a test passes its own; they answer no groups.</summary>
+    public ScriptedCollectionSearchReads SearchReads { get; }
+
+    /// <summary>The default owned count reads, registered unless a test passes its own; they answer zero copies.</summary>
+    public ScriptedCollectionOwnedCountReads OwnedCounts { get; }
+
     /// <summary>The cookie value of the signed-in test session.</summary>
     public string SessionCookie { get; }
 
@@ -51,15 +61,21 @@ internal sealed class CollectionTransportTestHost : IDisposable
     /// <param name="reads">A read service double to register instead of the production one.</param>
     /// <param name="mutationService">A mutation service double to register instead of the recording service.</param>
     /// <param name="bearerLocale">The saved locale of the bearer test user.</param>
+    /// <param name="searchReads">A search reads double to register instead of the scripted one.</param>
+    /// <param name="ownedCountReads">An owned count reads double to register instead of the scripted one.</param>
     public static CollectionTransportTestHost Create(
         CollectionState state = CollectionState.Available,
         ILoggerProvider? logs = null,
         ICollectionReadService? reads = null,
         ICollectionMutationService? mutationService = null,
-        string bearerLocale = TestBearerHandler.DefaultLocale)
+        string bearerLocale = TestBearerHandler.DefaultLocale,
+        ICollectionSearchReads? searchReads = null,
+        ICollectionOwnedCountReads? ownedCountReads = null)
     {
         var probe = new FakeCollectionStateProbe(state);
         var mutations = new RecordingCollectionMutationService();
+        var scriptedSearch = new ScriptedCollectionSearchReads();
+        var scriptedCounts = new ScriptedCollectionOwnedCountReads();
         var holder = new SessionCookieHolder();
         var factory = GrimoireWebApplicationFactory.Unreachable(configure: builder =>
         {
@@ -86,6 +102,10 @@ internal sealed class CollectionTransportTestHost : IDisposable
                     services.AddSingleton(reads);
                 }
 
+                // No in-memory test reaches the database through a lookup read.
+                services.AddSingleton(searchReads ?? scriptedSearch);
+                services.AddSingleton(ownedCountReads ?? scriptedCounts);
+
                 services.AddSingleton(new TestBearerUserLocale(bearerLocale));
                 services.Configure<AuthenticationOptions>(options =>
                     options.SchemeMap[ProviderDefaults.ValidationScheme].HandlerType = typeof(TestBearerHandler));
@@ -99,7 +119,7 @@ internal sealed class CollectionTransportTestHost : IDisposable
 
         // Building the host runs the service configuration, which fills the cookie.
         _ = factory.Services;
-        return new CollectionTransportTestHost(factory, probe, mutations, holder.Value!);
+        return new CollectionTransportTestHost(factory, probe, mutations, scriptedSearch, scriptedCounts, holder.Value!);
     }
 
     public HttpClient CreateClient()

@@ -635,6 +635,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/app-api/collection/owned-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count the signed-in user's copies of each requested Oracle card and its prints */
+        get: operations["GetCollectionOwnedCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/app-api/decks": {
         parameters: {
             query?: never;
@@ -2157,6 +2174,22 @@ export interface components {
             sort: components["schemas"]["CollectionSort"];
             stats: components["schemas"]["CollectionStatsRepresentation"];
             pricing: components["schemas"]["CollectionPricingRepresentation"];
+        };
+        CollectionOwnedCountEntry: {
+            /** Format: uuid */
+            oracle_card_id: string;
+            /** Format: int32 */
+            copies: number;
+            prints: components["schemas"]["CollectionOwnedPrintCount"][];
+        };
+        CollectionOwnedCountsResponse: {
+            data: components["schemas"]["CollectionOwnedCountEntry"][];
+        };
+        CollectionOwnedPrintCount: {
+            /** Format: uuid */
+            catalog_print_id: string;
+            /** Format: int32 */
+            copies: number;
         };
         CollectionPricingRepresentation: {
             status: components["schemas"]["CollectionPricingStatus"];
@@ -5063,6 +5096,8 @@ export interface operations {
             query?: {
                 /** @description name_identity (the default) or value_desc. Any other value selects name_identity. */
                 sort?: string;
+                /** @description Search text: the last value, trimmed, at most 200 code points. A group matches when its card name, set code, or notes contains it, both sides lower-cased by the invariant culture. Blank lists every group. The meta describes the whole collection either way. */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -5077,6 +5112,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CollectionBrowserListResponse"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
@@ -5491,6 +5535,56 @@ export interface operations {
             };
             /** @description Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollectionUnavailableProblem"];
+                };
+            };
+        };
+    };
+    GetCollectionOwnedCounts: {
+        parameters: {
+            query: {
+                /** @description 1 to 50 comma-separated Oracle card UUIDs in their 36-character hyphenated form, in any letter case; the last value is used. Duplicates count toward the 50 and are answered once. */
+                oracle_card_ids: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionOwnedCountsResponse"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

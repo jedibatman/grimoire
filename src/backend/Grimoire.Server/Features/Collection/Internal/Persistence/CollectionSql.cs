@@ -200,6 +200,14 @@ internal static class CollectionSql
         GROUP BY c.catalog_print_id
         """;
 
+    /// <summary>The owner's copies of each listed print (<c>@prints</c>), for the owned count route.</summary>
+    public const string OwnedPrintCountsSql = """
+        SELECT c.catalog_print_id AS "PrintId", pg_catalog.count(c.id) AS "Copies"
+        FROM public.cards AS c
+        WHERE c.user_id = @owner AND c.catalog_print_id = ANY(@prints)
+        GROUP BY c.catalog_print_id
+        """;
+
     public static NpgsqlParameter Owner(Guid ownerId) => new("owner", NpgsqlDbType.Uuid) { Value = ownerId };
 
     public static NpgsqlParameter Id(Guid id) => new("id", NpgsqlDbType.Uuid) { Value = id };
@@ -293,6 +301,23 @@ internal static class CollectionSql
 
         return context.Database
             .SqlQueryRaw<CollectionPrintCountRow>(PrintCountsSql, Owner(ownerId))
+            .ToListAsync(cancellationToken);
+    }
+
+    public static Task<List<CollectionPrintCountRow>> ReadOwnedPrintCountsAsync(
+        CollectionDbContext context,
+        Guid ownerId,
+        IReadOnlyCollection<Guid> printIds,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(printIds);
+
+        return context.Database
+            .SqlQueryRaw<CollectionPrintCountRow>(
+                OwnedPrintCountsSql,
+                Owner(ownerId),
+                new NpgsqlParameter("prints", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = printIds.ToArray() })
             .ToListAsync(cancellationToken);
     }
 

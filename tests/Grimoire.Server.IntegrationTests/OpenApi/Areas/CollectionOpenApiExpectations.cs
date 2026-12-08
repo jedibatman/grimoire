@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Grimoire.Server.IntegrationTests.OpenApi.Areas;
 
-/// <summary>The collection cards and the collection import.</summary>
+/// <summary>The collection cards, the collection import, and the owned count lookup.</summary>
 internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectations
 {
     public string Area => "collection";
@@ -17,10 +17,12 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
         "/app-api/collection/cards/{id}",
         "/app-api/collection/import/apply",
         "/app-api/collection/import/preview",
+        "/app-api/collection/owned-counts",
     ];
 
     public IReadOnlyList<(string Key, string[] Types)> ProblemTypes { get; } =
     [
+        ("get /app-api/collection/cards 400", ["urn:grimoire:problem:validation"]),
         ("get /app-api/collection/cards 401", ["urn:grimoire:problem:unauthenticated"]),
         ("get /app-api/collection/cards 503", ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"]),
         ("post /app-api/collection/cards 400", ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"]),
@@ -52,8 +54,52 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
         ("post /app-api/collection/import/apply 413", ["urn:grimoire:problem:payload-too-large"]),
         ("post /app-api/collection/import/apply 422", ["urn:grimoire:problem:collection-import-incomplete"]),
         ("post /app-api/collection/import/apply 503", ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"]),
+        ("get /app-api/collection/owned-counts 400", ["urn:grimoire:problem:validation"]),
+        ("get /app-api/collection/owned-counts 401", ["urn:grimoire:problem:unauthenticated"]),
+        ("get /app-api/collection/owned-counts 503", ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"]),
     ];
 
     public IEnumerable<string> CheckOperation(string path, string method, JsonElement operation) =>
-        [.. AppOpenApiAreaRules.SessionOnly(path, method, operation), .. AppOpenApiAreaRules.Declares(path, method, operation, "503")];
+        [
+            .. AppOpenApiAreaRules.SessionOnly(path, method, operation),
+            .. AppOpenApiAreaRules.Declares(path, method, operation, "503"),
+            .. (path, method) switch
+            {
+                ("/app-api/collection/cards", "get") =>
+                    QueryParameters(path, method, operation, [("sort", false), ("q", false)]).Concat(Answers(path, method, operation, "CollectionBrowserListResponse")),
+                ("/app-api/collection/owned-counts", "get") =>
+                    QueryParameters(path, method, operation, [("oracle_card_ids", true)]).Concat(Answers(path, method, operation, "CollectionOwnedCountsResponse")),
+                _ => []
+            },
+        ];
+
+    /// <summary>The operation's parameters are exactly these string query parameters, in order, each required or not.</summary>
+    private static IEnumerable<string> QueryParameters(string path, string method, JsonElement operation, (string Name, bool Required)[] expected)
+    {
+        var declared = operation.TryGetProperty("parameters", out var parameters)
+            ? parameters.EnumerateArray()
+                .Select(static parameter => (
+                    Name: parameter.GetProperty("name").GetString()!,
+                    In: parameter.GetProperty("in").GetString(),
+                    Required: parameter.TryGetProperty("required", out var required) && required.GetBoolean(),
+                    Type: parameter.GetProperty("schema").GetProperty("type").GetString()))
+                .ToArray()
+            : [];
+        if (!declared.Select(static parameter => (parameter.Name, parameter.Required)).SequenceEqual(expected) ||
+            declared.Any(static parameter => parameter is not { In: "query", Type: "string" }))
+        {
+            yield return $"{method} {path} declares the parameters [{string.Join(", ", declared.Select(static parameter => $"{parameter.In} {parameter.Name} {parameter.Type} required={parameter.Required}"))}].";
+        }
+    }
+
+    /// <summary>The <c>200</c> JSON body is <paramref name="schema"/>.</summary>
+    private static IEnumerable<string> Answers(string path, string method, JsonElement operation, string schema)
+    {
+        var reference = operation.GetProperty("responses").GetProperty("200").GetProperty("content").GetProperty("application/json")
+            .GetProperty("schema").GetProperty("$ref").GetString();
+        if (reference != $"#/components/schemas/{schema}")
+        {
+            yield return $"{method} {path} answers {reference}, not {schema}.";
+        }
+    }
 }

@@ -2990,6 +2990,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Search text: the last value, trimmed, at most 200 code points. A group matches when its card name, set code, or notes contains it, both sides lower-cased by the invariant culture. Blank lists every group. The meta describes the whole collection either way.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3002,6 +3010,19 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation"
+            ]
           },
           "401": {
             "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
@@ -3616,6 +3637,78 @@
             },
             "x-grimoire-problem-types": [
               "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/collection/owned-counts": {
+      "get": {
+        "tags": [
+          "Collection"
+        ],
+        "summary": "Count the signed-in user's copies of each requested Oracle card and its prints",
+        "operationId": "GetCollectionOwnedCounts",
+        "parameters": [
+          {
+            "name": "oracle_card_ids",
+            "in": "query",
+            "description": "1 to 50 comma-separated Oracle card UUIDs in their 36-character hyphenated form, in any letter case; the last value is used. Duplicates count toward the 50 and are answered once.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionOwnedCountsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
             ]
           },
           "503": {
@@ -11173,6 +11266,61 @@
           },
           "pricing": {
             "$ref": "#/components/schemas/CollectionPricingRepresentation"
+          }
+        }
+      },
+      "CollectionOwnedCountEntry": {
+        "required": [
+          "oracle_card_id",
+          "copies",
+          "prints"
+        ],
+        "type": "object",
+        "properties": {
+          "oracle_card_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "copies": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "prints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionOwnedPrintCount"
+            }
+          }
+        }
+      },
+      "CollectionOwnedCountsResponse": {
+        "required": [
+          "data"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionOwnedCountEntry"
+            }
+          }
+        }
+      },
+      "CollectionOwnedPrintCount": {
+        "required": [
+          "catalog_print_id",
+          "copies"
+        ],
+        "type": "object",
+        "properties": {
+          "catalog_print_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "copies": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
