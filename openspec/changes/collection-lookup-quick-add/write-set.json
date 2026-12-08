@@ -61,7 +61,11 @@
     "README.md",
     "docs/architecture.md",
     "docs/design/design-system.md",
-    "docs/operations/operations.md"
+    "docs/operations/operations.md",
+    "src/frontend/src/app/identities.test.ts",
+    "src/frontend/src/app/antiforgeryRotation.test.ts",
+    "src/frontend/src/app/session.test.ts",
+    "src/frontend/src/app/rulesSupport.test.ts"
   ],
   "exclude": [
     "tests/Grimoire.Server.IntegrationTests/Collection/CollectionTransportPostgreSqlWorld.cs"
