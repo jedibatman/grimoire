@@ -1,0 +1,14 @@
+{
+  "phase": "planned",
+  "owned": [
+    "src/backend/Grimoire.Server/Http/ResponseCompressionPolicy.cs",
+    "src/backend/Grimoire.Server/Program.cs",
+    "tests/Grimoire.Server.IntegrationTests/Http/ResponseCompressionTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Http/ResponseCompressionPostgreSqlTests.cs"
+  ],
+  "shared": [
+    "docs/architecture.md",
+    "docs/design/design-system.md"
+  ],
+  "exclude": []
+}
