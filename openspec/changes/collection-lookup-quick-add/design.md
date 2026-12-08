@@ -245,6 +245,8 @@ The two columns keep whole seconds, so an edit in the same second as the add wou
 
 The undo takes the owner's advisory lock, as every collection mutation does, so it cannot interleave with an edit of the same copies. It reuses the runner's single retry and its `409` collection conflict. Its own diagnostic (`1740`) carries the three counts, because `1710`'s fields (one group's size) do not fit a delete across groups.
 
+An undo that removes at least one copy ends in the runner's `Commit`, which commits, logs `1740`, and notifies the observers of a delete. An undo that removes nothing ends in `Done`: the runner rolls the transaction back (nothing was written), notifies no observer, and the undo's answers still log `1740` and answer `200` with the counts (`CollectionMutationRunner.cs`, the `Done` case calls `answers.Refused`). The runner's `PrintReferenceRemoved` and `OwnerRemoved` answers map to `InvalidOperationException` for the undo, because a delete cannot trip either foreign key; reaching one is a defect, answered as a server error.
+
 ### 6. Counts Are Batched Per Page, Cached Per Oracle Card
 
 Each slot instance asks for one Oracle card's counts through a batched loader in the collection feature. The loader collects the identifiers asked for in one macrotask, sends them in requests of at most 50, and fills one query per Oracle card under `collectionQueryKeys.ownedCounts(owner, oracleCardId)` (`['collection', owner, 'owned-counts', oracleCardId]`) with a 30 second `staleTime`. A catalog page of 20 results sends one request. Because the key starts with `collectionQueryKeys.all(owner)`, every collection mutation's existing invalidation refreshes the counts.
@@ -298,6 +300,17 @@ internal interface ICollectionOwnedCountReads
 {
     Task<CollectionOwnedCountsResult> GetOwnedCountsAsync(
         Guid owner, IReadOnlyList<Guid> oracleCardIds, CancellationToken cancellationToken);
+}
+
+/// <summary>Owned counts, or the collection-unavailable outcome with its state.</summary>
+internal abstract record CollectionOwnedCountsResult
+{
+    private CollectionOwnedCountsResult() { }
+
+    /// <summary>One entry per distinct requested identifier, in request order.</summary>
+    public sealed record Counted(IReadOnlyList<CollectionOwnedCountEntry> Entries) : CollectionOwnedCountsResult;
+
+    public sealed record Unavailable(CollectionState State) : CollectionOwnedCountsResult;
 }
 ```
 
@@ -410,7 +423,19 @@ export function undoCollectionAdd(copyIds: readonly string[], options?): Promise
 
 ### Groups 6, 7, And 8 Consume
 
-Group 6 consumes `listCollectionCards` with `q`, `collectionListQuery`, and the `q` URL rule. Group 7 consumes the two catalog keys, `extensions`, `getCollectionOwnedCounts`, group 3's `createCollectionCard`, `undoCollectionAdd`, and the events of group 4, and produces `features/collection/ownedCounts.ts` (`useOwnedCounts(oracleCardId)`) and `features/collection/addOne.ts` (`addOneCopy(print, settings)`, `undoAdd(entry)`) for group 8. Group 8 consumes those and the Quick Add URL rules.
+Group 6 consumes `listCollectionCards` with `q`, `collectionListQuery`, and the `q` URL rule. Group 7 consumes the two catalog keys, `extensions`, `getCollectionOwnedCounts`, group 3's `createCollectionCard`, `undoCollectionAdd`, and the events of group 4, and produces `features/collection/ownedCounts.ts` (`useOwnedCounts(oracleCardId)`) and `features/collection/addOne.ts` for group 8:
+
+```ts
+// features/collection/addOne.ts
+export type AddOneOutcome =
+  | { kind: 'added'; entry: AddedEntry }   // AddedEntry: print labels, finish, condition, added_copy_ids, print_copy_count, surface, acquisition context
+  | { kind: 'foil-refused' } | { kind: 'conflict' } | { kind: 'unavailable' } | { kind: 'failed' }
+export type UndoOutcome = { kind: 'removed' } | { kind: 'changed' } | { kind: 'missing' } | { kind: 'failed' }
+export function addOneCopy(print, settings, surface): Promise<AddOneOutcome>   // sends collection_card_created on success
+export function undoAdd(entry: AddedEntry): Promise<UndoOutcome>                // sends collection_add_undone when removed
+```
+
+`addOne.ts` saves, undoes, sends the product events, and invalidates the collection queries; it raises no notice, announces nothing, and holds no text. Each caller turns an outcome into its own words and channel: the catalog's print extras raise the notice with key `collection-add-one` and the catalog strings, and Quick Add writes its log, status line, and `announce()` text. Group 8 consumes those and the Quick Add URL rules.
 
 ## Review Focus
 
@@ -477,5 +502,6 @@ Smaller choices the plan makes, each with its alternative. They need a yes or a 
 | Plan | 1 (12/8/2026) | Independent subagent plan reviewer | Eight material, five minor. Material: (1) the `meta.search.query` echo is BREACH's shape once response compression lands, and the new routes need classifying there; (2) the stack probe test pins every documented `/app-api/collection` operation; (3) the analytics perf workload reads the create's bare `id`; (4) the create answer and its adapter changed in different groups, leaving the app broken between them; (5) the test world decorates only by-type registrations; (6) "Whole-Group Deletion" and "Serialized Group Mutation" contradicted the undo; (7) the undo is a destructive ownership-scoped write and wants T3 with human approval, and catalog replacement's `ON DELETE SET NULL` was not addressed; (8) Enter on Quick Add could add an option from earlier text. Minor: swapped file names; missing test steps for `1741` on undo, the platform scenarios, and no event on opening Quick Add; no body limit on the undo; Quick Add failure text, log rows after a non-removing Undo, `added_copy_ids` order, highlight rule, and the `updated_at` invariant; four unlisted defaults | All applied. (1) Held pending the owner's answer on the response-compression plan: the echo stays, the frontend never reads it, the drop is a ready fallback in Risks, and the proposal names the classification hand-off. (2) The two probes join tasks 2.5 and 3.6 and the write set. (3) Task 3.1 and the write set. (4) New task 3.7 moves the create adapter and its callers into group 3. (5) Decision 2 and tasks 2.2 and 3.3. (6) Both MODIFIED in the `collection-management` delta. (7) Group 3 and the whole change are T3 with a human approval step; Decision 4, a scenario, and task 3.3 cover the catalog replacement case. (8) A Global Constraint and a task 8.1 case. Minors applied in the design, the deltas, and the tasks; defaults 10 to 13 added |
 | Plan | 2 (12/8/2026) | Independent subagent plan reviewer | Two material, ten minor. Material: (1) task 5.4 expected the `collection-quick-add` section before group 8 adds the route, so `features.test.ts` would fail in groups 5 to 7; (2) Full Form and Shift+Enter pointed at `/cards/new?catalog_print_id=…`, whose URL rule drops the print and whose form starts blank. Minor: `Lowest` is `CollectionResizingProductRule.Lowest`; task 3.7 missed `productEvents.test.ts`'s bare-summary create mock; the in-memory host and doubles need the three new interfaces; `WithBodyLimit` is private; task 5.5 did not say how `routeViews.test.ts` changes; malformed JSON and a non-JSON body on the undo had no answer; option count, tile line, and singular status strings; the keyboard scenario pressed Down Arrow though the first option is active; `createCollectionCard` sat under Group 5; group 2's tier needed a reason | All applied. (1) The section case moved to task 8.1. (2) Both open the catalog's add-print dialog for the print (Global Constraints, the Quick Add Page requirement and a scenario, task 8.1, Default 6). Minors: references corrected; task 3.7 names the mock; tasks 2.2, 2.3, and 3.3 name the host parameters and stand-ins and which scenarios run in memory and which against PostgreSQL; task 3.3 makes `WithBodyLimit` internal and the write set covers it through `Features/Collection/**`; task 5.5 compares the shell's slots with `extensionLoaders`; malformed JSON and a non-JSON body answer `copy_ids` "is invalid"; the strings are set; the scenario drops Down Arrow; the adapter is under Group 3; Assumptions record why group 2 stays T2 |
 | Plan | 3 (12/8/2026) | Independent subagent plan reviewer | Two material, seven minor, and a coordinator decision. Material: (1) the undo's route table and tasks named a `403` that request protection never answers (it answers `400` `antiforgery` and `409` `principal-changed`); (2) `scripts/perf/analytics/analytics-perf.test.mjs` mocks the browser create as a bare `{ id }`. Minor: the host method is `CollectionTransportTestHost.Create`; a new `CollectionListMeta` member could break the frontend fixtures at the end of group 2; the `Succeeded` snippet did not match the nested record; group 2 adds an ownership rule and belongs at T3; the tasks Status line; the Quick Add tile sends no add-context event; sorting must keep `q`. Coordinator decision: drop the `meta.search` echo, because response compression will compress the collection list | All applied. The echo is dropped: no `meta.search`, `CollectionSearchMeta`, or `SearchQuery`; the spec sentence and scenario clause are gone and the requirement says the answer never echoes `q`; the Risks rows and the proposal bullet about classifying routes are replaced by one coordination line. (1) The route table, Exact Undo, and task 3.3 name `400` `antiforgery` and `409` `principal-changed` and the create route's description. (2) The test file joins the write set and task 3.1, with `node --test` as evidence. Minors: task 2.2 names `Create` and its default stand-ins; `CollectionListMeta` gains nothing; the snippet shows the nested record; group 2 is T3 with human approval; the Status line covers rounds 1 to 3; task 8.1 checks the tile sends no event; a URL rule and a task 6.1 case keep `q` across a sort change |
+| Plan | 4 (12/8/2026) | Independent subagent plan reviewer | None material; seven minor: the architecture document's product events bullet; two backend suites that read the bare create answer, and the in-memory doubles' identifiers; the new routes' route group; the zero-removal undo's path through the runner and the two foreign-key answers; `CollectionOwnedCountsResult` undefined; `addOne.ts` mixed saving with notices; four shell tests that would meet an unhandled owned-counts read | All applied: task 9.2; task 3.1 names `CollectionRoundTripSuite.cs` and `CollectionIdorSuite.cs` and the doubles; tasks 2.3 and 3.3 map a second group at `/app-api/collection`; Decision 5 and task 3.3; the result type under Group 2 Produces; `addOneCopy` returns an outcome and each caller words it (Interfaces, tasks 7.2 and 8.1); a shared default handler in `collectionFixtures.ts`, the four test files in the write set, and task 7.4. No further material findings. |
 
 ## Build Record
