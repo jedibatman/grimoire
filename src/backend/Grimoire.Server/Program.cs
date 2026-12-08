@@ -136,6 +136,7 @@ try
     builder.Services.ConfigureHttpJsonOptions(static options =>
         options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
     builder.Services.AddGrimoireOpenApi();
+    builder.Services.AddListedResponseCompression();
     builder.Services.AddFeatureModules();
 
     // After every authentication registration: while the readiness gate is closed, an
@@ -296,6 +297,10 @@ try
     app.UseRequestDiagnostics();
     app.UseResponseSecurity();
     app.UseExceptionHandler();
+
+    // After the exception handler, so its problems stay plain, and before the static files,
+    // so the hashed bundles are covered. Only the listed paths are ever compressed.
+    app.UseListedResponseCompression();
     app.UseSpaStaticFiles();
     app.UseIdentityGate();
 

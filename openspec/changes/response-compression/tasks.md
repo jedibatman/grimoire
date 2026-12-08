@@ -15,10 +15,10 @@ Rules:
 
 ## 2. Compression (review tier T1)
 
-- [ ] 2.1 `tests/Grimoire.Server.IntegrationTests/Http/ResponseCompressionTests.cs`: a `200` with the expected content type, then `br`, `gzip`, and plain, for a hashed bundle and each listed data route, per design Decision 3; they fail on `main`
-- [ ] 2.2 `tests/Grimoire.Server.IntegrationTests/Http/ResponseCompressionPostgreSqlTests.cs`: the antiforgery token and `/oauth/token` stay plain when the client asks for `br, gzip`
-- [ ] 2.3 `src/backend/Grimoire.Server/Http/ResponseCompressionPolicy.cs`: the five prefixes, `IsListed`, the service registration, and `UseListedResponseCompression`, per Decisions 1 and 2
-- [ ] 2.4 `src/backend/Grimoire.Server/Program.cs`: register the services and add the gate right after `UseExceptionHandler`; every test from this section passes
+- [x] 2.1 `tests/Grimoire.Server.IntegrationTests/Http/ResponseCompressionTests.cs`: a `200` with the expected content type, then `br`, `gzip`, and plain, for a hashed bundle and each listed data route, per design Decision 3; they fail on `main`
+- [x] 2.2 `tests/Grimoire.Server.IntegrationTests/Http/ResponseCompressionPostgreSqlTests.cs`: the antiforgery token and `/oauth/token` stay plain when the client asks for `br, gzip`
+- [x] 2.3 `src/backend/Grimoire.Server/Http/ResponseCompressionPolicy.cs`: the five prefixes, `IsListed`, the service registration, and `UseListedResponseCompression`, per Decisions 1 and 2
+- [x] 2.4 `src/backend/Grimoire.Server/Program.cs`: register the services and add the gate right after `UseExceptionHandler`; every test from this section passes
 
 ## 3. Documentation (review tier T0)
 
