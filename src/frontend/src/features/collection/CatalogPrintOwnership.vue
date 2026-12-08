@@ -5,7 +5,7 @@ import { useRoute } from 'vue-router'
 
 import { listCatalogCardPrints, type CatalogPrint } from '@/api'
 import { normalize } from '@/shared/collectionUrlContext'
-import { notify } from '@/shared/notices'
+import { notices, notify, type NoticeOptions } from '@/shared/notices'
 import { useOwner } from '@/shared/ownerQueries'
 
 import { useAddOne, type AddedEntry } from './addOne'
@@ -79,14 +79,16 @@ async function add(): Promise<void> {
   )
   adding.value = false
   switch (outcome.kind) {
-    case 'added':
-      notify({
+    case 'added': {
+      // The Undo reads its own notice's id, which `notify()` answers before Undo can be pressed.
+      const noticeId: number = notify({
         tone: 'success',
         key: noticeKey,
         text: `Added 1 ${subject}. You now own ${outcome.entry.printCopyCount ?? 1}.`,
-        action: { kind: 'undo', run: () => undo(outcome.entry, subject) },
+        action: { kind: 'undo', run: () => undo(outcome.entry, subject, noticeId) },
       })
       return
+    }
     case 'conflict':
       notify({ tone: 'failure', text: `${subject} was not added because the collection changed at the same time. Try again.` })
       return
@@ -98,25 +100,27 @@ async function add(): Promise<void> {
   }
 }
 
-/** Undoes `entry` and reports the answer in place of its notice. */
-async function undo(entry: AddedEntry, subject: string): Promise<void> {
+/**
+ * Undoes `entry` and reports the answer in place of its notice, `noticeId`. When a newer Add One's
+ * notice replaced it while the Undo was in flight, the answer shows beside that one, with no key,
+ * so the newer Undo stays.
+ */
+async function undo(entry: AddedEntry, subject: string, noticeId: number): Promise<void> {
   const outcome = await undoAdd(entry)
+  const report = (tone: NoticeOptions['tone'], text: string) =>
+    notify(notices.value.some((notice) => notice.id === noticeId) ? { tone, text, key: noticeKey } : { tone, text })
   switch (outcome.kind) {
     case 'removed':
-      notify({ tone: 'success', key: noticeKey, text: `Removed the copy of ${subject}.` })
+      report('success', `Removed the copy of ${subject}.`)
       return
     case 'changed':
-      notify({ tone: 'failure', key: noticeKey, text: `The copy of ${subject} was changed after it was added, so it was kept.` })
+      report('failure', `The copy of ${subject} was changed after it was added, so it was kept.`)
       return
     case 'missing':
-      notify({ tone: 'success', key: noticeKey, text: `The copy of ${subject} is no longer in your collection.` })
+      report('success', `The copy of ${subject} is no longer in your collection.`)
       return
     default:
-      notify({
-        tone: 'failure',
-        key: noticeKey,
-        text: `The copy of ${subject} could not be removed. Remove it from the collection page.`,
-      })
+      report('failure', `The copy of ${subject} could not be removed. Remove it from the collection page.`)
   }
 }
 </script>

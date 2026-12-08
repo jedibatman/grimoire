@@ -26,7 +26,7 @@ For a signed-in user, each catalog list result with a display print SHALL show t
 #### Scenario: Show counts on catalog results
 
 - **WHEN** a signed-in owner holding 5 copies of Lightning Bolt searches the catalog for `bolt`
-- **THEN** the Lightning Bolt result shows "Owned: 5" linking to `/cards?q=Lightning%20Bolt`, a result the owner does not hold shows "Not Owned", and one owned count request was sent for the page
+- **THEN** the Lightning Bolt result shows "Owned: 5" linking to `/cards?q=Lightning+Bolt`, a result the owner does not hold shows "Not Owned", and one owned count request was sent for the page
 
 #### Scenario: Show nothing when the count is unknown
 
@@ -40,7 +40,7 @@ For a signed-in user, each catalog list result with a display print SHALL show t
 
 ### Requirement: Add One From Catalog Detail
 
-Beside each count on a catalog detail page, for a signed-in user, the application SHALL offer a secondary "Add One" button, named "Add One {SET} #{number}", that adds one copy of that print with its default finish, Near Mint, and no notes, without a dialog. On success it SHALL raise one success notice "Added 1 {name} ({SET} #{number}). You now own {n}." with Undo, where `{n}` is the answer's print copy count, replacing any earlier Add One notice. Undo SHALL send the add's copy identifiers to the undo route and report "Removed the copy of {name} ({SET} #{number}).", or as a failure that the copy was changed and kept, that it is no longer in the collection, or that it could not be removed. A failed add SHALL raise a failure notice naming the print. The add-print dialog SHALL remain.
+Beside each count on a catalog detail page, for a signed-in user, the application SHALL offer a secondary "Add One" button, named "Add One {SET} #{number}", that adds one copy of that print with its default finish, Near Mint, and no notes, without a dialog. On success it SHALL raise one success notice "Added 1 {name} ({SET} #{number}). You now own {n}." with Undo, where `{n}` is the answer's print copy count, replacing any earlier Add One notice. Undo SHALL send the add's copy identifiers to the undo route and report "Removed the copy of {name} ({SET} #{number})." or that the copy is no longer in the collection as a success, or that the copy was changed and kept or could not be removed as a failure. A failed add SHALL raise a failure notice naming the print. The add-print dialog SHALL remain.
 
 #### Scenario: Add one copy and undo it
 

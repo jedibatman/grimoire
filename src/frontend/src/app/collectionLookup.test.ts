@@ -88,6 +88,8 @@ let undos: unknown[] = []
 let undoResult: 'removed' | 'changed' | 'missing' | 'error' = 'removed'
 /** Each added copy's print, so an undo can take it away again. */
 let addedCopies: Record<string, string> = {}
+/** While set, an undo waits for it before answering. */
+let holdUndo: Promise<void> | null = null
 
 function problemResponse(status: number, type: string, extra: Record<string, unknown> = {}) {
   return HttpResponse.json(
@@ -182,6 +184,9 @@ const server = setupServer(
   http.post(undoUrl, async ({ request }) => {
     const body = (await request.json()) as { copy_ids: string[] }
     undos.push(body)
+    if (holdUndo) {
+      await holdUndo
+    }
     if (undoResult === 'error') {
       return problemResponse(409, 'urn:grimoire:problem:collection-conflict')
     }
@@ -236,6 +241,7 @@ beforeEach(() => {
   undos = []
   undoResult = 'removed'
   addedCopies = {}
+  holdUndo = null
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -781,6 +787,32 @@ describe('Add One from catalog detail', () => {
     await pressUndo()
     await waitFor(() => expect(noticeTexts()).toEqual(['success: Removed the copy of Lightning Bolt (LEA #161).']))
     expect(undos).toEqual([{ copy_ids: ['71000000-0000-4000-8000-000000000102'] }])
+  })
+
+  it('keeps a newer Add One’s notice when an earlier Undo answers after it', async () => {
+    let release = () => {}
+    holdUndo = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await renderApp(`/catalog/mtg/cards/${boltOracleId}`)
+    const prints = await printsRegion()
+    await addOne(prints, m10PrintId, 'M10 #146')
+    await waitFor(() => expect(notices.value).toHaveLength(1))
+    await pressUndo()
+    await waitFor(() => expect(undos).toHaveLength(1))
+
+    await addOne(prints, boltPrintId, 'LEA #161')
+    await waitFor(() => expect(noticeTexts()).toEqual(['success: Added 1 Lightning Bolt (LEA #161). You now own 2. [Undo]']))
+    release()
+
+    await waitFor(() =>
+      expect(noticeTexts()).toEqual([
+        'success: Added 1 Lightning Bolt (LEA #161). You now own 2. [Undo]',
+        'success: Removed the copy of Lightning Bolt (M10 #146).',
+      ]),
+    )
+    expect(notices.value[0]?.key).toBe('collection-add-one')
+    expect(notices.value[1]?.key).toBeUndefined()
   })
 
   it.each([

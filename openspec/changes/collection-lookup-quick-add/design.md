@@ -427,12 +427,35 @@ Group 6 consumes `listCollectionCards` with `q`, `collectionListQuery`, and the 
 
 ```ts
 // features/collection/addOne.ts
+export type AddSurface = 'catalog_show' | 'quick_add'
+export interface AddOneSettings {
+  finish: QuickAddFinish | null            // 'foil', or null for the print's default finish
+  condition: CollectionCondition
+  acquisitionContext?: ProductEventAcquisitionContext   // the page's; Quick Add sends none
+}
+export interface AddedEntry {
+  print: PrintSummary                      // formState.ts: id, name, setName, setCode, collectorNumber, availableFinishes, oracleCardId, iconSvgUri
+  finish: CollectionFinish
+  condition: CollectionCondition
+  addedCopyIds: readonly string[]          // the create's added_copy_ids
+  printCopyCount: number | null            // the create's print_copy_count
+  surface: AddSurface
+  acquisitionContext?: ProductEventAcquisitionContext
+}
 export type AddOneOutcome =
-  | { kind: 'added'; entry: AddedEntry }   // AddedEntry: print labels, finish, condition, added_copy_ids, print_copy_count, surface, acquisition context
+  | { kind: 'added'; entry: AddedEntry }
   | { kind: 'foil-refused' } | { kind: 'conflict' } | { kind: 'unavailable' } | { kind: 'failed' }
 export type UndoOutcome = { kind: 'removed' } | { kind: 'changed' } | { kind: 'missing' } | { kind: 'failed' }
-export function addOneCopy(print, settings, surface): Promise<AddOneOutcome>   // sends collection_card_created on success
-export function undoAdd(entry: AddedEntry): Promise<UndoOutcome>                // sends collection_add_undone when removed
+// A composable, called in a component's setup, because refreshing the collection needs its query client.
+export function useAddOne(): {
+  addOneCopy(print: PrintSummary, settings: AddOneSettings, surface: AddSurface): Promise<AddOneOutcome> // sends collection_card_created on success
+  undoAdd(entry: AddedEntry): Promise<UndoOutcome>                                                       // sends collection_add_undone when removed
+}
+
+// features/collection/ownedCounts.ts
+export function useOwnedCounts(oracleCardId: MaybeRefOrGetter<string>): ComputedRef<CollectionOwnedCountEntry | null> // null while unknown
+export function ownedCountsQuery(owner: string, oracleCardId: string)   // the batched query, for useQueries over several cards
+export function printCopies(entry: CollectionOwnedCountEntry, printId: string): number
 ```
 
 `addOne.ts` saves, undoes, sends the product events, and invalidates the collection queries; it raises no notice, announces nothing, and holds no text. Each caller turns an outcome into its own words and channel: the catalog's print extras raise the notice with key `collection-add-one` and the catalog strings, and Quick Add writes its log, status line, and `announce()` text. Group 8 consumes those and the Quick Add URL rules.
@@ -574,8 +597,8 @@ Human approval (T3), 12/8/2026: the owner approved, on a decisions page, the own
 - `pnpm check:naming` and `pnpm check:write-set` pass.
 - 7.3: `pnpm --filter @grimoire/frontend run release:prepare`, then `pnpm --filter @grimoire/frontend exec playwright test catalog-journeys collection-lookup collection-analytics`, which ran the whole browser suite against its own disposable stack: 975 passed, 13 skipped, none failed. The new journeys passed in both viewport projects: counts on a search page and a detail page for the seeded fixture owner, one owned-counts request each, with the held count opening the collection search (`catalog-journeys.e2e.ts`); Add One then Undo, and Add One, an edit in a second page, then Undo keeping the copy (`collection-lookup.e2e.ts`); and `collection_card_created` with `add_one` then `collection_add_undone` on `catalog_show` (`collection-analytics.e2e.ts`). The journeys were written after the code; the first run failed one count, which read the Add One buttons by role and so missed the three inside the closed art and memorabilia disclosure, and now counts the elements. `e2e/support/collection.ts` needed nothing: the fixture owner already holds Lightning Bolt TLE #32, and the writing journeys sign in fresh users.
 - Interface delta: `addOne.ts` exports `useAddOne()`, a composable answering `{ addOneCopy, undoAdd }` with the signatures and outcomes of Groups 6, 7, And 8 Consume, because refreshing the collection reads needs the page's query client. `AddOneSettings` is `{ finish: 'foil' | null; condition; acquisitionContext? }`, and `AddedEntry` holds the print as `PrintSummary` (`formState.ts`). `ownedCounts.ts` also exports `ownedCountsQuery(owner, oracleCardId)`, for a view that reads several cards' counts at once (Quick Add's options), and `printCopies(entry, printId)`. `useOwnedCounts(oracleCardId)` answers the entry, or `null` while unknown.
-- The held count's link is built by the router, which writes the space in `Lightning Bolt` as `+` (`/cards?q=Lightning+Bolt`), as the collection search's own address does; the scenario's `%20` decodes to the same `q`.
+- The held count's link is built by the router, which writes the space in `Lightning Bolt` as `+` (`/cards?q=Lightning+Bolt`), as the collection search's own address does; the "Show counts on catalog results" scenario now names that URL.
 - The missing Undo answer ("is no longer in your collection") is a success notice; the changed and error answers are failures, as the Catalog Strings mark them. Every Undo answer replaces the notice under `collection-add-one`, with no action. Add failures raise keyless failure notices, so an earlier Add One's Undo stays.
 - The slot renders nothing until both the count and the print's set and number are known; Add One shows only beside a known count. Both components share `OwnedCount.vue` for the count.
 - The no-provider case in `catalog.test.ts` now mounts the catalog views without the shell, which fills the slots from the collection manifest, and checks the featured panel holds no print action either.
-
+- Review fixes (12/8/2026), after a T2 review with no material findings: an Undo answer replaces its own add's notice under `collection-add-one` only while that notice still shows; when a newer Add One replaced it during the Undo, the answer shows with no key, so the newer Undo stays. A new case in `collectionLookup.test.ts` holds the undo, presses Add One on a second row, then releases it, and failed first (the removal replaced the second add's notice). The `vue-frontend-application` delta now says the "no longer in your collection" answer is a success, as the Catalog Strings table does, and its scenario names `/cards?q=Lightning+Bolt`; Groups 6, 7, And 8 Consume shows `useAddOne()`, the settings, `AddedEntry`, and the `ownedCounts.ts` exports. `vitest run src/app/collectionLookup.test.ts src/app/catalog.test.ts src/features/collection` passed 156 of 156; `pnpm run frontend:check` passed (75 files, 2248 tests; initial JavaScript 77506 of 256000 bytes gzip, the collection group 30301 of 61440); `pnpm exec openspec validate collection-lookup-quick-add --strict`, `pnpm check:naming`, and `pnpm check:write-set` pass.
