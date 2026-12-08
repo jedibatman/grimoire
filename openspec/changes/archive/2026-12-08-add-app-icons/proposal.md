@@ -2,7 +2,7 @@
 
 The Repository Owner made Grimoire's emblem (a gold-trimmed book with a prism gem, ringed by five coloured gems) and wants it wherever the app needs an icon that represents itself. The shell already uses it, but only one 192-pixel file stands in for every icon: the browser scales it down for the tab, Apple devices scale it for the home screen, and there is no web app manifest with a name and a 512-pixel icon for Android's Add To Home Screen.
 
-**Status: drafted 12/8/2026 at the Repository Owner's request, relayed by the session that started this one. Plan review closed in round 2 with no further material findings.**
+**Status: drafted 12/8/2026 at the Repository Owner's request, relayed by the session that started this one. Plan review closed in round 2 with no further material findings. Built on `change/add-app-icons/a`, validated, and reviewed at T1 with no material findings; merged into `main` and archived with spec sync 12/8/2026.**
 
 ## What Changes
 
