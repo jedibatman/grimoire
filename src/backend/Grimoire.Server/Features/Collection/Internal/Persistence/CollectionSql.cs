@@ -39,6 +39,14 @@ internal sealed class CollectionPrintCountRow
     public long Copies { get; set; }
 }
 
+/// <summary>One of the owner's listed copies, locked, and whether it is unedited since its insert.</summary>
+internal sealed class CollectionUndoRow
+{
+    public Guid Id { get; set; }
+
+    public bool Untouched { get; set; }
+}
+
 /// <summary>The eight grouping fields of a copy.</summary>
 internal sealed record CollectionGroupIdentity(
     string Game,
@@ -191,6 +199,25 @@ internal static class CollectionSql
     public const string DeleteCopiesSql = """
         DELETE FROM public.cards
         WHERE id = ANY(@ids) AND user_id = @owner
+        """;
+
+    /// <summary>
+    /// Exact add undo, step one: the owner's copies among <c>@ids</c>, locked in identifier
+    /// order, each with whether it is unedited since its insert. Another owner's identifier
+    /// matches nothing.
+    /// </summary>
+    public const string LockListedCopiesSql = """
+        SELECT id AS "Id", updated_at = inserted_at AS "Untouched"
+        FROM public.cards
+        WHERE id = ANY(@ids) AND user_id = @owner
+        ORDER BY id
+        FOR UPDATE
+        """;
+
+    /// <summary>Exact add undo, step two: delete the owner's listed copies that are unedited since their insert.</summary>
+    public const string DeleteUntouchedCopiesSql = """
+        DELETE FROM public.cards
+        WHERE id = ANY(@ids) AND user_id = @owner AND updated_at = inserted_at
         """;
 
     /// <summary>One multi-row insert of new copies, each with <c>quantity = 1</c> and one shared timestamp.</summary>
@@ -358,6 +385,33 @@ internal static class CollectionSql
 
         return context.Database.ExecuteSqlRawAsync(
             DeleteCopiesSql,
+            [Owner(ownerId), Ids(ids)],
+            cancellationToken);
+    }
+
+    public static Task<List<CollectionUndoRow>> LockListedCopiesAsync(
+        CollectionDbContext context,
+        Guid ownerId,
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        return context.Database
+            .SqlQueryRaw<CollectionUndoRow>(LockListedCopiesSql, Owner(ownerId), Ids(ids))
+            .ToListAsync(cancellationToken);
+    }
+
+    public static Task<int> DeleteUntouchedCopiesAsync(
+        CollectionDbContext context,
+        Guid ownerId,
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        return context.Database.ExecuteSqlRawAsync(
+            DeleteUntouchedCopiesSql,
             [Owner(ownerId), Ids(ids)],
             cancellationToken);
     }

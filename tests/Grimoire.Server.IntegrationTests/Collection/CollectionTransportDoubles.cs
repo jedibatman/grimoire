@@ -194,6 +194,30 @@ internal sealed class ScriptedCollectionOwnedCountReads : ICollectionOwnedCountR
 }
 
 /// <summary>
+/// An add undo that answers what a test scripts, by default nothing removed or changed and
+/// every distinct identifier missing, and records the owner and the identifiers the endpoint
+/// passes it.
+/// </summary>
+internal sealed class RecordingCollectionAddUndo : ICollectionAddUndo
+{
+    private int calls;
+
+    public Func<IReadOnlyCollection<Guid>, CollectionUndoOutcome> Answer { get; init; } =
+        static ids => new CollectionUndoOutcome.Undone(0, 0, ids.Distinct().Count());
+
+    public int Calls => Volatile.Read(ref calls);
+
+    public ConcurrentQueue<(Guid Owner, Guid[] CopyIds)> Received { get; } = new();
+
+    public Task<CollectionUndoOutcome> UndoAddAsync(Guid owner, IReadOnlyCollection<Guid> copyIds, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref calls);
+        Received.Enqueue((owner, [.. copyIds]));
+        return Task.FromResult(Answer(copyIds));
+    }
+}
+
+/// <summary>
 /// A mutation service that answers the scripted outcome for each kind and records what the
 /// endpoints pass it. The card is recorded as raw JSON only to assert what reached it.
 /// </summary>

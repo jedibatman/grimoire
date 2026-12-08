@@ -652,6 +652,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/app-api/collection/undo-add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove the copies one add created, keeping any edited since */
+        post: operations["UndoCollectionAdd"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/app-api/decks": {
         parameters: {
             query?: never;
@@ -2240,6 +2257,17 @@ export interface components {
         };
         /** @enum {string} */
         CollectionUnavailableStateToken: "absent" | "incompatible";
+        CollectionUndoAddRequest: {
+            copy_ids: null | string[];
+        };
+        CollectionUndoAddResponse: {
+            /** Format: int32 */
+            removed_copies: number;
+            /** Format: int32 */
+            changed_copies: number;
+            /** Format: int32 */
+            missing_copies: number;
+        };
         /** @enum {unknown} */
         CollectionValuationStatus: "priced" | "missing_finish" | "missing_price" | null;
         DeckCardFaceResponse: {
@@ -5591,6 +5619,75 @@ export interface operations {
             };
             /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollectionUnavailableProblem"];
+                };
+            };
+        };
+    };
+    UndoCollectionAdd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionUndoAddRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionUndoAddResponse"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"] | components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict. Problem types: urn:grimoire:problem:collection-conflict, urn:grimoire:problem:principal-changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

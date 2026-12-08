@@ -28,10 +28,11 @@ internal sealed class CollectionMutationService(
     CollectionMutationNotifier notifier,
     ICollectionFaults faults,
     TimeProvider time,
-    ILogger<CollectionMutationService> logger) : ICollectionMutationService
+    ILogger<CollectionMutationService> logger) : ICollectionMutationService, ICollectionAddUndo
 {
     private const string ReverifyReason = "reverify";
     private const string CardField = "card";
+    private const string UndoAddToken = "undo_add";
 
     private readonly CollectionMutationRunner _runner = new(contexts, probe, notifier, faults, time, logger);
 
@@ -199,6 +200,46 @@ internal sealed class CollectionMutationService(
             return new Attempt.Commit(null, cardId, 0, group.Count);
         }, cancellationToken);
 
+    /// <summary>
+    /// Locks the owner's listed copies, then deletes those unedited since their insert. With
+    /// nothing to delete the attempt ends in <see cref="CollectionMutationAttempt{TResult}.Done"/>:
+    /// it rolls back and no observer is told. Either way event 1740 logs the counts.
+    /// </summary>
+    public Task<CollectionUndoOutcome> UndoAddAsync(
+        Guid owner,
+        IReadOnlyCollection<Guid> copyIds,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(copyIds);
+
+        Guid[] ids = [.. copyIds.Distinct()];
+        var answers = new UndoAnswers(logger, ids.Length, _runner.Timestamp(), _runner);
+        return _runner.RunAsync(
+            owner,
+            CollectionMutationKind.Delete,
+            UndoAddToken,
+            DiagnosticEvents.CollectionBrowserTransport,
+            answers,
+            async (context, attempt, ct) =>
+            {
+                var listed = await CollectionSql.LockListedCopiesAsync(context, owner, ids, ct);
+                await faults.AtAsync(CollectionFaultPoint.AfterRowsLocked, attempt, ct);
+
+                var untouched = listed.Count(static row => row.Untouched);
+                var undone = new CollectionUndoOutcome.Undone(untouched, listed.Count - untouched, ids.Length - listed.Count);
+                if (untouched == 0)
+                {
+                    return new CollectionMutationAttempt<CollectionUndoOutcome>.Done(undone);
+                }
+
+                await CollectionSql.DeleteUntouchedCopiesAsync(context, owner, ids, ct);
+                await faults.AtAsync(CollectionFaultPoint.AfterDelete, attempt, ct);
+                return new CollectionMutationAttempt<CollectionUndoOutcome>.Commit(
+                    (_, _) => Task.FromResult<CollectionUndoOutcome>(answers.Logged(undone)));
+            },
+            cancellationToken);
+    }
+
     private Task<CollectionMutationOutcome> RunAsync(
         Guid ownerId,
         CollectionMutationKind kind,
@@ -310,6 +351,40 @@ internal sealed class CollectionMutationService(
 
             public int? PrintCopyCount { get; init; }
         }
+    }
+
+    /// <summary>
+    /// The undo's answers: every ending that reports counts logs event 1740, whether it
+    /// committed a delete or rolled back with nothing to remove. A delete cannot trip either
+    /// foreign key, so reaching either answer is a defect.
+    /// </summary>
+    private sealed class UndoAnswers(ILogger logger, int requested, long started, CollectionMutationRunner runner)
+        : ICollectionMutationAnswers<CollectionUndoOutcome>
+    {
+        public CollectionUndoOutcome.Undone Logged(CollectionUndoOutcome.Undone undone)
+        {
+            DiagnosticEvents.CollectionAddUndone(
+                logger,
+                requested,
+                undone.Removed,
+                undone.Changed,
+                undone.Missing,
+                runner.ElapsedMilliseconds(started));
+            return undone;
+        }
+
+        public CollectionUndoOutcome Refused(CollectionUndoOutcome result) =>
+            result is CollectionUndoOutcome.Undone undone ? Logged(undone) : result;
+
+        public CollectionUndoOutcome PrintReferenceRemoved() =>
+            throw new InvalidOperationException("An exact add undo tripped the catalog print foreign key.");
+
+        public CollectionUndoOutcome OwnerRemoved() =>
+            throw new InvalidOperationException("An exact add undo tripped the owner foreign key.");
+
+        public CollectionUndoOutcome Conflict() => new CollectionUndoOutcome.Conflict();
+
+        public CollectionUndoOutcome Unavailable(CollectionState state) => new CollectionUndoOutcome.Unavailable(state);
     }
 
     /// <summary>

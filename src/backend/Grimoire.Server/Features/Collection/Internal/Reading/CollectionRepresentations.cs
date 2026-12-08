@@ -130,6 +130,22 @@ internal sealed record CollectionBrowserCreateResponse(
     [property: JsonPropertyName("added_copy_ids")] IReadOnlyList<Guid> AddedCopyIds,
     [property: JsonPropertyName("print_copy_count")] int? PrintCopyCount);
 
+/// <summary>
+/// <c>POST /app-api/collection/undo-add</c>: the identifiers one add answered as
+/// <c>added_copy_ids</c>, 1 to 5000 hyphenated UUIDs; duplicates count once.
+/// </summary>
+internal sealed record CollectionUndoAddRequest(
+    [property: JsonPropertyName("copy_ids")] IReadOnlyList<string>? CopyIds);
+
+/// <summary>
+/// <c>POST /app-api/collection/undo-add</c>: the listed copies, each counted once, as removed
+/// now, kept because they were edited since their insert, or missing (no copy of the caller).
+/// </summary>
+internal sealed record CollectionUndoAddResponse(
+    [property: JsonPropertyName("removed_copies")] int RemovedCopies,
+    [property: JsonPropertyName("changed_copies")] int ChangedCopies,
+    [property: JsonPropertyName("missing_copies")] int MissingCopies);
+
 /// <summary>The browser list's aggregates, with the localized total.</summary>
 internal sealed record CollectionStatsRepresentation(
     [property: JsonPropertyName("total_value_usd"), JsonConverter(typeof(DecimalStringJsonConverter))] decimal? TotalValueUsd,

@@ -13,8 +13,9 @@ namespace Grimoire.Server.Infrastructure.Diagnostics;
 /// <item><c>1720</c>–<c>1729</c>, unavailable outcomes by state.</item>
 /// <item><c>1730</c>–<c>1739</c>, imports: previewed, applied, and refused as stale or
 /// incomplete, by row counts and issue-code counts only.</item>
-/// <item><c>1740</c>–<c>1749</c>, lookups: a lookup route's refused parameters
-/// <c>1741</c>, by route token and field keys only.</item>
+/// <item><c>1740</c>–<c>1749</c>, lookups: an exact add undo <c>1740</c>, by its four counts,
+/// and a lookup route's refused parameters <c>1741</c>, by route token and field keys
+/// only.</item>
 /// </list>
 /// Events carry the transport, mutation kind, counts, elapsed time, and fixed outcome,
 /// reason, and field tokens: never a name, set code, collector number, note, card, print,
@@ -321,6 +322,35 @@ internal static partial class DiagnosticEvents
         LogCollectionLookupRefused(logger, traceId, safeRoute, "refused", safeFields);
     }
 
+    /// <summary>
+    /// An exact add undo ended, with or without removing a copy: the distinct identifiers it
+    /// was asked for, and how many it removed, kept as changed, and found missing.
+    /// </summary>
+    public static void CollectionAddUndone(
+        ILogger logger,
+        int requestedCopies,
+        int removedCopies,
+        int changedCopies,
+        int missingCopies,
+        double elapsedMs)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        LogCollectionAddUndone(
+            logger,
+            CollectionTraceId,
+            "undo_add",
+            "undone",
+            requestedCopies,
+            removedCopies,
+            changedCopies,
+            missingCopies,
+            elapsedMs);
+    }
+
     /// <summary>Each distinct code as <c>code:count</c>, in ordinal order, comma-separated.</summary>
     private static string CodeCounts(IEnumerable<string> codes)
     {
@@ -420,6 +450,12 @@ internal static partial class DiagnosticEvents
     private static partial void LogCollectionImportRefused(
         ILogger logger, string traceId, string route, string outcome, string reason, int rowsRead, int importableRows, int skippedRows,
         string skippedCodes, string fileCodes, double elapsedMs);
+
+    [LoggerMessage(EventId = 1740, EventName = "CollectionAddUndone", Level = LogLevel.Information,
+        Message = "Collection add undone traceId={traceId} route={route} outcome={outcome} requestedCopies={requestedCopies} removedCopies={removedCopies} changedCopies={changedCopies} missingCopies={missingCopies} elapsedMs={elapsedMs}")]
+    private static partial void LogCollectionAddUndone(
+        ILogger logger, string traceId, string route, string outcome, int requestedCopies, int removedCopies, int changedCopies,
+        int missingCopies, double elapsedMs);
 
     [LoggerMessage(EventId = 1741, EventName = "CollectionLookupRefused", Level = LogLevel.Information,
         Message = "Collection lookup traceId={traceId} route={route} outcome={outcome} fields={fields}")]

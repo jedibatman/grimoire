@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Catalog.Contracts;
+using Grimoire.Server.Features.Catalog.Internal.Ingestion;
 using Grimoire.Server.Features.Collection.Contracts;
 using Grimoire.Server.Features.Collection.Internal.Mutation;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
@@ -27,7 +28,8 @@ namespace Grimoire.Server.IntegrationTests.Collection;
 /// with the invariant culture's lower-casing and the whole collection's <c>meta</c>; the
 /// unsearched browser list, byte for byte as it was before search; and the owned counts per
 /// Oracle card and print, scoped to the caller, in request order, with one catalog query and
-/// one count.
+/// one count; the create's added copies; and exact add undo, which deletes only the caller's
+/// listed copies that are unedited since their insert, under the owner's lock.
 /// </summary>
 [Collection(CollectionDomainPostgreSqlTestGroup.Name)]
 public sealed partial class CollectionLookupPostgreSqlTests(PostgreSqlFixture fixture)
@@ -465,6 +467,307 @@ public sealed partial class CollectionLookupPostgreSqlTests(PostgreSqlFixture fi
     /// <summary>The shared expression, interpolated into the statement by name.</summary>
     [GeneratedRegex(@"\bupdated_at\s*=\s*\{(?:CollectionSql\.)?UpdatedAtExpression\}", RegexOptions.CultureInvariant)]
     private static partial Regex SetsSharedUpdatedAt();
+
+    // Exact add undo.
+
+    /// <summary>
+    /// An owner adds two copies beside a copy of the same print they already held: undoing the
+    /// add removes both, leaves every other copy exactly as it was, logs <c>1740</c> with the
+    /// counts, and tells the observers of one delete.
+    /// </summary>
+    [Fact]
+    public async Task UndoAnAdd()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        await database.InsertCopiesAsync(owner, 1, Cancellation, printId: P1);
+        await database.InsertCopiesAsync(owner, 1, Cancellation, name: "Counterspell", collectorNumber: "55", printId: P3);
+        var before = await database.CopiesAsync(Cancellation, owner);
+        var service = database.Mutations();
+        var created = await AddAsync(service, owner, $$"""{"catalog_print_id":"{{P1}}","quantity":2,"finish":"nonfoil","condition":"mint"}""");
+        var observer = new RecordingObserver();
+        database.Observers.Add(observer);
+
+        var undone = await service.UndoAddAsync(owner, created.AddedCopyIds, Cancellation);
+
+        Assert.Equal(new CollectionUndoOutcome.Undone(2, 0, 0), undone);
+        Assert.Equal(before, await database.CopiesAsync(Cancellation, owner));
+        Assert.Equal([(owner, CollectionMutationKind.Delete)], observer.Calls);
+        var logged = Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1740);
+        Assert.Equal(
+            ("undo_add", "undone", 2, 2, 0, 0),
+            (logged.Properties["route"], logged.Properties["outcome"], logged.Properties["requestedCopies"], logged.Properties["removedCopies"],
+                logged.Properties["changedCopies"], logged.Properties["missingCopies"]));
+        Assert.Equal(1, database.EventCount(1710));
+    }
+
+    /// <summary>
+    /// A copy edited in the same second it was added is kept with its edit and counted as
+    /// changed. Nothing is removed, so the undo rolls back, tells no observer, and still logs
+    /// <c>1740</c>.
+    /// </summary>
+    [Fact]
+    public async Task KeepACopyEditedAfterTheAdd()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var service = database.Mutations();
+        var created = await AddAsync(service, owner, $$"""{"catalog_print_id":"{{P1}}","quantity":1,"finish":"nonfoil"}""");
+        Assert.IsType<CollectionMutationOutcome.Succeeded>(await service.UpdateAsync(
+            owner, created.Card.Id, CollectionTestDatabase.Json("""{"condition":"mint"}"""), Transport, Locale, Cancellation));
+        var edited = await database.CopiesAsync(Cancellation, owner);
+        var observer = new RecordingObserver();
+        database.Observers.Add(observer);
+
+        var undone = await service.UndoAddAsync(owner, created.AddedCopyIds, Cancellation);
+
+        Assert.Equal(new CollectionUndoOutcome.Undone(0, 1, 0), undone);
+        Assert.Equal(edited, await database.CopiesAsync(Cancellation, owner));
+        Assert.Equal("mint", Assert.Single(edited).Condition);
+        Assert.Empty(observer.Calls);
+        Assert.Equal(1, database.EventCount(1740));
+    }
+
+    /// <summary>Another owner's copy is never touched and is reported only as missing.</summary>
+    [Fact]
+    public async Task NeverTouchAnotherOwnersCopy()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var other = await database.AddOwnerAsync(Cancellation);
+        var service = database.Mutations();
+        var theirs = await AddAsync(service, other, $$"""{"catalog_print_id":"{{P1}}","quantity":1,"finish":"nonfoil"}""");
+        var before = await database.CopiesAsync(Cancellation, other);
+        var observer = new RecordingObserver();
+        database.Observers.Add(observer);
+
+        var undone = await service.UndoAddAsync(owner, theirs.AddedCopyIds, Cancellation);
+
+        Assert.Equal(new CollectionUndoOutcome.Undone(0, 0, 1), undone);
+        Assert.Equal(before, await database.CopiesAsync(Cancellation, other));
+        Assert.Empty(observer.Calls);
+    }
+
+    [Fact]
+    public async Task UndoTwice()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var service = database.Mutations();
+        var created = await AddAsync(service, owner, """{"game":"other","name":"Twice","quantity":2,"finish":"nonfoil"}""");
+
+        Assert.Equal(new CollectionUndoOutcome.Undone(2, 0, 0), await service.UndoAddAsync(owner, created.AddedCopyIds, Cancellation));
+        Assert.Equal(new CollectionUndoOutcome.Undone(0, 0, 2), await service.UndoAddAsync(owner, created.AddedCopyIds, Cancellation));
+        Assert.Empty(await database.CopiesAsync(Cancellation, owner));
+        Assert.Equal(2, database.EventCount(1740));
+    }
+
+    /// <summary>
+    /// One request of every kind, with duplicates: each identifier counts once, the unedited
+    /// copy goes, and the edited, foreign, and unknown ones stay where they are.
+    /// </summary>
+    [Fact]
+    public async Task CountEachListedIdentifierOnce()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var other = await database.AddOwnerAsync(Cancellation);
+        var service = database.Mutations();
+        var kept = await AddAsync(service, owner, """{"game":"other","name":"Kept","quantity":1,"finish":"nonfoil"}""");
+        var gone = await AddAsync(service, owner, """{"game":"other","name":"Gone","quantity":1,"finish":"nonfoil"}""");
+        var theirs = await AddAsync(service, other, """{"game":"other","name":"Theirs","quantity":1,"finish":"nonfoil"}""");
+        Assert.IsType<CollectionMutationOutcome.Succeeded>(await service.UpdateAsync(
+            owner, kept.Card.Id, CollectionTestDatabase.Json("""{"notes":"sleeved"}"""), Transport, Locale, Cancellation));
+
+        var undone = await service.UndoAddAsync(
+            owner, [gone.Card.Id, kept.Card.Id, theirs.Card.Id, Unknown, gone.Card.Id, kept.Card.Id, Unknown], Cancellation);
+
+        Assert.Equal(new CollectionUndoOutcome.Undone(1, 1, 2), undone);
+        Assert.Equal([kept.Card.Id], (await database.CopiesAsync(Cancellation, owner)).Select(static copy => copy.Id));
+        Assert.Equal([theirs.Card.Id], (await database.CopiesAsync(Cancellation, other)).Select(static copy => copy.Id));
+        Assert.Equal(4, Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1740).Properties["requestedCopies"]);
+    }
+
+    /// <summary>
+    /// A catalog replacement that removes the copy's print clears its reference without moving
+    /// <c>updated_at</c>, so the undo still removes it: the owner never changed it.
+    /// </summary>
+    [Fact]
+    public async Task UndoACopyWhosePrintWasReplaced()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var service = database.Mutations();
+        var created = await AddAsync(service, owner, $$"""{"catalog_print_id":"{{P2}}","quantity":1,"finish":"nonfoil"}""");
+
+        Assert.Equal(CatalogImportOutcome.Completed, (await database.ReplaceCatalogAsync(Cancellation, PrintA1, PrintB3)).Outcome);
+        var cleared = Assert.Single(await database.CopiesAsync(Cancellation, owner));
+        Assert.Equal((null, cleared.InsertedAt), (cleared.CatalogPrintId, cleared.UpdatedAt));
+
+        Assert.Equal(new CollectionUndoOutcome.Undone(1, 0, 0), await service.UndoAddAsync(owner, created.AddedCopyIds, Cancellation));
+        Assert.Empty(await database.CopiesAsync(Cancellation, owner));
+    }
+
+    /// <summary>
+    /// The MODIFIED "Whole-Group Deletion" scenario: an owner holding three copies in one group
+    /// adds one more of the same identity and undoes that add; only the added copy goes.
+    /// </summary>
+    [Fact]
+    public async Task UndoLeavesTheRestOfTheGroup()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var service = database.Mutations();
+        const string body = """{"game":"other","name":"Group","quantity":3,"finish":"nonfoil"}""";
+        var first = await AddAsync(service, owner, body);
+        var second = await AddAsync(service, owner, body.Replace("3", "1", StringComparison.Ordinal));
+        Assert.Equal(4, second.Card.CopyCount);
+
+        Assert.Equal(new CollectionUndoOutcome.Undone(1, 0, 0), await service.UndoAddAsync(owner, second.AddedCopyIds, Cancellation));
+
+        Assert.Equal(first.AddedCopyIds.Order(), (await database.CopiesAsync(Cancellation, owner)).Select(static copy => copy.Id).Order());
+        var group = Assert.Single((await database.Reads().ListAsync(owner, CollectionSort.NameIdentity, Locale, Cancellation)).Cards);
+        Assert.Equal(3, group.CopyCount);
+    }
+
+    /// <summary>A deadlock retries the whole undo once, logging <c>1713</c> with kind <c>undo_add</c>.</summary>
+    [Fact]
+    public async Task ADeadlockedUndoRetriesOnce()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var service = database.Mutations();
+        var created = await AddAsync(service, owner, """{"game":"other","name":"Retry","quantity":2,"finish":"nonfoil"}""");
+        database.Faults.Throw(CollectionFaultPoint.AfterDelete, 1, ScriptedFaults.Deadlock());
+
+        Assert.Equal(new CollectionUndoOutcome.Undone(2, 0, 0), await service.UndoAddAsync(owner, created.AddedCopyIds, Cancellation));
+
+        Assert.Empty(await database.CopiesAsync(Cancellation, owner));
+        var retried = Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1713);
+        Assert.Equal(("undo_add", "deadlock"), (retried.Properties["kind"], retried.Properties["reason"]));
+        Assert.Equal(0, database.EventCount(1714));
+    }
+
+    /// <summary>A second deadlock answers the collection conflict (<c>1714</c>, kind <c>undo_add</c>) and deletes nothing.</summary>
+    [Fact]
+    public async Task AnExhaustedUndoRetryAnswersConflict()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var service = database.Mutations();
+        var created = await AddAsync(service, owner, """{"game":"other","name":"Conflict","quantity":1,"finish":"nonfoil"}""");
+        var before = await database.CopiesAsync(Cancellation, owner);
+        var observer = new RecordingObserver();
+        database.Observers.Add(observer);
+        database.Faults.Throw(CollectionFaultPoint.AfterDelete, 1, ScriptedFaults.Deadlock());
+        database.Faults.Throw(CollectionFaultPoint.AfterDelete, 2, ScriptedFaults.Deadlock());
+
+        Assert.IsType<CollectionUndoOutcome.Conflict>(await service.UndoAddAsync(owner, created.AddedCopyIds, Cancellation));
+
+        Assert.Equal(before, await database.CopiesAsync(Cancellation, owner));
+        Assert.Equal("undo_add", Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1714).Properties["kind"]);
+        Assert.Equal((1, 0), (database.EventCount(1713), database.EventCount(1740)));
+        Assert.Empty(observer.Calls);
+    }
+
+    /// <summary>
+    /// A delete cannot trip either foreign key, so the runner's two foreign-key answers are a
+    /// defect for the undo: each throws, and nothing is deleted.
+    /// </summary>
+    [Theory]
+    [InlineData("cards_catalog_print_id_fkey")]
+    [InlineData("cards_user_id_fkey")]
+    public async Task AForeignKeyFailureInAnUndoIsADefect(string constraint)
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var service = database.Mutations();
+        var created = await AddAsync(service, owner, $$"""{"catalog_print_id":"{{P1}}","quantity":1,"finish":"nonfoil"}""");
+        database.Faults.Throw(CollectionFaultPoint.AfterDelete, 1, ScriptedFaults.ForeignKey(constraint));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UndoAddAsync(owner, created.AddedCopyIds, Cancellation));
+
+        Assert.Single(await database.CopiesAsync(Cancellation, owner));
+    }
+
+    /// <summary>
+    /// The MODIFIED "Serialized Group Mutation" scenario, undo first: the update waits on the
+    /// owner lock, then finds the copy gone and answers not found.
+    /// </summary>
+    [Fact]
+    public async Task UndoRacingAnUpdateDeletesTheCopyAndTheUpdateFindsNothing()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var service = database.Mutations();
+        var created = await AddAsync(service, owner, $$"""{"catalog_print_id":"{{P1}}","quantity":1,"finish":"nonfoil"}""");
+        var gate = database.Faults.Hold(CollectionFaultPoint.AfterRowsLocked);
+
+        var undo = Background(() => service.UndoAddAsync(owner, created.AddedCopyIds, Cancellation));
+        await gate.WaitReachedAsync(Cancellation);
+        var update = Background(() => service.UpdateAsync(
+            owner, created.Card.Id, CollectionTestDatabase.Json("""{"condition":"mint"}"""), Transport, Locale, Cancellation));
+        await database.WaitForOwnerLockWaitersAsync(1, Cancellation);
+        Assert.False(update.IsCompleted);
+        gate.Open();
+
+        Assert.Equal(new CollectionUndoOutcome.Undone(1, 0, 0), await undo);
+        Assert.IsType<CollectionMutationOutcome.NotFound>(await update);
+        Assert.Empty(await database.CopiesAsync(Cancellation, owner));
+    }
+
+    /// <summary>
+    /// The same race, update first: the undo waits on the owner lock, then finds the copy
+    /// edited, keeps it with the update's change, and counts it as changed.
+    /// </summary>
+    [Fact]
+    public async Task UpdateRacingAnUndoKeepsTheCopyAsChanged()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var service = database.Mutations();
+        var created = await AddAsync(service, owner, $$"""{"catalog_print_id":"{{P1}}","quantity":1,"finish":"nonfoil"}""");
+        var gate = database.Faults.Hold(CollectionFaultPoint.AfterRowsLocked);
+
+        var update = Background(() => service.UpdateAsync(
+            owner, created.Card.Id, CollectionTestDatabase.Json("""{"condition":"mint"}"""), Transport, Locale, Cancellation));
+        await gate.WaitReachedAsync(Cancellation);
+        var undo = Background(() => service.UndoAddAsync(owner, created.AddedCopyIds, Cancellation));
+        await database.WaitForOwnerLockWaitersAsync(1, Cancellation);
+        Assert.False(undo.IsCompleted);
+        gate.Open();
+
+        Assert.Equal(CollectionCondition.Mint, Assert.IsType<CollectionMutationOutcome.Succeeded>(await update).Card.Condition);
+        Assert.Equal(new CollectionUndoOutcome.Undone(0, 1, 0), await undo);
+        Assert.Equal("mint", Assert.Single(await database.CopiesAsync(Cancellation, owner)).Condition);
+    }
+
+    /// <summary>
+    /// Through the whole host: the browser undo removes the copies the browser create answered,
+    /// counts another owner's copy as missing without touching it, and answers the counts.
+    /// </summary>
+    [Fact]
+    public async Task TheUndoRouteRemovesTheCopiesTheCreateAnswered()
+    {
+        using var world = await PostgreSqlCollectionTransportWorld.CreateAsync(fixture, Cancellation);
+        var browser = await world.CreateBrowserAsync(Cancellation);
+        var foreign = await world.SeedGroupAsync(world.ForeignOwner, "Foreign", 1, Cancellation);
+        using var created = await SendBrowserAsync(browser, "POST", BrowserCards, """{"card":{"game":"other","name":"Undo","quantity":2,"finish":"nonfoil"}}""");
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        using var createdBody = JsonDocument.Parse(await created.Content.ReadAsStringAsync(Cancellation));
+        var added = createdBody.RootElement.GetProperty("added_copy_ids").EnumerateArray().Select(static id => $"\"{id.GetString()}\"");
+
+        using var response = await SendBrowserAsync(
+            browser, "POST", "/app-api/collection/undo-add", $$"""{"copy_ids":[{{string.Join(',', added)}},"{{foreign}}"]}""");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("""{"removed_copies":2,"changed_copies":0,"missing_copies":1}""", await response.Content.ReadAsStringAsync(Cancellation));
+        Assert.Equal((0, 1), (await world.CopyCountAsync(world.SessionOwner, Cancellation), await world.CopyCountAsync(world.ForeignOwner, Cancellation)));
+    }
+
+    private static async Task<CollectionMutationOutcome.Succeeded> AddAsync(CollectionMutationService service, Guid owner, string card) =>
+        Assert.IsType<CollectionMutationOutcome.Succeeded>(
+            await service.CreateAsync(owner, CollectionTestDatabase.Json(card), Transport, Locale, Cancellation));
 
     private static CollectionOwnedCountReads OwnedCounts(CollectionTestDatabase database) =>
         new(database.Probe, database.Contexts, database.Catalog.Services.GetRequiredService<ICollectionCatalogOraclePrints>());

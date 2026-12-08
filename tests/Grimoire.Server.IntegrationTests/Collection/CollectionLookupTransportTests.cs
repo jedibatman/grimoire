@@ -16,11 +16,14 @@ namespace Grimoire.Server.IntegrationTests.Collection;
 /// The browser lookup reads with no database: the list's <c>q</c> (bound after the gate,
 /// last value, trimmed, at most 200 code points, ignored on <c>/api/v1</c>) and the owned
 /// count route (session only, its binder's three refusals, the gate before binding, and its
-/// answer). Each refusal logs <c>1741</c> with the route and field keys and never the text.
+/// answer), and the exact add undo route (session and request protection only, its body
+/// limit and binder, the gate before binding, and its answers). Each refusal logs <c>1741</c>
+/// with the route and field keys and never the text.
 /// </summary>
 public sealed class CollectionLookupTransportTests
 {
     private const string OwnedCounts = "/app-api/collection/owned-counts";
+    private const string UndoAdd = "/app-api/collection/undo-add";
     private const string CardA = "0a000000-0000-4000-8000-00000000000a";
     private const string CardB = "0b000000-0000-4000-8000-00000000000b";
 
@@ -358,6 +361,256 @@ public sealed class CollectionLookupTransportTests
         Assert.Equal([CardA], document.RootElement.GetProperty("added_copy_ids").EnumerateArray().Select(static id => id.GetString()));
         Assert.Equal(JsonValueKind.Null, document.RootElement.GetProperty("print_copy_count").ValueKind);
         AppOpenApiDocument.AssertConformsDeeply(BrowserCards, 201, Json, document.RootElement, "post");
+    }
+
+    // The exact add undo route.
+
+    /// <summary>
+    /// The identifiers bind in any letter case, in request order with duplicates, for the
+    /// session's user; the answer is the three counts the undo reports.
+    /// </summary>
+    [Fact]
+    public async Task UndoAddPassesTheIdentifiersAndAnswersTheCounts()
+    {
+        var undo = new RecordingCollectionAddUndo { Answer = static _ => new CollectionUndoOutcome.Undone(2, 1, 0) };
+        using var logs = new TestLogCollectorProvider();
+        using var host = CollectionTransportTestHost.Create(logs: logs, undo: undo);
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+
+        using var response = await SendBrowserAsync(browser, "POST", UndoAdd, $$"""{"copy_ids":["{{CardA.ToUpperInvariant()}}","{{CardB}}","{{CardA}}"]}""");
+        using var body = await JsonAsync(response);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("""{"removed_copies":2,"changed_copies":1,"missing_copies":0}""", body.RootElement.GetRawText());
+        AppOpenApiDocument.AssertConformsDeeply(UndoAdd, 200, Json, body.RootElement, "post");
+        var received = Assert.Single(undo.Received);
+        Assert.Equal(CollectionTransportTestHost.SessionUserId, received.Owner);
+        Assert.Equal([Guid.Parse(CardA), Guid.Parse(CardB), Guid.Parse(CardA)], received.CopyIds);
+        Assert.DoesNotContain(logs.Entries, static entry => entry.EventId.Id == 1741);
+    }
+
+    public static TheoryData<string, string?, string> RefusedUndoBodies() => new()
+    {
+        { "{}", Json, "can't be blank" },
+        { """{"copy_ids":null}""", Json, "can't be blank" },
+        { """{"copy_ids":[]}""", Json, "can't be blank" },
+        { $$"""{"copy_ids":[{{string.Join(',', Enumerable.Repeat($"\"{CardA}\"", 5001))}}]}""", Json, "should have at most 5000 item(s)" },
+        { $$"""{"copy_ids":[{{string.Join(',', Enumerable.Repeat("1", 5001))}}]}""", Json, "should have at most 5000 item(s)" },
+        { $$"""[{"copy_ids":["{{CardA}}"]}]""", Json, "is invalid" },
+        { "\"copy_ids\"", Json, "is invalid" },
+        { $$"""{"copy_ids":["{{CardA}}",1]}""", Json, "is invalid" },
+        { $$"""{"copy_ids":["{{CardA}}",null]}""", Json, "is invalid" },
+        { $$"""{"copy_ids":"{{CardA}}"}""", Json, "is invalid" },
+        { $$$"""{"copy_ids":{"id":"{{{CardA}}}"}}""", Json, "is invalid" },
+        { """{"copy_ids":["Secretbolt"]}""", Json, "is invalid" },
+        { $$"""{"copy_ids":["{{Guid.Parse(CardA):N}}"]}""", Json, "is invalid" },
+        { $$"""{"copy_ids":[" {{CardA}}"]}""", Json, "is invalid" },
+        { "{\"copy_ids\":[\"" + CardA + "\"", Json, "is invalid" },
+        { "", Json, "is invalid" },
+        { $$"""{"copy_ids":["{{CardA}}"]}""", "text/plain", "is invalid" },
+    };
+
+    /// <summary>
+    /// Every refused body answers one message under <c>copy_ids</c> and logs <c>1741</c> with
+    /// route <c>undo_add</c> and that key only; the undo is never called and no submitted
+    /// value reaches the log.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RefusedUndoBodies))]
+    public async Task UndoAddRefusesABadBody(string body, string? contentType, string message)
+    {
+        using var logs = new TestLogCollectorProvider();
+        using var host = CollectionTransportTestHost.Create(logs: logs);
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+
+        using var response = await SendBrowserAsync(browser, "POST", UndoAdd, body, contentType);
+        using var problem = await ReadProblemAsync(response);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("urn:grimoire:problem:validation", problem.RootElement.GetProperty("type").GetString());
+        AssertErrors(problem, "copy_ids", message);
+        AssertDocumentedUndoProblem(400, problem);
+        Assert.Equal(0, host.Undo.Calls);
+        var refused = Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1741);
+        Assert.Equal(("undo_add", "copy_ids"), (refused.Properties["route"] as string, refused.Properties["fields"] as string));
+        Assert.All(logs.Entries, static entry =>
+        {
+            Assert.DoesNotContain("Secretbolt", entry.SearchableText, StringComparison.Ordinal);
+            Assert.DoesNotContain(CardA, entry.SearchableText, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
+    [Fact]
+    public async Task FiveThousandIdentifiersAreUndoneBeforeDuplicatesAreRemoved()
+    {
+        using var host = CollectionTransportTestHost.Create();
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+
+        using var response = await SendBrowserAsync(
+            browser,
+            "POST",
+            UndoAdd,
+            $$"""{"copy_ids":[{{string.Join(',', Enumerable.Repeat($"\"{CardA}\"", 5000))}}]}""");
+        using var body = await JsonAsync(response);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(5000, Assert.Single(host.Undo.Received).CopyIds.Length);
+        Assert.Equal("""{"removed_copies":0,"changed_copies":0,"missing_copies":1}""", body.RootElement.GetRawText());
+    }
+
+    /// <summary>A body over 262,144 bytes answers <c>413</c> before it is bound; one at the limit is read.</summary>
+    [Fact]
+    public async Task AnUndoBodyOverItsLimitIsTooLarge()
+    {
+        using var host = CollectionTransportTestHost.Create();
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+        var ids = $$"""{"copy_ids":["{{CardA}}"]}""";
+
+        using (var response = await SendBrowserAsync(browser, "POST", UndoAdd, ids + new string(' ', 262_144 - ids.Length)))
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        using (var response = await SendBrowserAsync(browser, "POST", UndoAdd, ids + new string(' ', 262_145 - ids.Length)))
+        {
+            Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+            using var problem = await ReadProblemAsync(response);
+            Assert.Equal("urn:grimoire:problem:payload-too-large", problem.RootElement.GetProperty("type").GetString());
+            AppOpenApiDocument.AssertConformsToResponse(UndoAdd, 413, ProblemJson, problem.RootElement, "post");
+        }
+
+        Assert.Equal(1, host.Undo.Calls);
+    }
+
+    /// <summary>
+    /// Request protection answers before the gate: a missing antiforgery token is <c>400</c>
+    /// <c>antiforgery</c>, and a session for another user is <c>409</c> <c>principal-changed</c>.
+    /// </summary>
+    [Fact]
+    public async Task UndoAddIsUnderRequestProtection()
+    {
+        using var host = CollectionTransportTestHost.Create();
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+        var body = $$"""{"copy_ids":["{{CardA}}"]}""";
+
+        var token = browser.AntiforgeryToken;
+        browser.AntiforgeryToken = null;
+        using (var response = await SendBrowserAsync(browser, "POST", UndoAdd, body))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            using var problem = await ReadProblemAsync(response);
+            Assert.Equal("urn:grimoire:problem:antiforgery", problem.RootElement.GetProperty("type").GetString());
+            AssertDocumentedUndoProblem(400, problem);
+        }
+
+        browser.AntiforgeryToken = token;
+        browser.ExpectedUser = Guid.Parse("40000000-0000-0000-0000-0000000000ff");
+        using (var response = await SendBrowserAsync(browser, "POST", UndoAdd, body))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            using var problem = await ReadProblemAsync(response);
+            Assert.Equal("urn:grimoire:problem:principal-changed", problem.RootElement.GetProperty("type").GetString());
+            AppOpenApiDocument.AssertConformsToResponse(UndoAdd, 409, ProblemJson, problem.RootElement, "post");
+        }
+
+        Assert.Equal((0, 0), (host.Probe.Calls, host.Undo.Calls));
+    }
+
+    /// <summary>Signed out answers <c>401</c> before the gate; a missing shape row answers <c>503</c> before binding.</summary>
+    [Fact]
+    public async Task UndoAddChecksTheSessionThenTheGateBeforeBinding()
+    {
+        using var host = CollectionTransportTestHost.Create(CollectionState.Absent);
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+
+        using (var anonymous = await client.PostAsync(UndoAdd, Content($$"""{"copy_ids":["{{CardA}}"]}""", Json), Cancellation))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+            using var problem = await ReadProblemAsync(anonymous);
+            Assert.Equal("urn:grimoire:problem:unauthenticated", problem.RootElement.GetProperty("type").GetString());
+            Assert.Equal(0, host.Probe.Calls);
+        }
+
+        using (var unavailable = await SendBrowserAsync(browser, "POST", UndoAdd, "not json"))
+        {
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, unavailable.StatusCode);
+            using var problem = await ReadProblemAsync(unavailable);
+            Assert.Equal("absent", problem.RootElement.GetProperty("collectionState").GetString());
+            AppOpenApiDocument.AssertConformsToResponse(UndoAdd, 503, ProblemJson, problem.RootElement, "post");
+        }
+
+        Assert.Equal(0, host.Undo.Calls);
+    }
+
+    [Fact]
+    public async Task AnExhaustedUndoAnswersTheCollectionConflict()
+    {
+        var undo = new RecordingCollectionAddUndo { Answer = static _ => new CollectionUndoOutcome.Conflict() };
+        using var host = CollectionTransportTestHost.Create(undo: undo);
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+
+        using var response = await SendBrowserAsync(browser, "POST", UndoAdd, $$"""{"copy_ids":["{{CardA}}"]}""");
+        using var problem = await ReadProblemAsync(response);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("urn:grimoire:problem:collection-conflict", problem.RootElement.GetProperty("type").GetString());
+        AppOpenApiDocument.AssertConformsToResponse(UndoAdd, 409, ProblemJson, problem.RootElement, "post");
+    }
+
+    [Fact]
+    public async Task AnUnavailableUndoAnswersTheCollectionUnavailableProblem()
+    {
+        var undo = new RecordingCollectionAddUndo { Answer = static _ => new CollectionUndoOutcome.Unavailable(CollectionState.Incompatible) };
+        using var host = CollectionTransportTestHost.Create(undo: undo);
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+
+        using var response = await SendBrowserAsync(browser, "POST", UndoAdd, $$"""{"copy_ids":["{{CardA}}"]}""");
+        using var problem = await ReadProblemAsync(response);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("incompatible", problem.RootElement.GetProperty("collectionState").GetString());
+    }
+
+    /// <summary>
+    /// The undo route has no bearer transport: <c>/api/v1/cards/undo-add</c> is no route, and
+    /// a bearer token alone does not open the browser route.
+    /// </summary>
+    [Fact]
+    public async Task UndoAddHasNoBearerTransport()
+    {
+        using var host = CollectionTransportTestHost.Create();
+        using var client = host.CreateClient();
+        var body = $$"""{"copy_ids":["{{CardA}}"]}""";
+
+        using var publicPath = await SendPublicAsync(client, "POST", $"{PublicCards}/undo-add", WriteToken, body);
+        using var browserPath = await SendPublicAsync(client, "POST", UndoAdd, WriteToken, body);
+
+        Assert.Equal(HttpStatusCode.NotFound, publicPath.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, browserPath.StatusCode);
+        Assert.Equal((0, 0), (host.Probe.Calls, host.Undo.Calls));
+    }
+
+    /// <summary>
+    /// The undo's <c>400</c> is either problem shape (validation or antiforgery), so the
+    /// document lists the problem's type for the status rather than one schema.
+    /// </summary>
+    private static void AssertDocumentedUndoProblem(int status, JsonDocument problem)
+    {
+        using var document = AppOpenApiDocument.Load();
+        var response = document.RootElement.GetProperty("paths").GetProperty(UndoAdd).GetProperty("post")
+            .GetProperty("responses").GetProperty(status.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.True(response.GetProperty("content").TryGetProperty(ProblemJson, out _));
+        Assert.Contains(
+            problem.RootElement.GetProperty("type").GetString(),
+            response.GetProperty("x-grimoire-problem-types").EnumerateArray().Select(static type => type.GetString()));
     }
 
     /// <summary>The validation problem names exactly one field with exactly one message.</summary>

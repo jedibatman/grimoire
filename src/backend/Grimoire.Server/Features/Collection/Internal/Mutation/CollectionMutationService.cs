@@ -76,6 +76,42 @@ internal interface ICollectionMutationService
         CancellationToken cancellationToken);
 }
 
+/// <summary>How an exact add undo ends, which the browser transport maps to its answer.</summary>
+internal abstract record CollectionUndoOutcome
+{
+    private CollectionUndoOutcome()
+    {
+    }
+
+    /// <summary>
+    /// The listed copies, each counted once: <paramref name="Removed"/> deleted now,
+    /// <paramref name="Changed"/> the caller's copies edited since their insert and kept, and
+    /// <paramref name="Missing"/> naming no copy of the caller.
+    /// </summary>
+    public sealed record Undone(int Removed, int Changed, int Missing) : CollectionUndoOutcome;
+
+    /// <summary>A deadlock retry ran out (event 1714).</summary>
+    public sealed record Conflict : CollectionUndoOutcome;
+
+    /// <summary>The collection gate failed inside the undo.</summary>
+    public sealed record Unavailable(CollectionState State) : CollectionUndoOutcome;
+}
+
+/// <summary>
+/// Exact add undo: as one collection mutation under the owner's lock, deletes each listed copy
+/// that belongs to the owner and has not been edited since its insert
+/// (<c>updated_at = inserted_at</c>), keeps and counts the edited ones, and counts every other
+/// identifier, another owner's included, as missing. The owner is always the caller's own
+/// user id.
+/// </summary>
+internal interface ICollectionAddUndo
+{
+    Task<CollectionUndoOutcome> UndoAddAsync(
+        Guid owner,
+        IReadOnlyCollection<Guid> copyIds,
+        CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// Notifies every registered <see cref="ICollectionMutationObserver"/> after a commit. An
 /// observer's exception is logged (event 1712) and never reaches the caller, so it cannot

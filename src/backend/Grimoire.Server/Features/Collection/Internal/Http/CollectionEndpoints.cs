@@ -22,9 +22,10 @@ namespace Grimoire.Server.Features.Collection.Internal.Http;
 /// <see cref="AccountsPolicies.AuthenticatedUser"/> session policy, request protection on
 /// every unsafe method, and Problem Details, in the application document.</item>
 /// </list>
-/// The browser list also takes the search text <c>q</c>, which <c>/api/v1</c> ignores, and the
-/// browser-only lookup route <c>/app-api/collection/owned-counts</c>, under the same session
-/// policy with no bearer transport, answers the caller's copies per Oracle card and print.
+/// The browser list also takes the search text <c>q</c>, which <c>/api/v1</c> ignores. Two
+/// browser-only routes under <c>/app-api/collection</c>, under the same session policy with no
+/// bearer transport, answer the caller's copies per Oracle card and print
+/// (<c>owned-counts</c>) and undo one add exactly (<c>undo-add</c>, under request protection).
 /// Every operation checks scope (by policy), then the collection gate, then, for create
 /// and update, the media type and the body envelope, then the identifier; the services
 /// decide ownership, the <c>card</c> member's type on update, and validation. All routes
@@ -49,8 +50,18 @@ internal static class CollectionEndpoints
     /// <summary>The most Oracle card identifiers one owned count request names, duplicates included.</summary>
     public const int MaxOracleCardIds = 50;
 
+    public const string CopyIdsKey = "copy_ids";
+
+    /// <summary>The most copy identifiers one undo names, duplicates included.</summary>
+    public const int MaxUndoCopyIds = 5000;
+
+    /// <summary>The undo's request size limit: 5000 quoted identifiers and their commas, with room.</summary>
+    public const int MaxUndoBodyBytes = 262_144;
+
     private const string ListLookupRoute = "list";
     private const string OwnedCountsLookupRoute = "owned_counts";
+    private const string UndoAddLookupRoute = "undo_add";
+    private const string TooManyCopyIdsMessage = "should have at most 5000 item(s)";
     private const string SearchTooLongMessage = "should be at most 200 character(s)";
     private const string TooManyOracleCardIdsMessage = "should have at most 50 item(s)";
     private const string InvalidMessage = "is invalid";
@@ -285,6 +296,20 @@ internal static class CollectionEndpoints
                 ];
                 return Task.CompletedTask;
             });
+
+        group
+            .MapPost("/undo-add", (HttpContext context, CancellationToken cancellationToken) =>
+                UndoAddAsync(context, cancellationToken))
+            .RequireAppApiRequestProtection()
+            .WithName("UndoCollectionAdd")
+            .WithSummary("Remove the copies one add created, keeping any edited since")
+            .WithBodyLimit(MaxUndoBodyBytes)
+            .DescribesJsonBody<CollectionUndoAddRequest>()
+            .Produces<CollectionUndoAddResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem()
+            .ProducesUnsafeBrowserFailures()
+            .ProducesProblem(StatusCodes.Status409Conflict, ProblemContentType)
+            .WithProblemTypes(StatusCodes.Status409Conflict, CollectionProblemTypes.Conflict, ProblemTypes.PrincipalChanged);
     }
 
     private static async Task<IResult> ListPublicAsync(HttpContext context, CancellationToken cancellationToken)
@@ -350,6 +375,43 @@ internal static class CollectionEndpoints
             CollectionOwnedCountsResult.Counted { Entries: var entries } => TypedResults.Ok(new CollectionOwnedCountsResponse(entries)),
             CollectionOwnedCountsResult.Unavailable { State: var state } => Unavailable(context, transport, state, "collection_unavailable"),
             _ => throw new InvalidOperationException("Unknown owned count outcome.")
+        };
+    }
+
+    /// <summary>
+    /// Exact add undo: the gate, then the body limit (<c>413</c>), then the identifiers. The
+    /// service decides which listed copies are the caller's and unedited.
+    /// </summary>
+    private static async Task<IResult> UndoAddAsync(HttpContext context, CancellationToken cancellationToken)
+    {
+        var transport = CollectionTransport.Browser;
+        if (await GateAsync(context, transport, cancellationToken) is { } refusal)
+        {
+            return refusal;
+        }
+
+        if (await CollectionImportBodies.ReadAsync(context.Request, MaxUndoBodyBytes, cancellationToken) is not { } body)
+        {
+            return CollectionImportEndpoints.PayloadTooLarge();
+        }
+
+        var (ids, error) = BindCopyIds(context.Request, body);
+        if (error is not null)
+        {
+            return LookupRefused(context, UndoAddLookupRoute, CopyIdsKey, error);
+        }
+
+        var outcome = await context.RequestServices.GetRequiredService<ICollectionAddUndo>().UndoAddAsync(
+            OwnerId(context),
+            ids,
+            cancellationToken);
+        return outcome switch
+        {
+            CollectionUndoOutcome.Undone undone => TypedResults.Ok(
+                new CollectionUndoAddResponse(undone.Removed, undone.Changed, undone.Missing)),
+            CollectionUndoOutcome.Conflict => transport.Conflict(),
+            CollectionUndoOutcome.Unavailable { State: var state } => Unavailable(context, transport, state, "collection_unavailable"),
+            _ => throw new InvalidOperationException("Unknown collection undo outcome.")
         };
     }
 
@@ -593,6 +655,73 @@ internal static class CollectionEndpoints
         }
 
         return (ids, null);
+    }
+
+    /// <summary>
+    /// The undo body's <c>copy_ids</c>, in request order with duplicates; or the one field
+    /// message that refuses it: absent, <c>null</c>, or empty is blank; more than
+    /// <see cref="MaxUndoCopyIds"/> members is the bound, checked before the members; and a
+    /// content type other than JSON, an empty or malformed body, a root that is not an object,
+    /// a <c>copy_ids</c> that is not an array, or a member that is not a hyphenated UUID string
+    /// is invalid.
+    /// </summary>
+    internal static (Guid[] Ids, string? Error) BindCopyIds(HttpRequest request, ReadOnlyMemory<byte> body)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if ((!string.IsNullOrEmpty(request.ContentType) && !request.HasJsonContentType()) || body.IsEmpty)
+        {
+            return ([], InvalidMessage);
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return ([], InvalidMessage);
+            }
+
+            if (!root.TryGetProperty(CopyIdsKey, out var list) || list.ValueKind == JsonValueKind.Null)
+            {
+                return ([], CollectionFailureText.Blank);
+            }
+
+            if (list.ValueKind != JsonValueKind.Array)
+            {
+                return ([], InvalidMessage);
+            }
+
+            var length = list.GetArrayLength();
+            if (length == 0)
+            {
+                return ([], CollectionFailureText.Blank);
+            }
+
+            if (length > MaxUndoCopyIds)
+            {
+                return ([], TooManyCopyIdsMessage);
+            }
+
+            var ids = new Guid[length];
+            var index = 0;
+            foreach (var member in list.EnumerateArray())
+            {
+                if (member.ValueKind != JsonValueKind.String || BindIdentifier(member.GetString()) is not { } id)
+                {
+                    return ([], InvalidMessage);
+                }
+
+                ids[index++] = id;
+            }
+
+            return (ids, null);
+        }
+        catch (JsonException)
+        {
+            return ([], InvalidMessage);
+        }
     }
 
     /// <summary>Only the 36-character hyphenated UUID form, in either case.</summary>
