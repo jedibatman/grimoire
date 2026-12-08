@@ -3,11 +3,14 @@ using System.Net;
 using System.Text.Json;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Collection.Contracts;
+using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Internal.Reading;
 using Grimoire.Server.IntegrationTests.Catalog.DeckSupport;
 using Grimoire.Server.IntegrationTests.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using static Grimoire.Server.IntegrationTests.Catalog.Ingestion.IngestionTestSupport;
 using static Grimoire.Server.IntegrationTests.Collection.CollectionHttp;
 using static Grimoire.Server.IntegrationTests.Collection.CollectionTestDatabase;
 
@@ -26,6 +29,9 @@ public sealed class CollectionLookupPostgreSqlTests(PostgreSqlFixture fixture)
     private const string Locale = DisplayLocales.EnglishUnitedStates;
 
     private static readonly Guid Unknown = Guid.Parse("0f000000-0000-4000-8000-00000000000f");
+
+    /// <summary>A third print of Oracle card A, whose text sorts before <see cref="P1"/> and <see cref="P2"/>.</summary>
+    private static readonly Guid P0 = Guid.Parse("a0000000-0000-4000-8000-000000000000");
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
@@ -164,18 +170,57 @@ public sealed class CollectionLookupPostgreSqlTests(PostgreSqlFixture fixture)
 
     // Owned counts.
 
+    /// <summary>
+    /// Through the whole host: another owner holds a copy of the card's print and the signed-in
+    /// owner holds none, so the signed-in owner's answer counts zero.
+    /// </summary>
+    [Fact]
+    public async Task TheOwnedCountRouteCountsOnlyTheSignedInOwnersCopies()
+    {
+        using var world = await PostgreSqlCollectionTransportWorld.CreateAsync(fixture, Cancellation);
+        await SeedCatalogPrintAndForeignCopyAsync(world.ForeignOwner);
+        var browser = await world.CreateBrowserAsync(Cancellation);
+
+        using var response = await SendBrowserAsync(browser, "GET", $"/app-api/collection/owned-counts?oracle_card_ids={OracleA}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+        var entry = Assert.Single(document.RootElement.GetProperty("data").EnumerateArray());
+        Assert.Equal(OracleA.ToString(), entry.GetProperty("oracle_card_id").GetString());
+        Assert.Equal(0, entry.GetProperty("copies").GetInt32());
+        Assert.Empty(entry.GetProperty("prints").EnumerateArray());
+        Assert.Equal(1, await world.CopyCountAsync(world.ForeignOwner, Cancellation));
+    }
+
+    /// <summary>
+    /// Per card and per print, the prints in identifier text order whatever order the count
+    /// rows arrive in: the copies are stored P2, P1, P0, and the count runs on connections
+    /// that may not sort, so PostgreSQL groups by hash rather than by the sorted print key.
+    /// </summary>
     [Fact]
     public async Task CountCopiesPerCardAndPerPrint()
     {
         await using var database = await CreateAsync(fixture, Cancellation);
+        await database.ReplaceCatalogAsync(
+            Cancellation,
+            PrintA1,
+            PrintA2,
+            PrintB3,
+            Card(P0.ToString(), OracleA.ToString(), "Lightning Bolt", "ldg", "160"));
         var owner = await database.AddOwnerAsync(Cancellation);
+        await database.InsertCopiesAsync(owner, 1, Cancellation, collectorNumber: "162", printId: P2);
         await database.InsertCopiesAsync(owner, 3, Cancellation, printId: P1);
         await database.InsertCopiesAsync(owner, 1, Cancellation, printId: P1, finish: "foil", condition: "mint", notes: "trade");
-        await database.InsertCopiesAsync(owner, 1, Cancellation, collectorNumber: "162", printId: P2);
+        await database.InsertCopiesAsync(owner, 2, Cancellation, collectorNumber: "160", printId: P0);
 
-        var entries = Counted(await OwnedCounts(database).GetOwnedCountsAsync(owner, [OracleA, OracleB], Cancellation));
+        var reads = new CollectionOwnedCountReads(
+            database.Probe,
+            new UnsortedGroupingContexts(fixture.WebConnectionString),
+            database.Catalog.Services.GetRequiredService<ICollectionCatalogOraclePrints>());
 
-        Assert.Equal($"{OracleA}:5[{P1}:4,{P2}:1] {OracleB}:0[]", Describe(entries));
+        var entries = Counted(await reads.GetOwnedCountsAsync(owner, [OracleA, OracleB], Cancellation));
+
+        Assert.Equal($"{OracleA}:7[{P0}:2,{P1}:4,{P2}:1] {OracleB}:0[]", Describe(entries));
     }
 
     [Fact]
@@ -290,11 +335,56 @@ public sealed class CollectionLookupPostgreSqlTests(PostgreSqlFixture fixture)
         await command.ExecuteNonQueryAsync(Cancellation);
     }
 
+    /// <summary>Oracle card A with its print P1 in an empty catalog, and one copy of P1 held by <paramref name="owner"/>.</summary>
+    private async Task SeedCatalogPrintAndForeignCopyAsync(Guid owner)
+    {
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
+        await connection.OpenAsync(Cancellation);
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO public.catalog_oracle_cards (id, game, provider, name, search_text, payload, inserted_at, updated_at)
+            VALUES (@oracle, 'mtg', 'scryfall', 'Lightning Bolt', 'lightning bolt', '{}', @at, @at);
+            INSERT INTO public.catalog_prints (id, oracle_card_id, game, provider, name, set_code, set_name, collector_number, search_text, payload, inserted_at, updated_at)
+            VALUES (@print, @oracle, 'mtg', 'scryfall', 'Lightning Bolt', 'ldg', 'Legends', '161', 'lightning bolt', '{}', @at, @at);
+            INSERT INTO public.cards (id, game, name, set_code, collector_number, quantity, finish, condition, catalog_print_id, user_id, inserted_at, updated_at)
+            VALUES (gen_random_uuid(), 'mtg', 'Lightning Bolt', 'LDG', '161', 1, 'nonfoil', 'near_mint', @print, @owner, @at, @at);
+            """,
+            connection);
+        command.Parameters.AddWithValue("oracle", OracleA);
+        command.Parameters.AddWithValue("print", P1);
+        command.Parameters.AddWithValue("owner", owner);
+        command.Parameters.AddWithValue("at", NpgsqlTypes.NpgsqlDbType.Timestamp, new DateTime(2026, 1, 1, 0, 0, 0));
+        await command.ExecuteNonQueryAsync(Cancellation);
+    }
+
     /// <summary>The browser list of <see cref="SeedFixedGroupsAsync"/>'s groups, recorded from the route before search was added.</summary>
     private const string UnsearchedListBeforeSearch =
         """
         {"data":[{"id":"52000000-0000-4000-8000-000000000001","catalog_print_id":null,"game":"other","name":"Bolt Bend","set_code":null,"collector_number":null,"copy_count":1,"quantity":1,"finish":"foil","condition":"light_played","notes":null,"unit_price_usd":null,"unit_price_usd_display":null,"estimated_value_usd":null,"estimated_value_usd_display":null,"valuation_status":"missing_price"},{"id":"53000000-0000-4000-8000-000000000001","catalog_print_id":null,"game":"other","name":"Counterspell","set_code":"LDG","collector_number":"55","copy_count":1,"quantity":1,"finish":"unknown","condition":"mint","notes":"binder 3 shelf","unit_price_usd":null,"unit_price_usd_display":null,"estimated_value_usd":null,"estimated_value_usd_display":null,"valuation_status":"missing_price"},{"id":"51000000-0000-4000-8000-000000000001","catalog_print_id":null,"game":"other","name":"Lightning Bolt","set_code":"M10","collector_number":"146","copy_count":2,"quantity":2,"finish":"nonfoil","condition":"near_mint","notes":"Binder 3","unit_price_usd":null,"unit_price_usd_display":null,"estimated_value_usd":null,"estimated_value_usd_display":null,"valuation_status":"missing_price"}],"meta":{"sort":"name_identity","stats":{"total_value_usd":"0","total_value_usd_display":"$0.00","total_copies":4,"unique_cards":3,"priced_groups":0,"missing_finish_groups":0,"missing_price_groups":3},"pricing":{"status":"missing","refreshed_at":null,"refreshed_at_display":null}}}
         """;
+
+    /// <summary>
+    /// Contexts over the web role whose connections may not sort or scan an index, so a
+    /// grouped count is grouped by hash and its rows come back in no key order. The changed
+    /// connection string keeps these connections in a pool of their own.
+    /// </summary>
+    private sealed class UnsortedGroupingContexts(string connectionString) : IDbContextFactory<CollectionDbContext>
+    {
+        private readonly DbContextOptions<CollectionDbContext> options = Build(connectionString);
+
+        public CollectionDbContext CreateDbContext() => new(options);
+
+        private static DbContextOptions<CollectionDbContext> Build(string connectionString)
+        {
+            var unsorted = new NpgsqlConnectionStringBuilder(connectionString)
+            {
+                Options = "-c enable_sort=off -c enable_indexscan=off -c enable_bitmapscan=off",
+            };
+            var builder = new DbContextOptionsBuilder<CollectionDbContext>();
+            CollectionDbContextOptions.Configure(builder, unsorted.ConnectionString);
+            return builder.Options;
+        }
+    }
 
     /// <summary>Counts the PostgreSQL commands each call of the catalog contract issues.</summary>
     private sealed class CountingOraclePrints(ICollectionCatalogOraclePrints inner) : ICollectionCatalogOraclePrints

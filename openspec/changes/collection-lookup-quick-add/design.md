@@ -508,9 +508,11 @@ Smaller choices the plan makes, each with its alternative. The owner approved th
 
 ### Group 2: Backend Lookup Reads (12/8/2026)
 
-- Integration tests, run under Microsoft.Testing.Platform with `--filter-namespace` (the VSTest `--filter "FullyQualifiedName~…"` form in task 2.6 does not apply to this runner) and testcontainers PostgreSQL 16 rather than the validate stack: the `Grimoire.Server.IntegrationTests.Collection*`, `Catalog*`, and `OpenApi*` namespaces ran 2251 tests, 2244 passed, 6 skipped, and 1 OpenAPI case failed on a stale build; after a rebuild the `OpenApi*` namespace passed 42 of 42. `DiagnosticEventRegistryTests` and `ResponseCompressionTests` passed 43 of 43.
+- Integration tests, run under Microsoft.Testing.Platform with `--filter-namespace` and `--filter-class` against testcontainers PostgreSQL 16 (task 2.6 first named a VSTest `--filter` command in the validate stack, which this runner does not take): the `Grimoire.Server.IntegrationTests.Collection*`, `Catalog*`, and `OpenApi*` namespaces ran 2251 tests, 2244 passed, 6 skipped, and 1 OpenAPI case failed on a stale build; after a rebuild the `OpenApi*` namespace passed 42 of 42. `DiagnosticEventRegistryTests` and `ResponseCompressionTests` passed 43 of 43.
 - `dotnet test tests/Grimoire.Server.Tests`: 445 of 445 passed.
 - `node --test scripts/stack/checks/collection.test.mjs`: 8 of 8 passed.
 - `pnpm contract:regenerate` changed `grimoire.json` and `schema.ts` only; `grimoire-public.json` is unchanged.
 - `pnpm run frontend:check`, `pnpm check:naming`, and `pnpm check:write-set` pass.
+- Review rerun on 0ff851a4 (12/8/2026): 567 of 567 passed in the `Collection*`, `OpenApi*`, `Catalog.CollectionSupport`, and `Catalog.Composition` namespaces, and 80 of 80 in the targeted classes.
+- Review fixes (12/8/2026): the in-memory world registers its search double, which now matches set codes; the print order case runs the count on connections that may not sort, so PostgreSQL groups by hash, and it fails with the reader's print `OrderBy` removed; a route case shows another owner's copies count zero for the signed-in owner. The `Collection*` namespace then passed 519 of 519.
 - The owned count service probes the collection state itself, as `CollectionOwnedCopyCounts` does, so its `Unavailable` case has a source; the route's gate probes first, so a request probes twice.

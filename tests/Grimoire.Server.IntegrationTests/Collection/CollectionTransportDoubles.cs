@@ -302,7 +302,7 @@ internal sealed class InMemoryCollectionServices : ICollectionReadService, IColl
         }
     }
 
-    /// <summary>The list, narrowed to the groups whose name or notes contain <paramref name="query"/>; the meta counts every group.</summary>
+    /// <summary>The list, narrowed to the groups whose name, set code, or notes contain <paramref name="query"/>; the meta counts every group.</summary>
     public async Task<CollectionListResult> SearchAsync(
         Guid owner,
         CollectionSort sort,
@@ -316,11 +316,12 @@ internal sealed class InMemoryCollectionServices : ICollectionReadService, IColl
         {
             Cards =
             [
-                .. list.Cards.Where(card =>
-                    card.Name.ToLowerInvariant().Contains(needle, StringComparison.Ordinal) ||
-                    (card.Notes?.ToLowerInvariant().Contains(needle, StringComparison.Ordinal) ?? false))
+                .. list.Cards.Where(card => Contains(card.Name, needle) || Contains(card.SetCode, needle) || Contains(card.Notes, needle))
             ]
         };
+
+        static bool Contains(string? field, string needle) =>
+            field is not null && field.ToLowerInvariant().Contains(needle, StringComparison.Ordinal);
     }
 
     public Task<CollectionItemResult?> GetAsync(
