@@ -5,7 +5,7 @@ Rules for every group:
 - Write the failing test first in every task that names one.
 - Backend paths are under `src/backend/Grimoire.Server/`, backend test paths under `tests/Grimoire.Server.IntegrationTests/`, and frontend paths under `src/frontend/`, unless they start with `docs/`.
 - No new dependency and no schema change. Styles use foundation tokens and the allowed literals only.
-- Do not edit `Decks/Banlists/DeckCommanderBanlistReaderTests.cs` (owned by another change).
+- Do not edit `Decks/Banlists/DeckCommanderBanlistReaderTests.cs` (owned by another change). Keep `DeckTransportTestHost.Create()` and `DeckRequests.Seed` signatures stable; `ResponseCompressionTests.cs` uses them.
 - Never touch the `grimoire-app` Compose project. Run one validate-profile stack command at a time.
 - Before each commit, run `pnpm check:naming`. Commit the group's code, evidence, and ticked tasks together, unsigned.
 - Groups 2 to 9 are built in order on `change/deck-builder-loop/a`. Each group gets an independent review at its tier before the next starts.
@@ -39,10 +39,10 @@ Review tier: T2 (a new route, and concurrency). Produces the design's "Group 2 P
 - [ ] 2.2 Add the concurrency case "Two adds race" to `Decks/Concurrency/DeckConstructionConcurrencyTests.cs`, against PostgreSQL.
 - [ ] 2.3 Build each mutation's answer from its own content (design, Decision 4), failing first in `Decks/Concurrency/DeckConstructionConcurrencyTests.cs`:
   - **Code:** each manual body in `DeckConstructionService.cs` re-reads `(deck, content)` after its write, before commit, and returns it through `ManualAnswer`; `DeckWorkspaceReader.cs` gains `BuildAsync(deck, content)`; `RunAsync` builds the answer with it, and falls back to `ReadAsync` when the answer carries no content (create, metadata update, the no-op metadata path). `GET` still uses `ReadAsync`.
-  - **Cases:** "A change lands between a mutation's commit and its answer" (hold the answer build with a one-shot gate in the test-owned `FakeDeckReportService.BuildAsync` in `Decks/Construction/DeckServicesTestHost.cs`, with no new production fault point, commit an add from a second connection, and assert the first answer's fingerprint is its own); every existing construction suite passes unchanged.
+  - **Cases:** "A change lands between a mutation's commit and its answer" (wrap `IDeckWorkspaceReader` in a test-owned one-shot gate decorator, set up in `Decks/Construction/DeckServicesTestHost.cs`, that blocks before both `ReadAsync` and `BuildAsync`, with no new production fault point; the test fails on today's code, whose post-commit read sees the second add, commit an add from a second connection, and assert the first answer's fingerprint is its own); every existing construction suite passes unchanged.
 - [ ] 2.4 Add the version precondition, failing first:
   - **Code:**
-    - `DeckVersionPrecondition`, parsed from `If-Match` in `DeckEndpoints.cs`, through new overloads `(…, DeckVersionPrecondition precondition, CancellationToken cancellationToken)` on `IDeckConstructionService`; the five existing signatures forward `default`, so `Playtesting/Readiness/PlaytestDeckFreshnessPostgreSqlTests.cs` compiles unchanged.
+    - `DeckVersionPrecondition`, parsed from `If-Match` in `DeckEndpoints.cs`, through new overloads `(…, DeckVersionPrecondition precondition, CancellationToken cancellationToken)` declared on `IDeckConstructionService` beside the five existing signatures; `DeckConstructionService` keeps the five old public methods forwarding `default`, so `Playtesting/Readiness/PlaytestDeckFreshnessPostgreSqlTests.cs` and the test host call sites compile unchanged. `Decks/Http/DeckTransportDoubles.cs` (`InMemoryDeckServices`) implements the overloads and `AddEntryCopiesAsync`.
     - One shared helper compares it right after each body's `ReadContentAsync` (so the deadlock retry repeats it); `DeckMutationRunner` is not changed.
     - `DeckConstructionOutcome.PreconditionFailed` mapped to `412` `deck-changed` in `DeckEndpoints.Answer`, with `DeckProblemTypes.Changed` and `DeckFailureText.ChangedTitle` in `DeckTransport.cs`.
     - An `ETag` on every workspace answer, import apply included.
@@ -73,7 +73,7 @@ Review tier: T2 (data shape on a hot read). Produces the design's "Group 3 Produ
   - five copies of a Vintage-restricted card report only `restricted_over_limit`;
   - commanders in a constructed deck ignored except in the facts;
   - Oracle-text exemptions matched without regard to case.
-  Add the validator and its test file to `formatNames` in `scripts/naming/terms.json`.
+  Keep the format-to-kind map in the validator, and add the validator and its test file to `formatNames` in `scripts/naming/terms.json`.
 - [ ] 3.3 Add the `check` member, failing first, in `Decks/Http/DeckTransportContractTests.cs` and a PostgreSQL workspace test in `Decks/Reporting/`:
   - **Code:** `Internal/Construction/DeckWorkspaceReader.cs`, `Internal/Http/DeckRepresentations.cs`, and the Commander mapping.
   - **Cases:**
@@ -102,7 +102,7 @@ Review tier: T1.
   - no colour-only status;
   - `unsupported_card_capabilities` left out of the warning count and list (D11).
 - [ ] 5.2 Re-lay out `DeckWorkspaceView.vue` per "Deck Builder Layout" and the design's Layout, failing first in `DeckWorkspaceView.test.ts`: the DOM order (bar, Add Cards, canvas, then the three sections), the three `details` closed, "Jump To Cards" moving focus to the canvas heading, and Add Cards' bounded height with its results list scrolling. Split `DeckReportPanel.vue` so curve, colours, and legality sit in "Mana Curve And Colors".
-- [ ] 5.3 Add a per-deck construction request queue in `features/decks/queries.ts` (`provideDeckWorkspace`): requests run one at a time in press order, each computed from the latest stored workspace when it starts (design, D7). Then add the "Inline Copy Steppers" in `DeckCanvas.vue` for every view mode, failing first, through that queue. "+" calls `addDeckEntryCopies` and "−" calls the existing `PATCH` or `DELETE`; each keeps its label and raises the existing copies-change or removal notice.
+- [ ] 5.3 Add a per-deck construction request queue in `features/decks/queries.ts` (`provideDeckWorkspace`): requests run one at a time in press order, each computed from the latest stored workspace when it starts (design, D7). Route commander designation and removal (`DeckCommanderSlot.vue`) and import apply (`DeckImportPanel.vue`) through it, failing first with a case where a "−" pressed during an import apply runs after the apply's answer. Then add the "Inline Copy Steppers" in `DeckCanvas.vue` for every view mode, failing first, through that queue. "+" calls `addDeckEntryCopies` and "−" calls the existing `PATCH` or `DELETE`; each keeps its label and raises the existing copies-change or removal notice.
 
 ## 6. Add Cards Panel
 
@@ -131,14 +131,14 @@ Review tier: T2 (concurrency rule on the client).
   - Undo of an add that created the entry (answered quantity equals requested) sends `DELETE`; otherwise `PATCH` to the answered quantity minus the added quantity;
   - the `knownFingerprint` watch still withdraws Undo on a refetch that shows another fingerprint;
   - the failure strings of the design's Notices table;
-  - Undo runs through the per-deck queue.
+  - workspace Undo runs through the per-deck queue; Add To Deck Undo skips it and invalidates the deck's queries (D7).
 
 ## 8. Add To Deck And Quick New Deck
 
 Review tier: T1.
 
 - [ ] 8.1 Add `features/decks/addToDeck/` (the three slot providers, `AddToDeckDialog.vue`, and `target.ts`), declared under `extensions` in `features/decks/index.ts` with order 20.
-  - **Tests**, failing first, in `features/decks/addToDeck/addToDeck.test.ts`: every "Add To Deck From Catalog And Collection" scenario; the dialog strings and deck order; "edited today" versus m/d/yyyy; New Deck in the dialog; the remembered deck forgotten on not found, user change, and sign-out; nothing in browser storage; no render for a collection card without an Oracle card.
+  - **Tests**, failing first, in `features/decks/addToDeck/addToDeck.test.ts`: every "Add To Deck From Catalog And Collection" scenario; the dialog strings and deck order (the deck list's order, no date); New Deck in the dialog; the remembered deck forgotten on not found, user change, and sign-out; nothing in browser storage; no render for a collection card without an Oracle card.
   - **Thin provider:** it renders nothing signed out and loads the dialog and deck API with `import()` on first press. Add the scenario "Visit the catalog signed out" to `src/app/catalog.test.ts` (no deck request).
   - **App-level tests:** run `src/app/catalog.test.ts`, `src/app/collection.test.ts`, `src/app/collectionLookup.test.ts`, `src/app/quickAdd.test.ts`, `e2e/catalog-journeys.e2e.ts`, `e2e/collection-journeys.e2e.ts`, `e2e/collection-lookup.e2e.ts`, and `e2e/collection-lookup-accessibility.e2e.ts`; update them and `src/app/catalogFixtures.ts` / `collectionFixtures.ts` only where the new control changes what they assert.
   - **Manifest:** extend `src/app/features.test.ts` only if its decks entry lists extensions.

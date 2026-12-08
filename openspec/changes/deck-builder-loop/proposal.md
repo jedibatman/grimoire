@@ -18,7 +18,7 @@ This is change 4 of the product roadmap, "Deck Builder Loop". The owner made sev
 - **One press adds one copy.** Search runs as you type. Each result has a "+" that adds one copy to the chosen section (Main, Side, Maybe) and keeps focus, so three presses add three copies. Every card in the deck gets "−" and "+" steppers. A new atomic operation does the add: `POST /app-api/decks/{id}/entries`.
 - **A Deck Check bar.** The workspace now carries a deck check.
   - **Commander:** the existing Commander validation report.
-  - **The ten 60-card formats:** new constructed checks. At least 60 main, at most 15 sideboard, at most 4 copies by name (basic lands and any-number cards exempt), and Vintage restricted cards at most 1. Banned and not-legal cards count as problems.
+  - **The ten 60-card formats:** new constructed checks. At least 60 main, at most 15 sideboard, at most 4 copies by name (basic lands and any-number cards exempt, seven-copy cards up to seven), and Vintage restricted cards at most 1. Banned and not-legal cards count as problems.
   - **Brawl and Oathbreaker:** card legality only.
   - The bar shows "Legal In Modern" or "Not Legal Yet · 3 Problems", with the problems one press away.
 - **Add To Deck from the catalog and the collection.** Catalog search results, catalog print rows, and collection card detail get an Add To Deck control through the slots that change 3 adds. The first press asks which deck, or makes a new one. Later presses add one copy to the remembered deck until you change it.

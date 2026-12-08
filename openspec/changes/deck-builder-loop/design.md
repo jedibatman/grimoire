@@ -55,7 +55,7 @@ The owner answered the decisions page `deck-builder-loop-decisions` (version 1) 
 
 - **`If-Match`:** `*`, or exactly one strong entity tag `"<fingerprint>"`. A weak tag, a list, or an unquoted value answers `400` with the validation Problem type and field `ifMatch` ("must be one strong entity tag"). The comparison is ordinal on the fingerprint text.
 - **Problem type:** `urn:grimoire:problem:deck-changed`, status `412`, title `DeckFailureText.ChangedTitle` "The deck changed since this change was made, so nothing was written.", a sentence like the other deck titles. It carries no extension members.
-- **Order:** a transport-level shape error `400` (missing or wrongly typed member, malformed identifier or `If-Match`), then deck `404`, then `412`, then item `404` and every value check made under the lock `400` (section, quantity, commander card, print mismatch), as today.
+- **Order:** a transport-level shape error `400` (missing or wrongly typed member, malformed body identifier such as `oracleCardId` or `catalogPrintId`, or malformed `If-Match`); a malformed deck id in the route still answers `404`, then deck `404`, then `412`, then item `404` and every value check made under the lock `400` (section, quantity, commander card, print mismatch), as today.
 - **The answer:** a mutation's workspace answer and `ETag` describe the content read inside its own transaction after the write, before commit (Decision 4). Import apply's answer carries an `ETag` too.
 - **Describing it:** `DeckProblemTypes` (in `Internal/Http/DeckTransport.cs`) gains `Changed`; `DeckEndpoints.Answer` maps the outcome. Describe the routes with `.WithProblemTypes(StatusCodes.Status412PreconditionFailed, DeckProblemTypes.Changed)` the way `Conflict` is described, and document the `If-Match` header parameter and the `ETag` response header in the private OpenAPI document. `grimoire-public.json` is unchanged.
 
@@ -174,7 +174,7 @@ Add To Deck:
 | Control, remembered | "Add To {deck name}" (named "Add {name} To {deck name}"), with "Change Deck" (named "Change deck for {name}") beside it |
 | Dialog title | "Add To Which Deck?" |
 | Dialog lead | "{name}, one copy to the mainboard." |
-| Deck rows | name, then "{Format} · {last update}", where today reads "edited today" and other days are m/d/yyyy |
+| Deck rows | name, then "{Format}", in the deck list's order (`decks.updated_at` moves only on metadata changes, so no date is shown) |
 | New deck row | "New Deck", which reveals Name and Format |
 | Checkbox | "Keep adding to this deck", checked |
 | Buttons | "Cancel" (secondary) and "Add Card" (filled) |
@@ -252,10 +252,11 @@ The create route is unchanged. The form hides import text behind a disclosure an
 // Internal/Construction/DeckConstructionServices.cs
 Task<DeckConstructionOutcome> AddEntryCopiesAsync(Guid ownerId, Guid deckId, DeckEntryAddRequest request,
     DeckVersionPrecondition precondition, CancellationToken ct);
-// the five existing manual mutation signatures stay; each gains an overload
+// IDeckConstructionService declares both the five existing manual mutation signatures and an overload of each
 //   (…, DeckVersionPrecondition precondition, CancellationToken cancellationToken)
-// on IDeckConstructionService, and the old ones forward `default`, so existing callers
-// (such as PlaytestDeckFreshnessPostgreSqlTests) compile unchanged
+// DeckConstructionService keeps the five old public methods, each forwarding `default` (not default interface
+// methods), so PlaytestDeckFreshnessPostgreSqlTests and the DeckServicesTestHost call sites compile unchanged;
+// InMemoryDeckServices (Decks/Http/DeckTransportDoubles.cs) implements the overloads and AddEntryCopiesAsync
 // DeckWorkspaceReader gains BuildAsync(deck, content) used by mutation answers
 internal readonly record struct DeckVersionPrecondition(string? Fingerprint) // null = none, "*" = any
 // DeckConstructionOutcome gains PreconditionFailed
@@ -267,7 +268,8 @@ public const string Changed = "urn:grimoire:problem:deck-changed";
 
 ```csharp
 // Internal/Validation/DeckConstructedValidator.cs
-internal static DeckCheck Validate(string format, IReadOnlyList<DeckCheckEntry> entries, int commanderCount)
+internal static DeckCheck Validate(string format, IReadOnlyList<DeckCheckEntry> entries, IReadOnlyList<DeckCheckEntry> commanders)
+// the format-to-kind map lives in this file, so only it spells the Legacy token
 // Internal/Validation: DeckCheck, DeckCheckIssue, DeckCheckFacts, DeckCheckKinds
 // Http/DeckRepresentations.cs: DeckWorkspaceResponse.Check (DeckCheckResponse?)
 ```
@@ -276,8 +278,9 @@ internal static DeckCheck Validate(string format, IReadOnlyList<DeckCheckEntry> 
 
 ```ts
 // api/decks.ts
-addDeckEntryCopies(deckId, { section, oracleCardId, catalogPrintId?, quantity? }, opts?: { ifMatch?: string })
-putDeckEntry / updateDeckEntry / removeDeckEntry / designateCommander / removeCommander gain opts.ifMatch
+addDeckEntryCopies(deckId, { section, oracleCardId, catalogPrintId?, quantity? }, options?: RequestOptions)
+// RequestOptions gains ifMatch?: string; putDeckEntry, updateDeckEntry, removeDeckEntry,
+// designateDeckCommander and removeDeckCommander read it from their existing options
 // api/problem.ts
 kind: 'deck-changed'; problemTypes.deckChanged
 ```
@@ -323,11 +326,11 @@ None.
 - **D4:** The Add Cards "+" adds with no print preference. Picking a print stays in the card menu of the deck.
 - **D5:** Only Undo sends `If-Match`. Ordinary edits keep last-write-wins (Decision 3).
 - **D6:** Add To Deck always adds to the mainboard; there is no section choice.
-- **D7:** Within one tab, every construction request for a deck (adds, steppers, menu actions, Undo) runs one at a time in press order, each computed from the latest answer when it starts. No press is lost and an older answer never replaces a newer one on screen. Because Decision 4 makes a late answer the older state, parallel requests would show a stale deck.
+- **D7:** Within one tab's workspace, every construction request for a deck (Add Cards adds, steppers, card menu actions, commander designation and removal in `DeckCommanderSlot.vue`, import apply in `DeckImportPanel.vue`, and Undo) runs one at a time in press order, each computed from the latest answer when it starts. No press is lost and an older answer never replaces a newer one on screen. Because Decision 4 makes a late answer the older state, parallel requests would show a stale deck. Add To Deck on catalog and collection pages has no workspace, so its adds and their Undo skip the queue: adds are additive and Undo carries `If-Match`, and each answer invalidates the deck's workspace and list queries rather than writing them.
 - **D8:** The Commander check keeps today's singleton rule, which exempts only basic lands, so a card like Relentless Rats shows a singleton error in a Commander deck while the constructed check exempts it. Fixing the Commander rule is a separate change.
 - **D9:** "In deck: {n}" counts copies across every section.
-- **D11:** The Deck Check bar's warning count leaves out `unsupported_card_capabilities`, which a Commander deck often has one per card, so a legal deck reads "Legal In Commander".
 - **D10:** The workspace still withdraws Undo when a refetch shows the deck changed; the server's `412` covers the rest.
+- **D11:** The Deck Check bar's warning count leaves out `unsupported_card_capabilities`, which a Commander deck often has one per card, so a legal deck reads "Legal In Commander".
 
 ### Assumptions
 
@@ -341,6 +344,7 @@ None.
 | --- | --- | --- | --- |
 | 1 (12/8/2026) | Independent plan reviewer (general-purpose subagent) | 9 material, 12 minor, 5 defaults to surface | All applied: the mutation answer is built from its own content (Decision 4); the precondition is checked per body with a stated answer order; the parameter is optional; Add To Deck notices carry Undo only; result legality dropped; `shell.e2e.ts`, `terms.json`, the app-level catalog and collection tests, and `README.md` added to the write set; the `check` fixtures move to group 3; the sticky panel is height-bounded; strings, Undo details, accessible names, and lazy loading filled in; D6–D10 added. |
 | 2 (12/8/2026) | Independent plan reviewer (fresh general-purpose subagent) | 2 material, 12 minor | All applied: overloads instead of an optional parameter before the token; one construction request per deck at a time in press order (D7); `RunAsync` falls back to `ReadAsync` for answers without content; a named test gate; transport-level shape errors defined for the answer order; commander legality for legality-only checks; restricted cards not double-counted; capability warnings left out of the bar count (D11); class and file names, strings, accessible names, and change 3's tests in the write set corrected. |
+| 3 (12/8/2026) | Independent plan reviewer (fresh general-purpose subagent) | 3 material, 11 minor | All applied: D11 written into the Deck Check Bar requirement with a scenario; the request queue covers commander changes and import apply, and Add To Deck skips it and invalidates instead; the answer-race test gate moved to a workspace-reader decorator that blocks before any read; overload placement, the in-memory double, adapter names, the validator's commander input, the format map's file, the dialog's deck rows (no date), wording, and scenario placement corrected. |
 
 ## Build Record
 
