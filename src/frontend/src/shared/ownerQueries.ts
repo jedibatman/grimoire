@@ -33,20 +33,35 @@ export function deckListQuery(owner: string) {
   }
 }
 
+/** A collection list's key: the sort, then the search when there is one. */
+type CollectionListKey = readonly ['collection', string, 'list', CollectionSortOrder, ...string[]]
+
 /**
  * Collection reads are keyed by the signed-in owner, so one owner's groups never answer for
  * another. They refetch when the window regains focus and after the owner's own mutations; there
- * are no push updates.
+ * are no push updates. Every key starts with `all(owner)`, so a mutation's invalidation of it
+ * refreshes the lists, the items, and the owned counts together.
  */
 export const collectionQueryKeys = {
   all: (owner: string) => ['collection', owner] as const,
-  list: (owner: string, sort: CollectionSortOrder) => ['collection', owner, 'list', sort] as const,
+  /**
+   * The unsearched list's key is the same with or without a blank search, so Home and the
+   * collection list share one cache entry; a search is appended, trimmed.
+   */
+  list: (owner: string, sort: CollectionSortOrder, q = ''): CollectionListKey => {
+    const search = q.trim()
+    return search === '' ? ['collection', owner, 'list', sort] : ['collection', owner, 'list', sort, search]
+  },
   item: (owner: string, id: string) => ['collection', owner, 'item', id] as const,
+  /** One Oracle card's owned counts. */
+  ownedCounts: (owner: string, oracleCardId: string) => ['collection', owner, 'owned-counts', oracleCardId] as const,
 }
 
-export function collectionListQuery(owner: string, sort: CollectionSortOrder) {
+export function collectionListQuery(owner: string, sort: CollectionSortOrder, q = '') {
+  const search = q.trim()
   return {
-    queryKey: collectionQueryKeys.list(owner, sort),
-    queryFn: ({ signal }: { signal: AbortSignal }) => listCollectionCards(sort, { signal }),
+    queryKey: collectionQueryKeys.list(owner, sort, search),
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      search === '' ? listCollectionCards(sort, { signal }) : listCollectionCards(sort, { signal }, search),
   }
 }

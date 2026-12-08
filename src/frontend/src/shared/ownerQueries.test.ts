@@ -32,6 +32,27 @@ describe('owner query keys', () => {
     expect(collectionQueryKeys.list('owner-1', 'name_identity')).toEqual(['collection', 'owner-1', 'list', 'name_identity'])
     expect(collectionQueryKeys.item('owner-1', 'card-1')).toEqual(['collection', 'owner-1', 'item', 'card-1'])
   })
+
+  it('keeps the unsearched list key, and appends a search to it', () => {
+    const unsearched = ['collection', 'owner-1', 'list', 'value_desc']
+    expect(collectionQueryKeys.list('owner-1', 'value_desc', '')).toEqual(unsearched)
+    expect(collectionQueryKeys.list('owner-1', 'value_desc', '   ')).toEqual(unsearched)
+    expect(JSON.stringify(collectionQueryKeys.list('owner-1', 'value_desc', ''))).toBe(JSON.stringify(unsearched))
+    expect(collectionQueryKeys.list('owner-1', 'value_desc', 'bolt')).toEqual([...unsearched, 'bolt'])
+    expect(collectionQueryKeys.list('owner-1', 'name_identity', ' m10 ')).toEqual([
+      'collection',
+      'owner-1',
+      'list',
+      'name_identity',
+      'm10',
+    ])
+  })
+
+  it('keys owned counts per Oracle card under the owner, so collection invalidation reaches them', () => {
+    const key = collectionQueryKeys.ownedCounts('owner-1', 'oracle-1')
+    expect(key).toEqual(['collection', 'owner-1', 'owned-counts', 'oracle-1'])
+    expect(key.slice(0, 2)).toEqual([...collectionQueryKeys.all('owner-1')])
+  })
 })
 
 describe('owner list queries', () => {
@@ -51,6 +72,19 @@ describe('owner list queries', () => {
     const signal = new AbortController().signal
     await query.queryFn({ signal })
     expect(api.listCollectionCards).toHaveBeenCalledWith('name_identity', { signal })
+  })
+
+  it('reads a searched collection list under its searched key, passing the search on', async () => {
+    const query = collectionListQuery('owner-1', 'value_desc', 'bolt')
+    expect(query.queryKey).toEqual(['collection', 'owner-1', 'list', 'value_desc', 'bolt'])
+    const signal = new AbortController().signal
+    await query.queryFn({ signal })
+    expect(api.listCollectionCards).toHaveBeenLastCalledWith('value_desc', { signal }, 'bolt')
+
+    const blank = collectionListQuery('owner-1', 'value_desc', ' ')
+    expect(blank.queryKey).toEqual(['collection', 'owner-1', 'list', 'value_desc'])
+    await blank.queryFn({ signal })
+    expect(api.listCollectionCards).toHaveBeenLastCalledWith('value_desc', { signal })
   })
 })
 
