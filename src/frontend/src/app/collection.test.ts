@@ -3,10 +3,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { createWebHistory, type RouterHistory } from 'vue-router'
+import { type Component, type FunctionalComponent, h } from 'vue'
+import { createWebHistory, RouterView, type RouterHistory } from 'vue-router'
 
 import type { CatalogIndividualPrint, CollectionCardSummary, CollectionItemResponse } from '@/api'
 
+import { collectionCardActionsSlotKey, type CollectionCardActionsSlotProps } from '@/shared/collectionExtensions'
 import { notices } from '@/shared/notices'
 import { hasUnsavedWork } from '@/shared/unsavedWork'
 
@@ -181,6 +183,35 @@ async function renderApp(path: string) {
 
 function currentUrl() {
   return decodeURI(`${window.location.pathname}${window.location.search}`)
+}
+
+/**
+ * Mounts the collection routes with the card-actions slot filled, as the shell would fill it from
+ * feature manifests.
+ */
+async function renderWithCardActions(path: string, actions: readonly Component<CollectionCardActionsSlotProps>[]) {
+  window.history.replaceState(null, '', path)
+  const history = createWebHistory('/')
+  histories.push(history)
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const router = createAppRouter(history, queryClient)
+  const provide = { [collectionCardActionsSlotKey as symbol]: actions }
+
+  render(RouterView, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]], provide } })
+  await router.isReady()
+  return router
+}
+
+/** A card-actions component that renders a button naming its props, in order. */
+function cardActionsProbe(label: string): FunctionalComponent<CollectionCardActionsSlotProps> {
+  const component: FunctionalComponent<CollectionCardActionsSlotProps> = (props) =>
+    h(
+      'button',
+      { type: 'button' },
+      [label, props.groupId, String(props.catalogPrintId), String(props.oracleCardId), props.name].join(' '),
+    )
+  component.props = ['groupId', 'catalogPrintId', 'oracleCardId', 'name']
+  return component
 }
 
 function collectionStatus() {
@@ -448,6 +479,36 @@ describe('collection detail', () => {
     expect(screen.getByText('Catalog-backed')).toBeTruthy()
     expect(screen.getByText('Foil')).toBeTruthy()
     expect(screen.getByText(boltPrintId)).toBeTruthy()
+  })
+
+  it('renders only its own actions when no feature fills the card-actions slot', async () => {
+    prints[boltGroupId] = collectionPrint()
+    await renderApp(`/cards/${boltGroupId}`)
+
+    await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
+    const actions = document.querySelector('.detail-actions') as HTMLElement
+    expect([...actions.children].map((child) => child.textContent?.trim())).toEqual(['Catalog details', 'Edit card'])
+  })
+
+  it('renders each card-actions component in order in the action row, with the group, its print, and its Oracle card', async () => {
+    prints[boltGroupId] = collectionPrint()
+    await renderWithCardActions(`/cards/${boltGroupId}`, [cardActionsProbe('First'), cardActionsProbe('Second')])
+
+    await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
+    const actions = document.querySelector('.detail-actions') as HTMLElement
+    expect([...actions.children].map((child) => child.textContent?.trim())).toEqual([
+      'Catalog details',
+      'Edit card',
+      `First ${boltGroupId} ${boltPrintId} ${boltOracleId} Lightning Bolt`,
+      `Second ${boltGroupId} ${boltPrintId} ${boltOracleId} Lightning Bolt`,
+    ])
+    cleanup()
+
+    await renderWithCardActions(`/cards/${pikachuGroupId}`, [cardActionsProbe('First')])
+    await screen.findByRole('heading', { level: 1, name: 'Pikachu' })
+    expect(within(document.querySelector('.detail-actions') as HTMLElement).getByRole('button').textContent).toBe(
+      `First ${pikachuGroupId} null null Pikachu`,
+    )
   })
 
   it('answers Card Not Found for a malformed id without asking the server', async () => {

@@ -7,7 +7,7 @@ import { printFlavorName, type ApiOutcome, type ApiProblem, type CatalogPrint } 
 import ManaSymbols from '@/shared/cards/ManaSymbols.vue'
 import { safeHttpsUrl } from '@/shared/cards/presentation'
 import SetBadge from '@/shared/cards/SetBadge.vue'
-import { catalogPrintActionSlotKey, catalogUrlContextKey } from '@/shared/catalogExtensions'
+import { catalogPrintActionSlotKey, catalogPrintExtrasSlotKey, catalogUrlContextKey } from '@/shared/catalogExtensions'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
 import CatalogImageDialog from './CatalogImageDialog.vue'
@@ -34,6 +34,9 @@ const searchState = computed(() => parseCatalogQuery(route.query, urlContext))
 const context = computed(() => toCatalogQuery(searchState.value, urlContext))
 // The print action another feature embeds; nothing renders when none is provided.
 const printActionSlot = inject(catalogPrintActionSlotKey, null)
+// What other features add beside each print row, outside its link, and on the featured print, in
+// order; nothing when none do.
+const printExtras = inject(catalogPrintExtrasSlotKey, [])
 
 // Print route: the print first, then its Oracle card. Oracle route: the card and its prints, then
 // the chosen print's own record, which carries its printed name.
@@ -327,6 +330,16 @@ function retry(): void {
             :page-print-ids="pagePrintIds"
             :opened-sets="searchState.sets"
           />
+          <template v-if="shownPrint">
+            <component
+              :is="extra"
+              v-for="(extra, index) in printExtras"
+              :key="index"
+              :print-id="shownPrint.id"
+              :oracle-card-id="card.id"
+              :name="card.name"
+            />
+          </template>
         </section>
 
         <section
@@ -516,6 +529,14 @@ function retry(): void {
               :selected-root-id="selectedRootId"
               :show-collector-number="repeats(family.base_print)"
             />
+            <component
+              :is="extra"
+              v-for="(extra, index) in printExtras"
+              :key="index"
+              :print-id="family.base_print.id"
+              :oracle-card-id="card.id"
+              :name="card.name"
+            />
             <ul
               v-if="family.variations.length > 0"
               class="print-variations"
@@ -532,6 +553,14 @@ function retry(): void {
                   :selected-root-id="selectedRootId"
                   :show-collector-number="repeats(variation)"
                   variant
+                />
+                <component
+                  :is="extra"
+                  v-for="(extra, index) in printExtras"
+                  :key="index"
+                  :print-id="variation.id"
+                  :oracle-card-id="card.id"
+                  :name="card.name"
                 />
               </li>
             </ul>
@@ -554,6 +583,14 @@ function retry(): void {
                 :selected-print-id="selectedPrintId"
                 :selected-root-id="selectedRootId"
                 :show-collector-number="repeats(print)"
+              />
+              <component
+                :is="extra"
+                v-for="(extra, index) in printExtras"
+                :key="index"
+                :print-id="print.id"
+                :oracle-card-id="card.id"
+                :name="card.name"
               />
             </li>
           </ul>

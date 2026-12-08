@@ -5,7 +5,12 @@ import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-rout
 
 import ManaSymbols from '@/shared/cards/ManaSymbols.vue'
 import { safeHttpsUrl } from '@/shared/cards/presentation'
-import { catalogListBannerSlotKey, catalogListContextSlotKey, catalogUrlContextKey } from '@/shared/catalogExtensions'
+import {
+  catalogListBannerSlotKey,
+  catalogListContextSlotKey,
+  catalogResultExtrasSlotKey,
+  catalogUrlContextKey,
+} from '@/shared/catalogExtensions'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
 import CatalogFiltersDialog from './CatalogFiltersDialog.vue'
@@ -41,6 +46,8 @@ const urlContext = inject(catalogUrlContextKey, null) ?? undefined
 // Controls another feature embeds above the results; nothing renders when none is provided.
 const listBannerSlot = inject(catalogListBannerSlotKey, null)
 const listContextSlot = inject(catalogListContextSlotKey, null)
+// What other features add to each result with a display print, in order; nothing when none do.
+const resultExtras = inject(catalogResultExtrasSlotKey, [])
 
 /** The canonical query for a state, keeping the provided URL context. */
 function queryFor(next: CatalogListState) {
@@ -581,6 +588,19 @@ const catalogNotReady = computed(() => problem.value?.kind === 'unavailable')
                 <dd>{{ card.print_count }} total · {{ card.standard_family_print_count }} std</dd>
               </div>
             </dl>
+            <div
+              v-if="resultExtras.length > 0 && card.display_print_id"
+              class="result-extras"
+            >
+              <component
+                :is="extra"
+                v-for="(extra, index) in resultExtras"
+                :key="index"
+                :oracle-card-id="card.id"
+                :name="card.name"
+                :display-print-id="card.display_print_id"
+              />
+            </div>
           </li>
         </ol>
 
@@ -803,6 +823,15 @@ const catalogNotReady = computed(() => problem.value?.kind === 'unavailable')
 .result-stats dd {
   margin: var(--space-xxs) 0 0;
   font-size: var(--type-sm);
+}
+
+/* Above the card link's overlay, so an extra can take its own clicks. */
+.result-extras {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
 }
 
 .empty-panel {

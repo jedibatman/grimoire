@@ -3,9 +3,16 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { createWebHistory, type RouterHistory } from 'vue-router'
+import { type Component, type FunctionalComponent, h } from 'vue'
+import { createWebHistory, RouterView, type RouterHistory } from 'vue-router'
 
 import type { CatalogGroupedPrints, CatalogIndividualPrint, CatalogOracleCardDetail } from '@/api'
+import {
+  catalogPrintExtrasSlotKey,
+  type CatalogPrintExtrasSlotProps,
+  catalogResultExtrasSlotKey,
+  type CatalogResultExtrasSlotProps,
+} from '@/shared/catalogExtensions'
 
 import AppShell from './AppShell.vue'
 import {
@@ -276,6 +283,41 @@ async function renderApp(path: string) {
 
 function currentUrl() {
   return decodeURI(`${window.location.pathname}${window.location.search}`)
+}
+
+/**
+ * Mounts the catalog routes with the extension slots filled, as the shell would fill them from
+ * feature manifests. The shell itself provides only what the manifests declare, so these mount
+ * the router view without it.
+ */
+async function renderWithExtensions(
+  path: string,
+  extensions: {
+    result?: readonly Component<CatalogResultExtrasSlotProps>[]
+    print?: readonly Component<CatalogPrintExtrasSlotProps>[]
+  },
+) {
+  window.history.replaceState(null, '', path)
+  const history = createWebHistory('/')
+  histories.push(history)
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const router = createAppRouter(history, queryClient)
+  const provide = {
+    [catalogResultExtrasSlotKey as symbol]: extensions.result ?? [],
+    [catalogPrintExtrasSlotKey as symbol]: extensions.print ?? [],
+  }
+
+  render(RouterView, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]], provide } })
+  await router.isReady()
+  return router
+}
+
+/** A slot component that renders a button naming its props in order, so a test can find it and read them. */
+function probe<Props extends object>(label: string, keys: readonly (keyof Props & string)[]): FunctionalComponent<Props> {
+  const component: FunctionalComponent<Props> = (props) =>
+    h('button', { type: 'button', 'data-probe': label }, [label, ...keys.map((key) => String(props[key]))].join(' '))
+  component.props = [...keys]
+  return component
 }
 
 /** The page's status line; the rules support region on a detail page has its own. */
@@ -807,6 +849,92 @@ describe('catalog list route', () => {
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Catalog Request Failed' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: /Results|Browse Cards|No Cards Found/ })).toBeNull()
+  })
+})
+
+describe('catalog extension slots', () => {
+  const boltWithPrint = summary({ display_print_id: 'print-lea' })
+
+  it('renders the list and a detail page with no extras and no wrapper when no feature fills a slot', async () => {
+    serveList(() => HttpResponse.json(searchPage([boltWithPrint, fireIce])))
+    await renderApp('/catalog/mtg/cards?q=bolt')
+
+    const results = await screen.findByRole('list', { name: '' })
+    for (const item of within(results).getAllByRole('listitem')) {
+      expect([...item.children].map((child) => child.className)).toEqual(['result-art', 'result-name', 'result-stats'])
+    }
+    cleanup()
+
+    serveDetail()
+    await renderApp(`/catalog/mtg/cards/${boltId}`)
+    const prints = await screen.findByRole('region', { name: 'Prints' })
+    await waitFor(() => expect(within(prints).getAllByRole('link')).toHaveLength(3))
+    for (const row of within(prints).getAllByRole('link')) {
+      const siblings = [...(row.parentElement?.children ?? [])].filter((child) => child !== row)
+      expect(siblings.every((child) => child.matches('ul.print-variations')), row.getAttribute('href') ?? '').toBe(true)
+    }
+    // The featured panel holds its own pieces and the print action, and nothing else.
+    const featured = document.querySelector('.featured-panel') as HTMLElement
+    await waitFor(() => expect(featured.querySelector('.print-action')).not.toBeNull())
+    expect([...featured.children].map((child) => child.className)).toEqual([
+      'eyebrow',
+      'featured-image-button',
+      'featured-facts',
+      'print-action',
+    ])
+  })
+
+  it('renders each result-extras component in order after the stats, only for a result with a display print', async () => {
+    serveList(() => HttpResponse.json(searchPage([boltWithPrint, fireIce])))
+    const keys = ['oracleCardId', 'name', 'displayPrintId'] as const
+    await renderWithExtensions('/catalog/mtg/cards?q=bolt', {
+      result: [probe<CatalogResultExtrasSlotProps>('First', keys), probe<CatalogResultExtrasSlotProps>('Second', keys)],
+    })
+
+    const results = await screen.findByRole('list', { name: '' })
+    const [boltItem, fireIceItem] = within(results).getAllByRole('listitem')
+    expect(within(boltItem as HTMLElement).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      `First ${boltId} Lightning Bolt print-lea`,
+      `Second ${boltId} Lightning Bolt print-lea`,
+    ])
+    const stats = (boltItem as HTMLElement).querySelector('.result-stats')
+    for (const button of within(boltItem as HTMLElement).getAllByRole('button')) {
+      expect(stats?.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(button.closest('a')).toBeNull()
+    }
+    expect(within(fireIceItem as HTMLElement).queryAllByRole('button')).toEqual([])
+    expect([...(fireIceItem as HTMLElement).children].map((child) => child.className)).toEqual([
+      'result-art',
+      'result-name',
+      'result-stats',
+    ])
+  })
+
+  it('renders a print-extras provider once per print row, outside its link, and once on the featured print', async () => {
+    serveDetail()
+    await renderWithExtensions(`/catalog/mtg/cards/${boltId}`, {
+      print: [probe<CatalogPrintExtrasSlotProps>('Print', ['printId', 'oracleCardId', 'name'])],
+    })
+
+    const prints = await screen.findByRole('region', { name: 'Prints' })
+    await waitFor(() => expect(within(prints).getAllByRole('button')).toHaveLength(3))
+    for (const row of within(prints).getAllByRole('link')) {
+      const printId = row.getAttribute('href')?.split('/').pop()?.split('?')[0]
+      const item = row.parentElement as HTMLElement
+      const own = [...item.children].filter((child) => child.matches('button'))
+      expect(own.map((button) => button.textContent)).toEqual([`Print ${printId} ${boltId} Lightning Bolt`])
+      expect(row.compareDocumentPosition(own[0] as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    }
+    for (const button of screen.getAllByRole('button').filter((element) => element.matches('[data-probe]'))) {
+      expect(button.closest('a')).toBeNull()
+    }
+
+    const featured = document.querySelector('.featured-panel') as HTMLElement
+    await waitFor(() =>
+      expect(within(featured).getAllByRole('button').filter((button) => button.matches('[data-probe]')).map((button) => button.textContent)).toEqual([
+        `Print print-lea ${boltId} Lightning Bolt`,
+      ]),
+    )
   })
 })
 

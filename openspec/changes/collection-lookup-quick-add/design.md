@@ -539,3 +539,14 @@ Human approval (T3), 12/8/2026: the owner approved, on a decisions page, the own
 - `pnpm --filter @grimoire/frontend exec vitest run src/api src/features/admin`: 363 of 363. `pnpm run frontend:check` (71 files, 2148 tests) passes; the contracts did not change, so nothing was regenerated.
 - `dotnet format --verify-no-changes` on the touched files, `pnpm check:naming`, and `pnpm check:write-set` pass.
 - `AnalyticsEventTransportModels.cs`, now in the write set's `shared` list, documents `eventName` as "One of the six vocabulary events". No other comment, test, or document under `src`, `tests`, `scripts`, `docs`, or `README.md` counts the events.
+
+### Group 5: Contracts, Adapter, And Extension Seams (12/8/2026)
+
+- Each step failed first. 5.1: 5 adapter cases failed on the missing `q`, `getCollectionOwnedCounts`, and `undoCollectionAdd`. 5.2: 3 key cases failed. 5.3: 2 cases failed on the missing `q` and Quick Add normalizers. 5.4: 5 of 6 extension cases failed on the missing `featureExtensionSlots`, `collectExtensions`, and extension checks. 5.5: the shell source case failed with no extension slot provided. 5.6: the three provider cases (result extras, print extras, card actions) failed against the unchanged views; the no-provider cases passed before and after.
+- `pnpm --filter @grimoire/frontend exec vitest run src/app src/shared src/api`: 49 files, 1775 of 1775 passed.
+- `pnpm run frontend:check` passes (71 files, 2170 tests). Initial JavaScript: 77116 of 256000 bytes gzip; the collection group: 25716 of 61440.
+- `pnpm check:naming` and `pnpm check:write-set` pass.
+- The four seams are built as Group 5 Produces states them. `app/features.ts` also exports `collectExtensions(collected)`, which builds `extensionLoaders` and lets the tests collect synthetic manifests.
+- The view cases fill the slots through an app-level `provide` around a bare `RouterView`, because the shell provides only what manifests declare and no manifest fills a slot in this group; `routeViews.test.ts` checks the shell's wiring from its source, key by slot.
+- Print extras render as siblings of each print row inside its list item, with no wrapper. Result extras sit in one `.result-extras` element, positioned above the card link's overlay so an extra takes its own clicks, rendered only when the slot holds a component and the result has a display print.
+- `/cards` now keeps a trimmed `q` in its address (5.3); the list view sends it, and carries it across a sort change, from group 6. The set setting's "letters or digits" is read as ASCII `A`–`Z` and `0`–`9`, the shape of every catalog set code.
