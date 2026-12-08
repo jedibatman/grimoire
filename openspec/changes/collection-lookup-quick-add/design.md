@@ -473,7 +473,7 @@ None. The five product choices were made by the owner on 12/8/2026.
 
 ## Defaults For Owner To Confirm
 
-Smaller choices the plan makes, each with its alternative. They need a yes or a change.
+Smaller choices the plan makes, each with its alternative. The owner approved the plan on 12/8/2026 and kept all thirteen defaults as written.
 
 1. **The create answer carries `print_copy_count`.** **Default:** the server counts the owner's copies of the print in the create's transaction, so the notice's "You now own {n}" is right even when another tab added copies. **Alternative:** the page reads the owned-counts route after the add; one more request, and the number can lag.
 2. **"You now own {n}" counts the print, not the card.** **Default:** the print's copies, matching the count beside the button that was pressed. **Alternative:** every print of the card, matching the catalog list's chip.
