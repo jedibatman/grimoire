@@ -32,7 +32,11 @@
     "src/frontend/src/app/collectionFixtures.ts",
     "src/frontend/e2e/catalog-journeys.e2e.ts",
     "src/frontend/e2e/collection-journeys.e2e.ts",
-    "README.md"
+    "README.md",
+    "src/frontend/src/app/collectionLookup.test.ts",
+    "src/frontend/src/app/quickAdd.test.ts",
+    "src/frontend/e2e/collection-lookup.e2e.ts",
+    "src/frontend/e2e/collection-lookup-accessibility.e2e.ts"
   ],
   "exclude": [
     "tests/Grimoire.Server.IntegrationTests/Decks/Banlists/DeckCommanderBanlistReaderTests.cs"
