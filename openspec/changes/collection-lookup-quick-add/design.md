@@ -506,6 +506,8 @@ Smaller choices the plan makes, each with its alternative. The owner approved th
 
 ## Build Record
 
+Human approval (T3), 12/8/2026: the owner approved, on a decisions page, the owned count route's ownership rule, the exact undo route and its ownership rule, the `updated_at` invariant in `UpdateCopiesSql`, and Undo removing a copy whose print a catalog replacement cleared. Groups 2 and 3 then merged into the build branch.
+
 ### Group 2: Backend Lookup Reads (12/8/2026)
 
 - Integration tests, run under Microsoft.Testing.Platform with `--filter-namespace` and `--filter-class` against testcontainers PostgreSQL 16 (task 2.6 first named a VSTest `--filter` command in the validate stack, which this runner does not take): the `Grimoire.Server.IntegrationTests.Collection*`, `Catalog*`, and `OpenApi*` namespaces ran 2251 tests, 2244 passed, 6 skipped, and 1 OpenAPI case failed on a stale build; after a rebuild the `OpenApi*` namespace passed 42 of 42. `DiagnosticEventRegistryTests` and `ResponseCompressionTests` passed 43 of 43.
