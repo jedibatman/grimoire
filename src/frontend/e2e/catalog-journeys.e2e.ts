@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import {
   alphaCardId,
   boltCardId,
+  boltFeaturedPrintId,
   catalogListPath,
   catalogStatus,
   expect,
@@ -554,5 +555,52 @@ test.describe('catalog journeys', () => {
     await page.reload()
     await expect(catalogStatus(page)).toHaveText(/^Showing Alpha Card, .+\.$/u)
     await expectNoClientSecrets(page, 'signed-in')
+  })
+})
+
+test.describe('catalog owned counts, seeded collection fixture owner (read only)', () => {
+  test.use({ catalogServer: 'available', catalogAccount: 'collection-owner' })
+
+  /** Records the path and query of every owned-counts request the page sends. */
+  function recordOwnedCounts(page: Page): string[] {
+    const requests: string[] = []
+    page.on('request', (request) => {
+      const url = new URL(request.url())
+      if (url.pathname === '/app-api/collection/owned-counts') {
+        requests.push(url.search)
+      }
+    })
+    return requests
+  }
+
+  test('a search page and a detail page show the owner’s counts, one request each, and a held count opens the collection search', async ({
+    page,
+  }) => {
+    // The fixture owner holds one copy of Lightning Bolt, its TLE #32 print.
+    const requests = recordOwnedCounts(page)
+    await page.goto(new URL('/catalog/mtg/cards?q=bolt', server('available')).href)
+    const results = page.locator('.result-extras')
+    const bolt = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'Lightning Bolt', exact: true }) })
+    await expect(bolt.getByRole('link', { name: 'Owned: 1, Lightning Bolt in your collection' })).toHaveText('Owned: 1')
+    // Every other result with a display print says the owner holds none.
+    await expect(results.filter({ hasText: 'Owned: 1' })).toHaveCount(1)
+    await expect(results.filter({ hasText: 'Not Owned' })).toHaveCount((await results.count()) - 1)
+    expect(requests).toHaveLength(1)
+
+    requests.length = 0
+    await page.goto(new URL(`/catalog/mtg/cards/${boltCardId}`, server('available')).href)
+    const prints = page.getByRole('region', { name: 'Prints' })
+    const held = prints.locator('li').filter({ has: page.locator(`a.print-row[href^="/catalog/mtg/prints/${boltFeaturedPrintId}"]`) })
+    await expect(held.locator('.print-ownership .owned-count').first()).toHaveText('Owned: 1')
+    await expect(prints.locator('.owned-count').filter({ hasText: 'Owned: 1' })).toHaveCount(1)
+    await expect(prints.locator('.owned-count').filter({ hasText: 'Not Owned' })).toHaveCount((await prints.locator('.owned-count').count()) - 1)
+    // Every count has its Add One, including the rows inside the closed art and memorabilia disclosure.
+    await expect(prints.locator('.print-ownership button.button-secondary')).toHaveCount(await prints.locator('.owned-count').count())
+    await expect(page.locator('.featured-panel .owned-count')).toHaveText('Owned: 1')
+    expect(requests).toEqual([`?oracle_card_ids=${boltCardId}`])
+
+    await page.locator('.featured-panel').getByRole('link', { name: 'Owned: 1, Lightning Bolt in your collection' }).click()
+    await expect(page).toHaveURL(/\/cards\?q=Lightning(\+|%20)Bolt$/u)
+    await expect(page.locator('.card-row-name')).toHaveText(['Lightning Bolt'])
   })
 })

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { collectionStatus } from './support/collection'
-import { expect, server, test } from './support/fixtures'
+import { boltCardId, expect, noticeStack, server, signIn, test, uniqueEmail } from './support/fixtures'
 
 // Collection lookup journeys. The search reads the seeded collection fixture owner's groups
 // (Lightning Bolt, Fire // Ice, Counterspell, Pikachu, and Wastes) and changes nothing.
@@ -62,5 +62,50 @@ test.describe('collection search, seeded fixture owner (read only)', () => {
     await expect(rowNames(page)).toHaveCount(5)
     await expect(searchField(page)).toBeFocused()
     await expect(searchField(page)).toHaveValue('')
+  })
+})
+
+test.describe('Add One from catalog detail, fresh user', () => {
+  function freshAt(path: string): string {
+    return new URL(path, server('accounts')).href
+  }
+
+  test('Add One then Undo removes the copy; a copy edited in a second page before Undo is kept', async ({ page }) => {
+    await signIn(page, server('accounts'), { email: uniqueEmail('add-one-undo') })
+    await page.goto(freshAt(`/catalog/mtg/cards/${boltCardId}`))
+    // The featured print is Lightning Bolt TLE #32.
+    const featured = page.locator('.featured-panel')
+    const addOne = featured.getByRole('button', { name: 'Add One TLE #32' })
+    await expect(featured.locator('.owned-count')).toHaveText('Not Owned')
+
+    // Add One, then Undo: the copy is gone again.
+    await addOne.click()
+    await expect(noticeStack(page)).toContainText('Added 1 Lightning Bolt (TLE #32). You now own 1.')
+    await expect(featured.getByRole('link', { name: 'Owned: 1, Lightning Bolt in your collection' })).toBeVisible()
+    await noticeStack(page).getByRole('button', { name: 'Undo' }).click()
+    await expect(noticeStack(page)).toContainText('Removed the copy of Lightning Bolt (TLE #32).')
+    await expect(noticeStack(page).getByRole('button', { name: 'Undo' })).toHaveCount(0)
+    await expect(featured.locator('.owned-count')).toHaveText('Not Owned')
+
+    // Add One, edit the new copy in a second page, then Undo: the edited copy stays.
+    await addOne.click()
+    await expect(noticeStack(page)).toContainText('Added 1 Lightning Bolt (TLE #32). You now own 1.')
+    const second = await page.context().newPage()
+    await second.goto(freshAt('/cards'))
+    await second.getByRole('link', { name: 'Edit Lightning Bolt' }).click()
+    await expect(second).toHaveURL(/\/cards\/[0-9a-f-]{36}\/edit/u)
+    await second.getByRole('combobox', { name: 'Condition' }).selectOption('light_played')
+    await second.getByRole('button', { name: 'Save Card' }).click()
+    await expect(noticeStack(second)).toContainText('Card updated successfully.')
+    await second.close()
+
+    await page.bringToFront()
+    await noticeStack(page).getByRole('button', { name: 'Undo' }).click()
+    await expect(noticeStack(page)).toContainText(
+      'The copy of Lightning Bolt (TLE #32) was changed after it was added, so it was kept.',
+    )
+    await expect(featured.getByRole('link', { name: 'Owned: 1, Lightning Bolt in your collection' })).toBeVisible()
+    await page.goto(freshAt('/cards'))
+    await expect(rowNames(page)).toHaveText(['Lightning Bolt'])
   })
 })
