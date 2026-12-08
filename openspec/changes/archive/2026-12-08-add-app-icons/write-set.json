@@ -1,0 +1,16 @@
+{
+  "phase": "building",
+  "owned": [
+    "src/frontend/src/assets/brand/grimoire-emblem-32.png",
+    "src/frontend/src/assets/brand/grimoire-emblem-180.png",
+    "src/frontend/src/assets/brand/grimoire-emblem-512.png",
+    "src/frontend/index.html",
+    "src/frontend/vite.config.ts"
+  ],
+  "shared": [
+    "src/frontend/e2e/shell.e2e.ts",
+    "docs/architecture.md",
+    "docs/design/design-system.md"
+  ],
+  "exclude": []
+}
