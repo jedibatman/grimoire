@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Collection.Contracts;
@@ -29,7 +30,7 @@ namespace Grimoire.Server.IntegrationTests.Collection;
 /// one count.
 /// </summary>
 [Collection(CollectionDomainPostgreSqlTestGroup.Name)]
-public sealed class CollectionLookupPostgreSqlTests(PostgreSqlFixture fixture)
+public sealed partial class CollectionLookupPostgreSqlTests(PostgreSqlFixture fixture)
 {
     private const string Locale = DisplayLocales.EnglishUnitedStates;
     private const string Transport = DiagnosticEvents.CollectionBrowserTransport;
@@ -400,6 +401,70 @@ public sealed class CollectionLookupPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(HttpStatusCode.Created, publicResponse.StatusCode);
         Assert.Equal(["data"], publicDocument.RootElement.EnumerateObject().Select(static member => member.Name));
     }
+
+    // The updated_at invariant behind exact undo.
+
+    /// <summary>
+    /// An update in the same second as the insert still moves <c>updated_at</c> past
+    /// <c>inserted_at</c>, by one second; a later update writes its own time.
+    /// </summary>
+    [Fact]
+    public async Task AnUpdateInTheSameSecondAsTheInsertMovesUpdatedAtPastIt()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var service = database.Mutations();
+        var created = Assert.IsType<CollectionMutationOutcome.Succeeded>(await service.CreateAsync(
+            owner, CollectionTestDatabase.Json($$"""{"catalog_print_id":"{{P1}}","quantity":1,"finish":"nonfoil"}"""), Transport, Locale, Cancellation));
+
+        Assert.IsType<CollectionMutationOutcome.Succeeded>(await service.UpdateAsync(
+            owner, created.Card.Id, CollectionTestDatabase.Json("""{"condition":"mint"}"""), Transport, Locale, Cancellation));
+        var edited = Assert.Single(await database.CopiesAsync(Cancellation, owner));
+
+        Assert.True(edited.UpdatedAt > edited.InsertedAt, $"updated_at {edited.UpdatedAt:O} is not after inserted_at {edited.InsertedAt:O}");
+        Assert.Equal(edited.InsertedAt.AddSeconds(1), edited.UpdatedAt);
+
+        database.Catalog.Clock.Now = database.Catalog.Clock.Now.AddMinutes(5);
+        Assert.IsType<CollectionMutationOutcome.Succeeded>(await service.UpdateAsync(
+            owner, created.Card.Id, CollectionTestDatabase.Json("""{"condition":"light_played"}"""), Transport, Locale, Cancellation));
+        var later = Assert.Single(await database.CopiesAsync(Cancellation, owner));
+
+        Assert.Equal(edited.InsertedAt, later.InsertedAt);
+        Assert.Equal(edited.InsertedAt.AddMinutes(5), later.UpdatedAt);
+    }
+
+    /// <summary>
+    /// Every SQL statement in the server that updates <c>public.cards</c> sets <c>updated_at</c>
+    /// through <see cref="CollectionSql.UpdatedAtExpression"/>, so exact undo's invariant holds
+    /// for any later statement too.
+    /// </summary>
+    [Fact]
+    public void EveryCardsUpdateSetsUpdatedAtThroughTheSharedExpression()
+    {
+        var server = Path.Combine(RepositoryRoot(), "src", "backend", "Grimoire.Server");
+        var statements = Directory
+            .EnumerateFiles(server, "*.cs", SearchOption.AllDirectories)
+            .Where(static file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
+                                  !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .SelectMany(static file => CardsUpdate().Matches(File.ReadAllText(file))
+                .Select(match => (File: Path.GetRelativePath(RepositoryRoot(), file), Statement: match.Value)))
+            .ToList();
+
+        Assert.NotEmpty(statements);
+        Assert.All(statements, static statement => Assert.True(
+            SetsSharedUpdatedAt().IsMatch(statement.Statement),
+            $"{statement.File} updates public.cards without setting updated_at through CollectionSql.UpdatedAtExpression: {statement.Statement}"));
+        Assert.Equal("GREATEST(@now, inserted_at + interval '1 second')", CollectionSql.UpdatedAtExpression);
+        Assert.Contains($"updated_at = {CollectionSql.UpdatedAtExpression}", CollectionSql.UpdateCopiesSql, StringComparison.Ordinal);
+    }
+
+    /// <summary>An <c>UPDATE</c> of the cards table, up to the end of its <c>SET</c> list.</summary>
+    [GeneratedRegex(@"\bUPDATE\s+(?:ONLY\s+)?(?:""?public""?\s*\.\s*)?""?cards""?\b[\s\S]*?(?=\bWHERE\b|\bRETURNING\b|\bFROM\b|""""""|;)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CardsUpdate();
+
+    /// <summary>The shared expression, interpolated into the statement by name.</summary>
+    [GeneratedRegex(@"\bupdated_at\s*=\s*\{(?:CollectionSql\.)?UpdatedAtExpression\}", RegexOptions.CultureInvariant)]
+    private static partial Regex SetsSharedUpdatedAt();
 
     private static CollectionOwnedCountReads OwnedCounts(CollectionTestDatabase database) =>
         new(database.Probe, database.Contexts, database.Catalog.Services.GetRequiredService<ICollectionCatalogOraclePrints>());

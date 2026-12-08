@@ -160,8 +160,19 @@ internal static class CollectionSql
         FOR UPDATE
         """;
 
-    /// <summary>Rewrites every kept copy with the resulting fields and a fresh <c>updated_at</c>.</summary>
-    public const string UpdateCopiesSql = """
+    /// <summary>
+    /// The one <c>updated_at</c> every statement that changes a copy writes: the mutation time,
+    /// but at least one second after the copy's insert. The columns keep whole seconds, so an
+    /// edit in the same second as the insert would otherwise leave <c>updated_at</c> equal to
+    /// <c>inserted_at</c>, and exact add undo would take the edited copy for an untouched one.
+    /// </summary>
+    public const string UpdatedAtExpression = "GREATEST(@now, inserted_at + interval '1 second')";
+
+    /// <summary>
+    /// Rewrites every kept copy with the resulting fields and a fresh <c>updated_at</c>, always
+    /// later than the copy's <c>inserted_at</c> (<see cref="UpdatedAtExpression"/>).
+    /// </summary>
+    public const string UpdateCopiesSql = $"""
         UPDATE public.cards
         SET game = @game,
             name = @name,
@@ -173,7 +184,7 @@ internal static class CollectionSql
             notes = @notes,
             catalog_print_id = @catalog_print_id,
             user_id = @owner,
-            updated_at = @now
+            updated_at = {UpdatedAtExpression}
         WHERE id = ANY(@ids) AND user_id = @owner
         """;
 
