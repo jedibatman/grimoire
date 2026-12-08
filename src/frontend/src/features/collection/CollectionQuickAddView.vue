@@ -735,7 +735,14 @@ async function undo(row: LogRow): Promise<void> {
 }
 
 .quick-add-settings .field {
+  min-width: 0;
   margin-top: 0;
+}
+
+/* A select is as wide as its longest option; long set names must not widen the page. */
+.quick-add-settings select {
+  width: 100%;
+  min-width: 0;
 }
 
 .finish-setting legend {

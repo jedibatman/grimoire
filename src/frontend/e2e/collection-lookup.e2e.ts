@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { collectionStatus } from './support/collection'
-import { boltCardId, expect, noticeStack, server, signIn, test, uniqueEmail } from './support/fixtures'
+import { boltCardId, expect, noticeStack, server, signIn, tabTo, test, uniqueEmail } from './support/fixtures'
 
 // Collection lookup journeys. The search reads the seeded collection fixture owner's groups
 // (Lightning Bolt, Fire // Ice, Counterspell, Pikachu, and Wastes) and changes nothing.
@@ -107,5 +107,84 @@ test.describe('Add One from catalog detail, fresh user', () => {
     await expect(featured.getByRole('link', { name: 'Owned: 1, Lightning Bolt in your collection' })).toBeVisible()
     await page.goto(freshAt('/cards'))
     await expect(rowNames(page)).toHaveText(['Lightning Bolt'])
+  })
+})
+
+test.describe('Quick Add, fresh user', () => {
+  function freshAt(path: string): string {
+    return new URL(path, server('accounts')).href
+  }
+
+  function cardName(page: Page) {
+    return page.getByRole('combobox', { name: 'Card Name' })
+  }
+
+  function activeOption(page: Page) {
+    return page.locator('#quick-add-options [role="option"][aria-selected="true"]')
+  }
+
+  function logRows(page: Page) {
+    return page.getByRole('region', { name: 'Added This Visit' }).locator('li')
+  }
+
+  /** Types `text` into the focused Card Name field and adds the first option, which shows `option`. */
+  async function addByKeyboard(page: Page, text: string, option: RegExp): Promise<void> {
+    await page.keyboard.type(text)
+    await expect(activeOption(page)).toHaveText(option)
+    await page.keyboard.press('Enter')
+  }
+
+  test('add three cards by keyboard alone with settings, Undo one log row, and reload keeps the settings', async ({ page }) => {
+    await signIn(page, server('accounts'), { email: uniqueEmail('quick-add') })
+    await page.goto(freshAt('/cards'))
+
+    // From the collection's Quick Add tile, by keyboard.
+    await tabTo(page, page.getByRole('link', { name: /^Quick Add/u }), 40)
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/cards\/quick-add$/u)
+    await expect(page.getByRole('heading', { level: 1, name: 'Quick Add' })).toBeFocused()
+
+    // Settings: Foil by arrow key in the Finish radio group, then Light Played and Secret Lair.
+    const printDefault = page.getByRole('radio', { name: 'Print Default' })
+    await tabTo(page, printDefault)
+    await page.keyboard.press('ArrowRight')
+    await expect(page.getByRole('radio', { name: 'Foil' })).toBeChecked()
+    await expect(page).toHaveURL(/\/cards\/quick-add\?finish=foil$/u)
+    await tabTo(page, page.getByRole('combobox', { name: 'Condition' }))
+    await page.getByRole('combobox', { name: 'Condition' }).selectOption('light_played')
+    await tabTo(page, page.getByRole('combobox', { name: 'Set' }))
+    await expect(page.getByRole('combobox', { name: 'Set' }).locator('option[value="SLD"]')).toHaveCount(1)
+    await page.getByRole('combobox', { name: 'Set' }).selectOption('SLD')
+    await expect(page).toHaveURL(/\/cards\/quick-add\?finish=foil&condition=light_played&set=SLD$/u)
+
+    // Three adds: each leaves focus in the field with its text selected, so the next name replaces it.
+    await tabTo(page, cardName(page))
+    await addByKeyboard(page, 'sol ring', /^Sol Ring · SLD #\S+\s+\(\d+ prints\)\s+Not Owned$/u)
+    await expect(logRows(page)).toHaveCount(1)
+    await expect(cardName(page)).toBeFocused()
+    await addByKeyboard(page, 'dark ritual', /^Dark Ritual · SLD #/u)
+    await expect(logRows(page)).toHaveCount(2)
+    await addByKeyboard(page, 'swords', /^Swords to Plowshares · SLD #/u)
+    await expect(logRows(page)).toHaveCount(3)
+    await expect(logRows(page).nth(0)).toContainText(/^Swords to Plowshares · SLD #\S+ · Foil · Light Played\s*Now 1 owned/u)
+    await expect(logRows(page).nth(1)).toContainText(/^Dark Ritual · SLD #\S+ · Foil · Light Played/u)
+    await expect(logRows(page).nth(2)).toContainText(/^Sol Ring · SLD #\S+ · Foil · Light Played/u)
+    await expect(page.locator('.log-summary')).toHaveText('3 copies added')
+
+    // Undo the Dark Ritual row by keyboard: the row reads Removed, and focus returns to the field.
+    await tabTo(page, logRows(page).nth(1).getByRole('button', { name: /^Undo Dark Ritual SLD #/u }))
+    await page.keyboard.press('Enter')
+    await expect(logRows(page).nth(1)).toHaveText(/^Dark Ritual · SLD #\S+\s*Removed$/u)
+    await expect(cardName(page)).toBeFocused()
+    await expect(page.locator('.log-summary')).toHaveText('2 copies added')
+
+    // A reload keeps the settings and starts an empty log; the two kept copies are in the collection.
+    await page.reload()
+    await expect(page.getByRole('radio', { name: 'Foil' })).toBeChecked()
+    await expect(page.getByRole('combobox', { name: 'Condition' })).toHaveValue('light_played')
+    await expect(page.getByRole('combobox', { name: 'Set' })).toHaveValue('SLD')
+    await expect(page.getByRole('region', { name: 'Added This Visit' })).toContainText('Nothing added yet.')
+    await page.goto(freshAt('/cards'))
+    await expect(rowNames(page)).toHaveText(['Sol Ring', 'Swords to Plowshares'])
   })
 })
