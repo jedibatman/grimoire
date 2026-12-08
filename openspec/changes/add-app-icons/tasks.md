@@ -26,9 +26,9 @@ Rules:
 
 ## 4. Acceptance
 
-- [ ] 4.1 Against the `grimoire-validate` stack (never `grimoire-app`), record in the design's Evidence the tab icon in a browser, the manifest and its icons, and the home-screen icon added from Safari in the iOS Simulator, with the default of the "Open as Web App" switch and whether the icon opens Safari or a web app window
-- [ ] 4.2 Both spec scenarios are covered by the passing shell test
-- [ ] 4.3 `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass on the branch; record them in the design
+- [x] 4.1 Against the `grimoire-validate` stack (never `grimoire-app`), record in the design's Evidence the tab icon in a browser, the manifest and its icons, and the home-screen icon added from Safari in the iOS Simulator, with the default of the "Open as Web App" switch and whether the icon opens Safari or a web app window
+- [x] 4.2 Both spec scenarios are covered by the passing shell test
+- [x] 4.3 `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass on the branch; record them in the design
 
 ## 5. Review And Archive
 

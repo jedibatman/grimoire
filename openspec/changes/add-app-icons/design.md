@@ -11,7 +11,7 @@ What is missing:
 | Tab icon | The 192-pixel file, scaled down by the browser |
 | Apple home screen (180) | The 192-pixel file, scaled by the device |
 | Web app manifest with 192 and 512 icons | None, so Android's Add To Home Screen falls back to the page's own icon and title |
-| `/favicon.ico` | None; a bare request gets a `404`, as for any unknown file |
+| `/favicon.ico` | None; a request is answered like any unknown file outside `/app-assets/` (an anonymous caller gets the `401` problem) |
 
 The release layout puts only `index.html` at the web root and everything else under `/app-assets/`. Content-hashed files directly under `/app-assets/assets/` are cached forever; `release.mjs` refuses to stage a file there that Vite's manifest did not emit, and the shell test (`src/frontend/e2e/shell.e2e.ts`) requires every `<link href>` and `<script src>` in the shell to point there.
 
@@ -86,7 +86,7 @@ The description repeats the shell's meta description. ASP.NET Core's default con
 
 ### Decision 4: No `/favicon.ico`
 
-Every current browser uses the shell's `<link rel="icon">` tags. A root `favicon.ico` would be the only file beside the shell outside `/app-assets/`, which the release layout and its tests do not allow, for a request only non-browser clients make. A bare `/favicon.ico` request keeps today's plain `404`. The API documentation page keeps Swagger UI's own favicons.
+Every current browser uses the shell's `<link rel="icon">` tags. A root `favicon.ico` would be the only file beside the shell outside `/app-assets/`, which the release layout and its tests do not allow, for a request only non-browser clients make. A bare `/favicon.ico` request keeps today's answer, the same as any unknown file outside `/app-assets/`: an anonymous caller gets the `401` problem. The API documentation page keeps Swagger UI's own favicons.
 
 ### Decision 5: Tests
 
@@ -125,6 +125,8 @@ The Repository Owner set the scope in their request: the emblem as the icon ever
 | The `release shell` group after the change (12/8/2026) | 16 of 16 passed, both projects |
 | Development server (12/8/2026) | `/grimoire.webmanifest` answers `200`, `application/manifest+json`, `no-cache`, with `/src/assets/brand/...` icon URLs; the shell links it and the three icons |
 | `pnpm validate` on the branch at `d71a2471` plus the uncommitted slice, load 6.6 on 14 CPUs (12/8/2026) | Passed in 9m36s, every lane: backend 7,234 run, 7,222 passed, 12 not run (explicit), 0 failed; browser 967 passed, 13 skipped, 0 failed. `pnpm check:naming` no hits |
+| `grimoire-validate` stack built from `cc73a42e` (12/8/2026) | The shell links `grimoire-emblem-32-DEzm6leU.png` (32), `grimoire-emblem-B6RkuntT.png` (192), `grimoire-emblem-180-DlRO5Y1P.png` (180 touch icon), and `grimoire-DvFIUY3o.webmanifest`. Each answers `200` with `image/png` or `application/manifest+json` and `public, max-age=31536000, immutable`; the manifest lists the 192 and 512 files, and the 512 answers `200` `image/png`, 136,704 bytes. In Chromium the three linked icons decode at 32, 192, and 180 pixels and the header mark is the same 192 file. `/favicon.ico` answers like `/robots.txt` and `/nope.txt`: `401` problem for an anonymous caller, as on `main` |
+| iOS 27.2 Simulator (iPhone 18 Pro), Safari on `http://localhost:4110/` (12/8/2026) | The share sheet shows the emblem as the page icon. Add To Home Screen offers the emblem and the name "Grimoire" (the manifest's name; the page title is "Home · Grimoire"), with **Open as Web App switched on by default** despite `display: browser`. Added with the default, the home screen shows the emblem labelled Grimoire, and the icon opens Grimoire in a web app window without Safari's toolbar. So on current iOS the manifest's display mode does not keep the icon in Safari; the owner can switch it off when adding, and choosing a mode for the installed app is left to the owner and the future mobile app |
 
 ## Review Record
 
