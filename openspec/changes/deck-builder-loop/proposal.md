@@ -10,7 +10,7 @@ Undo can overwrite newer edits. It sends the old quantity back with no version c
 
 This is change 4 of the product roadmap, "Deck Builder Loop". The owner made seven decisions for it on 12/8/2026 (design, Owner Decisions). Export and goldfishing belong to change 5.
 
-**Status: drafted 12/8/2026; plan review closed 12/8/2026 after six rounds; owner approval pending. Builds after "Collection Lookup And Quick Add" merges.**
+**Status: drafted 12/8/2026; plan review closed 12/8/2026 after six rounds; owner approved 12/8/2026. Builds after "Collection Lookup And Quick Add" merges.**
 
 ## What Changes
 

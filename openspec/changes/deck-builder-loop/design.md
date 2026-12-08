@@ -27,6 +27,10 @@ The owner answered the decisions page `deck-builder-loop-decisions` (version 1) 
 6. **Version check:** server fingerprint. Undo sends the deck fingerprint, the server compares it under the lock, a new Problem type answers a mismatch, and Undo extends to adds.
 7. **New deck:** quick. Name and format only, then the workspace with the search focused.
 
+### Plan Approval (12/8/2026)
+
+The owner approved the plan on the page `deck-builder-loop-plan` (version 1) on 12/8/2026 and chose the recommended default for each question: D1 for the browser tab, D6 always the mainboard, D8 leave the Commander singleton rule for a separate change, D11 leave capability warnings out of the bar, D12 any format where a card is restricted, and D13 size and copy checks only for Explorer. D2–D5, D7, D9, and D10 were approved with the plan as written. The approval covers building, merging into `main`, and archiving; pushing is a separate ask.
+
 ## Goals / Non-Goals
 
 **Goals**

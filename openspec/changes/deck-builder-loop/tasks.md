@@ -1,4 +1,4 @@
-Status: drafted 12/8/2026; plan review closed after six rounds on 12/8/2026 with no further material findings (design, Review Record); owner approval pending. The owner made the seven product decisions on 12/8/2026 (design, Owner Decisions). Builds after "Collection Lookup And Quick Add" merges (design, Decision 1).
+Status: drafted 12/8/2026; plan review closed after six rounds on 12/8/2026 with no further material findings (design, Review Record); owner approved the plan and all defaults as recommended on 12/8/2026 (design, Plan Approval). Waiting for change 3 to archive before claiming. The owner made the seven product decisions on 12/8/2026 (design, Owner Decisions). Builds after "Collection Lookup And Quick Add" merges (design, Decision 1).
 
 Rules for every group:
 - Every route, header, code, sentence, and string is in the design's Global Constraints. An implementer who finds the code differs from the design's Context, or needs a string the tables do not list, stops and reports it.
@@ -21,7 +21,7 @@ Review tiers: group 2 T2; group 3 T2; group 4 T1; group 5 T1; group 6 T1; group 
   - the MODIFIED requirements against the main spec text, and "Deck Card Undo" against change 3's delta;
   - the seams against change 3's design;
   - the write set against a fresh search for every file the tasks name.
-- [ ] 1.3 The Repository Owner approves the plan and confirms or changes Defaults D1–D13. Record the date and each answer in the design.
+- [x] 1.3 The Repository Owner approves the plan and confirms or changes Defaults D1–D13. Record the date and each answer in the design.
 - [ ] 1.4 After change 3 archives, re-read its archived seams and "Deck Card Undo", and revise this change if either moved (design, Decision 1). Then set `write-set.json` to `building` and claim with `pnpm change:claim deck-builder-loop`.
 
 ## 2. Backend Add Copies And Version Precondition
