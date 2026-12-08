@@ -58,7 +58,7 @@ Review tier: T2.
 
 Review tier: T2. Produces the interfaces in the design under "Group 5 Produces".
 
-- [ ] 5.1 Extend `src/api/collection.test.ts`, failing first, then `src/api/collection.ts`: `listCollectionCards` with `q`, `getCollectionOwnedCounts`, and `undoCollectionAdd`, each resolving a problem outcome for a non-matching body; re-export the types from `src/api/index.ts`
+- [x] 5.1 Extend `src/api/collection.test.ts`, failing first, then `src/api/collection.ts`: `listCollectionCards` with `q`, `getCollectionOwnedCounts`, and `undoCollectionAdd`, each resolving a problem outcome for a non-matching body; re-export the types from `src/api/index.ts`
 - [ ] 5.2 Extend `src/shared/ownerQueries.test.ts`, failing first, then `src/shared/ownerQueries.ts`: `list` with blank `q` is byte-identical to today's key, `list` with `q` appends it, `ownedCounts` starts with `all(owner)`
 - [ ] 5.3 Extend `src/shared/collectionUrlContext.test.ts`, failing first, then `src/shared/collectionUrlContext.ts`: `q` on `/cards` and `finish`, `condition`, and `set` on `/cards/quick-add`, each with the dropped values of Global Constraints
 - [ ] 5.4 Extend `src/app/features.test.ts`, failing first, then `src/shared/featureManifest.ts`, `src/shared/catalogExtensions.ts`, the new `src/shared/collectionExtensions.ts`, and `src/app/features.ts`. Cases: the two scenarios added to "Feature-Owned Frontend Registration"; a missing loader or a non-numeric order is reported; `extensionLoaders` holds an empty list for every slot no manifest fills. The `collection` sections entry does not change in this group; it gains `collection-quick-add` in 8.1, with the route

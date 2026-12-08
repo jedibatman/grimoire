@@ -1,4 +1,4 @@
-import { http, HttpResponse } from 'msw'
+import { http, HttpResponse, type JsonBodyType } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 
@@ -7,14 +7,18 @@ import {
   createCollectionCard,
   deleteCollectionCard,
   getCollectionCard,
+  getCollectionOwnedCounts,
   listCollectionCards,
   previewCollectionImport,
+  undoCollectionAdd,
   updateCollectionCard,
   type CollectionImportPreview,
 } from './collection'
 
 const cardsUrl = '/app-api/collection/cards'
 const cardUrl = '/app-api/collection/cards/:id'
+const ownedCountsUrl = '/app-api/collection/owned-counts'
+const undoUrl = '/app-api/collection/undo-add'
 const id = '71000000-0000-4000-8000-000000000001'
 const traceId = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01'
 
@@ -80,6 +84,131 @@ describe('collection adapter', () => {
     expect(await listCollectionCards()).toEqual({ ok: true, data: { data: [summary], meta } })
     await listCollectionCards('value_desc')
     expect(searches).toEqual(['', '?sort=value_desc'])
+  })
+
+  it('sends a search with either sort, trimmed, and leaves a blank search out', async () => {
+    const searches: string[] = []
+    server.use(
+      http.get(cardsUrl, ({ request }) => {
+        searches.push(new URL(request.url).search)
+        return HttpResponse.json({ data: [summary], meta })
+      }),
+    )
+
+    expect(await listCollectionCards('name_identity', {}, 'bolt')).toEqual({ ok: true, data: { data: [summary], meta } })
+    await listCollectionCards('value_desc', {}, ' m10 ')
+    await listCollectionCards('name_identity', {}, '   ')
+    await listCollectionCards('value_desc', {}, '')
+    expect(searches).toEqual(['?q=bolt', '?sort=value_desc&q=m10', '', '?sort=value_desc'])
+  })
+
+  it('treats a malformed list answer as unexpected', async () => {
+    let body: JsonBodyType = { data: [summary] }
+    server.use(http.get(cardsUrl, () => HttpResponse.json(body)))
+
+    for (body of [{ data: [summary] }, { meta }, [summary], { data: {}, meta }]) {
+      expect(await listCollectionCards('name_identity', {}, 'bolt')).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
+    }
+  })
+
+  it('reads owned counts for comma-separated Oracle card ids, and treats a malformed answer as unexpected', async () => {
+    const oracleCardIds = ['72000000-0000-4000-8000-000000000001', '72000000-0000-4000-8000-000000000002']
+    const counts = {
+      data: [
+        { oracle_card_id: oracleCardIds[0], copies: 5, prints: [{ catalog_print_id: id, copies: 3 }] },
+        { oracle_card_id: oracleCardIds[1], copies: 0, prints: [] },
+      ],
+    }
+    const seen: (string | null)[] = []
+    let body: JsonBodyType = counts
+    server.use(
+      http.get(ownedCountsUrl, ({ request }) => {
+        seen.push(new URL(request.url).searchParams.get('oracle_card_ids'))
+        return HttpResponse.json(body)
+      }),
+    )
+
+    expect(await getCollectionOwnedCounts(oracleCardIds)).toEqual({ ok: true, data: counts })
+    expect(seen).toEqual([oracleCardIds.join(',')])
+    for (body of [
+      {},
+      { data: {} },
+      { data: [{ copies: 1, prints: [] }] },
+      { data: [{ oracle_card_id: oracleCardIds[0], copies: '1', prints: [] }] },
+      { data: [{ oracle_card_id: oracleCardIds[0], copies: 1 }] },
+      { data: [{ oracle_card_id: oracleCardIds[0], copies: 1, prints: [{ catalog_print_id: id }] }] },
+      { data: [{ oracle_card_id: oracleCardIds[0], copies: 1, prints: [{ copies: 1 }] }] },
+    ]) {
+      expect(await getCollectionOwnedCounts(oracleCardIds)).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
+    }
+  })
+
+  it('classifies owned count problems', async () => {
+    server.use(
+      http.get(ownedCountsUrl, () =>
+        problem(400, {
+          type: 'urn:grimoire:problem:validation',
+          errors: { oracle_card_ids: ['should have at most 50 item(s)'] },
+        }),
+      ),
+    )
+    expect(await getCollectionOwnedCounts([id])).toMatchObject({
+      ok: false,
+      problem: { kind: 'validation', errors: { oracle_card_ids: ['should have at most 50 item(s)'] } },
+    })
+
+    server.use(
+      http.get(ownedCountsUrl, () =>
+        problem(503, { type: 'urn:grimoire:problem:collection-unavailable', collectionState: 'absent' }),
+      ),
+    )
+    expect(await getCollectionOwnedCounts([id])).toMatchObject({
+      ok: false,
+      problem: { kind: 'collection-unavailable', collectionState: 'absent' },
+    })
+  })
+
+  it('undoes an add with the copy ids and the antiforgery header, and treats a malformed answer as unexpected', async () => {
+    const copyIds = [id, '71000000-0000-4000-8000-000000000002']
+    const undone = { removed_copies: 1, changed_copies: 1, missing_copies: 0 }
+    const seen: { token: string | null; body: unknown }[] = []
+    let body: JsonBodyType = undone
+    server.use(
+      http.post(undoUrl, async ({ request }) => {
+        seen.push({ token: request.headers.get('X-XSRF-TOKEN'), body: await request.json() })
+        return HttpResponse.json(body)
+      }),
+    )
+
+    expect(await undoCollectionAdd(copyIds)).toEqual({ ok: true, data: undone })
+    expect(seen).toEqual([{ token: 'token-1', body: { copy_ids: copyIds } }])
+    for (body of [
+      {},
+      { removed_copies: 1, changed_copies: 0 },
+      { removed_copies: '1', changed_copies: 0, missing_copies: 0 },
+      { removed_copies: 1, changed_copies: null, missing_copies: 0 },
+      [undone],
+    ]) {
+      expect(await undoCollectionAdd(copyIds)).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
+    }
+  })
+
+  it('classifies undo problems', async () => {
+    server.use(http.post(undoUrl, () => problem(409, { type: 'urn:grimoire:problem:collection-conflict' })))
+    expect(await undoCollectionAdd([id])).toMatchObject({ ok: false, problem: { kind: 'collection-conflict' } })
+
+    server.use(
+      http.post(undoUrl, () =>
+        problem(400, { type: 'urn:grimoire:problem:validation', errors: { copy_ids: ["can't be blank"] } }),
+      ),
+    )
+    expect(await undoCollectionAdd([])).toMatchObject({
+      ok: false,
+      problem: { kind: 'validation', errors: { copy_ids: ["can't be blank"] } },
+    })
+
+    server.use(http.post(undoUrl, () => problem(413, { type: 'urn:grimoire:problem:payload-too-large' })))
+    expect(await undoCollectionAdd([id])).toMatchObject({ ok: false, problem: { kind: 'payload-too-large' } })
   })
 
   it('reads a group with its print and treats a malformed success as unexpected', async () => {
