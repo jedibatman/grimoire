@@ -49,6 +49,20 @@ export interface CatalogPrintActionSlotProps {
   openedSets?: readonly string[]
 }
 
+/** Props the catalog list passes to each result-extras component, for a result with a display print. */
+export interface CatalogResultExtrasSlotProps {
+  oracleCardId: string
+  name: string
+  displayPrintId: string
+}
+
+/** Props the catalog detail pages pass to each print-extras component, for one print. */
+export interface CatalogPrintExtrasSlotProps {
+  printId: string
+  oracleCardId: string
+  name: string
+}
+
 export const catalogUrlContextKey: InjectionKey<CatalogUrlContext> = Symbol('catalog-url-context')
 
 /** Above the catalog list results: the add contexts, the opened-set selector, and the fallbacks. */
@@ -62,4 +76,18 @@ export const catalogListBannerSlotKey: InjectionKey<Component> = Symbol('catalog
 /** The print action on the Oracle and print detail pages. */
 export const catalogPrintActionSlotKey: InjectionKey<Component<CatalogPrintActionSlotProps>> = Symbol(
   'catalog-print-action-slot',
+)
+
+/**
+ * After each catalog list result's stats, for a result with a display print: every feature's
+ * components, in order. An extension slot holds a list, filled from feature manifests by the app
+ * layer; the list renders nothing when it is empty or not provided.
+ */
+export const catalogResultExtrasSlotKey: InjectionKey<readonly Component<CatalogResultExtrasSlotProps>[]> = Symbol(
+  'catalog-result-extras-slot',
+)
+
+/** Beside each detail print row, outside its link, and once on the featured print. */
+export const catalogPrintExtrasSlotKey: InjectionKey<readonly Component<CatalogPrintExtrasSlotProps>[]> = Symbol(
+  'catalog-print-extras-slot',
 )
