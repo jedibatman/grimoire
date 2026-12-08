@@ -8,8 +8,12 @@ import {
   normalizeAcquisitionContext,
   normalizeAddPrint,
   normalizeCollectionQuery,
+  normalizeCondition,
+  normalizeFinish,
   normalizeGame,
   normalizeReturnTo,
+  normalizeSearch,
+  normalizeSetCode,
   normalizeSort,
   normalizeUuid,
   withholdResults,
@@ -116,6 +120,57 @@ describe('collection URL context', () => {
       ),
     ).toEqual({ catalog_print_id: printId, return_to: 'index', acquisition_context: 'pack' })
     expect(normalizeCollectionQuery({ acquisition_context: 'manual', return_to: 'list' }, 'edit')).toEqual({})
+  })
+
+  it('keeps a trimmed collection search and drops a blank one', () => {
+    expect(normalizeSearch(' bolt ')).toBe('bolt')
+    expect(normalizeSearch('Fire // Ice')).toBe('Fire // Ice')
+    // The URL keeps a long search; the view shows the long-text line and sends no request.
+    expect(normalizeSearch('🜁'.repeat(201))).toBe('🜁'.repeat(201))
+    for (const raw of ['', '   ', '\t', null]) {
+      expect(normalizeSearch(raw), String(raw)).toBeNull()
+    }
+
+    expect(normalizeCollectionQuery({ q: ' m10 ' }, 'list')).toEqual({ q: 'm10' })
+    expect(normalizeCollectionQuery({ q: ['bolt', 'other'], sort: 'value_desc' }, 'list')).toEqual({
+      q: 'bolt',
+      sort: 'value_desc',
+    })
+    expect(normalizeCollectionQuery({ q: '  ', sort: 'value_desc' }, 'list')).toEqual({ sort: 'value_desc' })
+    expect(normalizeCollectionQuery({ q: 'bolt' }, 'new')).toEqual({})
+    expect(normalizeCollectionQuery({ q: 'bolt' }, 'edit')).toEqual({})
+  })
+
+  it('keeps only the Quick Add settings that differ from their defaults', () => {
+    expect(normalizeFinish('foil')).toBe('foil')
+    for (const raw of ['nonfoil', 'etched', 'FOIL', ' foil', '', null]) {
+      expect(normalizeFinish(raw), String(raw)).toBeNull()
+    }
+
+    for (const condition of ['mint', 'light_played', 'moderately_played', 'heavily_played', 'damaged'] as const) {
+      expect(normalizeCondition(condition)).toBe(condition)
+    }
+    for (const raw of ['near_mint', 'MINT', 'played', '', null]) {
+      expect(normalizeCondition(raw), String(raw)).toBeNull()
+    }
+
+    expect(normalizeSetCode('m10')).toBe('M10')
+    expect(normalizeSetCode(' lea ')).toBe('LEA')
+    expect(normalizeSetCode('a'.repeat(32))).toBe('A'.repeat(32))
+    for (const raw of ['a'.repeat(33), 'le a', 'm-10', 'm10!', '', '  ', null]) {
+      expect(normalizeSetCode(raw), String(raw)).toBeNull()
+    }
+
+    expect(
+      normalizeCollectionQuery({ finish: 'foil', condition: 'damaged', set: ' m10 ', q: 'bolt', sort: 'value_desc' }, 'quick-add'),
+    ).toEqual({ finish: 'foil', condition: 'damaged', set: 'M10' })
+    expect(normalizeCollectionQuery({ finish: ['foil', 'nonfoil'], condition: ['mint', 'damaged'], set: ['lea', 'm10'] }, 'quick-add')).toEqual({
+      finish: 'foil',
+      condition: 'mint',
+      set: 'LEA',
+    })
+    expect(normalizeCollectionQuery({ finish: 'nonfoil', condition: 'near_mint', set: 'x'.repeat(33) }, 'quick-add')).toEqual({})
+    expect(normalizeCollectionQuery({ finish: 'foil', condition: 'mint', set: 'lea' }, 'list')).toEqual({})
   })
 
   it('withholds results in the pack context while no opened set is chosen', () => {
