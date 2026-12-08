@@ -2,7 +2,7 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/vue'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWebHistory, type RouterHistory } from 'vue-router'
 
 import type { CollectionCardSummary, CollectionListMeta } from '@/api'
@@ -13,6 +13,7 @@ import AppShell from './AppShell.vue'
 import { collectionCard, listMeta, listResponse, manualCard, wastesCard } from './collectionFixtures'
 import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
+import { componentStyles } from './styleSources'
 
 const cardsUrl = '/app-api/collection/cards'
 const eventsUrl = '/app-api/analytics/events'
@@ -24,6 +25,8 @@ let events: Record<string, unknown>[] = []
 let groups: CollectionCardSummary[] = []
 /** The whole collection's group count, which the stats report whatever the search. */
 let total = 0
+/** While set, an unsearched list request waits for it before answering. */
+let holdUnsearched: Promise<void> | null = null
 
 /** Matches like the server: the name, the set code, or the notes holds the search, case ignored. */
 function matches(group: CollectionCardSummary, q: string): boolean {
@@ -48,9 +51,12 @@ const server = setupServer(
   http.get('/app-api/account/antiforgery', () =>
     HttpResponse.json({ token: 'token-1', headerName: 'X-XSRF-TOKEN', formFieldName: '__RequestVerificationToken' }),
   ),
-  http.get(cardsUrl, ({ request }) => {
+  http.get(cardsUrl, async ({ request }) => {
     const params = new URL(request.url).searchParams
     listRequests.push(params.toString())
+    if (params.get('q') === null && holdUnsearched) {
+      await holdUnsearched
+    }
     const sort = params.get('sort') === 'value_desc' ? 'value_desc' : 'name_identity'
     const q = params.get('q')
     const data = q === null ? groups : groups.filter((group) => matches(group, q))
@@ -85,8 +91,10 @@ beforeEach(() => {
   total = groups.length
   listRequests = []
   events = []
+  holdUnsearched = null
 })
 afterEach(() => {
+  vi.useRealTimers()
   cleanup()
   histories.splice(0).forEach((history) => history.destroy())
   server.resetHandlers()
@@ -199,20 +207,26 @@ describe('collection search', () => {
     await waitFor(() => expect(listRequests).toEqual(['q=m10']))
   })
 
-  it('waits 300 milliseconds after the last keystroke before writing the URL, and sends one request', async () => {
-    await renderApp('/cards')
+  it('writes the URL 300 milliseconds after the last keystroke, not 299, and sends one request', async () => {
+    const { router } = await renderApp('/cards')
     await screen.findByRole('heading', { level: 2, name: 'Grouped Collection' })
+    const replace = vi.spyOn(router, 'replace')
     const field = searchField()
-    const started = performance.now()
+
+    // Only the timers the debounce reads are faked, so promises and the mocked server still run.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     await fireEvent.update(field, 'b')
     await fireEvent.update(field, 'bo')
-    await pause(150)
+    await vi.advanceTimersByTimeAsync(200)
     await fireEvent.update(field, 'bolt')
-    await pause(150)
-    expect(currentUrl()).toBe('/cards')
+    await vi.advanceTimersByTimeAsync(299)
+    expect(replace).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(replace).toHaveBeenCalledTimes(1)
+    expect(replace).toHaveBeenLastCalledWith({ name: 'collection', query: { q: 'bolt' } })
+    vi.useRealTimers()
 
     await waitFor(() => expect(currentUrl()).toBe('/cards?q=bolt'))
-    expect(performance.now() - started).toBeGreaterThanOrEqual(440)
     await waitFor(() => expect(rowNames()).toHaveLength(3))
     expect(listRequests).toEqual(['', 'q=bolt'])
   })
@@ -230,6 +244,23 @@ describe('collection search', () => {
     expect(performance.now() - started).toBeLessThan(200)
     await waitFor(() => expect(rowNames()).toEqual(['Wastes']))
     expect(window.history.length).toBe(historyLength)
+  })
+
+  it('carries text typed inside the debounce into a sort change, with no later replace', async () => {
+    const { router } = await renderApp('/cards')
+    await screen.findByRole('heading', { level: 2, name: 'Grouped Collection' })
+    const historyLength = window.history.length
+    const replace = vi.spyOn(router, 'replace')
+
+    await fireEvent.update(searchField(), 'wastes')
+    await fireEvent.click(screen.getByRole('radio', { name: 'Highest value' }))
+    await waitFor(() => expect(currentUrl()).toBe('/cards?q=wastes&sort=value_desc'))
+    // Past the debounce: the pending search was dropped, not written again over the sort.
+    await pause(400)
+    expect(replace).toHaveBeenCalledTimes(1)
+    expect(currentUrl()).toBe('/cards?q=wastes&sort=value_desc')
+    expect(window.history.length).toBe(historyLength)
+    await waitFor(() => expect(rowNames()).toEqual(['Wastes']))
   })
 
   it('removes the search when the field is cleared, keeping the sort', async () => {
@@ -273,6 +304,37 @@ describe('collection search', () => {
     await waitFor(() => expect(rowNames()).toHaveLength(5))
     expect(document.activeElement).toBe(searchField())
     expect(searchField().value).toBe('')
+  })
+
+  it('never shows No Cards Yet while the unsearched list loads after Clear Search, and dims the list instead', async () => {
+    await renderApp('/cards?q=zzz&sort=value_desc')
+    await screen.findByRole('heading', { level: 2, name: 'No Matching Cards' })
+
+    // Record every moment the empty state or the no-match panel is on the page.
+    const seen = new Set<string>()
+    const observer = new MutationObserver(() => {
+      for (const heading of document.querySelectorAll('h2')) {
+        seen.add(heading.textContent?.trim() ?? '')
+      }
+    })
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true })
+    let release: () => void = () => {}
+    holdUnsearched = new Promise((resolve) => {
+      release = resolve
+    })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Clear Search' }))
+    await waitFor(() => expect(listRequests).toContain('sort=value_desc'))
+    await waitFor(() => expect(document.querySelector('.card-rows.is-refreshing')).not.toBeNull())
+    expect(collectionStatus()).toBe('Loading collection…')
+    expect(seen.has('No Cards Yet')).toBe(false)
+    expect(screen.queryByRole('heading', { level: 2, name: 'No Cards Yet' })).toBeNull()
+    expect(screen.queryByRole('heading', { level: 2, name: 'No Matching Cards' })).toBeNull()
+
+    release()
+    await waitFor(() => expect(rowNames()).toHaveLength(5))
+    observer.disconnect()
+    expect(seen.has('No Cards Yet')).toBe(false)
   })
 
   it('keeps the empty state for an empty collection, searched or not', async () => {
@@ -337,5 +399,28 @@ describe('collection search', () => {
     expect(events.filter((event) => event['eventName'] === 'value_surface_engaged')).toEqual([
       expect.objectContaining({ surface: 'collection_index', valueIntent: 'collection_overview' }),
     ])
+  })
+})
+
+describe('collection search marks', () => {
+  /** The declarations of the rule whose whole selector is `selector`, after a rule, a brace, or a comment. */
+  function rule(css: string, selector: string): string {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+    return new RegExp(`(^|[{}/])\\s*${escaped}\\s*\\{([^}]*)\\}`, 'u').exec(css)?.[2] ?? ''
+  }
+  const css = componentStyles.find(([path]) => path === '/src/features/collection/HighlightedText.vue')?.[1] ?? ''
+
+  it('fills a mark with the accent and the text colour drawn on it, like a filled button', () => {
+    const mark = rule(css, '.search-match')
+    expect(mark).toMatch(/background:\s*var\(--accent\);/u)
+    expect(mark).toMatch(/color:\s*var\(--on-accent\);/u)
+  })
+
+  it('uses the system Mark colours in forced colours', () => {
+    const forced = /@media\s*\(forced-colors:\s*active\)\s*\{([\s\S]*?\})\s*\}/u.exec(css)?.[1] ?? ''
+    const mark = rule(forced, '.search-match')
+    expect(mark).toMatch(/forced-color-adjust:\s*none;/u)
+    expect(mark).toMatch(/background:\s*Mark;/u)
+    expect(mark).toMatch(/color:\s*MarkText;/u)
   })
 })

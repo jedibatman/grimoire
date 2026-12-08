@@ -24,6 +24,7 @@ import {
   counterspellGroupId,
   createResponse,
   itemResponse,
+  listMeta,
   listResponse,
   manualCard,
   pikachuGroupId,
@@ -107,7 +108,8 @@ const server = setupServer(
   http.get(cardsUrl, async ({ request }) => {
     await record(request, cardsUrl)
     const sort = new URL(request.url).searchParams.get('sort') === 'value_desc' ? 'value_desc' : 'name_identity'
-    return HttpResponse.json(listResponse(groups, { sort }))
+    // Like the server, the stats count the groups there are.
+    return HttpResponse.json(listResponse(groups, { sort, stats: { ...listMeta().stats, unique_cards: groups.length } }))
   }),
   http.get(cardUrl, async ({ request, params }) => {
     await record(request, `${cardsUrl}/${String(params['id'])}`)
@@ -337,7 +339,7 @@ describe('collection list', () => {
       http.get(cardsUrl, () =>
         unavailable
           ? problem(503, { type: 'urn:grimoire:problem:collection-unavailable', collectionState: 'absent' })
-          : HttpResponse.json(listResponse([])),
+          : HttpResponse.json(listResponse([], { stats: { ...listMeta().stats, unique_cards: 0 } })),
       ),
     )
     await renderApp('/cards')

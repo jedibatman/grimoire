@@ -117,9 +117,15 @@ const result = computed(() => (outcome.value?.ok ? outcome.value.data : null))
 const cards = computed(() => result.value?.data ?? [])
 const loading = computed(() => !showProblem.value && result.value === null)
 const refreshing = computed(() => list.isPlaceholderData.value && list.isFetching.value)
+/** The whole collection is empty, by its stats, whatever the search. */
 const collectionEmpty = computed(() => result.value !== null && result.value.meta.stats.unique_cards === 0)
-/** A searched list of a collection that has groups, none of which match. */
-const noMatch = computed(() => search.value !== '' && cards.value.length === 0 && !collectionEmpty.value)
+/**
+ * A searched list of a collection that has groups, none of which match. A previous answer kept
+ * while the next loads is not one, so neither panel flashes during a search change.
+ */
+const noMatch = computed(
+  () => search.value !== '' && cards.value.length === 0 && !collectionEmpty.value && !list.isPlaceholderData.value,
+)
 const showSearch = computed(() => !showProblem.value && !(collectionEmpty.value && search.value === ''))
 
 const statusText = computed(() => {
@@ -133,7 +139,7 @@ const statusText = computed(() => {
     return list.isFetching.value ? 'Checking the collection again…' : 'The collection could not be shown.'
   }
   const groups = cards.value.length
-  if (groups === 0 && (search.value === '' || collectionEmpty.value)) {
+  if (collectionEmpty.value) {
     return 'Your collection is empty.'
   }
   if (noMatch.value) {
@@ -423,7 +429,7 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
         </section>
 
         <section
-          v-else-if="cards.length === 0"
+          v-else-if="collectionEmpty"
           class="empty-panel"
           aria-labelledby="collection-empty-title"
         >

@@ -22,11 +22,20 @@ export default defineComponent({
 })
 </script>
 
+<!-- The filled-button pair: the accent is 6.30:1 (light) and 8.46:1 (dark) against the surface, and
+     the text on it 6.30:1 and 9.26:1. -->
 <style scoped>
 .search-match {
   border-radius: var(--radius-sm);
-  color: inherit;
-  background: var(--surface-raised);
-  font-weight: var(--weight-strong);
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+@media (forced-colors: active) {
+  .search-match {
+    forced-color-adjust: none;
+    background: Mark;
+    color: MarkText;
+  }
 }
 </style>
