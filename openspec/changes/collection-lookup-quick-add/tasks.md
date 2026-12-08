@@ -51,7 +51,7 @@ Review tier: T2.
 
 - [x] 4.1 Extend `tests/Grimoire.Server.IntegrationTests/Analytics/AnalyticsProductEventRuleTests.cs` and `tests/Grimoire.Server.IntegrationTests/Analytics/ProductEvents/ProductEventHttpPostgreSqlTests.cs`, failing first, then change `Features/Analytics/Internal/Rules/AnalyticsProductEventProductRule.cs`: `quick_add` for `collection_card_created`, the `add_one` save mode, and `collection_add_undone` on `quick_add` and `catalog_show` with no metadata. Cases: the Product Event Recording scenarios of the `analytics-and-operations` delta
 - [x] 4.2 Extend `tests/Grimoire.Server.IntegrationTests/Diagnostics/DiagnosticEventRegistryTests.Analytics.cs`, failing first, then add `collection_add_undone` to `AnalyticsEventNames` and `quick_add` to `AnalyticsEventSurfaces` in `Infrastructure/Diagnostics/DiagnosticEvents.Analytics.cs`
-- [ ] 4.3 Extend `src/api/productEvents.test.ts`, failing first, then the `ProductEvent` union in `src/api/productEvents.ts`; add the two labels to `src/features/admin/analyticsPresentation.ts` with a case in `src/features/admin/adminAnalytics.test.ts`
+- [x] 4.3 Extend `src/api/productEvents.test.ts`, failing first, then the `ProductEvent` union in `src/api/productEvents.ts`; add the two labels to `src/features/admin/analyticsPresentation.ts` with a case in `src/features/admin/adminAnalytics.test.ts`
 - [ ] 4.4 Evidence: the analytics and diagnostics filters of `dotnet test` and `pnpm --filter @grimoire/frontend exec vitest run src/api src/features/admin` pass
 
 ## 5. Contracts, Adapter, And Extension Seams

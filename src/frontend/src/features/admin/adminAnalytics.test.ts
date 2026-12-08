@@ -13,7 +13,7 @@ import { loadRouteViews } from '@/app/routeViews'
 import { homeReadHandlers, openAccountMenu } from '@/app/shellTesting'
 import { notices } from '@/shared/notices'
 
-import { accessSubject, adminUsage, failedEvents, failedSnapshots, subjectId } from './analyticsFixtures'
+import { accessSubject, adminUsage, failedEvents, failedSnapshots, productEvent, subjectId } from './analyticsFixtures'
 
 // The console's product-access and usage sections, in the whole app at `/admin`: each section
 // reads through its own request, apart from the console read.
@@ -497,6 +497,32 @@ describe('usage', () => {
       'Analytics snapshot | Analytics snapshot refreshed | Collection update • Snapshot date 2026-11-23 • 1 unique card • 0 priced groups • 1 missing price group • $0.00 | 2026-11-23 09:00:00Z',
     ])
     expect(requestsTo(`GET ${usageUrl}`)).toHaveLength(1)
+  })
+
+  it('labels an Add One undone on Quick Add', async () => {
+    const undone = productEvent({
+      eventName: 'collection_add_undone',
+      surface: 'quick_add',
+      deviceClass: 'desktop',
+      acquisitionContext: null,
+    })
+    serveAdmin({
+      usage: usageBody(() =>
+        adminUsage({
+          productEvents: { status: 'ok', count: 1, distinctUsers: 1, latestAt: undone.occurredAt, recent: [undone] },
+        }),
+      ),
+    })
+    await renderApp()
+
+    const feed = await within(usageSection()).findByRole('list', { name: 'Recent usage activity' }, { timeout: 3000 })
+    const item = within(feed).getAllByRole('listitem')[0]
+    expect(Array.from(item?.querySelectorAll('span, p') ?? [], (part) => part.textContent?.trim())).toEqual([
+      'Product event',
+      'Collection add undone',
+      'Quick add • Desktop',
+      '2026-11-24 10:00:00Z',
+    ])
   })
 
   it('names a failed product-event source as degraded, never zero, and still shows snapshots and retries', async () => {
