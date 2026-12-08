@@ -23,7 +23,16 @@
     "src/frontend/src/app/features.test.ts",
     "docs/design/design-system.md",
     "docs/architecture.md",
-    "docs/operations/operations.md"
+    "docs/operations/operations.md",
+    "src/frontend/e2e/shell.e2e.ts",
+    "scripts/naming/terms.json",
+    "src/frontend/src/app/catalog.test.ts",
+    "src/frontend/src/app/collection.test.ts",
+    "src/frontend/src/app/catalogFixtures.ts",
+    "src/frontend/src/app/collectionFixtures.ts",
+    "src/frontend/e2e/catalog-journeys.e2e.ts",
+    "src/frontend/e2e/collection-journeys.e2e.ts",
+    "README.md"
   ],
   "exclude": [
     "tests/Grimoire.Server.IntegrationTests/Decks/Banlists/DeckCommanderBanlistReaderTests.cs"

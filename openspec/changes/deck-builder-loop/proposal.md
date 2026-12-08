@@ -56,5 +56,5 @@ None.
   - Integration tests under `tests/Grimoire.Server.IntegrationTests/Decks/**`, plus the diagnostics registry and the OpenAPI expectations.
   - Unit tests in the decks feature.
   - The deck journeys and accessibility e2e files.
-- **Docs:** the design guide's Undo rules (`docs/design/design-system.md`).
+- **Docs:** the design guide's Undo rules (`docs/design/design-system.md`), `docs/architecture.md`, `docs/operations/operations.md`, and the Decks row of `README.md`.
 - **Order:** this change plans now and builds after "Collection Lookup And Quick Add" merges, because it fills the slots that change adds (design, Decision 1).

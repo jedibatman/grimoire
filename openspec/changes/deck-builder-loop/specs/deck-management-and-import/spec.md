@@ -24,7 +24,7 @@ The system SHALL let the owner add copies to a deck in one atomic step, identifi
 - **THEN** the application answers `400` on `quantity` and the deck is unchanged
 
 ### Requirement: Deck Version Precondition
-Every manual construction mutation (setting an entry, adding copies, changing an entry's quantity, removing an entry, designating a commander, and removing a commander) SHALL accept an optional `If-Match` request header holding one strong entity tag whose value is a deck content fingerprint. When the header is present, the mutation SHALL compare it with the fingerprint of the content it read under the deck lock, before it writes, and on every deadlock retry. A different fingerprint MUST answer `412` with the Problem type `urn:grimoire:problem:deck-changed` and write nothing. `If-Match: *` SHALL match any existing owned deck. A header that is not `*` and not exactly one strong entity tag MUST answer `400` on `ifMatch` and write nothing. Without the header, a mutation SHALL behave as before. Every workspace answer, from a read or a mutation, SHALL carry an `ETag` header holding its deck content fingerprint as a strong entity tag. Metadata updates, deck deletion, import apply, and create SHALL NOT read `If-Match`; import apply keeps its own fingerprint check.
+Every manual construction mutation (setting an entry, adding copies, changing an entry's quantity, removing an entry, designating a commander, and removing a commander) SHALL accept an optional `If-Match` request header holding one strong entity tag whose value is a deck content fingerprint. When the header is present, the mutation SHALL compare it with the fingerprint of the content it read under the deck lock, before it writes, and on every deadlock retry. A different fingerprint MUST answer `412` with the Problem type `urn:grimoire:problem:deck-changed` and write nothing. `If-Match: *` SHALL match any existing owned deck. A header that is not `*` and not exactly one strong entity tag MUST answer `400` on `ifMatch` and write nothing. A mutation SHALL answer in this order: a malformed body or header `400`, then deck not found `404`, then a failed precondition `412`, then item not found `404` and validation that depends on the deck's content `400`. Without the header, a mutation SHALL behave as before. Every workspace answer, from a read, a mutation, or an import apply, SHALL carry an `ETag` header holding its deck content fingerprint as a strong entity tag. A mutation's workspace answer SHALL describe the content its own transaction committed, read inside that transaction before commit, so its fingerprint never includes a change committed after it. Metadata updates, deck deletion, import apply, and create SHALL NOT read `If-Match`; import apply keeps its own fingerprint check.
 
 #### Scenario: Undo after another tab changed the deck
 - **WHEN** the owner removes a card in one tab, adds a card to the same deck in a second tab, and then sends the first tab's reversing request with `If-Match` set to the fingerprint the removal answered
@@ -38,6 +38,14 @@ Every manual construction mutation (setting an entry, adding copies, changing an
 - **WHEN** a request with a matching `If-Match` and a second add to the same deck are sent together, and the add takes the deck lock first
 - **THEN** the conditional request answers `412` and writes nothing
 
+#### Scenario: A change lands between a mutation's commit and its answer
+- **WHEN** a removal commits and another connection adds a card to the same deck before the removal's answer is built
+- **THEN** the removal's answer and `ETag` describe the deck as the removal left it, and an Undo sent with that `ETag` answers `412`
+
+#### Scenario: Undo a change to an entry another tab removed
+- **WHEN** a reversing `PATCH` with a fingerprint the deck no longer has addresses an entry that was removed since
+- **THEN** the application answers `412` `deck-changed`, not `404`
+
 #### Scenario: Send a malformed precondition
 - **WHEN** a mutation carries `If-Match: W/"abc"` or two entity tags
 - **THEN** the application answers `400` on `ifMatch` and the deck is unchanged
@@ -47,7 +55,9 @@ The deck workspace SHALL carry a deck check for its format, computed at read tim
 
 - **`commander`** (Commander decks): the errors, warnings, codes, and facts of the Commander validation report ("Commander Validation Contract") for the same construction at the same moment.
 - **`constructed`** (Standard, Pioneer, Modern, Legacy, Vintage, Pauper, Explorer, Historic, Timeless, and Alchemy): the checks of "Constructed Deck Check".
-- **`legality_only`** (Brawl and Oathbreaker): only the card legality checks of "Constructed Deck Check"; deck size, sideboard, copy, commander, and signature spell rules are not checked.
+- **`legality_only`** (Brawl and Oathbreaker): only the card legality checks of "Constructed Deck Check", over the entries and the commander designations; deck size, sideboard, copy, commander, and signature spell rules are not checked.
+
+A constructed check SHALL ignore commander designations except to count them in the facts.
 
 The deck check MUST use the same card legalities as the deck report, including the legalities withheld by "Deck Legality Waits For Current Catalog Data". Maybeboard cards MUST NOT count toward any check.
 
@@ -68,7 +78,7 @@ For a constructed deck check, the system SHALL report these errors, in this orde
 
 - `mainboard_too_small` when the mainboard holds fewer than 60 cards, with the mainboard quantity;
 - `sideboard_too_large` when the sideboard holds more than 15 cards, with the sideboard quantity;
-- `too_many_copies` for each card name whose mainboard and sideboard copies together exceed its limit, with the name and the quantity, where the limit is 4, no limit for a basic land or a card whose Oracle text says a deck can have any number of cards with its name, and seven for a card whose Oracle text says a deck can have up to seven cards with its name;
+- `too_many_copies` for each card name whose mainboard and sideboard copies together exceed its limit, with the name and the quantity, where the limit is 4, no limit for a basic land or a card whose Oracle text says a deck can have any number of cards with its name, and seven for a card whose Oracle text says a deck can have up to seven cards with its name, matched without regard to case;
 - `restricted_over_limit`, in Vintage, for each card name whose legality is `restricted` and whose copies together exceed 1, with the name and the quantity;
 - `card_banned` for each card name whose legality in the format is `banned`, and `card_not_legal` for each whose legality is `not_legal`, with the name.
 

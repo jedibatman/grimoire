@@ -8,7 +8,7 @@ What the code does today (checked on `main` at 4f849d8a):
 - **Search adds by setting a quantity.** `DeckSearchPanel.vue` searches on submit (`searchCatalogCards`), then Add calls `putDeckEntry` (`src/frontend/src/api/decks.ts`) with a quantity and section. That is `PUT /app-api/decks/{id}/entries`, an absolute upsert (`DeckConstructionService.PutEntryAsync`). A second Add of the same card replaces, not adds.
 - **Copies change through a menu.** `DeckCanvas.vue` offers Add one copy, Remove one copy, Set as commander, and Remove from deck in a per-card menu. The copy actions call `PATCH /app-api/decks/{id}/entries/{entryId}` with an absolute quantity computed from the workspace.
 - **Undo.** `DeckCanvas.vue` (`runUndo`, `removalSuccess`, `copiesSuccess`) offers Undo for a removal and a copies change. It sends the earlier state back through `PUT` or `PATCH` with no version check. `queries.ts` (`provideDeckWorkspace`) keeps a client-side `knownFingerprint` guard, which protects one tab only.
-- **Serialization.** Every construction mutation runs through `DeckMutationRunner.RunAsync`: one transaction, deck row `FOR UPDATE` (`DeckConstructionStore.LockOwnedDeckAsync`), `ReadContentAsync` (which computes `DeckContentFingerprint.Compute`), catalog key-share locks, the write, one retry on `40P01`, and a re-read of the workspace (`DeckConstructionService`, `RunAsync`). Manual mutations never compare the fingerprint. Only import apply does (`Import/Preview/DeckImportService.cs`), and that is the pattern this change copies.
+- **Serialization.** Every construction mutation runs through `DeckMutationRunner.RunAsync` (generic: one transaction and one retry on `40P01`). Each service body locks the deck row `FOR UPDATE` (`DeckConstructionStore.LockOwnedDeckAsync`), calls `ReadContentAsync` itself (which computes `DeckContentFingerprint.Compute`), takes catalog key-share locks, and writes. After commit, `DeckConstructionService.RunAsync` builds the answer by calling `workspaces.ReadAsync` in a new snapshot, so an answer can include a change committed after the mutation. Manual mutations never compare the fingerprint. Only import apply does (`Import/Preview/DeckImportService.cs`), and that is the pattern this change copies.
 - **Legality.** `DeckReport` carries each entry's format legality and a `DeckLegalitySummary` of copies per status, shown in `DeckReportPanel.vue`. The Commander validation report (`Contracts/DeckCommanderValidationContracts.cs`, `Validation/DeckCommanderValidator*.cs`) has 20 codes, but only `PlaytestReadinessEvaluator` reads it. The spec says "No browser operation SHALL expose the validation report". No 60-card format has any deck-level check. The singleton check groups by normalized name and exempts only basic lands (`DeckCommanderValidator.Checks.cs`, `CheckSingleton`). Card snapshots carry `IsBasicLand` and normalized `OracleText` (`Grimoire.GameRules/Snapshots`).
 - **New deck.** `DeckFormView.vue` asks for name, format, notes, and optional import text.
 - **No add-to-deck anywhere.** The catalog and collection features import no deck code. Change 3, "Collection Lookup And Quick Add", adds three array-valued extension slots that features fill through their manifests (its design, Interfaces, Group 5 Produces).
@@ -54,7 +54,9 @@ The owner answered the decisions page `deck-builder-loop-decisions` (version 1) 
 | `GET`, `PATCH /app-api/decks/{id}`, `POST /app-api/decks`, and every construction mutation | | each workspace answer carries `ETag: "<fingerprint>"` |
 
 - **`If-Match`:** `*`, or exactly one strong entity tag `"<fingerprint>"`. A weak tag, a list, or an unquoted value answers `400` with the validation Problem type and field `ifMatch` ("must be one strong entity tag"). The comparison is ordinal on the fingerprint text.
-- **Problem type:** `urn:grimoire:problem:deck-changed`, status `412`, title "Deck changed", detail "The deck changed since this change was made, so nothing was written." It carries no extension members.
+- **Problem type:** `urn:grimoire:problem:deck-changed`, status `412`, title `DeckFailureText.ChangedTitle` "The deck changed since this change was made, so nothing was written.", a sentence like the other deck titles. It carries no extension members.
+- **Order:** a malformed body or header `400`, then deck `404`, then `412`, then item `404` and content-dependent `400`.
+- **The answer:** a mutation's workspace answer and `ETag` describe the content read inside its own transaction after the write, before commit (Decision 4). Import apply's answer carries an `ETag` too.
 - **Describing it:** `DeckTransport` gains `Changed`. Describe the routes with `.WithProblemTypes(StatusCodes.Status412PreconditionFailed, DeckProblemTypes.Changed)` the way `Conflict` is described, and document the `If-Match` header parameter and the `ETag` response header in the private OpenAPI document. `grimoire-public.json` is unchanged.
 
 ### Workspace `check` Member
@@ -103,15 +105,17 @@ DeckCheckIssue: { code, message, oracleCardId?, name?, section?, quantity?, limi
 - **Order:** errors follow the table order, and within one code they are in normalized-name order.
 - **Copy limit:**
   - 4 by default.
-  - No limit when the snapshot `IsBasicLand`, or its normalized Oracle text contains "a deck can have any number of cards named".
-  - 7 when it contains "a deck can have up to seven cards named".
+  - No limit when the snapshot `IsBasicLand`, or its normalized Oracle text contains "a deck can have any number of cards named", compared ordinal-ignore-case.
+  - 7 when it contains "a deck can have up to seven cards named", compared the same way.
   - Copies count the mainboard and sideboard together, grouped by the normalized name the Commander singleton check uses.
 - **Legality:** each card's legality is the legality the deck report gives its entries (so withheld legalities are `unavailable`). An entry with no catalog card is skipped by every per-card check.
-- **Legality-only:** reports only `card_banned`, `card_not_legal`, and `card_legality_unavailable`.
+- **Legality-only:** reports only `card_banned`, `card_not_legal`, and `card_legality_unavailable`, over the entries and the commander designations.
+- **Commanders in a constructed deck:** ignored except in `facts.commanderCount`.
+- **Naming:** the constructed format list spells the Legacy token, so `scripts/naming/terms.json` `formatNames` gains the new validator and its test file (task 3.2).
 
 ### Diagnostics
 
-`1826` `DeckConstructionPreconditionFailed`, Information: `traceId`, `route`, `outcome` (`precondition_failed`), `elapsedMs`. It carries no fingerprint, card, or deck name. The add-copies route logs `1823` `DeckEntryChanged` with `change` `add_copies`. Write-set `eventIds`: `1826-1829`.
+`1826` `DeckConstructionPreconditionFailed`, Information: `traceId`, `route` (the `decks` constant other deck events log), `outcome` (`precondition_failed`), `elapsedMs`. It carries no fingerprint, card, or deck name. The add-copies route logs `1823` `DeckEntryChanged` with `change` `add_copies`, added to the `DeckEntryChanges` allowlist. Write-set `eventIds`: `1826-1829`.
 
 ### Frontend Strings
 
@@ -135,7 +139,7 @@ Add Cards:
 | Search label | "Search the catalog" |
 | Section control | "Add to", with options "Main", "Side", "Maybe" |
 | Hint | "Results update as you type. + adds one copy." |
-| Result facts | "In deck: {n}" (only when n > 0), "Owned {n}", and the legality label when not `legal` |
+| Result facts | "In deck: {n}" (copies across every section, only when n > 0) and "Owned {n}" |
 | "+" accessible name | "Add one {name} to {Section}" |
 | Menu | "More actions for {name}": "Set As Commander", "Add To Mainboard", "Add To Sideboard", "Add To Maybeboard" (the current section omitted) |
 | Empty | "No cards match “{q}”." |
@@ -148,19 +152,23 @@ Notices:
 | Moment | Text |
 | --- | --- |
 | Add in the workspace | "Added {name} to {Section}." with Undo |
-| Add To Deck | "Added {name} to {deck name} ({Section})." with Undo; the link "View Deck" moves to the workspace when Undo is withdrawn |
+| Add To Deck | "Added {name} to {deck name} ({Section})." with Undo, its one action |
+| Add failed: commander card | "{name} is this deck's commander, so it can't be added to the {Section}." |
+| Add failed: conflict or unavailable | "{name} could not be added. Try again." |
+| Add failed: unexpected | "{name} could not be added. Try again, or add it from the deck." |
+| Undo of an add failed | "The add could not be undone. Remove the card from the deck by hand." |
 | Undo of an add | success "Undid adding {name}." |
 | Undo answered `412` | failure "The deck changed since, so this was not undone. Change it by hand in the deck." |
 | Remembered deck gone | failure "That deck no longer exists. Choose another." and the dialog opens |
 
-Existing Undo texts for removals and copies changes are kept.
+Existing Undo texts for removals and copies changes are kept. `{Section}` in a notice is "Mainboard", "Sideboard", or "Maybeboard"; the section control shows "Main", "Side", and "Maybe". "Problem(s)", "Warning(s)", "commander(s)", and "card(s)" use the singular for 1 and the plural otherwise, through `plural` in `features/decks/presentation.ts`.
 
 Add To Deck:
 
 | Item | Text |
 | --- | --- |
 | Control, nothing remembered | "Add To Deck" |
-| Control, remembered | "Add To {deck name}", with "Change Deck" beside it |
+| Control, remembered | "Add To {deck name}" (named "Add {name} To {deck name}"), with "Change Deck" (named "Change deck for {name}") beside it |
 | Dialog title | "Add To Which Deck?" |
 | Dialog lead | "{name}, one copy to the mainboard." |
 | Deck rows | name, then "{Format} · {last update}", where today reads "edited today" and other days are m/d/yyyy |
@@ -176,7 +184,7 @@ New deck:
 
 ### Layout
 
-- **Wide:** above `--breakpoint-wide` (60rem), a two-column grid with Add Cards in the first column (`minmax(18rem, 2fr)`) and the canvas in the second (`3fr`). Add Cards is `position: sticky` below the header, so it stays in view while the deck scrolls.
+- **Wide:** above `--breakpoint-wide` (60rem), a two-column grid with Add Cards in the first column (`minmax(18rem, 2fr)`) and the canvas in the second (`3fr`). Add Cards is `position: sticky` below the header with `max-block-size: calc(100dvh - header block size - var(--space-lg))`; its search field and section control stay fixed at its top and its results list scrolls inside it, so a focused result scrolls into view.
 - **Narrow:** at or below 60rem, one column.
 - **Folded sections:** three `details` elements, closed by default: "Import A Deck List", "Ownership And Value", and "Mana Curve And Colors". Mana curve, colors, and legality tables move into the third. Ownership metrics stay in the second.
 - **Tokens:** use foundation tokens only.
@@ -187,11 +195,11 @@ New deck:
 
 Change 3 adds the three extension slots, the `extensions` manifest member, and `getCollectionOwnedCounts`. It also changes "Deck Card Undo". This change consumes all of them, so it builds on `change/deck-builder-loop/a` from a `main` that holds change 3. Its "Deck Card Undo" delta is written against change 3's text.
 
-Before claiming, re-read change 3's archived Group 5 seams and its archived "Deck Card Undo", and revise this plan if either moved. The decks feature fills the slots from its own manifest, so this change edits neither `app/features.ts` nor `AppShell.vue`.
+Claim only after change 3 archives (`check:openspec` refuses two active changes modifying "Deck Card Undo"). Before claiming, re-read change 3's archived Group 5 seams and its archived "Deck Card Undo", and revise this plan if either moved. The decks feature fills the slots from its own manifest, so this change edits neither `app/features.ts` nor `AppShell.vue`.
 
 ### 2. Add Is A New Operation, Not A Client-Side Sum
 
-A client computing "current plus one" and sending `PUT` loses an add when two tabs, or two quick presses, race. `POST` on the entries collection adds under the deck lock, so concurrent adds both land. It reuses `PutEntryAsync`'s validation and catalog locking. Only the write differs: it adds to the existing quantity in SQL, or inserts.
+A client computing "current plus one" and sending `PUT` loses an add when two tabs race. (Within one tab, a press while an add is pending is ignored, D7.) `POST` on the entries collection adds under the deck lock, so concurrent adds both land. It reuses `PutEntryAsync`'s validation and catalog locking. Only the write differs: it adds to the existing quantity in SQL, or inserts.
 
 ### 3. The Version Check Is HTTP `If-Match`
 
@@ -199,14 +207,14 @@ The fingerprint is already the content version, and import apply already compare
 
 Only Undo sends it. An ordinary add is additive, and a stepper press is disabled while it is in flight, so asking every edit to carry a version would add failures without protecting anything the owner meant to keep.
 
-### 4. The Deck Check Is Computed With The Workspace
+### 4. The Answer Is Built From The Mutation's Own Content
 
 The check is part of the workspace answer. It is never a separate request, so the bar can't disagree with the list.
 
-- **Same construction.** The check MUST see the same construction the workspace returns, including inside a mutation's re-read.
-- **Commander.** It uses the explicit-input form of `IDeckCommanderValidation`, with the construction read under the mutation's transaction, card facts read through the catalog contract the validation service already uses, the latest banlist snapshot, and Commander readiness.
-- **Constructed.** It uses the new pure validator.
-- **Check first.** Group 3 starts by confirming the explicit form can be fed this way. If it can't, it stops and reports rather than calling the default form outside the transaction.
+- **Own content.** Today a mutation's answer is a fresh read after commit. Instead, each manual body re-reads `(deck, content)` inside its attempt, after the write and before commit, and returns it through `ManualAnswer`. After commit, `DeckWorkspaceReader` gains a build-from-content method that computes the report and the check from that content. The answer's fingerprint and `ETag` are the mutation's own. `GET` keeps `ReadAsync`, which reads deck and content in one snapshot and then builds the same way.
+- **Precondition.** One shared helper compares `If-Match` right after each body's `ReadContentAsync`, so the deadlock retry repeats it. The generic runner is not changed.
+- **Commander check.** Map the report's built cards (`DeckReportResult.Built.Cards`) through `Internal/Validation/DeckCatalogCardFactsMapping.cs` into the explicit-input form of `IDeckCommanderValidation`, with one banlist-snapshot read and one readiness read. Do not read the catalog a second time.
+- **Constructed check.** Use the new pure validator, from the same built cards and report legalities.
 
 ### 5. The Constructed Validator Is Pure
 
@@ -214,7 +222,7 @@ The check is part of the workspace answer. It is never a separate request, so th
 
 ### 6. Add To Deck Lives In The Decks Feature
 
-The three providers are small components under `features/decks/addToDeck/`, declared under `extensions` in `features/decks/index.ts` with order 20, after change 3's owned chip (order 10). They load lazily, so a catalog page loads the decks code only when the slot renders for a signed-in user.
+The three providers are small components under `features/decks/addToDeck/`, declared under `extensions` in `features/decks/index.ts` with order 20, after change 3's owned chip (order 10). Each provider is thin: it checks the session and renders nothing for a signed-out visitor, and it loads the dialog and the deck API with `import()` only on first press, so a catalog page loads little deck code.
 
 The remembered deck is a module-level ref in `features/decks/addToDeck/target.ts`, keyed by user id, so every slot on a page shares it. It is held in memory, not in browser storage (Default D1).
 
@@ -223,11 +231,11 @@ The remembered deck is a module-level ref in `features/decks/addToDeck/target.ts
 Each change records its reverse request and the fingerprint its answer carried:
 
 - **Add that created the entry:** `DELETE` that entry.
-- **Add to an existing entry:** `PATCH` back to the earlier quantity.
+- **Add to an existing entry:** `PATCH` to the answered quantity minus the added quantity. An add created the entry when the answered entry's quantity equals the requested quantity.
 - **Removal:** `PUT` the entry back.
 - **Copies change:** `PATCH` back.
 
-Every Undo sends `If-Match`, and a `412` refetches the workspace and shows the changed notice. Undo for an add from the catalog lives on the catalog page, keyed `deck-undo` like the workspace's, and is withdrawn when that page leaves the screen.
+Every Undo sends `If-Match`. A `412` shows the changed notice and refetches the workspace, or, on a catalog or collection page, invalidates the deck's query keys. The workspace keeps its `knownFingerprint` watch, which withdraws Undo when a refetch shows another fingerprint (D10); the server check covers what that watch can't see. Undo for an add from the catalog lives on the catalog page, keyed `deck-undo` like the workspace's, and is withdrawn when that page leaves the screen.
 
 ### 8. Quick New Deck Keeps Create-Time Import
 
@@ -241,7 +249,9 @@ The create route is unchanged. The form hides import text behind a disclosure an
 // Internal/Construction/DeckConstructionServices.cs
 Task<DeckConstructionOutcome> AddEntryCopiesAsync(Guid ownerId, Guid deckId, DeckEntryAddRequest request,
     DeckVersionPrecondition precondition, CancellationToken ct);
-// every existing manual mutation gains the same DeckVersionPrecondition parameter
+// every existing manual mutation gains `DeckVersionPrecondition precondition = default`, last before the token,
+// so existing callers (such as PlaytestDeckFreshnessPostgreSqlTests) still compile
+// DeckWorkspaceReader gains BuildAsync(deck, content) used by mutation answers
 internal readonly record struct DeckVersionPrecondition(string? Fingerprint) // null = none, "*" = any
 // DeckConstructionOutcome gains PreconditionFailed
 // Internal/Http/DeckTransport.cs
@@ -278,9 +288,11 @@ kind: 'deck-changed'; problemTypes.deckChanged
 
 - The precondition is compared under the deck lock, after `ReadContentAsync`, and again on the deadlock retry. A `412` writes nothing and logs `1826` without a fingerprint.
 - The add-copies route can't lose an add under concurrency. It refuses a commander card, as `PUT` does.
-- The deck check reflects the mutation it answers, inside the same transaction. It matches the contract's default form for a fresh read.
+- The deck check reflects the mutation it answers. It matches the contract's default form for a fresh read.
 - The constructed counts: main and sideboard combined, maybeboard ignored, the basic and any-number exemptions, Vintage restricted, and withheld legalities as warnings.
 - Undo sends `If-Match` on every reverse request, including `DELETE`. A `412` shows one notice and the current deck.
+- A mutation's answer and `ETag` are its own content, not a later read. The answer order: `400`, deck `404`, `412`, item `404`.
+- Existing direct callers of the construction services still compile.
 - The catalog and collection features import nothing from decks. A signed-out catalog page sends no deck request.
 - No browser storage entry is added.
 - The `decks` lazy group stays within 120 KiB gzip, and initial JavaScript within 250 KiB.
@@ -291,6 +303,7 @@ kind: 'deck-changed'; problemTypes.deckChanged
 - **The deck check adds work to every workspace read.** A Commander deck reads the banlist snapshot and readiness on each read and each mutation answer. Measure the workspace read before and after in group 3 and record it in the Build Record. If a Commander read slows by more than 25%, stop and report.
 - **"−" and the menu's copies change still send an absolute quantity.** Within one tab the control is disabled in flight. Across tabs, the last write wins, as today.
 - **Oracle-text exemptions are phrase matches.** A wording change by the provider would drop the exemption. That shows as a visible, explainable error, not a silent pass.
+- **The answer reads the deck content once more inside each mutation.** One extra small read per mutation, in exchange for an answer that is exactly what committed.
 - **The two-column layout is a second layout to keep accessible.** The accessibility matrix covers 390 and 1440 pixels in both colour schemes.
 
 ## Open Questions
@@ -304,6 +317,11 @@ None.
 - **D3:** Search as you type starts at 2 characters after 250 ms, and shows at most 20 results.
 - **D4:** The Add Cards "+" adds with no print preference. Picking a print stays in the card menu of the deck.
 - **D5:** Only Undo sends `If-Match`. Ordinary edits keep last-write-wins (Decision 3).
+- **D6:** Add To Deck always adds to the mainboard; there is no section choice.
+- **D7:** A press of "+" while its add is pending is ignored, not queued.
+- **D8:** The Commander check keeps today's singleton rule, which exempts only basic lands, so a card like Relentless Rats shows a singleton error in a Commander deck while the constructed check exempts it. Fixing the Commander rule is a separate change.
+- **D9:** "In deck: {n}" counts copies across every section.
+- **D10:** The workspace still withdraws Undo when a refetch shows the deck changed; the server's `412` covers the rest.
 
 ### Assumptions
 
@@ -315,6 +333,7 @@ None.
 
 | Round | Reviewer | Material findings | Changes |
 | --- | --- | --- | --- |
+| 1 (12/8/2026) | Independent plan reviewer (general-purpose subagent) | 9 material, 12 minor, 5 defaults to surface | All applied: the mutation answer is built from its own content (Decision 4); the precondition is checked per body with a stated answer order; the parameter is optional; Add To Deck notices carry Undo only; result legality dropped; `shell.e2e.ts`, `terms.json`, the app-level catalog and collection tests, and `README.md` added to the write set; the `check` fixtures move to group 3; the sticky panel is height-bounded; strings, Undo details, accessible names, and lazy loading filled in; D6–D10 added. |
 
 ## Build Record
 
