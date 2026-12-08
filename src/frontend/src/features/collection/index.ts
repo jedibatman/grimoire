@@ -35,6 +35,12 @@ export const collectionRoutes: RouteRecordRaw[] = [
     meta: { title: 'Import Cards', navSection: 'collection', requiresSession: true },
   },
   {
+    path: '/cards/quick-add',
+    name: 'collection-quick-add',
+    component: () => import('./CollectionQuickAddView.vue'),
+    meta: { title: 'Quick Add', navSection: 'collection', requiresSession: true },
+  },
+  {
     path: '/cards/:id',
     name: 'collection-card',
     component: () => import('./CollectionDetailView.vue'),

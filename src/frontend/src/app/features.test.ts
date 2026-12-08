@@ -232,7 +232,7 @@ describe('feature collection', () => {
       names.sort()
     }
     expect(sections).toEqual({
-      collection: ['collection-card', 'collection-edit', 'collection-import', 'collection-new'],
+      collection: ['collection-card', 'collection-edit', 'collection-import', 'collection-new', 'collection-quick-add'],
       decks: ['deck', 'deck-edit', 'deck-new', 'playtest'],
       catalog: ['catalog-card', 'catalog-print'],
       'rules-support': ['rules-support-format'],

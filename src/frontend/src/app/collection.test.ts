@@ -276,6 +276,7 @@ describe('collection list', () => {
       '/catalog/mtg/cards?acquisition_context=single_card',
       '/catalog/mtg/cards?acquisition_context=pack',
       '/cards/new?game=other&acquisition_context=manual',
+      '/cards/quick-add',
       '/cards/import',
     ])
 

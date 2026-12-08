@@ -393,6 +393,16 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
         </RouterLink>
         <RouterLink
           class="add-tile"
+          :to="{ name: 'collection-quick-add' }"
+        >
+          <span class="add-title">Quick Add</span>
+          {{ ' ' }}
+          <span class="add-lead">Type a name, press Enter.</span>
+          {{ ' ' }}
+          <span class="add-body">Add one copy at a time from the keyboard, with finish, condition, and set kept for the next card.</span>
+        </RouterLink>
+        <RouterLink
+          class="add-tile"
           :to="{ name: 'collection-import' }"
         >
           <span class="add-title">Import</span>
