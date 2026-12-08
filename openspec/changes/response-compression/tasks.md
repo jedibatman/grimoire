@@ -1,4 +1,4 @@
-Status: drafted 12/8/2026; plan review closed after three rounds, then redrafted small at the Repository Owner's request and confirmed in round 4 (design, Review Record). Approved by the Repository Owner 12/8/2026 (Brotli `Fastest`, playtest session view kept). No implementation has started.
+Status: drafted 12/8/2026; plan review closed after three rounds, then redrafted small at the Repository Owner's request and confirmed in round 4 (design, Review Record). Approved by the Repository Owner 12/8/2026 (Brotli `Fastest`, playtest session view kept). Built on `change/response-compression/a`, validated, and reviewed at T1 with no material findings 12/8/2026.
 
 Rules:
 - One contributor builds the change on `change/response-compression/a`, cut from `main` after the claim; it merges `main` often, and its `write-set.json` matches `main`'s.
@@ -11,7 +11,7 @@ Rules:
 - [x] 1.1 Run `pnpm exec openspec validate response-compression --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
 - [x] 1.2 Independent review of the redraft until no material feedback remains, recorded in the design (round 4, closed 12/8/2026)
 - [x] 1.3 The owner answers the open questions and approves the plan; fold the answers in. `collection-lookup-quick-add` is asked to drop its `meta.search.query` echo; whichever change lands second confirms in its review that the echo is gone (no code enforces it)
-- [ ] 1.4 Re-read every active change's `write-set.json`; if another `building` change owns or shares `src/backend/Grimoire.Server/Program.cs`, add the split-out pipeline file to `owned` before claiming. Land the plan on `main`, set `write-set.json` to `building`, claim it with `pnpm change:claim response-compression`, and cut `change/response-compression/a`
+- [x] 1.4 Re-read every active change's `write-set.json`; if another `building` change owns or shares `src/backend/Grimoire.Server/Program.cs`, add the split-out pipeline file to `owned` before claiming. Land the plan on `main`, set `write-set.json` to `building`, claim it with `pnpm change:claim response-compression`, and cut `change/response-compression/a`
 
 ## 2. Compression (review tier T1)
 
@@ -27,11 +27,11 @@ Rules:
 
 ## 4. Acceptance
 
-- [ ] 4.1 Against the `grimoire-validate` stack (never `grimoire-app`), record in the design's Evidence the transferred size of the main bundle, a collection list, and a late-game playtest view, with `br` and with no `Accept-Encoding`
-- [ ] 4.2 Both spec scenarios are covered by passing tests
-- [ ] 4.3 `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass on the branch; record them in the design
+- [x] 4.1 Against the `grimoire-validate` stack (never `grimoire-app`), record in the design's Evidence the transferred size of the main bundle, a collection list, and a late-game playtest view, with `br` and with no `Accept-Encoding`
+- [x] 4.2 Both spec scenarios are covered by passing tests
+- [x] 4.3 `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass on the branch; record them in the design
 
 ## 5. Review And Archive
 
-- [ ] 5.1 Independent implementation review at tier T1 until no material findings remain, recorded in the design
+- [x] 5.1 Independent implementation review at tier T1 until no material findings remain, recorded in the design
 - [ ] 5.2 After the merge into `main`, archive with spec sync on `main`

@@ -1,11 +1,13 @@
 using System.IO.Compression;
 using System.Net;
+using Grimoire.Server.Http;
 using Grimoire.Server.IntegrationTests.Accounts;
 using Grimoire.Server.IntegrationTests.Catalog;
 using Grimoire.Server.IntegrationTests.Collection;
 using Grimoire.Server.IntegrationTests.Decks.Http;
 using Grimoire.Server.IntegrationTests.Playtesting.Http;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 
 namespace Grimoire.Server.IntegrationTests.Http;
@@ -27,6 +29,26 @@ public sealed class ResponseCompressionTests
     private delegate Task<HttpResponseMessage> Send(HttpRequestMessage request, CancellationToken cancellationToken);
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData("/app-assets/assets/index-Bx7Qa1c9.js", true)]
+    [InlineData("/APP-API/DECKS/0b9f2f3c", true)]
+    [InlineData("/app-api/collection/cards", true)]
+    [InlineData("/app-api/catalog/mtg/cards", true)]
+    [InlineData("/app-api/playtests/sessions/7", true)]
+    [InlineData("/app-api/decksx", false)]
+    [InlineData("/app-api/collection/owned-counts", false)]
+    [InlineData("/app-api/catalog/mtg/prints/1", false)]
+    [InlineData("/app-api/account/antiforgery", false)]
+    [InlineData("/oauth/token", false)]
+    [InlineData("/", false)]
+    public void ListedPathsMatchByWholeSegmentIgnoringCase(string path, bool listed)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = path;
+
+        Assert.Equal(listed, ResponseCompressionPolicy.IsListed(context));
+    }
 
     [Fact]
     public async Task HashedBundleIsCompressed()

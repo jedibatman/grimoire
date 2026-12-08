@@ -2,7 +2,7 @@
 
 Grimoire sends every response uncompressed, and a few of them are large. The main JavaScript bundle is 209 KB on every cold load. Home reads the whole collection list on every visit, about 371 KB for 1,000 copies; the design guide lists that as a known gap. Deck workspaces, catalog search pages, and playtest views are tens of KB each and come back on every edit, search, or action. Brotli at its fastest setting cuts the bundle and the collection list to about 80 KB each.
 
-**Status: drafted 12/8/2026. Plan review closed after three rounds; the Repository Owner then asked to simplify on 12/8/2026, and the redraft's review closed in round 4 with no further material findings (design, Review Record). Approved by the Repository Owner 12/8/2026 (Brotli `Fastest`, playtest session view kept). No implementation has started.**
+**Status: drafted 12/8/2026. Plan review closed after three rounds; the Repository Owner then asked to simplify on 12/8/2026, and the redraft's review closed in round 4 with no further material findings (design, Review Record). Approved by the Repository Owner 12/8/2026 (Brotli `Fastest`, playtest session view kept). Built on `change/response-compression/a`, validated, and reviewed at T1 with no material findings 12/8/2026.**
 
 ## What Changes
 
