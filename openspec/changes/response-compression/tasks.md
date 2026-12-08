@@ -27,7 +27,7 @@ Rules:
 
 ## 4. Acceptance
 
-- [x] 4.1 Against the `grimoire-validate` stack (never `grimoire-app`), record in the design's Evidence the transferred size of the main bundle, a collection list, and a late-game playtest view, with `br` and with no `Accept-Encoding`
+- [x] 4.1 Against the `grimoire-validate` stack (never `grimoire-app`), record in the design's Evidence the transferred size of the main bundle and stylesheet with `br`, `gzip`, and no `Accept-Encoding`, and that secret-bearing routes stay plain. The stack holds no catalog or user data, so the collection list and playtest view are proven compressed by the integration tests instead of sized on the stack
 - [x] 4.2 Both spec scenarios are covered by passing tests
 - [x] 4.3 `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass on the branch; record them in the design
 
